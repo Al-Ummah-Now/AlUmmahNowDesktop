@@ -285,7 +285,7 @@ public sealed class UpdateTests
     /// <summary>Too old with nothing to update to: Settings names no version and no notes, and does not say "latest".</summary>
     [Theory]
     [InlineData(UpdatePromptKind.RequiredBar, UpdateResult.Required, "This version will stop working soon. Update when a new version is offered.")]
-    [InlineData(UpdatePromptKind.None, UpdateResult.UpToDate, "You’re up to date (\u20681.4.2\u2069)")]
+    [InlineData(UpdatePromptKind.None, UpdateResult.UpToDate, "You’re up to date (\u2066\u202Av1.4.2\u202C\u2069)")]
     public async Task Settings_tells_of_a_version_only_when_there_is_one_to_update_to(UpdatePromptKind kind, UpdateResult result, string told)
     {
         _checker.Answers(kind);
@@ -567,10 +567,10 @@ public sealed class UpdateTests
     }
 
     [Theory]
-    [InlineData("en", "1.4.2", "\u20681.4.2\u2069")]
-    [InlineData("ar", "1.4.2", "\u2068١.٤.٢\u2069")]
-    [InlineData("ar", "2026.11.24", "\u2068٢٠٢٦.١١.٢٤\u2069")]
-    [InlineData("ar", "1.5.0-preview.3", "\u2068\u202A١.٥.٠-preview.٣\u202C\u2069")]
+    [InlineData("en", "1.4.2", "\u2066\u202Av1.4.2\u202C\u2069")]
+    [InlineData("ar", "1.4.2", "\u2066\u202Av1.4.2\u202C\u2069")]
+    [InlineData("ar", "2026.11.24", "\u2066\u202Av2026.11.24\u202C\u2069")]
+    [InlineData("ar", "1.5.0-preview.3", "\u2066\u202Av1.5.0-preview.3\u202C\u2069")]
     public void A_version_is_no_decimal_number(string language, string version, string shown) => Assert.Equal(shown, new Localizer(language).Version(version));
 
     [Fact]
@@ -578,18 +578,18 @@ public sealed class UpdateTests
     {
         _checker.Next = () => Task.FromResult(new UpdateAnswer { Enabled = true, Kind = UpdatePromptKind.Notice, Version = "1.5.0", NotesEn = "new", NotesAr = "" });
         var service = Service(UpdateInstall.Deb);
-        Assert.Equal("لم يُبحث بعد", Text(service, "ar").LastChecked);
+        Assert.Equal("لم يتم التحقق بعد", Text(service, "ar").LastChecked);
         await service.CheckAsync();
-        Assert.Equal("A new version, \u20681.5.0\u2069, is available.", Text(service, "en").Bar(service.View));
-        Assert.Equal("يتوفّر إصدار جديد، \u2068١.٥.٠\u2069.", Text(service, "ar").Bar(service.View));
-        Assert.Equal("What's new in \u20681.5.0\u2069", Text(service, "en").NotesTitle(service.View));
+        Assert.Equal("A new version, \u2066\u202Av1.5.0\u202C\u2069, is available.", Text(service, "en").Bar(service.View));
+        Assert.Equal("يتوفّر إصدار جديد، \u2066\u202Av1.5.0\u202C\u2069.", Text(service, "ar").Bar(service.View));
+        Assert.Equal("What's new in \u2066\u202Av1.5.0\u202C\u2069", Text(service, "en").NotesTitle(service.View));
         // No notes in the language: nothing to show, not the other language's
         Assert.Equal("new", Text(service, "en").Notes(service.View));
         Assert.Equal("", Text(service, "ar").Notes(service.View));
         Assert.Equal("Last checked: \u2068Nov 24, 2026, 12:00 PM\u2069 UTC+00:00", Text(service, "en").LastChecked);
-        Assert.Equal("آخر بحث: \u2068٢٤\u200F/١١\u200F/٢٠٢٦، ١٢:٠٠ م\u2069 غرينتش+٠٠:٠٠", Text(service, "ar").LastChecked);
-        Assert.Equal("الإصدار الحالي \u2068١.٤.٢\u2069", Text(service, "ar").Version);
-        Assert.Equal("يتوفّر الإصدار \u2068١.٥.٠\u2069.", Text(service, "ar").Result);
+        Assert.Equal("آخر تحقق: \u2068٢٤\u200F/١١\u200F/٢٠٢٦، ١٢:٠٠ م\u2069 غرينتش+٠٠:٠٠", Text(service, "ar").LastChecked);
+        Assert.Equal("الإصدار الحالي \u2066\u202Av1.4.2\u202C\u2069", Text(service, "ar").Version);
+        Assert.Equal("يتوفّر الإصدار \u2066\u202Av1.5.0\u202C\u2069.", Text(service, "ar").Result);
         Assert.Equal("sudo apt install ./alummahnow_*_amd64.deb", Text(service, "ar").Command);
         Assert.Contains("\u2066github.com/Al-Ummah-Now/AlUmmahNowDesktop/releases\u2069", Text(service, "ar").Page);
     }
@@ -600,10 +600,10 @@ public sealed class UpdateTests
         _checker.Answers(UpdatePromptKind.Forced);
         var service = Service();
         await service.CheckAsync();
-        Assert.Equal("لديك الإصدار \u2068١.٤.٢\u2069. يلزم الإصدار \u2068١.٤.٠\u2069 أو أحدث.", Text(service, "ar").ForcedBody(service.View));
+        Assert.Equal("لديك الإصدار \u2066\u202Av1.4.2\u202C\u2069. يلزم الإصدار \u2066\u202Av1.4.0\u202C\u2069 أو أحدث.", Text(service, "ar").ForcedBody(service.View));
         _checker.Next = () => Task.FromResult(new UpdateAnswer { Enabled = true, Kind = UpdatePromptKind.Forced, MinimumVersion = "?" });
         await service.CheckAsync();
-        Assert.Equal("You have version \u20681.4.2\u2069. Update to keep using Al Ummah Now.", Text(service, "en").ForcedBody(service.View));
+        Assert.Equal("You have version \u2066\u202Av1.4.2\u202C\u2069. Update to keep using Al Ummah Now.", Text(service, "en").ForcedBody(service.View));
     }
 
     [Fact]
