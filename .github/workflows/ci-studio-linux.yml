@@ -270,7 +270,7 @@ jobs:
               scripts/studio-scenario.sh $2 $tab shell "$name" $5 "$watch" > "$5/$name.log" 2>&1 || true
           }
           count=0
-          for scene in bar notes dismissed forced waiting required settings uptodate offline off; do for lang in en ar; do for theme in dark light; do
+          for scene in bar notes dismissed forced waiting required settings uptodate offline off readybusy; do for lang in en ar; do for theme in dark light; do
             run $scene $lang $theme 1440x900 artifacts/updates
             count=$((count + 1))
           done; done; done
