@@ -387,15 +387,13 @@ namespace AlUmmahNow.App.I18n
 
         private static bool IsAsciiDigit(char value) => value is >= '0' and <= '9';
 
-        /// <summary>
-        /// A version for display, isolated: "1.4.2-preview.3" / «١.٤.٢-preview.٣». It is no decimal number, so its dots
-        /// stay dots (wiki AUN-APP-UPDATES §12). With letters it is embedded left to right as well: Windows' text does not
-        /// know isolates, and put the parts in another order.
-        /// </summary>
+        /// <summary>An exact version identifier with an explicit left-to-right direction.</summary>
         public string Version(string version)
         {
-            var shown = Digits(version).Replace('\u066B', '.');
-            return Isolate(version.Contains('-') ? "\u202A" + shown + "\u202C" : shown);
+            if (string.IsNullOrEmpty(version)) return string.Empty;
+            var shown = version.StartsWith("v", StringComparison.Ordinal) ? version : "v" + version;
+            // Keep the direction on Windows renderers that ignore isolates.
+            return IsolateLtr("\u202A" + shown + "\u202C");
         }
 
         /// <summary>Typed Eastern Arabic ٠–٩ and Persian ۰–۹ digits become 0–9 (for parsing input).</summary>

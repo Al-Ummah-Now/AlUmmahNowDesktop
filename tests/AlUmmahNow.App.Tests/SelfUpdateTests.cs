@@ -152,7 +152,7 @@ public sealed class SelfUpdateTests
         var service = Service();
         await service.CheckAsync();
         Assert.Equal(0, _self.Staged);
-        Assert.Equal("A new version, \u20681.5.0\u2069, is available.", Text(service).Bar(service.View));
+        Assert.Equal("A new version, \u2066\u202Av1.5.0\u202C\u2069, is available.", Text(service).Bar(service.View));
         Assert.Equal("Update now", Text(service).Button(service.View));
         service.Begin();
         Assert.Equal(0, _page.Opened);

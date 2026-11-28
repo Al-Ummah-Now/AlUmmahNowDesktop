@@ -221,9 +221,9 @@ public class DisplayDigitsTests
         Assert.Equal(expected, Localizer.NormalizeDigits(typed));
 
     [Theory]
-    [InlineData("ar", "1.0.0", "\u2068١.٠.٠\u2069")]
-    [InlineData("en", "1.0.0", "\u20681.0.0\u2069")]
-    [InlineData("ar", "1.4.2-preview.3", "\u2068\u202A١.٤.٢-preview.٣\u202C\u2069")]
+    [InlineData("ar", "1.0.0", "\u2066\u202Av1.0.0\u202C\u2069")]
+    [InlineData("en", "1.0.0", "\u2066\u202Av1.0.0\u202C\u2069")]
+    [InlineData("ar", "1.4.2-preview.3", "\u2066\u202Av1.4.2-preview.3\u202C\u2069")]
     public void A_version_keeps_its_dots(string language, string version, string shown) => Assert.Equal(shown, new Localizer(language).Version(version));
 
     /// <summary>Allowed outside the Localizer: wire, file, log and media-pipeline formats, never shown to people.</summary>
