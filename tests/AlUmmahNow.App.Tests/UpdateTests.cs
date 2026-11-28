@@ -586,8 +586,8 @@ public sealed class UpdateTests
         // No notes in the language: nothing to show, not the other language's
         Assert.Equal("new", Text(service, "en").Notes(service.View));
         Assert.Equal("", Text(service, "ar").Notes(service.View));
-        Assert.Equal("Last checked: \u2068Nov 24, 2026, 12:00 PM\u2069 UTC+00:00", Text(service, "en").LastChecked);
-        Assert.Equal("آخر تحقق: \u2068٢٤\u200F/١١\u200F/٢٠٢٦، ١٢:٠٠ م\u2069 غرينتش+٠٠:٠٠", Text(service, "ar").LastChecked);
+        Assert.Equal("Last checked: \u206824 Nov, 12:00 PM\u2069 UTC", Text(service, "en").LastChecked);
+        Assert.Equal("آخر تحقق: \u2068٢٤ نوفمبر، ١٢:٠٠ م\u2069 غرينتش", Text(service, "ar").LastChecked);
         Assert.Equal("الإصدار الحالي \u2066\u202Av1.4.2\u202C\u2069", Text(service, "ar").Version);
         Assert.Equal("يتوفّر الإصدار \u2066\u202Av1.5.0\u202C\u2069.", Text(service, "ar").Result);
         Assert.Equal("sudo apt install ./alummahnow_*_amd64.deb", Text(service, "ar").Command);

@@ -48,7 +48,7 @@ public sealed class SelfUpdateTests
             Staged++;
             Checks?.Invoke();
             progress?.Report(0.42);
-            if (Gate != null) await Gate.Task;
+            if (Gate != null) await Gate.Task.WaitAsync(cancellationToken);
             if (Breaks != null && (BreaksOnly == null || BreaksOnly == tag)) throw Breaks;
             return new VerifiedUpdate(Version, tag, NotesEn, "ملاحظات");
         }
@@ -346,6 +346,25 @@ public sealed class SelfUpdateTests
         var fresh = new UpdateService(_checker, new UpdateStore(null), UpdateInstall.SelfUpdating, "1.4.2", () => false, _page, self: _self);
         await fresh.CheckAsync();
         Assert.False(fresh.InstallsAutomatically);
+    }
+
+    [Fact]
+    public async Task Turning_automatic_updates_off_cancels_an_in_progress_download()
+    {
+        Offers();
+        _self.Gate = new TaskCompletionSource();
+        var service = Service();
+        await service.CheckAsync();
+        Assert.Equal(UpdateStep.Downloading, service.Found.Step);
+
+        service.InstallsAutomatically = false;
+        await Until(() => service.View is { Stage: UpdateStage.Available, Step: UpdateStep.None });
+        Assert.Equal(1, _self.Staged);
+
+        _self.Gate = null;
+        service.Begin();
+        await Until(() => service.View.Step == UpdateStep.Ready);
+        Assert.Equal(2, _self.Staged);
     }
 
     [Fact]

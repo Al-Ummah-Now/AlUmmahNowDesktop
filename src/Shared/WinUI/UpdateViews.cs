@@ -30,9 +30,9 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
     private readonly TextBlock _forcedBody, _forcedMessage, _version, _lastChecked, _result;
     private readonly FrameworkElement _sectionHow;
     private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
-    private readonly TextBlock _forcedStep, _sectionStep;
-    private readonly FrameworkElement _forcedHow, _forcedPage, _auto;
-    private readonly CheckBox _autoBox;
+    private readonly TextBlock _forcedStep;
+    private readonly FrameworkElement _forcedHow, _forcedPage;
+    private readonly ToggleSwitch _autoBox;
     private bool _isRendering;
     private FrameworkElement? _section;
     private string _openNotes = "";
@@ -115,12 +115,9 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
               <TextBlock x:Name="Version" TextWrapping="Wrap" Foreground="{ThemeResource AunUpdateTextBrush}" AutomationProperties.AutomationId="UpdateVersion" />
               <TextBlock x:Name="LastChecked" TextWrapping="Wrap" Foreground="{ThemeResource AunUpdateDimBrush}" AutomationProperties.AutomationId="UpdateLastChecked" />
               <TextBlock x:Name="Result" TextWrapping="Wrap" Foreground="{ThemeResource AunUpdateTextBrush}" AutomationProperties.AutomationId="UpdateResult" />
-              <TextBlock x:Name="Step" TextWrapping="Wrap" Foreground="{ThemeResource AunUpdateTextBrush}" AutomationProperties.AutomationId="UpdateSectionStep" />
               <TextBlock x:Name="How" TextWrapping="Wrap" Foreground="{ThemeResource AunUpdateDimBrush}" />
               <StackPanel x:Name="Auto" Spacing="2" Margin="0,6,0,0">
-                <CheckBox x:Name="AutoBox" AutomationProperties.AutomationId="UpdateAuto">
-                  <TextBlock x:Name="AutoText" TextWrapping="Wrap" Foreground="{ThemeResource AunUpdateTextBrush}" />
-                </CheckBox>
+                <ToggleSwitch x:Name="AutoBox" AutomationProperties.AutomationId="UpdateAuto" />
                 <TextBlock x:Name="AutoHint" TextWrapping="Wrap" Foreground="{ThemeResource AunUpdateDimBrush}" />
               </StackPanel>
             </StackPanel>
@@ -132,13 +129,13 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         var how = Part<TextBlock>(body, "How");
         how.Text = text.How;
         _sectionHow = how;
-        _sectionStep = Part<TextBlock>(body, "Step");
-        _auto = Part<StackPanel>(body, "Auto");
-        _autoBox = Part<CheckBox>(body, "AutoBox");
-        Part<TextBlock>(body, "AutoText").Text = text["updates.auto"];
-        Part<TextBlock>(body, "AutoHint").Text = text["updates.autoHint"];
+        _autoBox = Part<ToggleSwitch>(body, "AutoBox");
+        _autoBox.Header = text["updates.auto"];
+        _autoBox.OnContent = text["updates.on"];
+        _autoBox.OffContent = text["updates.off"];
+        Part<TextBlock>(body, "AutoHint").Text = text.AutomaticHint;
         AutomationProperties.SetName(_autoBox, text["updates.auto"]);
-        AutomationProperties.SetHelpText(_autoBox, text["updates.autoHint"]);
+        AutomationProperties.SetHelpText(_autoBox, text.AutomaticHint);
         SectionBody = body;
         var actions = Load<StackPanel>("""
             <StackPanel x:Name="Root" HighContrastAdjustment="None" Orientation="Horizontal" Spacing="8">
@@ -161,10 +158,9 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         // Not Click: a screen reader toggles it without one
         RoutedEventHandler chosen = (_, _) =>
         {
-            if (!_isRendering) service.InstallsAutomatically = _autoBox.IsChecked == true;
+            if (!_isRendering && service.CanInstall) service.InstallsAutomatically = _autoBox.IsOn;
         };
-        _autoBox.Checked += chosen;
-        _autoBox.Unchecked += chosen;
+        _autoBox.Toggled += chosen;
         _checkNow.Click += (_, _) => _ = service.CheckNowAsync();
         quitButton.Click += (_, _) => quit();
         service.PropertyChanged += OnChanged;
@@ -227,7 +223,7 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
     {
         var v = _service.View;
         Bar.Visibility = When(v.IsBar);
-        _barText.Text = _text.Bar(v);
+        _barText.Text = _text.Bar(v, IsSectionShown);
         // What is new in a version that is there to update to
         _barNotes.Visibility = When(v.CanDownload && _text.Notes(v).Length > 0);
         _barDownload.Visibility = When(v.CanDownload);
@@ -251,16 +247,14 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         _version.Text = _text.Version;
         _lastChecked.Text = _text.LastChecked;
         var told = _result.Text;
-        _result.Text = _text.Result;
+        _result.Text = _text.SectionStatus;
         _result.Visibility = When(_result.Text.Length > 0);
         _sectionHow.Visibility = When(found && !offered.Installs);
-        _sectionStep.Text = found ? _text.Step(offered) : "";
-        _sectionStep.Visibility = When(_sectionStep.Text.Length > 0);
         _sectionDownload.Visibility = When(found);
         SetButton(_sectionDownload, offered);
-        _auto.Visibility = When(_service.CanInstall);
+        _autoBox.IsEnabled = _service.CanInstall;
         _isRendering = true;
-        _autoBox.IsChecked = _service.InstallsAutomatically;
+        _autoBox.IsOn = _service.CanInstall && _service.InstallsAutomatically;
         _isRendering = false;
         _sectionNotes.Visibility = When(found && _text.Notes(offered).Length > 0);
         _checkNow.Content = _text.Check;
@@ -413,7 +407,7 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
     {
         var all = Brush("AccentButtonBackground", Hex(f, "Primary")) + Brush("AccentButtonBackgroundPointerOver", Hex(f, "PrimaryHover")) + Brush("AccentButtonBackgroundPressed", Hex(f, "PrimaryPressed"));
         // A button that waits (for the download, for running work) is read all the same
-        all += Brush("AccentButtonBackgroundDisabled", Hex(f, "PrimaryDisabled")) + Brush("AccentButtonForegroundDisabled", Hex(f, "OnPrimaryDisabled")) + Brush("AccentButtonBorderBrushDisabled", Hex(f, "PrimaryDisabled"));
+        all += Brush("AccentButtonBackgroundDisabled", Mix(f, 0.18, "Surface", "Link")) + Brush("AccentButtonForegroundDisabled", Mix(f, 0.55, "Surface", "TextPrimary")) + Brush("AccentButtonBorderBrushDisabled", Mix(f, 0.18, "Surface", "Link"));
         foreach (var state in new[] { "", "PointerOver", "Pressed" })
             all += Brush("CheckBoxCheckBackgroundFillChecked" + state, Hex(f, "Primary")) + Brush("CheckBoxCheckBackgroundStrokeChecked" + state, Hex(f, "PrimaryEdge")) + Brush("CheckBoxCheckGlyphForegroundChecked" + state, Hex(f, "OnPrimary"))
                 + Brush("AccentButtonForeground" + state, Hex(f, "OnPrimary")) + Brush("AccentButtonBorderBrush" + state, Hex(f, "PrimaryEdge")) + Brush("HyperlinkButtonForeground" + state, Hex(f, "Link"));
@@ -421,7 +415,10 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
     }
 
     /// <summary>Gold over the surface, as one opaque color (the bar is over nothing it should show).</summary>
-    private static string Mix(Dictionary<string, uint> f, double share, string under = "Surface", string over = "Primary")
+    private static string Mix(Dictionary<string, uint> f, double share, string under = "Surface", string over = "Primary") =>
+        "#" + MixColor(f, share, under, over).ToString("X8");
+
+    private static uint MixColor(Dictionary<string, uint> f, double share, string under, string over)
     {
         var gold = f["Fanous" + over + "Color"];
         var surface = f["Fanous" + under + "Color"];
@@ -480,7 +477,8 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
                 // Also one that waits: the framework's own grey cannot be read on it
                 var theme = AlUmmahNow.App.Theme.Fanous.ReadXamlColors(AlUmmahNow.App.Theme.Fanous.File("Fanous.Colors.xaml"))[Bar.ActualTheme == ElementTheme.Light ? "Light" : "Default"];
                 return new[] { _barDownload, _forcedDownload, _sectionDownload }.Where(IsShown).All(b =>
-                    Is(Presenter(b)?.Background, theme["FanousPrimary" + (b.IsEnabled ? "" : "Disabled") + "Color"]) && Is(Presenter(b)?.Foreground, theme["FanousOnPrimary" + (b.IsEnabled ? "" : "Disabled") + "Color"]));
+                    Is(Presenter(b)?.Background, b.IsEnabled ? theme["FanousPrimaryColor"] : MixColor(theme, 0.18, "Surface", "Link"))
+                    && Is(Presenter(b)?.Foreground, b.IsEnabled ? theme["FanousOnPrimaryColor"] : MixColor(theme, 0.55, "Surface", "TextPrimary")));
             }
 
             var system = new global::Windows.UI.ViewManagement.UISettings();
@@ -505,7 +503,6 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
                 (_version, _version.Foreground, global::Windows.UI.ViewManagement.UIElementType.WindowText),
                 (_sectionNotes, _sectionNotes.Foreground, global::Windows.UI.ViewManagement.UIElementType.Hotlight),
                 (_forcedStep, _forcedStep.Foreground, global::Windows.UI.ViewManagement.UIElementType.WindowText),
-                (_sectionStep, _sectionStep.Foreground, global::Windows.UI.ViewManagement.UIElementType.WindowText),
             }.Concat(Of(_barDownload)).Concat(Of(_forcedDownload)).Concat(Of(_sectionDownload));
             var shown = parts.Where(p => IsShown(p.Part)).ToList();
             return shown.Count > 0 && shown.All(p => p.Brush is Microsoft.UI.Xaml.Media.SolidColorBrush b && b.Color == system.UIElementColor(p.Color));
@@ -550,19 +547,19 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
     public bool IsForcedFocused => Forced.XamlRoot is { } root && ReferenceEquals(FocusManager.GetFocusedElement(root), _forcedDownload);
 
     public bool IsSectionShown => IsShown(SectionBody);
-    public string SectionText => string.Join("\n", _version.Text, _lastChecked.Text, _result.Text, _sectionStep.Text);
+    public string SectionText => string.Join("\n", _version.Text, _lastChecked.Text, _result.Text);
     private Button Shown => IsForcedShown ? _forcedDownload : IsSectionShown ? _sectionDownload : _barDownload;
     public string ButtonText => Shown.Content as string ?? "";
     public bool IsButtonEnabled => Shown.IsEnabled;
-    public bool IsAutoShown => IsShown(_auto);
-    public bool IsAutoOn => _autoBox.IsChecked == true;
+    public bool IsAutoShown => IsShown(_autoBox);
+    public bool IsAutoOn => _autoBox.IsOn;
     public void PressClose() => Press(_close);
     public void PressNotes() => ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new HyperlinkButtonAutomationPeer(_barNotes)).Invoke();
     public void PressDownload() => Press(IsForcedShown ? _forcedDownload : _barDownload);
     public void PressCheckNow() => Press(_checkNow);
 
     // Through the box's own toggle, as a press does
-    public void PressAuto() => ((Microsoft.UI.Xaml.Automation.Provider.IToggleProvider)new CheckBoxAutomationPeer(_autoBox)).Toggle();
+    public void PressAuto() => ((Microsoft.UI.Xaml.Automation.Provider.IToggleProvider)new ToggleSwitchAutomationPeer(_autoBox)).Toggle();
 
 
     // A disabled button's peer throws; a person's press does nothing

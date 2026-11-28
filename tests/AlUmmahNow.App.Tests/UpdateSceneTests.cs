@@ -26,7 +26,7 @@ public sealed class UpdateSceneTests
         private UpdateView V => S.View;
 
         public bool IsBarShown => Fault switch { "no-bar" => false, "bar" => true, _ => V.IsBar };
-        public string BarText => Fault == "western" ? "1.5.0" : Fault == "mute" ? "" : _text.Bar(V);
+        public string BarText => Fault == "western" ? "1.5.0" : Fault == "mute" ? "" : _text.Bar(V, IsSectionShown);
         public bool IsCloseShown => Fault switch { "close" => true, "no-close" => false, _ => V.CanClose };
         public bool IsDownloadShown => Fault switch { "download" => true, "no-download" => false, _ => V.CanDownload };
         public bool IsNotesShown => Fault == "notes" || Fault != "no-notes" && V.CanDownload && _text.Notes(V).Length > 0;
@@ -36,7 +36,7 @@ public sealed class UpdateSceneTests
         public bool IsForcedWhole => IsForcedShown && Fault != "part";
         public bool IsForcedFocused => Fault != "elsewhere";
         public bool IsSectionShown => Fault switch { "section" => true, "no-section" => false, _ => S.IsSectionVisible && _scene.IsInSettings };
-        public string SectionText => Fault == "mute" ? "" : _text.Version + _text.LastChecked + _text.Result + _text.Step(S.Found);
+        public string SectionText => Fault == "mute" ? "" : _text.Version + _text.LastChecked + _text.SectionStatus;
 
         public string ButtonText => Fault == "other-button" ? _text["updates.download"] : _text.Button(V);
         public bool IsButtonEnabled => Fault switch { "enabled" => true, "disabled" => false, _ => V.CanBegin };
