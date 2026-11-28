@@ -235,7 +235,7 @@ jobs:
           export AUN_DEMO_THUMBS=$PWD/tests/fixtures/viewer-thumbs AUN_FIXTURE_MEDIA=$PWD/tests/fixtures/watch
           run() { dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" scripts/linux-scenario.sh "$1" "$2" "${4:-home}" "$3" artifacts/updates > artifacts/updates/$3.log 2>&1 || true; }
           count=0
-          for scene in bar notes dismissed forced waiting required settings uptodate offline off; do for lang in en ar; do for theme in dark light; do
+          for scene in bar notes dismissed forced waiting required settings uptodate offline off readybusy; do for lang in en ar; do for theme in dark light; do
             # It waits for a stream that is on air and playing
             if [ $scene = waiting ]; then AUN_SHOT_AFTER=17 AUN_EXIT_AFTER=21 AUN_DEMO_UPDATE=$scene run $lang $theme "linux-viewer-update-$scene-$lang-$theme" live:demo-live
             else AUN_DEMO_UPDATE=$scene run $lang $theme "linux-viewer-update-$scene-$lang-$theme"; fi

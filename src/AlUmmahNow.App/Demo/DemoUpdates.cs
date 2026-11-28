@@ -167,7 +167,7 @@ namespace AlUmmahNow.App.Demo
 
         public static readonly IReadOnlyList<string> All = new[] { "bar", "notes", "dismissed", "forced", "waiting", "required", "settings", "uptodate", "offline", "off" };
 
-        /// <summary>The scenes of a copy that installs updates itself, on Windows alone.</summary>
+        /// <summary>Scenes that simulate a self-updating installation.</summary>
         public static readonly IReadOnlyList<string> Installing = new[] { "update", "downloading", "failed", "ready", "readybusy", "forcedupdate", "forceddownloading", "forcedready", "settingsupdate" };
 
         private readonly Localizer _l;
@@ -206,7 +206,7 @@ namespace AlUmmahNow.App.Demo
         public UpdateService Service { get; }
 
         /// <summary>Settings → Updates is open in these.</summary>
-        public bool IsInSettings => Name is "settings" or "uptodate" or "offline" or "off" or "settingsupdate";
+        public bool IsInSettings => Name is "settings" or "uptodate" or "offline" or "off" or "settingsupdate" or "readybusy";
 
         /// <summary>The scene of the environment, or null in a normal launch.</summary>
         /// <param name="isBusy">What the app itself would say.</param>
@@ -292,7 +292,7 @@ namespace AlUmmahNow.App.Demo
                     (!v.IsCloseShown, "it can be closed"), (_delivery.Begun == 0, "a page was opened")),
                 "failed" => Check((v.IsBarShown, "no bar"), (v.BarText == _l["updates.notDownloaded"], "it is not told"), (v.ButtonText == _l["updates.update"] && v.IsButtonEnabled, "it cannot be tried again"), (_delivery.Begun == 0, "a page was opened")),
                 "ready" => Check((v.IsBarShown, "no bar"), (v.BarText == _l["updates.ready"], "it is not told"), (_buttonBefore == _l["updates.restart"] && v.ButtonText == _buttonBefore, "no Restart now"), (v.IsCloseShown, "no close"), (_self.Restarts == 1, "it did not restart"), (_delivery.Begun == 0, "a page was opened")),
-                "readybusy" => Check((v.IsBarShown, "no bar"), (v.BarText == _l["updates.readyBusy.studio"] || v.BarText == _l["updates.readyBusy.viewer"], "it is not told"), (v.ButtonText == _l["updates.restart"], "no Restart now"), (!v.IsButtonEnabled, "it can be restarted"), (_self.Restarts == 0, "it restarted over work")),
+                "readybusy" => Check((v.IsSectionShown, "no section"), (v.IsBarShown, "no bar"), (v.BarText == _l["updates.readyBusy.studio"] || v.BarText == _l["updates.readyBusy.viewer"], "it is not told"), (v.ButtonText == _l["updates.restart"], "no Restart now"), (!v.IsButtonEnabled, "it can be restarted"), (_self.Restarts == 0, "it restarted over work")),
                 "forcedupdate" => Check((v.IsForcedShown, "no screen"), (v.IsForcedWhole, "the screen is not the whole window"), (v.IsForcedFocused, "the keyboard is elsewhere"), (v.ButtonText == _l["updates.update"] && v.IsButtonEnabled, "no Update"), (!v.IsBarShown, "a bar")),
                 "forceddownloading" => Check((v.IsForcedShown, "no screen"), (v.IsForcedWhole, "the screen is not the whole window"), (_buttonBefore == _l["updates.update"], "there was no Update"),
                     (v.ForcedText.Contains(_l.Percent(DemoSelfUpdate.Far)), "it does not say how far"), (!v.IsButtonEnabled, "it can be asked twice"), (!v.IsBarShown, "a bar"), (_delivery.Begun == 0, "a page was opened")),
