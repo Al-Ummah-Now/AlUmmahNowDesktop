@@ -163,6 +163,8 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         _autoBox.Toggled += chosen;
         _checkNow.Click += (_, _) => _ = service.CheckNowAsync();
         quitButton.Click += (_, _) => quit();
+        SectionBody.Loaded += (_, _) => _barText.Text = _text.Bar(_service.View, settingsOpen: true);
+        SectionBody.Unloaded += (_, _) => _barText.Text = _text.Bar(_service.View);
         service.PropertyChanged += OnChanged;
         Render();
     }
@@ -423,7 +425,7 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         var gold = f["Fanous" + over + "Color"];
         var surface = f["Fanous" + under + "Color"];
         uint Channel(int shift) => (uint)Math.Round(((gold >> shift) & 0xFF) * share + ((surface >> shift) & 0xFF) * (1 - share)) << shift;
-        return "#" + (0xFF000000u | Channel(16) | Channel(8) | Channel(0)).ToString("X8");
+        return 0xFF000000u | Channel(16) | Channel(8) | Channel(0);
     }
 
     /// <summary>

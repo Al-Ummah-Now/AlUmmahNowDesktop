@@ -204,7 +204,7 @@ namespace AlUmmahNow.App.I18n
             var day = Digits(at.ToString("d MMM", IsRtl ? Arabic : CultureInfo.InvariantCulture));
             var date = Isolate(day + (IsRtl ? "، " : ", ") + ShortTime(at.Hour, at.Minute));
             var zone = _zone ?? TimeZoneInfo.Local;
-            var id = zone.HasIanaId ? zone.Id : TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var iana) ? iana : zone.Id;
+            var id = zone.Id;
             var utc = id is "UTC" or "Etc/UTC" or "Etc/UCT" or "Etc/Universal" or "Etc/Zulu";
             var name = IsRtl ? "غرينتش" : utc ? "UTC" : ShortEnglishZone(id, zone.IsDaylightSavingTime(at));
             if (at.Offset == TimeSpan.Zero || (!IsRtl && name != "GMT"))
@@ -217,13 +217,13 @@ namespace AlUmmahNow.App.I18n
 
         private static string ShortEnglishZone(string id, bool daylight) => id switch
         {
-            "America/New_York" or "America/Detroit" or "America/Toronto" or "America/Indiana/Indianapolis" or "America/Kentucky/Louisville" => daylight ? "EDT" : "EST",
-            "America/Chicago" or "America/Winnipeg" or "America/Indiana/Knox" => daylight ? "CDT" : "CST",
-            "America/Denver" or "America/Edmonton" or "America/Boise" => daylight ? "MDT" : "MST",
-            "America/Phoenix" => "MST",
-            "America/Los_Angeles" or "America/Vancouver" => daylight ? "PDT" : "PST",
-            "America/Anchorage" => daylight ? "AKDT" : "AKST",
-            "Pacific/Honolulu" => "HST",
+            "Eastern Standard Time" or "America/New_York" or "America/Detroit" or "America/Toronto" or "America/Indiana/Indianapolis" or "America/Kentucky/Louisville" => daylight ? "EDT" : "EST",
+            "Central Standard Time" or "America/Chicago" or "America/Winnipeg" or "America/Indiana/Knox" => daylight ? "CDT" : "CST",
+            "Mountain Standard Time" or "America/Denver" or "America/Edmonton" or "America/Boise" => daylight ? "MDT" : "MST",
+            "US Mountain Standard Time" or "America/Phoenix" => "MST",
+            "Pacific Standard Time" or "America/Los_Angeles" or "America/Vancouver" => daylight ? "PDT" : "PST",
+            "Alaskan Standard Time" or "America/Anchorage" => daylight ? "AKDT" : "AKST",
+            "Hawaiian Standard Time" or "Pacific/Honolulu" => "HST",
             _ => "GMT",
         };
 

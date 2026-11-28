@@ -137,6 +137,8 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         SectionActions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         foreach (var b in new[] { _sectionNotes, _sectionDownload, _checkNow }) SectionActions.Append(b);
 
+        SectionBody.OnMap += (_, _) => _barText.SetText(_text.Bar(_service.View, settingsOpen: true));
+        SectionBody.OnUnmap += (_, _) => _barText.SetText(_text.Bar(_service.View));
         service.PropertyChanged += OnChanged;
         Render();
     }
