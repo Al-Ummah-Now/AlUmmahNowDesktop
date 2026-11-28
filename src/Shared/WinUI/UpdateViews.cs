@@ -466,6 +466,17 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         return true;
     }
 
+    internal bool OwnsAction(Button button) =>
+        button == _barDownload || button == _forcedDownload || button == _sectionDownload;
+
+    internal static bool HasNormalActionPaint(Button button, bool dark)
+    {
+        var theme = AlUmmahNow.App.Theme.Fanous.ReadXamlColors(AlUmmahNow.App.Theme.Fanous.File("Fanous.Colors.xaml"))[dark ? "Default" : "Light"];
+        var presenter = Presenter(button);
+        return Is(presenter?.Background, button.IsEnabled ? theme["FanousPrimaryColor"] : MixColor(theme, 0.18, "Surface", "Link"))
+            && Is(presenter?.Foreground, button.IsEnabled ? theme["FanousOnPrimaryColor"] : MixColor(theme, 0.55, "Surface", "TextPrimary"));
+    }
+
     /// <summary>
     /// The buttons that are shown are in the theme's colors. In high contrast every part that is shown is in the system's colors, and some part is shown. A part that is not in
     /// the window has not got its own resources yet: the app's answer for it.
@@ -476,11 +487,8 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         {
             if (!new global::Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
             {
-                // Also one that waits: the framework's own grey cannot be read on it
-                var theme = AlUmmahNow.App.Theme.Fanous.ReadXamlColors(AlUmmahNow.App.Theme.Fanous.File("Fanous.Colors.xaml"))[Bar.ActualTheme == ElementTheme.Light ? "Light" : "Default"];
-                return new[] { _barDownload, _forcedDownload, _sectionDownload }.Where(IsShown).All(b =>
-                    Is(Presenter(b)?.Background, b.IsEnabled ? theme["FanousPrimaryColor"] : MixColor(theme, 0.18, "Surface", "Link"))
-                    && Is(Presenter(b)?.Foreground, b.IsEnabled ? theme["FanousOnPrimaryColor"] : MixColor(theme, 0.55, "Surface", "TextPrimary")));
+                var dark = Bar.ActualTheme != ElementTheme.Light;
+                return new[] { _barDownload, _forcedDownload, _sectionDownload }.Where(IsShown).All(b => HasNormalActionPaint(b, dark));
             }
 
             var system = new global::Windows.UI.ViewManagement.UISettings();

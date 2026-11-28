@@ -191,7 +191,7 @@ public sealed partial class App : Application
                 var updateWrong = updateScene?.Wrong(shell.Updates);
                 if (updateWrong == null && updateScene != null && !shell.Updates.IsPainted) updateWrong = "not the system's colors";
                 var updateLine = updateScene == null ? "" : $" update={updateScene.Name}:{updateWrong ?? "ok"}";
-                var (accents, wrong) = ViewerTheme.Check(shell.Root, shell.IsDark);
+                var (accents, wrong) = ViewerTheme.Check(shell.Root, shell.IsDark, shell.Updates);
                 if (accents == 0 && (isWatch || automation.StartsWith("behind:", StringComparison.Ordinal))) wrong = "nothing found";
                 var title = titleBar.PreferredTheme;
                 var (looked, strays) = SystemBrushes.Strays(shell.Root);

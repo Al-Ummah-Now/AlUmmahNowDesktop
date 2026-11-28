@@ -1,5 +1,6 @@
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.Contrast;
+using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -86,7 +87,7 @@ internal static class ViewerTheme
     /// The parts of a page with the accent, and which of them are not in the theme's color or cannot be seen: a control's
     /// parts have 3:1 to what is beside them (CI's scenarios ask). High contrast has Windows' own colors.
     /// </summary>
-    public static (int Parts, string Wrong) Check(Panel root, bool dark)
+    public static (int Parts, string Wrong) Check(Panel root, bool dark, UpdateViews updates)
     {
         var parts = 0;
         var high = SystemBrushes.IsHighContrast;
@@ -124,6 +125,13 @@ internal static class ViewerTheme
 
             if (part is Button { ActualWidth: > 0 } button && button.Style != null && button.Style == AccentButton)
             {
+                if (updates.OwnsAction(button))
+                {
+                    parts += 2;
+                    if (!high && !UpdateViews.HasNormalActionPaint(button, dark)) wrong.Add("update button palette");
+                    continue;
+                }
+
                 Is("button", Descendants(button).OfType<ContentPresenter>().FirstOrDefault()?.Background, button.IsEnabled ? "Primary" : "PrimaryDisabled");
                 Is("button's text", Descendants(button).OfType<ContentPresenter>().FirstOrDefault()?.Foreground, button.IsEnabled ? "OnPrimary" : "OnPrimaryDisabled");
             }
