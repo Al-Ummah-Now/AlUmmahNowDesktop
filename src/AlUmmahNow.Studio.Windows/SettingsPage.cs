@@ -74,20 +74,20 @@ internal sealed class SettingsPage
         left.Children.Add(_updatesCard);
         updates.UseSection(_updatesCard);
 
-        // Diagnostics: off until turned on; turning it off deletes what was kept.
-        left.Children.Add(Choice(l["settings.telemetry"], new[] { l["settings.telemetry.off"], l["settings.telemetry.on"] }, settings.TelemetryEnabled ? 1 : 0, i =>
-        {
-            settings.TelemetryEnabled = i == 1;
-            store.Save(settings);
-            telemetry.SetEnabled(settings.TelemetryEnabled);
-        }, l["settings.telemetry.note"]));
-
         var accountsBody = new StackPanel { Spacing = 8 };
         accountsBody.Children.Add(Heading(l[IdentityMenu.AccountsHeadingKey]));
         accountsBody.Children.Add(_accounts);
         var add = new Button { Content = l["studio.shell.addAccount"] };
         add.Click += (_, _) => _ = _shell.SignInAsync(SignInMode.AddAccount);
         right.Children.Add(LanternGlass.Card(accountsBody, Footer(add)));
+
+        // Diagnostics: off until turned on; turning it off deletes what was kept.
+        right.Children.Add(Choice(l["settings.telemetry"], new[] { l["settings.telemetry.off"], l["settings.telemetry.on"] }, settings.TelemetryEnabled ? 1 : 0, i =>
+        {
+            settings.TelemetryEnabled = i == 1;
+            store.Save(settings);
+            telemetry.SetEnabled(settings.TelemetryEnabled);
+        }, l["settings.telemetry.note"]));
 
         if (_shell.PasskeysAvailable)
         {
