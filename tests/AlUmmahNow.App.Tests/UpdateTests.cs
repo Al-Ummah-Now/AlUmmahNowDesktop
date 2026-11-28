@@ -285,7 +285,7 @@ public sealed class UpdateTests
     /// <summary>Too old with nothing to update to: Settings names no version and no notes, and does not say "latest".</summary>
     [Theory]
     [InlineData(UpdatePromptKind.RequiredBar, UpdateResult.Required, "This version will stop working soon. Update when a new version is offered.")]
-    [InlineData(UpdatePromptKind.None, UpdateResult.UpToDate, "You have the latest version.")]
+    [InlineData(UpdatePromptKind.None, UpdateResult.UpToDate, "You’re up to date (\u20681.4.2\u2069)")]
     public async Task Settings_tells_of_a_version_only_when_there_is_one_to_update_to(UpdatePromptKind kind, UpdateResult result, string told)
     {
         _checker.Answers(kind);
@@ -345,7 +345,7 @@ public sealed class UpdateTests
     [InlineData(UpdatePromptKind.Forced)]
     [InlineData(UpdatePromptKind.RequiredBar)]
     [InlineData(UpdatePromptKind.Notice)]
-    public async Task Switched_off_on_the_server_takes_everything_away(UpdatePromptKind kind)
+    public async Task Switching_off_on_the_server_hides_the_banner(UpdatePromptKind kind)
     {
         _checker.Answers(kind);
         var service = Service();
@@ -354,18 +354,18 @@ public sealed class UpdateTests
         _checker.Answers(kind, enabled: false);
         await service.CheckAsync();
         Assert.Equal(UpdateStage.Hidden, service.View.Stage);
-        Assert.False(service.IsSectionVisible);
-        Assert.False(Service().IsSectionVisible);
+        Assert.True(service.IsSectionVisible);
+        Assert.True(Service().IsSectionVisible);
     }
 
     [Fact]
-    public async Task The_section_is_there_once_the_switch_was_seen_on()
+    public async Task The_section_is_available_before_the_first_check()
     {
         var service = Service();
-        Assert.False(service.IsSectionVisible);
+        Assert.True(service.IsSectionVisible);
         _checker.Fails();
         await service.CheckAsync();
-        Assert.False(service.IsSectionVisible);
+        Assert.True(service.IsSectionVisible);
         _checker.Answers(UpdatePromptKind.None);
         var told = new List<string?>();
         service.PropertyChanged += (_, e) => told.Add(e.PropertyName);
@@ -586,9 +586,9 @@ public sealed class UpdateTests
         // No notes in the language: nothing to show, not the other language's
         Assert.Equal("new", Text(service, "en").Notes(service.View));
         Assert.Equal("", Text(service, "ar").Notes(service.View));
-        Assert.Equal("Last checked: \u2068Nov 24, 2026, 12:00 PM\u2069", Text(service, "en").LastChecked);
-        Assert.Equal("آخر بحث: \u2068٢٤\u200F/١١\u200F/٢٠٢٦، ١٢:٠٠ م\u2069", Text(service, "ar").LastChecked);
-        Assert.Equal("الإصدار \u2068١.٤.٢\u2069", Text(service, "ar").Version);
+        Assert.Equal("Last checked: \u2068Nov 24, 2026, 12:00 PM\u2069 UTC+00:00", Text(service, "en").LastChecked);
+        Assert.Equal("آخر بحث: \u2068٢٤\u200F/١١\u200F/٢٠٢٦، ١٢:٠٠ م\u2069 غرينتش+٠٠:٠٠", Text(service, "ar").LastChecked);
+        Assert.Equal("الإصدار الحالي \u2068١.٤.٢\u2069", Text(service, "ar").Version);
         Assert.Equal("يتوفّر الإصدار \u2068١.٥.٠\u2069.", Text(service, "ar").Result);
         Assert.Equal("sudo apt install ./alummahnow_*_amd64.deb", Text(service, "ar").Command);
         Assert.Contains("\u2066github.com/Al-Ummah-Now/AlUmmahNowDesktop/releases\u2069", Text(service, "ar").Page);

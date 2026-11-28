@@ -140,6 +140,7 @@ namespace AlUmmahNow.App.Updates
         private UpdateResult _result;
         private Task<bool>? _checking;
         private DateTimeOffset _due;
+        private DateTimeOffset? _lastManualCheck;
         private TimeSpan _every = TimeSpan.FromHours(6);
         private CancellationToken _stop;
         private bool _isWaitingForWork;
@@ -189,7 +190,9 @@ namespace AlUmmahNow.App.Updates
         }
 
         /// <summary>Settings → Updates is there: the server's switch is on, and this copy is not another store's to update.</summary>
-        public bool IsSectionVisible => Install.Checks() && _memory.Enabled;
+        public bool IsSectionVisible => Install.Checks();
+
+        public bool UpdatesEnabled => _memory.Enabled;
 
         public DateTimeOffset? LastChecked => _memory.LastChecked;
 
@@ -248,6 +251,15 @@ namespace AlUmmahNow.App.Updates
             {
                 // The app closes
             }
+        }
+
+        public Task<bool> CheckNowAsync()
+        {
+            var now = _now();
+            if (Result != UpdateResult.Failed && _lastManualCheck is { } previous && now - previous < TimeSpan.FromSeconds(30))
+                return _checking ?? Task.FromResult(false);
+            _lastManualCheck = now;
+            return CheckAsync(isAsked: true);
         }
 
         /// <summary>One check, or the one that is running. False when it came to nothing (offline).</summary>

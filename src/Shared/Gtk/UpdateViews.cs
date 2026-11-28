@@ -116,7 +116,7 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         SectionBody.Append(_sectionHow);
         _sectionNotes = Button(text["updates.whatsNew"], ShowNotes, "flat");
         _sectionDownload = Button(text["updates.download"], service.Begin, "suggested-action");
-        _checkNow = Button(text["updates.checkNow"], () => _ = service.CheckAsync(isAsked: true));
+        _checkNow = Button(text["updates.checkNow"], () => _ = service.CheckNowAsync());
         SectionActions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         foreach (var b in new[] { _sectionNotes, _sectionDownload, _checkNow }) SectionActions.Append(b);
 
@@ -181,6 +181,7 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         _sectionHow.SetVisible(found);
         _sectionDownload.SetVisible(found);
         _sectionNotes.SetVisible(found && _text.Notes(_service.Found).Length > 0);
+        _checkNow.SetLabel(_text.Check);
         _checkNow.SetSensitive(_service.Result != UpdateResult.Checking);
 
         if (v.IsBar) Announce(v.Stage + ":" + v.Version, _text.Bar(v));

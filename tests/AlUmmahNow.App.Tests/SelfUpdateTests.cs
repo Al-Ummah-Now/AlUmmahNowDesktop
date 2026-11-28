@@ -153,7 +153,7 @@ public sealed class SelfUpdateTests
         await service.CheckAsync();
         Assert.Equal(0, _self.Staged);
         Assert.Equal("A new version, \u20681.5.0\u2069, is available.", Text(service).Bar(service.View));
-        Assert.Equal("Update", Text(service).Button(service.View));
+        Assert.Equal("Update now", Text(service).Button(service.View));
         service.Begin();
         Assert.Equal(0, _page.Opened);
         Assert.Equal(UpdateStep.Downloading, service.View.Step);
