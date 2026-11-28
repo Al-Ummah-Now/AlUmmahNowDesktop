@@ -92,7 +92,7 @@ public sealed class UpdateSceneTests
     [InlineData("settings", "no-section mute no-bar")]
     [InlineData("uptodate", "no-section mute bar")]
     [InlineData("offline", "no-section mute bar dead")]
-    [InlineData("off", "section bar forced")]
+    [InlineData("off", "no-section bar forced")]
     [InlineData("update", "no-bar mute other-button disabled no-close no-notes")]
     [InlineData("downloading", "no-bar mute other-button enabled close dead")]
     [InlineData("failed", "no-bar mute other-button disabled dead")]

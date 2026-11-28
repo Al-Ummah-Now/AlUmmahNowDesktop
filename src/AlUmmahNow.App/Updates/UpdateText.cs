@@ -64,15 +64,18 @@ namespace AlUmmahNow.App.Updates
         /// <summary>The page the button opens, to read and to copy. Left to right in both languages.</summary>
         public string Page => _l.Format("updates.page", "⁦" + UpdateInstalls.DownloadPage.Host + UpdateInstalls.DownloadPage.AbsolutePath + "⁩");
 
+        public string Check => _l[_service.Result == UpdateResult.Failed ? "updates.retry" : "updates.checkNow"];
+
         public string Version => _l.Format("updates.version", _l.Version(_service.InstalledVersion));
 
-        public string LastChecked => _service.LastChecked is { } at ? _l.Format("updates.lastChecked", _l.DateTime(at)) : _l["updates.neverChecked"];
+        public string LastChecked => _service.LastChecked is { } at ? _l.Format("updates.lastChecked", _l.DateTimeWithZone(at)) : _l["updates.neverChecked"];
 
         /// <summary>What the last check came to; empty before one.</summary>
         public string Result => _service.Result switch
         {
             UpdateResult.Checking => _l["updates.checking"],
-            UpdateResult.UpToDate => _l["updates.upToDate"],
+            UpdateResult.UpToDate when !_service.UpdatesEnabled => _l["updates.disabled"],
+            UpdateResult.UpToDate => _l.Format("updates.upToDate", _l.Version(_service.InstalledVersion)),
             UpdateResult.Found when _service.Found.Version is { } version => _l.Format("updates.found", _l.Version(version)),
             UpdateResult.Required => _l["updates.required"],
             UpdateResult.Failed when _service.IsCheckAsked => _l["updates.failed"],

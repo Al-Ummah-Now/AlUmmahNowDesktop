@@ -165,7 +165,7 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         };
         _autoBox.Checked += chosen;
         _autoBox.Unchecked += chosen;
-        _checkNow.Click += (_, _) => _ = service.CheckAsync(isAsked: true);
+        _checkNow.Click += (_, _) => _ = service.CheckNowAsync();
         quitButton.Click += (_, _) => quit();
         service.PropertyChanged += OnChanged;
         Render();
@@ -263,6 +263,7 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         _autoBox.IsChecked = _service.InstallsAutomatically;
         _isRendering = false;
         _sectionNotes.Visibility = When(found && _text.Notes(offered).Length > 0);
+        _checkNow.Content = _text.Check;
         _checkNow.IsEnabled = _service.Result != UpdateResult.Checking;
 
         if (v.IsBar) Announce(v.Stage + ":" + v.Version + ":" + v.Step + (v.IsBusy ? ":busy" : ""), _barText, _barText.Text);

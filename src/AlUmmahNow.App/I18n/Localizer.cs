@@ -198,6 +198,9 @@ namespace AlUmmahNow.App.I18n
             return Isolate(Day(at) + (_language == "ar" ? "، " : ", ") + ShortTime(at.Hour, at.Minute));
         }
 
+        public string DateTimeWithZone(DateTimeOffset value) =>
+            DateTime(value) + " " + Format("updates.zone", Digits(Local(value).ToString("zzz", CultureInfo.InvariantCulture)));
+
         private string ShortTime(int hour, int minute)
         {
             var time = Digits(((hour + 11) % 12 + 1).ToString(CultureInfo.InvariantCulture) + ":" + minute.ToString("00", CultureInfo.InvariantCulture));
