@@ -28,6 +28,7 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
     private readonly Gtk.Label _version = Text("");
     private readonly Gtk.Label _lastChecked = Text("", dim: true);
     private readonly Gtk.Label _result = Text("");
+    private readonly Gtk.Label _sectionStep = Text("");
     private readonly Gtk.Box _sectionHow;
     private readonly Gtk.Button _sectionNotes;
     private readonly Gtk.Button _sectionDownload;
@@ -112,6 +113,7 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         SectionBody.Append(_version);
         SectionBody.Append(_lastChecked);
         SectionBody.Append(_result);
+        SectionBody.Append(_sectionStep);
         _sectionHow = How(center: false);
         SectionBody.Append(_sectionHow);
         _sectionNotes = Button(text["updates.whatsNew"], ShowNotes, "flat");
@@ -163,12 +165,14 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         _barText.SetText(_text.Bar(v));
         _barNotes.SetVisible(notes);
         _barDownload.SetVisible(v.CanDownload);
+        SetAction(_barDownload, v);
         _close.SetVisible(v.CanClose);
 
         Forced.SetVisible(IsForced);
         _forcedBody.SetText(_text.ForcedBody(v));
         _forcedMessage.SetText(_text.Message(v));
         _forcedMessage.SetVisible(_text.Message(v).Length > 0);
+        SetAction(_forcedDownload, v);
 
         var found = _service.Result == UpdateResult.Found;
         _section?.SetVisible(_service.IsSectionVisible);
@@ -178,8 +182,13 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         var told = _result.GetText();
         _result.SetText(result);
         _result.SetVisible(result.Length > 0);
-        _sectionHow.SetVisible(found);
+        var offered = _service.Found;
+        var step = found ? _text.Step(offered) : "";
+        _sectionStep.SetText(step);
+        _sectionStep.SetVisible(step.Length > 0);
+        _sectionHow.SetVisible(found && !offered.Installs);
         _sectionDownload.SetVisible(found);
+        SetAction(_sectionDownload, offered);
         _sectionNotes.SetVisible(found && _text.Notes(_service.Found).Length > 0);
         _checkNow.SetLabel(_text.Check);
         _checkNow.SetSensitive(_service.Result != UpdateResult.Checking);
@@ -188,6 +197,12 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         else if (IsForced) Announce("forced", _text["updates.forced.title"] + " " + _text.ForcedBody(v));
         // What Check now came to, for a person who cannot see it change
         if (_service.IsCheckAsked && result != told && result.Length > 0) Speak(result);
+    }
+
+    private void SetAction(Gtk.Button button, UpdateView view)
+    {
+        button.SetLabel(_text.Button(view));
+        button.SetSensitive(view.CanBegin);
     }
 
     /// <summary>Focus on the screen's button, when the window shows it.</summary>
@@ -359,7 +374,7 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
     public bool IsCloseShown => _close.GetMapped();
     public bool IsDownloadShown => _barDownload.GetMapped();
 
-    // Nothing is installed in place on Linux: the button opens the page, and there is nothing to choose
+    // Linux packages are normally updated by their managers. The ready scene simulates a self-updating build.
     public string ButtonText => (IsForcedShown ? _forcedDownload : _barDownload).Label ?? "";
     public bool IsButtonEnabled => (IsForcedShown ? _forcedDownload : _barDownload).Sensitive;
     public bool IsAutoShown => false;
@@ -394,7 +409,7 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
     public bool IsForcedFocused => _forcedDownload.HasFocus;
 
     public bool IsSectionShown => _section != null && SectionBody.GetMapped();
-    public string SectionText => string.Join("\n", _version.GetText(), _lastChecked.GetText(), _result.GetText());
+    public string SectionText => string.Join("\n", _version.GetText(), _lastChecked.GetText(), _result.GetText(), _sectionStep.GetText());
     public void PressClose() => _close.Activate();
     public void PressNotes() => _barNotes.Activate();
 
