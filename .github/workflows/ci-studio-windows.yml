@@ -274,7 +274,7 @@ jobs:
           if (-not (Has "read-forced" "`tUpdateForcedDownload`tDownload")) { $failed += "the screen's Download is not exposed" }
           if (-not (Has "read-forced" "`tUpdateQuit`tQuit")) { $failed += "Quit is not exposed" }
           if (-not (Has "read-ready" "`tUpdateDownload`tRestart now")) { $failed += "Restart now is not exposed" }
-          if (-not (Has "read-settingsupdate" "`tUpdateAuto`tInstall updates automatically")) { $failed += "the choice has no name" }
+          if (-not (Has "read-settingsupdate" "`tUpdateAuto`tAutomatic updates")) { $failed += "the choice has no name" }
           foreach ($behind in "`tPage_", "`tTitleSearch`t", "`tIdentityMenu`t") { if (Has "read-forced" $behind) { $failed += "reachable behind the screen: $behind" } }
           if (Has "read-required" "`tUpdateClose`t") { $failed += "a bar that stays can be closed" }
           # High contrast, and off again: the bar, the screen and the section are the system's colors.
