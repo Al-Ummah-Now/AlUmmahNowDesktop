@@ -198,8 +198,34 @@ namespace AlUmmahNow.App.I18n
             return Isolate(Day(at) + (_language == "ar" ? "، " : ", ") + ShortTime(at.Hour, at.Minute));
         }
 
-        public string DateTimeWithZone(DateTimeOffset value) =>
-            DateTime(value) + " " + Format("updates.zone", Digits(Local(value).ToString("zzz", CultureInfo.InvariantCulture)));
+        public string DateTimeWithZone(DateTimeOffset value)
+        {
+            var at = Local(value);
+            var day = Digits(at.ToString("d MMM", IsRtl ? Arabic : CultureInfo.InvariantCulture));
+            var date = Isolate(day + (IsRtl ? "، " : ", ") + ShortTime(at.Hour, at.Minute));
+            var zone = _zone ?? TimeZoneInfo.Local;
+            var id = zone.HasIanaId ? zone.Id : TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var iana) ? iana : zone.Id;
+            var utc = id is "UTC" or "Etc/UTC" or "Etc/UCT" or "Etc/Universal" or "Etc/Zulu";
+            var name = IsRtl ? "غرينتش" : utc ? "UTC" : ShortEnglishZone(id, zone.IsDaylightSavingTime(at));
+            if (at.Offset == TimeSpan.Zero || (!IsRtl && name != "GMT"))
+                return date + " " + name;
+
+            var sign = at.Offset < TimeSpan.Zero ? "−" : "+";
+            var offset = at.Offset.Duration().ToString(at.Offset.Minutes == 0 ? @"h" : @"h\:mm", CultureInfo.InvariantCulture);
+            return date + " " + (IsRtl ? "غرينتش" + Isolate(Digits(offset) + sign) : "GMT" + sign + offset);
+        }
+
+        private static string ShortEnglishZone(string id, bool daylight) => id switch
+        {
+            "America/New_York" or "America/Detroit" or "America/Toronto" or "America/Indiana/Indianapolis" or "America/Kentucky/Louisville" => daylight ? "EDT" : "EST",
+            "America/Chicago" or "America/Winnipeg" or "America/Indiana/Knox" => daylight ? "CDT" : "CST",
+            "America/Denver" or "America/Edmonton" or "America/Boise" => daylight ? "MDT" : "MST",
+            "America/Phoenix" => "MST",
+            "America/Los_Angeles" or "America/Vancouver" => daylight ? "PDT" : "PST",
+            "America/Anchorage" => daylight ? "AKDT" : "AKST",
+            "Pacific/Honolulu" => "HST",
+            _ => "GMT",
+        };
 
         private string ShortTime(int hour, int minute)
         {

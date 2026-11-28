@@ -28,7 +28,8 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
     private readonly Gtk.Label _version = Text("");
     private readonly Gtk.Label _lastChecked = Text("", dim: true);
     private readonly Gtk.Label _result = Text("");
-    private readonly Gtk.Label _sectionStep = Text("");
+    private readonly Gtk.Switch _auto = Gtk.Switch.New();
+    private bool _renderingAuto;
     private readonly Gtk.Box _sectionHow;
     private readonly Gtk.Button _sectionNotes;
     private readonly Gtk.Button _sectionDownload;
@@ -113,7 +114,21 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         SectionBody.Append(_version);
         SectionBody.Append(_lastChecked);
         SectionBody.Append(_result);
-        SectionBody.Append(_sectionStep);
+        var automatic = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+        var automaticLabel = Text(text["updates.auto"]);
+        automaticLabel.SetHexpand(true);
+        automatic.Append(automaticLabel);
+        _auto.SetValign(Gtk.Align.Center);
+        Say(_auto, text["updates.auto"]);
+        _auto.SetTooltipText(text.AutomaticHint);
+        _auto.OnNotify += (_, e) =>
+        {
+            if (!_renderingAuto && e.Pspec.GetName() == "active" && service.CanInstall)
+                service.InstallsAutomatically = _auto.GetActive();
+        };
+        automatic.Append(_auto);
+        SectionBody.Append(automatic);
+        SectionBody.Append(Text(text.AutomaticHint, dim: true));
         _sectionHow = How(center: false);
         SectionBody.Append(_sectionHow);
         _sectionNotes = Button(text["updates.whatsNew"], ShowNotes, "flat");
@@ -162,7 +177,7 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         // What is new in a version that is there to update to
         var notes = v.CanDownload && _text.Notes(v).Length > 0;
         Bar.SetVisible(v.IsBar);
-        _barText.SetText(_text.Bar(v));
+        _barText.SetText(_text.Bar(v, IsSectionShown));
         _barNotes.SetVisible(notes);
         _barDownload.SetVisible(v.CanDownload);
         SetAction(_barDownload, v);
@@ -178,14 +193,15 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         _section?.SetVisible(_service.IsSectionVisible);
         _version.SetText(_text.Version);
         _lastChecked.SetText(_text.LastChecked);
-        var result = _text.Result;
+        var result = _text.SectionStatus;
         var told = _result.GetText();
         _result.SetText(result);
         _result.SetVisible(result.Length > 0);
         var offered = _service.Found;
-        var step = found ? _text.Step(offered) : "";
-        _sectionStep.SetText(step);
-        _sectionStep.SetVisible(step.Length > 0);
+        _renderingAuto = true;
+        _auto.SetSensitive(_service.CanInstall);
+        _auto.SetActive(_service.CanInstall && _service.InstallsAutomatically);
+        _renderingAuto = false;
         _sectionHow.SetVisible(found && !offered.Installs);
         _sectionDownload.SetVisible(found);
         SetAction(_sectionDownload, offered);
@@ -203,6 +219,7 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
     {
         button.SetLabel(_text.Button(view));
         button.SetSensitive(view.CanBegin);
+        button.AddCssClass("update-action");
     }
 
     /// <summary>Focus on the screen's button, when the window shows it.</summary>
@@ -331,6 +348,12 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
           color: @fanous_text_primary;
           padding: 8px 16px;
         }
+        button.update-action:disabled {
+          background: mix(@fanous_surface, @fanous_link, 0.18);
+          border-color: transparent;
+          color: alpha(@fanous_text_primary, 0.55);
+          box-shadow: none;
+        }
         .update-info { color: @fanous_link; }
         .update-bar button.flat { color: @fanous_link; }
         .update-dim { color: @fanous_text_secondary; }
@@ -374,14 +397,14 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
     public bool IsCloseShown => _close.GetMapped();
     public bool IsDownloadShown => _barDownload.GetMapped();
 
-    // Linux packages are normally updated by their managers. The ready scene simulates a self-updating build.
-    public string ButtonText => (IsForcedShown ? _forcedDownload : _barDownload).Label ?? "";
-    public bool IsButtonEnabled => (IsForcedShown ? _forcedDownload : _barDownload).Sensitive;
-    public bool IsAutoShown => false;
-    public bool IsAutoOn => false;
-
+    private Gtk.Button ShownAction => IsForcedShown ? _forcedDownload : IsSectionShown ? _sectionDownload : _barDownload;
+    public string ButtonText => ShownAction.Label ?? "";
+    public bool IsButtonEnabled => ShownAction.Sensitive;
+    public bool IsAutoShown => _auto.GetMapped();
+    public bool IsAutoOn => _auto.GetActive();
     public void PressAuto()
     {
+        if (_auto.Sensitive) _auto.SetActive(!_auto.GetActive());
     }
 
     public bool IsNotesShown => _barNotes.GetMapped();
@@ -409,14 +432,13 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
     public bool IsForcedFocused => _forcedDownload.HasFocus;
 
     public bool IsSectionShown => _section != null && SectionBody.GetMapped();
-    public string SectionText => string.Join("\n", _version.GetText(), _lastChecked.GetText(), _result.GetText(), _sectionStep.GetText());
+    public string SectionText => string.Join("\n", _version.GetText(), _lastChecked.GetText(), _result.GetText());
     public void PressClose() => _close.Activate();
     public void PressNotes() => _barNotes.Activate();
 
     public void PressDownload()
     {
-        if (IsForcedShown) _forcedDownload.Activate();
-        else _barDownload.Activate();
+        ShownAction.Activate();
     }
 
     public void PressCheckNow() => _checkNow.Activate();

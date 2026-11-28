@@ -148,6 +148,7 @@ namespace AlUmmahNow.App.Updates
         private Task? _staging;
         /// <summary>The person pressed Update for this release; else it is downloaded in the background.</summary>
         private bool _isAsked;
+        private CancellationTokenSource? _stageCancellation;
         private string? _tag;
         private UpdateStep _step;
         private double _progress;
@@ -215,7 +216,11 @@ namespace AlUmmahNow.App.Updates
                 _memory.InstallsAutomatically = value;
                 Keep();
                 // Downloaded without being asked: not installed either
-                if (!value && !_isAsked) Drop();
+                if (!value && !_isAsked && _answer.Kind != UpdatePromptKind.Forced)
+                {
+                    if (IsStaging) _stageCancellation?.Cancel();
+                    else Drop();
+                }
                 OnPropertyChanged();
                 Show();
                 BeginQuietly();
@@ -413,15 +418,29 @@ namespace AlUmmahNow.App.Updates
             while (true)
             {
                 var tag = _answer.Tag!;
-                await StageAsync(tag, _answer.Version!);
-                // Another release was offered meanwhile: that one now, not at the next check
-                if (_answer.Tag == tag || !Installs || _stop.IsCancellationRequested) return;
+                var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_stop);
+                _stageCancellation = cancellation;
+                bool cancelled;
+                using (cancellation)
+                {
+                    try
+                    {
+                        await StageAsync(tag, _answer.Version!, cancellation.Token);
+                        cancelled = cancellation.IsCancellationRequested;
+                    }
+                    finally
+                    {
+                        _stageCancellation = null;
+                    }
+                }
+                // A new offer, or a new request made while cancellation was settling.
+                if ((!cancelled && _answer.Tag == tag) || !Installs || _stop.IsCancellationRequested) return;
                 if (!_isAsked && !(InstallsAutomatically && _answer.Kind == UpdatePromptKind.Notice)) return;
                 _tag = _answer.Tag;
             }
         }
 
-        private async Task StageAsync(string tag, string version)
+        private async Task StageAsync(string tag, string version, CancellationToken cancel)
         {
             _step = UpdateStep.Downloading;
             _progress = 0;
@@ -432,9 +451,9 @@ namespace AlUmmahNow.App.Updates
                 {
                     _progress = p;
                     if (View.Step == UpdateStep.Downloading) Show();
-                }), _stop);
+                }), cancel);
                 // Another answer came meanwhile: this is not what it offers
-                if (!Installs || _answer.Tag != tag || !_isAsked && !InstallsAutomatically)
+                if (cancel.IsCancellationRequested || !Installs || _answer.Tag != tag || !_isAsked && !InstallsAutomatically)
                 {
                     Drop();
                 }
@@ -457,7 +476,7 @@ namespace AlUmmahNow.App.Updates
             }
             catch (OperationCanceledException)
             {
-                return;
+                Drop();
             }
 #pragma warning disable CA1031 // However it goes wrong, nothing is installed, and the app and its schedule go on.
             catch (Exception ex)

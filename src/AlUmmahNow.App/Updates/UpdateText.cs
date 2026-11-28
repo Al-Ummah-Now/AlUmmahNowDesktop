@@ -23,8 +23,9 @@ namespace AlUmmahNow.App.Updates
 
         public string this[string key] => _l[key];
 
-        public string Bar(UpdateView v) => v.Stage switch
+        public string Bar(UpdateView v, bool settingsOpen = false) => v.Stage switch
         {
+            UpdateStage.Available when settingsOpen && v.Step == UpdateStep.Ready && v.IsBusy => ReadyVersion(v),
             UpdateStage.Available or UpdateStage.Waiting when v.Step != UpdateStep.None => Step(v),
             UpdateStage.Available => _l.Format("updates.available", _l.Version(v.Version ?? "")),
             UpdateStage.Waiting => _l[_app == UpdateApp.Studio ? "updates.waiting.studio" : "updates.waiting.viewer"],
@@ -40,6 +41,22 @@ namespace AlUmmahNow.App.Updates
             UpdateStep.Failed => _l["updates.notDownloaded"],
             _ => "",
         };
+
+        private string ReadyVersion(UpdateView v) => _l.Format("updates.readyVersion", _l.Version(v.Version ?? ""));
+
+        public string SectionStatus
+        {
+            get
+            {
+                if (_service.Result != UpdateResult.Found) return Result;
+                var update = _service.Found;
+                if (update.Step != UpdateStep.Ready)
+                    return update.Step == UpdateStep.None ? Result : Step(update);
+                return ReadyVersion(update) + (update.IsBusy ? " " + _l[update.IsOpenElsewhere ? "updates.finishOther" : _app == UpdateApp.Studio ? "updates.finishStudio" : "updates.finishViewer"] : "");
+            }
+        }
+
+        public string AutomaticHint => _l[_service.CanInstall ? "updates.autoHint" : "updates.autoManaged"];
 
         /// <summary>The button: installs, restarts, or opens the download page.</summary>
         public string Button(UpdateView v) => _l[!v.Installs ? "updates.download" : v.Step == UpdateStep.Ready ? "updates.restart" : "updates.update"];

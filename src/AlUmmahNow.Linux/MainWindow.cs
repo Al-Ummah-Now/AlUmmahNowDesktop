@@ -288,6 +288,7 @@ public sealed partial class MainWindow
     {
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
         card.AddCssClass("update-card");
+        card.AddCssClass("update-settings");
         var heading = Gtk.Label.New(_localizer["settings.telemetry"]);
         heading.SetHalign(Gtk.Align.Start);
         heading.AddCssClass("title-4");
