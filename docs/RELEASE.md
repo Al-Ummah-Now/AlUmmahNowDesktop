@@ -28,6 +28,25 @@ the run stays green. The MSIX identity version is the tag's `X.Y.Z` plus `.0` (`
 Pull requests that touch packaging and manual runs are dry runs: every package is built and the listing files are
 checked, nothing is released or uploaded.
 
+## Daily preview
+
+`.github/workflows/daily-preview.yml` runs at 03:00 America/New_York. When main has commits since the last release
+tag and every push run of main's head (each platform's CI, CodeQL) finished green, it creates the next preview tag
+(`scripts/next-preview-tag.sh`: `v0.1.0-preview.2` → `v0.1.0-preview.3`; after a full `v0.1.0`, `v0.1.1-preview.1`).
+That tag runs `release.yml` exactly like one pushed by hand. Full releases are still tagged by hand. Actions → **Daily
+preview** → Run workflow says which tag it would push (dry run by default).
+
+It creates the tag with a GitHub App's token: a tag pushed with `GITHUB_TOKEN` starts no workflow, and the
+**release tags** ruleset lets only admins create `v*`. Owner setup, once (the same app serves Android):
+
+1. Org settings → Developer settings → GitHub Apps → **New GitHub App** ("Al Ummah Now release tagger"), no webhook,
+   repository permission **Contents: Read and write** only. Install it on AlUmmahNowDesktop and AlUmmahNowAndroid.
+2. Repo Settings → Rules → Rulesets → **release tags** → Bypass list → add the app (*Always allow*).
+3. Repo Settings → Environments → **release-tagger** → deployment branches: `main` only. In it: variable
+   `RELEASE_TAGGER_APP_ID` = the app's ID, secret `RELEASE_TAGGER_PRIVATE_KEY` = a private key made on the app page.
+
+Until then the run ends with a warning naming the missing values and tags nothing.
+
 ## Store listing files
 
 Microsoft Store listing per app and language, checked in, read by the `msstore` job through
