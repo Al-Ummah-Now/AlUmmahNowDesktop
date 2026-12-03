@@ -54,7 +54,7 @@ public sealed partial class App : Application
         UnhandledException += (_, e) =>
         {
             Log.For("app").Error("unhandled exception", e.Exception);
-            File.AppendAllText(ResultPath + ".crash.txt", LogScrubber.Scrub(e.Exception.ToString()) + "\n");
+            ReportCrash("unhandled", e.Exception.ToString());
             _telemetry.ReportCrash(e.Exception);
         };
 
@@ -64,6 +64,20 @@ public sealed partial class App : Application
     private static ITelemetryService _telemetry = NullTelemetryService.Instance;
 
     private static string ResultPath => DemoHooks.Result ?? "aun-studio-result.txt";
+
+    private static void ReportCrash(string what, string detail)
+    {
+        CrashLog.Write("studio " + what, detail);
+        try
+        {
+            // CI's scenarios read it next to their result
+            File.AppendAllText(ResultPath + ".crash.txt", (what == "theme" ? "theme: " : "") + LogScrubber.Scrub(detail) + "\n");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // An installed app's own folder (Program Files) is not writable: crash.log has it
+        }
+    }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -75,7 +89,7 @@ public sealed partial class App : Application
         catch (Exception ex)
         {
             // Never a dead Studio over styling: report it, keep the stock look.
-            File.AppendAllText(ResultPath + ".crash.txt", "theme: " + LogScrubber.Scrub(ex.ToString()) + "\n");
+            ReportCrash("theme", ex.ToString());
         }
 
         var automation = DemoHooks.Automation;
