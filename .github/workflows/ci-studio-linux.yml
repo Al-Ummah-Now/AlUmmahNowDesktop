@@ -130,9 +130,15 @@ jobs:
   # Lantern Glass owner-review frames (the whole window, nothing else): 1440x900 in en/ar, Light/Dark,
   # identity menu closed and open; 1920x1080 and the 1024x700 minimum (icon rail) in en/ar, Light/Dark.
   # Demo data without the demo notice (AUN_STORE_SHOT=1).
+  # One job per language, side by side: in one job the ~115 frames took 47-49 of its 50 minutes, and one run went over
+  # (#130). Each half takes about 25 minutes; 45 leaves room for a slow runner.
   review-shots:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, ar]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -153,6 +159,7 @@ jobs:
           GSK_RENDERER: cairo
           LIBGL_ALWAYS_SOFTWARE: "1"
           AUN_STORE_SHOT: "1"
+          LANG_SHOTS: ${{ matrix.lang }}
         run: |
           mkdir -p artifacts/review
           shot() { # <tab> <scene> <lang> <theme> <WIDTHxHEIGHT>
@@ -186,7 +193,7 @@ jobs:
           # Title-card thumbnails in the frame's language (tests/fixtures/studio-thumbs, scripts/title-cards.py).
           export AUN_DEMO_THUMBS=$PWD/tests/fixtures/studio-thumbs
           n=0
-          for lang in en ar; do for theme in dark light; do
+          for lang in $LANG_SHOTS; do for theme in dark light; do
             export AUN_STAGE_DIR=$PWD/staged-$lang
             shot uploads "" $lang $theme 1440x900; shot uploads channels $lang $theme 1440x900
             shot uploads "" $lang $theme 1920x1080; shot uploads "" $lang $theme 1024x700
@@ -206,33 +213,57 @@ jobs:
             shot videos searchfocus $lang $theme 1440x900
             n=$((n+27))
           done; done
-          for lang in en ar; do shot videos search $lang dark 1440x900; shot videos edit $lang dark 1440x900; shot videos delete $lang dark 1440x900; n=$((n+3)); done
+          for lang in $LANG_SHOTS; do shot videos search $lang dark 1440x900; shot videos edit $lang dark 1440x900; shot videos delete $lang dark 1440x900; n=$((n+3)); done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n
           # The narrow window has the rail, with each icon in the middle of its row.
           for f in artifacts/review/*1024x*.log; do grep -q "rail=True railCentered=True" "$f" || { echo "no centered rail: $f"; exit 1; }; done
+          if [ "$LANG_SHOTS" = en ]; then
           # The time the first video publishes at and the days of its month are named, in the language and its digits.
           for t in "First video publishes" "Sunday, November 22, 2026" "Previous month" "combo box	Hour" "combo box	Minute" "combo box	AM or PM"; do grep -F "$t" artifacts/review/linux-uploads-schedulepick-en-light-1440x900.atspi.txt; done
+          fi
+          if [ "$LANG_SHOTS" = ar ]; then
           for t in "يُنشر أول مرئي في" "الأحد، ٢٢ نوفمبر ٢٠٢٦" "الشهر السابق" "combo box	الساعة" "combo box	الدقيقة" "combo box	صباحًا أو مساءً"; do grep -F "$t" artifacts/review/linux-uploads-schedulepick-ar-light-1440x900.atspi.txt; done
+          fi
+          if [ "$LANG_SHOTS" = en ]; then
           # Days in US order, as on the web.
           grep -F "from Oct 25 to Nov 21" artifacts/review/linux-analytics-closed-en-light-1440x900.atspi.txt
           # The chart's 28 bars are seen on the light card: their edges, across the row above the axis.
           python3 scripts/edges-in-row.py artifacts/review/linux-analytics-closed-en-light-1440x900.png 650 360 840 3 50
           # The initials of the two accounts in Settings can be read on their circles.
           for f in artifacts/review/linux-settings-closed-en-*-1440x900.png; do python3 scripts/initials-contrast.py $f 897,228 897,267; done
+          fi
+          if [ "$LANG_SHOTS" = ar ]; then
           for f in artifacts/review/linux-settings-closed-ar-*-1440x900.png; do python3 scripts/initials-contrast.py $f 543,228 543,267; done
+          fi
           # Delete beside the selection can be read, outside a dialog too.
+          if [ "$LANG_SHOTS" = en ]; then
           for f in artifacts/review/linux-videos-selected-en-*-1440x900.png; do python3 scripts/initials-contrast.py $f 689,253; done
-          for f in artifacts/review/linux-videos-selected-ar-*-1440x900.png; do python3 scripts/initials-contrast.py $f 716,254; done
           grep -P "\tActing as$" artifacts/review/linux-uploads-channels-en-light-1440x900.atspi.txt
-          grep -P "\tتتصرّف باسم$" artifacts/review/linux-uploads-channels-ar-light-1440x900.atspi.txt
           grep -P "^button\t.*Masjid Media Team Channel · Editor$" artifacts/review/linux-uploads-channels-en-light-1440x900.atspi.txt
+          else
+          for f in artifacts/review/linux-videos-selected-ar-*-1440x900.png; do python3 scripts/initials-contrast.py $f 716,254; done
+          grep -P "\tتتصرّف باسم$" artifacts/review/linux-uploads-channels-ar-light-1440x900.atspi.txt
           grep -P "^button\t.*فريق إعلام المسجد قناة، محرّر$" artifacts/review/linux-uploads-channels-ar-light-1440x900.atspi.txt
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: studio-linux-review
+          name: studio-linux-review-${{ matrix.lang }}
           path: artifacts/review/*.png
+
+  # Both languages' frames in one artifact, under the name it always had.
+  review-shots-frames:
+    needs: review-shots
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/upload-artifact/merge@v4
+        with:
+          name: studio-linux-review
+          pattern: studio-linux-review-*
+          delete-merged: true
 
   # The update bar, the screen of an unsupported version and Settings → Updates, in both languages and modes.
   updates:
