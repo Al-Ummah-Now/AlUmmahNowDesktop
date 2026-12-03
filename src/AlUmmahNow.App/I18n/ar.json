@@ -622,5 +622,19 @@
   "notifications.title.liveSoon": "يبدأ قريبًا",
   "notifications.msg.liveSoon": "{0}: يبدأ «{1}» قريبًا",
   "notifications.title.premiereCancelled": "أُلغي عرضك الأول",
-  "notifications.msg.premiereCancelled": "تعذّر عرض «{0}». لم يتغيّر المرئي."
+  "notifications.msg.premiereCancelled": "تعذّر عرض «{0}». لم يتغيّر المرئي.",
+  "player.listen": "استماع",
+  "player.video": "المرئي",
+  "player.audioOnly": "صوت فقط",
+  "player.sleepTimer": "مؤقت النوم",
+  "player.sleepTimer.off": "إيقاف",
+  "player.sleepTimer.minutes": "{0} دقيقة",
+  "player.sleepTimer.endOfEpisode": "نهاية الحلقة",
+  "player.queue": "التالي",
+  "player.queue.empty": "قائمة التشغيل فارغة.",
+  "player.queue.clear": "مسح القائمة",
+  "downloads.title": "التنزيلات",
+  "downloads.empty": "لا توجد مرئيات منزّلة بعد.",
+  "downloads.wifiOnly": "التنزيل عبر الشبكات غير المحدودة فقط",
+  "downloads.remove": "إزالة التنزيل"
 }
