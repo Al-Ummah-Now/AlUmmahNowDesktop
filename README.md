@@ -119,8 +119,8 @@ spikes/                           throwaway validation (D9)
 
 Releases come only from `.github/workflows/release.yml`, from a tag on `main`. Nothing is uploaded by hand.
 
-- `v1.2.3` is a full release, the routine kind: the workflow creates a **draft** GitHub release that a person checks and publishes as the latest release.
-- `v1.2.3-preview.N` is a pre-release, only for a build someone wants tested first: the workflow publishes a GitHub **pre-release** at once.
+- `v1.2.3` is a full release, the routine kind: the **Daily release** workflow pushes the next one (patch bumped) whenever main is new and green, and `release.yml` publishes it at once as the **Latest** GitHub release, its signed `app-release.json` on the stable update channel.
+- `v1.2.3-preview.N` is a pre-release, pushed by hand only, for a build someone wants tested first: the workflow publishes a GitHub **pre-release** at once.
 - Both build production packages (`-p:AunProd=true`). QA is the default only for local, dev and CI builds and dry runs.
 - A pull request that changes packaging, or a manual run, is a dry run: the same builds and install checks, nothing released.
 
@@ -132,7 +132,7 @@ What the workflow does, in order:
 4. `tizen`: the TPK.
 5. `msstore`: a draft Partner Center submission with the listing files in `store/microsoft/`, when the Store secrets and variables exist.
 6. `manifest` and `sign`: `app-release.json` with every file's size and SHA-256, signed with the update-signing key. A tag without that key fails before anything is released.
-7. `release`: the draft or pre-release with every package, the signed manifest and `SHA256SUMS.txt`.
+7. `release`: the Latest release (or the pre-release) with every package, the signed manifest and `SHA256SUMS.txt`.
 
 No step fails because an owner value is missing: it is skipped with a notice and the run stays green. Signed MSIX (code-signing certificate), Microsoft Store uploads and Samsung-signed TPKs each wait for the owner inputs listed in `docs/OWNER_INPUTS.md`. Until then, every package is unsigned.
 

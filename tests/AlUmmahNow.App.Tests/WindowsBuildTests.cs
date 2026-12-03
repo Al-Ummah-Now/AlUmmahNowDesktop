@@ -48,6 +48,20 @@ public class WindowsBuildTests
         Assert.Contains("./scripts/check-dpi-manifest.ps1 $msix.FullName", release);
     }
 
+    [Fact]
+    public void Full_releases_publish_at_once_as_latest_on_the_stable_channel()
+    {
+        var release = File.ReadAllText(Path.Combine(Root, ".github", "workflows", "release.yml"));
+        // The daily full release is no draft waiting for a person
+        Assert.Contains("then mode=--prerelease; else mode=--latest; fi", release);
+        Assert.DoesNotContain("mode=--draft", release);
+        Assert.Contains("CHANNEL: ${{ needs.verify.outputs.prerelease == 'true' && 'beta' || 'stable' }}", release);
+        var daily = File.ReadAllText(Path.Combine(Root, ".github", "workflows", "daily-release.yml"));
+        Assert.StartsWith("name: Daily release\n", daily.Replace("\r\n", "\n"));
+        Assert.Contains("scripts/next-release-tag.sh", daily);
+        Assert.False(File.Exists(Path.Combine(Root, ".github", "workflows", "daily-preview.yml")));
+    }
+
     private static string FindRoot()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);

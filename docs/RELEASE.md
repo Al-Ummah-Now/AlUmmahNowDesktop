@@ -5,11 +5,12 @@
 packages** (`-p:AunProd=true`): they are the public downloads our sites link to. Only local, dev and CI builds (and
 release dry runs) default to QA; `AUN_ENV=qa` picks QA in any build.
 
-Routine releases are **full releases** (`v1.2.3`), pointing at production: unsigned does not mean preview. A
-pre-release tag is only for a build someone explicitly wants tested first. A full tag makes a draft GitHub release:
-check its assets (Windows setup, MSI, zip and MSIX, Linux `.deb` and Flatpak, Tizen TPK, `app-release.json` and its
-`.sig`, `SHA256SUMS.txt`), then publish it as a normal release marked latest. Installed builds then update to it
-(a preview install's beta channel takes the newer of beta and stable).
+Routine releases are **full releases** (`v1.2.3`), pointing at production: unsigned does not mean preview. The
+[daily release](#daily-release) pushes the next one (patch bumped) whenever main is new and green, and a full tag is
+**published at once as the Latest GitHub release**, no draft: every file is checked against the signed
+`app-release.json` (channel `stable`) before it goes up. Installed builds on the stable channel are offered it, and a
+preview install's beta channel takes the newer of beta and stable. A pre-release tag (`-preview.N`) is pushed by hand
+only, for a build someone explicitly wants tested first.
 
 Never upload to a store by hand; the one exception is the very first Microsoft Store submission, which Partner Center requires to be
 made in its web UI (step 2.4 below).
@@ -33,19 +34,19 @@ the run stays green. The MSIX identity version is the tag's `X.Y.Z` plus `.0` (`
 | `manifest` | `app-release.json`: every app file with its size and SHA-256. Dry runs sign and check it with a key made in the job | — |
 | `sign` | signs `app-release.json`; the only job with the key, for a tag whose commit is on `main`; checks the signature against the key list in the apps | secret `UPDATE_SIGNING_KEY` in the environment `update-signing`. Without it the tag **fails** and nothing is released |
 | `windows` → DPI check | `scripts/check-dpi-manifest.ps1` reads the manifest embedded in each exe (zip publish and MSIX) and fails unless it is per-monitor DPI aware (`PerMonitorV2`); without it text is blurry at 125%/150% scaling. The CI Windows workflows run it too | — |
-| `release` | draft GitHub release (pre-release for `-preview` tags) with everything above, the signed manifest (each file is checked against it) and `SHA256SUMS.txt` | — |
+| `release` | the GitHub release, published at once: Latest for a full tag, pre-release for a `-preview` tag, with everything above, the signed manifest (each file is checked against it) and `SHA256SUMS.txt` | — |
 
 Pull requests that touch packaging and manual runs are dry runs: every package is built and the listing files are
 checked, nothing is released or uploaded.
 
-## Daily preview
+## Daily release
 
-`.github/workflows/daily-preview.yml` runs at 03:00 America/New_York. When main has commits since the last release
-tag and every push run of main's head (each platform's CI, CodeQL) finished green, it creates the next preview tag
-(`scripts/next-preview-tag.sh`: `v0.1.0-preview.2` → `v0.1.0-preview.3`; after a full `v0.1.0`, `v0.1.1-preview.1`).
-That tag runs `release.yml` exactly like one pushed by hand (production packages, beta update channel). Full
-releases, the routine ones people download, are tagged by hand. Actions → **Daily
-preview** → Run workflow says which tag it would push (dry run by default).
+`.github/workflows/daily-release.yml` runs at 03:00 America/New_York. When main has commits since the last release
+tag and every push run of main's head (each platform's CI, CodeQL) finished green, it creates the next **full** release
+tag, the patch bumped (`scripts/next-release-tag.sh`: `v0.1.0` → `v0.1.1`; after a hand-pushed `v0.1.2-preview.N`,
+`v0.1.2`). That tag runs `release.yml` exactly like one pushed by hand, which publishes it as the Latest release on the
+stable update channel. `scripts/test-next-release-tag.sh` (run by CI) checks the numbering. Actions → **Daily
+release** → Run workflow says which tag it would push (dry run by default; untick it to push the tag).
 
 It creates the tag with a GitHub App's token: a tag pushed with `GITHUB_TOKEN` starts no workflow, and the
 **release tags** ruleset lets only admins create `v*`. Owner setup, once (the same app serves Android):

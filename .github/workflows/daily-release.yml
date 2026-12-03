@@ -1,7 +1,9 @@
-name: Daily preview
+name: Daily release
 # Once a day at 03:00 America/New_York: when main has commits since the last release tag and every CI run on main's
-# head passed, push the next preview tag (scripts/next-preview-tag.sh). The tag starts release.yml like a tag pushed
-# by hand, so the update-signing environment, the "release tags" ruleset and the on-main checks all still apply.
+# head passed, push the next full release tag, the patch bumped (scripts/next-release-tag.sh: v0.1.0 -> v0.1.1). The
+# tag starts release.yml like a tag pushed by hand, so the update-signing environment, the "release tags" ruleset and
+# the on-main checks all still apply, and release.yml publishes it at once as the Latest release (stable channel).
+# Routine releases are full releases; -preview.N tags are pushed by hand only, for a build someone wants tested first.
 #
 # The tag is created with a GitHub App's token, never GITHUB_TOKEN: a tag pushed with GITHUB_TOKEN starts no
 # workflow, and the ruleset lets only admins and its bypass list create v* tags. Owner setup (docs/RELEASE.md):
@@ -22,7 +24,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: daily-preview
+  group: daily-release
   cancel-in-progress: false
 jobs:
   decide:
@@ -56,7 +58,7 @@ jobs:
         run: |
           git fetch --tags --force origin +refs/heads/main:refs/remotes/origin/main
           head=$(git rev-parse origin/main)
-          tag=$(bash scripts/next-preview-tag.sh "$head")
+          tag=$(bash scripts/next-release-tag.sh "$head")
           if [ -z "$tag" ]; then echo "::notice::No new commits on main since the last release: no tag."; exit 0; fi
           # Every push run of main's head (CI per platform, CodeQL) must be finished and green.
           runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=main&event=push&head_sha=$head&per_page=100" \
