@@ -71,6 +71,14 @@ public sealed partial class App : Application
         if (DemoHooks.Theme is { Length: > 0 } theme) settings.Theme = theme == "dark" ? "dark" : "light";
         settings.Save(settingsPath);
         var localizer = new Localizer(settings.Language);
+#if DEMO_HOOKS
+        // A review frame uses only Settings controls. The real Admin window always excludes screen capture.
+        if (demo && DemoHooks.Scene == "crash-settings")
+        {
+            ShowCrashSettingsFrame(localizer, settings, settingsPath);
+            return;
+        }
+#endif
         var userAgent = "AlUmmahNowAdminWindows/" + version;
 
         IReviewService service;
@@ -162,6 +170,29 @@ public sealed partial class App : Application
 
 #if DEMO_HOOKS
     // ---------------- CI scenarios (AUN_DEMO=1 only) ----------------
+
+    private void ShowCrashSettingsFrame(Localizer localizer, AdminSettings settings, string settingsPath)
+    {
+        var panel = AdminWindow.BuildCrashSettings(localizer, settings, () => settings.Save(settingsPath));
+        var frame = new Microsoft.UI.Xaml.Controls.Border
+        {
+            Padding = new Thickness(24),
+            Child = panel,
+            FlowDirection = localizer.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+            RequestedTheme = settings.Theme == "dark" ? ElementTheme.Dark : ElementTheme.Light,
+        };
+        var window = new Window { Title = localizer["admin.name"], Content = frame };
+        window.Activate();
+        _endTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _endTimer.Interval = TimeSpan.FromSeconds(DemoHooks.ExitAfter);
+        _endTimer.IsRepeating = false;
+        _endTimer.Tick += (_, _) =>
+        {
+            if (ResultPath is { } result) File.WriteAllText(result, "Crash settings frame RESULT PASS");
+            window.Close();
+        };
+        _endTimer.Start();
+    }
 
     private void StartAutomation(bool demo, AdminSettings settings)
     {

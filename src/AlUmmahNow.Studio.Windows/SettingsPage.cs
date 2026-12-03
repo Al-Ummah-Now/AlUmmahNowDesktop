@@ -82,14 +82,20 @@ internal sealed class SettingsPage
         right.Children.Add(LanternGlass.Card(accountsBody, Footer(add)));
 
         var crashBody = new StackPanel { Spacing = 8 };
-        var reports = new CheckBox { Content = l["settings.crashReports"], IsChecked = settings.SendCrashReports };
-        reports.Click += (_, _) =>
+        crashBody.Children.Add(Heading(l["settings.crashReports.title"]));
+        var reports = new ToggleSwitch
         {
-            settings.SendCrashReports = reports.IsChecked == true;
+            Header = l["settings.crashReports"], IsOn = settings.SendCrashReports,
+            OnContent = l["updates.on"], OffContent = l["updates.off"],
+        };
+        AutomationProperties.SetName(reports, l["settings.crashReports"]);
+        reports.Toggled += (_, _) =>
+        {
+            settings.SendCrashReports = reports.IsOn;
             store.Save(settings);
         };
         crashBody.Children.Add(reports);
-        crashBody.Children.Add(new TextBlock { Text = l["settings.crashReports.note"], TextWrapping = TextWrapping.Wrap });
+        crashBody.Children.Add(new TextBlock { Text = l["settings.crashReports.note"], TextWrapping = TextWrapping.Wrap, Foreground = LanternGlass.Res("StudioMutedBrush") });
         right.Children.Add(LanternGlass.Card(crashBody));
 
         // Diagnostics: off until turned on; turning it off deletes what was kept.

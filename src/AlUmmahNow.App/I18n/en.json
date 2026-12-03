@@ -41,6 +41,7 @@
   "settings.telemetry.off": "Don't send",
   "settings.telemetry.on": "Send usage diagnostics",
   "settings.telemetry.note": "Off by default. Sends basic usage metrics to help fix bugs. Turning this off deletes unsent usage diagnostics.",
+  "settings.crashReports.title": "Crash reports",
   "settings.crashReports": "Send crash reports",
   "settings.crashReports.note": "Sends the app name, version, operating system, language, and scrubbed error details to help fix crashes.",
   "updates.title": "Updates",
