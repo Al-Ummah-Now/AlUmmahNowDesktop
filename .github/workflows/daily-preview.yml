@@ -1,0 +1,104 @@
+name: Daily preview
+# Once a day at 03:00 America/New_York: when main has commits since the last release tag and every CI run on main's
+# head passed, push the next preview tag (scripts/next-preview-tag.sh). The tag starts release.yml like a tag pushed
+# by hand, so the update-signing environment, the "release tags" ruleset and the on-main checks all still apply.
+#
+# The tag is created with a GitHub App's token, never GITHUB_TOKEN: a tag pushed with GITHUB_TOKEN starts no
+# workflow, and the ruleset lets only admins and its bypass list create v* tags. Owner setup (docs/RELEASE.md):
+# variable RELEASE_TAGGER_APP_ID and secret RELEASE_TAGGER_PRIVATE_KEY in the environment release-tagger, and the
+# app in the ruleset's bypass list. Until then the run says what is missing and tags nothing.
+on:
+  schedule:
+    # GitHub cron is UTC: 07:00 UTC is 03:00 EDT, 08:00 UTC is 03:00 EST. The job keeps the one that is 03:00.
+    - cron: '0 7 * * *'
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only say which tag it would push
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: daily-preview
+  cancel-in-progress: false
+jobs:
+  decide:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+      sha: ${{ steps.next.outputs.sha }}
+    steps:
+      - name: 03:00 in New York
+        id: clock
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          off=$(TZ=America/New_York date +%z)
+          case "$GITHUB_EVENT_NAME|$SCHEDULE|$off" in
+            "schedule|0 7 * * *|-0400" | "schedule|0 8 * * *|-0500" | workflow_dispatch*) echo "go=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "Not 03:00 in New York (UTC offset $off): the other schedule runs today." ;;
+          esac
+      - uses: actions/checkout@v4
+        if: steps.clock.outputs.go == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Next tag, when main is new and green
+        id: next
+        if: steps.clock.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --tags --force origin +refs/heads/main:refs/remotes/origin/main
+          head=$(git rev-parse origin/main)
+          tag=$(bash scripts/next-preview-tag.sh "$head")
+          if [ -z "$tag" ]; then echo "::notice::No new commits on main since the last release: no tag."; exit 0; fi
+          # Every push run of main's head (CI per platform, CodeQL) must be finished and green.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=main&event=push&head_sha=$head&per_page=100" \
+            --jq '[.workflow_runs[] | {name, status, conclusion}]')
+          echo "$runs" | jq -r '.[] | "\(.name): \(.status) \(.conclusion)"'
+          if ! echo "$runs" | jq -e 'any(.[]; .name == "CI")' > /dev/null; then
+            echo "::notice::No CI run on main's head ${head:0:7} yet: no tag today."; exit 0
+          fi
+          if ! echo "$runs" | jq -e 'all(.[]; .status == "completed" and (.conclusion | IN("success", "skipped", "neutral")))' > /dev/null; then
+            echo "::notice::CI on main's head ${head:0:7} is not finished and green: no tag today."; exit 0
+          fi
+          echo "Next: $tag on ${head:0:7}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$head" >> "$GITHUB_OUTPUT"
+
+  tag:
+    needs: decide
+    if: needs.decide.outputs.tag != '' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release-tagger
+    steps:
+      - name: Owner setup
+        id: ready
+        env:
+          APP_ID: ${{ vars.RELEASE_TAGGER_APP_ID }}
+          HAS_KEY: ${{ secrets.RELEASE_TAGGER_PRIVATE_KEY != '' }}
+        run: |
+          if [ -n "$APP_ID" ] && [ "$HAS_KEY" = true ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::release-tagger needs RELEASE_TAGGER_APP_ID and RELEASE_TAGGER_PRIVATE_KEY (docs/RELEASE.md): ${{ needs.decide.outputs.tag }} not pushed."; fi
+      - uses: actions/create-github-app-token@v1
+        if: steps.ready.outputs.ok == 'true'
+        id: app
+        with:
+          app-id: ${{ vars.RELEASE_TAGGER_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TAGGER_PRIVATE_KEY }}
+      - name: Push the tag
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ needs.decide.outputs.tag }}
+          SHA: ${{ needs.decide.outputs.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" --jq .ref
+          echo "::notice::Pushed $TAG on ${SHA:0:7}; release.yml builds it."
