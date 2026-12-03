@@ -8,7 +8,9 @@ using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.CoreBridge.Native.Studio;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Platform.Linux;
+#if DEMO_HOOKS
 using AlUmmahNow.Studio.Demo;
+#endif
 using AlUmmahNow.Studio.Encode;
 using AlUmmahNow.Studio.Linux;
 using AlUmmahNow.Studio.Shell;
@@ -35,12 +37,12 @@ Gst.Module.Initialize();
 var gstArgs = Array.Empty<string>();
 Gst.Functions.Init(ref gstArgs);
 
-var automation = Environment.GetEnvironmentVariable("AUN_AUTOMATION") ?? "";
-var tabName = Environment.GetEnvironmentVariable("AUN_TAB") ?? "uploads";
-var scene = Environment.GetEnvironmentVariable("AUN_SCENE") ?? "";
-var exitAfter = int.TryParse(Environment.GetEnvironmentVariable("AUN_EXIT_AFTER"), out var s) ? s : 0;
+var automation = DemoHooks.Automation;
+var tabName = DemoHooks.Tab;
+var scene = DemoHooks.Scene;
+var exitAfter = DemoHooks.ExitAfter;
 // CI and screenshots only: canned accounts and data, nothing sent to a server.
-var demo = Environment.GetEnvironmentVariable("AUN_DEMO") == "1";
+var demo = DemoHooks.Demo;
 
 var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
 var version = UpdateText.VersionOf(typeof(StudioWindow).Assembly);
@@ -48,11 +50,11 @@ log.Info($"Al Ummah Now Studio {version} for Linux, environment {environment.Nam
 
 var settingsStore = new SettingsStore(Path.Combine(configDir, "settings.json"));
 var settings = settingsStore.Load();
-if (demo && scene == "diagnostics") settings.TelemetryEnabled = Environment.GetEnvironmentVariable("AUN_DEMO_DIAGNOSTICS") == "on";
+if (demo && scene == "diagnostics") settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
 // A forced theme is the one Settings shows as chosen.
-if (Environment.GetEnvironmentVariable("AUN_THEME") is "dark" or "light") settings.Theme = Environment.GetEnvironmentVariable("AUN_THEME") == "light" ? ThemePreference.Light : ThemePreference.Dark;
+if (DemoHooks.Theme is "dark" or "light") settings.Theme = DemoHooks.Theme == "light" ? ThemePreference.Light : ThemePreference.Dark;
 // The saved language (Settings), Arabic by default; CI and screenshots force one with AUN_LANG.
-var localizer = new Localizer(Environment.GetEnvironmentVariable("AUN_LANG") is { Length: > 0 } lang ? lang : settings.Language);
+var localizer = new Localizer(DemoHooks.Language is { Length: > 0 } lang ? lang : settings.Language);
 
 var userAgent = "AlUmmahNowStudioLinux/" + version;
 // Opt-in crash reports and diagnostics (Settings → Diagnostics); demo mode never reports.
@@ -61,13 +63,15 @@ var telemetry = demo ? NullTelemetryService.Instance
 IStudioAccounts accounts;
 IApiTransport transport;
 Func<string, IUploadService> uploadServiceFor;
+#if DEMO_HOOKS
 if (demo)
 {
     accounts = new DemoAccounts(localizer.Language);
-    transport = new DemoTransport(DemoTransport.FeaturesOff(Environment.GetEnvironmentVariable("AUN_DEMO_FEATURES_OFF")), Environment.GetEnvironmentVariable("AUN_DEMO_THUMBS"), localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal));
+    transport = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal));
     uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
 }
 else
+#endif
 {
     var core = new CoreStudioAccounts(environment.AuthIssuer, environment.StudioClientId, new LibSecretStore("alummahnow-studio"), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
     accounts = core;
@@ -77,9 +81,13 @@ else
 
 var api = new StudioApiClient(transport);
 // Review frames, scene "active": a demo queue with one finished and one running job.
+#if DEMO_HOOKS
 var encode = demo && scene == "active"
     ? new EncodeQueue(new AlUmmahNow.Studio.Demo.DemoEncodeBackend("vaapih264enc"), AlUmmahNow.Studio.Demo.DemoEncodeBackend.Clock())
     : new EncodeQueue(new GStreamerEncodeBackend());
+#else
+var encode = new EncodeQueue(new GStreamerEncodeBackend());
+#endif
 
 // The check for a new version: none in a demo, or in a build that is no release.
 var updateInstall = demo ? UpdateInstall.Development : UpdateInstalls.OnLinux(UpdateInstalls.IsReleaseBuild, File.Exists("/.flatpak-info"), AppContext.BaseDirectory, UpdateApp.Studio);
@@ -91,7 +99,7 @@ app.OnActivate += (_, _) =>
 {
     Gtk.Widget.SetDefaultDirection(localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr);
     // Light or Dark (no "System"): the saved choice, Dark by default; CI and screenshots force one with AUN_THEME=dark|light.
-    var theme = Environment.GetEnvironmentVariable("AUN_THEME");
+    var theme = DemoHooks.Theme;
     if (theme is not ("dark" or "light")) theme = settings.Theme == ThemePreference.Light ? "light" : "dark";
     Adw.StyleManager.GetDefault().SetColorScheme(theme == "dark" ? Adw.ColorScheme.ForceDark : Adw.ColorScheme.ForceLight);
     // The view-model posts its updates to the GTK main loop's synchronization context.
@@ -107,11 +115,11 @@ app.OnActivate += (_, _) =>
     var banner = demo ? localizer["studio.shell.demo"] : environment.Name != "prod" ? localizer.Format("studio.shell.environment", environment.Name.ToUpperInvariant()) : null;
     // Review and store screenshots (AUN_STORE_SHOT=1, as on Windows) show the demo data without the notice:
     // real users never see it.
-    if (demo && Environment.GetEnvironmentVariable("AUN_STORE_SHOT") == "1") banner = null;
+    if (demo && DemoHooks.StoreShot) banner = null;
     StudioStyle.Apply();
     var window = new StudioWindow(app, localizer, shell, banner);
 
-    uploadsVm.Watch(Environment.GetEnvironmentVariable("AUN_WATCH_DIR") is { Length: > 0 } dir ? dir : settings.WatchFolder);
+    uploadsVm.Watch(DemoHooks.WatchDir is { Length: > 0 } dir ? dir : settings.WatchFolder);
     var uploads = new UploadPage(localizer, uploadsVm, shell, window.Window, path =>
     {
         settings.WatchFolder = path;
@@ -187,14 +195,16 @@ app.OnActivate += (_, _) =>
 
     _ = shell.InitializeAsync();
     // CI screenshots: stage a folder on the Upload page.
-    if (Environment.GetEnvironmentVariable("AUN_STAGE_DIR") is { Length: > 0 } stageDir) uploadsVm.AddFolder(stageDir, recursive: false);
+    if (DemoHooks.StageDir is { Length: > 0 } stageDir) uploadsVm.AddFolder(stageDir, recursive: false);
 
+#if DEMO_HOOKS
     EncodeJob? automationJob = null;
     if (automation.StartsWith("encode:", StringComparison.Ordinal))
     {
         var source = automation.Substring(7);
         automationJob = encode.Add(new EncodeRequest(source, source + ".out.mp4", EncodePreset.Lecture));
     }
+#endif
 
     if (updateScene != null)
     {
@@ -206,6 +216,7 @@ app.OnActivate += (_, _) =>
         });
     }
 
+#if DEMO_HOOKS
     if (scene.Length > 0)
     {
         GLib.Functions.TimeoutAdd(0, 4000, () =>
@@ -244,6 +255,7 @@ app.OnActivate += (_, _) =>
             return false;
         });
     }
+#endif
 };
 
 var rc = app.RunWithSynchronizationContext(null);

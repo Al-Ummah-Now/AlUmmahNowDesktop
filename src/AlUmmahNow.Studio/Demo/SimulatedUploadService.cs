@@ -1,3 +1,4 @@
+#if DEMO_HOOKS
 using AlUmmahNow.CoreBridge.Studio;
 
 namespace AlUmmahNow.Studio.Demo;
@@ -101,3 +102,4 @@ public sealed class SimulatedUploadService : IUploadService
         public UploadSnapshot Snapshot() => new(Id, Path, Title, Phase, Sent, Total, VideoId, null);
     }
 }
+#endif

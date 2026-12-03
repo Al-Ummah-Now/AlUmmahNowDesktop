@@ -1,3 +1,4 @@
+#if DEMO_HOOKS
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -125,3 +126,4 @@ namespace AlUmmahNow.App.Demo
             new LiveChatMessage { Id = id, OffsetMs = offset, AuthorName = author, Text = text, Role = role };
     }
 }
+#endif

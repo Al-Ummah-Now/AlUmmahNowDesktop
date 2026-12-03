@@ -86,6 +86,16 @@ jobs:
           dotnet publish src/AlUmmahNow.Admin.Windows -c Release -r win-x64 -p:Platform=x64 -p:BuildMsix=true -p:AunProd=true `
             -p:Version=${{ needs.gate.outputs.version }} -p:AdminPackageIdentity=$env:PACKAGE_NAME `
             -p:AppxPackageDir="$((Get-Location).Path)\out\msix\\"
+      - name: No test hooks in the MSIX
+        shell: pwsh
+        run: |
+          $msix = Get-ChildItem out/msix -Recurse -Filter *.msix | Select-Object -First 1
+          $dir = Join-Path $env:RUNNER_TEMP "msix-contents"
+          Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory($msix.FullName, $dir)
+          node scripts/no-test-hooks.mjs $dir
+          if ($LASTEXITCODE -ne 0) { throw "the MSIX carries test or automation hooks" }
       - name: Sign
         shell: pwsh
         env:

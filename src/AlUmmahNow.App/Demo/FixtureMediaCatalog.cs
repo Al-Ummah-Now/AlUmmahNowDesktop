@@ -1,3 +1,4 @@
+#if DEMO_HOOKS
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -67,3 +68,4 @@ namespace AlUmmahNow.App.Demo
         }
     }
 }
+#endif

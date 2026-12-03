@@ -188,6 +188,7 @@ internal sealed class CoreAdminAuth : IAdminAuth, IDisposable
     public void Dispose() => Manager.Dispose();
 }
 
+#if DEMO_HOOKS
 /// <summary>CI and screenshots: a signed-in reviewer, nothing sent anywhere.</summary>
 internal sealed class DemoAdminAuth : IAdminAuth
 {
@@ -219,3 +220,4 @@ internal sealed class DemoAdminAuth : IAdminAuth
 
     public Task AddPasskeyAsync(Func<CancellationToken, Task<bool>>? confirmSignInAgain = null, CancellationToken ct = default) => Task.CompletedTask;
 }
+#endif

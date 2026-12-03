@@ -1,3 +1,4 @@
+#if DEMO_HOOKS
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -86,3 +87,4 @@ namespace AlUmmahNow.App.Demo
         }
     }
 }
+#endif

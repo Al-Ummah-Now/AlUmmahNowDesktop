@@ -1,0 +1,109 @@
+using System;
+using System.Threading.Tasks;
+using AlUmmahNow.App.Navigation;
+using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.CoreBridge;
+
+namespace AlUmmahNow.App.Demo
+{
+    /// <summary>
+    /// Every environment variable that scripts an app for CI scenarios and review frames (AUN_DEMO, AUN_AUTOMATION, a
+    /// canned catalog and sign-in, ...), and the only place that reads them. A release has none of it: the build constant
+    /// <c>DEMO_HOOKS</c> is set by every build but the release workflow's (Directory.Build.props), and without it each
+    /// member below is its neutral value and the names are not in the assembly (scripts/no-test-hooks.mjs checks the
+    /// artifacts). Only <c>AUN_ENV</c>, which the README tells pre-release testers to set, is read where it is used.
+    /// </summary>
+    public static class DemoHooks
+    {
+#if DEMO_HOOKS
+        private static string? V(string name) => Environment.GetEnvironmentVariable(name);
+
+        public static bool Demo => V("AUN_DEMO") == "1";
+        public static string Automation => V("AUN_AUTOMATION") ?? "";
+        public static string Tab => V("AUN_TAB") ?? "uploads";
+        public static string Scene => V("AUN_SCENE") ?? "";
+        public static int ExitAfter => int.TryParse(V("AUN_EXIT_AFTER"), out var s) ? s : 0;
+        public static string? Result => V("AUN_RESULT");
+        public static string? Theme => V("AUN_THEME");
+        public static string? Language => V("AUN_LANG");
+        public static string? WindowSize => V("AUN_WINDOW_SIZE");
+        public static bool SimulateUploads => V("AUN_SIMULATE_UPLOADS") == "1";
+        public static bool StoreShot => V("AUN_STORE_SHOT") == "1";
+        public static string? StageDir => V("AUN_STAGE_DIR");
+        public static string? WatchDir => V("AUN_WATCH_DIR");
+        public static string? EndFile => V("AUN_END_FILE");
+        public static bool DiagnosticsOn => V("AUN_DEMO_DIAGNOSTICS") == "on";
+        public static string? FeaturesOff => V("AUN_DEMO_FEATURES_OFF");
+        public static string? Thumbs => V("AUN_DEMO_THUMBS");
+        public static string? Today => V("AUN_DEMO_TODAY");
+        public static string? Stream => V("AUN_DEMO_STREAM");
+        public static string? Role => V("AUN_DEMO_ROLE");
+        public static string? Hello => V("AUN_DEMO_HELLO");
+        public static string? FixtureMedia => V("AUN_FIXTURE_MEDIA");
+        public static string? UpdateScene => V("AUN_DEMO_UPDATE");
+        public static string? UpdateAnswer => V("AUN_DEMO_UPDATE_ANSWER");
+        public static bool ExpectNoCaption => V("AUN_EXPECT_CAPTION") == "0";
+        public static bool ExpectHighContrast => V("AUN_EXPECT_HIGH_CONTRAST") == "1";
+
+        /// <summary>The canned catalog of review frames, or null in a normal launch.</summary>
+        public static ICatalogClient? Catalog(string language) => Demo ? new DemoCatalogClient(Thumbs, language) : null;
+
+        /// <summary>CI's watch scenario plays a local fixture, never a remote stream.</summary>
+        public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) =>
+            FixtureMedia is { Length: > 0 } folder ? new FixtureMediaCatalog(catalog, folder, language) : catalog;
+
+        /// <summary>The fake sign-in of review frames, or null in a normal launch.</summary>
+        public static IAuthSession? Auth() => V("AUN_DEMO_AUTH") is { Length: > 0 } mode ? new DemoAuthSession(mode == "waiting") : null;
+
+        /// <summary>The fixture live streams of review frames, or null in a normal launch.</summary>
+        public static ILiveClient? Live(string language) =>
+            V("AUN_DEMO_LIVE") is "1" or "off" ? new DemoLiveClient(FixtureMedia, language, V("AUN_DEMO_LIVE") == "off", V("AUN_DEMO_REMIND") == "fail") : null;
+
+        /// <summary>Whether a CI scenario that waits for the script's file still waits.</summary>
+        public static Func<bool> EndWaits() => AutomationEnd.FromEnvironment().Waits;
+
+        public static Route? LiveRoute(string automation) => LiveAutomation.RouteOf(automation);
+
+        public static Task LiveActAsync(string automation, Func<LiveWatchViewModel?> page, AuthViewModel auth) => LiveAutomation.ActAsync(automation, page, auth);
+
+        public static bool? LivePassed(string automation, LiveListViewModel list, LiveWatchViewModel? page, AuthViewModel auth, double furthest) =>
+            LiveAutomation.Passed(automation, list, page, auth, furthest);
+#else
+        public static bool Demo => false;
+        public static string Automation => "";
+        public static string Tab => "uploads";
+        public static string Scene => "";
+        public static int ExitAfter => 0;
+        public static string? Result => null;
+        public static string? Theme => null;
+        public static string? Language => null;
+        public static string? WindowSize => null;
+        public static bool SimulateUploads => false;
+        public static bool StoreShot => false;
+        public static string? StageDir => null;
+        public static string? WatchDir => null;
+        public static string? EndFile => null;
+        public static bool DiagnosticsOn => false;
+        public static string? FeaturesOff => null;
+        public static string? Thumbs => null;
+        public static string? Today => null;
+        public static string? Stream => null;
+        public static string? Role => null;
+        public static string? Hello => null;
+        public static string? FixtureMedia => null;
+        public static string? UpdateScene => null;
+        public static string? UpdateAnswer => null;
+        public static bool ExpectNoCaption => false;
+        public static bool ExpectHighContrast => false;
+
+        public static ICatalogClient? Catalog(string language) => null;
+        public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) => catalog;
+        public static IAuthSession? Auth() => null;
+        public static ILiveClient? Live(string language) => null;
+        public static Func<bool> EndWaits() => () => false;
+        public static Route? LiveRoute(string automation) => null;
+        public static Task LiveActAsync(string automation, Func<LiveWatchViewModel?> page, AuthViewModel auth) => Task.CompletedTask;
+        public static bool? LivePassed(string automation, LiveListViewModel list, LiveWatchViewModel? page, AuthViewModel auth, double furthest) => null;
+#endif
+    }
+}

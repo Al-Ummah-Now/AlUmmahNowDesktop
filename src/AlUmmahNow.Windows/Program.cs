@@ -21,8 +21,10 @@ public sealed partial class App : Application
     private Window? _window;
 
     // Held in fields: a DispatcherQueueTimer referenced only locally can be garbage collected.
+#if DEMO_HOOKS
     private DispatcherQueueTimer? _sampleTimer;
     private DispatcherQueueTimer? _endTimer;
+#endif
     private DispatcherQueueTimer? _updateTimer;
 
     public App()
@@ -40,7 +42,7 @@ public sealed partial class App : Application
 
     private static void ReportCrash(string text)
     {
-        var path = Environment.GetEnvironmentVariable("AUN_RESULT") ?? "aun-result.txt";
+        var path = DemoHooks.Result ?? "aun-result.txt";
         File.AppendAllText(path + ".crash.txt", text + "\n");
     }
 
@@ -75,34 +77,28 @@ public sealed partial class App : Application
         var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
         var store = new SettingsStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "settings.json"));
         var settings = store.Load();
-        if (Environment.GetEnvironmentVariable("AUN_LANG") is { Length: > 0 } lang) settings.Language = lang;
-        if (Enum.TryParse<ThemePreference>(Environment.GetEnvironmentVariable("AUN_THEME"), true, out var theme)) settings.Theme = theme;
-        var automation = Environment.GetEnvironmentVariable("AUN_AUTOMATION") ?? "";
-        if (Environment.GetEnvironmentVariable("AUN_DEMO") == "1" && automation == "diagnostics")
-            settings.TelemetryEnabled = Environment.GetEnvironmentVariable("AUN_DEMO_DIAGNOSTICS") == "on";
-        var exitAfter = int.TryParse(Environment.GetEnvironmentVariable("AUN_EXIT_AFTER"), out var s) ? s : 0;
+        if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang;
+        if (Enum.TryParse<ThemePreference>(DemoHooks.Theme, true, out var theme)) settings.Theme = theme;
+        var automation = DemoHooks.Automation;
+        if (DemoHooks.Demo && automation == "diagnostics")
+            settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
+        var exitAfter = DemoHooks.ExitAfter;
 
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("AlUmmahNowWindows/0.1");
         // AUN_DEMO=1: fixture catalog for the store screenshots (no network, never in a normal launch).
-        ICatalogClient catalog = Environment.GetEnvironmentVariable("AUN_DEMO") == "1"
-            ? new DemoCatalogClient(Environment.GetEnvironmentVariable("AUN_DEMO_THUMBS"), settings.Language)
-            : new HttpCatalogClient(http, environment.VideosApi);
+        ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi);
         // CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
-        if (Environment.GetEnvironmentVariable("AUN_FIXTURE_MEDIA") is { Length: > 0 } fixtureMedia) catalog = new FixtureMediaCatalog(catalog, fixtureMedia, settings.Language);
+        catalog = DemoHooks.WithFixtureMedia(catalog, settings.Language);
         var localizer = new Localizer(settings.Language);
         var navigator = new Navigator();
         var secureStore = new DpapiSecureStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "secure"));
-        IAuthSession authSession = Environment.GetEnvironmentVariable("AUN_DEMO_AUTH") is { Length: > 0 } demoAuth
-            ? new DemoAuthSession(demoAuth == "waiting")
-            : new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, secureStore, new ShellBrowserLauncher(), localizer["auth.browser.done"]);
+        IAuthSession authSession = DemoHooks.Auth()
+            ?? new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, secureStore, new ShellBrowserLauncher(), localizer["auth.browser.done"]);
         var auth = new AuthViewModel(authSession);
         auth.Restore();
         // AUN_DEMO_LIVE=1: fixture streams for review frames and the live scenarios (no network, never in a normal launch).
-        ILiveClient live = Environment.GetEnvironmentVariable("AUN_DEMO_LIVE") is "1" or "off"
-            ? new DemoLiveClient(Environment.GetEnvironmentVariable("AUN_FIXTURE_MEDIA"), settings.Language,
-                Environment.GetEnvironmentVariable("AUN_DEMO_LIVE") == "off", Environment.GetEnvironmentVariable("AUN_DEMO_REMIND") == "fail")
-            : new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
+        ILiveClient live = DemoHooks.Live(settings.Language) ?? new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
         var coreVersion = CoreRuntime.VersionOrNone();
         var ui = DispatcherQueue.GetForCurrentThread();
         var player = new WindowsMediaPlayer(ui);
@@ -118,9 +114,9 @@ public sealed partial class App : Application
         var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Msix, IsBusy);
         var updateStore = new UpdateStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "updates.json"));
         var updates = updateScene?.Service ?? WindowsInstall.Service("viewer", environment.VideosApi, version, "AlUmmahNowWindows/" + version,
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow"), updateStore, Environment.GetEnvironmentVariable("AUN_DEMO") == "1", IsBusy, WindowsEnd.Close);
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow"), updateStore, DemoHooks.Demo, IsBusy, WindowsEnd.Close);
         // Demo mode and CI scenarios never report.
-        if (Environment.GetEnvironmentVariable("AUN_DEMO") != "1")
+        if (!DemoHooks.Demo)
             _telemetry = CoreTelemetryService.Start(environment.VideosApi, "AlUmmahNowWindows/" + version, version, localizer.Language,
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "telemetry.json"), settings.TelemetryEnabled);
         var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry);
@@ -156,6 +152,7 @@ public sealed partial class App : Application
         _window.VisibilityChanged += (_, e) => shell.SetHidden(!e.Visible);
         _window.Activate();
 
+#if DEMO_HOOKS
         var furthest = 0d;
         var sawCaption = false;
         if (exitAfter > 0)
@@ -174,10 +171,10 @@ public sealed partial class App : Application
             var end = _endTimer = ui.CreateTimer();
             end.Interval = TimeSpan.FromSeconds(exitAfter);
             end.IsRepeating = false;
-            var told = AutomationEnd.FromEnvironment();
+            var told = DemoHooks.EndWaits();
             end.Tick += (_, _) =>
             {
-                if (told.Waits())
+                if (told())
                 {
                     end.Interval = TimeSpan.FromMilliseconds(500);
                     end.Start();
@@ -185,8 +182,8 @@ public sealed partial class App : Application
                 }
 
                 var isWatch = automation.StartsWith("watch:", StringComparison.Ordinal);
-                var pass = isWatch ? furthest > 2 && (sawCaption || Environment.GetEnvironmentVariable("AUN_EXPECT_CAPTION") == "0")
-                    : LiveAutomation.Passed(automation, shell.LiveList, shell.LiveWatch, auth, furthest) is { } asAsked ? asAsked
+                var pass = isWatch ? furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption)
+                    : DemoHooks.LivePassed(automation, shell.LiveList, shell.LiveWatch, auth, furthest) is { } asAsked ? asAsked
                     : shell.Home.Rails.Count > 0;
                 var updateWrong = updateScene?.Wrong(shell.Updates);
                 if (updateWrong == null && updateScene != null && !shell.Updates.IsPainted) updateWrong = "not the system's colors";
@@ -196,14 +193,15 @@ public sealed partial class App : Application
                 var title = titleBar.PreferredTheme;
                 var (looked, strays) = SystemBrushes.Strays(shell.Root);
                 pass = pass && updateWrong == null && shell.IsBuiltOnce && shell.LiveTitlesAreWhole && wrong.Length == 0 && title == TitleTheme() && strays.Length == 0
-                    && (Environment.GetEnvironmentVariable("AUN_EXPECT_HIGH_CONTRAST") != "1" || (SystemBrushes.IsHighContrast && looked > 0));
-                File.WriteAllText(Environment.GetEnvironmentVariable("AUN_RESULT") ?? "aun-result.txt",
+                    && (!DemoHooks.ExpectHighContrast || (SystemBrushes.IsHighContrast && looked > 0));
+                File.WriteAllText(DemoHooks.Result ?? "aun-result.txt",
                     $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole} RESULT {(pass ? "PASS" : "FAIL")}");
                 player.Stop();
                 Exit();
             };
             end.Start();
         }
+#endif
 
         var started = shell.StartAsync();
         _ = updates.RunAsync(closing.Token);
@@ -221,12 +219,12 @@ public sealed partial class App : Application
             act.Start();
         }
 
-        if (Environment.GetEnvironmentVariable("AUN_DEMO") == "1" && automation == "diagnostics") navigator.Push(new Route.Settings());
+        if (DemoHooks.Demo && automation == "diagnostics") navigator.Push(new Route.Settings());
         else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
-        if (LiveAutomation.RouteOf(automation) is { } route)
+        if (DemoHooks.LiveRoute(automation) is { } route)
         {
             navigator.Push(route);
-            _ = LiveAutomation.ActAsync(automation, () => shell.LiveWatch, auth);
+            _ = DemoHooks.LiveActAsync(automation, () => shell.LiveWatch, auth);
         }
 
         await started;

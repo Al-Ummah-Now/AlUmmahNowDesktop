@@ -147,7 +147,7 @@ internal sealed class AdminWindow
         catch (Exception ex)
         {
             Logger.Error("render failed", ex);
-            if (Environment.GetEnvironmentVariable("AUN_DEMO") == "1" && Environment.GetEnvironmentVariable("AUN_RESULT") is { Length: > 0 } result)
+            if (AlUmmahNow.App.Demo.DemoHooks.Demo && AlUmmahNow.App.Demo.DemoHooks.Result is { Length: > 0 } result)
                 File.AppendAllText(result + ".crash.txt", LogScrubber.Scrub(ex.ToString()) + "\n");
         }
     }
@@ -188,7 +188,7 @@ internal sealed class AdminWindow
             return;
         }
 
-        var result = _c.Demo && Environment.GetEnvironmentVariable("AUN_DEMO_HELLO") != "ask" ? HelloResult.Verified : await Hello.VerifyAsync(Hwnd, L["admin.lock.prompt"]);
+        var result = _c.Demo && AlUmmahNow.App.Demo.DemoHooks.Hello != "ask" ? HelloResult.Verified : await Hello.VerifyAsync(Hwnd, L["admin.lock.prompt"]);
         if (result != HelloResult.Verified)
         {
             _signInError = result == HelloResult.NotAvailable ? L["admin.lock.unavailable"] : L["admin.lock.failed"];

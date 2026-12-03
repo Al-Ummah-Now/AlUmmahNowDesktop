@@ -184,7 +184,7 @@ internal sealed class StudioWindow
             presenter.PreferredMinimumHeight = (int)Math.Ceiling(StudioWindowSize.MinHeight * scale);
         }
 
-        var (width, height) = StudioWindowSize.Initial(Environment.GetEnvironmentVariable("AUN_WINDOW_SIZE"));
+        var (width, height) = StudioWindowSize.Initial(AlUmmahNow.App.Demo.DemoHooks.WindowSize);
         Window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32((int)Math.Ceiling(width * scale), (int)Math.Ceiling(height * scale)));
         Window.SizeChanged += (_, e) => SetRail(StudioWindowSize.IsRail(e.Size.Width));
         SetRail(StudioWindowSize.IsRail(width));

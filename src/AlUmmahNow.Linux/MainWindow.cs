@@ -1,3 +1,4 @@
+using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Live;
 using AlUmmahNow.App.Media;
@@ -55,7 +56,7 @@ public sealed partial class MainWindow
         _home = new HomeViewModel(catalog, localizer, navigator);
         _window = Adw.ApplicationWindow.New(app);
         // Review frames ask for a size ("WIDTHxHEIGHT", AUN_WINDOW_SIZE), such as a full-page capture; else 1280x800.
-        var size = (Environment.GetEnvironmentVariable("AUN_WINDOW_SIZE") ?? "").Split('x');
+        var size = (DemoHooks.WindowSize ?? "").Split('x');
         _window.SetDefaultSize(
             size.Length == 2 && int.TryParse(size[0], out var w) && w >= 1024 ? w : 1280,
             size.Length == 2 && int.TryParse(size[1], out var h) && h >= 700 ? h : 800);

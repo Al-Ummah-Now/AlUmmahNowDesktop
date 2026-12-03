@@ -1,3 +1,4 @@
+#if DEMO_HOOKS
 using AlUmmahNow.Studio.Encode;
 
 namespace AlUmmahNow.Studio.Demo;
@@ -55,3 +56,4 @@ public sealed class DemoEncodeBackend : IEncodeBackend
         queue.Add(new EncodeRequest(Path.Combine(folder, RunningFile), Path.Combine(folder, "seerah-part-4.encoded.mp4"), EncodePreset.Conference));
     }
 }
+#endif
