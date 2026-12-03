@@ -22,6 +22,8 @@ using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Institution;
+using AlUmmahNow.Studio.Engines;
+using AlUmmahNow.Studio.Timeline;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -132,10 +134,15 @@ public sealed partial class App : Application
         ICaptionsApi captionsApi;
         IInstitutionApi institutionApi;
         IInsightsApi insightsApi;
-        // On-device transcription and pre-encoding need Core's whisper and HLS packaging (v0.4); until then they stay hidden.
-        IOnDeviceTranscriber? transcriber = null;
-        PreEncodeCoordinator? preEncoder = null;
-#if DEMO_HOOKS
+        IOnDeviceTranscriber transcriber;
+        IRenditionsApi renditionsApi;
+        // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
+        // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
+        var probe = new CoreMediaProbe();
+        var modelsDir = DemoHooks.ModelsDir is { Length: > 0 } md ? md : Path.Combine(dataRoot, "models");
+        // AUN_REAL_MEDIA=1 runs a demo pre-encode on the real encoder and packaging (CI); otherwise demo media is simulated.
+        var realMedia = !demo || DemoHooks.RealMedia;
+        #if DEMO_HOOKS
         if (demo)
         {
             var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar");
@@ -146,9 +153,9 @@ public sealed partial class App : Application
             captionsApi = demoServices;
             institutionApi = demoServices;
             insightsApi = demoServices;
-            transcriber = new DemoTranscriber();
-            var demoMedia = new DemoRenditionPackaging();
-            preEncoder = new PreEncodeCoordinator(() => new LocalRenditionJob(demoMedia, demoMedia, demoMedia, demoServices), Path.Combine(dataRoot, "demo-renditions"));
+            renditionsApi = demoServices;
+            // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
+            transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
         else
 #endif
@@ -163,6 +170,23 @@ public sealed partial class App : Application
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
+            renditionsApi = services;
+            transcriber = new CoreOnDeviceTranscriber(modelsDir);
+        }
+
+        PreEncodeCoordinator preEncoder;
+        #if DEMO_HOOKS
+        if (!realMedia)
+        {
+            var demoMedia = new DemoRenditionPackaging();
+            preEncoder = new PreEncodeCoordinator(() => new LocalRenditionJob(demoMedia, demoMedia, demoMedia, renditionsApi), Path.Combine(dataRoot, "demo-renditions"));
+        }
+        else
+        #endif
+        {
+            var packaging = new CoreRenditionPackaging();
+            var rungEncoder = new MediaFoundationRungEncoder();
+            preEncoder = new PreEncodeCoordinator(() => new LocalRenditionJob(probe, rungEncoder, packaging, renditionsApi) { EncoderName = $"Al Ummah Now Studio {version} (Windows)" }, Path.Combine(dataRoot, "renditions"));
         }
 
         var api = new StudioApiClient(transport);
@@ -222,10 +246,12 @@ public sealed partial class App : Application
             return file?.Path;
         }
 
-        async Task<string?> PickSaveAsync(string suggestedName)
+        Task<string?> PickSaveAsync(string suggestedName) => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggestedName), "CSV", ".csv");
+
+        async Task<string?> PickSaveAsAsync(string suggestedName, string typeLabel, string extension)
         {
-            var picker = new global::Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = Path.GetFileNameWithoutExtension(suggestedName) };
-            picker.FileTypeChoices.Add("CSV", new List<string> { ".csv" });
+            var picker = new global::Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = suggestedName };
+            picker.FileTypeChoices.Add(typeLabel, new List<string> { extension });
             WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window.Window));
             var file = await picker.PickSaveFileAsync();
             return file?.Path;
@@ -250,7 +276,8 @@ public sealed partial class App : Application
         // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
         var pages = new StudioPages(shell, analyticsVm, tabName);
         var encodePage = new EncodePage(localizer, encode);
-        var timeline = new TimelinePage(localizer);
+        var editorVm = new EditorViewModel(new CoreEdlEditing(), probe, new MediaCompositionRenderer());
+        var timeline = new TimelinePage(localizer, editorVm, uploadsVm, PickFilesAsync, () => PickFileAsync(new[] { EditorTime.ProjectExtension, ".json" }), PickSaveAsAsync);
         var captionsVm = new CaptionsViewModel(shell, api, captionsApi, transcriber);
         var captions = new CaptionsPage(localizer, captionsVm, () => window.Window.Content?.XamlRoot, () => PickFileAsync(UploadPlanner.VideoExtensions));
         var insightsVm = new InsightsViewModel(shell, api, insightsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
@@ -289,6 +316,7 @@ public sealed partial class App : Application
             StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
             StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
             StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
+            StudioPages.Timeline => scene != "editor" || editorVm.Clips.Count >= 3,
             _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
         };
 #endif
@@ -360,6 +388,7 @@ public sealed partial class App : Application
                 else if (act == "active") AlUmmahNow.Studio.Demo.DemoEncodeBackend.Seed(encode, Path.GetTempPath());
                 // The demo's second channel has no videos: the Videos empty state.
                 else if (act == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
+                else if (act == "editor") _ = RunEditorSceneAsync();
                 else if (act.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(act);
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
@@ -371,6 +400,13 @@ public sealed partial class App : Application
                 else videos.RunScene(act);
             };
             _sceneTimer.Start();
+        }
+
+        // CI: the editor scene, then (AUN_EXPORT_TO) a real export of the cut timeline through MediaComposition.
+        async Task RunEditorSceneAsync()
+        {
+            await timeline.RunSceneAsync((DemoHooks.EditorFiles ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries));
+            if (DemoHooks.ExportTo is { Length: > 0 } output) await editorVm.ExportAsync(output);
         }
 
         if (exitAfter > 0)
@@ -408,8 +444,11 @@ public sealed partial class App : Application
 
                 var snapshot = uploadsVm.Items;
                 var uploadsDone = snapshot.Count > 0 && snapshot.All(i => i.Phase == UploadPhase.Done);
+                var preEncoded = snapshot.Select(i => preEncoder.StatusOf(i.Id)?.Outcome).FirstOrDefault(o => o != null);
                 var pass = job != null ? job.Status == EncodeStatus.Completed
                     : automation == "shell" ? shell.State == ShellState.Ready && shell.ActiveChannel != null
+                    : automation == "export" ? editorVm.ExportedPath is { } exported && new FileInfo(exported).Length > 0
+                    : automation == "preencode" ? preEncoded == RenditionOutcomeKind.Ready
                     : uploadsDone || tabName != "uploads";
                 var look = LanternGlass.Look(window.Window.Content);
                 var cutOff = pages.Current == StudioPages.Uploads ? LanternGlass.CutOff(uploads.Root) : "";
