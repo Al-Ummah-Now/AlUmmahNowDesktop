@@ -20,6 +20,8 @@ using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Studio.Videos;
 using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Updates.Views;
+using AlUmmahNow.Studio.Captions;
+using AlUmmahNow.Studio.Institution;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -127,6 +129,12 @@ public sealed partial class App : Application
         IStudioAccounts accounts;
         IApiTransport transport;
         Func<string, IUploadService> uploadServiceFor;
+        ICaptionsApi captionsApi;
+        IInstitutionApi institutionApi;
+        IInsightsApi insightsApi;
+        // On-device transcription and pre-encoding need Core's whisper and HLS packaging (v0.4); until then they stay hidden.
+        IOnDeviceTranscriber? transcriber = null;
+        PreEncodeCoordinator? preEncoder = null;
 #if DEMO_HOOKS
         if (demo)
         {
@@ -134,6 +142,13 @@ public sealed partial class App : Application
             transport = canned;
             accounts = new DemoAccounts(localizer.Language, canned.Avatar);
             uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
+            var demoServices = new DemoStudioServices(localizer.Language);
+            captionsApi = demoServices;
+            institutionApi = demoServices;
+            insightsApi = demoServices;
+            transcriber = new DemoTranscriber();
+            var demoMedia = new DemoRenditionPackaging();
+            preEncoder = new PreEncodeCoordinator(() => new LocalRenditionJob(demoMedia, demoMedia, demoMedia, demoServices), Path.Combine(dataRoot, "demo-renditions"));
         }
         else
 #endif
@@ -143,6 +158,11 @@ public sealed partial class App : Application
             accounts = core;
             transport = new CoreApiTransport(core, environment.VideosApi, userAgent, localizer.Language);
             uploadServiceFor = account => new CoreUploadService(core, environment.VideosApi, userAgent, Path.Combine(dataRoot, "uploads"), account);
+            var session = new AccountsAuthSession(core);
+            var services = new StudioServicesClient(new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language));
+            captionsApi = services;
+            institutionApi = services;
+            insightsApi = services;
         }
 
         var api = new StudioApiClient(transport);
@@ -154,7 +174,7 @@ public sealed partial class App : Application
                 settingsStore.Save(settings);
             });
         _uploads = new UploadsViewModel(shell, api, uploadServiceFor, Path.Combine(dataRoot, demo ? "demo" : "studio"),
-            demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+            demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null) { PreEncoder = preEncoder };
         var uploadsVm = _uploads;
         // Review frames, scene "active": a demo queue with one finished and one running job.
 #if DEMO_HOOKS
@@ -193,6 +213,24 @@ public sealed partial class App : Application
             return files.Select(f => f.Path).ToList();
         }
 
+        async Task<string?> PickFileAsync(IEnumerable<string> extensions)
+        {
+            var picker = new global::Windows.Storage.Pickers.FileOpenPicker();
+            foreach (var ext in extensions) picker.FileTypeFilter.Add(ext);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window.Window));
+            var file = await picker.PickSingleFileAsync();
+            return file?.Path;
+        }
+
+        async Task<string?> PickSaveAsync(string suggestedName)
+        {
+            var picker = new global::Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = Path.GetFileNameWithoutExtension(suggestedName) };
+            picker.FileTypeChoices.Add("CSV", new List<string> { ".csv" });
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window.Window));
+            var file = await picker.PickSaveFileAsync();
+            return file?.Path;
+        }
+
         var uploads = new UploadPage(localizer, uploadsVm, shell, () => window.Window.Content?.XamlRoot, PickFilesAsync, PickFolderAsync, path =>
         {
             settings.WatchFolder = path;
@@ -213,9 +251,19 @@ public sealed partial class App : Application
         var pages = new StudioPages(shell, analyticsVm, tabName);
         var encodePage = new EncodePage(localizer, encode);
         var timeline = new TimelinePage(localizer);
+        var captionsVm = new CaptionsViewModel(shell, api, captionsApi, transcriber);
+        var captions = new CaptionsPage(localizer, captionsVm, () => window.Window.Content?.XamlRoot, () => PickFileAsync(UploadPlanner.VideoExtensions));
+        var insightsVm = new InsightsViewModel(shell, api, insightsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+        var reports = new InsightsPage(localizer, insightsVm, PickSaveAsync);
+        var institutionVm = new InstitutionViewModel(shell, institutionApi);
+        var brand = new BrandPage(localizer, institutionVm, () => window.Window.Content?.XamlRoot,
+            () => PickFileAsync(new[] { ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mp3", ".m4a", ".wav" }));
         window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], Symbol.Upload, uploads.Root);
         window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], Symbol.List, videos.Root);
+        window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], Symbol.ClosedCaption, captions.Root);
         window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], Symbol.Calculator, analytics.Root);
+        window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], Symbol.ViewAll, reports.Root);
+        window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], Symbol.People, brand.Root);
         window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], Symbol.Video, encodePage.Root);
         window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], Symbol.Edit, timeline.Root);
         // The check for a new version: none in a demo, or in a build that is no release.
@@ -233,6 +281,17 @@ public sealed partial class App : Application
         window.AddPage(StudioPages.Settings, localizer["studio.tab.settings"], Symbol.Setting, settingsPage.Root);
         window.UsePages(pages);
         window.SearchRequested += (_, q) => videos.SearchFor(q);
+
+#if DEMO_HOOKS
+        // Studio screens (E19): the scene's data actually rendered, not only the shell.
+        bool SceneOk() => tabName switch
+        {
+            StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
+            StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
+            StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
+            _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
+        };
+#endif
         window.Window.Activate();
         // Features are re-read when Studio comes back to the foreground (at most once a minute).
         window.Window.Activated += (sender, e) =>
@@ -301,6 +360,14 @@ public sealed partial class App : Application
                 else if (act == "active") AlUmmahNow.Studio.Demo.DemoEncodeBackend.Seed(encode, Path.GetTempPath());
                 // The demo's second channel has no videos: the Videos empty state.
                 else if (act == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
+                else if (act.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(act);
+                else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
+                else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
+                else if (act == "preencode")
+                {
+                    uploadsVm.Start();
+                    uploads.ShowQueue();
+                }
                 else videos.RunScene(act);
             };
             _sceneTimer.Start();
@@ -361,6 +428,8 @@ public sealed partial class App : Application
                     && (!scene.StartsWith("highcontrast", StringComparison.Ordinal) || (LanternGlass.IsHighContrast && looked > 0))
                     && uploads.ScheduleIs(act)
                     && (act is not ("edit" or "bulk" or "delete" or "channels" or "schedulepick" or "schedulesoonpick") || !LanternGlass.IsHighContrast || window.HasPopup);
+                var sceneOk = SceneOk();
+                pass = pass && sceneOk;
                 var updateWrong = updateScene?.Wrong(updateViews);
                 if (updateWrong == null && updateScene != null && !updateViews.IsPainted) updateWrong = "not the system's colors";
                 if (updateWrong == null && captureUpdate && updateScene!.IsInSettings && updateViews.IsSectionShown && !settingsPage.IsUpdateCardInView)
@@ -368,7 +437,7 @@ public sealed partial class App : Application
                 pass = pass && updateWrong == null;
                 var updateLine = updateScene == null ? "" : $" update={updateScene.Name}:{updateWrong ?? "ok"}";
                 var captureLine = captureUpdate ? $" pid={Environment.ProcessId} hwnd={hwnd.ToInt64()} lang={localizer.Language} updatesScrolled={triedUpdateScroll}" : "";
-                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} scene={scene}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
+                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} scene={scene} sceneOk={sceneOk}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
                 if (captureUpdate)
                 {
                     // Publish the completed validation before letting the capture script release the window.

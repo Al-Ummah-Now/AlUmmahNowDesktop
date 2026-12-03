@@ -287,6 +287,15 @@ namespace AlUmmahNow.App.I18n
             return Isolate(Digits(text));
         }
 
+        /// <summary>
+        /// A caption cue time from its invariant form ("0:01.500"): Arabic shows «٠:٠١٫٥٠٠». Left to right in both
+        /// languages, as a time axis.
+        /// </summary>
+        /// <summary>A reference such as a Quran range (18:1-10) in the interface's digits.</summary>
+        public string InDigits(string invariant) => _language == "ar" ? Digits(invariant) : invariant;
+
+        public string CueTime(string invariant) => _language == "ar" ? Digits(invariant).Replace('.', '\u066B') : invariant;
+
         /// <summary>A timecode (player position, frame time), same shape as <see cref="Duration"/>.</summary>
         public string Duration(TimeSpan value) => Duration(value.TotalSeconds);
 
@@ -376,6 +385,18 @@ namespace AlUmmahNow.App.I18n
         /// <summary>Wraps text in Unicode first-strong isolates so embedded runs cannot reorder neighbours.</summary>
         public static string Isolate(string text) => "\u2068" + text + "\u2069";
 
+        /// <summary>True when the text's first strong letter is Arabic or Hebrew (its first-strong isolate is RTL).</summary>
+        private static bool StartsRtl(string text)
+        {
+            foreach (var c in text)
+            {
+                if ((c >= '\u0590' && c <= '\u08FF') || (c >= '\uFB1D' && c <= '\uFDFF') || (c >= '\uFE70' && c <= '\uFEFF')) return true;
+                if (char.IsLetter(c)) return false;
+            }
+
+            return false;
+        }
+
         /// <summary>Keeps left-to-right text such as Windows paths together in either language.</summary>
         public static string IsolateLtr(string text) => "\u2066" + text + "\u2069";
 
@@ -388,8 +409,11 @@ namespace AlUmmahNow.App.I18n
             if (fileName == null || string.IsNullOrWhiteSpace(fileName))
                 return metadata.Length == 0 ? "" : direction + metadata;
 
-            // An LTR embedding keeps the extension on the right even in Windows text renderers
-            // that ignore isolates. The LTR isolate keeps the field independent of its neighbours.
+            // Each name reads in its own direction. An Arabic one needs no marks: in its own right-to-left isolate the
+            // extension and any number follow it («درس 1.mp4»).
+            if (StartsRtl(fileName))
+                return direction + Isolate(fileName) + (metadata.Length == 0 ? "" : direction + WrappedSeparator + metadata);
+
             var extensionStart = fileName.LastIndexOf('.');
             int suffixStart = extensionStart > 0 ? extensionStart : fileName.Length;
             int digitsStart = suffixStart;
@@ -409,6 +433,8 @@ namespace AlUmmahNow.App.I18n
             if (digitsStart < suffixStart)
                 displayName = displayName.Insert(digitsStart, "\u200E");
 
+            // A Latin name: an LTR embedding keeps the extension on the right even in Windows text renderers that
+            // ignore isolates; the LTR isolate keeps the field independent of its neighbours.
             var name = IsolateLtr("\u202A" + displayName + "\u202C");
             // Anchor the separator to the UI direction even when the renderer ignores isolates.
             return direction + name + (metadata.Length == 0 ? "" : direction + WrappedSeparator + metadata);
@@ -450,6 +476,12 @@ namespace AlUmmahNow.App.I18n
         /// comma-like mark («٤٨٨٧», «١٢٣٤٫٥»). English keeps "4,887".
         /// </summary>
         private string Figure(string invariant) => Digits(_language == "ar" ? invariant.Replace(",", "") : invariant);
+
+        /// <summary>
+        /// A mark (RLM or LRM) that starts a line in the interface's direction. Toolkits that pick a label's direction
+        /// from its first letter (GTK) would otherwise lay out a line that starts with a Latin file name left to right.
+        /// </summary>
+        public string LineStart => IsRtl ? "\u200F" : "\u200E";
 
         /// <summary>Maps invariant-formatted number text to the language's digits and separators.</summary>
         private string Digits(string text)

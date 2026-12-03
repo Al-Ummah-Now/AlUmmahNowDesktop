@@ -110,6 +110,9 @@ public static class Ui
         tile.AddCssClass("file-tile");
         tile.SetSizeRequest(width, height);
         tile.SetValign(Gtk.Align.Center);
+        // The glyph expands to centre itself in the tile; without this, GTK passes that expansion up through every
+        // parent, and a list of files stretched to the height of the card beside it (rows ~150 px apart on Upload).
+        tile.SetVexpand(false);
         var icon = Gtk.Image.NewFromIconName("video-x-generic-symbolic");
         icon.SetPixelSize(height * 2 / 5);
         icon.SetVexpand(true);
@@ -255,6 +258,17 @@ public static class Ui
         form.Attach(control, 1, row, 1, 1);
     }
 
+    /// <summary>
+    /// Sets a text control's direction on it and everything inside it: a GTK widget without its own direction takes
+    /// the interface's, not its parent's, so an entry's text part would otherwise keep the interface direction.
+    /// </summary>
+    public static void SetTextDirection(Gtk.Widget widget, bool rtl)
+    {
+        var dir = rtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
+        if (widget.GetDirection() != dir) widget.SetDirection(dir);
+        for (var child = widget.GetFirstChild(); child != null; child = child.GetNextSibling()) SetTextDirection(child, rtl);
+    }
+
     public static Gtk.Box Labelled(string text, Gtk.Widget control)
     {
         var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -263,5 +277,30 @@ public static class Ui
         row.Append(label);
         row.Append(control);
         return row;
+    }
+
+    public static Gtk.Label Heading(string text)
+    {
+        var h = Label(text);
+        // Headings stay on one line; next to a button they would otherwise wrap word by word.
+        h.SetWrap(false);
+        h.AddCssClass("heading");
+        return h;
+    }
+
+    /// <summary>Sets a status line and hides it when empty, so empty lines leave no gap.</summary>
+    public static void Status(Gtk.Label label, string? text)
+    {
+        label.SetText(text ?? "");
+        label.SetVisible(!string.IsNullOrEmpty(text));
+    }
+
+    /// <summary>A padded card (Adwaita "card" plus the app's padding class).</summary>
+    public static Gtk.Box Card(int spacing = 8)
+    {
+        var b = Gtk.Box.New(Gtk.Orientation.Vertical, spacing);
+        b.AddCssClass("card");
+        b.AddCssClass("aun-pad");
+        return b;
     }
 }

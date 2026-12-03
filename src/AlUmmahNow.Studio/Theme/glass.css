@@ -178,3 +178,6 @@ button.kpi:checked {
 }
 .hero-card { padding-top: 26px; }
 .hero-icon { border-radius: 56px; box-shadow: 0 0 0 3px alpha(#ffd98a, 0.6), 0 0 50px 4px alpha(#f4ae3a, 0.45); }
+
+/* The official Quran text of a confirmed caption line (read-only). */
+.quran-text { font-size: 1.3em; margin-top: 2px; margin-bottom: 2px; }

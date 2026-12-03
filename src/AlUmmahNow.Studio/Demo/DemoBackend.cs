@@ -74,6 +74,26 @@ public sealed class DemoTransport : IApiTransport
     private readonly string _language;
     private readonly DateTime _today;
 
+    /// <summary>The demo channel's video titles as uploaded (demo-v1, demo-v2, …), shared with the demo captions and reports.</summary>
+    public static readonly IReadOnlyList<string> VideoTitles = new[]
+    {
+        "تأملات في سورة الكهف — الجزء الأول", "Seerah: the early years in Makkah", "أحكام الصيام للمبتدئين", "Arabic grammar, part 3",
+        "خطبة الجمعة: الصبر", "Hadith of the week: intentions", "قصص الأنبياء: يونس عليه السلام", "Q&A: prayer while traveling",
+    };
+
+    /// <summary>The same videos' titles in one language (the API's titleLocalized), for the demo reports.</summary>
+    public static IReadOnlyList<string> VideoTitlesIn(string language) => language == "ar"
+        ? new[]
+        {
+            "تأملات في سورة الكهف — الجزء الأول", "السيرة: السنوات الأولى في مكة", "أحكام الصيام للمبتدئين", "النحو العربي، الجزء الثالث",
+            "خطبة الجمعة: الصبر", "حديث الأسبوع: النيات", "قصص الأنبياء: يونس عليه السلام", "سؤال وجواب: الصلاة في السفر",
+        }
+        : new[]
+        {
+            "Reflections on Surah Al-Kahf, part one", "Seerah: the early years in Makkah", "Fasting rulings for beginners", "Arabic grammar, part 3",
+            "Friday khutbah: patience", "Hadith of the week: intentions", "Stories of the prophets: Yunus", "Q&A: prayer while traveling",
+        };
+
     /// <param name="featuresOff">
     /// Features answered as off (CI and screenshots: <c>AUN_DEMO_FEATURES_OFF=upload,analytics</c>): a
     /// <see cref="UserFeatures"/> key is false in GET /api/me/features; <c>analytics</c> answers 404 <c>feature_off</c>.

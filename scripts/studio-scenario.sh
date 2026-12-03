@@ -5,6 +5,10 @@
 export AUN_LANG=$1 AUN_TAB=$2 AUN_AUTOMATION=$3 AUN_EXIT_AFTER=${AUN_EXIT_AFTER:-22} AUN_WATCH_DIR=${6:-} AUN_SCENE=${7:-} AUN_DEMO=${8:-1}
 name=$4 out=$5
 export XDG_CONFIG_HOME=$(mktemp -d) XDG_STATE_HOME=$(mktemp -d) AUN_SIMULATE_UPLOADS=1
+# GTK's cairo renderer repaints only the damaged part of each frame, and a glyph's antialiased edge can fall just
+# outside it: replaced text left specks of the old text in the frames (ticks between the words of a switched
+# channel's name). Paint every frame whole.
+export GSK_DEBUG=${GSK_DEBUG:-full-redraw}
 openbox &
 sleep 2
 # Xvfb starts the pointer at the screen's centre, over whatever control the layout puts there, and GTK then shows that

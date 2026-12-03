@@ -57,6 +57,9 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string? _errorKey;
     [ObservableProperty] private string? _watchFolder;
 
+    /// <summary>"Pre-encode renditions on this computer" for the next uploads. Off by default.</summary>
+    [ObservableProperty] private bool _preEncode;
+
     public UploadsViewModel(StudioShellViewModel shell, IStudioApi api, Func<string, IUploadService> serviceFor, string stateDir, Func<DateTimeOffset>? now = null)
     {
         _shell = shell;
@@ -90,6 +93,20 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
     /// <summary>The first video's time has no room for the upload: nothing starts until another is chosen.</summary>
     public bool ScheduleIsTooSoon => Defaults.Visibility == UploadVisibility.Scheduled && Defaults.ScheduleStart is { } at && SchedulePick.IsSoon(at, _now());
+    /// <summary>Set when this build can pre-encode (Core packaging present); the option is hidden otherwise.</summary>
+    public PreEncodeCoordinator? PreEncoder
+    {
+        get => _preEncoder;
+        set
+        {
+            _preEncoder = value;
+            if (value != null) value.Changed += (_, _) => Interlocked.Exchange(ref _dirty, 1);
+        }
+    }
+
+    private PreEncodeCoordinator? _preEncoder;
+
+    public bool PreEncodeAvailable => PreEncoder != null;
 
     /// <summary>Count of uploads still moving (for the window title and the quit warning).</summary>
     public int ActiveCount => Items.Count(i => i.IsActive);
@@ -174,6 +191,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
                     Category = plan.Category,
                     Priority = 0,
                 });
+                if (PreEncode && PreEncoder != null) PreEncoder.Want(id, plan.FilePath, channel.Id);
                 if (plan.Language != null || plan.PlaylistIds.Count > 0 || plan.PublishAt != null)
                 {
                     _steps.Add(id, new FinishStep { ChannelId = channel.Id, Language = plan.Language, PlaylistIds = plan.PlaylistIds.ToList(), PublishAt = plan.PublishAt, TimeZone = plan.TimeZone });
@@ -298,6 +316,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
         Items = list;
         OnPropertyChanged(nameof(ActiveCount));
+        PreEncoder?.Observe(list);
         foreach (var done in list.Where(i => i.Phase == UploadPhase.Done && i.VideoId != null && _steps.Get(i.Id) != null))
         {
             bool start;
