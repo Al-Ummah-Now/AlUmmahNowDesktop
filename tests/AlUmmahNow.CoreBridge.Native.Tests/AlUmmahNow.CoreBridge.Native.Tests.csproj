@@ -10,6 +10,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="..\..\src\AlUmmahNow.CoreBridge.Native\AlUmmahNow.CoreBridge.Native.csproj" />
     <ProjectReference Include="..\..\src\AlUmmahNow.Platform.Linux\AlUmmahNow.Platform.Linux.csproj" />
+    <ProjectReference Include="..\..\src\AlUmmahNow.Studio\AlUmmahNow.Studio.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\fixtures\update-manifests\*.json" Link="update-manifests\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

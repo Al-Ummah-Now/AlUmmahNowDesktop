@@ -46,6 +46,18 @@ namespace AlUmmahNow.App.Demo
         public static bool ExpectNoCaption => V("AUN_EXPECT_CAPTION") == "0";
         public static bool ExpectHighContrast => V("AUN_EXPECT_HIGH_CONTRAST") == "1";
 
+        /// <summary>Studio: a folder of real whisper models for on-device transcription in CI.</summary>
+        public static string? ModelsDir => V("AUN_MODELS_DIR");
+
+        /// <summary>Studio: a demo pre-encode runs on the real encoders and Core packaging (CI).</summary>
+        public static bool RealMedia => V("AUN_REAL_MEDIA") == "1";
+
+        /// <summary>Studio: the editor scene's source videos, separated by "|".</summary>
+        public static string? EditorFiles => V("AUN_EDITOR_FILES");
+
+        /// <summary>Studio: the editor scene exports its cut to this file.</summary>
+        public static string? ExportTo => V("AUN_EXPORT_TO");
+
         /// <summary>The canned catalog of review frames, or null in a normal launch.</summary>
         public static ICatalogClient? Catalog(string language) => Demo ? new DemoCatalogClient(Thumbs, language) : null;
 
@@ -96,6 +108,10 @@ namespace AlUmmahNow.App.Demo
         public static string? UpdateAnswer => null;
         public static bool ExpectNoCaption => false;
         public static bool ExpectHighContrast => false;
+        public static string? ModelsDir => null;
+        public static bool RealMedia => false;
+        public static string? EditorFiles => null;
+        public static string? ExportTo => null;
 
         public static ICatalogClient? Catalog(string language) => null;
         public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) => catalog;
