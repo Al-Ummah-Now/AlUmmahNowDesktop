@@ -31,6 +31,8 @@ namespace AlUmmahNow.CoreBridge.Studio
         public const string BulkSchedule = "bulkSchedule";
         public const string EventCalendar = "eventCalendar";
         public const string QuietHours = "quietHours";
+        public const string ListenMode = "listenMode";
+        public const string OfflineDownloads = "offlineDownloads";
 
         /// <summary>Nothing on: before the first answer, signed out, or an unreadable answer.</summary>
         public static readonly UserFeatures None = new UserFeatures(Array.Empty<string>());
