@@ -21,7 +21,7 @@ Al Ummah Now's native desktop and TV apps in C#: the viewer and Studio for Windo
 
 ## Downloads
 
-Get builds from the [releases page](https://github.com/Al-Ummah-Now/AlUmmahNowDesktop/releases). Everything published so far is a **pre-release preview** (`v0.1.0-preview.N`), and **every package is unsigned**: Windows SmartScreen shows "Windows protected your PC" (choose *More info*, then *Run anyway*), and the MSI installer asks for administrator rights. Check files against `SHA256SUMS.txt` in the release.
+Get builds from the [releases page](https://github.com/Al-Ummah-Now/AlUmmahNowDesktop/releases). Routine releases are full releases (`v0.1.0` and on); `-preview.N` tags are builds someone wants tested first. **Every package is unsigned** for now: Windows SmartScreen shows "Windows protected your PC" (choose *More info*, then *Run anyway*), and the MSI installer asks for administrator rights. Check files against `SHA256SUMS.txt` in the release.
 
 | Platform | Viewer | Studio |
 |---|---|---|
@@ -30,7 +30,7 @@ Get builds from the [releases page](https://github.com/Al-Ummah-Now/AlUmmahNowDe
 | Any Linux with Flatpak | `AlUmmahNow-Linux-<v>-x86_64.flatpak` | `AlUmmahNow-Studio-Linux-<v>-x86_64.flatpak` |
 | Samsung TV (Tizen) | `AlUmmahNow-Tizen-<v>-unsigned.tpk` | — |
 
-Pre-release builds connect to the QA environment by default. Start the app with the environment variable `AUN_ENV=prod` to use production. Signed builds follow once the project has a code-signing certificate; the release workflow attaches signed MSIX files when the certificate secrets exist.
+Every release, preview or full, connects to production. Local, dev and CI builds connect to QA; the environment variable `AUN_ENV=qa` or `AUN_ENV=prod` picks one in any build. Signed builds follow once the project has a code-signing certificate; the release workflow attaches signed MSIX files when the certificate secrets exist.
 
 ## Features
 
@@ -119,14 +119,15 @@ spikes/                           throwaway validation (D9)
 
 Releases come only from `.github/workflows/release.yml`, from a tag on `main`. Nothing is uploaded by hand.
 
-- `v1.2.3` is a full release: the packages default to production, and the workflow creates a **draft** GitHub release that a person publishes.
-- `v1.2.3-preview.N` is a pre-release: the packages default to QA, and the workflow publishes a GitHub **pre-release** at once.
+- `v1.2.3` is a full release, the routine kind: the workflow creates a **draft** GitHub release that a person checks and publishes as the latest release.
+- `v1.2.3-preview.N` is a pre-release, only for a build someone wants tested first: the workflow publishes a GitHub **pre-release** at once.
+- Both build production packages (`-p:AunProd=true`). QA is the default only for local, dev and CI builds and dry runs.
 - A pull request that changes packaging, or a manual run, is a dry run: the same builds and install checks, nothing released.
 
 What the workflow does, in order:
 
 1. `verify`: the tag is on `main`; the shared layers build and test.
-2. `windows`: portable zip, MSI (WiX 5), a per-user setup with its update package (Velopack), and MSIX for the viewer and Studio. Studio's MSI and setup are installed, launched in demo mode and removed on the runner.
+2. `windows`: portable zip, MSI (WiX 5), a per-user setup with its update package (Velopack), and MSIX for the viewer and Studio. Each exe must carry a per-monitor DPI-aware manifest (`app.manifest`, checked by `scripts/check-dpi-manifest.ps1`). Studio's MSI and setup are installed, launched in demo mode and removed on the runner.
 3. `linux`: self-contained publish, `.deb` and a Flatpak bundle for the viewer and Studio; Studio's `.deb` is installed and launched.
 4. `tizen`: the TPK.
 5. `msstore`: a draft Partner Center submission with the listing files in `store/microsoft/`, when the Store secrets and variables exist.

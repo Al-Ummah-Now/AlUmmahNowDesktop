@@ -7,7 +7,8 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <Company>Al Ummah Now</Company>
     <Product>Al Ummah Now</Product>
-    <!-- Tagged release builds pass AunProd=true so they default to production. -->
+    <!-- Every tagged release, preview or full, passes AunProd=true so it defaults to production. Local, dev and
+         CI builds (and release dry runs) default to QA; AUN_ENV=qa|prod picks one at run time. -->
     <DefineConstants Condition="'$(AunProd)' == 'true'">$(DefineConstants);AUN_PROD</DefineConstants>
     <!-- The release workflow alone passes AunProd, true or false: any other build checks for no new version. -->
     <DefineConstants Condition="'$(AunProd)' != ''">$(DefineConstants);AUN_RELEASE</DefineConstants>

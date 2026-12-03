@@ -96,6 +96,9 @@ jobs:
           [IO.Compression.ZipFile]::ExtractToDirectory($msix.FullName, $dir)
           node scripts/no-test-hooks.mjs $dir
           if ($LASTEXITCODE -ne 0) { throw "the MSIX carries test or automation hooks" }
+      - name: Per-monitor DPI aware (sharp text at 125%/150% scaling)
+        shell: pwsh
+        run: ./scripts/check-dpi-manifest.ps1 (Get-ChildItem out/msix -Recurse -Filter *.msix | Select-Object -First 1).FullName
       - name: Sign
         shell: pwsh
         env:

@@ -3,7 +3,8 @@
 import sys
 
 version, prerelease = sys.argv[1], sys.argv[2] == "true"
-env = "QA (videos.api.qa.alummahnow.net, auth.qa.alummahnow.net)" if prerelease else "production"
+# Every tagged release, preview or full, defaults to production (release.yml passes AunProd=true).
+env = "production (videos.api.alummahnow.net, auth.alummahnow.net)"
 print(f"""## Al Ummah Now desktop {version}{' (pre-release)' if prerelease else ''}
 
 > [!WARNING]
@@ -12,7 +13,6 @@ print(f"""## Al Ummah Now desktop {version}{' (pre-release)' if prerelease else 
 > against `SHA256SUMS.txt` before installing. Signed builds follow once the project has a code-signing
 > certificate.
 
-{"> [!NOTE]" + chr(10) + "> Pre-release builds connect to **QA**, not production. Sign in with a QA account. To try production, start the app with the environment variable `AUN_ENV=prod`." + chr(10) if prerelease else ""}
 Environment: {env}.
 
 ### Studio
