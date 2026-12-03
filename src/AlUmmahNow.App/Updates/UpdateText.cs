@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Reflection;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.CoreBridge.Logging;
 
 namespace AlUmmahNow.App.Updates
 {
@@ -85,7 +86,22 @@ namespace AlUmmahNow.App.Updates
 
         public string Version => _l.Format("updates.version", _l.Version(_service.InstalledVersion));
 
-        public string LastChecked => _service.LastChecked is { } at ? _l.Format("updates.lastChecked", _l.DateTimeWithZone(at)) : _l["updates.neverChecked"];
+        public string LastChecked
+        {
+            get
+            {
+                if (_service.LastChecked is not { } at) return _l["updates.neverChecked"];
+                try
+                {
+                    return _l.Format("updates.lastChecked", _l.DateTimeWithZone(at));
+                }
+                catch (Exception ex)
+                {
+                    Log.For("updates").Warn("Could not format the last update check", ex);
+                    return Localizer.InvariantTimestamp(at);
+                }
+            }
+        }
 
         /// <summary>What the last check came to; empty before one.</summary>
         public string Result => _service.Result switch

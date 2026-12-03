@@ -79,6 +79,33 @@ public class LocalizerTests
         Assert.Equal("١١ نوفمبر", new Localizer("ar").ShortDate(new DateTime(2026, 11, 11)));
     }
 
+    [Theory]
+    [InlineData("UTC", 1, "\u206815 Jan, 12:00 PM\u2069 UTC", "\u2068١٥ يناير، ١٢:٠٠ م\u2069 غرينتش")]
+    [InlineData("UTC", 7, "\u206815 Jul, 12:00 PM\u2069 UTC", "\u2068١٥ يوليو، ١٢:٠٠ م\u2069 غرينتش")]
+    [InlineData("America/New_York", 1, "\u206815 Jan, 7:00 AM\u2069 EST", "\u2068١٥ يناير، ٧:٠٠ ص\u2069 غرينتش\u2068٥−\u2069")]
+    [InlineData("America/New_York", 7, "\u206815 Jul, 8:00 AM\u2069 EDT", "\u2068١٥ يوليو، ٨:٠٠ ص\u2069 غرينتش\u2068٤−\u2069")]
+    [InlineData("Eastern Standard Time", 1, "\u206815 Jan, 7:00 AM\u2069 EST", "\u2068١٥ يناير، ٧:٠٠ ص\u2069 غرينتش\u2068٥−\u2069")]
+    [InlineData("Eastern Standard Time", 7, "\u206815 Jul, 8:00 AM\u2069 EDT", "\u2068١٥ يوليو، ٨:٠٠ ص\u2069 غرينتش\u2068٤−\u2069")]
+    [InlineData("Asia/Amman", 1, "\u206815 Jan, 3:00 PM\u2069 GMT+3", "\u2068١٥ يناير، ٣:٠٠ م\u2069 غرينتش\u2068٣+\u2069")]
+    [InlineData("Asia/Amman", 7, "\u206815 Jul, 3:00 PM\u2069 GMT+3", "\u2068١٥ يوليو، ٣:٠٠ م\u2069 غرينتش\u2068٣+\u2069")]
+    [InlineData("Asia/Kolkata", 1, "\u206815 Jan, 5:30 PM\u2069 GMT+5:30", "\u2068١٥ يناير، ٥:٣٠ م\u2069 غرينتش\u2068٥:٣٠+\u2069")]
+    [InlineData("Asia/Kolkata", 7, "\u206815 Jul, 5:30 PM\u2069 GMT+5:30", "\u2068١٥ يوليو، ٥:٣٠ م\u2069 غرينتش\u2068٥:٣٠+\u2069")]
+    [InlineData("Asia/Kathmandu", 1, "\u206815 Jan, 5:45 PM\u2069 GMT+5:45", "\u2068١٥ يناير، ٥:٤٥ م\u2069 غرينتش\u2068٥:٤٥+\u2069")]
+    [InlineData("Asia/Kathmandu", 7, "\u206815 Jul, 5:45 PM\u2069 GMT+5:45", "\u2068١٥ يوليو، ٥:٤٥ م\u2069 غرينتش\u2068٥:٤٥+\u2069")]
+    [InlineData("America/St_Johns", 1, "\u206815 Jan, 8:30 AM\u2069 GMT−3:30", "\u2068١٥ يناير، ٨:٣٠ ص\u2069 غرينتش\u2068٣:٣٠−\u2069")]
+    [InlineData("America/St_Johns", 7, "\u206815 Jul, 9:30 AM\u2069 GMT−2:30", "\u2068١٥ يوليو، ٩:٣٠ ص\u2069 غرينتش\u2068٢:٣٠−\u2069")]
+    [InlineData("America/Puerto_Rico", 1, "\u206815 Jan, 8:00 AM\u2069 GMT−4", "\u2068١٥ يناير، ٨:٠٠ ص\u2069 غرينتش\u2068٤−\u2069")]
+    [InlineData("America/Puerto_Rico", 7, "\u206815 Jul, 8:00 AM\u2069 GMT−4", "\u2068١٥ يوليو، ٨:٠٠ ص\u2069 غرينتش\u2068٤−\u2069")]
+    public void Date_time_with_zone_uses_local_time_and_offset(string id, int month, string en, string ar)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(id);
+        var at = new DateTimeOffset(2026, month, 15, 12, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(en, new Localizer("en", zone).DateTimeWithZone(at));
+        Assert.Equal(ar, new Localizer("ar", zone).DateTimeWithZone(at));
+    }
+
+
     public static TheoryData<string, string, string> FileNames
     {
         get

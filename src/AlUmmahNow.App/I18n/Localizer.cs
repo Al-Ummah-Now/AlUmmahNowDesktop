@@ -211,9 +211,12 @@ namespace AlUmmahNow.App.I18n
                 return date + " " + name;
 
             var sign = at.Offset < TimeSpan.Zero ? "−" : "+";
-            var offset = at.Offset.Duration().ToString(at.Offset.Minutes == 0 ? @"h" : @"h\:mm", CultureInfo.InvariantCulture);
+            var offset = at.Offset.Duration().ToString(at.Offset.Minutes == 0 ? "%h" : @"h\:mm", CultureInfo.InvariantCulture);
             return date + " " + (IsRtl ? "غرينتش" + Isolate(Digits(offset) + sign) : "GMT" + sign + offset);
         }
+
+        /// <summary>A plain timestamp for use when localized date formatting fails.</summary>
+        internal static string InvariantTimestamp(DateTimeOffset value) => value.ToString("O", CultureInfo.InvariantCulture);
 
         private static string ShortEnglishZone(string id, bool daylight) => id switch
         {
