@@ -53,10 +53,11 @@ Every UI story ships in Arabic and English with RTL verified by a screenshot.
 
 `.github/workflows/release.yml` is the only release path:
 
-- **Pre-release:** push `v0.x.y-preview.N` (any `-suffix`) on a commit already on `main`. The packages
-  default to **QA** and the workflow publishes a GitHub **pre-release** at once.
-- **Release:** push `v1.2.3` on `main`. The packages default to production and the workflow creates a
-  **draft** release that a person publishes.
+- **Release (routine):** `v1.2.3` on `main`, pushed daily by `daily-release.yml` (patch bumped) or by hand. The
+  packages default to production and the workflow publishes the Latest release at once (stable update channel).
+- **Pre-release:** push `v0.x.y-preview.N` (any `-suffix`) by hand on a commit already on `main`, only for a build
+  someone wants tested first. The packages default to production too, and the workflow publishes a GitHub
+  **pre-release** at once.
 - Changing packaging in a pull request, or running the workflow by hand, is a dry run: same builds and
   install checks, no release.
 

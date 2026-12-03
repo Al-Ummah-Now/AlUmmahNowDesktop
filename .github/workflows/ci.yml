@@ -19,6 +19,8 @@ jobs:
       - name: Fetch AlUmmahNow.Core
         shell: bash
         run: ./scripts/fetch-core.sh
+      - name: Daily release tags (full releases, patch bumped)
+        run: bash scripts/test-next-release-tag.sh
       - name: Build shared layer (all target frameworks)
         run: |
           dotnet build src/AlUmmahNow.CoreBridge -c Release
