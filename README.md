@@ -119,7 +119,7 @@ spikes/                           throwaway validation (D9)
 
 Releases come only from `.github/workflows/release.yml`, from a tag on `main`. Nothing is uploaded by hand.
 
-- `v1.2.3` is a full release, the routine kind: the **Daily release** workflow pushes the next one (patch bumped) whenever main is new and green, and `release.yml` publishes it at once as the **Latest** GitHub release, its signed `app-release.json` on the stable update channel.
+- `v1.2.3` is a full release, the routine kind: the daily repo check pushes the next one (patch bumped, named by the **Daily release** workflow) with `gh api …/git/refs` whenever main is new and green, and `release.yml` publishes it at once as the **Latest** GitHub release, its signed `app-release.json` on the stable update channel.
 - `v1.2.3-preview.N` is a pre-release, pushed by hand only, for a build someone wants tested first: the workflow publishes a GitHub **pre-release** at once.
 - Both build production packages (`-p:AunProd=true`). QA is the default only for local, dev and CI builds and dry runs.
 - A pull request that changes packaging, or a manual run, is a dry run: the same builds and install checks, nothing released.

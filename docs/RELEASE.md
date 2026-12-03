@@ -6,7 +6,8 @@ packages** (`-p:AunProd=true`): they are the public downloads our sites link to.
 release dry runs) default to QA; `AUN_ENV=qa` picks QA in any build.
 
 Routine releases are **full releases** (`v1.2.3`), pointing at production: unsigned does not mean preview. The
-[daily release](#daily-release) pushes the next one (patch bumped) whenever main is new and green, and a full tag is
+daily repo check pushes the next one (patch bumped, named by the [Daily release](#daily-release) workflow) whenever
+main is new and green, and a full tag is
 **published at once as the Latest GitHub release**, no draft: every file is checked against the signed
 `app-release.json` (channel `stable`) before it goes up. Installed builds on the stable channel are offered it, and a
 preview install's beta channel takes the newer of beta and stable. A pre-release tag (`-preview.N`) is pushed by hand
@@ -41,23 +42,25 @@ checked, nothing is released or uploaded.
 
 ## Daily release
 
-`.github/workflows/daily-release.yml` runs at 03:00 America/New_York. When main has commits since the last release
-tag and every push run of main's head (each platform's CI, CodeQL) finished green, it creates the next **full** release
-tag, the patch bumped (`scripts/next-release-tag.sh`: `v0.1.0` → `v0.1.1`; after a hand-pushed `v0.1.2-preview.N`,
-`v0.1.2`). That tag runs `release.yml` exactly like one pushed by hand, which publishes it as the Latest release on the
-stable update channel. `scripts/test-next-release-tag.sh` (run by CI) checks the numbering. Actions → **Daily
-release** → Run workflow says which tag it would push (dry run by default; untick it to push the tag).
+`.github/workflows/daily-release.yml` ("Daily release") runs at 03:00 America/New_York, and by hand (Actions → **Daily
+release** → Run workflow). When main has commits since the last release tag and every push run of main's head (each
+platform's CI, CodeQL) finished green, it says the next **full** release tag and its commit, in the log, a notice and
+the run summary (`Next release: v0.1.2 on <sha>`). The tag is the patch bumped (`scripts/next-release-tag.sh`:
+`v0.1.0` → `v0.1.1`; after a hand-pushed `v0.1.2-preview.N`, `v0.1.2`); `scripts/test-next-release-tag.sh` (run by
+CI) checks the numbering. Otherwise it says why there is no tag today. The workflow itself pushes nothing (its
+`dry_run` input is kept for callers and changes nothing).
 
-It creates the tag with a GitHub App's token: a tag pushed with `GITHUB_TOKEN` starts no workflow, and the
-**release tags** ruleset lets only admins create `v*`. Owner setup, once (the same app serves Android):
+**The daily repo check pushes the tag.** There is no tagger app (owner): a tag pushed with the workflow's
+`GITHUB_TOKEN` would start no workflow. The daily repo check, an agent or the orchestrator with the admin role, reads
+the tag and commit the workflow named, or runs `bash scripts/next-release-tag.sh <sha>` itself after checking main's
+push runs are green, and pushes it:
 
-1. Org settings → Developer settings → GitHub Apps → **New GitHub App** ("Al Ummah Now release tagger"), no webhook,
-   repository permission **Contents: Read and write** only. Install it on AlUmmahNowDesktop and AlUmmahNowAndroid.
-2. Repo Settings → Rules → Rulesets → **release tags** → Bypass list → add the app (*Always allow*).
-3. Repo Settings → Environments → **release-tagger** → deployment branches: `main` only. In it: variable
-   `RELEASE_TAGGER_APP_ID` = the app's ID, secret `RELEASE_TAGGER_PRIVATE_KEY` = a private key made on the app page.
+```
+gh api repos/Al-Ummah-Now/AlUmmahNowDesktop/git/refs -f ref=refs/tags/v0.1.2 -f sha=<main's green head>
+```
 
-Until then the run ends with a warning naming the missing values and tags nothing.
+That starts `release.yml` exactly like any tag, which publishes it as the Latest release on the stable update
+channel. Never move or delete a tag: a release whose run fails is fixed on main and released with the next patch.
 
 ## Store listing files
 
