@@ -11,9 +11,13 @@ namespace AlUmmahNow.CoreBridge.Logging
         private static readonly Regex Jwt = new Regex(@"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}(\.[A-Za-z0-9_-]*)?", RegexOptions.Compiled);
         private static readonly Regex Email = new Regex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.Compiled);
 
+        private static readonly Regex HomePath = new Regex(@"(?i)(?:[a-z]:[\\/]Users[\\/]|/(?:home|Users)/)[^\\/\r\n""'<>|]+", RegexOptions.Compiled);
+
+        private static readonly Regex AccountId = new Regex(@"\busr_[A-Za-z0-9_-]+", RegexOptions.Compiled);
+
         // key=value in query strings, forms and JSON-ish text.
         private static readonly Regex SecretParam = new Regex(
-            @"(?i)\b(access_token|refresh_token|id_token|token|code|code_verifier|state|password|secret|signature|authorizationsignature|q)(""?\s*[:=]\s*""?)([^&\s"",;]+)",
+            @"(?i)\b(access_?token|refresh_?token|id_?token|session_?token|token|api_?key|code|code_?verifier|state|password|secret|signature|authorizationsignature|q)(""?\s*[:=]\s*""?)([^&\s"",;]+)",
             RegexOptions.Compiled);
 
         public static string Scrub(string? text)
@@ -23,7 +27,8 @@ namespace AlUmmahNow.CoreBridge.Logging
             s = Jwt.Replace(s, Redacted);
             s = SecretParam.Replace(s, "$1$2" + Redacted);
             s = Email.Replace(s, "[email]");
-            return s;
+            s = HomePath.Replace(s, "[home]");
+            return AccountId.Replace(s, "[account]");
         }
 
         /// <summary>Scrubs secrets/PII and neutralizes CR/LF and C0 control characters to prevent log line forging.</summary>

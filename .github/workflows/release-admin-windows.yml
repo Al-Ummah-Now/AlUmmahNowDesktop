@@ -1,17 +1,25 @@
 name: Release Admin Windows
 # The internal "Al Ummah Now Admin" app (staff only, wiki AUN-ADMIN-NATIVE, Distribution):
-# a signed MSIX delivered through a private channel. This repository is public, so the package
+# packages are delivered through a private channel. This repository is public, so an Admin package
 # never goes to GitHub Releases or workflow artifacts. Tag admin-windows-v1.2.3 on main.
 #
 # Gated on owner-supplied secrets (docs/ADMIN_WINDOWS.md):
 #   ADMIN_WINDOWS_CERT_PFX_BASE64, ADMIN_WINDOWS_CERT_PASSWORD  code-signing certificate
 #   ADMIN_WINDOWS_PACKAGE_NAME, ADMIN_WINDOWS_PUBLISHER         Partner Center identity (WNS)
-#   ADMIN_RELEASE_BUCKET                                        private R2 bucket for the MSIX
+#   ADMIN_RELEASE_BUCKET                                        private R2 bucket for the packages
 #   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID                 (organization secrets)
 on:
   push:
     tags:
       - 'admin-windows-v[0-9]+.[0-9]+.[0-9]+'
+  pull_request:
+    paths:
+      - .github/workflows/release-admin-windows.yml
+      - src/AlUmmahNow.Admin.Windows/**
+      - src/AlUmmahNowCrashReporter/**
+      - scripts/windows-msix-smoke.ps1
+      - scripts/sign-crash-reporter.ps1
+      - scripts/windows-launch-smoke.ps1
   workflow_dispatch:
 concurrency:
   group: release-admin-windows-${{ github.ref }}
@@ -30,6 +38,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Only release from main
+        if: github.event_name != 'pull_request'
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - id: check
         env:
@@ -44,7 +53,9 @@ jobs:
           for n in PFX PFX_PASSWORD PACKAGE_NAME PUBLISHER BUCKET CF_TOKEN; do [ -n "${!n}" ] || missing="$missing $n"; done
           case "$GITHUB_REF_NAME" in admin-windows-v*) v="${GITHUB_REF_NAME#admin-windows-v}" ;; *) v="0.0.1" ;; esac
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          if [ -n "$missing" ]; then
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$missing" ]; then
             echo "::warning::Admin for Windows is not released: owner secrets missing:$missing (see docs/ADMIN_WINDOWS.md)"
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
@@ -74,16 +85,72 @@ jobs:
         run: |
           $m = "src/AlUmmahNow.Admin.Windows/Package.appxmanifest"
           [xml]$x = Get-Content $m
-          $x.Package.Identity.Name = $env:PACKAGE_NAME
-          $x.Package.Identity.Publisher = $env:PUBLISHER
+          if ($env:PACKAGE_NAME) { $x.Package.Identity.Name = $env:PACKAGE_NAME }
+          if ($env:PUBLISHER) { $x.Package.Identity.Publisher = $env:PUBLISHER }
           $x.Package.Identity.Version = "${{ needs.gate.outputs.version }}.0"
           $x.Save((Resolve-Path $m).Path)
+      - name: Publish the crash reporter
+        shell: pwsh
+        env:
+          PFX: ${{ secrets.ADMIN_WINDOWS_CERT_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.ADMIN_WINDOWS_CERT_PASSWORD }}
+        run: |
+          dotnet publish src/AlUmmahNowCrashReporter -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ needs.gate.outputs.version }} -o out/reporter
+          if ($LASTEXITCODE -ne 0) { throw "crash reporter publish failed" }
+          ./scripts/sign-crash-reporter.ps1 (Resolve-Path out/reporter/AlUmmahNowCrashReporter.exe).Path
+          "AUN_REPORTER_BINARY=$((Resolve-Path out/reporter/AlUmmahNowCrashReporter.exe).Path)" >> $env:GITHUB_ENV
+      - name: Build unpackaged Admin
+        shell: pwsh
+        run: |
+          dotnet publish src/AlUmmahNow.Admin.Windows -c Release -r win-x64 -p:Platform=x64 -p:CrashReporterBinary="$env:AUN_REPORTER_BINARY" -p:AunProd=true -p:Version=${{ needs.gate.outputs.version }} -o out/publish
+          if ($LASTEXITCODE -ne 0) { throw "Admin publish failed" }
+          node scripts/no-test-hooks.mjs out/publish
+      - name: Build private portable ZIP and MSI
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist, smoke | Out-Null
+          Compress-Archive -Path out/publish/* -DestinationPath "dist/AlUmmahNow-Admin-${{ needs.gate.outputs.version }}-x64-portable.zip"
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { throw "WiX install failed" }
+          wix build packaging/windows/app.wxs -arch x64 `
+            -d Version=${{ needs.gate.outputs.version }} -d "PublishDir=$((Resolve-Path out/publish).Path)" `
+            -d "ProductName=Al Ummah Now Admin" -d "ShortcutName=Al Ummah Now Admin" -d "ExeName=AlUmmahNowAdmin.exe" `
+            -d "InstallDirName=Al Ummah Now Admin" -d "UpgradeCode={FE8BE725-5A77-47F2-982F-622A69284C17}" `
+            -o "dist/AlUmmahNow-Admin-${{ needs.gate.outputs.version }}-x64.msi"
+          if ($LASTEXITCODE -ne 0) { throw "WiX build failed" }
+          Remove-Item dist/*.wixpdb
+      - name: Build private per-user Setup
+        shell: bash
+        run: |
+          scripts/vpk-pack.sh admin "${{ needs.gate.outputs.version }}" out/publish
+          cp out/vpk/*-Setup.exe "dist/AlUmmahNow-Admin-${{ needs.gate.outputs.version }}-x64-Setup.exe"
+      - name: Launch the Admin ZIP, MSI and Setup
+        shell: pwsh
+        run: |
+          $out = (Resolve-Path smoke).Path
+          Expand-Archive (Get-ChildItem dist/*-portable.zip).FullName portable
+          ./scripts/windows-launch-smoke.ps1 (Resolve-Path portable/AlUmmahNowAdmin.exe).Path portable $out
+
+          $msi = (Get-ChildItem dist/*.msi).FullName
+          $p = Start-Process msiexec -ArgumentList "/i `"$msi`" /qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "MSI install failed" }
+          try {
+            ./scripts/windows-launch-smoke.ps1 "$env:ProgramFiles/Al Ummah Now Admin/AlUmmahNowAdmin.exe" installed $out
+          } finally {
+            $p = Start-Process msiexec -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "MSI uninstall failed" }
+          }
+
+          $setup = (Get-ChildItem dist/*-Setup.exe).FullName
+          $p = Start-Process $setup -ArgumentList "--silent" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Setup failed" }
+          ./scripts/windows-launch-smoke.ps1 "$env:LOCALAPPDATA/AlUmmahNow.Admin/current/AlUmmahNowAdmin.exe" setup $out
       - name: Build the MSIX (production)
         shell: pwsh
         env:
           PACKAGE_NAME: ${{ secrets.ADMIN_WINDOWS_PACKAGE_NAME }}
         run: |
-          dotnet publish src/AlUmmahNow.Admin.Windows -c Release -r win-x64 -p:Platform=x64 -p:BuildMsix=true -p:AunProd=true `
+          dotnet publish src/AlUmmahNow.Admin.Windows -c Release -r win-x64 -p:Platform=x64 -p:BuildMsix=true -p:CrashReporterBinary="$env:AUN_REPORTER_BINARY" -p:AunProd=true `
             -p:Version=${{ needs.gate.outputs.version }} -p:AdminPackageIdentity=$env:PACKAGE_NAME `
             -p:AppxPackageDir="$((Get-Location).Path)\out\msix\\"
       - name: No test hooks in the MSIX
@@ -99,7 +166,14 @@ jobs:
       - name: Per-monitor DPI aware (sharp text at 125%/150% scaling)
         shell: pwsh
         run: ./scripts/check-dpi-manifest.ps1 (Get-ChildItem out/msix -Recurse -Filter *.msix | Select-Object -First 1).FullName
+      - name: Launch the MSIX
+        shell: pwsh
+        run: |
+          $package = (Get-ChildItem out/msix -Recurse -Filter *.msix | Select-Object -First 1).FullName
+          $smoke = (New-Item -ItemType Directory -Force smoke).FullName
+          ./scripts/windows-msix-smoke.ps1 $package AlUmmahNowAdmin.exe $smoke
       - name: Sign
+        if: github.event_name != 'pull_request'
         shell: pwsh
         env:
           PFX: ${{ secrets.ADMIN_WINDOWS_CERT_PFX_BASE64 }}
@@ -113,6 +187,11 @@ jobs:
             & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $msix.FullName
             if ($LASTEXITCODE -ne 0) { throw "signing failed" }
             & $signtool.FullName verify /pa $msix.FullName
+            if ($LASTEXITCODE -ne 0) { throw "MSIX signature verification failed" }
+            foreach ($file in (Get-ChildItem dist -Include *.msi, *-Setup.exe -File -Recurse)) {
+              & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $file.FullName
+              if ($LASTEXITCODE -ne 0) { throw "signing failed for $($file.Name)" }
+            }
             New-Item -ItemType Directory -Force dist | Out-Null
             Copy-Item $msix.FullName "dist/AlUmmahNow-Admin-${{ needs.gate.outputs.version }}-x64.msix"
           } finally { Remove-Item $pfx -Force }
@@ -120,12 +199,19 @@ jobs:
         with:
           node-version: 22
       - name: Upload to the internal channel (private R2 bucket)
+        if: github.event_name != 'pull_request'
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BUCKET: ${{ secrets.ADMIN_RELEASE_BUCKET }}
         run: |
-          f="dist/AlUmmahNow-Admin-${{ needs.gate.outputs.version }}-x64.msix"
-          npx --yes wrangler@4 r2 object put "$BUCKET/admin/windows/$(basename "$f")" --file "$f" --remote --content-type application/msix
-          sha256sum "$f"
+          for f in dist/*; do
+            case "$f" in
+              *.msix) mime=application/msix ;;
+              *.zip) mime=application/zip ;;
+              *) mime=application/octet-stream ;;
+            esac
+            npx --yes wrangler@4 r2 object put "$BUCKET/admin/windows/$(basename "$f")" --file "$f" --remote --content-type "$mime"
+            sha256sum "$f"
+          done

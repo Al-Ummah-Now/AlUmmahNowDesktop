@@ -17,7 +17,7 @@ const windows = (app, name) => [
 	// Only with a certificate (docs/RELEASE.md)
 	rule(`${name}-V-x64\\.msix`, app, 'windows', 'msix', true),
 ];
-const linux = (app, name, deb) => [rule(`${deb}_V_amd64\\.deb`, app, 'linux', 'deb'), rule(`${name}-V-x86_64\\.flatpak`, app, 'linux', 'flatpak')];
+const linux = (app, name, deb) => [rule(`${deb}_V_amd64\\.deb`, app, 'linux', 'deb'), rule(`${name}-V-x86_64\\.flatpak`, app, 'linux', 'flatpak'), rule(`${name}-V-x64\\.tar\\.gz`, app, 'linux', 'tar')];
 const RULES = [
 	...windows('viewer', 'AlUmmahNow-Windows'),
 	...windows('studio', 'AlUmmahNow-Studio-Windows'),

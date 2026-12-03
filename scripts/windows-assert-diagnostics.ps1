@@ -12,7 +12,7 @@ $names = foreach ($element in $elements) {
   if (-not $current.IsOffscreen) { $current.Name }
 }
 $strings = Get-Content -Raw -Encoding utf8 "$PSScriptRoot/../src/AlUmmahNow.App/I18n/$Lang.json" | ConvertFrom-Json
-$keys = @("settings.telemetry", "settings.telemetry.off", "settings.telemetry.on", "settings.telemetry.note")
+$keys = @("settings.telemetry", "settings.telemetry.off", "settings.telemetry.on", "settings.telemetry.note", "settings.crashReports", "settings.crashReports.note")
 if ($Studio) { $keys += "updates.title" }
 foreach ($key in $keys) {
   if ($strings.$key -cnotin $names) { throw "Diagnostics control is missing from the $Lang window: $key" }

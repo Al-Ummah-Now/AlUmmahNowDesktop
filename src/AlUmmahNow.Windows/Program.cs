@@ -30,15 +30,15 @@ public sealed partial class App : Application
 
     public App()
     {
-        InitializeComponent();
         UnhandledException += (_, e) =>
         {
             ReportCrash("unhandled: " + e.Message + "\n" + e.Exception);
-            _telemetry.ReportCrash(e.Exception);
+            CrashLog.Capture(e.Exception);
         };
+        InitializeComponent();
     }
 
-    /// <summary>Opt-in crash reports (Settings → Diagnostics); nothing until OnLaunched starts it.</summary>
+    /// <summary>Opt-in usage diagnostics.</summary>
     private static ITelemetryService _telemetry = NullTelemetryService.Instance;
 
     private static void ReportCrash(string text)
@@ -75,6 +75,7 @@ public sealed partial class App : Application
         }
         catch (Exception ex)
         {
+            CrashLog.Capture(ex);
             ReportCrash("launch: " + ex);
             throw;
         }

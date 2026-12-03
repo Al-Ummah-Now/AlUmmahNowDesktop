@@ -71,6 +71,12 @@ public sealed class SettingsPage
         left.Append(updatesCard);
         updates.UseSection(updatesCard);
 
+        left.Append(Choice(l["settings.crashReports"], new[] { (l["settings.telemetry.off"], !settings.SendCrashReports), (l["settings.crashReports"], settings.SendCrashReports) }, i =>
+        {
+            settings.SendCrashReports = i == 1;
+            store.Save(settings);
+        }, l["settings.crashReports.note"]));
+
         // Diagnostics: off until turned on; turning it off deletes what was kept.
         left.Append(Choice(l["settings.telemetry"], new[] { (l["settings.telemetry.off"], !settings.TelemetryEnabled), (l["settings.telemetry.on"], settings.TelemetryEnabled) }, i =>
         {

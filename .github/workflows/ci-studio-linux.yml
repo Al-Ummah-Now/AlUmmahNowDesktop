@@ -24,6 +24,15 @@ jobs:
         with:
           packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox xdotool libges-1.0-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-plugins-base-apps gstreamer1.0-libav libsecret-1-0 fonts-noto-core python3-pyatspi at-spi2-core dbus-x11 libgl1-mesa-dri adwaita-icon-theme
       - run: dotnet build src/AlUmmahNow.Studio.Linux -c Release
+      - name: Test detached crash delivery from GTK activation
+        env:
+          GDK_BACKEND: x11
+          GSK_RENDERER: cairo
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          dotnet publish src/AlUmmahNowCrashReporter -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/reporter
+          cp artifacts/reporter/AlUmmahNowCrashReporter src/AlUmmahNow.Studio.Linux/bin/Release/net9.0/
+          dbus-run-session -- xvfb-run -a python3 scripts/crash-reporter-test.py src/AlUmmahNow.Studio.Linux/bin/Release/net9.0/alummahnow-studio
       - name: Diagnostics Settings frames
         env:
           AUN_DEMO_UPDATE: uptodate

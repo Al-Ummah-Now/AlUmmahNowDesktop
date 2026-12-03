@@ -12,6 +12,18 @@ using AlUmmahNow.CoreBridge.Temporary;
 using AlUmmahNow.Platform.Linux;
 using AlUmmahNow.Linux;
 
+var configHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+if (string.IsNullOrEmpty(configHome)) configHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
+var dataRoot = Path.Combine(configHome, "alummahnow");
+var version = UpdateText.VersionOf(System.Reflection.Assembly.GetExecutingAssembly());
+var crashReports = DesktopCrashReports.Start("Al Ummah Now", version, dataRoot, Path.Combine(dataRoot, "settings.json"), "ar");
+// GirCore catches exceptions from GTK callbacks before they reach AppDomain.
+GLib.UnhandledException.SetHandler(exception =>
+{
+    crashReports.Capture(exception);
+    Log.For("app").Error("unhandled GTK callback", exception);
+    Environment.Exit(1);
+});
 Log.AddSink(TextWriterLogSink.StandardError());
 Adw.Module.Initialize();
 Gst.Module.Initialize();
@@ -35,8 +47,6 @@ const string Css = """
     """;
 
 var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
-var configHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
-if (string.IsNullOrEmpty(configHome)) configHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
 var store = new SettingsStore(Path.Combine(configHome, "alummahnow", "settings.json"));
 var settings = store.Load();
 if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang;
@@ -66,8 +76,7 @@ var updateInstall = isDemo ? UpdateInstall.Development : UpdateInstalls.OnLinux(
 MainWindow? viewer = null;
 bool IsBusy() => viewer?.LiveWatch?.DefersUpdate == true;
 var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Flatpak, IsBusy);
-var version = UpdateText.VersionOf(typeof(MainWindow).Assembly);
-// Opt-in crash reports and diagnostics (Settings → Diagnostics); demo mode never reports.
+// Opt-in usage diagnostics (Settings → Diagnostics); demo mode never reports.
 var telemetry = isDemo ? NullTelemetryService.Instance
     : CoreTelemetryService.Start(environment.VideosApi, "AlUmmahNowLinux/" + version, version, localizer.Language, Path.Combine(configHome, "alummahnow", "telemetry.json"), settings.TelemetryEnabled);
 var updateStore = new UpdateStore(Path.Combine(configHome, "alummahnow", "updates.json"));

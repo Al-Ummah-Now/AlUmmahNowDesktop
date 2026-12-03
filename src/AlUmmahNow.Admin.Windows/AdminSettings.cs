@@ -13,6 +13,8 @@ internal sealed class AdminSettings
     public string Theme { get; set; } = "light";
 
     /// <summary>English by default.</summary>
+    public bool SendCrashReports { get; set; } = true;
+
     public string Language { get; set; } = "en";
 
     public string InstallId { get; set; } = "";

@@ -81,6 +81,12 @@ internal sealed class SettingsPage
         add.Click += (_, _) => _ = _shell.SignInAsync(SignInMode.AddAccount);
         right.Children.Add(LanternGlass.Card(accountsBody, Footer(add)));
 
+        right.Children.Add(Choice(l["settings.crashReports"], new[] { l["settings.telemetry.off"], l["settings.crashReports"] }, settings.SendCrashReports ? 1 : 0, i =>
+        {
+            settings.SendCrashReports = i == 1;
+            store.Save(settings);
+        }, l["settings.crashReports.note"]));
+
         // Diagnostics: off until turned on; turning it off deletes what was kept.
         right.Children.Add(Choice(l["settings.telemetry"], new[] { l["settings.telemetry.off"], l["settings.telemetry.on"] }, settings.TelemetryEnabled ? 1 : 0, i =>
         {

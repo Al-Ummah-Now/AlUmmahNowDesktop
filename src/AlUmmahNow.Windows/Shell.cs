@@ -329,6 +329,14 @@ public sealed partial class Shell
             TextReadingOrder = TextReadingOrder.UseFlowDirection,
             Foreground = ViewerTheme.Brush("TextMuted", IsDark, HighContrastRole.Text),
         });
+        var reports = new CheckBox { Content = _localizer["settings.crashReports"], IsChecked = _settings.SendCrashReports };
+        reports.Click += (_, _) =>
+        {
+            _settings.SendCrashReports = reports.IsChecked == true;
+            _store.Save(_settings);
+        };
+        body.Children.Add(reports);
+        body.Children.Add(new TextBlock { Text = _localizer["settings.crashReports.note"], TextWrapping = TextWrapping.Wrap });
         return Updates.Card(body);
     }
 
