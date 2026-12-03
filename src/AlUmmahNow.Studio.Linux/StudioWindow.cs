@@ -56,7 +56,7 @@ public sealed class StudioWindow
         Window = Adw.ApplicationWindow.New(app);
         // A minimum size instead of a phone layout: nothing clips or truncates at any size it can take.
         Window.SetSizeRequest(StudioWindowSize.MinWidth, StudioWindowSize.MinHeight);
-        var (width, height) = StudioWindowSize.Initial(Environment.GetEnvironmentVariable("AUN_WINDOW_SIZE"));
+        var (width, height) = StudioWindowSize.Initial(AlUmmahNow.App.Demo.DemoHooks.WindowSize);
         Window.SetDefaultSize(width, height);
         Window.SetTitle(l["studio.name"]);
 

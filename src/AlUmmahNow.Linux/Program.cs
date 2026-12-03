@@ -39,35 +39,29 @@ var configHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
 if (string.IsNullOrEmpty(configHome)) configHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
 var store = new SettingsStore(Path.Combine(configHome, "alummahnow", "settings.json"));
 var settings = store.Load();
-if (Environment.GetEnvironmentVariable("AUN_LANG") is { Length: > 0 } lang) settings.Language = lang;
-if (Enum.TryParse<ThemePreference>(Environment.GetEnvironmentVariable("AUN_THEME"), true, out var theme)) settings.Theme = theme;
+if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang;
+if (Enum.TryParse<ThemePreference>(DemoHooks.Theme, true, out var theme)) settings.Theme = theme;
 
-var automation = Environment.GetEnvironmentVariable("AUN_AUTOMATION") ?? "";
-var exitAfter = int.TryParse(Environment.GetEnvironmentVariable("AUN_EXIT_AFTER"), out var s) ? s : 0;
+var automation = DemoHooks.Automation;
+var exitAfter = DemoHooks.ExitAfter;
 
 var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 http.DefaultRequestHeaders.UserAgent.ParseAdd("AlUmmahNowLinux/0.1");
 // AUN_DEMO=1: the fixture catalog for review frames and store screenshots (no network, never in a normal launch).
-AlUmmahNow.CoreBridge.ICatalogClient catalog = Environment.GetEnvironmentVariable("AUN_DEMO") == "1"
-    ? new AlUmmahNow.App.Demo.DemoCatalogClient(Environment.GetEnvironmentVariable("AUN_DEMO_THUMBS"), settings.Language)
-    : new HttpCatalogClient(http, environment.VideosApi);
+AlUmmahNow.CoreBridge.ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi);
 // CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
-if (Environment.GetEnvironmentVariable("AUN_FIXTURE_MEDIA") is { Length: > 0 } fixtureMedia) catalog = new AlUmmahNow.App.Demo.FixtureMediaCatalog(catalog, fixtureMedia, settings.Language);
+catalog = DemoHooks.WithFixtureMedia(catalog, settings.Language);
 var localizer = new Localizer(settings.Language);
 var navigator = new Navigator();
-AlUmmahNow.CoreBridge.IAuthSession authSession = Environment.GetEnvironmentVariable("AUN_DEMO_AUTH") is { Length: > 0 } demoAuth
-    ? new AlUmmahNow.App.Demo.DemoAuthSession(demoAuth == "waiting")
-    : new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, new LibSecretStore("alummahnow"), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
+AlUmmahNow.CoreBridge.IAuthSession authSession = DemoHooks.Auth()
+    ?? new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, new LibSecretStore("alummahnow"), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
 var auth = new AuthViewModel(authSession);
 // AUN_DEMO_LIVE=1: fixture streams for review frames and the live scenarios (no network, never in a normal launch).
-AlUmmahNow.CoreBridge.ILiveClient live = Environment.GetEnvironmentVariable("AUN_DEMO_LIVE") is "1" or "off"
-    ? new AlUmmahNow.App.Demo.DemoLiveClient(Environment.GetEnvironmentVariable("AUN_FIXTURE_MEDIA"), settings.Language,
-        Environment.GetEnvironmentVariable("AUN_DEMO_LIVE") == "off", Environment.GetEnvironmentVariable("AUN_DEMO_REMIND") == "fail")
-    : new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
+AlUmmahNow.CoreBridge.ILiveClient live = DemoHooks.Live(settings.Language) ?? new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
 var coreVersion = CoreRuntime.VersionOrNone();
 // The check for a new version: none in a demo, or in a build that is no release.
-var isDemo = Environment.GetEnvironmentVariable("AUN_DEMO") == "1";
-if (isDemo && automation == "diagnostics") settings.TelemetryEnabled = Environment.GetEnvironmentVariable("AUN_DEMO_DIAGNOSTICS") == "on";
+var isDemo = DemoHooks.Demo;
+if (isDemo && automation == "diagnostics") settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
 var updateInstall = isDemo ? UpdateInstall.Development : UpdateInstalls.OnLinux(UpdateInstalls.IsReleaseBuild, File.Exists("/.flatpak-info"), AppContext.BaseDirectory, UpdateApp.Viewer);
 MainWindow? viewer = null;
 bool IsBusy() => viewer?.LiveWatch?.DefersUpdate == true;
@@ -137,8 +131,8 @@ app.OnActivate += async (_, _) =>
         GLib.Functions.TimeoutAdd(0, (uint)exitAfter * 1000, () =>
         {
             var pass = automation.StartsWith("watch:", StringComparison.Ordinal)
-                ? furthest > 2 && (sawCaption || Environment.GetEnvironmentVariable("AUN_EXPECT_CAPTION") == "0") && window.Watch?.PlaybackFailed == false
-                : AlUmmahNow.App.Demo.LiveAutomation.Passed(automation, window.LiveList, window.LiveWatch, auth, furthest) is { } asAsked
+                ? furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && window.Watch?.PlaybackFailed == false
+                : DemoHooks.LivePassed(automation, window.LiveList, window.LiveWatch, auth, furthest) is { } asAsked
                 ? asAsked
                 : window.Home.Rails.Count > 0;
             pass = pass && window.LiveTitlesAreWhole;
@@ -166,10 +160,10 @@ app.OnActivate += async (_, _) =>
 
     if (isDemo && automation == "diagnostics") navigator.Push(new Route.Settings());
     else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
-    if (AlUmmahNow.App.Demo.LiveAutomation.RouteOf(automation) is { } route)
+    if (DemoHooks.LiveRoute(automation) is { } route)
     {
         navigator.Push(route);
-        _ = AlUmmahNow.App.Demo.LiveAutomation.ActAsync(automation, () => window.LiveWatch, auth);
+        _ = DemoHooks.LiveActAsync(automation, () => window.LiveWatch, auth);
     }
 
     await started;

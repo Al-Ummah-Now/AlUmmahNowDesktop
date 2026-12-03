@@ -1,3 +1,4 @@
+#if DEMO_HOOKS
 using System.Text.Json;
 using AlUmmahNow.App.Demo;
 using AlUmmahNow.CoreBridge.Passkeys;
@@ -413,3 +414,4 @@ public static class DemoSeries
         return parts;
     }
 }
+#endif

@@ -1,10 +1,13 @@
 using System.Reflection;
 using AlUmmahNow.Admin.Auth;
+#if DEMO_HOOKS
 using AlUmmahNow.Admin.Demo;
+#endif
 using AlUmmahNow.Admin.Media;
 using AlUmmahNow.Admin.Push;
 using AlUmmahNow.Admin.Review;
 using AlUmmahNow.Admin.Security;
+using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Services;
 using AlUmmahNow.CoreBridge;
@@ -23,12 +26,16 @@ namespace AlUmmahNow.Admin.WindowsApp;
 public sealed partial class App : Application
 {
     private readonly AppInstance _instance;
+#if DEMO_HOOKS
     private DispatcherQueueTimer? _sceneTimer;
     private DispatcherQueueTimer? _endTimer;
+#endif
     private AdminWindow? _window;
     private IAdminAuth? _auth;
     private WindowsPush? _push;
+#if DEMO_HOOKS
     private string _sceneResult = "";
+#endif
 
     public App(AppInstance instance)
     {
@@ -37,15 +44,15 @@ public sealed partial class App : Application
         UnhandledException += (_, e) =>
         {
             Log.For("app").Error("unhandled exception", e.Exception);
-            if (Environment.GetEnvironmentVariable("AUN_DEMO") == "1" && ResultPath != null) File.AppendAllText(ResultPath + ".crash.txt", LogScrubber.Scrub(e.Exception.ToString()) + "\n");
+            if (DemoHooks.Demo && ResultPath != null) File.AppendAllText(ResultPath + ".crash.txt", LogScrubber.Scrub(e.Exception.ToString()) + "\n");
         };
     }
 
-    private static string? ResultPath => Environment.GetEnvironmentVariable("AUN_RESULT");
+    private static string? ResultPath => DemoHooks.Result;
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        var demo = Environment.GetEnvironmentVariable("AUN_DEMO") == "1";
+        var demo = DemoHooks.Demo;
         var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
         // CI keeps each scenario's log next to its result (artifact); demo data is canned text only.
         var dataRoot = demo
@@ -58,25 +65,27 @@ public sealed partial class App : Application
 
         var settingsPath = Path.Combine(dataRoot, "settings.json");
         var settings = AdminSettings.Load(settingsPath);
-        if (Environment.GetEnvironmentVariable("AUN_LANG") is { Length: > 0 } lang) settings.Language = lang == "ar" ? "ar" : "en";
-        if (Environment.GetEnvironmentVariable("AUN_THEME") is { Length: > 0 } theme) settings.Theme = theme == "dark" ? "dark" : "light";
+        if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang == "ar" ? "ar" : "en";
+        if (DemoHooks.Theme is { Length: > 0 } theme) settings.Theme = theme == "dark" ? "dark" : "light";
         settings.Save(settingsPath);
         var localizer = new Localizer(settings.Language);
         var userAgent = "AlUmmahNowAdminWindows/" + version;
 
         IReviewService service;
         IPushRegistry registry;
+#if DEMO_HOOKS
         if (demo)
         {
-            var stream = Environment.GetEnvironmentVariable("AUN_DEMO_STREAM") is { Length: > 0 } s ? new Uri(s) : null;
-            var demoService = new DemoReviewService(senior: Environment.GetEnvironmentVariable("AUN_DEMO_ROLE") != "junior", stream: stream);
+            var stream = DemoHooks.Stream is { Length: > 0 } s ? new Uri(s) : null;
+            var demoService = new DemoReviewService(senior: DemoHooks.Role != "junior", stream: stream);
             service = demoService;
             registry = demoService;
             var demoAuth = new DemoAdminAuth();
             _auth = demoAuth;
-            if (Environment.GetEnvironmentVariable("AUN_SCENE") == "notstaff") service = new NotStaffService(demoService);
+            if (DemoHooks.Scene == "notstaff") service = new NotStaffService(demoService);
         }
         else
+#endif
         {
             // Native passkeys: the Windows security sheet over this window, modal to it.
             var passkeys = new PasskeyFlows(new NativePasskeyClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, environment.AuthIssuer, userAgent), new WindowsWebAuthn(() => _window?.Hwnd ?? IntPtr.Zero));
@@ -130,7 +139,9 @@ public sealed partial class App : Application
 
         _window.Window.Activate();
         _ = _window.StartAsync();
+#if DEMO_HOOKS
         StartAutomation(demo, settings);
+#endif
     }
 
     /// <summary>A second launch redirected here: the sign-in callback, or a toast.</summary>
@@ -147,12 +158,13 @@ public sealed partial class App : Application
         }
     }
 
+#if DEMO_HOOKS
     // ---------------- CI scenarios (AUN_DEMO=1 only) ----------------
 
     private void StartAutomation(bool demo, AdminSettings settings)
     {
-        var scene = Environment.GetEnvironmentVariable("AUN_SCENE") ?? "";
-        var exitAfter = int.TryParse(Environment.GetEnvironmentVariable("AUN_EXIT_AFTER"), out var s) ? s : 0;
+        var scene = DemoHooks.Scene;
+        var exitAfter = DemoHooks.ExitAfter;
         var ui = DispatcherQueue.GetForCurrentThread();
         if (!demo || _window == null) return;
         var window = _window;
@@ -207,4 +219,5 @@ public sealed partial class App : Application
         public Task<byte[]> MediaAsync(string id, string key, CancellationToken ct = default) => throw new NotStaffException();
         public Task RecordCaptureAsync(CaptureEvent captureEvent, string? reviewId, string installId, CancellationToken ct = default) => _inner.RecordCaptureAsync(captureEvent, reviewId, installId, ct);
     }
+#endif
 }

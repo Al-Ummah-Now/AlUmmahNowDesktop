@@ -11,7 +11,9 @@ using AlUmmahNow.CoreBridge.Native.Studio;
 using AlUmmahNow.CoreBridge.Passkeys;
 using AlUmmahNow.Platform.Windows;
 using AlUmmahNow.CoreBridge.Studio;
+#if DEMO_HOOKS
 using AlUmmahNow.Studio.Demo;
+#endif
 using AlUmmahNow.Studio.Encode;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
@@ -29,8 +31,10 @@ public sealed partial class App : Application
     // Held in fields: a DispatcherQueueTimer referenced only locally can be garbage collected.
     private DispatcherQueueTimer? _refresh;
     private UploadsViewModel? _uploads;
+#if DEMO_HOOKS
     private DispatcherQueueTimer? _sceneTimer;
     private DispatcherQueueTimer? _endTimer;
+#endif
     private DispatcherQueueTimer? _updateTimer;
     private StudioWindow? _window;
 
@@ -39,7 +43,7 @@ public sealed partial class App : Application
         InitializeComponent();
         // Light or Dark (no "System"): the saved choice, Dark by default; CI and screenshots force one with
         // AUN_THEME=dark|light. Only settable here, before any window.
-        var theme = Environment.GetEnvironmentVariable("AUN_THEME");
+        var theme = DemoHooks.Theme;
         if (theme is not ("dark" or "light"))
         {
             var saved = new SettingsStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNowStudio", "settings.json")).Load();
@@ -59,7 +63,7 @@ public sealed partial class App : Application
     /// <summary>Opt-in crash reports (Settings → Diagnostics); nothing until OnLaunched starts it.</summary>
     private static ITelemetryService _telemetry = NullTelemetryService.Instance;
 
-    private static string ResultPath => Environment.GetEnvironmentVariable("AUN_RESULT") ?? "aun-studio-result.txt";
+    private static string ResultPath => DemoHooks.Result ?? "aun-studio-result.txt";
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -74,17 +78,17 @@ public sealed partial class App : Application
             File.AppendAllText(ResultPath + ".crash.txt", "theme: " + LogScrubber.Scrub(ex.ToString()) + "\n");
         }
 
-        var automation = Environment.GetEnvironmentVariable("AUN_AUTOMATION") ?? "";
-        var tabName = Environment.GetEnvironmentVariable("AUN_TAB") ?? "uploads";
-        var scene = Environment.GetEnvironmentVariable("AUN_SCENE") ?? "";
-        var exitAfter = int.TryParse(Environment.GetEnvironmentVariable("AUN_EXIT_AFTER"), out var s) ? s : 0;
+        var automation = DemoHooks.Automation;
+        var tabName = DemoHooks.Tab;
+        var scene = DemoHooks.Scene;
+        var exitAfter = DemoHooks.ExitAfter;
         var ui = DispatcherQueue.GetForCurrentThread();
         // CI and screenshots only: canned accounts and data, nothing sent to a server.
-        var demo = Environment.GetEnvironmentVariable("AUN_DEMO") == "1";
+        var demo = DemoHooks.Demo;
 
         var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
         // Each CI scenario starts clean.
-        var dataRoot = demo || Environment.GetEnvironmentVariable("AUN_SIMULATE_UPLOADS") == "1"
+        var dataRoot = demo || DemoHooks.SimulateUploads
             ? Path.Combine(Path.GetTempPath(), "aun-studio-" + Guid.NewGuid().ToString("N"))
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNowStudio");
         Log.AddSink(new FileLogSink(Path.Combine(dataRoot, "logs", "studio.log")));
@@ -95,11 +99,11 @@ public sealed partial class App : Application
 
         var settingsStore = new SettingsStore(Path.Combine(dataRoot, "settings.json"));
         var settings = settingsStore.Load();
-        if (demo && scene == "diagnostics") settings.TelemetryEnabled = Environment.GetEnvironmentVariable("AUN_DEMO_DIAGNOSTICS") == "on";
+        if (demo && scene == "diagnostics") settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
         // A forced theme is the one Settings shows as chosen.
-        if (Environment.GetEnvironmentVariable("AUN_THEME") is "dark" or "light") settings.Theme = RequestedTheme == ApplicationTheme.Light ? ThemePreference.Light : ThemePreference.Dark;
+        if (DemoHooks.Theme is "dark" or "light") settings.Theme = RequestedTheme == ApplicationTheme.Light ? ThemePreference.Light : ThemePreference.Dark;
         // The saved language (Settings), Arabic by default; CI and screenshots force one with AUN_LANG.
-        var localizer = new Localizer(Environment.GetEnvironmentVariable("AUN_LANG") is { Length: > 0 } l ? l : settings.Language);
+        var localizer = new Localizer(DemoHooks.Language is { Length: > 0 } l ? l : settings.Language);
         var userAgent = "AlUmmahNowStudioWindows/" + version;
         // Demo mode and CI scenarios never report.
         if (!demo) _telemetry = CoreTelemetryService.Start(environment.VideosApi, userAgent, version, localizer.Language, Path.Combine(dataRoot, "telemetry.json"), settings.TelemetryEnabled);
@@ -109,14 +113,16 @@ public sealed partial class App : Application
         IStudioAccounts accounts;
         IApiTransport transport;
         Func<string, IUploadService> uploadServiceFor;
+#if DEMO_HOOKS
         if (demo)
         {
-            var canned = new DemoTransport(DemoTransport.FeaturesOff(Environment.GetEnvironmentVariable("AUN_DEMO_FEATURES_OFF")), Environment.GetEnvironmentVariable("AUN_DEMO_THUMBS"), localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar");
+            var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar");
             transport = canned;
             accounts = new DemoAccounts(localizer.Language, canned.Avatar);
             uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
         }
         else
+#endif
         {
             var passkeys = new PasskeyFlows(new NativePasskeyClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, environment.AuthIssuer, userAgent), new WindowsWebAuthn(() => hwnd));
             var core = new CoreStudioAccounts(environment.AuthIssuer, environment.StudioClientId, new DpapiSecureStore(Path.Combine(dataRoot, "secure")), new ShellBrowserLauncher(), localizer["auth.browser.done"], passkeys: passkeys);
@@ -137,18 +143,22 @@ public sealed partial class App : Application
             demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         var uploadsVm = _uploads;
         // Review frames, scene "active": a demo queue with one finished and one running job.
+#if DEMO_HOOKS
         var encode = demo && scene == "active"
             ? new EncodeQueue(new AlUmmahNow.Studio.Demo.DemoEncodeBackend("Media Foundation H.264"), AlUmmahNow.Studio.Demo.DemoEncodeBackend.Clock())
             : new EncodeQueue(new MediaFoundationEncodeBackend());
+#else
+        var encode = new EncodeQueue(new MediaFoundationEncodeBackend());
+#endif
 
         var banner = demo ? localizer["studio.shell.demo"] : environment.Name != "prod" ? localizer.Format("studio.shell.environment", environment.Name.ToUpperInvariant()) : null;
         // Store screenshots (.github/workflows/store-screenshots.yml) show the demo data without the notice.
-        if (demo && Environment.GetEnvironmentVariable("AUN_STORE_SHOT") == "1") banner = null;
+        if (demo && DemoHooks.StoreShot) banner = null;
         _window = new StudioWindow(localizer, shell, banner);
         var window = _window;
         hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window.Window);
 
-        var watchDir = Environment.GetEnvironmentVariable("AUN_WATCH_DIR");
+        var watchDir = DemoHooks.WatchDir;
         uploadsVm.Watch(string.IsNullOrEmpty(watchDir) ? settings.WatchFolder : watchDir);
 
         async Task<string?> PickFolderAsync()
@@ -232,8 +242,9 @@ public sealed partial class App : Application
 
         _ = shell.InitializeAsync();
         // CI screenshots: stage a folder on the Upload page.
-        if (Environment.GetEnvironmentVariable("AUN_STAGE_DIR") is { Length: > 0 } stageDir) uploadsVm.AddFolder(stageDir, recursive: false);
+        if (DemoHooks.StageDir is { Length: > 0 } stageDir) uploadsVm.AddFolder(stageDir, recursive: false);
 
+#if DEMO_HOOKS
         EncodeJob? job = null;
         if (automation.StartsWith("encode:", StringComparison.Ordinal))
         {
@@ -241,7 +252,8 @@ public sealed partial class App : Application
             job = encode.Add(new EncodeRequest(source, source + ".out.mp4", EncodePreset.Lecture));
         }
 
-        var captureUpdate = demo && updateScene != null && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AUN_END_FILE"));
+        var captureUpdate = demo && updateScene != null && !string.IsNullOrEmpty(DemoHooks.EndFile);
+#endif
         if (updateScene != null)
         {
             _updateTimer = ui.CreateTimer();
@@ -256,6 +268,7 @@ public sealed partial class App : Application
             _updateTimer.Start();
         }
 
+#if DEMO_HOOKS
         // "highcontrast-delete": the scene "delete", in high contrast
         var act = scene.StartsWith("highcontrast-", StringComparison.Ordinal) ? scene["highcontrast-".Length..] : scene;
         if (scene.Length > 0)
@@ -284,12 +297,12 @@ public sealed partial class App : Application
             _endTimer = ui.CreateTimer();
             _endTimer.Interval = TimeSpan.FromSeconds(exitAfter);
             _endTimer.IsRepeating = false;
-            var told = AlUmmahNow.App.Demo.AutomationEnd.FromEnvironment();
+            var told = DemoHooks.EndWaits();
             var resultWritten = false;
             var triedUpdateScroll = false;
             _endTimer.Tick += (_, _) =>
             {
-                if ((!captureUpdate || resultWritten) && told.Waits())
+                if ((!captureUpdate || resultWritten) && told())
                 {
                     _endTimer.Interval = TimeSpan.FromMilliseconds(500);
                     _endTimer.Start();
@@ -330,7 +343,7 @@ public sealed partial class App : Application
                     && (scene != "avatar" || look.AvatarPictures >= 3)
                     && look.Mirrored == 0 && look.Unreadable == 0
                     && (automation != "shell" || updateViews.IsForced || look.Avatars > 0) && (demo || look.Pictures > 0)
-                    && (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AUN_DEMO_THUMBS")) || pages.Current is not (StudioPages.Videos or StudioPages.Analytics) || look.Pictures > 0)
+                    && (string.IsNullOrEmpty(DemoHooks.Thumbs) || pages.Current is not (StudioPages.Videos or StudioPages.Analytics) || look.Pictures > 0)
                     && (!scene.StartsWith("highcontrast", StringComparison.Ordinal) || (LanternGlass.IsHighContrast && looked > 0))
                     && uploads.ScheduleIs(act)
                     && (act is not ("edit" or "bulk" or "delete" or "channels" or "schedulepick" or "schedulesoonpick") || !LanternGlass.IsHighContrast || window.HasPopup);
@@ -358,6 +371,7 @@ public sealed partial class App : Application
             };
             _endTimer.Start();
         }
+#endif
     }
 }
 

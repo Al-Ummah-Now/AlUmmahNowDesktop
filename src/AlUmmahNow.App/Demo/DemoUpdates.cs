@@ -160,11 +160,6 @@ namespace AlUmmahNow.App.Demo
     /// </summary>
     public sealed class UpdateScene
     {
-        public const string Variable = "AUN_DEMO_UPDATE";
-
-        /// <summary>Another scene's answer under this one: CI sees that a scene that is not as it must be fails.</summary>
-        public const string AnswerVariable = "AUN_DEMO_UPDATE_ANSWER";
-
         public static readonly IReadOnlyList<string> All = new[] { "bar", "notes", "dismissed", "forced", "waiting", "required", "settings", "uptodate", "offline", "off" };
 
         /// <summary>Scenes that simulate a self-updating installation.</summary>
@@ -212,8 +207,8 @@ namespace AlUmmahNow.App.Demo
         /// <param name="isBusy">What the app itself would say.</param>
         public static UpdateScene? FromEnvironment(Localizer l, UpdateInstall install, Func<bool> isBusy)
         {
-            var name = Environment.GetEnvironmentVariable(Variable) ?? "";
-            return name.Length == 0 ? null : Named(name, l, install, Environment.GetEnvironmentVariable(AnswerVariable), isBusy);
+            var name = DemoHooks.UpdateScene ?? "";
+            return name.Length == 0 ? null : Named(name, l, install, DemoHooks.UpdateAnswer, isBusy);
         }
 
         public static UpdateScene Named(string name, Localizer l, UpdateInstall install, string? answer = null, Func<bool>? isBusy = null) =>

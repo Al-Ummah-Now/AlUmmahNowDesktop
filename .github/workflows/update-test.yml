@@ -72,8 +72,8 @@ jobs:
       - name: Build and pack 1.0.1, 1.0.2 and 1.0.3
         run: |
           for n in 1 2 3; do
-            # As release.yml publishes it, with the test's hooks
-            dotnet publish src/${{ matrix.project }} -c Release -r win-x64 --self-contained -p:Platform=x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:AunProd=false -p:UpdateTest=true -p:Version=1.0.$n -p:InformationalVersion=1.0.$n -o "out/publish$n"
+            # As release.yml publishes it, with the test's hooks: its own, and the demo and automation hooks the scenarios below drive
+            dotnet publish src/${{ matrix.project }} -c Release -r win-x64 --self-contained -p:Platform=x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:AunProd=false -p:UpdateTest=true -p:DemoHooks=true -p:Version=1.0.$n -p:InformationalVersion=1.0.$n -o "out/publish$n"
             node scripts/no-test-hooks.mjs "out/publish$n" --expect
             scripts/vpk-pack.sh ${{ matrix.app }} "1.0.$n" "out/publish$n"
             mkdir -p "keep/$n"; cp out/vpk/*-Setup.exe out/vpk/*-full.nupkg "keep/$n/"

@@ -1,3 +1,4 @@
+#if DEMO_HOOKS
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -127,3 +128,4 @@ namespace AlUmmahNow.App.Demo
             Task.FromException<string>(new CatalogException("demo catalog has no media"));
     }
 }
+#endif

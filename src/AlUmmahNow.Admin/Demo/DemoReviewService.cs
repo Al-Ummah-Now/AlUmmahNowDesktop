@@ -1,3 +1,4 @@
+#if DEMO_HOOKS
 using System.IO.Compression;
 using AlUmmahNow.Admin.Review;
 
@@ -257,3 +258,4 @@ public sealed class DemoReviewService : IReviewService, IPushRegistry
         return crc ^ 0xFFFFFFFFu;
     }
 }
+#endif

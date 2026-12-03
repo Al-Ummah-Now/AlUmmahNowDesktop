@@ -11,5 +11,10 @@
     <DefineConstants Condition="'$(AunProd)' == 'true'">$(DefineConstants);AUN_PROD</DefineConstants>
     <!-- The release workflow alone passes AunProd, true or false: any other build checks for no new version. -->
     <DefineConstants Condition="'$(AunProd)' != ''">$(DefineConstants);AUN_RELEASE</DefineConstants>
+    <!-- The demo and automation hooks (AlUmmahNow.App.Demo.DemoHooks: AUN_DEMO, AUN_AUTOMATION, a fake sign-in, ...) are in every build
+         but a release: the release workflow passes AunProd, so it has none, and scripts/no-test-hooks.mjs refuses an artifact that has.
+         A build that is no release but wants none passes -p:DemoHooks=false; the update test, which publishes with AunProd=false, passes true. -->
+    <DemoHooks Condition="'$(DemoHooks)' == '' and '$(AunProd)' == ''">true</DemoHooks>
+    <DefineConstants Condition="'$(DemoHooks)' == 'true'">$(DefineConstants);DEMO_HOOKS</DefineConstants>
   </PropertyGroup>
 </Project>

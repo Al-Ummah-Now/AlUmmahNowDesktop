@@ -1,3 +1,4 @@
+#if DEMO_HOOKS
 using AlUmmahNow.Admin.Review;
 
 namespace AlUmmahNow.Admin.WindowsApp;
@@ -101,3 +102,4 @@ internal static class Scenes
         _ => false,
     };
 }
+#endif

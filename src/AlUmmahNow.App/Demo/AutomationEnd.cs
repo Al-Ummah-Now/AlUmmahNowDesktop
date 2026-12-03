@@ -1,3 +1,4 @@
+#if DEMO_HOOKS
 using System;
 using System.IO;
 
@@ -22,7 +23,7 @@ namespace AlUmmahNow.App.Demo
         }
 
         public static AutomationEnd FromEnvironment() =>
-            new AutomationEnd(Environment.GetEnvironmentVariable("AUN_END_FILE"), () => DateTimeOffset.UtcNow);
+            new AutomationEnd(DemoHooks.EndFile, () => DateTimeOffset.UtcNow);
 
         /// <summary>Asked when the scenario's own time is over, and again until it is false.</summary>
         public bool Waits()
@@ -33,3 +34,4 @@ namespace AlUmmahNow.App.Demo
         }
     }
 }
+#endif

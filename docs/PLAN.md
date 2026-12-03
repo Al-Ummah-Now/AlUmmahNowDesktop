@@ -79,6 +79,6 @@ listing in `store/microsoft/`, Samsung-signed TPK, store screenshots) and the ow
   playlists, schedule) are saved and retried.
 - Videos: Recently deleted is local to the device until the API has creator soft delete
   (AlUmmahNow#778).
-- `AUN_DEMO=1` runs on canned accounts and data (CI screenshots); `AUN_SCENE` opens a dialog or menu.
+- `AUN_DEMO=1` runs on canned accounts and data (CI screenshots); `AUN_SCENE` opens a dialog or menu. Builds with the `DEMO_HOOKS` constant only (every build but a release; see `DemoHooks.cs`).
 - Logs: `%LOCALAPPDATA%\AlUmmahNowStudio\logs` (Windows), `$XDG_STATE_HOME/alummahnow-studio/logs`
   (Linux); tokens, codes, emails and search text are scrubbed.
