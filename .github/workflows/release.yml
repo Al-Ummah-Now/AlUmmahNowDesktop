@@ -36,6 +36,7 @@ on:
       - scripts/release-files.mjs
       - scripts/no-test-hooks.mjs
       - scripts/windows-launch-smoke.ps1
+      - scripts/linux-launch-smoke.sh
       - scripts/set-dpi.ps1
       - scripts/set-resolution.ps1
       - src/Shared/WinUI/**
@@ -386,11 +387,7 @@ jobs:
           test -x /usr/bin/${{ matrix.exe }}
           test -f /usr/share/applications/${{ matrix.appid }}.desktop
           mkdir -p smoke
-          # A release has no automation hooks: the installed app is started as a person would, and must still run with a window after a while
-          export XDG_CONFIG_HOME=$(mktemp -d) XDG_STATE_HOME=$(mktemp -d)
-          # A desktop session has a session bus (the viewer's media controls, MPRIS, are on it): as CI's scenarios, dbus-run-session
-          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 2; ${{ matrix.exe }} & pid=$!; sleep 20; import -window root smoke/installed.png; if ! kill -0 $pid 2>/dev/null; then echo "RESULT FAIL (the app exited)"; elif xdotool search --onlyvisible --pid $pid >/dev/null; then echo "RESULT PASS (a window after 20 s)"; kill $pid; else echo "RESULT FAIL (running, no window)"; kill $pid; fi' 2>&1 | tee smoke/installed.log || true
-          grep -q 'RESULT PASS' smoke/installed.log
+          bash scripts/linux-launch-smoke.sh "${{ matrix.exe }}" smoke
           sudo dpkg --remove ${{ matrix.deb }}
           test ! -e /usr/bin/${{ matrix.exe }}
       - name: Build Flatpak bundle
