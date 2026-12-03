@@ -114,20 +114,13 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         SectionBody.Append(_version);
         SectionBody.Append(_lastChecked);
         SectionBody.Append(_result);
-        var automatic = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
-        var automaticLabel = Text(text["updates.auto"]);
-        automaticLabel.SetHexpand(true);
-        automatic.Append(automaticLabel);
-        _auto.SetValign(Gtk.Align.Center);
-        Say(_auto, text["updates.auto"]);
         _auto.SetTooltipText(text.AutomaticHint);
         _auto.OnNotify += (_, e) =>
         {
             if (!_renderingAuto && e.Pspec.GetName() == "active" && service.CanInstall)
                 service.InstallsAutomatically = _auto.GetActive();
         };
-        automatic.Append(_auto);
-        SectionBody.Append(automatic);
+        SectionBody.Append(SwitchRow(_auto, text["updates.auto"]));
         SectionBody.Append(Text(text.AutomaticHint, dim: true));
         _sectionHow = How(center: false);
         SectionBody.Append(_sectionHow);
@@ -331,6 +324,18 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         if (css != null) button.AddCssClass(css);
         button.OnClicked += (_, _) => click();
         return button;
+    }
+
+    internal static Gtk.Widget SwitchRow(Gtk.Switch control, string label)
+    {
+        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+        var text = Text(label);
+        text.SetHexpand(true);
+        row.Append(text);
+        control.SetValign(Gtk.Align.Center);
+        Say(control, label);
+        row.Append(control);
+        return row;
     }
 
     private static void Say(Gtk.Widget widget, string name)

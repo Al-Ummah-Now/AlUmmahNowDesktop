@@ -85,14 +85,16 @@ public sealed class SettingsPage
         right.Append(Ui.Card(accountsBody, Ui.Button(l["studio.shell.addAccount"], () => _ = _shell.SignInAsync(SignInMode.AddAccount))));
 
         var crashBody = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
-        var reports = Gtk.CheckButton.NewWithLabel(l["settings.crashReports"]);
+        crashBody.Append(Ui.CardTitle(l["settings.crashReports.title"]));
+        var reports = Gtk.Switch.New();
         reports.SetActive(settings.SendCrashReports);
-        reports.OnToggled += (_, _) =>
+        reports.OnNotify += (_, e) =>
         {
+            if (e.Pspec.GetName() != "active") return;
             settings.SendCrashReports = reports.GetActive();
             store.Save(settings);
         };
-        crashBody.Append(reports);
+        crashBody.Append(UpdateViews.SwitchRow(reports, l["settings.crashReports"]));
         crashBody.Append(Ui.Label(l["settings.crashReports.note"], dim: true));
         right.Append(Ui.Card(crashBody));
 

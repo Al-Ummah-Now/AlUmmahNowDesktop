@@ -313,19 +313,33 @@ public sealed partial class MainWindow
         note.SetWrap(true);
         note.AddCssClass("diagnostics-note");
         card.Append(note);
-        var reports = Gtk.CheckButton.NewWithLabel(_localizer["settings.crashReports"]);
+        return card;
+    }
+
+    private Gtk.Widget BuildCrashReports()
+    {
+        var card = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+        card.AddCssClass("update-card");
+        card.AddCssClass("update-settings");
+        var heading = Gtk.Label.New(_localizer["settings.crashReports.title"]);
+        heading.SetHalign(Gtk.Align.Start);
+        heading.AddCssClass("title-4");
+        card.Append(heading);
+        var reports = Gtk.Switch.New();
         reports.SetActive(_settings.SendCrashReports);
-        reports.OnToggled += (_, _) =>
+        reports.OnNotify += (_, e) =>
         {
+            if (e.Pspec.GetName() != "active") return;
             _settings.SendCrashReports = reports.GetActive();
             _store.Save(_settings);
         };
-        card.Append(reports);
-        var reportsNote = Gtk.Label.New(_localizer["settings.crashReports.note"]);
-        reportsNote.SetHalign(Gtk.Align.Start);
-        reportsNote.SetXalign(0);
-        reportsNote.SetWrap(true);
-        card.Append(reportsNote);
+        card.Append(UpdateViews.SwitchRow(reports, _localizer["settings.crashReports"]));
+        var note = Gtk.Label.New(_localizer["settings.crashReports.note"]);
+        note.SetHalign(Gtk.Align.Start);
+        note.SetXalign(0);
+        note.SetWrap(true);
+        note.AddCssClass("diagnostics-note");
+        card.Append(note);
         return card;
     }
 
@@ -341,6 +355,7 @@ public sealed partial class MainWindow
         title.SetHalign(Gtk.Align.Start);
         title.AddCssClass("title-1");
         column.Append(title);
+        column.Append(BuildCrashReports());
         column.Append(BuildDiagnostics());
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 14);
         card.AddCssClass("update-card");

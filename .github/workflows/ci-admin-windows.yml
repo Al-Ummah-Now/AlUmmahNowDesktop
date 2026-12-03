@@ -50,6 +50,19 @@ jobs:
       - name: Install ffmpeg to make a test stream
         shell: pwsh
         run: ./scripts/install-ffmpeg.ps1
+      - name: Crash settings frames
+        shell: pwsh
+        run: |
+          $out = (New-Item -ItemType Directory -Force artifacts/admin).FullName
+          $exe = (Resolve-Path "src/AlUmmahNow.Admin.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowAdmin.exe").Path
+          foreach ($lang in "en", "ar") {
+            $name = "crash-settings-$lang"
+            ./scripts/windows-admin-scenario.ps1 $exe $lang crash-settings $name $out
+            $strings = Get-Content -Raw -Encoding utf8 "src/AlUmmahNow.App/I18n/$lang.json" | ConvertFrom-Json
+            if (-not (Select-String -Quiet -SimpleMatch $strings.'settings.crashReports' "$out/$name.uia.txt")) {
+              throw "Crash settings toggle missing in $lang"
+            }
+          }
       - name: Run Admin scenarios
         shell: pwsh
         run: |

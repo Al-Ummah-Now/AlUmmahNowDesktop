@@ -382,6 +382,32 @@ internal sealed class AdminWindow
     private FlowDirection Direction => L.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
     /// <summary>(Re)builds every control for the current language and theme.</summary>
+    internal static StackPanel BuildCrashSettings(Localizer l, AdminSettings settings, Action save)
+    {
+        var heading = new TextBlock
+        {
+            Text = l["settings.crashReports.title"],
+            Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
+        };
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+        var reports = new ToggleSwitch
+        {
+            Header = l["settings.crashReports"], IsOn = settings.SendCrashReports,
+            OnContent = l["updates.on"], OffContent = l["updates.off"],
+        };
+        AutomationProperties.SetName(reports, l["settings.crashReports"]);
+        reports.Toggled += (_, _) =>
+        {
+            settings.SendCrashReports = reports.IsOn;
+            save();
+        };
+        var panel = new StackPanel { Spacing = 8, MaxWidth = 400 };
+        panel.Children.Add(heading);
+        panel.Children.Add(reports);
+        panel.Children.Add(new TextBlock { Text = l["settings.crashReports.note"], TextWrapping = TextWrapping.Wrap });
+        return panel;
+    }
+
     public void Build()
     {
         _root.Children.Clear();
@@ -448,17 +474,12 @@ internal sealed class AdminWindow
         };
         tools.Children.Add(theme);
         tools.Children.Add(language);
-        var diagnostics = new Button { Content = L["settings.crashReports"] };
-        var reports = new CheckBox { Content = L["settings.crashReports"], IsChecked = _c.Settings.SendCrashReports };
-        reports.Click += (_, _) =>
+        var diagnostics = new Button
         {
-            _c.Settings.SendCrashReports = reports.IsChecked == true;
-            _c.SaveSettings();
+            Content = L["settings.crashReports.title"],
+            Flyout = new Flyout { Content = BuildCrashSettings(L, _c.Settings, _c.SaveSettings) },
         };
-        var crashSettings = new StackPanel { Spacing = 6, MaxWidth = 320 };
-        crashSettings.Children.Add(reports);
-        crashSettings.Children.Add(new TextBlock { Text = L["settings.crashReports.note"], TextWrapping = TextWrapping.Wrap });
-        diagnostics.Flyout = new Flyout { Content = crashSettings };
+        AutomationProperties.SetAutomationId(diagnostics, "CrashSettings");
         tools.Children.Add(diagnostics);
         if (_c.Auth.IsSignedIn && _state != AdminState.Locked)
         {

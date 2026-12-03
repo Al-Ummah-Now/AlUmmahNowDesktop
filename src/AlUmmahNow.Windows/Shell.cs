@@ -295,6 +295,7 @@ public sealed partial class Shell
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
         var column = new StackPanel { Spacing = 18, Padding = new Thickness(24, 18, 24, 24) };
         column.Children.Add(title);
+        column.Children.Add(BuildCrashReports());
         column.Children.Add(BuildDiagnostics());
         var body = new StackPanel { Spacing = 14 };
         body.Children.Add(Updates.SectionBody);
@@ -329,14 +330,33 @@ public sealed partial class Shell
             TextReadingOrder = TextReadingOrder.UseFlowDirection,
             Foreground = ViewerTheme.Brush("TextMuted", IsDark, HighContrastRole.Text),
         });
-        var reports = new CheckBox { Content = _localizer["settings.crashReports"], IsChecked = _settings.SendCrashReports };
-        reports.Click += (_, _) =>
+        return Updates.Card(body);
+    }
+
+    private FrameworkElement BuildCrashReports()
+    {
+        var body = new StackPanel { Spacing = 8 };
+        var heading = new TextBlock { Text = _localizer["settings.crashReports.title"], FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+        body.Children.Add(heading);
+        var reports = new ToggleSwitch
         {
-            _settings.SendCrashReports = reports.IsChecked == true;
+            Header = _localizer["settings.crashReports"], IsOn = _settings.SendCrashReports,
+            OnContent = _localizer["updates.on"], OffContent = _localizer["updates.off"],
+        };
+        AutomationName(reports, _localizer["settings.crashReports"]);
+        reports.Toggled += (_, _) =>
+        {
+            _settings.SendCrashReports = reports.IsOn;
             _store.Save(_settings);
         };
         body.Children.Add(reports);
-        body.Children.Add(new TextBlock { Text = _localizer["settings.crashReports.note"], TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new TextBlock
+        {
+            Text = _localizer["settings.crashReports.note"], TextWrapping = TextWrapping.Wrap,
+            TextReadingOrder = TextReadingOrder.UseFlowDirection,
+            Foreground = ViewerTheme.Brush("TextMuted", IsDark, HighContrastRole.Text),
+        });
         return Updates.Card(body);
     }
 
