@@ -19,8 +19,8 @@ size=$(du -sk "$root" | cut -f1)
 # The file keeps the "-": GitHub renames a release file with a "~", and the manifest's address of it would lead nowhere.
 # Debian versions sort "~" before release, so 0.1.0-preview.1 becomes 0.1.0~preview.1.
 debversion=${version/-/\~}
-# The viewer draws video with gtk4paintablesink (gstreamer1.0-gtk4); without it the viewer ends at start (v0.1.2). libadwaita 1.5
-# already asks for Ubuntu 24.04 / Debian 13, which have it.
+# The viewer draws video with gtk4paintablesink (gstreamer1.0-gtk4); without it the viewer ends at start (v0.1.2). Ubuntu 26.04 and
+# Debian 13 have it, Ubuntu 24.04 has not: the viewer's .deb needs 26.04, Studio's still installs on 24.04 (libadwaita 1.5).
 video=""
 if [ "$package" = alummahnow ]; then video=", gstreamer1.0-gtk4"; fi
 cat > "$root/DEBIAN/control" <<CONTROL
@@ -29,7 +29,7 @@ Version: $debversion
 Architecture: amd64
 Maintainer: Al Ummah Now (https://github.com/Al-Ummah-Now/AlUmmahNowDesktop)
 Installed-Size: $size
-Depends: libgtk-4-1, libadwaita-1-0 (>= 1.5), libsecret-1-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good$video, libicu74 | libicu72 | libicu-dev, ca-certificates
+Depends: libgtk-4-1, libadwaita-1-0 (>= 1.5), libsecret-1-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good$video, libicu78 | libicu76 | libicu74 | libicu72 | libicu-dev, ca-certificates
 Recommends: gstreamer1.0-plugins-bad, gstreamer1.0-libav, gnome-keyring
 Section: video
 Priority: optional
