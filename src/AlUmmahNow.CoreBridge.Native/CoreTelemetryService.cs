@@ -39,7 +39,12 @@ public sealed class CoreTelemetryService : ITelemetryService, IDisposable
         ITelemetryService telemetry;
         try
         {
-            telemetry = new CoreTelemetryService(videosApi, userAgent, appVersion, locale, bufferPath, enabled);
+            // The previous buffer could contain crash reports captured under the usage choice.
+            // Start the usage-only buffer separately, and never submit that old mixed queue.
+            var usagePath = Path.Combine(Path.GetDirectoryName(bufferPath)!, "usage-" + Path.GetFileName(bufferPath));
+            try { File.Delete(bufferPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            telemetry = new CoreTelemetryService(videosApi, userAgent, appVersion, locale, usagePath, enabled);
         }
         catch (Exception)
         {

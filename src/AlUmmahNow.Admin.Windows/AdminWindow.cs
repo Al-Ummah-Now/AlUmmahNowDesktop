@@ -1,3 +1,4 @@
+using AlUmmahNow.App.Services;
 using System.ComponentModel;
 using System.Runtime.InteropServices.WindowsRuntime;
 using AlUmmahNow.Admin.Auth;
@@ -382,7 +383,18 @@ internal sealed class AdminWindow
     private FlowDirection Direction => L.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
     /// <summary>(Re)builds every control for the current language and theme.</summary>
-    internal static StackPanel BuildCrashSettings(Localizer l, AdminSettings settings, Action save)
+    internal static Button CrashSettingsButton(Localizer l, AdminSettings settings, Action save)
+    {
+        var button = new Button
+        {
+            Content = l["settings.crashReports.title"],
+            Flyout = new Flyout { Content = BuildCrashSettings(l, settings, save) },
+        };
+        AutomationProperties.SetAutomationId(button, "CrashSettings");
+        return button;
+    }
+
+    private static StackPanel BuildCrashSettings(Localizer l, AdminSettings settings, Action save)
     {
         var heading = new TextBlock
         {
@@ -400,6 +412,7 @@ internal sealed class AdminWindow
         {
             settings.SendCrashReports = reports.IsOn;
             save();
+            if (!settings.SendCrashReports) DesktopCrashReports.DiscardPending();
         };
         var panel = new StackPanel { Spacing = 8, MaxWidth = 400 };
         panel.Children.Add(heading);
@@ -474,13 +487,7 @@ internal sealed class AdminWindow
         };
         tools.Children.Add(theme);
         tools.Children.Add(language);
-        var diagnostics = new Button
-        {
-            Content = L["settings.crashReports.title"],
-            Flyout = new Flyout { Content = BuildCrashSettings(L, _c.Settings, _c.SaveSettings) },
-        };
-        AutomationProperties.SetAutomationId(diagnostics, "CrashSettings");
-        tools.Children.Add(diagnostics);
+        tools.Children.Add(CrashSettingsButton(L, _c.Settings, _c.SaveSettings));
         if (_c.Auth.IsSignedIn && _state != AdminState.Locked)
         {
             var menu = new MenuFlyout();

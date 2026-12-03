@@ -93,6 +93,7 @@ internal sealed class SettingsPage
         {
             settings.SendCrashReports = reports.IsOn;
             store.Save(settings);
+            if (!settings.SendCrashReports) DesktopCrashReports.DiscardPending();
         };
         crashBody.Children.Add(reports);
         crashBody.Children.Add(new TextBlock { Text = l["settings.crashReports.note"], TextWrapping = TextWrapping.Wrap, Foreground = LanternGlass.Res("StudioMutedBrush") });

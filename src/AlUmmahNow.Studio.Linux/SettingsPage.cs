@@ -93,6 +93,7 @@ public sealed class SettingsPage
             if (e.Pspec.GetName() != "active") return;
             settings.SendCrashReports = reports.GetActive();
             store.Save(settings);
+            if (!settings.SendCrashReports) DesktopCrashReports.DiscardPending();
         };
         crashBody.Append(UpdateViews.SwitchRow(reports, l["settings.crashReports"]));
         crashBody.Append(Ui.Label(l["settings.crashReports.note"], dim: true));

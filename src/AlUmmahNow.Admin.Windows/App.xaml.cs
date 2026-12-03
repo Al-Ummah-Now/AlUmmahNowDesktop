@@ -173,11 +173,12 @@ public sealed partial class App : Application
 
     private void ShowCrashSettingsFrame(Localizer localizer, AdminSettings settings, string settingsPath)
     {
-        var panel = AdminWindow.BuildCrashSettings(localizer, settings, () => settings.Save(settingsPath));
+        var button = AdminWindow.CrashSettingsButton(localizer, settings, () => settings.Save(settingsPath));
+        button.Loaded += (_, _) => button.Flyout.ShowAt(button);
         var frame = new Microsoft.UI.Xaml.Controls.Border
         {
             Padding = new Thickness(24),
-            Child = panel,
+            Child = button,
             FlowDirection = localizer.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             RequestedTheme = settings.Theme == "dark" ? ElementTheme.Dark : ElementTheme.Light,
         };

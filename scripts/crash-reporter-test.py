@@ -63,12 +63,38 @@ def main():
                 until(lambda: not list(pending.glob("*.json")))
                 assert len({r["events"][0]["properties"]["fingerprint"] for r in requests}) == 1
                 for request in requests:
+                    assert set(request) == {"batch_id", "sent_at_ms", "app", "events"}
+                    assert set(request["app"]) == {"platform", "app_version", "os_version", "locale"}
+                    event = request["events"][0]
+                    assert set(event) == {"id", "kind", "name", "timestamp_ms", "session_id", "properties"}
+                    assert event["id"] == event["session_id"] == request["batch_id"]
+                    assert set(event["properties"]) == {"kind", "message", "stack", "desktopApp", "fingerprint"}
                     assert request["events"][0]["properties"]["desktopApp"] == "Al Ummah Now Studio"
                     assert request["events"][0]["properties"]["message"] == "Crash reporter launch test"
             except Exception:
                 output.seek(0)
                 print(output.read().decode(errors="replace"), file=sys.stderr)
                 raise
+        # Seed another unsent report and start with crash reporting disabled. It must go away
+        # without an HTTP request, even though the app crashes again before its window opens.
+        report = requests[-1]["events"][0]
+        app_info = requests[-1]["app"]
+        pending.joinpath("a" * 32 + ".json").write_text(json.dumps({
+            "App": report["properties"]["desktopApp"], "Platform": app_info["platform"],
+            "Version": app_info["app_version"], "OsVersion": app_info["os_version"],
+            "Locale": app_info["locale"], "Kind": report["properties"]["kind"],
+            "Message": "User usr_private in C:\\Users\\Private User\\clip.mp4",
+            "Stack": "/home/private/Program.cs", "Timestamp": report["timestamp_ms"],
+        }), encoding="utf-8")
+        settings = pathlib.Path(temp) / "settings.json" if sys.platform == "win32" else pathlib.Path(temp) / "config" / "alummahnow-studio" / "settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text('{"SendCrashReports":false,"TelemetryEnabled":true}', encoding="utf-8")
+        before = len(requests)
+        with tempfile.TemporaryFile() as output:
+            off = subprocess.run([str(app)], cwd=app.parent, env=env, stdout=output, stderr=output, timeout=40)
+            assert off.returncode != 0
+        until(lambda: not list(pending.glob("*.json")))
+        assert len(requests) == before, "the disabled reporter sent a pending report"
         server.shutdown()
     print("Detached crash delivery passed")
 

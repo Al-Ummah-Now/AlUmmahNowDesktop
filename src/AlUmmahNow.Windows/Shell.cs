@@ -349,6 +349,7 @@ public sealed partial class Shell
         {
             _settings.SendCrashReports = reports.IsOn;
             _store.Save(_settings);
+            if (!_settings.SendCrashReports) DesktopCrashReports.DiscardPending();
         };
         body.Children.Add(reports);
         body.Children.Add(new TextBlock
