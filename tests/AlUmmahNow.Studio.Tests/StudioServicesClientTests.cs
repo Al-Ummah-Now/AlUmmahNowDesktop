@@ -48,6 +48,23 @@ public sealed class StudioServicesClientTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadsTheOfficialQuranTextAndNullWithoutTheCopy()
+    {
+        _server.On("GET /v1/api/quran/passage", 200, """
+            {"range":"18:1:1-18:1:11","label":"18:1","surah":{"number":18,"nameArabic":"الكهف","nameSimple":"Al-Kahf"},
+             "ayat":[{"ayah":1,"text":"ٱلْحَمْدُ لِلَّهِ","partial":false}],"quranComUrl":"https://quran.com/18/1",
+             "credit":{"en":"Source: Quran Foundation","ar":"المصدر: مؤسسة القرآن","url":"https://quran.foundation/"},"version":"v1"}
+            """);
+        var p = await _api.QuranPassageAsync("18:1");
+        Assert.NotNull(p);
+        Assert.Equal("ٱلْحَمْدُ لِلَّهِ", p!.Text);
+        Assert.Equal("?range=18%3A1", Assert.Single(_server.Requests).Query);
+
+        _server.On("GET /v1/api/quran/passage", 404, """{"success":false,"error":"feature_off"}""");
+        Assert.Null(await _api.QuranPassageAsync("18:1"));
+    }
+
+    [Fact]
     public async Task DraftKeepsQuranSegmentsExactlyWhenSaving()
     {
         _server.On("GET /v1/api/videos/v1/captions/drafts/ar", 200, """

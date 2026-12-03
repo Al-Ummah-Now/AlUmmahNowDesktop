@@ -14,6 +14,20 @@ public class LocalizerTests
     }
 
     [Fact]
+    public void Lines_start_with_the_interface_direction()
+    {
+        Assert.Equal("\u200F", new Localizer("ar").LineStart);
+        Assert.Equal("\u200E", new Localizer("en").LineStart);
+    }
+
+    [Fact]
+    public void References_take_the_interface_digits()
+    {
+        Assert.Equal("١٨:١-١٠", new Localizer("ar").InDigits("18:1-10"));
+        Assert.Equal("18:1-10", new Localizer("en").InDigits("18:1-10"));
+    }
+
+    [Fact]
     public void Arabic_is_default_and_rtl()
     {
         var l = new Localizer();
@@ -113,15 +127,17 @@ public class LocalizerTests
             var cases = new TheoryData<string, string, string>();
             foreach (var language in new[] { "en", "ar" })
             {
-                cases.Add(language, "درس 1.mp4", "درس \u200E1\u200E.mp4");
-                cases.Add(language, "درس.mp4", "درس\u200E.mp4");
+                // An Arabic name sits in its own right-to-left isolate, unmarked; a Latin one keeps its digits and extension together.
+                cases.Add(language, "حديث الأسبوع، الرفق في دقيقة.webm", "حديث الأسبوع، الرفق في دقيقة.webm");
+                cases.Add(language, "درس 1.mp4", "درس 1.mp4");
+                cases.Add(language, "درس.mp4", "درس.mp4");
                 cases.Add(language, "lecture_01.mp4", "lecture_\u200E01\u200E.mp4");
                 cases.Add(language, "clip درس 12.MP4", "clip درس \u200E12\u200E.MP4");
-                cases.Add(language, "درس 2026-11-26.mp4", "درس \u200E2026-11-26\u200E.mp4");
-                cases.Add(language, "درس 1.2.mp4", "درس \u200E1.2\u200E.mp4");
-                cases.Add(language, "درس_01_02.mp4", "درس_\u200E01_02\u200E.mp4");
+                cases.Add(language, "درس 2026-11-26.mp4", "درس 2026-11-26.mp4");
+                cases.Add(language, "درس 1.2.mp4", "درس 1.2.mp4");
+                cases.Add(language, "درس_01_02.mp4", "درس_01_02.mp4");
                 cases.Add(language, "archive.v2.درس.tar.gz", "archive.v2.درس.tar\u200E.gz");
-                cases.Add(language, "درس 1", "درس \u200E1\u200E");
+                cases.Add(language, "درس 1", "درس 1");
             }
             return cases;
         }
@@ -137,7 +153,10 @@ public class LocalizerTests
             ? ("\u200F", "، ", "١٫٤٣ م.ب", "قيد الانتظار")
             : ("\u200E", "\u00A0· ", "1.43 MB", "Queued");
 
-        var expected = direction + "\u2066\u202A" + displayName + "\u202C\u2069";
+        // An Arabic name in a first-strong isolate (right to left); a Latin one in an LTR isolate and embedding.
+        var expected = direction + (displayName.StartsWith("clip", StringComparison.Ordinal) || displayName.StartsWith("lecture", StringComparison.Ordinal) || displayName.StartsWith("archive", StringComparison.Ordinal)
+            ? "\u2066\u202A" + displayName + "\u202C\u2069"
+            : "\u2068" + displayName + "\u2069");
         Assert.Equal(expected, l.JoinFileName(fileName));
         Assert.Equal(expected + direction + separator + "\u2068" + size + "\u2069" + separator + "\u2068" + status + "\u2069",
             l.JoinFileName(fileName, l.Bytes(1_500_000, 2), null, status));

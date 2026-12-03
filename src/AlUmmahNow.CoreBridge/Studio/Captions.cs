@@ -95,11 +95,47 @@ namespace AlUmmahNow.CoreBridge.Studio
             }
         }
 
+        /// <summary>A Quran segment's status: <c>accepted</c> (confirmed), <c>review</c>, <c>basmala</c> or a suggestion.</summary>
+        public string? QuranStatus
+        {
+            get
+            {
+                if (QuranJson == null) return null;
+                using var doc = JsonDocument.Parse(QuranJson);
+                return doc.RootElement.TryGetProperty("status", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+            }
+        }
+
         public bool Equals(CaptionSegment? other) => other != null && Speech == other.Speech && QuranJson == other.QuranJson;
 
         public override bool Equals(object? obj) => Equals(obj as CaptionSegment);
 
         public override int GetHashCode() => (Speech ?? QuranJson ?? "").GetHashCode();
+    }
+
+    /// <summary>
+    /// The official Uthmani text of a Quran range from the server's Quran Foundation copy
+    /// (<c>GET /api/quran/passage</c>), with the short credit to show next to it.
+    /// </summary>
+    public sealed class QuranPassage
+    {
+        public string Range { get; set; } = "";
+
+        /// <summary>"18:1" or "67:1–5".</summary>
+        public string Label { get; set; } = "";
+
+        /// <summary>The ayat's text, verbatim, in order.</summary>
+        public IReadOnlyList<string> Ayat { get; set; } = System.Array.Empty<string>();
+
+        public string Text => string.Join(" ", Ayat);
+
+        public string CreditEn { get; set; } = "";
+
+        public string CreditAr { get; set; } = "";
+
+        public string? CreditUrl { get; set; }
+
+        public string Credit(string language) => language == "ar" && CreditAr.Length > 0 ? CreditAr : CreditEn;
     }
 
     /// <summary>One caption line with its time on the video.</summary>
@@ -324,6 +360,20 @@ namespace AlUmmahNow.CoreBridge.Studio
         }
 
         /// <summary>The PUT body: <c>{baseVersion, cues}</c>, cues as saved (<see cref="CueEditing.ForSaving"/>).</summary>
+        public static QuranPassage Passage(JsonElement d)
+        {
+            var credit = d.TryGetProperty("credit", out var c) && c.ValueKind == JsonValueKind.Object ? c : default;
+            return new QuranPassage
+            {
+                Range = J.Str(d, "range") ?? "",
+                Label = J.Str(d, "label") ?? "",
+                Ayat = J.Array(d, "ayat").Select(a => J.Str(a, "text") ?? "").Where(t => t.Length > 0).ToList(),
+                CreditEn = credit.ValueKind == JsonValueKind.Object ? J.Str(credit, "en") ?? "" : "",
+                CreditAr = credit.ValueKind == JsonValueKind.Object ? J.Str(credit, "ar") ?? "" : "",
+                CreditUrl = credit.ValueKind == JsonValueKind.Object ? J.Str(credit, "url") : null,
+            };
+        }
+
         public static string SaveBody(int baseVersion, IReadOnlyList<CaptionCue> cues) => Write(w =>
         {
             w.WriteStartObject();

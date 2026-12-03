@@ -13,7 +13,14 @@ public sealed class StudioPages
 {
     public const string Uploads = "uploads";
     public const string Videos = "videos";
+    public const string Captions = "captions";
     public const string Analytics = "analytics";
+
+    /// <summary>Deeper reports (E19 19.6): one video, retention, tables and CSV exports. Shown with Analytics.</summary>
+    public const string Reports = "reports";
+
+    /// <summary>Channels and brand kit (E19 19.9).</summary>
+    public const string Brand = "brand";
     public const string Encode = "encode";
     public const string Timeline = "timeline";
 
@@ -21,7 +28,7 @@ public sealed class StudioPages
     public const string Settings = "settings";
 
     /// <summary>Navigation order.</summary>
-    public static readonly IReadOnlyList<string> All = new[] { Uploads, Videos, Analytics, Encode, Timeline, Settings };
+    public static readonly IReadOnlyList<string> All = new[] { Uploads, Videos, Captions, Analytics, Reports, Brand, Encode, Timeline, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
@@ -54,7 +61,7 @@ public sealed class StudioPages
     public bool IsVisible(string page) => page switch
     {
         Uploads => _shell.Features.IsOn(UserFeatures.Upload),
-        Analytics => !_analytics.IsHidden,
+        Analytics or Reports => !_analytics.IsHidden,
         _ => true,
     };
 

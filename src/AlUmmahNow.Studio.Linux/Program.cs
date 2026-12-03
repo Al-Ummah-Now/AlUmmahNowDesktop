@@ -18,6 +18,8 @@ using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Studio.Videos;
 using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Updates.Views;
+using AlUmmahNow.Studio.Captions;
+using AlUmmahNow.Studio.Institution;
 
 // Settings and logs follow the XDG base directories.
 string XdgDir(string variable, string fallback)
@@ -63,12 +65,25 @@ var telemetry = demo ? NullTelemetryService.Instance
 IStudioAccounts accounts;
 IApiTransport transport;
 Func<string, IUploadService> uploadServiceFor;
+ICaptionsApi captionsApi;
+IInstitutionApi institutionApi;
+IInsightsApi insightsApi;
+// On-device transcription and pre-encoding need Core's whisper and HLS packaging (v0.4); until then they stay hidden.
+IOnDeviceTranscriber? transcriber = null;
+PreEncodeCoordinator? preEncoder = null;
 #if DEMO_HOOKS
 if (demo)
 {
     accounts = new DemoAccounts(localizer.Language);
     transport = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal));
     uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
+    var demoServices = new DemoStudioServices(localizer.Language);
+    captionsApi = demoServices;
+    institutionApi = demoServices;
+    insightsApi = demoServices;
+    transcriber = new DemoTranscriber();
+    var demoMedia = new DemoRenditionPackaging();
+    preEncoder = new PreEncodeCoordinator(() => new LocalRenditionJob(demoMedia, demoMedia, demoMedia, demoServices), Path.Combine(stateDir, "demo-renditions"));
 }
 else
 #endif
@@ -77,6 +92,11 @@ else
     accounts = core;
     transport = new CoreApiTransport(core, environment.VideosApi, userAgent, localizer.Language);
     uploadServiceFor = account => new CoreUploadService(core, environment.VideosApi, userAgent, Path.Combine(stateDir, "uploads"), account);
+    var session = new AccountsAuthSession(core);
+    var services = new StudioServicesClient(new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language));
+    captionsApi = services;
+    institutionApi = services;
+    insightsApi = services;
 }
 
 var api = new StudioApiClient(transport);
@@ -111,7 +131,10 @@ app.OnActivate += (_, _) =>
                 settingsStore.Save(settings);
             });
     var uploadsVm = new UploadsViewModel(shell, api, uploadServiceFor, Path.Combine(stateDir, demo ? "demo" : "studio"),
-        demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+        demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null) { PreEncoder = preEncoder };
+    var padCss = Gtk.CssProvider.New();
+    padCss.LoadFromString(".aun-pad { padding: 12px 14px; }");
+    Gtk.StyleContext.AddProviderForDisplay(Gdk.Display.GetDefault()!, padCss, 600);
     var banner = demo ? localizer["studio.shell.demo"] : environment.Name != "prod" ? localizer.Format("studio.shell.environment", environment.Name.ToUpperInvariant()) : null;
     // Review and store screenshots (AUN_STORE_SHOT=1, as on Windows) show the demo data without the notice:
     // real users never see it.
@@ -140,9 +163,18 @@ app.OnActivate += (_, _) =>
     var pages = new StudioPages(shell, analyticsVm, tabName);
     var encodePage = new EncodePage(localizer, encode);
     var timeline = new TimelinePage(localizer);
+    var captionsVm = new CaptionsViewModel(shell, api, captionsApi, transcriber);
+    var captions = new CaptionsPage(localizer, captionsVm, window.Window);
+    var insightsVm = new InsightsViewModel(shell, api, insightsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    var reports = new InsightsPage(localizer, insightsVm, window.Window);
+    var institutionVm = new InstitutionViewModel(shell, institutionApi);
+    var brand = new BrandPage(localizer, institutionVm, window.Window);
     window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "document-send-symbolic", uploads.Root);
     window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], "view-list-symbolic", videos.Root);
+    window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "media-view-subtitles-symbolic", captions.Root);
     window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], "power-profile-performance-symbolic", analytics.Root);
+    window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], "x-office-spreadsheet-symbolic", reports.Root);
+    window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], "applications-graphics-symbolic", brand.Root);
     window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], "video-x-generic-symbolic", encodePage.Root);
     window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], "edit-cut-symbolic", timeline.Root);
     async Task<string?> ChooseFolderAsync()
@@ -172,6 +204,17 @@ app.OnActivate += (_, _) =>
     window.AddPage(StudioPages.Settings, localizer["studio.tab.settings"], "emblem-system-symbolic", settingsPage.Root);
     window.UsePages(pages);
     window.SearchRequested += (_, q) => videos.SearchFor(q);
+
+#if DEMO_HOOKS
+    // Studio screens (E19): the scene's data actually rendered, not only the shell.
+    bool SceneOk() => tabName switch
+    {
+        StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
+        StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
+        StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
+        _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
+    };
+#endif
     window.Window.Present();
     // Features are re-read when Studio comes back to the foreground (at most once a minute).
     window.Window.OnNotify += (sender, e) =>
@@ -223,6 +266,11 @@ app.OnActivate += (_, _) =>
         {
             if (scene == "accounts") window.OpenAccountMenu();
             else if (scene == "channels") window.OpenChannelPicker();
+            else if (scene.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(scene);
+            else if (scene == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
+            else if (scene == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
+            // The uploads card fits under the drop zone, so the page stays at the top: the frame shows the whole page head.
+            else if (scene == "preencode") uploadsVm.Start();
             else if (scene == "signout") window.AskSignOut();
             else if (scene == "searchfocus") window.FocusSearch();
             else if (scene is "scheduled" or "schedulepick" or "schedulesoon" or "schedulesoonpick") uploads.RunScene(scene);
@@ -246,10 +294,12 @@ app.OnActivate += (_, _) =>
                 : uploadsDone || tabName != "uploads";
             // The screen of an unsupported version is in place of the sidebar
             pass = pass && uploads.ScheduleIs(scene) && (updateViews.IsForced || window.RailIsCentered) && (scene != "searchfocus" || window.SearchHasFocus) && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown);
+            var sceneOk = SceneOk();
+            pass = pass && sceneOk;
             var updateWrong = updateScene?.Wrong(updateViews);
             pass = pass && updateWrong == null;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
-            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} scene={scene} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} RESULT {(pass ? "PASS" : "FAIL")}");
+            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} scene={scene} sceneOk={sceneOk} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} RESULT {(pass ? "PASS" : "FAIL")}");
             exitCode = pass ? 0 : 3;
             app.Quit();
             return false;

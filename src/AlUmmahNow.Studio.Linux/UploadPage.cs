@@ -109,6 +109,21 @@ public sealed class UploadPage
         _stagedTitle.AddCssClass("title-4");
         stagedBody.Append(_stagedTitle);
         stagedBody.Append(_staged);
+        if (_vm.PreEncodeAvailable)
+        {
+            // D11: opt-in, off by default. The server checks the files and encodes itself when they don't arrive in time.
+            var preEncode = Gtk.CheckButton.NewWithLabel(l["studio.upload.preEncode"]);
+            preEncode.SetActive(_vm.PreEncode);
+            preEncode.OnToggled += (_, _) => _vm.PreEncode = preEncode.GetActive();
+            var pre = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+            pre.Append(preEncode);
+            var hint = Ui.Label(l["studio.upload.preEncodeHint"], dim: true);
+            hint.SetMarginStart(28);
+            pre.Append(hint);
+            stagedBody.Append(pre);
+            if (AlUmmahNow.App.Demo.DemoHooks.Scene == "preencode") preEncode.SetActive(true);
+        }
+
         var actions = _stagedActions;
         _clear = Ui.Button(l["studio.upload.clear"], () => _vm.ClearStaged(), "flat");
         actions.Append(_clear);
@@ -200,6 +215,7 @@ public sealed class UploadPage
     /// <summary>CI screenshots: what the hours stepper shows, so an empty field fails the log, not just the eye.</summary>
     public string ScheduleEveryText => _scheduleEvery.GetText();
 
+    /// <summary>CI screenshots: scroll down to the queue once the uploads have started.</summary>
     private UploadDefaults D => _vm.Defaults;
 
     private Gtk.Widget BuildDefaults()
@@ -527,6 +543,7 @@ public sealed class UploadPage
         private UploadPhase? _phase;
         private Gtk.Widget _tile = Ui.FileTile(80, 45);
         private bool _posted;
+        private bool _preRunning;
 
         public QueueRow(UploadPage page, string id)
         {
@@ -565,10 +582,14 @@ public sealed class UploadPage
             _bar.SetFraction(item.Fraction);
             var phase = l["studio.phase." + item.Phase.ToString().ToLowerInvariant()];
             var amount = l.Format("studio.upload.progress", l.Bytes(item.SentBytes, 2), l.Bytes(item.TotalBytes, 2));
-            _status.SetText(item.Phase == UploadPhase.Uploading ? l.Join(phase, amount) : phase);
+            var pre = _page._vm.PreEncoder?.StatusOf(_id);
+            var preText = pre == null ? null : PreEncodeText(l, pre);
+            _status.SetText(l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText));
             Ui.Named(_bar, l.Join(Localizer.Isolate(item.Title), phase));
-            if (_phase == item.Phase) return;
+            var preRunning = pre is { IsRunning: true };
+            if (_phase == item.Phase && _preRunning == preRunning) return;
             _phase = item.Phase;
+            _preRunning = preRunning;
             Ui.Clear(_buttons);
             var vm = _page._vm;
             switch (item.Phase)
@@ -590,7 +611,13 @@ public sealed class UploadPage
                     _buttons.Append(Cancel(item));
                     break;
             }
+
+            if (preRunning) _buttons.Append(Ui.Named(Ui.Button(l["studio.upload.preEncodeStop"], () => vm.PreEncoder?.Cancel(_id), "flat"), l.Format("studio.upload.preEncodeStopFor", item.Title)));
+            // The buttons change width: redraw the whole row so no part of the old ones is left on screen.
+            Root.QueueDraw();
         }
+
+        internal static string PreEncodeText(Localizer l, PreEncodeStatus s) => l.Format(s.LabelKey, l.Number(s.Percent));
 
         private Gtk.Button Cancel(UploadSnapshot item) => Ui.Button(_page._l["studio.upload.cancel"], async () =>
         {

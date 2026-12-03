@@ -273,6 +273,8 @@ public sealed class ClaimPollerTests
         public Task<CaptionJob> CancelJobAsync(string videoId, string jobId, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<CaptionMinutes> MinutesAsync(string videoId, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<int> SubmitTranscriptAsync(string videoId, string language, OnDeviceTranscript transcript, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<QuranPassage?> QuranPassageAsync(string range, CancellationToken cancellationToken = default) => Task.FromResult<QuranPassage?>(null);
     }
 
     [Fact]

@@ -55,6 +55,9 @@ jobs:
           AUN_DEMO_TODAY: "2026-11-21"  # one demo "today" for every frame (DemoClock)
           GDK_BACKEND: x11
           GSK_RENDERER: cairo
+          # Repaint every frame: under Xvfb the cairo renderer's partial repaints leave stale pixels (bits of
+          # replaced buttons) in the captures.
+          GSK_DEBUG: full-redraw
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           mkdir -p artifacts/studio watched
@@ -90,8 +93,20 @@ jobs:
           # Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics feature_off leave no tab.
           AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule run en uploads shell features-off-en artifacts/studio
           AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule run ar uploads shell features-off-ar artifacts/studio
+          # Studio screens (E19): captions and the cue editor, reports, channels and brand kit, pre-encode; dark and light.
+          for theme in dark light; do
+            for lang in ar en; do
+              AUN_THEME=$theme run $lang captions shell captions-$lang-$theme artifacts/studio
+              AUN_THEME=$theme run $lang captions shell captions-editor-$lang-$theme artifacts/studio "" captions-editor
+              AUN_THEME=$theme run $lang reports shell reports-$lang-$theme artifacts/studio
+              AUN_THEME=$theme run $lang reports shell reports-video-$lang-$theme artifacts/studio "" reports-video
+              AUN_THEME=$theme run $lang brand shell brand-$lang-$theme artifacts/studio
+              AUN_THEME=$theme run $lang brand shell brand-team-$lang-$theme artifacts/studio "" brand-team
+              AUN_THEME=$theme AUN_STAGE_DIR=$PWD/staged run $lang uploads shell preencode-$lang-$theme artifacts/studio "" preencode
+            done
+          done
           grep -h AUTOMATION artifacts/studio/*.log
-          test "$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')" = 25
+          test "$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')" = 53
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -118,6 +133,13 @@ jobs:
             grep -P "^expandable\texpanded\t\Q$n\E$" $f.pressed.atspi.txt
           done
           grep -P "^button\tUpload 3 videos$" artifacts/studio/upload-staged-en.atspi.txt
+          grep -P "^button\tTranscribe on the server$" artifacts/studio/captions-en-dark.atspi.txt
+          grep -P "^button\tSave and publish$" artifacts/studio/captions-editor-en-dark.atspi.txt
+          grep -P "^button\tحفظ ونشر$" artifacts/studio/captions-editor-ar-dark.atspi.txt
+          grep -P "^button\tExport CSV$" artifacts/studio/reports-video-en-dark.atspi.txt
+          grep -P "^button\tSave brand kit$" artifacts/studio/brand-en-dark.atspi.txt
+          grep "Only the owner can change it" artifacts/studio/brand-team-en-dark.atspi.txt
+          grep -P "^check box\tPre-encode renditions on this computer$" artifacts/studio/upload-staged-en.atspi.txt
           gst-discoverer-1.0 source.mp4.out.mp4 | tee artifacts/studio/discover.txt
           grep -qi 'h.264' artifacts/studio/discover.txt
           ! grep -qi '4:4:4' artifacts/studio/discover.txt
@@ -249,10 +271,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: studio-linux-review-${{ matrix.lang }}
+          name: studio-linux-review-lang-${{ matrix.lang }}
           path: artifacts/review/*.png
 
-  # Both languages' frames in one artifact, under the name it always had.
+  # Both languages' frames in one artifact, under the name it always had. The halves have their own prefix, so the
+  # merge doesn't take (and delete) studio-linux-review-studio.
   review-shots-frames:
     needs: review-shots
     if: always()
@@ -262,8 +285,85 @@ jobs:
       - uses: actions/upload-artifact/merge@v4
         with:
           name: studio-linux-review
-          pattern: studio-linux-review-*
+          pattern: studio-linux-review-lang-*
           delete-merged: true
+
+  # Owner-review frames of the Studio screens (E19 and the editor) beside the Lantern Glass ones, so neither job runs
+  # near its time limit: en/ar, Light/Dark, 1440x900 and the narrow window.
+  review-shots-studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Fetch AlUmmahNow.Core
+        shell: bash
+        run: ./scripts/fetch-core.sh
+      - name: Install GTK, libadwaita, GStreamer
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox xdotool gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good libsecret-1-0 fonts-noto-core python3-pyatspi at-spi2-core dbus-x11 libgl1-mesa-dri adwaita-icon-theme
+      - run: dotnet build src/AlUmmahNow.Studio.Linux -c Release
+      - name: Capture
+        env:
+          AUN_DEMO_TODAY: "2026-11-21"  # one demo "today" for every frame (DemoClock)
+          GDK_BACKEND: x11
+          GSK_RENDERER: cairo
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          AUN_STORE_SHOT: "1"
+        run: |
+          mkdir -p artifacts/review
+          shot() { # <tab> <scene> <lang> <theme> <WIDTHxHEIGHT>
+            local name="linux-$1-${2:-closed}-$3-$4-$5"
+            AUN_WINDOW_SIZE=$5 AUN_THEME=$4 dbus-run-session -- xvfb-run -a -s "-screen 0 ${5}x24" \
+              scripts/studio-scenario.sh $3 $1 shell "$name" artifacts/review "" "$2" > "artifacts/review/$name.log" 2>&1 || true
+          }
+          # Upload with three staged files and two watched ones uploading (simulated), so every card shows.
+          # Staged files are Noor Channel's own new short clips (title cards with the Noor badge, scripts/title-cards.py
+          # STAGED), named in the frame's language: each staged row shows its own first frame, an Arabic frame shows Arabic
+          # names, and both languages sort to the same order. A clip runs its real length (one frame a second); a still card
+          # compresses to almost nothing, so each file is then padded to the size a 720p clip of that length has, the same
+          # in both languages.
+          video() { # <card.jpg> <seconds> <bytes> <out.webm>
+            gst-launch-1.0 -q multifilesrc location="$1" loop=true num-buffers="$2" caps="image/jpeg,framerate=1/1" ! jpegdec ! videoconvert \
+              ! vp8enc deadline=1 target-bitrate=2000000 keyframe-max-dist=8 ! webmmux ! filesink location="$4"
+            test "$(stat -c %s "$4")" -lt "$3"
+            truncate -s "$3" "$4"
+          }
+          cards=tests/fixtures/staged-cards
+          mkdir -p staged-en staged-ar watched
+          video $cards/card-1.jpg 60 14632817 "staged-en/Hadith of the week, kindness in one minute.webm"
+          video $cards/card-2.jpg 90 21407253 "staged-en/Khutbah highlights, gratitude.webm"
+          video $cards/card-3.jpg 45 10894402 "staged-en/Surah Al-Kahf part two, preview.webm"
+          video $cards/card-1.ar.jpg 60 14632817 "staged-ar/حديث الأسبوع، الرفق في دقيقة.webm"
+          video $cards/card-2.ar.jpg 90 21407253 "staged-ar/خطبة الجمعة، مقتطفات عن الشكر.webm"
+          video $cards/card-3.ar.jpg 45 10894402 "staged-ar/سورة الكهف الجزء الثاني، مقدمة.webm"
+          ls -la staged-en staged-ar
+          truncate -s 2000000 watched/friday-khutbah.mp4 watched/seerah-part-4.mov
+          export AUN_WATCH_DIR=$PWD/watched
+          # Title-card thumbnails in the frame's language (tests/fixtures/studio-thumbs, scripts/title-cards.py).
+          export AUN_DEMO_THUMBS=$PWD/tests/fixtures/studio-thumbs
+          n=0
+          for lang in en ar; do for theme in dark light; do
+            export AUN_STAGE_DIR=$PWD/staged-$lang
+            # Studio screens (E19): captions and the cue editor, reports, channels and brand kit; Upload with the
+            # pre-encode option (files staged) and pre-encoding (uploads running).
+            shot captions "" $lang $theme 1440x900; shot captions captions-editor $lang $theme 1440x900
+            shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900
+            shot brand "" $lang $theme 1440x900; shot brand brand-team $lang $theme 1440x900
+            shot uploads preencode $lang $theme 1440x900
+            shot captions captions-editor $lang $theme 1024x820; shot reports "" $lang $theme 1024x820; shot brand "" $lang $theme 1024x820
+            n=$((n+10))
+          done; done
+          grep -h AUTOMATION artifacts/review/*.log
+          test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-linux-review-studio
+          path: artifacts/review/*.png
 
   # The update bar, the screen of an unsupported version and Settings → Updates, in both languages and modes.
   updates:

@@ -34,6 +34,12 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         /// <summary>Queues a draft from a transcript made on this computer; returns the segment count. 409 <c>draft_exists</c> / <c>claim_pending</c>.</summary>
         Task<int> SubmitTranscriptAsync(string videoId, string language, OnDeviceTranscript transcript, string? channelId, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// The official text of a Quran range (public, <c>GET /api/quran/passage</c>); null when the server has no fresh
+        /// copy of the text (404 <c>feature_off</c>) or the range is not in the Quran.
+        /// </summary>
+        Task<QuranPassage?> QuranPassageAsync(string range, CancellationToken cancellationToken = default);
     }
 
     /// <summary>Institution mode (E19 19.9): the account's brand kit and shared assets. Writes are owner-only (403 otherwise).</summary>
@@ -96,6 +102,19 @@ namespace AlUmmahNow.CoreBridge.Studio
         }
 
         // Captions
+
+        public async Task<QuranPassage?> QuranPassageAsync(string range, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return await Json(HttpMethod.Get, "/api/quran/passage", null, null, r => CaptionJson.Passage(J.Data(r)),
+                    new Dictionary<string, string> { ["range"] = range }, cancellationToken).ConfigureAwait(false);
+            }
+            catch (StudioApiException e) when (e.Status == 404)
+            {
+                return null;
+            }
+        }
 
         public Task<CaptionDraftList> DraftsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default) =>
             Json(HttpMethod.Get, Captions(videoId) + "/drafts", channelId, null, r => CaptionJson.DraftList(J.Data(r)), null, cancellationToken);
