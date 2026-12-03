@@ -16,6 +16,19 @@ public sealed class TrackLanesTests
     }
 
     [Fact]
+    public void TitlesHaveTheirOwnLaneUnderTheSound()
+    {
+        var lanes = TrackLanes.Layout(titles: true);
+        Assert.Equal(new[] { LaneKind.Video, LaneKind.Audio, LaneKind.Titles }, lanes.Select(l => l.Kind));
+        var titles = TrackLanes.Of(lanes, LaneKind.Titles);
+        Assert.Equal(TrackLanes.Gap, titles.Top - TrackLanes.Of(lanes, LaneKind.Audio).Bottom);
+        Assert.Equal(LaneKind.Titles, TrackLanes.At(lanes, titles.Top + 1)?.Kind);
+        // Not mixed in with the video.
+        Assert.True(titles.Top > TrackLanes.Of(lanes, LaneKind.Video).Bottom);
+        Assert.InRange(TrackLanes.Height(lanes) - titles.Bottom, 0, 8);
+    }
+
+    [Fact]
     public void TheTimelineEndsJustUnderItsLastLane()
     {
         var lanes = TrackLanes.Layout();
