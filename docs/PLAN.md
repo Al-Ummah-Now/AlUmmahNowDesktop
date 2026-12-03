@@ -64,7 +64,7 @@ Every UI story ships in Arabic and English with RTL verified by a screenshot.
 | Platform | Packages |
 |---|---|
 | Windows x64 | per-machine MSI (WiX 5, `packaging/windows/app.wxs`), portable zip, MSIX (Store identity when configured; signed when the certificate exists) |
-| Linux x86-64 | `.deb` (`scripts/build-deb.sh`, Ubuntu 24.04+ for libadwaita 1.5), Flatpak bundle |
+| Linux x86-64 | `.deb` (`scripts/build-deb.sh`; Studio Ubuntu 24.04+ for libadwaita 1.5, the viewer 26.04+ for `gstreamer1.0-gtk4`), Flatpak bundle |
 | Tizen | TPK (SDK test certificate; Samsung-signed when the certificates exist) |
 
 CI installs the Studio MSI and `.deb`, launches them in demo mode, checks they start, and removes them.

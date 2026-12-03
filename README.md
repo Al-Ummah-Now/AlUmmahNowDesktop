@@ -15,7 +15,7 @@ Al Ummah Now's native desktop and TV apps in C#: the viewer and Studio for Windo
 | **Al Ummah Now Studio** (creators) | WinUI 3, Media Foundation | GTK 4, GStreamer | — |
 | **Al Ummah Now Admin** (staff only) | WinUI 3 | — | — |
 
-- Windows needs Windows 10 (19041) or Windows 11, x64. Linux packages target Ubuntu 24.04+ and other distributions with libadwaita 1.5, x86-64.
+- Windows needs Windows 10 (19041) or Windows 11, x64. Linux packages target x86-64 distributions with libadwaita 1.5: Studio's `.deb` Ubuntu 24.04+, the viewer's Ubuntu 26.04+ or Debian 13+ (its video sink, `gstreamer1.0-gtk4`, is not in 24.04); the Flatpak bundles run anywhere.
 - The Tizen viewer compiles and packages in CI but has not run on a TV or an emulator yet. Its package is signed with the Tizen SDK's test certificate, for developer TVs.
 - The Admin app is internal. It is never published to GitHub Releases or as a workflow artifact.
 
