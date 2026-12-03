@@ -71,20 +71,6 @@ public sealed class SettingsPage
         left.Append(updatesCard);
         updates.UseSection(updatesCard);
 
-        left.Append(Choice(l["settings.crashReports"], new[] { (l["settings.telemetry.off"], !settings.SendCrashReports), (l["settings.crashReports"], settings.SendCrashReports) }, i =>
-        {
-            settings.SendCrashReports = i == 1;
-            store.Save(settings);
-        }, l["settings.crashReports.note"]));
-
-        // Diagnostics: off until turned on; turning it off deletes what was kept.
-        left.Append(Choice(l["settings.telemetry"], new[] { (l["settings.telemetry.off"], !settings.TelemetryEnabled), (l["settings.telemetry.on"], settings.TelemetryEnabled) }, i =>
-        {
-            settings.TelemetryEnabled = i == 1;
-            store.Save(settings);
-            telemetry.SetEnabled(settings.TelemetryEnabled);
-        }, l["settings.telemetry.note"]));
-
         var about = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         about.Append(Ui.CardTitle(l["studio.settings.about"]));
         about.Append(Ui.Label(l["studio.name"]));
@@ -97,6 +83,26 @@ public sealed class SettingsPage
         _accounts.AddCssClass("boxed-list-rows");
         accountsBody.Append(_accounts);
         right.Append(Ui.Card(accountsBody, Ui.Button(l["studio.shell.addAccount"], () => _ = _shell.SignInAsync(SignInMode.AddAccount))));
+
+        var crashBody = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        var reports = Gtk.CheckButton.NewWithLabel(l["settings.crashReports"]);
+        reports.SetActive(settings.SendCrashReports);
+        reports.OnToggled += (_, _) =>
+        {
+            settings.SendCrashReports = reports.GetActive();
+            store.Save(settings);
+        };
+        crashBody.Append(reports);
+        crashBody.Append(Ui.Label(l["settings.crashReports.note"], dim: true));
+        right.Append(Ui.Card(crashBody));
+
+        // Diagnostics: off until turned on; turning it off deletes what was kept.
+        right.Append(Choice(l["settings.telemetry"], new[] { (l["settings.telemetry.off"], !settings.TelemetryEnabled), (l["settings.telemetry.on"], settings.TelemetryEnabled) }, i =>
+        {
+            settings.TelemetryEnabled = i == 1;
+            store.Save(settings);
+            telemetry.SetEnabled(settings.TelemetryEnabled);
+        }, l["settings.telemetry.note"]));
 
         // The watched folder: Stop watching and Choose folder in the footer.
         var watchBody = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
