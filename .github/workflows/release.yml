@@ -36,6 +36,9 @@ on:
       - scripts/release-files.mjs
       - scripts/no-test-hooks.mjs
       - scripts/windows-launch-smoke.ps1
+      - scripts/set-dpi.ps1
+      - scripts/set-resolution.ps1
+      - src/Shared/WinUI/**
       - Directory.Build.props
       - scripts/vpk-pack.sh
       - src/Shared/WinUI/SelfUpdate.props
@@ -119,7 +122,6 @@ jobs:
             upgrade: 174DD000-F5DA-4A3E-944A-13F95EFA96C0
             app: STUDIO
             name: studio
-            smoke: true
           - project: AlUmmahNow.Windows
             package: AlUmmahNow-Windows
             product: Al Ummah Now
@@ -129,7 +131,6 @@ jobs:
             upgrade: 0DAC7B41-DEF7-4BCA-B1D5-AF7683E1D605
             app: VIEWER
             name: viewer
-            smoke: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -152,6 +153,21 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path out/publish/* -DestinationPath "dist/${{ matrix.package }}-${{ needs.verify.outputs.version }}-x64-portable-unsigned.zip"
+      # Every package below is started as a person would, on a laptop's display: 1920x1080 at 150% scale. A Latest that does not
+      # start (v0.1.2) never publishes.
+      - name: Display like a laptop's
+        shell: pwsh
+        run: |
+          ./scripts/set-resolution.ps1 1920 1080
+          ./scripts/set-dpi.ps1 150
+      - name: Launch the portable zip
+        shell: pwsh
+        run: |
+          Expand-Archive "dist/${{ matrix.package }}-${{ needs.verify.outputs.version }}-x64-portable-unsigned.zip" portable
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          ./scripts/windows-launch-smoke.ps1 (Resolve-Path "portable/${{ matrix.exe }}").Path portable (Resolve-Path smoke).Path
+          if (-not (Select-String -Quiet "RESULT PASS" smoke/portable.txt)) { throw "the portable app did not start" }
+          Remove-Item -Recurse -Force portable
       - name: MSI installer (WiX 5)
         shell: pwsh
         run: |
@@ -169,7 +185,6 @@ jobs:
           # WiX's debug file is nothing to download
           Remove-Item dist/*.wixpdb
       - name: Install, launch and uninstall the MSI
-        if: matrix.smoke
         shell: pwsh
         run: |
           $msi = (Resolve-Path "dist/${{ matrix.package }}-${{ needs.verify.outputs.version }}-x64-unsigned.msi").Path
@@ -203,10 +218,8 @@ jobs:
           $exe = "$root\current\${{ matrix.exe }}"
           if (-not (Test-Path $exe)) { throw "not installed at $exe" }
           New-Item -ItemType Directory -Force smoke | Out-Null
-          if ("${{ matrix.smoke }}" -eq "true") {
-            ./scripts/windows-launch-smoke.ps1 $exe setup (Resolve-Path smoke).Path
-            if (-not (Select-String -Quiet "RESULT PASS" smoke/setup.txt)) { throw "installed app did not start" }
-          }
+          ./scripts/windows-launch-smoke.ps1 $exe setup (Resolve-Path smoke).Path
+          if (-not (Select-String -Quiet "RESULT PASS" smoke/setup.txt)) { throw "installed app did not start" }
           # The first start gives it at the latest
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\${{ matrix.shortcut }}.lnk")) {
             Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" | Out-Host
@@ -314,7 +327,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.smoke
+        if: always()
         with:
           name: smoke-${{ matrix.package }}
           path: smoke
@@ -334,14 +347,12 @@ jobs:
             deb: alummahnow-studio
             exe: alummahnow-studio
             description: Al Ummah Now Studio - upload and manage your channel's videos
-            smoke: true
           - project: AlUmmahNow.Linux
             appid: net.alummahnow.AlUmmahNow
             package: AlUmmahNow-Linux
             deb: alummahnow
             exe: alummahnow
             description: Al Ummah Now - watch Islamic videos
-            smoke: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -362,12 +373,10 @@ jobs:
             packaging/flatpak/${{ matrix.appid }}.desktop packaging/icons/hicolor "${{ matrix.description }}" dist
       # The built .deb with its dependencies, and the smoke test's display tools
       - name: Install the .deb
-        if: matrix.smoke
         uses: ./.github/actions/apt-install
         with:
-          packages: ./dist/${{ matrix.deb }}_*.deb xvfb imagemagick openbox
+          packages: ./dist/${{ matrix.deb }}_*.deb xvfb imagemagick openbox xdotool
       - name: Launch the installed app
-        if: matrix.smoke
         env:
           GDK_BACKEND: x11
           GSK_RENDERER: cairo
@@ -376,9 +385,9 @@ jobs:
           test -x /usr/bin/${{ matrix.exe }}
           test -f /usr/share/applications/${{ matrix.appid }}.desktop
           mkdir -p smoke
-          # A release has no automation hooks: the installed app is started as a person would, and must still be running after a while
+          # A release has no automation hooks: the installed app is started as a person would, and must still run with a window after a while
           export XDG_CONFIG_HOME=$(mktemp -d) XDG_STATE_HOME=$(mktemp -d)
-          xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 2; ${{ matrix.exe }} & pid=$!; sleep 15; import -window root smoke/installed.png; if kill -0 $pid 2>/dev/null; then echo "RESULT PASS (running after 15 s)"; kill $pid; else echo "RESULT FAIL (the app exited)"; fi' 2>&1 | tee smoke/installed.log || true
+          xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 2; ${{ matrix.exe }} & pid=$!; sleep 20; import -window root smoke/installed.png; if ! kill -0 $pid 2>/dev/null; then echo "RESULT FAIL (the app exited)"; elif xdotool search --onlyvisible --pid $pid >/dev/null; then echo "RESULT PASS (a window after 20 s)"; kill $pid; else echo "RESULT FAIL (running, no window)"; kill $pid; fi' 2>&1 | tee smoke/installed.log || true
           grep -q 'RESULT PASS' smoke/installed.log
           sudo dpkg --remove ${{ matrix.deb }}
           test ! -e /usr/bin/${{ matrix.exe }}
@@ -393,7 +402,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.smoke
+        if: always()
         with:
           name: smoke-${{ matrix.package }}
           path: smoke

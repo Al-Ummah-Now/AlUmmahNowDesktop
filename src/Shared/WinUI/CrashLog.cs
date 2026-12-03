@@ -1,0 +1,37 @@
+using AlUmmahNow.CoreBridge.Logging;
+
+namespace AlUmmahNow.Updates.Views;
+
+/// <summary>
+/// A crash leaves a readable report on the person's machine: <c>%LOCALAPPDATA%\&lt;app&gt;\logs\crash.log</c>, which is always
+/// writable (the working folder of a Start-menu shortcut may be Program Files). Writing it never throws.
+/// </summary>
+internal static class CrashLog
+{
+    private static string? _path;
+
+    public static string? Path => _path;
+
+    /// <param name="dataFolder">The app's folder under %LOCALAPPDATA% (AlUmmahNow, AlUmmahNowStudio).</param>
+    public static void Start(string dataFolder)
+    {
+        _path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), dataFolder, "logs", "crash.log");
+        // Any thread, before or after the window: the last word of a process that ends
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Write("unhandled" + (e.IsTerminating ? " (ending)" : ""), e.ExceptionObject?.ToString());
+    }
+
+    public static void Write(string what, string? detail)
+    {
+        if (_path is not { } path) return;
+        try
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            var version = typeof(CrashLog).Assembly.GetName().Version;
+            File.AppendAllText(path, $"{DateTimeOffset.Now:O} {version} {what}{Environment.NewLine}{LogScrubber.Scrub(detail)}{Environment.NewLine}");
+        }
+        catch (Exception)
+        {
+            // Nowhere left to say it
+        }
+    }
+}

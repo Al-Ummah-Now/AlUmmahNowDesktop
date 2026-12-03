@@ -177,15 +177,23 @@ internal sealed class StudioWindow
         };
 
         // A minimum size instead of a phone layout: nothing clips or truncates at any size it can take.
+        // Never larger than the display it opens on (work area, physical pixels): at 150% a laptop's is smaller than the minimum.
         var scale = GetDpiForWindow(hwnd) / 96.0;
+        var work = DisplayArea.GetFromWindowId(Window.AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        var (initialWidth, initialHeight) = StudioWindowSize.Initial(AlUmmahNow.App.Demo.DemoHooks.WindowSize);
+        var (minWidth, minHeight, width, height) = StudioWindowSize.Fit(initialWidth, initialHeight, work.Width / scale, work.Height / scale);
         if (Window.AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.PreferredMinimumWidth = (int)Math.Ceiling(StudioWindowSize.MinWidth * scale);
-            presenter.PreferredMinimumHeight = (int)Math.Ceiling(StudioWindowSize.MinHeight * scale);
+            presenter.PreferredMinimumWidth = (int)Math.Ceiling(minWidth * scale);
+            presenter.PreferredMinimumHeight = (int)Math.Ceiling(minHeight * scale);
         }
 
-        var (width, height) = StudioWindowSize.Initial(AlUmmahNow.App.Demo.DemoHooks.WindowSize);
-        Window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32((int)Math.Ceiling(width * scale), (int)Math.Ceiling(height * scale)));
+        var size = new global::Windows.Graphics.SizeInt32(Math.Min((int)Math.Ceiling(width * scale), work.Width), Math.Min((int)Math.Ceiling(height * scale), work.Height));
+        Window.AppWindow.Resize(size);
+        // Where Windows placed it, unless that runs off the display: then in its middle
+        var at = Window.AppWindow.Position;
+        if (at.X < work.X || at.Y < work.Y || at.X + size.Width > work.X + work.Width || at.Y + size.Height > work.Y + work.Height)
+            Window.AppWindow.Move(new global::Windows.Graphics.PointInt32(work.X + (work.Width - size.Width) / 2, work.Y + (work.Height - size.Height) / 2));
         Window.SizeChanged += (_, e) => SetRail(StudioWindowSize.IsRail(e.Size.Width));
         SetRail(StudioWindowSize.IsRail(width));
 

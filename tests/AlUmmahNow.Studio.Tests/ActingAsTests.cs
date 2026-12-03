@@ -83,4 +83,18 @@ public sealed class StudioWindowSizeTests
     [InlineData(1200, false)]
     [InlineData(1920, false)]
     public void NarrowWindowsShowTheRail(double width, bool rail) => Assert.Equal(rail, StudioWindowSize.IsRail(width));
+
+    [Theory]
+    // 1920x1080 at 100%: all of it fits
+    [InlineData(1920, 1032, 1024, 700, 1280, 800)]
+    // 1920x1080 at 150% (1280x672 effective): the minimum and the size shrink to the display
+    [InlineData(1280, 672, 1024, 672, 1280, 672)]
+    // 1366x768 at 125%
+    [InlineData(1092.8, 566.4, 1024, 566, 1092, 566)]
+    // 1920x1080 at 175%
+    [InlineData(1097.1, 569.1, 1024, 569, 1097, 569)]
+    // Unknown display: as before
+    [InlineData(0, 0, 1024, 700, 1280, 800)]
+    public void NeverLargerThanTheDisplay(double workWidth, double workHeight, int minWidth, int minHeight, int width, int height) =>
+        Assert.Equal((minWidth, minHeight, width, height), StudioWindowSize.Fit(1280, 800, workWidth, workHeight));
 }

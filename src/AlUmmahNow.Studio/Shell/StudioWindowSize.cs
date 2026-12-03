@@ -18,6 +18,16 @@ public static class StudioWindowSize
 
     public static bool IsRail(double width) => width < RailBelow;
 
+    /// <summary>
+    /// The minimum and the first size on a display whose work area is <paramref name="workWidth"/> x <paramref name="workHeight"/>
+    /// effective pixels: never larger than it. (At 150% a 1920x1080 laptop has 1280x672: the full minimum would not fit.)
+    /// </summary>
+    public static (int MinWidth, int MinHeight, int Width, int Height) Fit(int width, int height, double workWidth, double workHeight)
+    {
+        int Cap(int value, double work) => work >= 1 ? Math.Min(value, (int)Math.Floor(work)) : value;
+        return (Cap(MinWidth, workWidth), Cap(MinHeight, workHeight), Cap(width, workWidth), Cap(height, workHeight));
+    }
+
     /// <summary>CI screenshots: "WIDTHxHEIGHT" (AUN_WINDOW_SIZE), clamped to the minimum; else the default.</summary>
     public static (int Width, int Height) Initial(string? value)
     {

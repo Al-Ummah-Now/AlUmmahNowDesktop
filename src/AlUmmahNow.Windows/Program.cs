@@ -6,6 +6,7 @@ using AlUmmahNow.App.Services;
 using AlUmmahNow.App.Updates;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.CoreBridge.Temporary;
 using AlUmmahNow.Updates.Views;
@@ -42,8 +43,16 @@ public sealed partial class App : Application
 
     private static void ReportCrash(string text)
     {
-        var path = DemoHooks.Result ?? "aun-result.txt";
-        File.AppendAllText(path + ".crash.txt", text + "\n");
+        CrashLog.Write("viewer", text);
+        try
+        {
+            // CI's scenarios read it next to their result
+            File.AppendAllText((DemoHooks.Result ?? "aun-result.txt") + ".crash.txt", text + "\n");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // An installed app's own folder (Program Files) is not writable: crash.log has it
+        }
     }
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
@@ -75,6 +84,12 @@ public sealed partial class App : Application
     {
 
         var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
+        // What a person can send when something goes wrong: %LOCALAPPDATA%\AlUmmahNow\logs (with crash.log)
+        if (!DemoHooks.Demo)
+        {
+            Log.AddSink(new FileLogSink(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "logs", "viewer.log")));
+            Log.For("app").Info($"Al Ummah Now {UpdateText.VersionOf(typeof(App).Assembly)} for Windows, environment {environment.Name}, core {CoreRuntime.VersionOrNone()}");
+        }
         var store = new SettingsStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "settings.json"));
         var settings = store.Load();
         if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang;

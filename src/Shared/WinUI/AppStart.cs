@@ -11,7 +11,23 @@ internal static class AppStart
 
     /// <param name="product">The app's name, as the setup has it.</param>
     /// <param name="shortcut">Its name in the Start menu, as the MSI has it.</param>
-    public static void Run(string product, string shortcut, Func<Application> create)
+    /// <param name="dataFolder">Its folder under %LOCALAPPDATA%, where <see cref="CrashLog"/> writes.</param>
+    public static void Run(string product, string shortcut, string dataFolder, Func<Application> create)
+    {
+        CrashLog.Start(dataFolder);
+        try
+        {
+            Start(product, shortcut, create);
+        }
+        catch (Exception ex)
+        {
+            // Before or around the window (Velopack, the Windows App SDK, XAML): a crash that would leave nothing behind
+            CrashLog.Write("start", ex.ToString());
+            throw;
+        }
+    }
+
+    private static void Start(string product, string shortcut, Func<Application> create)
     {
 #if !AUN_STORE
         // Velopack's own calls on install, update and uninstall run here and end the process. It never installs a package by
