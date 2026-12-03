@@ -28,7 +28,19 @@ internal sealed record PendingCrash(
         return scrubbed.Length <= limit ? scrubbed : scrubbed.Substring(0, limit);
     }
 
-    public static (bool Enabled, string Locale) Settings(string path, string defaultLocale)
+    public static void DeleteReports(string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (var path in Directory.EnumerateFiles(folder))
+        {
+            if (Path.GetExtension(path) is not (".json" or ".tmp") ||
+                !Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _)) continue;
+            try { File.Delete(path); }
+            catch (FileNotFoundException) { }
+        }
+    }
+
+    public static (bool? Enabled, string Locale) Settings(string path, string defaultLocale)
     {
         try
         {
@@ -44,7 +56,7 @@ internal sealed record PendingCrash(
         catch (DirectoryNotFoundException) { return (true, defaultLocale); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
-            return (false, defaultLocale);
+            return (null, defaultLocale);
         }
     }
 }

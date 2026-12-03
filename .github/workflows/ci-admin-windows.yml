@@ -53,7 +53,7 @@ jobs:
       - name: Crash settings frames
         shell: pwsh
         run: |
-          $out = (New-Item -ItemType Directory -Force artifacts/admin).FullName
+          $out = (New-Item -ItemType Directory -Force artifacts/admin-crash-settings).FullName
           $exe = (Resolve-Path "src/AlUmmahNow.Admin.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowAdmin.exe").Path
           foreach ($lang in "en", "ar") {
             $name = "crash-settings-$lang"
@@ -63,6 +63,11 @@ jobs:
               throw "Crash settings toggle missing in $lang"
             }
           }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: admin-crash-settings
+          path: artifacts/admin-crash-settings
       - name: Run Admin scenarios
         shell: pwsh
         run: |

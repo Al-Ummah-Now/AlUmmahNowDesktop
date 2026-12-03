@@ -25,7 +25,7 @@ namespace AlUmmahNow.App.Services
         /// <summary>Studio: each signed-in account's resolved name (user id → name), so the account menu shows names, not emails.</summary>
         public Dictionary<string, string>? AccountNames { get; set; }
 
-        /// <summary>Send diagnostics and crash reports. Off until the person turns it on.</summary>
+        /// <summary>Send usage diagnostics. Off until the person turns it on.</summary>
         public bool TelemetryEnabled { get; set; }
     }
 
@@ -54,10 +54,21 @@ namespace AlUmmahNow.App.Services
         {
             var directory = Path.GetDirectoryName(_path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            var temp = _path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(settings));
-            if (File.Exists(_path)) File.Delete(_path);
-            File.Move(temp, _path);
+            var temp = _path + "." + System.Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(settings));
+#if NETSTANDARD2_0
+                if (File.Exists(_path)) File.Replace(temp, _path, null);
+                else File.Move(temp, _path);
+#else
+                File.Move(temp, _path, overwrite: true);
+#endif
+            }
+            finally
+            {
+                if (File.Exists(temp)) File.Delete(temp);
+            }
         }
     }
 }

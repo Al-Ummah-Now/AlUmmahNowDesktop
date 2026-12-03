@@ -12,6 +12,7 @@ namespace AlUmmahNow.App.Services;
 /// <summary>Persists new crashes synchronously and hands off delivery to the packaged reporter.</summary>
 public sealed class DesktopCrashReports
 {
+    private static DesktopCrashReports? _current;
     private readonly ConditionalWeakTable<Exception, object> _captured = new();
     private readonly object _gate = new();
     private readonly string _folder;
@@ -58,6 +59,7 @@ public sealed class DesktopCrashReports
             if (args.ExceptionObject is Exception ex) reports.Capture(ex);
         };
         TaskScheduler.UnobservedTaskException += (_, args) => reports.Capture(args.Exception);
+        _current = reports;
         reports.Spawn();
         return reports;
     }
@@ -87,7 +89,7 @@ public sealed class DesktopCrashReports
         try
         {
             var (enabled, locale) = PendingCrash.Settings(_settings, _defaultLocale);
-            if (!enabled) return;
+            if (enabled != true) return;
             var os = Environment.OSVersion.Version;
             var report = new PendingCrash(_app, IsWindows ? "windows" : "linux", _version,
                 os.ToString(os.Build < 0 ? 2 : 3), locale, exception.GetType().FullName ?? "Exception",
@@ -99,12 +101,36 @@ public sealed class DesktopCrashReports
                 JsonSerializer.Serialize(file, report, CrashJson.Default.PendingCrash);
                 file.Flush(flushToDisk: true);
             }
-            File.Move(path + ".tmp", path + ".json");
+            lock (_gate)
+            {
+                if (PendingCrash.Settings(_settings, _defaultLocale).Enabled != true)
+                {
+                    File.Delete(path + ".tmp");
+                    return;
+                }
+                File.Move(path + ".tmp", path + ".json");
+            }
             Spawn();
         }
         catch (Exception)
         {
             // A failure recording diagnostics must not replace the original exception.
+        }
+    }
+
+    /// <summary>Discard unsent crash reports after saving the disabled setting.</summary>
+    public static void DiscardPending()
+    {
+        if (_current is not { _active: true } reports) return;
+        try
+        {
+            lock (reports._gate)
+                PendingCrash.DeleteReports(reports._folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.For("crash").Warn("Pending crash reports could not all be removed locally", ex);
+            reports.Spawn();
         }
     }
 

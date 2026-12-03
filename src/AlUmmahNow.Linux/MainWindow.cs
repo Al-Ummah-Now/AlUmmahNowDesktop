@@ -332,6 +332,7 @@ public sealed partial class MainWindow
             if (e.Pspec.GetName() != "active") return;
             _settings.SendCrashReports = reports.GetActive();
             _store.Save(_settings);
+            if (!_settings.SendCrashReports) DesktopCrashReports.DiscardPending();
         };
         card.Append(UpdateViews.SwitchRow(reports, _localizer["settings.crashReports"]));
         var note = Gtk.Label.New(_localizer["settings.crashReports.note"]);

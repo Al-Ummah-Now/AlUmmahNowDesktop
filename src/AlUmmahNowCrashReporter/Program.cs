@@ -13,22 +13,22 @@ try
 {
     using var lease = await LockFolder(folder);
     if (lease is null) return 1;
-    if (!PendingCrash.Settings(settings, defaultLocale).Enabled) return 0;
+    if (!MaySend()) return 0;
     using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(3) };
     using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(12));
     foreach (var path in Directory.EnumerateFiles(folder, "*.json").OrderBy(File.GetCreationTimeUtc).Take(32))
     {
-        if (!PendingCrash.Settings(settings, defaultLocale).Enabled) break;
+        if (!MaySend()) break;
         var id = Path.GetFileNameWithoutExtension(path);
         if (!Guid.TryParseExact(id, "N", out _) || new FileInfo(path).Length > 64 * 1024) continue;
 
         PendingCrash? report;
         try
         {
-            using var source = File.OpenRead(path);
+            using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             report = JsonSerializer.Deserialize(source, CrashJson.Default.PendingCrash)?.Scrub();
         }
-        catch (JsonException) { continue; }
+        catch (Exception ex) when (ex is JsonException or FileNotFoundException) { continue; }
         if (report is null || report.App != app) continue;
 
         var fingerprint = "fp_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
@@ -55,6 +55,8 @@ try
         var accepted = false;
         for (var attempt = 0; attempt < 2 && !budget.IsCancellationRequested; attempt++)
         {
+            if (!MaySend()) return 0;
+            if (!File.Exists(path)) break;
             try
             {
                 using var content = new StringContent(JsonSerializer.Serialize(batch), Encoding.UTF8, "application/json");
@@ -90,6 +92,13 @@ static async Task<FileStream?> LockFolder(string folder)
         }
     }
     return null;
+}
+
+bool MaySend()
+{
+    var enabled = PendingCrash.Settings(settings, defaultLocale).Enabled;
+    if (enabled == false) PendingCrash.DeleteReports(folder);
+    return enabled == true;
 }
 
 void WriteLog(string message)
