@@ -448,6 +448,18 @@ internal sealed class AdminWindow
         };
         tools.Children.Add(theme);
         tools.Children.Add(language);
+        var diagnostics = new Button { Content = L["settings.crashReports"] };
+        var reports = new CheckBox { Content = L["settings.crashReports"], IsChecked = _c.Settings.SendCrashReports };
+        reports.Click += (_, _) =>
+        {
+            _c.Settings.SendCrashReports = reports.IsChecked == true;
+            _c.SaveSettings();
+        };
+        var crashSettings = new StackPanel { Spacing = 6, MaxWidth = 320 };
+        crashSettings.Children.Add(reports);
+        crashSettings.Children.Add(new TextBlock { Text = L["settings.crashReports.note"], TextWrapping = TextWrapping.Wrap });
+        diagnostics.Flyout = new Flyout { Content = crashSettings };
+        tools.Children.Add(diagnostics);
         if (_c.Auth.IsSignedIn && _state != AdminState.Locked)
         {
             var menu = new MenuFlyout();

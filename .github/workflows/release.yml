@@ -41,6 +41,10 @@ on:
       - scripts/set-resolution.ps1
       - src/Shared/WinUI/**
       - Directory.Build.props
+      - Directory.Build.targets
+      - src/AlUmmahNowCrashReporter/**
+      - scripts/windows-msix-smoke.ps1
+      - scripts/sign-crash-reporter.ps1
       - scripts/vpk-pack.sh
       - src/Shared/WinUI/SelfUpdate.props
       - Directory.Packages.props
@@ -142,8 +146,18 @@ jobs:
         run: ./scripts/fetch-core.sh
       - name: Stamp version
         run: python scripts/stamp-version.py ${{ needs.verify.outputs.numeric }}
+      - name: Publish the crash reporter
+        shell: pwsh
+        env:
+          PFX: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          dotnet publish src/AlUmmahNowCrashReporter -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ needs.verify.outputs.numeric }} -o out/reporter
+          if ($LASTEXITCODE -ne 0) { throw "crash reporter publish failed" }
+          ./scripts/sign-crash-reporter.ps1 (Resolve-Path out/reporter/AlUmmahNowCrashReporter.exe).Path
+          "AUN_REPORTER_BINARY=$((Resolve-Path out/reporter/AlUmmahNowCrashReporter.exe).Path)" >> $env:GITHUB_ENV
       - name: Publish self-contained
-        run: dotnet publish src/${{ matrix.project }} -c Release -r win-x64 --self-contained -p:Platform=x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:AunProd=${{ needs.verify.outputs.prod }} -p:Version=${{ needs.verify.outputs.numeric }} -p:InformationalVersion=${{ needs.verify.outputs.version }} -o out/publish
+        run: dotnet publish src/${{ matrix.project }} -c Release -r win-x64 --self-contained -p:Platform=x64 -p:CrashReporterBinary="${{ env.AUN_REPORTER_BINARY }}" -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:AunProd=${{ needs.verify.outputs.prod }} -p:Version=${{ needs.verify.outputs.numeric }} -p:InformationalVersion=${{ needs.verify.outputs.version }} -o out/publish
       - name: No test hooks
         run: node scripts/no-test-hooks.mjs out/publish
       - name: Per-monitor DPI aware (sharp text at 125%/150% scaling)
@@ -254,7 +268,7 @@ jobs:
           if ($env:PUBLISHER_DISPLAY_NAME) { $x.Package.Properties.PublisherDisplayName = $env:PUBLISHER_DISPLAY_NAME }
           $x.Save($m)
           if ($x.Package.Identity.Version -ne "${{ needs.verify.outputs.numeric }}.0") { throw "manifest version $($x.Package.Identity.Version) is not ${{ needs.verify.outputs.numeric }}.0" }
-          dotnet build src/${{ matrix.project }} -c Release -p:Platform=x64 -p:BuildMsix=true -p:AunProd=${{ needs.verify.outputs.prod }} `
+          dotnet build src/${{ matrix.project }} -c Release -p:Platform=x64 -p:BuildMsix=true -p:CrashReporterBinary="$env:AUN_REPORTER_BINARY" -p:AunProd=${{ needs.verify.outputs.prod }} `
             -p:Version=${{ needs.verify.outputs.numeric }} -p:InformationalVersion=${{ needs.verify.outputs.version }} `
             -p:AppxPackageDir="$((Get-Location).Path)\out\msix\\"
           if ($LASTEXITCODE -ne 0) { throw "MSIX build failed" }
@@ -283,6 +297,11 @@ jobs:
           [IO.Compression.ZipFile]::ExtractToDirectory($msix.FullName, $dir)
           node scripts/no-test-hooks.mjs $dir
           if ($LASTEXITCODE -ne 0) { throw "the MSIX carries test or automation hooks" }
+      - name: Launch the MSIX
+        shell: pwsh
+        run: |
+          $package = (Get-ChildItem msix -Filter *.msix | Select-Object -First 1).FullName
+          ./scripts/windows-msix-smoke.ps1 $package "${{ matrix.exe }}" (Resolve-Path smoke).Path
       - name: Signed MSIX for direct download
         shell: pwsh
         env:
@@ -365,10 +384,20 @@ jobs:
       - uses: ./.github/actions/apt-install
         with:
           packages: flatpak flatpak-builder
+      - name: Publish the crash reporter
+        run: |
+          dotnet publish src/AlUmmahNowCrashReporter -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ needs.verify.outputs.numeric }} -o artifacts/reporter
+          echo "AUN_REPORTER_BINARY=$PWD/artifacts/reporter/AlUmmahNowCrashReporter" >> "$GITHUB_ENV"
       - name: Publish self-contained
-        run: dotnet publish src/${{ matrix.project }} -c Release -r linux-x64 --self-contained -p:AunProd=${{ needs.verify.outputs.prod }} -p:Version=${{ needs.verify.outputs.numeric }} -p:InformationalVersion=${{ needs.verify.outputs.version }} -o artifacts/flatpak-input/publish
+        run: dotnet publish src/${{ matrix.project }} -c Release -r linux-x64 --self-contained -p:CrashReporterBinary="$AUN_REPORTER_BINARY" -p:AunProd=${{ needs.verify.outputs.prod }} -p:Version=${{ needs.verify.outputs.numeric }} -p:InformationalVersion=${{ needs.verify.outputs.version }} -o artifacts/flatpak-input/publish
       - name: No test hooks
         run: node scripts/no-test-hooks.mjs artifacts/flatpak-input/publish
+      - name: Build and check the portable tarball
+        run: |
+          mkdir -p dist portable
+          tar -czf "dist/${{ matrix.package }}-${{ needs.verify.outputs.version }}-x64.tar.gz" -C artifacts/flatpak-input/publish .
+          tar -xzf "dist/${{ matrix.package }}-${{ needs.verify.outputs.version }}-x64.tar.gz" -C portable
+          portable/AlUmmahNowCrashReporter --version
       - name: Debian package
         run: |
           scripts/build-deb.sh artifacts/flatpak-input/publish ${{ matrix.deb }} ${{ needs.verify.outputs.version }} ${{ matrix.appid }} ${{ matrix.exe }} \
@@ -378,6 +407,14 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: ./dist/${{ matrix.deb }}_*.deb xvfb imagemagick openbox xdotool dbus-x11
+      - name: Launch the portable tarball
+        env:
+          GDK_BACKEND: x11
+          GSK_RENDERER: cairo
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          mkdir -p smoke/portable
+          bash scripts/linux-launch-smoke.sh "$PWD/portable/${{ matrix.exe }}" smoke/portable
       - name: Launch the installed app
         env:
           GDK_BACKEND: x11
@@ -395,6 +432,15 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --user --force-clean --install-deps-from=flathub --repo=flatpak-repo build-dir packaging/flatpak/${{ matrix.appid }}.yml
           flatpak build-bundle flatpak-repo "dist/${{ matrix.package }}-${{ needs.verify.outputs.version }}-x86_64.flatpak" ${{ matrix.appid }} --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Launch the Flatpak bundle
+        env:
+          GDK_BACKEND: x11
+          GSK_RENDERER: cairo
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          flatpak --user install -y "dist/${{ matrix.package }}-${{ needs.verify.outputs.version }}-x86_64.flatpak"
+          mkdir -p smoke/flatpak
+          bash scripts/linux-launch-smoke.sh "${{ matrix.exe }}" smoke/flatpak "${{ matrix.appid }}"
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.package }}

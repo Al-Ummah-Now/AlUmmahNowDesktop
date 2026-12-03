@@ -33,6 +33,15 @@ string XdgDir(string variable, string fallback)
 var configDir = XdgDir("XDG_CONFIG_HOME", ".config");
 var stateDir = XdgDir("XDG_STATE_HOME", Path.Combine(".local", "state"));
 var dataDir = XdgDir("XDG_DATA_HOME", Path.Combine(".local", "share"));
+var version = UpdateText.VersionOf(System.Reflection.Assembly.GetExecutingAssembly());
+var crashReports = DesktopCrashReports.Start("Al Ummah Now Studio", version, stateDir, Path.Combine(configDir, "settings.json"), "ar");
+// GirCore catches exceptions from GTK callbacks before they reach AppDomain.
+GLib.UnhandledException.SetHandler(exception =>
+{
+    crashReports.Capture(exception);
+    Log.For("app").Error("unhandled GTK callback", exception);
+    Environment.Exit(1);
+});
 Log.AddSink(TextWriterLogSink.StandardError());
 Log.AddSink(new FileLogSink(Path.Combine(stateDir, "logs", "studio.log")));
 var log = Log.For("app");
@@ -50,7 +59,6 @@ var exitAfter = DemoHooks.ExitAfter;
 var demo = DemoHooks.Demo;
 
 var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
-var version = UpdateText.VersionOf(typeof(StudioWindow).Assembly);
 log.Info($"Al Ummah Now Studio {version} for Linux, environment {environment.Name}, core {CoreRuntime.VersionOrNone()}");
 
 var settingsStore = new SettingsStore(Path.Combine(configDir, "settings.json"));
@@ -62,7 +70,7 @@ if (DemoHooks.Theme is "dark" or "light") settings.Theme = DemoHooks.Theme == "l
 var localizer = new Localizer(DemoHooks.Language is { Length: > 0 } lang ? lang : settings.Language);
 
 var userAgent = "AlUmmahNowStudioLinux/" + version;
-// Opt-in crash reports and diagnostics (Settings → Diagnostics); demo mode never reports.
+// Opt-in usage diagnostics (Settings → Diagnostics); demo mode never reports.
 var telemetry = demo ? NullTelemetryService.Instance
     : CoreTelemetryService.Start(environment.VideosApi, userAgent, version, localizer.Language, Path.Combine(stateDir, "telemetry.json"), settings.TelemetryEnabled);
 IStudioAccounts accounts;
@@ -142,6 +150,10 @@ var exitCode = 0;
 
 app.OnActivate += (_, _) =>
 {
+#if DEMO_HOOKS
+    if (DemoHooks.Demo && Environment.GetEnvironmentVariable("AUN_TEST_CRASH") == "1")
+        throw new InvalidOperationException("Crash reporter launch test");
+#endif
     Gtk.Widget.SetDefaultDirection(localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr);
     // Light or Dark (no "System"): the saved choice, Dark by default; CI and screenshots force one with AUN_THEME=dark|light.
     var theme = DemoHooks.Theme;

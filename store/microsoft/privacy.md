@@ -9,7 +9,7 @@ review. Partner Center has no form to import; fill the questions below by hand (
 | Fact | Source |
 |---|---|
 | Every server address is `https://` (videos API, Auth, admin API, QA and production) | `src/AlUmmahNow.App/Services/AppEnvironment.cs` |
-| No analytics, crash-reporting, advertising or telemetry SDK: the only packages are the UI toolkits, MVVM toolkit, JSON, DPAPI, D-Bus and our own core | `Directory.Packages.props` |
+| No third-party advertising or tracking SDK. A separate first-party reporter sends scrubbed crash reports by default. Usage diagnostics are off by default. | `Directory.Packages.props` |
 | Logs stay on the device (a file under the app's local data folder or standard error) and tokens, codes, emails and search text are scrubbed before writing | `src/AlUmmahNow.CoreBridge/Logging/LogScrubber.cs`, `src/AlUmmahNow.CoreBridge/Logging/Sinks.cs` |
 | Sign-in happens in the system browser on the Auth site (PKCE, loopback redirect); the app never sees the password | `src/AlUmmahNow.CoreBridge/Temporary/PkceAuthSession.cs` |
 | Tokens are stored encrypted for the current Windows user (DPAPI) or in the Linux keyring | `src/AlUmmahNow.CoreBridge.Native/CoreRuntime.cs`, `src/AlUmmahNow.Platform.Linux/LibSecretStore.cs` |
@@ -60,3 +60,7 @@ The TV app collects nothing and has no account: privacy policy URL is still requ
 
 Adding analytics, crash reporting, push, comments or a new upload type changes these answers: update this page in
 the same PR and tell the owner to update Partner Center.
+
+## Desktop crash reporting
+
+In Settings, **Send crash reports** is on by default and can be turned off independently of usage diagnostics. The reporter sends the app name and version, platform and OS version, UI language, time of the crash, exception type, and a scrubbed message and stack trace. Reports contain no account identifier or authorization credentials. Full application logs stay on the device.

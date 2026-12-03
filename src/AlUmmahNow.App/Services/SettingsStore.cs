@@ -13,7 +13,9 @@ namespace AlUmmahNow.App.Services
 
     public sealed class AppSettings
     {
-        public string Language { get; set; } = "ar";
+        public bool SendCrashReports { get; set; } = true;
+
+    public string Language { get; set; } = "ar";
         public ThemePreference Theme { get; set; } = ThemePreference.Dark;
         public string? WatchFolder { get; set; }
 

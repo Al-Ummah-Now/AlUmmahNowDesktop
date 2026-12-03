@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
@@ -13,6 +14,8 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        CrashLog.Start("Al Ummah Now Admin", "AlUmmahNowAdmin");
+        Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var current = AppInstance.FindOrRegisterForKey("al-ummah-now-admin");
         if (!current.IsCurrent)

@@ -1,0 +1,11 @@
+<Project>
+  <ItemGroup Condition="'$(CrashReporterBinary)' != '' and
+    ('$(MSBuildProjectName)' == 'AlUmmahNow.Windows' or
+     '$(MSBuildProjectName)' == 'AlUmmahNow.Studio.Windows' or
+     '$(MSBuildProjectName)' == 'AlUmmahNow.Admin.Windows' or
+     '$(MSBuildProjectName)' == 'AlUmmahNow.Linux' or
+     '$(MSBuildProjectName)' == 'AlUmmahNow.Studio.Linux')">
+    <Content Include="$(CrashReporterBinary)" Link="%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

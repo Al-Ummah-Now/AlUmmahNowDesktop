@@ -7,6 +7,9 @@ namespace AlUmmahNow.Studio.Tests;
 public sealed class LoggingTests
 {
     [Theory]
+    [InlineData(@"C:\Users\Jane Doe\clip.mp4 token=secret", @"[home]\clip.mp4 token=[redacted]")]
+    [InlineData("/home/jane/clip.mp4?access_token=secret", "[home]/clip.mp4?access_token=[redacted]")]
+    [InlineData("usr_test012 refreshToken=secret", "[account] refreshToken=[redacted]")]
     [InlineData("Authorization: Bearer abc.def-ghi", "Authorization: Bearer [redacted]")]
     [InlineData("token eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1In0.c2ln here", "token [redacted] here")]
     [InlineData("from amina@example.com failed", "from [email] failed")]

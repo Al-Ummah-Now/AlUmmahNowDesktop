@@ -44,6 +44,12 @@ public sealed partial class App : Application
 
     public App()
     {
+        UnhandledException += (_, e) =>
+        {
+            Log.For("app").Error("unhandled exception", e.Exception);
+            ReportCrash("unhandled", e.Exception.ToString());
+            CrashLog.Capture(e.Exception);
+        };
         InitializeComponent();
         // Light or Dark (no "System"): the saved choice, Dark by default; CI and screenshots force one with
         // AUN_THEME=dark|light. Only settable here, before any window.
@@ -55,16 +61,10 @@ public sealed partial class App : Application
         }
 
         RequestedTheme = theme == "dark" ? ApplicationTheme.Dark : ApplicationTheme.Light;
-        UnhandledException += (_, e) =>
-        {
-            Log.For("app").Error("unhandled exception", e.Exception);
-            ReportCrash("unhandled", e.Exception.ToString());
-            _telemetry.ReportCrash(e.Exception);
-        };
 
     }
 
-    /// <summary>Opt-in crash reports (Settings → Diagnostics); nothing until OnLaunched starts it.</summary>
+    /// <summary>Opt-in usage diagnostics.</summary>
     private static ITelemetryService _telemetry = NullTelemetryService.Instance;
 
     private static string ResultPath => DemoHooks.Result ?? "aun-studio-result.txt";
@@ -85,6 +85,10 @@ public sealed partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+#if DEMO_HOOKS
+        if (DemoHooks.Demo && Environment.GetEnvironmentVariable("AUN_TEST_CRASH") == "1")
+            throw new InvalidOperationException("Crash reporter launch test");
+#endif
         // Application.Resources only exists from here on (not in App()).
         try
         {

@@ -40,12 +40,14 @@ public sealed partial class App : Application
     public App(AppInstance instance)
     {
         _instance = instance;
-        InitializeComponent();
         UnhandledException += (_, e) =>
         {
+            AlUmmahNow.Updates.Views.CrashLog.Capture(e.Exception);
+            AlUmmahNow.Updates.Views.CrashLog.Write("admin", e.Exception.ToString());
             Log.For("app").Error("unhandled exception", e.Exception);
             if (DemoHooks.Demo && ResultPath != null) File.AppendAllText(ResultPath + ".crash.txt", LogScrubber.Scrub(e.Exception.ToString()) + "\n");
         };
+        InitializeComponent();
     }
 
     private static string? ResultPath => DemoHooks.Result;

@@ -31,7 +31,7 @@ public sealed class CoreTelemetryService : ITelemetryService, IDisposable
     }
 
     /// <summary>
-    /// The app's telemetry: installs the crash hooks, sends what an earlier run left and then sends every 15
+    /// The app's usage telemetry: sends what an earlier run left and then sends every 15
     /// minutes. Falls back to doing nothing where the core library cannot load.
     /// </summary>
     public static ITelemetryService Start(Uri videosApi, string userAgent, string appVersion, string locale, string bufferPath, bool enabled)
@@ -45,7 +45,6 @@ public sealed class CoreTelemetryService : ITelemetryService, IDisposable
         {
             telemetry = NullTelemetryService.Instance;
         }
-        CrashHooks.Install(telemetry);
         if (telemetry is CoreTelemetryService core)
             core._timer = new Timer(_ => _ = telemetry.FlushAsync(), null, TimeSpan.Zero, TimeSpan.FromMinutes(15));
         return telemetry;

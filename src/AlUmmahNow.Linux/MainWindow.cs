@@ -313,6 +313,19 @@ public sealed partial class MainWindow
         note.SetWrap(true);
         note.AddCssClass("diagnostics-note");
         card.Append(note);
+        var reports = Gtk.CheckButton.NewWithLabel(_localizer["settings.crashReports"]);
+        reports.SetActive(_settings.SendCrashReports);
+        reports.OnToggled += (_, _) =>
+        {
+            _settings.SendCrashReports = reports.GetActive();
+            _store.Save(_settings);
+        };
+        card.Append(reports);
+        var reportsNote = Gtk.Label.New(_localizer["settings.crashReports.note"]);
+        reportsNote.SetHalign(Gtk.Align.Start);
+        reportsNote.SetXalign(0);
+        reportsNote.SetWrap(true);
+        card.Append(reportsNote);
         return card;
     }
 

@@ -35,8 +35,10 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Velopack" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
     <PackageReference Include="Microsoft.Win32.SystemEvents" />
+    <Compile Include="../Shared/WinUI/CrashLog.cs" Link="CrashLog.cs" />
     <AppxManifest Include="Package.appxmanifest" Condition="'$(BuildMsix)' == 'true'" />
     <Content Include="Assets\*.png" Condition="'$(BuildMsix)' == 'true'" />
     <ProjectReference Include="..\AlUmmahNow.App\AlUmmahNow.App.csproj" />

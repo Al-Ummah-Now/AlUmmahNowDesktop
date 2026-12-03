@@ -1,12 +1,23 @@
 # Release builds carry no demo or automation hooks (DEMO_HOOKS, scripts/no-test-hooks.mjs), so a packaged app cannot be scripted:
 # this starts it as a person would (from its own folder, like a Start-menu shortcut), and passes when it is still running with a
 # window after a while. Captures the screen; on a failure prints the exit code, the Application event log and the app's logs.
-param([string]$Exe, [string]$Name, [string]$Out, [int]$Seconds = 20)
+param([string]$Exe, [string]$Name, [string]$Out, [int]$Seconds = 20, [string]$AppUserModelId, [string]$PackageFamilyName)
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 function Test-Launch([string]$Name) {
   $result = Join-Path $Out "$Name.txt"
   $since = Get-Date
-  $p = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -PassThru
+  if ($AppUserModelId) {
+    Start-Process explorer.exe -ArgumentList "shell:AppsFolder\$AppUserModelId"
+    $processName = [IO.Path]::GetFileNameWithoutExtension($Exe)
+    for ($i = 0; $i -lt 10; $i++) {
+      $p = Get-Process -Name $processName -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($p) { break }
+      Start-Sleep -Seconds 1
+    }
+    if (-not $p) { throw "$Name did not activate" }
+  } else {
+    $p = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -PassThru
+  }
   $root = [System.Windows.Automation.AutomationElement]::RootElement
   $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)
   $windows = 0
@@ -42,31 +53,52 @@ function Test-Launch([string]$Name) {
   if (-not $pass) { throw "$Name did not start" }
 }
 
+if (-not $AppUserModelId) {
+  $reporter = Join-Path (Split-Path $Exe) AlUmmahNowCrashReporter.exe
+  $check = Start-Process $reporter -ArgumentList "--version" -Wait -PassThru -NoNewWindow
+  if ($check.ExitCode -ne 0) { throw "the crash reporter did not start" }
+}
 Test-Launch $Name
-$isStudio = (Split-Path -Leaf $Exe) -eq "AlUmmahNowStudio.exe"
-$data = if ($isStudio) { Join-Path $env:LOCALAPPDATA AlUmmahNowStudio } else { Join-Path $env:LOCALAPPDATA AlUmmahNow }
-$log = Join-Path $data $(if ($isStudio) { "logs/studio.log" } else { "logs/viewer.log" })
-New-Item -ItemType Directory -Force $data | Out-Null
-$settings = Join-Path $data settings.json
-$updates = Join-Path $data updates.json
+switch (Split-Path -Leaf $Exe) {
+  "AlUmmahNowStudio.exe" { $dataFolder = "AlUmmahNowStudio"; $logName = "studio.log" }
+  "AlUmmahNowAdmin.exe" { $dataFolder = "AlUmmahNowAdmin"; $logName = "admin.log" }
+  default { $dataFolder = "AlUmmahNow"; $logName = "viewer.log" }
+}
+$dataRoots = @(Join-Path $env:LOCALAPPDATA $dataFolder)
+if ($PackageFamilyName) {
+  $dataRoots += Join-Path $env:LOCALAPPDATA "Packages/$PackageFamilyName/LocalCache/Local/$dataFolder"
+}
 $saved = @{}
-foreach ($file in $settings, $updates) {
-  if (Test-Path $file) { $saved[$file] = [IO.File]::ReadAllBytes($file) }
+$logLines = @{}
+$seeds = @()
+foreach ($data in $dataRoots) {
+  New-Item -ItemType Directory -Force $data | Out-Null
+  $settings = Join-Path $data settings.json
+  $updates = Join-Path $data updates.json
+  $seeds += $settings, $updates
+  foreach ($file in $settings, $updates) {
+    if (Test-Path $file) { $saved[$file] = [IO.File]::ReadAllBytes($file) }
+  }
+  $log = Join-Path $data "logs/$logName"
+  $logLines[$log] = @(Get-Content $log -ErrorAction SilentlyContinue).Count
 }
 $previousZone = tzutil /g
 if ($LASTEXITCODE -ne 0) { throw "could not read the runner time zone" }
 try {
-  '{"Language":"ar"}' | Set-Content $settings
-  '{"Enabled":true,"LastChecked":"2026-01-15T12:00:00Z"}' | Set-Content $updates
-  $logLines = @(Get-Content $log -ErrorAction SilentlyContinue).Count
+  foreach ($data in $dataRoots) {
+    '{"Language":"ar"}' | Set-Content (Join-Path $data settings.json)
+    '{"Enabled":true,"LastChecked":"2026-01-15T12:00:00Z"}' | Set-Content (Join-Path $data updates.json)
+  }
   tzutil /s "Eastern Standard Time"
   if ($LASTEXITCODE -ne 0) { throw "could not set Eastern Standard Time" }
   Test-Launch "$Name-ar-eastern"
-  $newLog = Get-Content $log | Select-Object -Skip $logLines
+  $newLog = foreach ($log in $logLines.Keys) {
+    if (Test-Path $log) { Get-Content $log | Select-Object -Skip $logLines[$log] }
+  }
   $newLog | Set-Content (Join-Path $Out "$Name-ar-eastern-app.log")
   if ($newLog -match 'Could not format the last update check') { throw "the saved update check required fallback text" }
 } finally {
-  foreach ($file in $settings, $updates) {
+  foreach ($file in $seeds) {
     if ($saved.ContainsKey($file)) { [IO.File]::WriteAllBytes($file, $saved[$file]) }
     elseif (Test-Path $file) { Remove-Item $file }
   }

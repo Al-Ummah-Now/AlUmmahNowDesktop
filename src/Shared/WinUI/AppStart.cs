@@ -14,7 +14,7 @@ internal static class AppStart
     /// <param name="dataFolder">Its folder under %LOCALAPPDATA%, where <see cref="CrashLog"/> writes.</param>
     public static void Run(string product, string shortcut, string dataFolder, Func<Application> create)
     {
-        CrashLog.Start(dataFolder);
+        CrashLog.Start(product, dataFolder);
         try
         {
             Start(product, shortcut, create);

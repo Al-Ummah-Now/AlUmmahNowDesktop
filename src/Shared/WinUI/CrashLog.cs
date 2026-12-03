@@ -1,4 +1,6 @@
 using AlUmmahNow.CoreBridge.Logging;
+using AlUmmahNow.App.Services;
+using AlUmmahNow.App.Updates;
 
 namespace AlUmmahNow.Updates.Views;
 
@@ -9,16 +11,22 @@ namespace AlUmmahNow.Updates.Views;
 internal static class CrashLog
 {
     private static string? _path;
+    private static DesktopCrashReports? _reports;
 
     public static string? Path => _path;
 
     /// <param name="dataFolder">The app's folder under %LOCALAPPDATA% (AlUmmahNow, AlUmmahNowStudio).</param>
-    public static void Start(string dataFolder)
+    public static void Start(string product, string dataFolder)
     {
-        _path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), dataFolder, "logs", "crash.log");
+        var root = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), dataFolder);
+        _path = System.IO.Path.Combine(root, "logs", "crash.log");
+        _reports = DesktopCrashReports.Start(product, UpdateText.VersionOf(typeof(CrashLog).Assembly),
+            root, System.IO.Path.Combine(root, "settings.json"), dataFolder == "AlUmmahNowAdmin" ? "en" : "ar");
         // Any thread, before or after the window: the last word of a process that ends
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Write("unhandled" + (e.IsTerminating ? " (ending)" : ""), e.ExceptionObject?.ToString());
     }
+
+    public static void Capture(Exception exception) => _reports?.Capture(exception);
 
     public static void Write(string what, string? detail)
     {

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/CrashReporting/PendingCrash.cs" />
+    <Compile Include="../AlUmmahNow.CoreBridge/Logging/LogScrubber.cs" />
+  </ItemGroup>
+</Project>
