@@ -187,14 +187,16 @@ app.OnActivate += (_, _) =>
     // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
     var pages = new StudioPages(shell, analyticsVm, tabName);
     var encodePage = new EncodePage(localizer, encode);
-    var editorVm = new EditorViewModel(new CoreEdlEditing(), probe, new GesTimelineRenderer());
-    var timeline = new TimelinePage(localizer, editorVm, uploadsVm, window.Window);
+    var titlePainter = new CairoTitlePainter();
+    var editorVm = new EditorViewModel(new CoreEdlEditing(), probe, new GesTimelineRenderer(), painter: titlePainter);
+    var timeline = new TimelinePage(localizer, editorVm, uploadsVm, window.Window, titlePainter);
     var captionsVm = new CaptionsViewModel(shell, api, captionsApi, transcriber);
     var captions = new CaptionsPage(localizer, captionsVm, window.Window);
     var insightsVm = new InsightsViewModel(shell, api, insightsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     var reports = new InsightsPage(localizer, insightsVm, window.Window);
     var institutionVm = new InstitutionViewModel(shell, institutionApi);
     var brand = new BrandPage(localizer, institutionVm, window.Window);
+    EditorBrand.Attach(institutionVm, editorVm);
     window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "document-send-symbolic", uploads.Root);
     window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], "view-list-symbolic", videos.Root);
     window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "media-view-subtitles-symbolic", captions.Root);
@@ -232,13 +234,22 @@ app.OnActivate += (_, _) =>
     window.SearchRequested += (_, q) => videos.SearchFor(q);
 
 #if DEMO_HOOKS
+    bool? titleInExport = null;
+
     // Studio screens (E19): the scene's data actually rendered, not only the shell.
     bool SceneOk() => tabName switch
     {
         StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
         StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
         StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
-        StudioPages.Timeline => scene != "editor" || editorVm.Clips.Count >= 3,
+        StudioPages.Timeline => scene switch
+        {
+            "editor" => editorVm.Clips.Count >= 3,
+            // Titles: both titles placed, in the brand kit's look with its logo, and (export) drawn into the video.
+            "editor-titles" => editorVm.Clips.Count >= 3 && editorVm.Titles.Count == EditorScenes.Titles.Count && editorVm.BrandLogo != null
+                && editorVm.TitlesOnScreen.Count == 1 && (automation != "export" || titleInExport == true),
+            _ => true,
+        },
         _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
     };
 #endif
@@ -304,17 +315,66 @@ app.OnActivate += (_, _) =>
             else if (scene == "active") AlUmmahNow.Studio.Demo.DemoEncodeBackend.Seed(encode, Path.GetTempPath());
             // The demo's second channel has no videos: the Videos empty state.
             else if (scene == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
-            else if (scene == "editor") _ = RunEditorSceneAsync();
+            else if (scene is "editor" or "editor-titles") _ = RunEditorSceneAsync();
             else videos.RunScene(scene);
             return false;
         });
     }
 
-    // CI: the editor scene, then (AUN_EXPORT_TO) a real export of the cut timeline through GES.
+    // CI: the editor scene, then (AUN_EXPORT_TO) a real export of the cut timeline through GES. With titles, the
+    // exported picture is checked where the lower third's box should be.
     async Task RunEditorSceneAsync()
     {
-        await timeline.RunSceneAsync((DemoHooks.EditorFiles ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries));
-        if (DemoHooks.ExportTo is { Length: > 0 } output) await editorVm.ExportAsync(output);
+        var files = (DemoHooks.EditorFiles ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries);
+        if (scene == "editor-titles")
+        {
+            // The titles take the brand kit's look: wait for it (and its logo) to arrive.
+            for (var i = 0; i < 50 && editorVm.BrandLogo == null; i++) await Task.Delay(100);
+            await timeline.RunTitlesSceneAsync(files);
+        }
+        else
+        {
+            await timeline.RunSceneAsync(files);
+        }
+
+        if (DemoHooks.ExportTo is { Length: > 0 } output && await editorVm.ExportAsync(output) is { } exported && scene == "editor-titles")
+        {
+            try
+            {
+                // The box where the lower third is, and none at the same place before it comes in; each picture must
+                // be the frame asked for (#135: a frame left from before the seek showed no title).
+                var drawn = await CheckAsync(exported, EditorScenes.PreviewMs, ".frame.png", ExportCheck.TitleDrawn);
+                var absent = await CheckAsync(exported, EditorScenes.BeforeTitlesMs, ".before.png", ExportCheck.TitleAbsent);
+                titleInExport = drawn && absent;
+            }
+            catch (Exception ex)
+            {
+                Log.For("automation").Error("title check failed", ex);
+                titleInExport = false;
+            }
+        }
+    }
+
+    async Task<bool> CheckAsync(string exported, long ms, string keepAs, ExportFrameCheck check)
+    {
+        var s = editorVm.Settings;
+        var (frame, frameMs) = await TimelinePage.FrameOfAsync(exported, editorVm.Timeline.DurationMs, ms, s.Width, s.Height);
+        // The checked picture, kept beside the export for the CI artifact.
+        File.Copy(frame, Path.ChangeExtension(exported, keepAs), overwrite: true);
+        using var picture = new Cairo.ImageSurface(frame);
+        var seen = check(editorVm, (x, y) => Pixel(picture, x, y), out var detail);
+        var timed = ExportCheck.FrameIsAt(ms, frameMs);
+        Log.For("automation").Info($"TITLE CHECK at {ms} ms (frame at {frameMs} ms): {detail}{(timed ? "" : "; WRONG FRAME")}");
+        return seen && timed;
+    }
+
+    static (byte R, byte G, byte B) Pixel(Cairo.ImageSurface surface, int x, int y)
+    {
+        surface.Flush();
+        var data = surface.GetData();
+        var i = (Math.Clamp(y, 0, surface.Height - 1) * surface.Stride) + (Math.Clamp(x, 0, surface.Width - 1) * 4);
+        // ARGB32 in native (little-endian) order: B, G, R, A.
+        return (data[i + 2], data[i + 1], data[i]);
     }
 
     if (exitAfter > 0)
@@ -337,7 +397,7 @@ app.OnActivate += (_, _) =>
             var updateWrong = updateScene?.Wrong(updateViews);
             pass = pass && updateWrong == null;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
-            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} scene={scene} sceneOk={sceneOk} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} RESULT {(pass ? "PASS" : "FAIL")}");
+            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} RESULT {(pass ? "PASS" : "FAIL")}");
             exitCode = pass ? 0 : 3;
             app.Quit();
             return false;

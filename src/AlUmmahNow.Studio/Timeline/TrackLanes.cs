@@ -5,6 +5,9 @@ public enum LaneKind
 {
     Video,
     Audio,
+
+    /// <summary>Titles and lower thirds (19.5): blocks of their own, under the sound.</summary>
+    Titles,
 }
 
 /// <summary>One lane under the ruler: its clips' blocks fill <see cref="Top"/> to <see cref="Bottom"/>.</summary>
@@ -28,6 +31,9 @@ public static class TrackLanes
     /// <summary>A clip block's height, as in the first picture.</summary>
     public const double ClipHeight = 54;
 
+    /// <summary>A title block's height: one line of its text.</summary>
+    public const double TitleHeight = 40;
+
     /// <summary>Under the last lane: room for the selected block's edge, and no empty band.</summary>
     public const double Foot = 6;
 
@@ -42,15 +48,16 @@ public static class TrackLanes
 
     public static readonly (double R, double G, double B) VideoFoot = (0.067, 0.200, 0.267);
 
-    /// <summary>The Video lane, then the Audio lane, under the ruler.</summary>
-    public static IReadOnlyList<Lane> Layout()
+    /// <summary>The Video lane, then the Audio lane, under the ruler; with <paramref name="titles"/>, the Titles lane last.</summary>
+    public static IReadOnlyList<Lane> Layout(bool titles = false)
     {
         var lanes = new List<Lane>();
         var top = TimelineRuler.Height + Gap;
-        foreach (var kind in new[] { LaneKind.Video, LaneKind.Audio })
+        foreach (var kind in titles ? new[] { LaneKind.Video, LaneKind.Audio, LaneKind.Titles } : new[] { LaneKind.Video, LaneKind.Audio })
         {
-            lanes.Add(new Lane(kind, top, ClipHeight));
-            top += ClipHeight + Gap;
+            var height = kind == LaneKind.Titles ? TitleHeight : ClipHeight;
+            lanes.Add(new Lane(kind, top, height));
+            top += height + Gap;
         }
 
         return lanes;

@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 using Path = System.IO.Path;
 
@@ -18,13 +19,21 @@ namespace AlUmmahNow.Studio.WindowsApp;
 /// The editor (E19 19.5): add videos, cut them on one video track, export an MP4 with MediaComposition and queue it
 /// for upload. The timeline is drawn with time running left to right in both languages (only the toolbars, labels and
 /// clip list follow Arabic's direction); the clip list under it gives the same clips to the keyboard
-/// and to screen readers. Lantern Glass: the project, tools and lanes in one card with a gold playhead, and the
-/// clips in a card under it. The lanes keep the first Timeline picture's look (TrackLanes): a labelled Video lane of
-/// clip blocks and an Audio lane with each clip's real waveform.
+/// and to screen readers. Titles and lower thirds sit on their own lane under the clips, are previewed over the
+/// picture at the playhead, and are drawn into the export with the same painter. Lantern Glass: the project, tools, preview and
+/// lanes in one card with a gold playhead; the clips and titles in a card under it.
 /// </summary>
 internal sealed class TimelinePage
 {
-    private static readonly IReadOnlyList<Lane> Lanes = TrackLanes.Layout();
+    private const double PreviewWidth = 384;
+    private const double PreviewHeight = 216;
+    private static readonly IReadOnlyList<Lane> Lanes = TrackLanes.Layout(titles: true);
+    private static readonly global::Windows.UI.Color VideoTop = global::Windows.UI.Color.FromArgb(0xFF, 0x1F, 0x4C, 0x60);
+    private static readonly global::Windows.UI.Color VideoFoot = global::Windows.UI.Color.FromArgb(0xFF, 0x11, 0x33, 0x44);
+
+    // A title block's plum, from its top to its foot: apart from the video's teal and the sound's amber.
+    private static readonly global::Windows.UI.Color TitleTop = global::Windows.UI.Color.FromArgb(0xFF, 0x66, 0x41, 0x5D);
+    private static readonly global::Windows.UI.Color TitleFoot = global::Windows.UI.Color.FromArgb(0xFF, 0x4A, 0x2D, 0x44);
     private readonly WaveformCache _waves = new(new TranscoderAudioPeaks());
     private readonly Localizer _l;
     private readonly EditorViewModel _vm;
@@ -34,6 +43,23 @@ internal sealed class TimelinePage
     private readonly Func<string, string, string, Task<string?>> _pickSave;
     private readonly Canvas _canvas;
     private readonly ListView _clips = new() { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 260 };
+    private readonly ListView _titles = new() { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 260 };
+    private readonly TextBlock _titlesEmpty;
+    private readonly Image _frame = new() { Stretch = Stretch.Uniform };
+    private readonly Image _overlay = new() { Stretch = Stretch.Uniform };
+    private readonly TextBox _arabic;
+    private readonly TextBox _english;
+    private readonly ComboBox _kind;
+    private readonly GdiTitlePainter _painter;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _frameTimer;
+    private (string Project, long Ms)? _frameKey;
+    private (string Project, long Ms)? _frameWanted;
+    private bool _frameBusy;
+    private string? _overlayKey;
+    private string? _shownTitleId;
+    private string? _draggedTitle;
+    private TitleGrip _grip;
+    private bool _onTitleLane;
     private readonly TextBlock _empty;
     private readonly TextBlock _position;
     private readonly InfoBar _error = Ui.Bar(InfoBarSeverity.Error);
@@ -47,11 +73,16 @@ internal sealed class TimelinePage
     private string? _dragged;
     private bool _rendering;
 
-    public TimelinePage(Localizer l, EditorViewModel vm, UploadsViewModel uploads, Func<Task<IReadOnlyList<string>>> pickVideos, Func<Task<string?>> pickProject, Func<string, string, string, Task<string?>> pickSave)
+    public TimelinePage(Localizer l, EditorViewModel vm, UploadsViewModel uploads, Func<Task<IReadOnlyList<string>>> pickVideos, Func<Task<string?>> pickProject, Func<string, string, string, Task<string?>> pickSave, GdiTitlePainter painter)
     {
         _l = l;
         _vm = vm;
         _uploads = uploads;
+        _painter = painter;
+        _frameTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _frameTimer.Interval = TimeSpan.FromMilliseconds(150);
+        _frameTimer.IsRepeating = false;
+        _frameTimer.Tick += (_, _) => _ = GrabFrameAsync();
         _pickVideos = pickVideos;
         _pickProject = pickProject;
         _pickSave = pickSave;
@@ -70,7 +101,7 @@ internal sealed class TimelinePage
         projectButtons.Children.Add(Add("open", Ui.Button(l["studio.editor.open"], () => _ = OpenAsync())));
         projectButtons.Children.Add(Add("save", Ui.Button(l["studio.editor.save"], () => _ = SaveAsync())));
         projectButtons.Children.Add(Add("export", Ui.Button(l["studio.editor.export"], () => _ = ExportAsync())));
-        projectButtons.Children.Add(Add("add", Ui.Button(l["studio.editor.addVideos"], () => _ = AddVideosAsync(), accent: true, name: "EditorAddVideos")));
+        projectButtons.Children.Add(Add("add", Ui.Button(l["studio.editor.addVideos"], () => _ = AddVideosAsync(), accent: true, id: "EditorAddVideos")));
         Grid.SetColumn(projectButtons, 1);
         project.Children.Add(projectButtons);
 
@@ -94,6 +125,57 @@ internal sealed class TimelinePage
         _doneRow.Visibility = Visibility.Collapsed;
 
         // Time runs left to right in both languages, so the canvas is never mirrored by the page's RTL flow.
+        // The picture at the playhead with its titles, and the title editor beside it.
+        var preview = new Grid
+        {
+            Width = PreviewWidth,
+            Height = PreviewHeight,
+            Background = LanternGlass.Brush(global::Windows.UI.Color.FromArgb(255, 0, 0, 0), HighContrastRole.Window),
+            FlowDirection = FlowDirection.LeftToRight,
+        };
+        preview.Children.Add(_frame);
+        preview.Children.Add(_overlay);
+        AutomationProperties.SetName(preview, l["studio.editor.previewName"]);
+        var previewBox = new StackPanel { Spacing = 6 };
+        previewBox.Children.Add(Ui.Text(l["studio.editor.preview"], dim: true));
+        previewBox.Children.Add(preview);
+
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(Ui.Heading(l["studio.editor.titles"]));
+        _kind = new ComboBox { Header = l["studio.editor.titleKind"], ItemsSource = new[] { l["studio.editor.titleKind.title"], l["studio.editor.titleKind.lowerThird"] }, SelectedIndex = 1, MinWidth = 200 };
+        _kind.SelectionChanged += (_, _) =>
+        {
+            if (_rendering || _vm.SelectedTitle == null) return;
+            _vm.SetTitleKind(Kind());
+        };
+        panel.Children.Add(_kind);
+        // The boxes sit in the page's flow; their text runs and aligns in its own language's direction (as on the Brand page).
+        _arabic = new TextBox { Header = l["studio.editor.titleArabic"], TextReadingOrder = TextReadingOrder.DetectFromContent, TextAlignment = TextAlignment.DetectFromContent, Width = 520, HorizontalAlignment = HorizontalAlignment.Left };
+        _english = new TextBox { Header = l["studio.editor.titleEnglish"], TextReadingOrder = TextReadingOrder.DetectFromContent, TextAlignment = TextAlignment.DetectFromContent, Width = 520, HorizontalAlignment = HorizontalAlignment.Left };
+        _arabic.KeyDown += OnTitleKey;
+        _english.KeyDown += OnTitleKey;
+        panel.Children.Add(_arabic);
+        panel.Children.Add(_english);
+        var titleRow1 = Ui.Row();
+        titleRow1.Children.Add(Add("addTitle", Ui.Button(l["studio.editor.addTitle"], SubmitTitle, accent: true, id: "EditorAddTitle")));
+        titleRow1.Children.Add(Add("saveTitle", Ui.Button(l["studio.editor.saveTitle"], SubmitTitle, accent: true, id: "EditorSaveTitle")));
+        titleRow1.Children.Add(Add("newTitle", Ui.Button(l["studio.editor.newTitle"], () => _vm.SelectTitle(null))));
+        titleRow1.Children.Add(Add("removeTitle", Ui.Button(l["studio.editor.removeTitle"], () => _vm.RemoveTitle())));
+        var titleRow2 = Ui.Row();
+        titleRow2.Children.Add(Add("titleStart", Ui.Button(l["studio.editor.titleStart"], () => _vm.TitleStartToPlayhead())));
+        titleRow2.Children.Add(Add("titleEnd", Ui.Button(l["studio.editor.titleEnd"], () => _vm.TitleEndToPlayhead())));
+        titleRow2.Children.Add(Add("titleMove", Ui.Button(l["studio.editor.titleMove"], () => _vm.MoveTitleToPlayhead())));
+        panel.Children.Add(titleRow1);
+        panel.Children.Add(titleRow2);
+        panel.Children.Add(Ui.Text(l["studio.editor.titleBrand"], dim: true));
+
+        var stage = new Grid { ColumnSpacing = 16 };
+        stage.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        stage.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        stage.Children.Add(previewBox);
+        Grid.SetColumn(panel, 1);
+        stage.Children.Add(panel);
+
         _canvas = new Canvas
         {
             Height = Math.Ceiling(TrackLanes.Height(Lanes)),
@@ -127,6 +209,30 @@ internal sealed class TimelinePage
             _vm.Select(clip.ClipId);
         };
         AutomationProperties.SetName(_clips, l["studio.editor.clips"]);
+        _titlesEmpty = Ui.Text(l["studio.editor.titlesEmpty"], dim: true);
+        _titles.SelectionChanged += (_, _) =>
+        {
+            if (_rendering || _titles.SelectedIndex < 0) return;
+            if (_vm.Titles.ElementAtOrDefault(_titles.SelectedIndex) is not { } title) return;
+            _vm.Seek(title.StartMs);
+            _vm.SelectTitle(title.Id);
+        };
+        AutomationProperties.SetName(_titles, l["studio.editor.titles"]);
+
+        // Clips and titles side by side, each a list the keyboard and screen readers can use.
+        var lists = new Grid { ColumnSpacing = 16 };
+        lists.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        lists.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var clipsColumn = new StackPanel { Spacing = 8 };
+        clipsColumn.Children.Add(CardTitle(l["studio.editor.clips"]));
+        clipsColumn.Children.Add(_clips);
+        lists.Children.Add(clipsColumn);
+        var titlesColumn = new StackPanel { Spacing = 8 };
+        titlesColumn.Children.Add(CardTitle(l["studio.editor.titles"]));
+        titlesColumn.Children.Add(_titlesEmpty);
+        titlesColumn.Children.Add(_titles);
+        Grid.SetColumn(titlesColumn, 1);
+        lists.Children.Add(titlesColumn);
 
         _position.Foreground = LanternGlass.Res("StudioLinkBrush");
         var body = new StackPanel { Spacing = 12 };
@@ -136,17 +242,13 @@ internal sealed class TimelinePage
         body.Children.Add(_error);
         body.Children.Add(_exportRow);
         body.Children.Add(_doneRow);
+        body.Children.Add(stage);
         body.Children.Add(frame);
         body.Children.Add(_empty);
         body.Children.Add(Ui.Text(l["studio.editor.hint"], dim: true));
-        var clipsTitle = new TextBlock { Text = l["studio.editor.clips"], Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"] };
-        AutomationProperties.SetHeadingLevel(clipsTitle, AutomationHeadingLevel.Level2);
-        var clipsBody = new StackPanel { Spacing = 10 };
-        clipsBody.Children.Add(clipsTitle);
-        clipsBody.Children.Add(_clips);
         var page = new StackPanel { Spacing = 18, Padding = new Thickness(24, 16, 24, 24) };
         page.Children.Add(LanternGlass.Card(body));
-        page.Children.Add(LanternGlass.Card(clipsBody));
+        page.Children.Add(LanternGlass.Card(lists));
         Root = new ScrollViewer { Content = page };
 
         var undo = new KeyboardAccelerator { Key = global::Windows.System.VirtualKey.Z, Modifiers = global::Windows.System.VirtualKeyModifiers.Control };
@@ -170,9 +272,9 @@ internal sealed class TimelinePage
         foreach (var lane in Lanes)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Height = lane.Height, Margin = new Thickness(0, lane.Top - y, 0, 0) };
-            var icon = new SymbolIcon(lane.Kind == LaneKind.Video ? Symbol.Video : Symbol.Audio) { VerticalAlignment = VerticalAlignment.Center };
+            var icon = new SymbolIcon(lane.Kind switch { LaneKind.Video => Symbol.Video, LaneKind.Audio => Symbol.Audio, _ => Symbol.Font }) { VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(icon);
-            row.Children.Add(new TextBlock { Text = _l[lane.Kind == LaneKind.Video ? "studio.timeline.video" : "studio.timeline.audio"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = _l[lane.Kind switch { LaneKind.Video => "studio.timeline.video", LaneKind.Audio => "studio.timeline.audio", _ => "studio.editor.titles" }], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             names.Children.Add(row);
             y = lane.Bottom;
         }
@@ -190,6 +292,42 @@ internal sealed class TimelinePage
             _vm.Split();
             _vm.ClickAt(_vm.PlayheadMs + 400);
         }
+    }
+
+    /// <summary>CI scene: the cut, then a bilingual lower third and a centred title; the playhead on the lower third.</summary>
+    public async Task RunTitlesSceneAsync(IReadOnlyList<string> files)
+    {
+        await RunSceneAsync(files);
+        foreach (var (ms, kind, ar, en) in EditorScenes.Titles)
+        {
+            _vm.Seek(ms);
+            _vm.AddTitle(kind, ar, en);
+        }
+
+        _vm.Seek(EditorScenes.PreviewMs);
+        _vm.SelectTitle(_vm.TitlesOnScreen.FirstOrDefault()?.Id);
+    }
+
+    private TitleKind Kind() => _kind.SelectedIndex == 0 ? TitleKind.Title : TitleKind.LowerThird;
+
+    private void SubmitTitle()
+    {
+        if (_vm.SelectedTitle != null) _vm.SetTitleText(_arabic.Text, _english.Text);
+        else if (_vm.AddTitle(Kind(), _arabic.Text, _english.Text)) _shownTitleId = _vm.SelectedTitleId;
+    }
+
+    private void OnTitleKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != global::Windows.System.VirtualKey.Enter) return;
+        SubmitTitle();
+        e.Handled = true;
+    }
+
+    private static TextBlock CardTitle(string text)
+    {
+        var title = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"] };
+        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
+        return title;
     }
 
     private Button Add(string name, Button button)
@@ -229,6 +367,32 @@ internal sealed class TimelinePage
             _buttons["add"].IsEnabled = !busy;
             _buttons["open"].IsEnabled = !busy;
             _buttons["new"].IsEnabled = !busy && (clips.Count > 0 || _vm.CanUndo);
+            var title = _vm.SelectedTitle;
+            _buttons["addTitle"].Visibility = title == null ? Visibility.Visible : Visibility.Collapsed;
+            _buttons["addTitle"].IsEnabled = !busy && _vm.CanAddTitle;
+            _buttons["saveTitle"].Visibility = title != null ? Visibility.Visible : Visibility.Collapsed;
+            _buttons["saveTitle"].IsEnabled = !busy;
+            foreach (var name in new[] { "newTitle", "titleStart", "titleEnd", "titleMove", "removeTitle" }) _buttons[name].IsEnabled = !busy && title != null;
+            if (title?.Id != _shownTitleId)
+            {
+                // Selecting a title shows its text; leaving it clears the boxes for the next one.
+                _shownTitleId = title?.Id;
+                _arabic.Text = title?.In("ar") ?? "";
+                _english.Text = title?.In("en") ?? "";
+            }
+
+            if (title != null) _kind.SelectedIndex = TitleTemplates.KindOf(title) == TitleKind.Title ? 0 : 1;
+
+            var titles = _vm.Titles;
+            _titlesEmpty.Visibility = titles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _titles.Items.Clear();
+            foreach (var item in titles)
+            {
+                var kind = _l[TitleTemplates.KindOf(item) == TitleKind.Title ? "studio.editor.titleKind.title" : "studio.editor.titleKind.lowerThird"];
+                _titles.Items.Add(new TextBlock { Text = _l.LineStart + _l.Format("studio.editor.titleItem", Localizer.Isolate(TitleTemplates.Label(item, _l.Language)), kind, Localizer.IsolateLtr(EditorTime.Format(item.StartMs)), Localizer.IsolateLtr(EditorTime.Format(item.EndMs))) });
+            }
+
+            _titles.SelectedIndex = title != null ? titles.ToList().FindIndex(t => t.Id == title.Id) : -1;
 
             _empty.Visibility = clips.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             _position.Text = _l.Join(
@@ -256,6 +420,80 @@ internal sealed class TimelinePage
         }
 
         Draw();
+        _ = DrawOverlayAsync();
+        RequestFrame();
+    }
+
+    /// <summary>The titles at the playhead, drawn by the export's painter onto a transparent picture over the frame.</summary>
+    private async Task DrawOverlayAsync()
+    {
+        var settings = _vm.Settings;
+        var titles = _vm.TitlesOnScreen;
+        var decor = _vm.Decor;
+        var key = string.Join("|", titles.Select(t => t.Id + "@" + t.StartMs + "+" + t.DurationMs + ":" + string.Join(",", t.Text.Values) + t.Style.GetHashCode()))
+            + $"#{settings.Width}x{settings.Height}#{decor.Style}{decor.Side}{decor.Accent}{decor.Logo?.Length}";
+        if (key == _overlayKey) return;
+        _overlayKey = key;
+        if (titles.Count == 0)
+        {
+            _overlay.Source = null;
+            return;
+        }
+
+        using var bitmap = _painter.Render(titles, decor, settings.Width, settings.Height);
+        using var png = new MemoryStream();
+        bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+        png.Position = 0;
+        var image = new BitmapImage();
+        await image.SetSourceAsync(png.AsRandomAccessStream());
+        if (key == _overlayKey) _overlay.Source = image;
+    }
+
+    /// <summary>Asks MediaComposition for the picture at the playhead, at most one at a time; the newest request wins.</summary>
+    private void RequestFrame()
+    {
+        if (_vm.Clips.Count == 0)
+        {
+            _frame.Source = null;
+            _frameKey = null;
+            return;
+        }
+
+        var key = (_vm.Project, _vm.PlayheadMs);
+        if (_frameKey == key || _frameWanted == key) return;
+        _frameWanted = key;
+        _frameTimer.Stop();
+        _frameTimer.Start();
+    }
+
+    private async Task GrabFrameAsync()
+    {
+        if (_frameBusy || _frameWanted is not { } key) return;
+        _frameBusy = true;
+        try
+        {
+            var settings = _vm.Settings;
+            var height = (int)PreviewHeight * 2;
+            var width = Math.Max(2, (int)Math.Round(height * (double)settings.Width / Math.Max(1, settings.Height)));
+            using var stream = await MediaCompositionRenderer.FrameAsync(_vm.Timeline, key.Ms, width, height, CancellationToken.None);
+            var image = new BitmapImage();
+            await image.SetSourceAsync(stream);
+            _frame.Source = image;
+            _frameKey = key;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException || ex is IOException || ex is NotSupportedException || ex is System.Runtime.InteropServices.COMException || ex is UnauthorizedAccessException)
+        {
+            // The preview still shows the titles, over black.
+            AlUmmahNow.CoreBridge.Logging.Log.For("editor").Warn("no preview frame", ex);
+            _frame.Source = null;
+            _frameKey = key;
+        }
+        finally
+        {
+            _frameBusy = false;
+        }
+
+        if (_frameWanted is { } wanted && wanted != _frameKey) _ = GrabFrameAsync();
     }
 
     private TimelineViewport Viewport() => TimelineViewport.Fit(_vm.Timeline.DurationMs, Math.Max(1, _canvas.ActualWidth), EditorTime.TimeIsRtl);
@@ -305,6 +543,17 @@ internal sealed class TimelinePage
             Wave(c, left, w, audio, bars);
         }
 
+        // The Titles lane: time still runs left to right; each block a muted plum with the gold edge, the selected one
+        // glowing.
+        var titles = TrackLanes.Of(Lanes, LaneKind.Titles);
+        var titleFill = LanternGlass.Down(TitleTop, TitleFoot);
+        foreach (var t in _vm.Titles)
+        {
+            var (left, w) = Span(v, t.StartMs, t.EndMs);
+            var selected = t.Id == _vm.SelectedTitleId;
+            Block(left, titles, w, titleFill, selected ? glowEdge : edge, selected);
+        }
+
         // The line runs through every lane; it begins under the labels, so a time label is never covered.
         var px = v.ToX(_vm.PlayheadMs);
         const double under = TimelineRuler.LabelRoom;
@@ -328,20 +577,29 @@ internal sealed class TimelinePage
             Chip(Name(c), left + TrackLanes.TextInset, video, TrackLanes.NameTop, room, 14, onFill);
             Chip(Time(c.TimelineDurationMs), left + TrackLanes.TextInset, video, TrackLanes.LengthTop, room, 11, onFill);
         }
+
+        // Each title's text, on a chip of its block's plum; it shapes in its own direction inside.
+        foreach (var t in _vm.Titles)
+        {
+            var (left, w) = Span(v, t.StartMs, t.EndMs);
+            Chip(TitleTemplates.Label(t, _l.Language), left + TrackLanes.TextInset, titles, 11, Math.Max(0, w - (2 * TrackLanes.TextInset)), 12, onFill, TitleTop, TitleFoot);
+        }
     }
 
-    /// <summary>A video block's teal at <paramref name="y"/> below its top (its gradient runs top to foot).</summary>
-    private static global::Windows.UI.Color Teal(Lane lane, double y)
+    /// <summary>A block's colour at <paramref name="y"/> below its top (its gradient runs from top to foot).</summary>
+    private static global::Windows.UI.Color Tint(Lane lane, double y, global::Windows.UI.Color top, global::Windows.UI.Color foot)
     {
         var t = Math.Clamp(y / lane.Height, 0, 1);
-        byte Mix(double a, double b) => (byte)Math.Round(255 * (a + ((b - a) * t)));
-        return global::Windows.UI.Color.FromArgb(0xFF, Mix(TrackLanes.VideoTop.R, TrackLanes.VideoFoot.R), Mix(TrackLanes.VideoTop.G, TrackLanes.VideoFoot.G), Mix(TrackLanes.VideoTop.B, TrackLanes.VideoFoot.B));
+        byte Mix(byte a, byte b) => (byte)Math.Round(a + ((b - a) * t));
+        return global::Windows.UI.Color.FromArgb(0xFF, Mix(top.R, foot.R), Mix(top.G, foot.G), Mix(top.B, foot.B));
     }
 
-    private static (double Left, double Width) Span(TimelineViewport v, FlatClip c)
+    private static (double Left, double Width) Span(TimelineViewport v, FlatClip c) => Span(v, c.TimelineStartMs, EditorViewModel.End(c));
+
+    private static (double Left, double Width) Span(TimelineViewport v, long startMs, long endMs)
     {
-        var a = v.ToX(c.TimelineStartMs);
-        var b = v.ToX(EditorViewModel.End(c));
+        var a = v.ToX(startMs);
+        var b = v.ToX(endMs);
         return (Math.Min(a, b) + 1, Math.Max(2, Math.Abs(b - a) - 2));
     }
 
@@ -377,7 +635,10 @@ internal sealed class TimelinePage
     /// Text on a rounded chip of the block's own teal, so the playhead line never runs through it: the chip's gradient
     /// is the block's between the chip's edges, so it shows only where it hides the line.
     /// </summary>
-    private void Chip(string text, double x, Lane lane, double y, double room, double size, Brush foreground)
+    private void Chip(string text, double x, Lane lane, double y, double room, double size, Brush foreground) =>
+        Chip(text, x, lane, y, room, size, foreground, VideoTop, VideoFoot);
+
+    private void Chip(string text, double x, Lane lane, double y, double room, double size, Brush foreground, global::Windows.UI.Color top, global::Windows.UI.Color foot)
     {
         if (room < 12) return;
         var chip = new Border
@@ -390,10 +651,10 @@ internal sealed class TimelinePage
             Child = new TextBlock { Text = text, FontSize = size, Foreground = foreground, TextTrimming = TextTrimming.CharacterEllipsis, TextReadingOrder = TextReadingOrder.DetectFromContent },
         };
         chip.Measure(new global::Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        var top = y - 1;
-        chip.Background = LanternGlass.Down(Teal(lane, top), Teal(lane, top + chip.DesiredSize.Height));
+        var from = y - 1;
+        chip.Background = LanternGlass.Down(Tint(lane, from, top, foot), Tint(lane, from + chip.DesiredSize.Height, top, foot));
         Canvas.SetLeft(chip, x - 4);
-        Canvas.SetTop(chip, lane.Top + top);
+        Canvas.SetTop(chip, lane.Top + from);
         _canvas.Children.Add(chip);
     }
 
@@ -409,8 +670,29 @@ internal sealed class TimelinePage
     {
         _canvas.Focus(FocusState.Pointer);
         _canvas.CapturePointer(e.Pointer);
-        _dragStart = e.GetCurrentPoint(_canvas).Position.X;
-        var ms = Viewport().ToMs(_dragStart);
+        var point = e.GetCurrentPoint(_canvas).Position;
+        _dragStart = point.X;
+        var v = Viewport();
+        var ms = v.ToMs(_dragStart);
+        _dragged = null;
+        _draggedTitle = null;
+        _grip = TitleGrip.None;
+        _onTitleLane = TrackLanes.At(Lanes, point.Y)?.Kind == LaneKind.Titles;
+        if (_onTitleLane)
+        {
+            // The selected title's edges win, so a short title can still be retimed.
+            var title = _vm.SelectedTitle is { } s && TitleHit.At(v, s, _dragStart) != TitleGrip.None ? s : _vm.Titles.FirstOrDefault(t => TitleHit.At(v, t, _dragStart) != TitleGrip.None);
+            if (title != null)
+            {
+                _draggedTitle = title.Id;
+                _grip = TitleHit.At(v, title, _dragStart);
+            }
+
+            _vm.ClickTitleAt(ms);
+            if (title != null) _vm.SelectTitle(title.Id);
+            return;
+        }
+
         _dragged = _vm.ClipAt(ms)?.ClipId;
         _vm.ClickAt(ms);
     }
@@ -419,10 +701,23 @@ internal sealed class TimelinePage
     {
         _canvas.ReleasePointerCapture(e.Pointer);
         var x = e.GetCurrentPoint(_canvas).Position.X;
-        // A drag of a few pixels is a click; a longer one moves the clip by that much time.
-        if (_dragged == null || Math.Abs(x - _dragStart) < 6 || _vm.Selected is not { } c || c.ClipId != _dragged) return;
+        // A drag of a few pixels is a click; a longer one moves the clip or title by that much time.
+        if (Math.Abs(x - _dragStart) < 6) return;
         var v = Viewport();
-        _vm.MoveTo(c.TimelineStartMs + (v.ToMs(x) - v.ToMs(_dragStart)));
+        var delta = v.ToMs(x) - v.ToMs(_dragStart);
+        if (_onTitleLane)
+        {
+            if (_draggedTitle == null || _vm.Titles.FirstOrDefault(t => t.Id == _draggedTitle) is not { } t) return;
+            _vm.SelectTitle(t.Id);
+            if (_grip == TitleGrip.Start) _vm.RetimeTitle(t.StartMs + delta, t.EndMs);
+            else if (_grip == TitleGrip.End) _vm.RetimeTitle(t.StartMs, t.EndMs + delta);
+            else _vm.MoveTitleTo(t.StartMs + delta);
+            _draggedTitle = null;
+            return;
+        }
+
+        if (_dragged == null || _vm.Selected is not { } c || c.ClipId != _dragged) return;
+        _vm.MoveTo(c.TimelineStartMs + delta);
         _dragged = null;
     }
 
@@ -435,7 +730,11 @@ internal sealed class TimelinePage
         var back = global::Windows.System.VirtualKey.Left;
         if (e.Key == forward) _vm.Seek(_vm.PlayheadMs + step);
         else if (e.Key == back) _vm.Seek(_vm.PlayheadMs - step);
-        else if (e.Key == global::Windows.System.VirtualKey.Delete) _vm.Delete();
+        else if (e.Key == global::Windows.System.VirtualKey.Delete)
+        {
+            if (_vm.SelectedTitle != null) _vm.RemoveTitle();
+            else _vm.Delete();
+        }
         else if (e.Key == global::Windows.System.VirtualKey.S) _vm.Split();
         else return;
         e.Handled = true;
