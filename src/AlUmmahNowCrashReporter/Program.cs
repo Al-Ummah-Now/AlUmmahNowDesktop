@@ -31,7 +31,7 @@ try
         catch (JsonException) { continue; }
         if (report is null || report.App != app) continue;
 
-        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+        var fingerprint = "fp_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             string.Join("\n", report.App, report.Platform, report.Kind, report.Stack)))).ToLowerInvariant();
         var batch = new
         {
