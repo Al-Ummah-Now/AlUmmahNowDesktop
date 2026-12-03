@@ -17,7 +17,9 @@ public sealed class AppEndTests
         lock (_log) _log.Add(what);
     }
 
-    private AppEnd End(TimeSpan? limit = null) => new(
+    /// <param name="limit">Both limits.</param>
+    /// <param name="handOverLimit">The hand-over's alone, when only it is meant to be late.</param>
+    private AppEnd End(TimeSpan? limit = null, TimeSpan? handOverLimit = null) => new(
         () => Add("begin"),
         async stop =>
         {
@@ -36,7 +38,7 @@ public sealed class AppEndTests
             Add("exit");
             _exited.TrySetResult();
         },
-        stopLimit: limit, handOverLimit: limit);
+        stopLimit: limit, handOverLimit: handOverLimit ?? limit);
 
     private string Done => string.Join(", ", _log);
 
@@ -99,7 +101,9 @@ public sealed class AppEndTests
             go.Wait();
             return true;
         };
-        await AskedAsync(End(TimeSpan.FromMilliseconds(50)));
+        // Only the hand-over is late. The stop keeps its own limit: 50 ms for it too failed on a busy runner (the release
+        // of v0.1.1), where even a stop that does nothing was late, and the end rightly never handed over.
+        await AskedAsync(End(handOverLimit: TimeSpan.FromMilliseconds(50)));
         Assert.Equal("begin, stop, hand over, start again, exit", Done);
         go.Set();
     }

@@ -1,14 +1,11 @@
 name: Daily release
-# Once a day at 03:00 America/New_York: when main has commits since the last release tag and every CI run on main's
-# head passed, push the next full release tag, the patch bumped (scripts/next-release-tag.sh: v0.1.0 -> v0.1.1). The
-# tag starts release.yml like a tag pushed by hand, so the update-signing environment, the "release tags" ruleset and
-# the on-main checks all still apply, and release.yml publishes it at once as the Latest release (stable channel).
-# Routine releases are full releases; -preview.N tags are pushed by hand only, for a build someone wants tested first.
-#
-# The tag is created with a GitHub App's token, never GITHUB_TOKEN: a tag pushed with GITHUB_TOKEN starts no
-# workflow, and the ruleset lets only admins and its bypass list create v* tags. Owner setup (docs/RELEASE.md):
-# variable RELEASE_TAGGER_APP_ID and secret RELEASE_TAGGER_PRIVATE_KEY in the environment release-tagger, and the
-# app in the ruleset's bypass list. Until then the run says what is missing and tags nothing.
+# Once a day at 03:00 America/New_York, and when run by hand: when main has commits since the last release tag and
+# every CI run on main's head passed, says the next full release tag, the patch bumped (scripts/next-release-tag.sh:
+# v0.1.0 -> v0.1.1), and on which commit. It pushes nothing: there is no tagger app (owner). The daily repo check
+# (an agent or the orchestrator) pushes that tag with `gh api repos/<repo>/git/refs`, which starts release.yml; the
+# update-signing environment, the "release tags" ruleset and the on-main checks all still apply, and release.yml
+# publishes it at once as the Latest release (stable channel). Routine releases are full releases; -preview.N tags
+# are pushed by hand only, for a build someone wants tested first. docs/RELEASE.md "Daily release".
 on:
   schedule:
     # GitHub cron is UTC: 07:00 UTC is 03:00 EDT, 08:00 UTC is 03:00 EST. The job keeps the one that is 03:00.
@@ -17,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Only say which tag it would push
+        description: Kept for callers; every run only says which tag is next and pushes nothing
         type: boolean
         default: true
 permissions:
@@ -71,36 +68,8 @@ jobs:
             echo "::notice::CI on main's head ${head:0:7} is not finished and green: no tag today."; exit 0
           fi
           echo "Next: $tag on ${head:0:7}"
+          echo "::notice::Next release: $tag on $head"
+          echo "Next release: \`$tag\` on \`$head\`" >> "$GITHUB_STEP_SUMMARY"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$head" >> "$GITHUB_OUTPUT"
 
-  tag:
-    needs: decide
-    if: needs.decide.outputs.tag != '' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment: release-tagger
-    steps:
-      - name: Owner setup
-        id: ready
-        env:
-          APP_ID: ${{ vars.RELEASE_TAGGER_APP_ID }}
-          HAS_KEY: ${{ secrets.RELEASE_TAGGER_PRIVATE_KEY != '' }}
-        run: |
-          if [ -n "$APP_ID" ] && [ "$HAS_KEY" = true ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
-          else echo "::warning::release-tagger needs RELEASE_TAGGER_APP_ID and RELEASE_TAGGER_PRIVATE_KEY (docs/RELEASE.md): ${{ needs.decide.outputs.tag }} not pushed."; fi
-      - uses: actions/create-github-app-token@v1
-        if: steps.ready.outputs.ok == 'true'
-        id: app
-        with:
-          app-id: ${{ vars.RELEASE_TAGGER_APP_ID }}
-          private-key: ${{ secrets.RELEASE_TAGGER_PRIVATE_KEY }}
-      - name: Push the tag
-        if: steps.ready.outputs.ok == 'true'
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          TAG: ${{ needs.decide.outputs.tag }}
-          SHA: ${{ needs.decide.outputs.sha }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" --jq .ref
-          echo "::notice::Pushed $TAG on ${SHA:0:7}; release.yml builds it."
