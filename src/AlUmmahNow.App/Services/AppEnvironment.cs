@@ -33,7 +33,10 @@ namespace AlUmmahNow.App.Services
             AdminApi = adminApi;
         }
 
-        /// <summary>QA for development and CI; production for tagged releases.</summary>
+        /// <summary>
+        /// Production for every tagged release, preview or full (AunProd=true); QA for local, dev and CI builds.
+        /// AUN_ENV=qa or AUN_ENV=prod overrides it at run time.
+        /// </summary>
 #if AUN_PROD
         public static AppEnvironment BuildDefault => Production;
 #else

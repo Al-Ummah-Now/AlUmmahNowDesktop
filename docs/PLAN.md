@@ -35,7 +35,7 @@ desktop apps. Do not use net9-only APIs in `App` or `CoreBridge`.
 ## Environments
 
 `AUN_ENV=qa|prod` overrides the build default. Debug and CI builds default to QA
-(`videos.api.qa.alummahnow.net`); builds with `-p:AunProd=true`, which only the release workflow sets, default to prod (`videos.api.alummahnow.net`).
+(`videos.api.qa.alummahnow.net`); builds with `-p:AunProd=true`, which the release workflow sets for every tag (preview or full), default to prod (`videos.api.alummahnow.net`).
 
 ## Testing
 

@@ -42,6 +42,9 @@ jobs:
         run: dotnet test tests/AlUmmahNow.Admin.Tests -c Release
       - name: Build Admin
         run: dotnet build src/AlUmmahNow.Admin.Windows -c Release -p:Platform=x64
+      - name: Per-monitor DPI aware (sharp text at 125%/150% scaling)
+        shell: pwsh
+        run: ./scripts/check-dpi-manifest.ps1 src/AlUmmahNow.Admin.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowAdmin.exe
       - name: Enable Media Foundation (optional feature on Windows Server)
         run: Install-WindowsFeature Server-Media-Foundation | Format-List
       - name: Install ffmpeg to make a test stream

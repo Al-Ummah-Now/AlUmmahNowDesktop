@@ -1,7 +1,8 @@
 name: Release
 # A v1.2.3 tag on main builds every package and creates a draft GitHub release.
-# A v1.2.3-preview.N tag (any -suffix) builds QA-configured packages and publishes a GitHub
-# pre-release at once, so testers can download it.
+# A v1.2.3-preview.N tag (any -suffix) publishes a GitHub pre-release at once. Every tag, preview or full,
+# builds production packages (AunProd=true): they are the public downloads. Pre-release tags are only for a
+# build someone explicitly wants tested first; routine releases are full ones.
 # Run it by hand on main, or change packaging in a pull request, for a dry run: same builds and
 # install checks, no release.
 #
@@ -39,6 +40,8 @@ on:
       - src/Shared/WinUI/SelfUpdate.props
       - Directory.Packages.props
       - scripts/stamp-version.py
+      - scripts/check-dpi-manifest.ps1
+      - src/*/app.manifest
   workflow_dispatch:
     inputs:
       version:
@@ -78,12 +81,14 @@ jobs:
           esac
           echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
           numeric="${v%%-*}"
-          if [ "$v" != "$numeric" ]; then pre=true; prod=false; else pre=false; prod=true; fi
+          if [ "$v" != "$numeric" ]; then pre=true; else pre=false; fi
+          # Every tag, preview or full, is a public download: production. Dry runs (pull requests, by
+          # hand) stay on QA; anyone can still pick QA with AUN_ENV=qa.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then prod=true; else prod=false; fi
           {
             echo "version=$v"
             echo "numeric=$numeric"
             echo "prerelease=$pre"
-            # Pre-releases point at QA; only full releases default to production.
             echo "prod=$prod"
           } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-dotnet@v4
@@ -138,6 +143,9 @@ jobs:
         run: dotnet publish src/${{ matrix.project }} -c Release -r win-x64 --self-contained -p:Platform=x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:AunProd=${{ needs.verify.outputs.prod }} -p:Version=${{ needs.verify.outputs.numeric }} -p:InformationalVersion=${{ needs.verify.outputs.version }} -o out/publish
       - name: No test hooks
         run: node scripts/no-test-hooks.mjs out/publish
+      - name: Per-monitor DPI aware (sharp text at 125%/150% scaling)
+        shell: pwsh
+        run: ./scripts/check-dpi-manifest.ps1 "out/publish/${{ matrix.exe }}"
       - name: Portable zip
         shell: pwsh
         run: |
@@ -247,6 +255,8 @@ jobs:
           if ($app.Count -ne 1) { throw "the MSIX was not read" }
           if ($updater.Count -gt 0) { throw "the MSIX carries an updater: $($updater.FullName -join ', ')" }
           Copy-Item $msix.FullName "msix/${{ matrix.package }}-${{ needs.verify.outputs.version }}-x64-unsigned.msix"
+          # Sharp text at 125%/150% scaling in the packaged app too
+          ./scripts/check-dpi-manifest.ps1 $msix.FullName
           Get-ChildItem msix
       - name: No test hooks in the MSIX
         shell: pwsh
@@ -485,7 +495,7 @@ jobs:
             "WINDOWS_${{ matrix.key }}_PACKAGE_NAME" = $env:PACKAGE_NAME; WINDOWS_PUBLISHER = $env:PUBLISHER
           }
           $missing = @($names.Keys | Where-Object { -not $names[$_] })
-          if ("${{ github.event_name }}" -ne "push" -or "${{ needs.verify.outputs.prod }}" -ne "true") {
+          if ("${{ github.event_name }}" -ne "push" -or "${{ needs.verify.outputs.prerelease }}" -eq "true") {
             Write-Output "::notice::Microsoft Store (${{ matrix.app }}): dry run or pre-release, nothing uploaded. Listing files are valid."
             "ready=false" >> $env:GITHUB_OUTPUT
           } elseif ($missing.Count -gt 0) {
