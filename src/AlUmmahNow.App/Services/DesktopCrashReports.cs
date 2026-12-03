@@ -89,7 +89,7 @@ public sealed class DesktopCrashReports
             var (enabled, locale) = PendingCrash.Settings(_settings, _defaultLocale);
             if (!enabled) return;
             var report = new PendingCrash(_app, IsWindows ? "windows" : "linux", _version,
-                Environment.OSVersion.Version.ToString(), locale, exception.GetType().FullName ?? "Exception",
+                Environment.OSVersion.Version.ToString(3), locale, exception.GetType().FullName ?? "Exception",
                 exception.Message, new StackTrace(exception, false).ToString(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()).Scrub();
             Directory.CreateDirectory(_folder);
             var path = Path.Combine(_folder, Guid.NewGuid().ToString("N"));
