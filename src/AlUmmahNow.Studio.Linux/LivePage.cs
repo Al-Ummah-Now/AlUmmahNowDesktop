@@ -6,12 +6,17 @@ namespace AlUmmahNow.Studio.Linux;
 
 /// <summary>
 /// Studio Live control room (E19 19.7, Lantern Glass): stream list and creation, live-refreshed stream health with
-/// Go live / End stream controls, hidden-by-default stream key and server URL with copy actions, and OBS export.
+/// Go live / End stream controls, hidden-by-default stream key and server URL with copy actions, OBS export, and
+/// live chat with moderation and chat settings.
 /// </summary>
 public sealed class LivePage
 {
+    private static readonly int[] SlowModes = StudioLiveChatSettings.AllowedSlowModes.ToArray();
+    private static readonly string[] AiHolds = StudioLiveChatSettings.AllowedAiHolds.ToArray();
+
     private readonly Localizer _l;
     private readonly StudioLiveViewModel _vm;
+    private readonly StudioLiveChatViewModel _chat;
     private readonly Gtk.Window _window;
 
     private readonly Gtk.Label _quota = Ui.Label("", dim: true);
@@ -59,6 +64,37 @@ public sealed class LivePage
     private readonly Gtk.Button _exportObsButton;
     private readonly Gtk.Button _saveServiceButton;
 
+    private readonly Gtk.Box _chatCard;
+    private readonly Gtk.Box _pinnedBox = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    private readonly Gtk.Label _pinnedAuthor = Ui.Label("");
+    private readonly Gtk.Label _pinnedText = Ui.Label("");
+    private readonly Gtk.Button _unpinBannerButton;
+    private readonly Gtk.Box _heldSection = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+    private readonly Gtk.Label _heldHeading = Ui.Label("");
+    private readonly Gtk.Box _heldList = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+    private readonly Gtk.Button _loadOlderChatButton;
+    private readonly Gtk.Label _chatStatusLabel = Ui.Label("", dim: true);
+    private readonly Gtk.Button _retryChatButton;
+    private readonly Gtk.Box _chatMessagesBox = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+    private readonly Gtk.Box _chatNoticeRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    private readonly Gtk.Label _chatNoticeLabel = Ui.Label("");
+    private readonly Gtk.Button _undoRemoveButton;
+    private readonly Gtk.Label _chatNotOpenLabel;
+    private readonly Gtk.Box _composerBox = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+    private readonly Gtk.Entry _chatEntry = Gtk.Entry.New();
+    private readonly Gtk.Button _chatSendButton;
+    private readonly Gtk.Label _chatCounterLabel = Ui.Label("", dim: true);
+    private readonly Gtk.Label _composerErrorLabel = Ui.Label("");
+
+    private readonly Gtk.Box _chatSettingsCard;
+    private readonly Gtk.CheckButton _allowChatCheck;
+    private readonly Gtk.CheckButton _chatReplayCheck;
+    private readonly Gtk.CheckButton _subscribersOnlyCheck;
+    private readonly Gtk.DropDown _slowModeDrop;
+    private readonly Gtk.DropDown _aiHoldDrop;
+    private readonly Gtk.Label _settingsNoticeLabel = Ui.Label("", dim: true);
+    private readonly Gtk.Button _saveSettingsButton;
+
     private bool _syncing;
     private IntPtr _ownedClipboardContentHandle;
 
@@ -66,6 +102,7 @@ public sealed class LivePage
     {
         _l = l;
         _vm = vm;
+        _chat = vm.Chat;
         _window = window;
         _vm.Confirm = ConfirmKeys.For(window, l);
         _vm.CopyToClipboard = CopyPublicText;
@@ -179,7 +216,6 @@ public sealed class LivePage
         _ingestError.AddCssClass("error");
         encoderBody.Append(_ingestError);
 
-        // Server URL, stream key and ffmpeg command never mirror in RTL.
         ConfigureReadOnlyLtr(_serverUrlEntry);
         var copyUrl = SayButton(l["studio.live.copy"], l["studio.live.copyServerUrl"], () => _vm.CopyServerUrl());
         _credentialsBox.Append(CredentialRow(l["studio.live.serverUrl"], _serverUrlEntry, copyUrl));
@@ -202,7 +238,115 @@ public sealed class LivePage
         _obsFooter.Append(_exportObsButton);
         page.Append(Ui.Card(encoderBody, _obsFooter));
 
+        // Card 5: Live chat & moderation
+        var chatBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+        chatBody.Append(Ui.CardTitle(l["studio.live.chat.title"]));
+
+        _pinnedBox.AddCssClass("card");
+        _pinnedBox.AddCssClass("aun-pad");
+        var pinnedContent = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        pinnedContent.SetHexpand(true);
+        _pinnedAuthor.AddCssClass("heading");
+        pinnedContent.Append(_pinnedAuthor);
+        pinnedContent.Append(_pinnedText);
+        _pinnedBox.Append(pinnedContent);
+        _unpinBannerButton = SayButton(l["studio.live.chat.unpin"], l["studio.live.chat.unpin"], () =>
+        {
+            if (_chat.PinnedMessage is { } p) _ = _chat.PinOrUnpinAsync(p);
+        }, "flat");
+        _unpinBannerButton.SetValign(Gtk.Align.Center);
+        _pinnedBox.Append(_unpinBannerButton);
+        chatBody.Append(_pinnedBox);
+
+        _heldHeading.AddCssClass("heading");
+        _heldSection.Append(_heldHeading);
+        _heldSection.Append(_heldList);
+        chatBody.Append(_heldSection);
+
+        _loadOlderChatButton = Ui.Button(l["studio.live.chat.older"], () => _ = _chat.LoadOlderAsync(), "flat");
+        _loadOlderChatButton.SetHalign(Gtk.Align.Start);
+        chatBody.Append(_loadOlderChatButton);
+
+        chatBody.Append(_chatStatusLabel);
+        _retryChatButton = Ui.Button(l["studio.live.retry"], () => _ = _chat.ReloadAsync());
+        _retryChatButton.SetHalign(Gtk.Align.Start);
+        chatBody.Append(_retryChatButton);
+        chatBody.Append(_chatMessagesBox);
+
+        _chatNoticeLabel.SetHexpand(true);
+        _undoRemoveButton = Ui.Button(l["studio.live.chat.undo"], () => _ = _chat.UndoRemoveAsync(), "flat");
+        _chatNoticeRow.Append(_chatNoticeLabel);
+        _chatNoticeRow.Append(_undoRemoveButton);
+        chatBody.Append(_chatNoticeRow);
+
+        _chatNotOpenLabel = Ui.Label(l["studio.live.chat.notOpen"], dim: true);
+        chatBody.Append(_chatNotOpenLabel);
+
+        var inputRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        _chatEntry.SetHexpand(true);
+        _chatEntry.SetPlaceholderText(l["studio.live.chat.placeholder"]);
+        Ui.Named(_chatEntry, l["studio.live.chat.placeholder"]);
+        Ui.Say(_chatEntry, l["studio.live.chat.placeholder"]);
+        _chatEntry.OnChanged += (_, _) =>
+        {
+            if (!_syncing) _chat.DraftMessage = _chatEntry.GetText();
+        };
+        _chatEntry.OnActivate += (_, _) => _ = _chat.SendMessageAsync();
+        _chatSendButton = Ui.Button(l["studio.live.chat.send"], () => _ = _chat.SendMessageAsync(), "suggested-action");
+        inputRow.Append(_chatEntry);
+        inputRow.Append(_chatSendButton);
+        _composerBox.Append(inputRow);
+        _composerBox.Append(_chatCounterLabel);
+        _composerErrorLabel.AddCssClass("error");
+        _composerBox.Append(_composerErrorLabel);
+        chatBody.Append(_composerBox);
+
+        _chatCard = Ui.Card(chatBody);
+        page.Append(_chatCard);
+
+        // Card 6: Live chat settings
+        var settingsBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+        settingsBody.Append(Ui.CardTitle(l["studio.live.chat.settings"]));
+
+        _allowChatCheck = Gtk.CheckButton.NewWithLabel(l["studio.live.chat.allowChat"]);
+        _allowChatCheck.OnToggled += (_, _) => { if (!_syncing) _chat.EditSettings(s => s.AllowChat = _allowChatCheck.GetActive()); };
+        settingsBody.Append(_allowChatCheck);
+
+        _chatReplayCheck = Gtk.CheckButton.NewWithLabel(l["studio.live.chat.chatReplay"]);
+        _chatReplayCheck.OnToggled += (_, _) => { if (!_syncing) _chat.EditSettings(s => s.ChatReplay = _chatReplayCheck.GetActive()); };
+        settingsBody.Append(_chatReplayCheck);
+
+        _subscribersOnlyCheck = Gtk.CheckButton.NewWithLabel(l["studio.live.chat.subscribersOnly"]);
+        _subscribersOnlyCheck.OnToggled += (_, _) => { if (!_syncing) _chat.EditSettings(s => s.SubscribersOnly = _subscribersOnlyCheck.GetActive()); };
+        settingsBody.Append(_subscribersOnlyCheck);
+
+        var slowOptions = SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Format("studio.live.chat.slowModeEvery", l.Number(sec))).ToArray();
+        _slowModeDrop = Gtk.DropDown.NewFromStrings(slowOptions);
+        _slowModeDrop.OnNotify += (_, e) =>
+        {
+            if (_syncing || e.Pspec.GetName() != "selected") return;
+            var idx = (int)_slowModeDrop.GetSelected();
+            if (idx >= 0 && idx < SlowModes.Length) _chat.EditSettings(s => s.SlowModeSeconds = SlowModes[idx]);
+        };
+        settingsBody.Append(Ui.LabelledAbove(l["studio.live.chat.slowMode"], _slowModeDrop));
+
+        var holdOptions = AiHolds.Select(h => l["studio.live.chat.aiHold." + h]).ToArray();
+        _aiHoldDrop = Gtk.DropDown.NewFromStrings(holdOptions);
+        _aiHoldDrop.OnNotify += (_, e) =>
+        {
+            if (_syncing || e.Pspec.GetName() != "selected") return;
+            var idx = (int)_aiHoldDrop.GetSelected();
+            if (idx >= 0 && idx < AiHolds.Length) _chat.EditSettings(s => s.AiHold = AiHolds[idx]);
+        };
+        settingsBody.Append(Ui.LabelledAbove(l["studio.live.chat.aiHold"], _aiHoldDrop));
+        settingsBody.Append(_settingsNoticeLabel);
+
+        _saveSettingsButton = Ui.Button(l["studio.live.chat.saveSettings"], () => _ = _chat.SaveSettingsAsync());
+        _chatSettingsCard = Ui.Card(settingsBody, _saveSettingsButton);
+        page.Append(_chatSettingsCard);
+
         _vm.PropertyChanged += (_, _) => Render();
+        _chat.PropertyChanged += (_, _) => Render();
         Render();
     }
 
@@ -424,6 +568,187 @@ public sealed class LivePage
             Ui.Named(_revealKeyButton, revealSay);
             Ui.Say(_revealKeyButton, revealSay);
             Ui.Status(_protocolHelp, _vm.ProtocolHelpKey is { } hk ? _l[hk] : null);
+        }
+
+        RenderChat();
+    }
+
+    private void RenderChat()
+    {
+        var showChat = _chat.IsVisible;
+        _chatCard.SetVisible(showChat);
+        _chatSettingsCard.SetVisible(showChat && _chat.CanManageSettings);
+        if (!showChat) return;
+
+        // Pinned banner
+        if (_chat.PinnedMessage is { } pinned)
+        {
+            _pinnedBox.SetVisible(true);
+            _pinnedAuthor.SetText(_l.Join(_l["studio.live.chat.pinned"], pinned.AuthorName));
+            _pinnedText.SetText(pinned.Text);
+            var canUnpin = _chat.CanPin(pinned);
+            _unpinBannerButton.SetVisible(canUnpin);
+            var unpinSay = _l.Format("studio.live.chat.unpinFor", pinned.AuthorName);
+            Ui.Named(_unpinBannerButton, unpinSay);
+            Ui.Say(_unpinBannerButton, unpinSay);
+        }
+        else
+        {
+            _pinnedBox.SetVisible(false);
+        }
+
+        // Held for review queue
+        var showHeld = _chat.CanModerate && _chat.HeldMessages.Count > 0;
+        _heldSection.SetVisible(showHeld);
+        Ui.Clear(_heldList);
+        if (showHeld)
+        {
+            _heldHeading.SetText(_l.Format("studio.live.chat.heldCount", _l.Number(_chat.HeldMessages.Count)));
+            foreach (var held in _chat.HeldMessages)
+            {
+                var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+                row.AddCssClass("card");
+                row.AddCssClass("aun-pad");
+                var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+                text.SetHexpand(true);
+                var author = Ui.Label(held.AuthorName);
+                author.AddCssClass("heading");
+                text.Append(author);
+                text.Append(Ui.Label(held.Text));
+                row.Append(text);
+
+                var target = held;
+                var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+                actions.SetValign(Gtk.Align.Center);
+                var showSay = _l.Format("studio.live.chat.heldShowFor", held.AuthorName);
+                actions.Append(SayButton(_l["studio.live.chat.heldShow"], showSay, () => _ = _chat.ApproveHeldAsync(target)));
+                var removeSay = _l.Format("studio.live.chat.heldRemoveFor", held.AuthorName);
+                actions.Append(SayButton(_l["studio.live.chat.heldRemove"], removeSay, () => _ = _chat.RemoveHeldAsync(target), "flat"));
+                row.Append(actions);
+                _heldList.Append(row);
+            }
+        }
+
+        _loadOlderChatButton.SetVisible(_chat.HasMore);
+        _loadOlderChatButton.SetSensitive(!_chat.IsLoadingOlder);
+
+        string? emptyStatus = _chat.Messages.Count > 0 ? null : _chat.Status switch
+        {
+            StudioLiveChatLoadStatus.Loading => _l["studio.live.chat.loading"],
+            StudioLiveChatLoadStatus.Failed => _l["studio.live.chat.failed"],
+            StudioLiveChatLoadStatus.Closed => _l["studio.live.chat.closed"],
+            _ => _l["studio.live.chat.empty"],
+        };
+        Ui.Status(_chatStatusLabel, emptyStatus);
+        _retryChatButton.SetVisible(_chat.Messages.Count == 0 && _chat.Status == StudioLiveChatLoadStatus.Failed);
+
+        Ui.Clear(_chatMessagesBox);
+        foreach (var msg in _chat.Messages)
+        {
+            var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+            row.AddCssClass("card");
+            row.AddCssClass("aun-pad");
+            var content = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+            content.SetHexpand(true);
+            var roleText = msg.AuthorRole == "owner" ? _l["studio.live.chat.owner"]
+                : msg.AuthorRole == "moderator" ? _l["studio.live.chat.moderator"]
+                : null;
+            var authorLine = Ui.Label(_l.Join(msg.AuthorName, roleText));
+            authorLine.AddCssClass("heading");
+            content.Append(authorLine);
+            content.Append(Ui.Label(msg.Text));
+            row.Append(content);
+
+            var target = msg;
+            var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+            actions.SetValign(Gtk.Align.Center);
+            if (_chat.CanPin(msg))
+            {
+                var isPinned = _chat.PinnedMessage?.Id == msg.Id;
+                var pinLabel = _l[isPinned ? "studio.live.chat.unpin" : "studio.live.chat.pin"];
+                var pinSay = _l.Format(isPinned ? "studio.live.chat.unpinFor" : "studio.live.chat.pinFor", msg.AuthorName);
+                actions.Append(SayButton(pinLabel, pinSay, () => _ = _chat.PinOrUnpinAsync(target), "flat"));
+            }
+
+            if (_chat.CanRemove(msg))
+            {
+                var removeSay = _l.Format("studio.live.chat.removeFor", msg.AuthorName);
+                actions.Append(SayButton(_l["studio.live.chat.remove"], removeSay, () => _ = _chat.RemoveMessageAsync(target), "flat"));
+            }
+
+            if (_chat.CanBlockAuthor(msg))
+            {
+                var blockSay = _l.Format("studio.live.chat.blockFor", msg.AuthorName);
+                actions.Append(SayButton(_l["studio.live.chat.block"], blockSay, () => _ = _chat.BlockAuthorAsync(target), "flat"));
+            }
+
+            row.Append(actions);
+            _chatMessagesBox.Append(row);
+        }
+
+        // Moderation notice + Undo
+        if (_chat.ChatNoticeKey is { } cnk)
+        {
+            _chatNoticeRow.SetVisible(true);
+            _chatNoticeLabel.SetText(_l[cnk]);
+            if (_chat.ChatNoticeIsError) _chatNoticeLabel.AddCssClass("error");
+            else _chatNoticeLabel.RemoveCssClass("error");
+            _undoRemoveButton.SetVisible(_chat.UndoMessage != null);
+        }
+        else
+        {
+            _chatNoticeRow.SetVisible(false);
+        }
+
+        // Composer
+        var streamActive = _vm.SelectedStream is { IsSettled: false } && _vm.Phase != StudioGoLivePhase.Ended && _chat.Status != StudioLiveChatLoadStatus.Closed;
+        _chatNotOpenLabel.SetVisible(streamActive && !_chat.CanPost);
+        _composerBox.SetVisible(streamActive && _chat.CanPost);
+        if (streamActive && _chat.CanPost)
+        {
+            _syncing = true;
+            try
+            {
+                SetText(_chatEntry, _chat.DraftMessage);
+            }
+            finally
+            {
+                _syncing = false;
+            }
+
+            var sendText = _chat.WaitSecondsRemaining > 0
+                ? _l.Format("studio.live.chat.wait", _l.Number(_chat.WaitSecondsRemaining))
+                : _chat.IsSending ? _l["studio.live.chat.sending"] : _l["studio.live.chat.send"];
+            _chatSendButton.SetLabel(sendText);
+            _chatSendButton.SetSensitive(_chat.CanSend);
+            _chatEntry.SetEditable(!_chat.IsSending);
+            Ui.Status(_chatCounterLabel, _chat.ShowCharacterCounter ? _l.Format("studio.live.chat.left", _l.Number(_chat.RemainingCharacters)) : null);
+            Ui.Status(_composerErrorLabel, _chat.ComposerErrorKey is { } cek ? _l[cek] : null);
+        }
+
+        // Settings card
+        if (_chat.CanManageSettings)
+        {
+            var edited = _chat.EditedSettings;
+            _syncing = true;
+            try
+            {
+                if (_allowChatCheck.GetActive() != edited.AllowChat) _allowChatCheck.SetActive(edited.AllowChat);
+                if (_chatReplayCheck.GetActive() != edited.ChatReplay) _chatReplayCheck.SetActive(edited.ChatReplay);
+                if (_subscribersOnlyCheck.GetActive() != edited.SubscribersOnly) _subscribersOnlyCheck.SetActive(edited.SubscribersOnly);
+                var slowIdx = Math.Max(0, Array.IndexOf(SlowModes, edited.SlowModeSeconds));
+                if (_slowModeDrop.GetSelected() != (uint)slowIdx) _slowModeDrop.SetSelected((uint)slowIdx);
+                var holdIdx = Math.Max(0, Array.IndexOf(AiHolds, edited.AiHold));
+                if (_aiHoldDrop.GetSelected() != (uint)holdIdx) _aiHoldDrop.SetSelected((uint)holdIdx);
+            }
+            finally
+            {
+                _syncing = false;
+            }
+
+            _saveSettingsButton.SetLabel(_chat.IsSavingSettings ? _l["studio.live.chat.savingSettings"] : _l["studio.live.chat.saveSettings"]);
+            _saveSettingsButton.SetSensitive(!_chat.IsSavingSettings);
+            Ui.Status(_settingsNoticeLabel, _chat.SettingsNoticeKey is { } snk ? _l[snk] : null);
         }
     }
 

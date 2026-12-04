@@ -112,7 +112,7 @@ jobs:
           ./scripts/windows-studio-scenario.ps1 $exe ar timeline "" timeline-ar $out
           ./scripts/windows-studio-scenario.ps1 $exe en encode "encode:$source" encode-en $out
           # Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live feature_off leave no tab.
-          $env:AUN_DEMO_FEATURES_OFF = "upload,analytics,bulkSchedule,live"
+          $env:AUN_DEMO_FEATURES_OFF = "upload,analytics,bulkSchedule,live,liveChat"
           ./scripts/windows-studio-scenario.ps1 $exe en uploads shell features-off-en $out
           ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell features-off-ar $out
           $env:AUN_DEMO_FEATURES_OFF = ""
@@ -194,6 +194,12 @@ jobs:
           if (-not (Select-String -Quiet "`tLiveCopyServerUrl`tCopy server URL" artifacts/studio/live-en-dark.uia.txt)) { throw "copy server URL button not exposed" }
           if (-not (Select-String -Quiet "`tLiveCopyStreamKey`tCopy stream key" artifacts/studio/live-en-dark.uia.txt)) { throw "copy stream key button not exposed" }
           if (Select-String -Quiet -SimpleMatch "aun_live_k9m4x7q2w8p5n3v6r1t0" artifacts/studio/live-en-dark.uia.txt) { throw "stream key exposed before reveal" }
+          if (-not (Select-String -Quiet "`tLiveChatHeldShow_demo-held-1`tShow message by Khalid Sami in chat" artifacts/studio/live-en-dark.uia.txt)) { throw "held review approve button not exposed" }
+          if (-not (Select-String -Quiet "`tLiveChatRemove_demo-msg-2`tRemove message by Sara Al-Mansour" artifacts/studio/live-en-dark.uia.txt)) { throw "chat remove button not exposed" }
+          if (-not (Select-String -Quiet "`tLiveChatBlock_demo-msg-2`tBlock Sara Al-Mansour" artifacts/studio/live-en-dark.uia.txt)) { throw "chat block author button not exposed" }
+          if (Select-String -Quiet -SimpleMatch "LiveChatBlock_demo-msg-1" artifacts/studio/live-en-dark.uia.txt) { throw "host message should not expose block button" }
+          if (-not (Select-String -Quiet "`tLiveChatSaveSettings`tSave chat settings" artifacts/studio/live-en-dark.uia.txt)) { throw "chat settings save button not exposed" }
+          if (-not (Select-String -Quiet "`tLiveChatSaveSettings`tحفظ إعدادات المحادثة" artifacts/studio/live-ar-dark.uia.txt)) { throw "Arabic chat settings save button not exposed" }
           if (-not (Select-String -Quiet -SimpleMatch "Only the channel's owner and admins can create live streams" artifacts/studio/live-team-en-dark.uia.txt)) { throw "read-only live notice not announced" }
           if (-not (Select-String -Quiet -SimpleMatch "Split at playhead" artifacts/studio/editor-en-dark.uia.txt)) { throw "editor tools not exposed" }
           if (-not (Select-String -Quiet -SimpleMatch "opening" artifacts/studio/editor-en-dark.uia.txt)) { throw "editor clip list not exposed" }

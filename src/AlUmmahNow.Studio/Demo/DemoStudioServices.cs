@@ -16,6 +16,9 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
     private readonly List<StudioLiveStream> _liveStreams;
     private readonly Dictionary<string, StudioLiveIngest> _liveIngests = new();
     private readonly HashSet<string> _receivingStreams = new();
+    private readonly Dictionary<string, List<StudioLiveChatMessage>> _liveChat = new();
+    private readonly Dictionary<string, List<StudioLiveChatMessage>> _heldChat = new();
+    private readonly Dictionary<string, string?> _pinnedChatId = new();
 
     private BrandKit _kit = new()
     {
@@ -106,6 +109,57 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
         };
         _liveIngests["demo-live-1"] = MakeDemoIngest("aun_live_k9m4x7q2w8p5n3v6r1t0");
         _liveIngests["demo-live-3"] = MakeDemoIngest("aun_live_team_m2p8v4x1n7q3z9w5");
+
+        var pinMsg = new StudioLiveChatMessage
+        {
+            Id = "demo-msg-1",
+            StreamId = "demo-live-1",
+            UserId = "demo-1",
+            AuthorName = ar ? "قناة النور" : "Noor Channel",
+            AuthorRole = "owner",
+            Text = ar ? "أهلًا بكم جميعًا، اكتبوا أسئلتكم لنبدأ بها اللقاء." : "Welcome everyone — share your questions here for tonight's Q&A.",
+            IsPinned = true,
+            CreatedAt = new DateTimeOffset(2026, 11, 21, 18, 16, 0, TimeSpan.Zero),
+            CreatedAtRaw = "2026-11-21T18:16:00Z",
+        };
+        _liveChat["demo-live-1"] = new List<StudioLiveChatMessage>
+        {
+            pinMsg,
+            new StudioLiveChatMessage
+            {
+                Id = "demo-msg-2",
+                StreamId = "demo-live-1",
+                UserId = "viewer-1",
+                AuthorName = ar ? "سارة المنصور" : "Sara Al-Mansour",
+                Text = ar ? "السلام عليكم، الصوت والصورة واضحان جدًا." : "Peace be upon you, audio and video are coming through clearly.",
+                CreatedAt = new DateTimeOffset(2026, 11, 21, 18, 17, 0, TimeSpan.Zero),
+                CreatedAtRaw = "2026-11-21T18:17:00Z",
+            },
+            new StudioLiveChatMessage
+            {
+                Id = "demo-msg-3",
+                StreamId = "demo-live-1",
+                UserId = "viewer-2",
+                AuthorName = ar ? "طارق زيد" : "Tariq Zaid",
+                Text = ar ? "هل سيبقى تسجيل البث متاحًا في القناة؟" : "Will the recording stay available on the channel afterward?",
+                CreatedAt = new DateTimeOffset(2026, 11, 21, 18, 18, 0, TimeSpan.Zero),
+                CreatedAtRaw = "2026-11-21T18:18:00Z",
+            },
+        };
+        _pinnedChatId["demo-live-1"] = pinMsg.Id;
+        _heldChat["demo-live-1"] = new List<StudioLiveChatMessage>
+        {
+            new StudioLiveChatMessage
+            {
+                Id = "demo-held-1",
+                StreamId = "demo-live-1",
+                UserId = "viewer-3",
+                AuthorName = ar ? "خالد سامي" : "Khalid Sami",
+                Text = ar ? "أرسلت هذا التعليق مرتين بالخطأ، عذرًا!" : "Sorry for posting twice — checking if my message went through!",
+                CreatedAt = new DateTimeOffset(2026, 11, 21, 18, 19, 0, TimeSpan.Zero),
+                CreatedAtRaw = "2026-11-21T18:19:00Z",
+            },
+        };
     }
 
     private static StudioLiveIngest MakeDemoIngest(string key) => new()
@@ -489,6 +543,107 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
                 CanPost = !isEnded && stream.AllowChat,
             },
         };
+    }
+
+    public Task<StudioLiveChatPage> GetLiveChatAsync(string streamId, string? afterId = null, string? before = null, int limit = 50, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var stream = _liveStreams.FirstOrDefault(s => s.Id == streamId)
+                ?? throw StudioApiException.FromServer("not_found", 404, "not_found");
+            if (!stream.AllowChat && !stream.IsSettled) throw StudioApiException.FromServer("not_found", 404, "not_found");
+            var list = _liveChat.TryGetValue(streamId, out var msgs) ? msgs.ToList() : new List<StudioLiveChatMessage>();
+            var pinnedId = _pinnedChatId.TryGetValue(streamId, out var pid) ? pid : null;
+            var pinned = pinnedId == null ? null : list.FirstOrDefault(m => m.Id == pinnedId);
+            return Task.FromResult(new StudioLiveChatPage(list.TakeLast(limit).ToList(), pinned, resync: false, hasMore: false, pollAfterMs: null));
+        }
+    }
+
+    public Task<IReadOnlyList<StudioLiveChatMessage>> GetHeldLiveChatAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            IReadOnlyList<StudioLiveChatMessage> held = _heldChat.TryGetValue(streamId, out var msgs)
+                ? msgs.ToList()
+                : Array.Empty<StudioLiveChatMessage>();
+            return Task.FromResult(held);
+        }
+    }
+
+    public Task<StudioLiveChatMessage> PostLiveChatAsync(string streamId, string text, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            if (!_liveChat.TryGetValue(streamId, out var list)) _liveChat[streamId] = list = new List<StudioLiveChatMessage>();
+            var now = DateTimeOffset.UtcNow;
+            var msg = new StudioLiveChatMessage
+            {
+                Id = "demo-msg-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                StreamId = streamId,
+                UserId = "demo-1",
+                AuthorName = _language == "ar" ? "قناة النور" : "Noor Channel",
+                AuthorRole = "owner",
+                Text = (text ?? "").Trim(),
+                CreatedAt = now,
+            };
+            list.Add(msg);
+            return Task.FromResult(msg);
+        }
+    }
+
+    public Task ModerateLiveChatAsync(string streamId, string messageId, StudioLiveChatAction action, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            if (!_liveChat.TryGetValue(streamId, out var list)) _liveChat[streamId] = list = new List<StudioLiveChatMessage>();
+            _heldChat.TryGetValue(streamId, out var held);
+            switch (action)
+            {
+                case StudioLiveChatAction.Remove:
+                    list.RemoveAll(m => m.Id == messageId);
+                    held?.RemoveAll(m => m.Id == messageId);
+                    if (_pinnedChatId.TryGetValue(streamId, out var pid) && pid == messageId) _pinnedChatId[streamId] = null;
+                    break;
+                case StudioLiveChatAction.Restore:
+                    if (held?.FirstOrDefault(m => m.Id == messageId) is { } heldMsg)
+                    {
+                        held.Remove(heldMsg);
+                        list.Add(heldMsg);
+                    }
+                    break;
+                case StudioLiveChatAction.Pin:
+                    _pinnedChatId[streamId] = messageId;
+                    break;
+                case StudioLiveChatAction.Unpin:
+                    _pinnedChatId[streamId] = null;
+                    break;
+                case StudioLiveChatAction.BlockAuthor:
+                    var target = list.FirstOrDefault(m => m.Id == messageId) ?? held?.FirstOrDefault(m => m.Id == messageId);
+                    if (target != null)
+                    {
+                        list.RemoveAll(m => m.UserId == target.UserId);
+                        held?.RemoveAll(m => m.UserId == target.UserId);
+                    }
+                    break;
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<StudioLiveChatSettings> UpdateLiveChatSettingsAsync(string streamId, StudioLiveChatSettings settings, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var stream = _liveStreams.FirstOrDefault(s => s.Id == streamId)
+                ?? throw StudioApiException.FromServer("not_found", 404, "not_found");
+            stream.AllowChat = settings.AllowChat;
+            stream.ChatReplay = settings.ChatReplay;
+            stream.SlowModeSeconds = settings.SlowModeSeconds;
+            stream.SubscribersOnly = settings.SubscribersOnly;
+            stream.AiHold = settings.AiHold;
+            return Task.FromResult(settings.Clone());
+        }
     }
 }
 

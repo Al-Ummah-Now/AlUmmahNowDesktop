@@ -325,5 +325,55 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public Task<StudioLiveState> EndLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default) =>
             Json(HttpMethod.Post, LiveStreamPath(streamId) + "/end", channelId, null, OneLiveState, null, cancellationToken);
+
+        private static readonly HttpMethod PatchMethod = new HttpMethod("PATCH");
+
+        public Task<StudioLiveChatPage> GetLiveChatAsync(string streamId, string? afterId = null, string? before = null, int limit = 50, string? channelId = null, CancellationToken cancellationToken = default)
+        {
+            var q = new Dictionary<string, string> { ["limit"] = limit.ToString(CultureInfo.InvariantCulture) };
+            if (!string.IsNullOrEmpty(afterId)) q["afterId"] = afterId!;
+            if (!string.IsNullOrEmpty(before)) q["before"] = before!;
+            return Json(HttpMethod.Get, LiveStreamPath(streamId) + "/chat", channelId, null, StudioLiveChatPage.Read, q, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<StudioLiveChatMessage>> GetHeldLiveChatAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default) =>
+            Json<IReadOnlyList<StudioLiveChatMessage>>(HttpMethod.Get, LiveStreamPath(streamId) + "/chat/held", channelId, null,
+                r => J.Array(J.Result(r), "messages").Select(StudioLiveChatMessage.Read).Where(m => !string.IsNullOrEmpty(m.Id)).ToList(),
+                null, cancellationToken);
+
+        public Task<StudioLiveChatMessage> PostLiveChatAsync(string streamId, string text, string? channelId = null, CancellationToken cancellationToken = default)
+        {
+            var body = CaptionJson.Write(w =>
+            {
+                w.WriteStartObject();
+                w.WriteString("text", text ?? "");
+                w.WriteEndObject();
+            });
+            return Json(HttpMethod.Post, LiveStreamPath(streamId) + "/chat", channelId, body, r =>
+            {
+                var payload = J.Result(r);
+                var node = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("message", out var m) ? m : payload;
+                var msg = StudioLiveChatMessage.Read(node);
+                if (string.IsNullOrEmpty(msg.Id)) throw new StudioApiException("The chat message was not returned");
+                return msg;
+            }, null, cancellationToken);
+        }
+
+        public async Task ModerateLiveChatAsync(string streamId, string messageId, StudioLiveChatAction action, string? channelId = null, CancellationToken cancellationToken = default)
+        {
+            var body = CaptionJson.Write(w =>
+            {
+                w.WriteStartObject();
+                w.WriteString("action", StudioLiveChatActions.Wire(action));
+                w.WriteEndObject();
+            });
+            (await _http.SendJsonAsync(HttpMethod.Post, LiveStreamPath(streamId) + "/chat/" + Seg(messageId) + "/moderate", channelId, body, null, cancellationToken).ConfigureAwait(false)).Dispose();
+        }
+
+        public Task<StudioLiveChatSettings> UpdateLiveChatSettingsAsync(string streamId, StudioLiveChatSettings settings, string? channelId = null, CancellationToken cancellationToken = default)
+        {
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
+            return Json(PatchMethod, LiveStreamPath(streamId) + "/chat/settings", channelId, settings.ToJson(), StudioLiveChatSettings.Read, null, cancellationToken);
+        }
     }
 }

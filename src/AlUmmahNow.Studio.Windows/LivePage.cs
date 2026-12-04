@@ -11,12 +11,17 @@ namespace AlUmmahNow.Studio.WindowsApp;
 
 /// <summary>
 /// Studio Live control room (E19 19.7, Lantern Glass): stream list and creation, live-refreshed stream health with
-/// Go live / End stream controls, hidden-by-default stream key and server URL with copy actions, and OBS export.
+/// Go live / End stream controls, hidden-by-default stream key and server URL with copy actions, OBS export, and
+/// live chat with moderation and chat settings.
 /// </summary>
 internal sealed class LivePage
 {
+    private static readonly int[] SlowModes = StudioLiveChatSettings.AllowedSlowModes.ToArray();
+    private static readonly string[] AiHolds = StudioLiveChatSettings.AllowedAiHolds.ToArray();
+
     private readonly Localizer _l;
     private readonly StudioLiveViewModel _vm;
+    private readonly StudioLiveChatViewModel _chat;
 
     private readonly TextBlock _quota;
     private readonly TextBlock _readOnly;
@@ -72,6 +77,37 @@ internal sealed class LivePage
     private static uint _cfStudioSecretToken;
 
     private readonly object _clipboardGate = new();
+
+    private readonly FrameworkElement _chatCard;
+    private readonly Border _pinnedBanner;
+    private readonly TextBlock _pinnedAuthor;
+    private readonly TextBlock _pinnedText;
+    private readonly Button _unpinBannerButton;
+    private readonly StackPanel _heldSection = new() { Spacing = 6 };
+    private readonly TextBlock _heldHeading;
+    private readonly StackPanel _heldList = new() { Spacing = 6 };
+    private readonly Button _loadOlderChatButton;
+    private readonly TextBlock _chatStatusText;
+    private readonly Button _retryChatButton;
+    private readonly StackPanel _chatMessagesBox = new() { Spacing = 6 };
+    private readonly Grid _chatNoticeRow = new() { ColumnSpacing = 8 };
+    private readonly TextBlock _chatNoticeText;
+    private readonly Button _undoRemoveButton;
+    private readonly TextBlock _chatNotOpenText;
+    private readonly StackPanel _composerBox = new() { Spacing = 6 };
+    private readonly TextBox _chatInput;
+    private readonly Button _chatSendButton;
+    private readonly TextBlock _chatCounterText;
+    private readonly TextBlock _composerErrorText;
+
+    private readonly FrameworkElement _chatSettingsCard;
+    private readonly CheckBox _allowChatCheck;
+    private readonly CheckBox _chatReplayCheck;
+    private readonly CheckBox _subscribersOnlyCheck;
+    private readonly ComboBox _slowModeCombo;
+    private readonly ComboBox _aiHoldCombo;
+    private readonly TextBlock _settingsNoticeText;
+    private readonly Button _saveSettingsButton;
     private bool _syncing;
     private string? _pendingSecretText;
     private ulong _pendingSecretToken;
@@ -85,6 +121,7 @@ internal sealed class LivePage
     {
         _l = l;
         _vm = vm;
+        _chat = vm.Chat;
         _vm.Confirm = ConfirmKeys.For(root, l);
         _vm.CopyToClipboard = CopyPublicText;
         _vm.CopySecretToClipboard = CopySecretText;
@@ -177,12 +214,7 @@ internal sealed class LivePage
         var healthBody = new StackPanel { Spacing = 10 };
         healthBody.Children.Add(CardHeading(l["studio.live.health.title"]));
         _healthStreamTitle = MutedLine();
-        _phaseHeadline = new TextBlock
-        {
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = LanternGlass.Res("StudioTextBrush"),
-            TextWrapping = TextWrapping.Wrap,
-        };
+        _phaseHeadline = BoldLine();
         _startedAtText = MutedLine();
         healthBody.Children.Add(_healthStreamTitle);
         healthBody.Children.Add(_phaseHeadline);
@@ -252,20 +284,175 @@ internal sealed class LivePage
         encoderBody.Children.Add(_obsActions);
         Root.Children.Add(LanternGlass.Card(encoderBody));
 
+        // Card 5: Live chat & moderation
+        var chatBody = new StackPanel { Spacing = 10 };
+        chatBody.Children.Add(CardHeading(l["studio.live.chat.title"]));
+
+        var pinnedGrid = new Grid { ColumnSpacing = 10 };
+        pinnedGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        pinnedGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var pinnedStack = new StackPanel { Spacing = 2 };
+        _pinnedAuthor = BoldLine();
+        _pinnedText = BodyLine();
+        pinnedStack.Children.Add(_pinnedAuthor);
+        pinnedStack.Children.Add(_pinnedText);
+        pinnedGrid.Children.Add(pinnedStack);
+        _unpinBannerButton = Ui.Button(l["studio.live.chat.unpin"], () =>
+        {
+            if (_chat.PinnedMessage is { } p) _ = _chat.PinOrUnpinAsync(p);
+        }, id: "LiveChatUnpinBanner");
+        _unpinBannerButton.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(_unpinBannerButton, 1);
+        pinnedGrid.Children.Add(_unpinBannerButton);
+        _pinnedBanner = InnerSurface(pinnedGrid);
+        chatBody.Children.Add(_pinnedBanner);
+
+        _heldHeading = BoldLine();
+        _heldSection.Children.Add(_heldHeading);
+        _heldSection.Children.Add(_heldList);
+        chatBody.Children.Add(_heldSection);
+
+        _loadOlderChatButton = Ui.Button(l["studio.live.chat.older"], () => _ = _chat.LoadOlderAsync(), id: "LiveChatLoadOlder");
+        chatBody.Children.Add(_loadOlderChatButton);
+
+        _chatStatusText = MutedLine();
+        _retryChatButton = Ui.Button(l["studio.live.retry"], () => _ = _chat.ReloadAsync(), id: "LiveChatRetry");
+        chatBody.Children.Add(_chatStatusText);
+        chatBody.Children.Add(_retryChatButton);
+        chatBody.Children.Add(_chatMessagesBox);
+
+        _chatNoticeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _chatNoticeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _chatNoticeText = AccentLine();
+        _chatNoticeText.VerticalAlignment = VerticalAlignment.Center;
+        _undoRemoveButton = Ui.Button(l["studio.live.chat.undo"], () => _ = _chat.UndoRemoveAsync(), id: "LiveChatUndo");
+        Grid.SetColumn(_undoRemoveButton, 1);
+        _chatNoticeRow.Children.Add(_chatNoticeText);
+        _chatNoticeRow.Children.Add(_undoRemoveButton);
+        chatBody.Children.Add(_chatNoticeRow);
+
+        _chatNotOpenText = MutedLine(l["studio.live.chat.notOpen"]);
+        chatBody.Children.Add(_chatNotOpenText);
+
+        var inputGrid = new Grid { ColumnSpacing = 8 };
+        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _chatInput = new TextBox
+        {
+            PlaceholderText = l["studio.live.chat.placeholder"],
+            TextReadingOrder = TextReadingOrder.DetectFromContent,
+            TextAlignment = TextAlignment.DetectFromContent,
+        };
+        AutomationProperties.SetName(_chatInput, l["studio.live.chat.placeholder"]);
+        AutomationProperties.SetAutomationId(_chatInput, "LiveChatInput");
+        _chatInput.TextChanged += (_, _) =>
+        {
+            if (!_syncing) _chat.DraftMessage = _chatInput.Text;
+        };
+        _chatInput.KeyDown += (_, e) =>
+        {
+            if (e.Key != global::Windows.System.VirtualKey.Enter) return;
+            e.Handled = true;
+            _ = _chat.SendMessageAsync();
+        };
+        _chatSendButton = Ui.Button(l["studio.live.chat.send"], () => _ = _chat.SendMessageAsync(), accent: true, id: "LiveChatSend");
+        Grid.SetColumn(_chatSendButton, 1);
+        inputGrid.Children.Add(_chatInput);
+        inputGrid.Children.Add(_chatSendButton);
+        _chatCounterText = MutedLine();
+        _composerErrorText = DangerLine();
+        _composerBox.Children.Add(inputGrid);
+        _composerBox.Children.Add(_chatCounterText);
+        _composerBox.Children.Add(_composerErrorText);
+        chatBody.Children.Add(_composerBox);
+
+        _chatCard = LanternGlass.Card(chatBody);
+        Root.Children.Add(_chatCard);
+
+        // Card 6: Live chat settings
+        var settingsBody = new StackPanel { Spacing = 10 };
+        settingsBody.Children.Add(CardHeading(l["studio.live.chat.settings"]));
+
+        _allowChatCheck = new CheckBox { Content = l["studio.live.chat.allowChat"] };
+        AutomationProperties.SetName(_allowChatCheck, l["studio.live.chat.allowChat"]);
+        AutomationProperties.SetAutomationId(_allowChatCheck, "LiveChatSettingAllow");
+        _allowChatCheck.Checked += (_, _) => { if (!_syncing) _chat.EditSettings(s => s.AllowChat = true); };
+        _allowChatCheck.Unchecked += (_, _) => { if (!_syncing) _chat.EditSettings(s => s.AllowChat = false); };
+        settingsBody.Children.Add(_allowChatCheck);
+
+        _chatReplayCheck = new CheckBox { Content = l["studio.live.chat.chatReplay"] };
+        AutomationProperties.SetName(_chatReplayCheck, l["studio.live.chat.chatReplay"]);
+        AutomationProperties.SetAutomationId(_chatReplayCheck, "LiveChatSettingReplay");
+        _chatReplayCheck.Checked += (_, _) => { if (!_syncing) _chat.EditSettings(s => s.ChatReplay = true); };
+        _chatReplayCheck.Unchecked += (_, _) => { if (!_syncing) _chat.EditSettings(s => s.ChatReplay = false); };
+        settingsBody.Children.Add(_chatReplayCheck);
+
+        _subscribersOnlyCheck = new CheckBox { Content = l["studio.live.chat.subscribersOnly"] };
+        AutomationProperties.SetName(_subscribersOnlyCheck, l["studio.live.chat.subscribersOnly"]);
+        AutomationProperties.SetAutomationId(_subscribersOnlyCheck, "LiveChatSettingSubscribers");
+        _subscribersOnlyCheck.Checked += (_, _) => { if (!_syncing) _chat.EditSettings(s => s.SubscribersOnly = true); };
+        _subscribersOnlyCheck.Unchecked += (_, _) => { if (!_syncing) _chat.EditSettings(s => s.SubscribersOnly = false); };
+        settingsBody.Children.Add(_subscribersOnlyCheck);
+
+        var slowOptions = SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Format("studio.live.chat.slowModeEvery", l.Number(sec))).ToList();
+        _slowModeCombo = new ComboBox
+        {
+            Header = H("studio.live.chat.slowMode"),
+            ItemsSource = slowOptions,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        AutomationProperties.SetName(_slowModeCombo, H("studio.live.chat.slowMode"));
+        AutomationProperties.SetAutomationId(_slowModeCombo, "LiveChatSettingSlowMode");
+        _slowModeCombo.SelectionChanged += (_, _) =>
+        {
+            if (_syncing || _slowModeCombo.SelectedIndex < 0 || _slowModeCombo.SelectedIndex >= SlowModes.Length) return;
+            _chat.EditSettings(s => s.SlowModeSeconds = SlowModes[_slowModeCombo.SelectedIndex]);
+        };
+        settingsBody.Children.Add(_slowModeCombo);
+
+        var holdOptions = AiHolds.Select(h => l["studio.live.chat.aiHold." + h]).ToList();
+        _aiHoldCombo = new ComboBox
+        {
+            Header = H("studio.live.chat.aiHold"),
+            ItemsSource = holdOptions,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        AutomationProperties.SetName(_aiHoldCombo, H("studio.live.chat.aiHold"));
+        AutomationProperties.SetAutomationId(_aiHoldCombo, "LiveChatSettingAiHold");
+        _aiHoldCombo.SelectionChanged += (_, _) =>
+        {
+            if (_syncing || _aiHoldCombo.SelectedIndex < 0 || _aiHoldCombo.SelectedIndex >= AiHolds.Length) return;
+            _chat.EditSettings(s => s.AiHold = AiHolds[_aiHoldCombo.SelectedIndex]);
+        };
+        settingsBody.Children.Add(_aiHoldCombo);
+
+        _settingsNoticeText = AccentLine();
+        settingsBody.Children.Add(_settingsNoticeText);
+
+        _saveSettingsButton = Ui.Button(l["studio.live.chat.saveSettings"], () => _ = _chat.SaveSettingsAsync(), id: "LiveChatSaveSettings");
+        _chatSettingsCard = LanternGlass.Card(settingsBody, _saveSettingsButton);
+        Root.Children.Add(_chatSettingsCard);
+
         _vm.PropertyChanged += (_, _) => Render();
+        _chat.PropertyChanged += (_, _) => Render();
         Render();
     }
 
     public StackPanel Root { get; }
 
+    private static Border InnerSurface(UIElement child) => new()
+    {
+        Padding = new Thickness(12, 8, 12, 8),
+        CornerRadius = new CornerRadius(10),
+        Background = LanternGlass.Res("StudioCardBrush"),
+        BorderBrush = LanternGlass.Res("StudioEdgeBrush"),
+        BorderThickness = new Thickness(1),
+        Child = child,
+    };
+
     private static (Border Tile, TextBlock Value) MetricTile(string labelText, string id)
     {
-        var value = new TextBlock
-        {
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = LanternGlass.Res("StudioTextBrush"),
-            TextWrapping = TextWrapping.Wrap,
-        };
+        var value = BoldLine();
         var content = new StackPanel { Spacing = 2 };
         content.Children.Add(value);
         content.Children.Add(MutedLine(labelText));
@@ -301,6 +488,22 @@ internal sealed class LivePage
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
         return heading;
     }
+
+    private static TextBlock BoldLine(string text = "") => new()
+    {
+        Text = text,
+        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        Foreground = LanternGlass.Res("StudioTextBrush"),
+        TextWrapping = TextWrapping.Wrap,
+    };
+
+    private static TextBlock BodyLine(string text = "") => new()
+    {
+        Text = text,
+        Foreground = LanternGlass.Res("StudioTextBrush"),
+        TextWrapping = TextWrapping.Wrap,
+        TextReadingOrder = TextReadingOrder.DetectFromContent,
+    };
 
     private static TextBlock MutedLine(string text = "") => new()
     {
@@ -458,13 +661,7 @@ internal sealed class LivePage
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var text = new StackPanel { Spacing = 2 };
-            text.Children.Add(new TextBlock
-            {
-                Text = stream.Title,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = LanternGlass.Res("StudioTextBrush"),
-                TextWrapping = TextWrapping.Wrap,
-            });
+            text.Children.Add(BoldLine(stream.Title));
 
             var statusText = _l["studio.live.status." + StatusKey(stream.Status)];
             var kindText = stream.HasEncoderIngest ? null : _l["studio.live.premiere"];
@@ -568,6 +765,180 @@ internal sealed class LivePage
             _revealKeyButton.Content = revealText;
             AutomationProperties.SetName(_revealKeyButton, revealSay);
             Ui.Status(_protocolHelp, _vm.ProtocolHelpKey is { } hk ? _l[hk] : null);
+        }
+
+        RenderChat();
+    }
+
+    private void RenderChat()
+    {
+        var showChat = _chat.IsVisible;
+        _chatCard.Visibility = showChat ? Visibility.Visible : Visibility.Collapsed;
+        _chatSettingsCard.Visibility = (showChat && _chat.CanManageSettings) ? Visibility.Visible : Visibility.Collapsed;
+        if (!showChat) return;
+
+        if (_chat.PinnedMessage is { } pinned)
+        {
+            _pinnedBanner.Visibility = Visibility.Visible;
+            _pinnedAuthor.Text = _l.Join(_l["studio.live.chat.pinned"], pinned.AuthorName);
+            _pinnedText.Text = pinned.Text;
+            var canUnpin = _chat.CanPin(pinned);
+            _unpinBannerButton.Visibility = canUnpin ? Visibility.Visible : Visibility.Collapsed;
+            AutomationProperties.SetName(_unpinBannerButton, _l.Format("studio.live.chat.unpinFor", pinned.AuthorName));
+        }
+        else
+        {
+            _pinnedBanner.Visibility = Visibility.Collapsed;
+        }
+
+        var showHeld = _chat.CanModerate && _chat.HeldMessages.Count > 0;
+        _heldSection.Visibility = showHeld ? Visibility.Visible : Visibility.Collapsed;
+        _heldList.Children.Clear();
+        if (showHeld)
+        {
+            _heldHeading.Text = _l.Format("studio.live.chat.heldCount", _l.Number(_chat.HeldMessages.Count));
+            foreach (var held in _chat.HeldMessages)
+            {
+                var target = held;
+                var itemStack = new StackPanel { Spacing = 6 };
+                itemStack.Children.Add(BoldLine(held.AuthorName));
+                itemStack.Children.Add(BodyLine(held.Text));
+                var actions = new WrapRow();
+                actions.Children.Add(Ui.Button(
+                    _l["studio.live.chat.heldShow"],
+                    () => _ = _chat.ApproveHeldAsync(target),
+                    name: _l.Format("studio.live.chat.heldShowFor", held.AuthorName),
+                    id: "LiveChatHeldShow_" + held.Id));
+                actions.Children.Add(Ui.Button(
+                    _l["studio.live.chat.heldRemove"],
+                    () => _ = _chat.RemoveHeldAsync(target),
+                    name: _l.Format("studio.live.chat.heldRemoveFor", held.AuthorName),
+                    id: "LiveChatHeldRemove_" + held.Id));
+                itemStack.Children.Add(actions);
+                _heldList.Children.Add(InnerSurface(itemStack));
+            }
+        }
+
+        _loadOlderChatButton.Visibility = _chat.HasMore ? Visibility.Visible : Visibility.Collapsed;
+        _loadOlderChatButton.IsEnabled = !_chat.IsLoadingOlder;
+
+        string? emptyStatus = _chat.Messages.Count > 0 ? null : _chat.Status switch
+        {
+            StudioLiveChatLoadStatus.Loading => _l["studio.live.chat.loading"],
+            StudioLiveChatLoadStatus.Failed => _l["studio.live.chat.failed"],
+            StudioLiveChatLoadStatus.Closed => _l["studio.live.chat.closed"],
+            _ => _l["studio.live.chat.empty"],
+        };
+        Ui.Status(_chatStatusText, emptyStatus);
+        _retryChatButton.Visibility = (_chat.Messages.Count == 0 && _chat.Status == StudioLiveChatLoadStatus.Failed) ? Visibility.Visible : Visibility.Collapsed;
+
+        _chatMessagesBox.Children.Clear();
+        foreach (var msg in _chat.Messages)
+        {
+            var target = msg;
+            var itemStack = new StackPanel { Spacing = 4 };
+            var roleText = msg.AuthorRole == "owner" ? _l["studio.live.chat.owner"]
+                : msg.AuthorRole == "moderator" ? _l["studio.live.chat.moderator"]
+                : null;
+            itemStack.Children.Add(BoldLine(_l.Join(msg.AuthorName, roleText)));
+            itemStack.Children.Add(BodyLine(msg.Text));
+
+            var actions = new WrapRow();
+            if (_chat.CanPin(msg))
+            {
+                var isPinned = _chat.PinnedMessage?.Id == msg.Id;
+                actions.Children.Add(Ui.Button(
+                    _l[isPinned ? "studio.live.chat.unpin" : "studio.live.chat.pin"],
+                    () => _ = _chat.PinOrUnpinAsync(target),
+                    name: _l.Format(isPinned ? "studio.live.chat.unpinFor" : "studio.live.chat.pinFor", msg.AuthorName),
+                    id: "LiveChatPin_" + msg.Id));
+            }
+
+            if (_chat.CanRemove(msg))
+            {
+                actions.Children.Add(Ui.Button(
+                    _l["studio.live.chat.remove"],
+                    () => _ = _chat.RemoveMessageAsync(target),
+                    name: _l.Format("studio.live.chat.removeFor", msg.AuthorName),
+                    id: "LiveChatRemove_" + msg.Id));
+            }
+
+            if (_chat.CanBlockAuthor(msg))
+            {
+                actions.Children.Add(Ui.Button(
+                    _l["studio.live.chat.block"],
+                    () => _ = _chat.BlockAuthorAsync(target),
+                    name: _l.Format("studio.live.chat.blockFor", msg.AuthorName),
+                    id: "LiveChatBlock_" + msg.Id));
+            }
+
+            if (actions.Children.Count > 0) itemStack.Children.Add(actions);
+            _chatMessagesBox.Children.Add(InnerSurface(itemStack));
+        }
+
+        if (_chat.ChatNoticeKey is { } cnk)
+        {
+            _chatNoticeRow.Visibility = Visibility.Visible;
+            _chatNoticeText.Text = _l[cnk];
+            _chatNoticeText.Foreground = LanternGlass.Res(_chat.ChatNoticeIsError ? "StudioDangerBrush" : "StudioLinkBrush");
+            _undoRemoveButton.Visibility = _chat.UndoMessage != null ? Visibility.Visible : Visibility.Collapsed;
+        }
+        else
+        {
+            _chatNoticeRow.Visibility = Visibility.Collapsed;
+        }
+
+        var streamActive = _vm.SelectedStream is { IsSettled: false } && _vm.Phase != StudioGoLivePhase.Ended && _chat.Status != StudioLiveChatLoadStatus.Closed;
+        _chatNotOpenText.Visibility = (streamActive && !_chat.CanPost) ? Visibility.Visible : Visibility.Collapsed;
+        _composerBox.Visibility = (streamActive && _chat.CanPost) ? Visibility.Visible : Visibility.Collapsed;
+        if (streamActive && _chat.CanPost)
+        {
+            _syncing = true;
+            try
+            {
+                SetText(_chatInput, _chat.DraftMessage);
+            }
+            finally
+            {
+                _syncing = false;
+            }
+
+            var sendText = _chat.WaitSecondsRemaining > 0
+                ? _l.Format("studio.live.chat.wait", _l.Number(_chat.WaitSecondsRemaining))
+                : _chat.IsSending ? _l["studio.live.chat.sending"] : _l["studio.live.chat.send"];
+            _chatSendButton.Content = sendText;
+            AutomationProperties.SetName(_chatSendButton, sendText);
+            _chatSendButton.IsEnabled = _chat.CanSend;
+            _chatInput.IsReadOnly = _chat.IsSending;
+            Ui.Status(_chatCounterText, _chat.ShowCharacterCounter ? _l.Format("studio.live.chat.left", _l.Number(_chat.RemainingCharacters)) : null);
+            Ui.Status(_composerErrorText, _chat.ComposerErrorKey is { } cek ? _l[cek] : null);
+        }
+
+        if (_chat.CanManageSettings)
+        {
+            var edited = _chat.EditedSettings;
+            _syncing = true;
+            try
+            {
+                if (_allowChatCheck.IsChecked != edited.AllowChat) _allowChatCheck.IsChecked = edited.AllowChat;
+                if (_chatReplayCheck.IsChecked != edited.ChatReplay) _chatReplayCheck.IsChecked = edited.ChatReplay;
+                if (_subscribersOnlyCheck.IsChecked != edited.SubscribersOnly) _subscribersOnlyCheck.IsChecked = edited.SubscribersOnly;
+                var slowIdx = Math.Max(0, Array.IndexOf(SlowModes, edited.SlowModeSeconds));
+                if (_slowModeCombo.SelectedIndex != slowIdx) _slowModeCombo.SelectedIndex = slowIdx;
+                var holdIdx = Math.Max(0, Array.IndexOf(AiHolds, edited.AiHold));
+                if (_aiHoldCombo.SelectedIndex != holdIdx) _aiHoldCombo.SelectedIndex = holdIdx;
+            }
+            finally
+            {
+                _syncing = false;
+            }
+
+            var saveLabel = _chat.IsSavingSettings ? _l["studio.live.chat.savingSettings"] : _l["studio.live.chat.saveSettings"];
+            _saveSettingsButton.Content = saveLabel;
+            AutomationProperties.SetName(_saveSettingsButton, saveLabel);
+            _saveSettingsButton.IsEnabled = !_chat.IsSavingSettings;
+            _settingsNoticeText.Foreground = LanternGlass.Res(_chat.SettingsNoticeIsError ? "StudioDangerBrush" : "StudioLinkBrush");
+            Ui.Status(_settingsNoticeText, _chat.SettingsNoticeKey is { } snk ? _l[snk] : null);
         }
     }
 

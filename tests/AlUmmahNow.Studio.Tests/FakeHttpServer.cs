@@ -16,9 +16,10 @@ public sealed class FakeHttpServer : IDisposable
         public string Text => Encoding.UTF8.GetString(Body);
     }
 
-    public sealed record Answer(int Status, string Body, string ContentType = "application/json")
+    public sealed record Answer(int Status, string Body, string ContentType = "application/json", IReadOnlyDictionary<string, string>? Headers = null)
     {
-        public static Answer Json(int status, string body) => new(status, body);
+        public static Answer Json(int status, string body, IReadOnlyDictionary<string, string>? headers = null) =>
+            new(status, body, "application/json", headers);
     }
 
     public FakeHttpServer()
@@ -64,6 +65,14 @@ public sealed class FakeHttpServer : IDisposable
             var bytes = Encoding.UTF8.GetBytes(answer.Body);
             ctx.Response.StatusCode = answer.Status;
             ctx.Response.ContentType = answer.ContentType;
+            if (answer.Headers != null)
+            {
+                foreach (var kv in answer.Headers)
+                {
+                    ctx.Response.Headers[kv.Key] = kv.Value;
+                }
+            }
+
             ctx.Response.ContentLength64 = bytes.Length;
             await ctx.Response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
             ctx.Response.Close();
