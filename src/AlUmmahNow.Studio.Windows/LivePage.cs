@@ -47,7 +47,9 @@ internal sealed class LivePage
     private readonly Button _exportObsButton;
     private readonly Button _saveServiceButton;
 
+    private const string SecretClipboardFormat = "application/x-alummahnow-secret-token";
     private bool _syncing;
+    private string? _ownedSecretToken;
 
     public LivePage(
         Localizer l,
@@ -59,7 +61,9 @@ internal sealed class LivePage
         _l = l;
         _vm = vm;
         _vm.Confirm = ConfirmKeys.For(root, l);
-        _vm.CopyToClipboard = CopyText;
+        _vm.CopyToClipboard = CopyPublicText;
+        _vm.CopySecretToClipboard = CopySecretText;
+        _vm.ClearOwnedSecretFromClipboard = ClearOwnedSecret;
         _vm.PickObsFolder = pickFolder;
         _vm.PickObsServiceSavePath = pickSaveService;
 
@@ -400,13 +404,60 @@ internal sealed class LivePage
         if (box.Text != value) box.Text = value;
     }
 
-    private static void CopyText(string value)
+    private void CopyPublicText(string value)
     {
+        _ownedSecretToken = null;
         try
         {
             var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
             package.SetText(value);
             global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private void CopySecretText(string value)
+    {
+        try
+        {
+            var token = Guid.NewGuid().ToString("N");
+            _ownedSecretToken = token;
+            var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(value);
+            package.SetData(SecretClipboardFormat, token);
+            var options = new global::Windows.ApplicationModel.DataTransfer.ClipboardContentOptions
+            {
+                IsAllowedInHistory = false,
+                IsRoamable = false,
+            };
+            global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContentWithOptions(package, options);
+        }
+        catch (Exception)
+        {
+            _ownedSecretToken = null;
+        }
+    }
+
+    private void ClearOwnedSecret(string secret) => _ = ClearOwnedSecretAsync();
+
+    private async Task ClearOwnedSecretAsync()
+    {
+        var expected = _ownedSecretToken;
+        _ownedSecretToken = null;
+        if (expected == null) return;
+        try
+        {
+            var view = global::Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+            if (view != null && view.Contains(SecretClipboardFormat))
+            {
+                var actual = await view.GetDataAsync(SecretClipboardFormat) as string;
+                if (string.Equals(actual, expected, StringComparison.Ordinal))
+                {
+                    global::Windows.ApplicationModel.DataTransfer.Clipboard.Clear();
+                }
+            }
         }
         catch (Exception)
         {

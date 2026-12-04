@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge;
@@ -324,13 +326,13 @@ public sealed class StudioLiveTests : IDisposable
             Assert.Equal("2.5 of 20 live hours used this month · up to 240 minutes per stream", enQuota);
             Assert.Equal("استُخدمت ٢٫٥ من ٢٠ ساعة بث هذا الشهر، حتى ٢٤٠ دقيقة لكل بث", arQuota);
 
-            // One-click OBS export writes profile directory
+            // One-click OBS export writes profile directory named with channel + stream title
             var obsDir = Path.Combine(temp, "obs-profiles");
             vm.DetectObsProfilesDir = () => obsDir;
             await vm.ExportToObsAsync();
             Assert.Equal("studio.live.obs.exported", vm.NoticeKey);
-            Assert.True(File.Exists(Path.Combine(obsDir, "Al Ummah Now - Noor Channel", "service.json")));
-            Assert.True(File.Exists(Path.Combine(obsDir, "Al Ummah Now - Noor Channel", "basic.ini")));
+            Assert.True(File.Exists(Path.Combine(obsDir, "Al Ummah Now - Noor Channel - Friday Live", "service.json")));
+            Assert.True(File.Exists(Path.Combine(obsDir, "Al Ummah Now - Noor Channel - Friday Live", "basic.ini")));
 
             // Standalone service.json export via file picker fallback
             var standalone = Path.Combine(temp, "custom-service.json");
@@ -401,5 +403,281 @@ public sealed class StudioLiveTests : IDisposable
         shell.SelectChannel(shell.Channels[2]); // c3: admin with live.manage
         Assert.True(vm.CanManage);
         Assert.False(vm.IsChannelOwner);
+    }
+
+    [Fact]
+    public async Task ObsProfileCollisionCreatesUniqueProfileByDefaultAndRequiresConfirmToReplace()
+    {
+        var temp = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var obsDir = Path.Combine(temp, "profiles");
+            var firstIngest = new StudioLiveIngest
+            {
+                Protocol = StudioLiveProtocol.Rtmp,
+                Url = "rtmps://live.example.net/app",
+                StreamKey = "key_stream_one",
+            };
+            var secondIngest = new StudioLiveIngest
+            {
+                Protocol = StudioLiveProtocol.HttpsHls,
+                Url = "https://edge.example.net/ingest/s2",
+                StreamKey = "key_stream_two",
+            };
+
+            // Same truncated channel/title creates " (2)" and " (3)" without touching the first profile's files
+            var longTitle = new string('Q', 80);
+            var (name1, dir1) = ObsProfileExport.WriteProfile(obsDir, firstIngest, "Noor Channel", longTitle);
+            var originalIni = File.ReadAllText(Path.Combine(dir1, "basic.ini"));
+            var originalService = File.ReadAllText(Path.Combine(dir1, "service.json"));
+
+            var (name2, dir2) = ObsProfileExport.WriteProfile(obsDir, secondIngest, "Noor Channel", longTitle);
+            var (name3, _) = ObsProfileExport.WriteProfile(obsDir, secondIngest, "Noor Channel", longTitle);
+            Assert.NotEqual(name1, name2);
+            Assert.EndsWith(" (2)", name2);
+            Assert.EndsWith(" (3)", name3);
+            Assert.True(name2.Length <= 64);
+
+            // Original profile files were NOT modified
+            Assert.Equal(originalIni, File.ReadAllText(Path.Combine(dir1, "basic.ini")));
+            Assert.Equal(originalService, File.ReadAllText(Path.Combine(dir1, "service.json")));
+            Assert.Contains("key_stream_two", File.ReadAllText(Path.Combine(dir2, "basic.ini")));
+
+            // ReplaceProfile refuses when unconfirmed
+            Assert.Throws<InvalidOperationException>(() =>
+                ObsProfileExport.ReplaceProfile(obsDir, name1, secondIngest, confirmed: false));
+            Assert.Equal(originalService, File.ReadAllText(Path.Combine(dir1, "service.json")));
+
+            // ViewModel ReplaceObsProfileAsync and SaveObsServiceFileAsync require explicit user confirmation
+            _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
+            _server.On("GET /v1/api/live-streams", 200, """{"success":true,"result":{"data":[{"id":"s1","channelId":"c1","title":"Stream 1","status":"scheduled","kind":"live"}]}}""");
+            _server.On("GET /v1/api/live-streams/s1/ingest", 200, """{"success":true,"result":{"ingest":{"protocol":"rtmp","url":"rtmps://live.example.net/app","streamKey":"key_replacement"}}}""");
+
+            var shell = CreateShell();
+            var vm = new StudioLiveViewModel(shell, _api) { DetectObsProfilesDir = () => obsDir };
+            await shell.InitializeAsync();
+            for (var i = 0; i < 50 && vm.Ingest == null; i++) await Task.Delay(10);
+
+            // Declining replace confirmation leaves existing profile untouched
+            vm.Confirm = (_, _) => Task.FromResult(false);
+            await vm.ReplaceObsProfileAsync(name1);
+            Assert.Equal(originalService, File.ReadAllText(Path.Combine(dir1, "service.json")));
+
+            // Accepting replace confirmation replaces the target profile
+            vm.Confirm = (_, _) => Task.FromResult(true);
+            await vm.ReplaceObsProfileAsync(name1);
+            Assert.Contains("key_replacement", File.ReadAllText(Path.Combine(dir1, "service.json")));
+
+            // Standalone service.json overwrite also requires confirmation
+            var existingService = Path.Combine(temp, "service.json");
+            ObsProfileExport.WriteServiceFile(existingService, firstIngest);
+            vm.PickObsServiceSavePath = _ => Task.FromResult<string?>(existingService);
+            vm.Confirm = (_, _) => Task.FromResult(false);
+            await vm.SaveObsServiceFileAsync();
+            Assert.Contains("key_stream_one", File.ReadAllText(existingService));
+
+            vm.Confirm = (_, _) => Task.FromResult(true);
+            await vm.SaveObsServiceFileAsync();
+            Assert.Contains("key_replacement", File.ReadAllText(existingService));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ObsExportRejectsSharedDirectoryAndCreatesOwnerOnlyFilesFromStart()
+    {
+        var temp = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var sharedDir = Path.Combine(temp, "shared");
+            Directory.CreateDirectory(sharedDir);
+            if (OperatingSystem.IsWindows())
+            {
+                var info = new DirectoryInfo(sharedDir);
+                var acl = info.GetAccessControl();
+                acl.AddAccessRule(new FileSystemAccessRule(
+                    new SecurityIdentifier(WellKnownSidType.WorldSid, null),
+                    FileSystemRights.Modify,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                    PropagationFlags.None,
+                    AccessControlType.Allow));
+                info.SetAccessControl(acl);
+            }
+            else
+            {
+                File.SetUnixFileMode(
+                    sharedDir,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                    | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+                    | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute);
+            }
+
+            var hlsIngest = new StudioLiveIngest
+            {
+                Protocol = StudioLiveProtocol.HttpsHls,
+                Url = "https://edge.example.net/ingest/sess-shared",
+                StreamKey = "https_hls_secret_key",
+            };
+
+            // Both profile export and standalone service export fail closed on a shared directory and leave no files behind
+            Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(sharedDir, hlsIngest, "Noor Channel", "Evening"));
+            Assert.Throws<IOException>(() => ObsProfileExport.WriteServiceFile(Path.Combine(sharedDir, "service.json"), hlsIngest));
+            Assert.Empty(Directory.GetFileSystemEntries(sharedDir));
+
+            // ViewModel reports failure (not success) when exporting to a shared directory
+            _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
+            _server.On("GET /v1/api/live-streams", 200, """{"success":true,"result":{"data":[{"id":"s1","channelId":"c1","title":"Evening","status":"scheduled","kind":"live"}]}}""");
+            _server.On("GET /v1/api/live-streams/s1/ingest", 200, """{"success":true,"result":{"ingest":{"protocol":"https-hls","url":"https://edge.example.net/ingest/s1","streamKey":"https_hls_secret_key"}}}""");
+
+            var shell = CreateShell();
+            var vm = new StudioLiveViewModel(shell, _api)
+            {
+                DetectObsProfilesDir = () => sharedDir,
+                PickObsServiceSavePath = _ => Task.FromResult<string?>(Path.Combine(sharedDir, "service.json")),
+            };
+            await shell.InitializeAsync();
+            for (var i = 0; i < 50 && vm.Ingest == null; i++) await Task.Delay(10);
+
+            await vm.ExportToObsAsync();
+            Assert.Equal("studio.live.obs.failed", vm.ErrorKey);
+            Assert.Null(vm.NoticeKey);
+
+            vm.ErrorKey = null;
+            await vm.SaveObsServiceFileAsync();
+            Assert.Equal("studio.live.obs.failed", vm.ErrorKey);
+            Assert.Null(vm.NoticeKey);
+
+            // Exporting to a private directory locks down both basic.ini (HTTPS-HLS key) and service.json
+            var privateDir = Path.Combine(temp, "private");
+            var (_, writtenDir) = ObsProfileExport.WriteProfile(privateDir, hlsIngest, "Noor Channel", "Evening");
+            foreach (var file in new[] { Path.Combine(writtenDir, "basic.ini"), Path.Combine(writtenDir, "service.json") })
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    var sec = new FileInfo(file).GetAccessControl(AccessControlSections.Access);
+                    Assert.True(sec.AreAccessRulesProtected);
+                }
+                else
+                {
+                    Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PickerScopeSwitchAbortsExportClipboardSecretExpiresAndIsCreatingResetsOnSwitch()
+    {
+        var temp = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var clock = new DateTimeOffset(2026, 11, 21, 18, 0, 0, TimeSpan.Zero);
+            _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
+            _server.Routes["GET /v1/api/live-streams"] = req =>
+            {
+                var cid = req.Headers.TryGetValue("channelId", out var h) ? h : "c1";
+                return cid == "c1"
+                    ? FakeHttpServer.Answer.Json(200, """{"success":true,"result":{"data":[{"id":"s1","channelId":"c1","title":"C1 Stream","status":"scheduled","kind":"live"}]}}""")
+                    : FakeHttpServer.Answer.Json(200, """{"success":true,"result":{"data":[]}}""");
+            };
+            _server.On("GET /v1/api/live-streams/s1/ingest", 200, """
+                {"success":true,"result":{"ingest":{"protocol":"rtmp","url":"rtmps://live.example.net/app","streamKey":"old_c1_secret","ffmpegExample":"ffmpeg old_c1_secret"}}}
+                """);
+
+            var shell = CreateShell();
+            var vm = new StudioLiveViewModel(shell, _api, () => clock);
+            await shell.InitializeAsync();
+            for (var i = 0; i < 50 && vm.Ingest == null; i++) await Task.Delay(10);
+
+            // 1. Secret clipboard expires after SecretClipboardLifetime and clears on scope/tab exit, but not if overwritten by public URL
+            string? secretOnClipboard = null;
+            var clearedSecrets = new List<string>();
+            vm.CopyToClipboard = _ => secretOnClipboard = null;
+            vm.CopySecretToClipboard = s => secretOnClipboard = s;
+            vm.ClearOwnedSecretFromClipboard = s =>
+            {
+                clearedSecrets.Add(s);
+                if (secretOnClipboard == s) secretOnClipboard = null;
+            };
+
+            vm.CopyStreamKey();
+            Assert.Equal("old_c1_secret", secretOnClipboard);
+            clock = clock.AddSeconds(59);
+            vm.Tick();
+            Assert.Equal("old_c1_secret", secretOnClipboard);
+            clock = clock.AddSeconds(2);
+            vm.Tick();
+            Assert.Null(secretOnClipboard);
+            Assert.Contains("old_c1_secret", clearedSecrets);
+
+            // Copying ffmpeg command then leaving the Live tab clears immediately
+            vm.CopyFfmpegCommand();
+            Assert.Equal("ffmpeg old_c1_secret", secretOnClipboard);
+            vm.IsTabSelected = false;
+            Assert.Null(secretOnClipboard);
+            vm.IsTabSelected = true;
+
+            // Copying stream key then copying public server URL drops secret ownership so timer won't clear the URL
+            clearedSecrets.Clear();
+            vm.CopyStreamKey();
+            vm.CopyServerUrl();
+            clock = clock.AddSeconds(120);
+            vm.Tick();
+            Assert.Empty(clearedSecrets);
+
+            // 2. Switching channels while PickObsServiceSavePath is awaiting does NOT export the previous channel's key
+            var pickerTcs = new TaskCompletionSource<string?>();
+            var exportedPath = Path.Combine(temp, "switched-service.json");
+            vm.DetectObsProfilesDir = () => null;
+            vm.PickObsServiceSavePath = _ => pickerTcs.Task;
+
+            var saveTask = vm.SaveObsServiceFileAsync();
+            shell.SelectChannel(shell.Channels[2]); // Switch to c3 while file picker is open
+            for (var i = 0; i < 50 && vm.IsLoading; i++) await Task.Delay(10);
+
+            pickerTcs.SetResult(exportedPath);
+            await saveTask;
+            Assert.False(File.Exists(exportedPath));
+
+            // 3. Switching channels while CreateStreamAsync is in flight resets IsCreating immediately and keeps Create enabled
+            var createGate = new TaskCompletionSource<FakeHttpServer.Answer>();
+            _server.Routes["POST /v1/api/live-streams"] = _ => createGate.Task.GetAwaiter().GetResult();
+            // Use async-pausing IStudioLiveApi wrapper so CreateStreamAsync suspends cleanly on the UI thread
+            var slowCreateTcs = new TaskCompletionSource<StudioLiveStream>();
+            var slowVm = new StudioLiveViewModel(shell, new SlowCreateApi(_api, slowCreateTcs), () => clock);
+            slowVm.DraftTitle = "Slow Create";
+            var createTask = slowVm.CreateStreamAsync();
+            Assert.True(slowVm.IsCreating);
+
+            // Channel switch immediately resets IsCreating so Create is not disabled on the newly selected channel
+            shell.SelectChannel(shell.Channels[0]); // Back to c1
+            Assert.False(slowVm.IsCreating);
+
+            slowCreateTcs.SetResult(new StudioLiveStream { Id = "s-stale", ChannelId = "c3", Title = "Slow Create" });
+            await createTask;
+            Assert.False(slowVm.IsCreating);
+            Assert.DoesNotContain(slowVm.Streams, s => s.Id == "s-stale");
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    private sealed class SlowCreateApi(IStudioLiveApi inner, TaskCompletionSource<StudioLiveStream> createTcs) : IStudioLiveApi
+    {
+        public Task<StudioLiveQuota?> LiveQuotaAsync(CancellationToken ct = default) => inner.LiveQuotaAsync(ct);
+        public Task<StudioLivePage> ListLiveStreamsAsync(string channelId, string? cursor = null, int limit = 30, CancellationToken ct = default) => inner.ListLiveStreamsAsync(channelId, cursor, limit, ct);
+        public Task<StudioLiveStream> GetLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.GetLiveStreamAsync(streamId, channelId, ct);
+        public Task<StudioLiveStream> CreateLiveStreamAsync(StudioLiveCreateRequest request, string? channelId = null, CancellationToken ct = default) => createTcs.Task;
+        public Task DeleteLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.DeleteLiveStreamAsync(streamId, channelId, ct);
+        public Task<StudioLiveIngestView> GetLiveIngestAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.GetLiveIngestAsync(streamId, channelId, ct);
     }
 }

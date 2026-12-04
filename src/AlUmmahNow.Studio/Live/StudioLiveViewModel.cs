@@ -14,6 +14,8 @@ namespace AlUmmahNow.Studio.Live;
 /// </summary>
 public sealed partial class StudioLiveViewModel : ObservableObject
 {
+    public static readonly TimeSpan SecretClipboardLifetime = TimeSpan.FromSeconds(60);
+
     private static readonly Logger Logger = Log.For("live");
     private static readonly HashSet<string> KnownErrorCodes = new(StringComparer.Ordinal)
     {
@@ -26,9 +28,13 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
     private readonly StudioShellViewModel _shell;
     private readonly IStudioLiveApi _api;
+    private readonly Func<DateTimeOffset> _now;
     private int _loadGeneration;
     private int _ingestGeneration;
+    private int _createGeneration;
     private string? _loadedKey;
+    private string? _copiedSecret;
+    private DateTimeOffset _clearSecretAt = DateTimeOffset.MaxValue;
 
     [ObservableProperty] private StudioLiveQuota? _quota;
     [ObservableProperty] private IReadOnlyList<StudioLiveStream> _streams = Array.Empty<StudioLiveStream>();
@@ -41,6 +47,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     [ObservableProperty] private bool _isCreating;
     [ObservableProperty] private bool _isLoadingIngest;
     [ObservableProperty] private bool _isKeyRevealed;
+    [ObservableProperty] private bool _isTabSelected = true;
     [ObservableProperty] private string _draftTitle = "";
     [ObservableProperty] private string _draftDescription = "";
     [ObservableProperty] private bool _draftIsPrivate;
@@ -49,10 +56,11 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     [ObservableProperty] private string? _noticeKey;
     [ObservableProperty] private IReadOnlyList<object> _noticeArgs = Array.Empty<object>();
 
-    public StudioLiveViewModel(StudioShellViewModel shell, IStudioLiveApi api)
+    public StudioLiveViewModel(StudioShellViewModel shell, IStudioLiveApi api, Func<DateTimeOffset>? now = null)
     {
         _shell = shell;
         _api = api;
+        _now = now ?? (() => DateTimeOffset.UtcNow);
         _shell.ChannelChanged += (_, _) => OnShellScopeChanged();
         _shell.PropertyChanged += (_, e) =>
         {
@@ -66,7 +74,14 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
     public Func<string, Task<string?>> PickObsServiceSavePath { get; set; } = _ => Task.FromResult<string?>(null);
 
+    /// <summary>Copies non-secret text (such as the public server URL) to the clipboard.</summary>
     public Action<string>? CopyToClipboard { get; set; }
+
+    /// <summary>Copies secret credentials (stream key or ffmpeg command) excluded from clipboard history/roaming where supported.</summary>
+    public Action<string>? CopySecretToClipboard { get; set; }
+
+    /// <summary>Clears the clipboard only if this application still owns the given secret write.</summary>
+    public Action<string>? ClearOwnedSecretFromClipboard { get; set; }
 
     public Func<string?> DetectObsProfilesDir { get; set; } = () => ObsProfileExport.DetectObsProfilesDirectory();
 
@@ -98,6 +113,11 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         _shell.ActiveAccount is { } a && _shell.ActiveChannel is { } c ? a.UserId + "\n" + c.Id : null;
 
     partial void OnNextCursorChanged(string? value) => OnPropertyChanged(nameof(HasMore));
+
+    partial void OnIsTabSelectedChanged(bool value)
+    {
+        if (!value) ClearCopiedSecret();
+    }
 
     partial void OnIngestChanged(StudioLiveIngest? value)
     {
@@ -142,7 +162,9 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     {
         Interlocked.Increment(ref _loadGeneration);
         Interlocked.Increment(ref _ingestGeneration);
+        Interlocked.Increment(ref _createGeneration);
         _loadedKey = null;
+        ClearCopiedSecret();
         Quota = null;
         Streams = Array.Empty<StudioLiveStream>();
         NextCursor = null;
@@ -152,10 +174,29 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         IsKeyRevealed = false;
         IsLoading = false;
         IsLoadingMore = false;
+        IsCreating = false;
         IsLoadingIngest = false;
         ErrorKey = null;
         IngestErrorKey = null;
         ClearNotice();
+    }
+
+    /// <summary>Clears any copied stream credential if this session still owns that clipboard write.</summary>
+    public void ClearCopiedSecret()
+    {
+        var secret = _copiedSecret;
+        _copiedSecret = null;
+        _clearSecretAt = DateTimeOffset.MaxValue;
+        if (secret != null) ClearOwnedSecretFromClipboard?.Invoke(secret);
+    }
+
+    /// <summary>Called on the UI timer tick; expires copied secrets from the clipboard after <see cref="SecretClipboardLifetime"/>.</summary>
+    public void Tick()
+    {
+        if (_copiedSecret != null && _now() >= _clearSecretAt)
+        {
+            ClearCopiedSecret();
+        }
     }
 
     /// <summary>Formats the owner's monthly live quota line (null when unlimited or acting as a team member).</summary>
@@ -211,7 +252,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             var listTask = _api.ListLiveStreamsAsync(channel.Id);
             var quotaTask = channel.Role == ChannelRole.Owner ? SafeQuotaAsync() : Task.FromResult<StudioLiveQuota?>(null);
             await Task.WhenAll(listTask, quotaTask);
-            if (gen != _loadGeneration) return;
+            if (gen != _loadGeneration || CurrentScopeKey != scopeKey) return;
 
             _loadedKey = scopeKey;
             var page = listTask.Result;
@@ -252,12 +293,13 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     {
         if (IsLoading || IsLoadingMore || string.IsNullOrEmpty(NextCursor) || _shell.ActiveChannel is not { } channel) return;
         var gen = _loadGeneration;
+        var scopeKey = CurrentScopeKey;
         IsLoadingMore = true;
         ErrorKey = null;
         try
         {
             var page = await _api.ListLiveStreamsAsync(channel.Id, NextCursor);
-            if (gen != _loadGeneration) return;
+            if (gen != _loadGeneration || CurrentScopeKey != scopeKey) return;
             var existing = new HashSet<string>(Streams.Select(s => s.Id), StringComparer.Ordinal);
             var combined = Streams.Concat(page.Items.Where(s => existing.Add(s.Id))).ToList();
             Streams = combined;
@@ -283,6 +325,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     private async Task SelectStreamCoreAsync(StudioLiveStream? stream, int loadGen)
     {
         var ingestGen = Interlocked.Increment(ref _ingestGeneration);
+        if (SelectedStream?.Id != stream?.Id) ClearCopiedSecret();
         SelectedStream = stream;
         IsKeyRevealed = false;
         Ingest = null;
@@ -295,11 +338,12 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             return;
         }
 
+        var scopeKey = CurrentScopeKey;
         IsLoadingIngest = true;
         try
         {
             var view = await _api.GetLiveIngestAsync(stream.Id, channel.Id);
-            if (loadGen != _loadGeneration || ingestGen != _ingestGeneration) return;
+            if (loadGen != _loadGeneration || ingestGen != _ingestGeneration || CurrentScopeKey != scopeKey) return;
             Ingest = view.Ingest;
             StreamState = view.State;
         }
@@ -344,7 +388,8 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             return;
         }
 
-        var gen = _loadGeneration;
+        var scopeKey = CurrentScopeKey;
+        var createGen = Interlocked.Increment(ref _createGeneration);
         IsCreating = true;
         ErrorKey = null;
         ClearNotice();
@@ -356,23 +401,27 @@ public sealed partial class StudioLiveViewModel : ObservableObject
                 Description = (DraftDescription ?? "").Trim(),
                 IsPrivate = DraftIsPrivate,
             }, channel.Id);
-            if (gen != _loadGeneration) return;
+            if (createGen != _createGeneration || CurrentScopeKey != scopeKey) return;
 
             DraftTitle = "";
             DraftDescription = "";
             DraftIsPrivate = false;
             Streams = new[] { created }.Concat(Streams.Where(s => s.Id != created.Id)).ToList();
-            await SelectStreamCoreAsync(created, gen);
-            if (channel.Role == ChannelRole.Owner) Quota = await SafeQuotaAsync() ?? Quota;
+            await SelectStreamCoreAsync(created, _loadGeneration);
+            if (createGen == _createGeneration && CurrentScopeKey == scopeKey && channel.Role == ChannelRole.Owner)
+            {
+                Quota = await SafeQuotaAsync() ?? Quota;
+            }
+
             Logger.Info("live stream created");
         }
         catch (AuthRequiredException)
         {
-            if (gen == _loadGeneration) _shell.ReportAuthRequired();
+            if (createGen == _createGeneration && CurrentScopeKey == scopeKey) _shell.ReportAuthRequired();
         }
         catch (StudioApiException ex) when (IsLiveFeatureHidden(ex))
         {
-            if (gen == _loadGeneration)
+            if (createGen == _createGeneration && CurrentScopeKey == scopeKey)
             {
                 ResetState();
                 _ = _shell.RefreshFeaturesAsync(force: true);
@@ -381,36 +430,39 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         catch (StudioApiException ex)
         {
             Logger.Warn("live stream not created", ex);
-            if (gen == _loadGeneration) ErrorKey = MapLiveError(ex);
+            if (createGen == _createGeneration && CurrentScopeKey == scopeKey) ErrorKey = MapLiveError(ex);
         }
         catch (RateLimitedException)
         {
-            if (gen == _loadGeneration) ErrorKey = "studio.live.error.generic";
+            if (createGen == _createGeneration && CurrentScopeKey == scopeKey) ErrorKey = "studio.live.error.generic";
         }
         finally
         {
-            if (gen == _loadGeneration) IsCreating = false;
+            if (createGen == _createGeneration) IsCreating = false;
         }
     }
 
     public async Task DeleteStreamAsync(StudioLiveStream stream)
     {
         if (stream == null || !CanManage || _shell.ActiveChannel is not { } channel) return;
-        if (!await Confirm("studio.live.deleteConfirm", new object[] { stream.Title })) return;
-
         var gen = _loadGeneration;
+        var scopeKey = CurrentScopeKey;
+        if (!await Confirm("studio.live.deleteConfirm", new object[] { stream.Title })) return;
+        if (gen != _loadGeneration || CurrentScopeKey != scopeKey || !CanManage || _shell.ActiveChannel?.Id != channel.Id) return;
+
         ErrorKey = null;
         ClearNotice();
         try
         {
             await _api.DeleteLiveStreamAsync(stream.Id, channel.Id);
-            if (gen != _loadGeneration) return;
+            if (gen != _loadGeneration || CurrentScopeKey != scopeKey) return;
 
             var remaining = Streams.Where(s => s.Id != stream.Id).ToList();
             Streams = remaining;
             SetNotice("studio.live.deleted");
             if (SelectedStream?.Id == stream.Id)
             {
+                ClearCopiedSecret();
                 var next = remaining.FirstOrDefault(s => s.HasEncoderIngest && !s.IsSettled) ?? remaining.FirstOrDefault();
                 await SelectStreamCoreAsync(next, gen);
             }
@@ -445,6 +497,8 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     public void CopyServerUrl()
     {
         if (Ingest is not { Url.Length: > 0 } ingest) return;
+        _copiedSecret = null;
+        _clearSecretAt = DateTimeOffset.MaxValue;
         CopyToClipboard?.Invoke(ingest.Url);
         SetNotice("studio.live.copiedServerUrl");
     }
@@ -452,20 +506,43 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     public void CopyStreamKey()
     {
         if (Ingest is not { StreamKey.Length: > 0 } ingest) return;
-        CopyToClipboard?.Invoke(ingest.StreamKey);
+        CopySecret(ingest.StreamKey);
         SetNotice("studio.live.copiedStreamKey");
     }
 
     public void CopyFfmpegCommand()
     {
         if (Ingest is not { FfmpegExample.Length: > 0 } ingest) return;
-        CopyToClipboard?.Invoke(ingest.FfmpegExample);
+        CopySecret(ingest.FfmpegExample);
         SetNotice("studio.live.copiedFfmpeg");
     }
 
+    private void CopySecret(string secret)
+    {
+        _copiedSecret = secret;
+        _clearSecretAt = _now() + SecretClipboardLifetime;
+        (CopySecretToClipboard ?? CopyToClipboard)?.Invoke(secret);
+    }
+
+    private bool IsSameExportTarget(int loadGen, int ingestGen, string? scopeKey, string? streamId, StudioLiveIngest ingest) =>
+        loadGen == _loadGeneration
+        && ingestGen == _ingestGeneration
+        && CurrentScopeKey == scopeKey
+        && SelectedStream is { IsSettled: false } current
+        && current.Id == streamId
+        && ReferenceEquals(Ingest, ingest);
+
+    /// <summary>Creates a new, uniquely named OBS profile directory for the selected stream.</summary>
     public async Task ExportToObsAsync()
     {
-        if (Ingest is not { } ingest) return;
+        if (Ingest is not { } ingest || SelectedStream is not { IsSettled: false } stream) return;
+        var loadGen = _loadGeneration;
+        var ingestGen = _ingestGeneration;
+        var scopeKey = CurrentScopeKey;
+        var streamId = stream.Id;
+        var streamTitle = stream.Title;
+        var channelName = ActiveChannel?.Name;
+
         ErrorKey = null;
         ClearNotice();
         var folder = DetectObsProfilesDir();
@@ -475,9 +552,11 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             if (string.IsNullOrEmpty(folder)) return;
         }
 
+        if (!IsSameExportTarget(loadGen, ingestGen, scopeKey, streamId, ingest)) return;
+
         try
         {
-            var (profileName, dir) = ObsProfileExport.WriteProfile(folder!, ingest, ActiveChannel?.Name);
+            var (profileName, dir) = ObsProfileExport.WriteProfile(folder!, ingest, channelName, streamTitle);
             SetNotice("studio.live.obs.exported", profileName, dir);
             Logger.Info("exported OBS profile");
         }
@@ -488,17 +567,65 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         }
     }
 
+    /// <summary>Replaces an existing OBS profile only after explicit user confirmation and scope/stream re-validation.</summary>
+    public async Task ReplaceObsProfileAsync(string profileName)
+    {
+        if (string.IsNullOrWhiteSpace(profileName) || Ingest is not { } ingest || SelectedStream is not { IsSettled: false } stream) return;
+        var loadGen = _loadGeneration;
+        var ingestGen = _ingestGeneration;
+        var scopeKey = CurrentScopeKey;
+        var streamId = stream.Id;
+
+        ErrorKey = null;
+        ClearNotice();
+        var folder = DetectObsProfilesDir();
+        if (string.IsNullOrEmpty(folder))
+        {
+            folder = await PickObsFolder();
+            if (string.IsNullOrEmpty(folder)) return;
+        }
+
+        if (!IsSameExportTarget(loadGen, ingestGen, scopeKey, streamId, ingest)) return;
+        if (!await Confirm("studio.live.obs.replaceConfirm", new object[] { profileName })) return;
+        if (!IsSameExportTarget(loadGen, ingestGen, scopeKey, streamId, ingest)) return;
+
+        try
+        {
+            var (replacedName, dir) = ObsProfileExport.ReplaceProfile(folder!, profileName, ingest, confirmed: true);
+            SetNotice("studio.live.obs.exported", replacedName, dir);
+            Logger.Info("replaced OBS profile after confirmation");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            Logger.Warn("OBS profile replacement failed", ex);
+            ErrorKey = "studio.live.obs.failed";
+        }
+    }
+
     public async Task SaveObsServiceFileAsync()
     {
-        if (Ingest is not { } ingest) return;
+        if (Ingest is not { } ingest || SelectedStream is not { IsSettled: false } stream) return;
+        var loadGen = _loadGeneration;
+        var ingestGen = _ingestGeneration;
+        var scopeKey = CurrentScopeKey;
+        var streamId = stream.Id;
+
         ErrorKey = null;
         ClearNotice();
         var path = await PickObsServiceSavePath("service.json");
         if (string.IsNullOrEmpty(path)) return;
+        if (!IsSameExportTarget(loadGen, ingestGen, scopeKey, streamId, ingest)) return;
+
+        var overwrite = File.Exists(path!);
+        if (overwrite)
+        {
+            if (!await Confirm("studio.live.obs.replaceServiceConfirm", new object[] { Path.GetFileName(path!) })) return;
+            if (!IsSameExportTarget(loadGen, ingestGen, scopeKey, streamId, ingest)) return;
+        }
 
         try
         {
-            ObsProfileExport.WriteServiceFile(path!, ingest);
+            ObsProfileExport.WriteServiceFile(path!, ingest, overwrite: overwrite);
             SetNotice("studio.live.obs.savedService", path!);
             Logger.Info("saved OBS service file");
         }

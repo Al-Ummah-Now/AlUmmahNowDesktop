@@ -273,6 +273,8 @@ app.OnActivate += (_, _) =>
         _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
     };
 #endif
+    liveVm.IsTabSelected = pages.Current == StudioPages.Live;
+    pages.Changed += (_, _) => liveVm.IsTabSelected = pages.Current == StudioPages.Live;
     window.Window.Present();
     // Features are re-read when Studio comes back to the foreground (at most once a minute).
     window.Window.OnNotify += (sender, e) =>
@@ -284,6 +286,7 @@ app.OnActivate += (_, _) =>
     {
         uploadsVm.Tick();
         encodePage.Tick();
+        liveVm.Tick();
         return true;
     });
     var closing = new CancellationTokenSource();
@@ -291,6 +294,7 @@ app.OnActivate += (_, _) =>
     app.OnShutdown += (_, _) =>
     {
         closing.Cancel();
+        liveVm.ClearCopiedSecret();
         uploadsVm.Dispose();
     };
 

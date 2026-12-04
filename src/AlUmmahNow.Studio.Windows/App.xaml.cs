@@ -344,6 +344,8 @@ public sealed partial class App : Application
             _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
         };
 #endif
+        liveVm.IsTabSelected = pages.Current == StudioPages.Live;
+        pages.Changed += (_, _) => liveVm.IsTabSelected = pages.Current == StudioPages.Live;
         window.Window.Activate();
         // Features are re-read when Studio comes back to the foreground (at most once a minute).
         window.Window.Activated += (sender, e) =>
@@ -352,7 +354,7 @@ public sealed partial class App : Application
         };
         var closing = new CancellationTokenSource();
         _ = updates.RunAsync(closing.Token);
-        WindowsEnd.Attach(window.Window, updates, new Action[] { closing.Cancel },
+        WindowsEnd.Attach(window.Window, updates, new Action[] { closing.Cancel, liveVm.ClearCopiedSecret },
             // Uploads (and the details of finished ones) and encodes, at once and within the end's limit
             stop => Task.WhenAll(uploadsVm.StopAsync(stop), encode.StopAsync(stop)), allowRestart: updateScene == null);
 
@@ -362,6 +364,7 @@ public sealed partial class App : Application
         {
             uploadsVm.Tick();
             encodePage.Tick();
+            liveVm.Tick();
         };
         _refresh.Start();
 

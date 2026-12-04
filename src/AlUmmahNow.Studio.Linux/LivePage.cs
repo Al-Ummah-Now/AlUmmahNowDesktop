@@ -46,6 +46,7 @@ public sealed class LivePage
     private readonly Gtk.Button _saveServiceButton;
 
     private bool _syncing;
+    private IntPtr _ownedClipboardContentHandle;
 
     public LivePage(Localizer l, StudioLiveViewModel vm, Gtk.Window window)
     {
@@ -53,7 +54,9 @@ public sealed class LivePage
         _vm = vm;
         _window = window;
         _vm.Confirm = ConfirmKeys.For(window, l);
-        _vm.CopyToClipboard = text => Gdk.Display.GetDefault()?.GetClipboard().SetText(text);
+        _vm.CopyToClipboard = CopyPublicText;
+        _vm.CopySecretToClipboard = CopySecretText;
+        _vm.ClearOwnedSecretFromClipboard = _ => ClearOwnedSecret();
         _vm.PickObsFolder = PickFolderAsync;
         _vm.PickObsServiceSavePath = PickSaveServiceAsync;
 
@@ -324,6 +327,32 @@ public sealed class LivePage
     private static void SetText(Gtk.Entry entry, string value)
     {
         if (entry.GetText() != value) entry.SetText(value);
+    }
+
+    private void CopyPublicText(string text)
+    {
+        _ownedClipboardContentHandle = IntPtr.Zero;
+        Gdk.Display.GetDefault()?.GetClipboard().SetText(text);
+    }
+
+    private void CopySecretText(string secret)
+    {
+        var cb = Gdk.Display.GetDefault()?.GetClipboard();
+        if (cb == null) return;
+        cb.SetText(secret);
+        _ownedClipboardContentHandle = cb.GetContent()?.Handle.DangerousGetHandle() ?? IntPtr.Zero;
+    }
+
+    private void ClearOwnedSecret()
+    {
+        var owned = _ownedClipboardContentHandle;
+        _ownedClipboardContentHandle = IntPtr.Zero;
+        if (owned == IntPtr.Zero) return;
+        var cb = Gdk.Display.GetDefault()?.GetClipboard();
+        if (cb != null && cb.IsLocal() && cb.GetContent() is { } current && current.Handle.DangerousGetHandle() == owned)
+        {
+            cb.SetContent(null);
+        }
     }
 
     private async Task<string?> PickFolderAsync()
