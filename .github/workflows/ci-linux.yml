@@ -188,7 +188,7 @@ jobs:
         run: dotnet publish src/AlUmmahNow.Linux -c Release -r linux-x64 --self-contained -o artifacts/flatpak-input/publish
       - name: Build unsigned Flatpak bundle
         run: |
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak remote-add --user --if-not-exists --gpg-import=packaging/flatpak/flathub.gpg flathub https://dl.flathub.org/repo/
           flatpak-builder --user --force-clean --install-deps-from=flathub --repo=flatpak-repo build-dir packaging/flatpak/net.alummahnow.AlUmmahNow.yml
           flatpak build-bundle flatpak-repo artifacts/AlUmmahNow-unsigned.flatpak net.alummahnow.AlUmmahNow --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Check the runtime provides gtk4paintablesink

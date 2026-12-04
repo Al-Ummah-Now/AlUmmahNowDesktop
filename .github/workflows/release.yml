@@ -429,7 +429,7 @@ jobs:
           test ! -e /usr/bin/${{ matrix.exe }}
       - name: Build Flatpak bundle
         run: |
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak remote-add --user --if-not-exists --gpg-import=packaging/flatpak/flathub.gpg flathub https://dl.flathub.org/repo/
           flatpak-builder --user --force-clean --install-deps-from=flathub --repo=flatpak-repo build-dir packaging/flatpak/${{ matrix.appid }}.yml
           flatpak build-bundle flatpak-repo "dist/${{ matrix.package }}-${{ needs.verify.outputs.version }}-x86_64.flatpak" ${{ matrix.appid }} --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Launch the Flatpak bundle
