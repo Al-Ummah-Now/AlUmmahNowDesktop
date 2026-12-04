@@ -38,6 +38,7 @@ public sealed class LivePage
     private readonly Gtk.Entry _serverUrlEntry = Gtk.Entry.New();
     private readonly Gtk.Entry _streamKeyEntry = Gtk.Entry.New();
     private readonly Gtk.Button _revealKeyButton;
+    private readonly Gtk.Label _revealKeyLabel;
     private readonly Gtk.Entry _ffmpegEntry = Gtk.Entry.New();
     private readonly Gtk.Label _protocolHelp = Ui.Label("", dim: true);
     private readonly Gtk.Box _obsFooter = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -130,20 +131,17 @@ public sealed class LivePage
 
         // Server URL, stream key and ffmpeg command never mirror in RTL.
         ConfigureReadOnlyLtr(_serverUrlEntry);
-        var copyUrl = Ui.Named(Ui.Button(l["studio.live.copy"], () => _vm.CopyServerUrl()), l["studio.live.copyServerUrl"]);
-        Ui.Say(copyUrl, l["studio.live.copyServerUrl"]);
+        var copyUrl = SayButton(l["studio.live.copy"], l["studio.live.copyServerUrl"], () => _vm.CopyServerUrl());
         _credentialsBox.Append(CredentialRow(l["studio.live.serverUrl"], _serverUrlEntry, copyUrl));
 
         ConfigureReadOnlyLtr(_streamKeyEntry);
-        _revealKeyButton = Ui.Button(l["studio.live.reveal"], () => _vm.ToggleRevealKey());
-        var copyKey = Ui.Named(Ui.Button(l["studio.live.copy"], () => _vm.CopyStreamKey()), l["studio.live.copyStreamKey"]);
-        Ui.Say(copyKey, l["studio.live.copyStreamKey"]);
+        (_revealKeyButton, _revealKeyLabel) = SayButtonWithLabel(l["studio.live.reveal"], l["studio.live.revealKey"], () => _vm.ToggleRevealKey());
+        var copyKey = SayButton(l["studio.live.copy"], l["studio.live.copyStreamKey"], () => _vm.CopyStreamKey());
         _credentialsBox.Append(CredentialRow(l["studio.live.streamKey"], _streamKeyEntry, _revealKeyButton, copyKey));
         _credentialsBox.Append(Ui.Label(l["studio.live.keyWarning"], dim: true));
 
         ConfigureReadOnlyLtr(_ffmpegEntry);
-        var copyFfmpeg = Ui.Named(Ui.Button(l["studio.live.copy"], () => _vm.CopyFfmpegCommand()), l["studio.live.copyFfmpeg"]);
-        Ui.Say(copyFfmpeg, l["studio.live.copyFfmpeg"]);
+        var copyFfmpeg = SayButton(l["studio.live.copy"], l["studio.live.copyFfmpeg"], () => _vm.CopyFfmpegCommand());
         _credentialsBox.Append(CredentialRow(l["studio.live.ffmpeg"], _ffmpegEntry, copyFfmpeg));
         _credentialsBox.Append(_protocolHelp);
         encoderBody.Append(_credentialsBox);
@@ -159,6 +157,28 @@ public sealed class LivePage
     }
 
     public Gtk.ScrolledWindow Root { get; }
+
+    /// <summary>
+    /// A button whose visible text is short ("Copy") while screen readers announce <paramref name="say"/> ("Copy stream key").
+    /// As in <see cref="Disclosure"/>, a box around the label keeps GTK from binding the button's AT-SPI name to the short text.
+    /// </summary>
+    private static (Gtk.Button Button, Gtk.Label Label) SayButtonWithLabel(string text, string say, Action onClick, string? css = null)
+    {
+        var label = Gtk.Label.New(text);
+        var inner = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        inner.SetHalign(Gtk.Align.Center);
+        inner.Append(label);
+        var b = Gtk.Button.New();
+        b.SetChild(inner);
+        if (css != null) b.AddCssClass(css);
+        Ui.Named(b, say);
+        Ui.Say(b, say);
+        b.OnClicked += (_, _) => onClick();
+        return (b, label);
+    }
+
+    private static Gtk.Button SayButton(string text, string say, Action onClick, string? css = null) =>
+        SayButtonWithLabel(text, say, onClick, css).Button;
 
     private static void ConfigureReadOnlyLtr(Gtk.Entry entry)
     {
@@ -248,18 +268,14 @@ public sealed class LivePage
             {
                 var target = stream;
                 var selectName = _l.Format("studio.live.selectName", stream.Title);
-                var open = Ui.Named(Ui.Button(_l["studio.live.select"], () => _ = _vm.SelectStreamAsync(target)), selectName);
-                Ui.Say(open, selectName);
-                actions.Append(open);
+                actions.Append(SayButton(_l["studio.live.select"], selectName, () => _ = _vm.SelectStreamAsync(target)));
             }
 
             if (_vm.CanManage)
             {
                 var target = stream;
                 var deleteName = _l.Format("studio.live.deleteName", stream.Title);
-                var del = Ui.Named(Ui.Button(_l["studio.live.delete"], () => _ = _vm.DeleteStreamAsync(target), "flat"), deleteName);
-                Ui.Say(del, deleteName);
-                actions.Append(del);
+                actions.Append(SayButton(_l["studio.live.delete"], deleteName, () => _ = _vm.DeleteStreamAsync(target), "flat"));
             }
 
             row.Append(actions);
@@ -290,7 +306,7 @@ public sealed class LivePage
             SetText(_ffmpegEntry, _vm.DisplayedFfmpegCommand);
             var revealText = _vm.IsKeyRevealed ? _l["studio.live.hide"] : _l["studio.live.reveal"];
             var revealSay = _vm.IsKeyRevealed ? _l["studio.live.hideKey"] : _l["studio.live.revealKey"];
-            _revealKeyButton.SetLabel(revealText);
+            _revealKeyLabel.SetText(revealText);
             Ui.Named(_revealKeyButton, revealSay);
             Ui.Say(_revealKeyButton, revealSay);
             Ui.Status(_protocolHelp, _vm.ProtocolHelpKey is { } hk ? _l[hk] : null);
