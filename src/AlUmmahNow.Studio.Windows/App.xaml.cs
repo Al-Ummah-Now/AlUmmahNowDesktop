@@ -329,7 +329,7 @@ public sealed partial class App : Application
         // Studio screens (E19): the scene's data actually rendered, not only the shell.
         bool SceneOk() => tabName switch
         {
-            StudioPages.Live => act == "live-team" ? !liveVm.CanManage && liveVm.Streams.Count > 0 : liveVm.Ingest != null && !liveVm.IsKeyRevealed,
+            StudioPages.Live => scene == "live-team" ? !liveVm.CanManage && liveVm.Streams.Count > 0 : liveVm.Ingest != null && !liveVm.IsKeyRevealed,
             StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
             StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
             StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
