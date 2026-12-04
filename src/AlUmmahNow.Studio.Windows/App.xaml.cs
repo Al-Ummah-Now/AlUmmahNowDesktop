@@ -22,6 +22,7 @@ using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Institution;
+using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Engines;
 using AlUmmahNow.Studio.Timeline;
 using Microsoft.UI.Dispatching;
@@ -138,6 +139,7 @@ public sealed partial class App : Application
         ICaptionsApi captionsApi;
         IInstitutionApi institutionApi;
         IInsightsApi insightsApi;
+        IStudioLiveApi liveApi;
         IOnDeviceTranscriber transcriber;
         IRenditionsApi renditionsApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
@@ -157,6 +159,7 @@ public sealed partial class App : Application
             captionsApi = demoServices;
             institutionApi = demoServices;
             insightsApi = demoServices;
+            liveApi = demoServices;
             renditionsApi = demoServices;
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
@@ -174,6 +177,7 @@ public sealed partial class App : Application
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
+            liveApi = services;
             renditionsApi = services;
             transcriber = new CoreOnDeviceTranscriber(modelsDir);
         }
@@ -290,9 +294,13 @@ public sealed partial class App : Application
         var institutionVm = new InstitutionViewModel(shell, institutionApi);
         var brand = new BrandPage(localizer, institutionVm, () => window.Window.Content?.XamlRoot,
             () => PickFileAsync(new[] { ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mp3", ".m4a", ".wav" }));
+        var liveVm = new StudioLiveViewModel(shell, liveApi);
+        var livePage = new LivePage(localizer, liveVm, () => window.Window.Content?.XamlRoot, PickFolderAsync,
+            suggested => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggested), localizer["studio.live.obs.fileType"], ".json"));
         EditorBrand.Attach(institutionVm, editorVm);
         window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], Symbol.Upload, uploads.Root);
         window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], Symbol.List, videos.Root);
+        window.AddPage(StudioPages.Live, localizer["studio.tab.live"], Symbol.Camera, livePage.Root);
         window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], Symbol.ClosedCaption, captions.Root);
         window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], Symbol.Calculator, analytics.Root);
         window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], Symbol.ViewAll, reports.Root);
@@ -321,6 +329,7 @@ public sealed partial class App : Application
         // Studio screens (E19): the scene's data actually rendered, not only the shell.
         bool SceneOk() => tabName switch
         {
+            StudioPages.Live => act == "live-team" ? !liveVm.CanManage && liveVm.Streams.Count > 0 : liveVm.Ingest != null && !liveVm.IsKeyRevealed,
             StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
             StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
             StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
@@ -407,6 +416,7 @@ public sealed partial class App : Application
                 else if (act.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(act);
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
+                else if (act == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);
                 else if (act == "preencode")
                 {
                     uploadsVm.Start();
@@ -498,7 +508,9 @@ public sealed partial class App : Application
                     : automation == "preencode" ? preEncoded == RenditionOutcomeKind.Ready
                     : uploadsDone || tabName != "uploads";
                 var look = LanternGlass.Look(window.Window.Content);
-                var cutOff = pages.Current == StudioPages.Uploads ? LanternGlass.CutOff(uploads.Root) : "";
+                var cutOff = pages.Current == StudioPages.Uploads ? LanternGlass.CutOff(uploads.Root)
+                    : pages.Current == StudioPages.Live ? LanternGlass.CutOff(livePage.Root)
+                    : "";
                 var (looked, strays) = SystemBrushes.Strays(window.Window.Content);
                 pass = pass && strays.Length == 0 && cutOff.Length == 0 && videos.CardsAreWhole && LanternGlass.Missing == 0 && LanternGlass.IsPainted && LanternGlass.UnreadableDialogs == 0
                     && (act is not ("edit" or "bulk" or "delete") || LanternGlass.CheckedDialogs > 0)
@@ -523,7 +535,7 @@ public sealed partial class App : Application
                 pass = pass && updateWrong == null;
                 var updateLine = updateScene == null ? "" : $" update={updateScene.Name}:{updateWrong ?? "ok"}";
                 var captureLine = captureUpdate ? $" pid={Environment.ProcessId} hwnd={hwnd.ToInt64()} lang={localizer.Language} updatesScrolled={triedUpdateScroll}" : "";
-                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
+                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
                 if (captureUpdate)
                 {
                     // Publish the completed validation before letting the capture script release the window.

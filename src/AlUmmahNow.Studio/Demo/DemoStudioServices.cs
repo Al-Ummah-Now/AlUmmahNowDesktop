@@ -8,11 +8,13 @@ namespace AlUmmahNow.Studio.Demo;
 /// Canned captions, brand kit, assets, analytics and renditions for CI screenshots (AUN_DEMO=1). Nothing is sent
 /// to a server. Never used in a signed-in build.
 /// </summary>
-public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsightsApi, IRenditionsApi
+public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsightsApi, IRenditionsApi, IStudioLiveApi
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, Dictionary<string, CaptionDraft>> _drafts = new();
     private readonly List<StudioAsset> _assets;
+    private readonly List<StudioLiveStream> _liveStreams;
+    private readonly Dictionary<string, StudioLiveIngest> _liveIngests = new();
 
     private BrandKit _kit = new()
     {
@@ -64,7 +66,54 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
             ["ar"] = new(new CaptionDraftSummary { Language = "ar", Version = 3, Origin = CaptionOrigin.OnDevice, Edited = true, CueCount = arCues.Length, PublishedVersion = 2, UpdatedAt = new DateTimeOffset(2026, 11, 13, 18, 0, 0, TimeSpan.Zero), Track = CaptionTrack.Machine }, arCues),
             ["en"] = new(new CaptionDraftSummary { Language = "en", Version = 1, Origin = CaptionOrigin.Transcription, CueCount = en.Length, UpdatedAt = new DateTimeOffset(2026, 11, 12, 18, 0, 0, TimeSpan.Zero) }, en),
         };
+        _liveStreams = new List<StudioLiveStream>
+        {
+            new StudioLiveStream
+            {
+                Id = "demo-live-1",
+                ChannelId = "demo-c1",
+                Title = ar ? "لقاء الجمعة المباشر: أسئلة المشاهدين" : "Friday evening Q&A — live",
+                Description = ar ? "بث أسبوعي للإجابة عن أسئلة المشاهدين." : "Weekly live broadcast answering viewer questions.",
+                Status = StudioLiveStatus.Scheduled,
+                Kind = StudioLiveKind.Live,
+                IsPrivate = false,
+                DateCreated = new DateTimeOffset(2026, 11, 21, 16, 0, 0, TimeSpan.Zero),
+            },
+            new StudioLiveStream
+            {
+                Id = "demo-live-2",
+                ChannelId = "demo-c1",
+                Title = ar ? "أمسية الأسرة والتقنية" : "Community evening: families & technology",
+                Status = StudioLiveStatus.Ended,
+                Kind = StudioLiveKind.Live,
+                IsPrivate = false,
+                DateCreated = new DateTimeOffset(2026, 11, 14, 19, 30, 0, TimeSpan.Zero),
+                ActualStartTime = new DateTimeOffset(2026, 11, 14, 20, 0, 0, TimeSpan.Zero),
+                ActualEndTime = new DateTimeOffset(2026, 11, 14, 21, 12, 0, TimeSpan.Zero),
+                VodUrl = "https://cdn.alummahnow.example/vod/demo-live-2/index.m3u8",
+            },
+            new StudioLiveStream
+            {
+                Id = "demo-live-3",
+                ChannelId = "demo-c2",
+                Title = ar ? "لقاء فريق الإعلام الأسبوعي" : "Media team weekly check-in",
+                Status = StudioLiveStatus.Scheduled,
+                Kind = StudioLiveKind.Live,
+                IsPrivate = true,
+                DateCreated = new DateTimeOffset(2026, 11, 20, 17, 0, 0, TimeSpan.Zero),
+            },
+        };
+        _liveIngests["demo-live-1"] = MakeDemoIngest("aun_live_k9m4x7q2w8p5n3v6r1t0");
+        _liveIngests["demo-live-3"] = MakeDemoIngest("aun_live_team_m2p8v4x1n7q3z9w5");
     }
+
+    private static StudioLiveIngest MakeDemoIngest(string key) => new()
+    {
+        Protocol = StudioLiveProtocol.Rtmp,
+        Url = "rtmps://live-ingest.alummahnow.example/live",
+        StreamKey = key,
+        FfmpegExample = "ffmpeg -re -i input.mp4 -c:v libx264 -b:v 4500k -c:a aac -b:a 128k -f flv rtmps://live-ingest.alummahnow.example/live/" + key,
+    };
 
     // Captions
 
@@ -279,6 +328,97 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
     public Task CompleteAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task CancelAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    // Live control room (E19 19.7)
+
+    public Task<StudioLiveQuota?> LiveQuotaAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<StudioLiveQuota?>(new StudioLiveQuota
+        {
+            Allowed = true,
+            Unlimited = false,
+            HoursMonth = 20,
+            UsedMinutes = 150,
+            MaxStreamMinutes = 240,
+            TermsAccepted = true,
+        });
+
+    public Task<StudioLivePage> ListLiveStreamsAsync(string channelId, string? cursor = null, int limit = 30, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var list = _liveStreams
+                .Where(s => string.Equals(s.ChannelId, channelId, StringComparison.Ordinal))
+                .OrderBy(s => s.Status == StudioLiveStatus.Live ? 0 : 1)
+                .ThenByDescending(s => s.DateCreated)
+                .Take(limit)
+                .ToList();
+            return Task.FromResult(new StudioLivePage(list, null));
+        }
+    }
+
+    public Task<StudioLiveStream> GetLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var found = _liveStreams.FirstOrDefault(s => s.Id == streamId)
+                ?? throw StudioApiException.FromServer("not_found", 404, "not_found");
+            return Task.FromResult(found);
+        }
+    }
+
+    public Task<StudioLiveStream> CreateLiveStreamAsync(StudioLiveCreateRequest request, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var id = "demo-live-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            var stream = new StudioLiveStream
+            {
+                Id = id,
+                ChannelId = channelId ?? "demo-c1",
+                Title = request.Title.Trim(),
+                Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description!.Trim(),
+                IsPrivate = request.IsPrivate,
+                Status = StudioLiveStatus.Scheduled,
+                Kind = StudioLiveKind.Live,
+                DateCreated = DateTimeOffset.UtcNow,
+            };
+            _liveStreams.Insert(0, stream);
+            _liveIngests[id] = MakeDemoIngest("aun_live_" + Guid.NewGuid().ToString("N").Substring(0, 16));
+            return Task.FromResult(stream);
+        }
+    }
+
+    public Task DeleteLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            _liveStreams.RemoveAll(s => s.Id == streamId);
+            _liveIngests.Remove(streamId);
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<StudioLiveIngestView> GetLiveIngestAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var stream = _liveStreams.FirstOrDefault(s => s.Id == streamId)
+                ?? throw StudioApiException.FromServer("not_found", 404, "not_found");
+            if (!stream.HasEncoderIngest) throw StudioApiException.FromServer("premiere_no_ingest", 409, "premiere_no_ingest");
+            var ingest = _liveIngests.TryGetValue(streamId, out var i) ? i : MakeDemoIngest("aun_live_demo_key");
+            var state = new StudioLiveState
+            {
+                StreamId = streamId,
+                SessionId = "sess-" + streamId,
+                Status = stream.Status,
+                SessionStatus = stream.Status == StudioLiveStatus.Live ? "live" : "idle",
+                Receiving = stream.Status == StudioLiveStatus.Live,
+                CanModerate = true,
+                Kind = stream.Kind,
+            };
+            return Task.FromResult(new StudioLiveIngestView(ingest, state));
+        }
+    }
 }
 
 /// <summary>A pretend whisper for screenshots: two models, a short canned transcript. Never used live.</summary>

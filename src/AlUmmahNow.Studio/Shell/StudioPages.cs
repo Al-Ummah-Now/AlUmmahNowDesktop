@@ -13,6 +13,7 @@ public sealed class StudioPages
 {
     public const string Uploads = "uploads";
     public const string Videos = "videos";
+    public const string Live = "live";
     public const string Captions = "captions";
     public const string Analytics = "analytics";
 
@@ -28,7 +29,7 @@ public sealed class StudioPages
     public const string Settings = "settings";
 
     /// <summary>Navigation order.</summary>
-    public static readonly IReadOnlyList<string> All = new[] { Uploads, Videos, Captions, Analytics, Reports, Brand, Encode, Timeline, Settings };
+    public static readonly IReadOnlyList<string> All = new[] { Uploads, Videos, Live, Captions, Analytics, Reports, Brand, Encode, Timeline, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
@@ -61,6 +62,7 @@ public sealed class StudioPages
     public bool IsVisible(string page) => page switch
     {
         Uploads => _shell.Features.IsOn(UserFeatures.Upload),
+        Live => _shell.Features.IsOn(UserFeatures.Live),
         Analytics or Reports => !_analytics.IsHidden,
         _ => true,
     };

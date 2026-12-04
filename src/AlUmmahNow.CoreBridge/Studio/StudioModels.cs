@@ -270,9 +270,16 @@ namespace AlUmmahNow.CoreBridge.Studio
     /// <summary>Thrown when the server asks us to slow down; carries how long to wait.</summary>
     public sealed class RateLimitedException : Exception
     {
-        public RateLimitedException(TimeSpan retryAfter) : base("Rate limited") => RetryAfter = retryAfter;
+        public RateLimitedException(TimeSpan retryAfter, string? code = null) : base("Rate limited")
+        {
+            RetryAfter = retryAfter;
+            Code = code;
+        }
 
         public TimeSpan RetryAfter { get; }
+
+        /// <summary>Optional server refusal code on 429 (e.g. <c>live_chat_slow_mode</c>, <c>live_chat_duplicate</c>).</summary>
+        public string? Code { get; }
     }
 
     /// <summary>A Studio API call failed. <see cref="Status"/> is the HTTP status when there was one.</summary>

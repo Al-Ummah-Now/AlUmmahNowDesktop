@@ -1,0 +1,343 @@
+using AlUmmahNow.App.I18n;
+using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Live;
+
+namespace AlUmmahNow.Studio.Linux;
+
+/// <summary>
+/// Studio Live control room (E19 19.7, Lantern Glass): stream list and creation, hidden-by-default stream key and
+/// server URL with copy actions, and one-click OBS profile / service file export.
+/// </summary>
+public sealed class LivePage
+{
+    private readonly Localizer _l;
+    private readonly StudioLiveViewModel _vm;
+    private readonly Gtk.Window _window;
+
+    private readonly Gtk.Label _quota = Ui.Label("", dim: true);
+    private readonly Gtk.Label _readOnly = Ui.Label("");
+    private readonly Gtk.Label _error = Ui.Label("");
+    private readonly Gtk.Label _notice = Ui.Label("");
+
+    private readonly Gtk.Box _createCard;
+    private readonly Gtk.Entry _titleEntry = Gtk.Entry.New();
+    private readonly Gtk.Entry _descEntry = Gtk.Entry.New();
+    private readonly Gtk.CheckButton _privateCheck;
+    private readonly Gtk.Button _createButton;
+
+    private readonly Gtk.Label _loadingStreams = Ui.Label("", dim: true);
+    private readonly Gtk.Label _emptyStreams;
+    private readonly Gtk.Button _retryStreams;
+    private readonly Gtk.Box _streamsBox = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+    private readonly Gtk.Button _loadMoreButton;
+
+    private readonly Gtk.Label _selectedTitle = Ui.Label("", dim: true);
+    private readonly Gtk.Label _encoderState = Ui.Label("", dim: true);
+    private readonly Gtk.Label _ingestError = Ui.Label("");
+    private readonly Gtk.Box _credentialsBox = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+    private readonly Gtk.Entry _serverUrlEntry = Gtk.Entry.New();
+    private readonly Gtk.Entry _streamKeyEntry = Gtk.Entry.New();
+    private readonly Gtk.Button _revealKeyButton;
+    private readonly Gtk.Entry _ffmpegEntry = Gtk.Entry.New();
+    private readonly Gtk.Label _protocolHelp = Ui.Label("", dim: true);
+    private readonly Gtk.Box _obsFooter = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    private readonly Gtk.Button _exportObsButton;
+    private readonly Gtk.Button _saveServiceButton;
+
+    private bool _syncing;
+
+    public LivePage(Localizer l, StudioLiveViewModel vm, Gtk.Window window)
+    {
+        _l = l;
+        _vm = vm;
+        _window = window;
+        _vm.Confirm = ConfirmKeys.For(window, l);
+        _vm.CopyToClipboard = text => Gdk.Display.GetDefault()?.GetClipboard().SetText(text);
+        _vm.PickObsFolder = PickFolderAsync;
+        _vm.PickObsServiceSavePath = PickSaveServiceAsync;
+
+        Root = Gtk.ScrolledWindow.New();
+        var page = Ui.Page(14);
+        Root.SetChild(page);
+
+        _readOnly.AddCssClass("warning");
+        _error.AddCssClass("error");
+        _notice.AddCssClass("success");
+        page.Append(_quota);
+        page.Append(_readOnly);
+        page.Append(_error);
+        page.Append(_notice);
+
+        // Card 1: New live stream (shown when active channel has live.manage)
+        var createBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+        createBody.Append(Ui.CardTitle(l["studio.live.newStream"]));
+        _titleEntry.SetMaxLength(StudioLiveStream.MaxTitleChars);
+        _titleEntry.OnChanged += (_, _) =>
+        {
+            if (!_syncing) _vm.DraftTitle = _titleEntry.GetText();
+        };
+        _descEntry.SetMaxLength(StudioLiveStream.MaxDescriptionChars);
+        _descEntry.OnChanged += (_, _) =>
+        {
+            if (!_syncing) _vm.DraftDescription = _descEntry.GetText();
+        };
+        createBody.Append(Ui.LabelledAbove(l["studio.live.title"], _titleEntry));
+        createBody.Append(Ui.LabelledAbove(l["studio.live.description"], _descEntry));
+
+        var privateRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+        _privateCheck = Gtk.CheckButton.NewWithLabel(l["studio.live.private"]);
+        _privateCheck.OnToggled += (_, _) =>
+        {
+            if (!_syncing) _vm.DraftIsPrivate = _privateCheck.GetActive();
+        };
+        privateRow.Append(_privateCheck);
+        var privateHint = Ui.Label(l["studio.live.privateHint"], dim: true);
+        privateHint.SetValign(Gtk.Align.Center);
+        privateRow.Append(privateHint);
+        createBody.Append(privateRow);
+
+        _createButton = Ui.Button(l["studio.live.create"], () => _ = _vm.CreateStreamAsync(), "suggested-action");
+        _createCard = Ui.Card(createBody, _createButton);
+        page.Append(_createCard);
+
+        // Card 2: Channel's live streams
+        var streamsBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+        var streamsHeader = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        var streamsHeading = Ui.CardTitle(l["studio.live.streams"]);
+        streamsHeading.SetHexpand(true);
+        streamsHeader.Append(streamsHeading);
+        _retryStreams = Ui.Button(l["studio.live.retry"], () => _ = _vm.LoadAsync());
+        streamsHeader.Append(_retryStreams);
+        streamsBody.Append(streamsHeader);
+
+        _emptyStreams = Ui.Label(l["studio.live.empty"], dim: true);
+        streamsBody.Append(_loadingStreams);
+        streamsBody.Append(_emptyStreams);
+        streamsBody.Append(_streamsBox);
+
+        _loadMoreButton = Ui.Button(l["studio.live.loadMore"], () => _ = _vm.LoadMoreAsync());
+        _loadMoreButton.SetHalign(Gtk.Align.Start);
+        streamsBody.Append(_loadMoreButton);
+        page.Append(Ui.Card(streamsBody));
+
+        // Card 3: Encoder settings & one-click OBS export
+        var encoderBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+        encoderBody.Append(Ui.CardTitle(l["studio.live.encoder"]));
+        encoderBody.Append(_selectedTitle);
+        encoderBody.Append(_encoderState);
+        _ingestError.AddCssClass("error");
+        encoderBody.Append(_ingestError);
+
+        // Server URL, stream key and ffmpeg command never mirror in RTL.
+        ConfigureReadOnlyLtr(_serverUrlEntry);
+        var copyUrl = Ui.Named(Ui.Button(l["studio.live.copy"], () => _vm.CopyServerUrl()), l["studio.live.copyServerUrl"]);
+        Ui.Say(copyUrl, l["studio.live.copyServerUrl"]);
+        _credentialsBox.Append(CredentialRow(l["studio.live.serverUrl"], _serverUrlEntry, copyUrl));
+
+        ConfigureReadOnlyLtr(_streamKeyEntry);
+        _revealKeyButton = Ui.Button(l["studio.live.reveal"], () => _vm.ToggleRevealKey());
+        var copyKey = Ui.Named(Ui.Button(l["studio.live.copy"], () => _vm.CopyStreamKey()), l["studio.live.copyStreamKey"]);
+        Ui.Say(copyKey, l["studio.live.copyStreamKey"]);
+        _credentialsBox.Append(CredentialRow(l["studio.live.streamKey"], _streamKeyEntry, _revealKeyButton, copyKey));
+        _credentialsBox.Append(Ui.Label(l["studio.live.keyWarning"], dim: true));
+
+        ConfigureReadOnlyLtr(_ffmpegEntry);
+        var copyFfmpeg = Ui.Named(Ui.Button(l["studio.live.copy"], () => _vm.CopyFfmpegCommand()), l["studio.live.copyFfmpeg"]);
+        Ui.Say(copyFfmpeg, l["studio.live.copyFfmpeg"]);
+        _credentialsBox.Append(CredentialRow(l["studio.live.ffmpeg"], _ffmpegEntry, copyFfmpeg));
+        _credentialsBox.Append(_protocolHelp);
+        encoderBody.Append(_credentialsBox);
+
+        _exportObsButton = Ui.Button(l["studio.live.obs.export"], () => _ = _vm.ExportToObsAsync(), "suggested-action");
+        _saveServiceButton = Ui.Button(l["studio.live.obs.saveService"], () => _ = _vm.SaveObsServiceFileAsync());
+        _obsFooter.Append(_saveServiceButton);
+        _obsFooter.Append(_exportObsButton);
+        page.Append(Ui.Card(encoderBody, _obsFooter));
+
+        _vm.PropertyChanged += (_, _) => Render();
+        Render();
+    }
+
+    public Gtk.ScrolledWindow Root { get; }
+
+    private static void ConfigureReadOnlyLtr(Gtk.Entry entry)
+    {
+        entry.SetEditable(false);
+        entry.SetHexpand(true);
+        Ui.SetTextDirection(entry, rtl: false);
+    }
+
+    private static Gtk.Box CredentialRow(string labelText, Gtk.Entry entry, params Gtk.Button[] actions)
+    {
+        var block = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        var label = Gtk.Label.New(labelText);
+        label.SetHalign(Gtk.Align.Start);
+        label.SetXalign(0);
+        label.SetMnemonicWidget(entry);
+        Ui.Say(entry, labelText);
+        block.Append(label);
+
+        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        row.Append(entry);
+        foreach (var button in actions) row.Append(button);
+        block.Append(row);
+        return block;
+    }
+
+    private void Render()
+    {
+        Ui.Status(_quota, _vm.QuotaLine(_l));
+        Ui.Status(_readOnly, _vm.ActiveChannel != null && !_vm.CanManage ? _l["studio.live.readOnly"] : null);
+        Ui.Status(_error, _vm.ErrorKey is { } err ? _l[err] : null);
+        Ui.Status(_notice, _vm.FormattedNotice(_l));
+
+        _createCard.SetVisible(_vm.CanManage);
+        _syncing = true;
+        try
+        {
+            SetText(_titleEntry, _vm.DraftTitle);
+            SetText(_descEntry, _vm.DraftDescription);
+            if (_privateCheck.GetActive() != _vm.DraftIsPrivate) _privateCheck.SetActive(_vm.DraftIsPrivate);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+
+        _createButton.SetLabel(_vm.IsCreating ? _l["studio.live.creating"] : _l["studio.live.create"]);
+        _createButton.SetSensitive(_vm.CanManage && !_vm.IsCreating);
+        _titleEntry.SetEditable(_vm.CanManage && !_vm.IsCreating);
+        _descEntry.SetEditable(_vm.CanManage && !_vm.IsCreating);
+        _privateCheck.SetSensitive(_vm.CanManage && !_vm.IsCreating);
+
+        Ui.Status(_loadingStreams, _vm.IsLoading ? _l["studio.shell.loading"] : null);
+        _retryStreams.SetVisible(_vm.ErrorKey == "studio.live.loadFailed" && !_vm.IsLoading);
+        _emptyStreams.SetVisible(!_vm.IsLoading && _vm.ErrorKey != "studio.live.loadFailed" && _vm.Streams.Count == 0);
+        _loadMoreButton.SetVisible(_vm.HasMore);
+        _loadMoreButton.SetSensitive(!_vm.IsLoadingMore);
+
+        Ui.Clear(_streamsBox);
+        foreach (var stream in _vm.Streams)
+        {
+            var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
+            row.AddCssClass("card");
+            row.AddCssClass("aun-pad");
+
+            var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+            text.SetHexpand(true);
+            var title = Ui.Label(stream.Title);
+            title.AddCssClass("heading");
+            text.Append(title);
+
+            var statusText = _l["studio.live.status." + StatusKey(stream.Status)];
+            var kindText = stream.HasEncoderIngest ? null : _l["studio.live.premiere"];
+            var visText = stream.IsPrivate ? _l["studio.live.private"] : null;
+            var createdText = stream.DateCreated is { } dt ? _l.Format("studio.live.created", _l.Date(dt)) : null;
+            text.Append(Ui.Label(_l.Join(statusText, kindText, visText, createdText), dim: true));
+            row.Append(text);
+
+            var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+            actions.SetValign(Gtk.Align.Center);
+            if (_vm.SelectedStream?.Id == stream.Id)
+            {
+                var selected = Ui.Label(_l["studio.live.selected"], dim: true, start: false);
+                selected.SetWrap(false);
+                actions.Append(selected);
+            }
+            else
+            {
+                var target = stream;
+                var selectName = _l.Format("studio.live.selectName", stream.Title);
+                var open = Ui.Named(Ui.Button(_l["studio.live.select"], () => _ = _vm.SelectStreamAsync(target)), selectName);
+                Ui.Say(open, selectName);
+                actions.Append(open);
+            }
+
+            if (_vm.CanManage)
+            {
+                var target = stream;
+                var deleteName = _l.Format("studio.live.deleteName", stream.Title);
+                var del = Ui.Named(Ui.Button(_l["studio.live.delete"], () => _ = _vm.DeleteStreamAsync(target), "flat"), deleteName);
+                Ui.Say(del, deleteName);
+                actions.Append(del);
+            }
+
+            row.Append(actions);
+            _streamsBox.Append(row);
+        }
+
+        // Encoder card
+        var sel = _vm.SelectedStream;
+        Ui.Status(_selectedTitle, sel?.Title);
+        string? encoderHint = sel == null ? _l["studio.live.pickStreamHint"]
+            : !sel.HasEncoderIngest ? _l["studio.live.premiereNoEncoder"]
+            : sel.IsSettled ? _l["studio.live.settledNoEncoder"]
+            : _vm.IsLoadingIngest ? _l["studio.shell.loading"]
+            : null;
+        Ui.Status(_encoderState, encoderHint);
+        Ui.Status(_ingestError, _vm.IngestErrorKey is { } ie ? _l[ie] : null);
+
+        var hasIngest = _vm.Ingest != null && encoderHint == null && _vm.IngestErrorKey == null;
+        _credentialsBox.SetVisible(hasIngest);
+        _obsFooter.SetVisible(hasIngest);
+        _exportObsButton.SetSensitive(hasIngest);
+        _saveServiceButton.SetSensitive(hasIngest);
+
+        if (_vm.Ingest is { } ingest)
+        {
+            SetText(_serverUrlEntry, ingest.Url);
+            SetText(_streamKeyEntry, _vm.DisplayedStreamKey);
+            SetText(_ffmpegEntry, _vm.DisplayedFfmpegCommand);
+            var revealText = _vm.IsKeyRevealed ? _l["studio.live.hide"] : _l["studio.live.reveal"];
+            var revealSay = _vm.IsKeyRevealed ? _l["studio.live.hideKey"] : _l["studio.live.revealKey"];
+            _revealKeyButton.SetLabel(revealText);
+            Ui.Named(_revealKeyButton, revealSay);
+            Ui.Say(_revealKeyButton, revealSay);
+            Ui.Status(_protocolHelp, _vm.ProtocolHelpKey is { } hk ? _l[hk] : null);
+        }
+    }
+
+    private static string StatusKey(StudioLiveStatus status) => status switch
+    {
+        StudioLiveStatus.Live => "live",
+        StudioLiveStatus.Ended => "ended",
+        StudioLiveStatus.Cancelled => "cancelled",
+        _ => "scheduled",
+    };
+
+    private static void SetText(Gtk.Entry entry, string value)
+    {
+        if (entry.GetText() != value) entry.SetText(value);
+    }
+
+    private async Task<string?> PickFolderAsync()
+    {
+        try
+        {
+            var dialog = Gtk.FileDialog.New();
+            dialog.SetTitle(_l["studio.live.obs.pickFolder"]);
+            var folder = await dialog.SelectFolderAsync(_window);
+            return folder?.GetPath();
+        }
+        catch (GLib.GException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<string?> PickSaveServiceAsync(string suggested)
+    {
+        try
+        {
+            var dialog = Gtk.FileDialog.New();
+            dialog.SetTitle(_l["studio.live.obs.saveFileTitle"]);
+            dialog.SetInitialName(suggested);
+            var file = await dialog.SaveAsync(_window);
+            return file?.GetPath();
+        }
+        catch (GLib.GException)
+        {
+            return null;
+        }
+    }
+}

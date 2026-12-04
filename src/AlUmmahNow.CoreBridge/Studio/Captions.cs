@@ -485,6 +485,11 @@ namespace AlUmmahNow.CoreBridge.Studio
         public static bool Bool(JsonElement e, string name) =>
             e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
+        public static bool BoolOr(JsonElement e, string name, bool fallback) =>
+            e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v)
+                ? (v.ValueKind == JsonValueKind.True ? true : v.ValueKind == JsonValueKind.False ? false : fallback)
+                : fallback;
+
         public static double? NumOrNull(JsonElement e, string name) =>
             e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : (double?)null;
 
@@ -492,11 +497,17 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public static long Long(JsonElement e, string name) => (long)Math.Round(Num(e, name));
 
+        public static long? LongOrNull(JsonElement e, string name) => NumOrNull(e, name) is double n ? (long)Math.Round(n) : (long?)null;
+
         public static DateTimeOffset? Date(JsonElement e, string name) =>
             DateTimeOffset.TryParse(Str(e, name), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : (DateTimeOffset?)null;
 
         /// <summary><c>{success, data}</c> → data; anything else as is.</summary>
         public static JsonElement Data(JsonElement root) =>
             root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var d) ? d : root;
+
+        /// <summary><c>{success, result}</c> or <c>{success, data}</c> → payload; anything else as is.</summary>
+        public static JsonElement Result(JsonElement root) =>
+            root.ValueKind == JsonValueKind.Object && root.TryGetProperty("result", out var r) ? r : Data(root);
     }
 }
