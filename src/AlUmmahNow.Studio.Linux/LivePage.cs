@@ -5,8 +5,8 @@ using AlUmmahNow.Studio.Live;
 namespace AlUmmahNow.Studio.Linux;
 
 /// <summary>
-/// Studio Live control room (E19 19.7, Lantern Glass): stream list and creation, hidden-by-default stream key and
-/// server URL with copy actions, and one-click OBS profile / service file export.
+/// Studio Live control room (E19 19.7, Lantern Glass): stream list and creation, live-refreshed stream health with
+/// Go live / End stream controls, hidden-by-default stream key and server URL with copy actions, and OBS export.
 /// </summary>
 public sealed class LivePage
 {
@@ -30,6 +30,20 @@ public sealed class LivePage
     private readonly Gtk.Button _retryStreams;
     private readonly Gtk.Box _streamsBox = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
     private readonly Gtk.Button _loadMoreButton;
+
+    private readonly Gtk.Box _healthCard;
+    private readonly Gtk.Label _healthStreamTitle = Ui.Label("", dim: true);
+    private readonly Gtk.Label _phaseHeadline = Ui.Label("");
+    private readonly Gtk.Label _startedAtLabel = Ui.Label("", dim: true);
+    private readonly (Gtk.Box Box, Gtk.Label Value) _connMetric;
+    private readonly (Gtk.Box Box, Gtk.Label Value) _signalMetric;
+    private readonly (Gtk.Box Box, Gtk.Label Value) _bitrateMetric;
+    private readonly (Gtk.Box Box, Gtk.Label Value) _droppedMetric;
+    private readonly (Gtk.Box Box, Gtk.Label Value) _watchingMetric;
+    private readonly Gtk.Label _recordingStatus = Ui.Label("", dim: true);
+    private readonly Gtk.Box _healthFooter = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    private readonly Gtk.Button _goLiveButton;
+    private readonly Gtk.Button _endStreamButton;
 
     private readonly Gtk.Label _selectedTitle = Ui.Label("", dim: true);
     private readonly Gtk.Label _encoderState = Ui.Label("", dim: true);
@@ -124,7 +138,40 @@ public sealed class LivePage
         streamsBody.Append(_loadMoreButton);
         page.Append(Ui.Card(streamsBody));
 
-        // Card 3: Encoder settings & one-click OBS export
+        // Card 3: Stream health & Go live / End stream controls
+        var healthBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+        healthBody.Append(Ui.CardTitle(l["studio.live.health.title"]));
+        healthBody.Append(_healthStreamTitle);
+        _phaseHeadline.AddCssClass("heading");
+        healthBody.Append(_phaseHeadline);
+        healthBody.Append(_startedAtLabel);
+
+        var metricsFlow = Gtk.FlowBox.New();
+        metricsFlow.SetSelectionMode(Gtk.SelectionMode.None);
+        metricsFlow.SetMaxChildrenPerLine(5);
+        metricsFlow.SetColumnSpacing(10);
+        metricsFlow.SetRowSpacing(10);
+        _connMetric = MetricTile(l["studio.live.health.connection"]);
+        _signalMetric = MetricTile(l["studio.live.health.signal"]);
+        _bitrateMetric = MetricTile(l["studio.live.health.bitrate"]);
+        _droppedMetric = MetricTile(l["studio.live.health.droppedFrames"]);
+        _watchingMetric = MetricTile(l["studio.live.health.watching"]);
+        foreach (var tile in new[] { _connMetric.Box, _signalMetric.Box, _bitrateMetric.Box, _droppedMetric.Box, _watchingMetric.Box })
+        {
+            metricsFlow.Insert(tile, -1);
+        }
+
+        healthBody.Append(metricsFlow);
+        healthBody.Append(_recordingStatus);
+
+        _goLiveButton = Ui.Button(l["studio.live.goLive"], () => _ = _vm.GoLiveAsync(), "suggested-action");
+        _endStreamButton = Ui.Button(l["studio.live.endStream"], () => _ = _vm.EndStreamAsync(), "destructive-action");
+        _healthFooter.Append(_goLiveButton);
+        _healthFooter.Append(_endStreamButton);
+        _healthCard = Ui.Card(healthBody, _healthFooter);
+        page.Append(_healthCard);
+
+        // Card 4: Encoder settings & one-click OBS export
         var encoderBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
         encoderBody.Append(Ui.CardTitle(l["studio.live.encoder"]));
         encoderBody.Append(_selectedTitle);
@@ -182,6 +229,23 @@ public sealed class LivePage
 
     private static Gtk.Button SayButton(string text, string say, Action onClick, string? css = null) =>
         SayButtonWithLabel(text, say, onClick, css).Button;
+
+    private static (Gtk.Box Box, Gtk.Label Value) MetricTile(string labelText)
+    {
+        var box = Ui.Card(2);
+        box.SetSizeRequest(132, -1);
+        var val = Ui.Label("");
+        val.AddCssClass("heading");
+        box.Append(val);
+        box.Append(Ui.Label(labelText, dim: true));
+        return (box, val);
+    }
+
+    private void UpdateMetric((Gtk.Box Box, Gtk.Label Value) tile, string labelKey, string valueText)
+    {
+        tile.Value.SetText(valueText);
+        Ui.Say(tile.Box, _l.Join(_l[labelKey], valueText));
+    }
 
     private static void ConfigureReadOnlyLtr(Gtk.Entry entry)
     {
@@ -304,12 +368,40 @@ public sealed class LivePage
             _streamsBox.Append(row);
         }
 
-        // Encoder card
         var sel = _vm.SelectedStream;
+
+        // Stream health card
+        var showHealth = sel is { HasEncoderIngest: true };
+        _healthCard.SetVisible(showHealth);
+        if (showHealth)
+        {
+            Ui.Status(_healthStreamTitle, sel!.Title);
+            _phaseHeadline.SetText(_l[_vm.PhaseHeadlineKey]);
+            Ui.Status(_startedAtLabel, _vm.StartedAtDisplay(_l));
+            UpdateMetric(_connMetric, "studio.live.health.connection", _l[_vm.ConnectionStateKey]);
+            UpdateMetric(_signalMetric, "studio.live.health.signal", _l[_vm.SignalStateKey]);
+            UpdateMetric(_bitrateMetric, "studio.live.health.bitrate", _vm.BitrateDisplay(_l));
+            UpdateMetric(_droppedMetric, "studio.live.health.droppedFrames", _vm.DroppedFramesDisplay(_l));
+            UpdateMetric(_watchingMetric, "studio.live.health.watching", _vm.WatchingDisplay(_l));
+            Ui.Status(_recordingStatus, _vm.RecordingStatusKey is { } rk ? _l[rk] : null);
+
+            var showGoLive = _vm.CanManage && _vm.Phase == StudioGoLivePhase.Ready;
+            var showEnd = _vm.CanManage && (_vm.Phase == StudioGoLivePhase.Waiting || _vm.Phase == StudioGoLivePhase.Live);
+            _goLiveButton.SetVisible(showGoLive);
+            _goLiveButton.SetLabel(_vm.IsStarting ? _l["studio.live.starting"] : _l["studio.live.goLive"]);
+            _goLiveButton.SetSensitive(_vm.CanGoLive);
+
+            _endStreamButton.SetVisible(showEnd);
+            _endStreamButton.SetLabel(_vm.IsEnding ? _l["studio.live.ending"] : _l["studio.live.endStream"]);
+            _endStreamButton.SetSensitive(_vm.CanEndStream);
+            _healthFooter.SetVisible(showGoLive || showEnd);
+        }
+
+        // Encoder card
         Ui.Status(_selectedTitle, sel?.Title);
         string? encoderHint = sel == null ? _l["studio.live.pickStreamHint"]
             : !sel.HasEncoderIngest ? _l["studio.live.premiereNoEncoder"]
-            : sel.IsSettled ? _l["studio.live.settledNoEncoder"]
+            : (sel.IsSettled || _vm.Phase == StudioGoLivePhase.Ended) ? _l["studio.live.settledNoEncoder"]
             : _vm.IsLoadingIngest ? _l["studio.shell.loading"]
             : null;
         Ui.Status(_encoderState, encoderHint);

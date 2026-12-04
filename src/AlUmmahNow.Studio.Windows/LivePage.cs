@@ -10,8 +10,8 @@ using Microsoft.UI.Xaml.Controls;
 namespace AlUmmahNow.Studio.WindowsApp;
 
 /// <summary>
-/// Studio Live control room (E19 19.7, Lantern Glass): stream list and creation, hidden-by-default stream key and
-/// server URL with copy actions, and one-click OBS profile / service file export.
+/// Studio Live control room (E19 19.7, Lantern Glass): stream list and creation, live-refreshed stream health with
+/// Go live / End stream controls, hidden-by-default stream key and server URL with copy actions, and OBS export.
 /// </summary>
 internal sealed class LivePage
 {
@@ -34,6 +34,20 @@ internal sealed class LivePage
     private readonly Button _retryStreams;
     private readonly StackPanel _streamsBox = new() { Spacing = 8 };
     private readonly Button _loadMoreButton;
+
+    private readonly FrameworkElement _healthCard;
+    private readonly TextBlock _healthStreamTitle;
+    private readonly TextBlock _phaseHeadline;
+    private readonly TextBlock _startedAtText;
+    private readonly (Border Tile, TextBlock Value) _connMetric;
+    private readonly (Border Tile, TextBlock Value) _signalMetric;
+    private readonly (Border Tile, TextBlock Value) _bitrateMetric;
+    private readonly (Border Tile, TextBlock Value) _droppedMetric;
+    private readonly (Border Tile, TextBlock Value) _watchingMetric;
+    private readonly TextBlock _recordingStatus;
+    private readonly WrapRow _healthActions = new();
+    private readonly Button _goLiveButton;
+    private readonly Button _endStreamButton;
 
     private readonly TextBlock _selectedTitle;
     private readonly TextBlock _encoderState;
@@ -159,7 +173,49 @@ internal sealed class LivePage
         streamsBody.Children.Add(_loadMoreButton);
         Root.Children.Add(LanternGlass.Card(streamsBody));
 
-        // Card 3: Encoder settings & one-click OBS export
+        // Card 3: Stream health & Go live / End stream controls
+        var healthBody = new StackPanel { Spacing = 10 };
+        healthBody.Children.Add(CardHeading(l["studio.live.health.title"]));
+        _healthStreamTitle = MutedLine();
+        _phaseHeadline = new TextBlock
+        {
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = LanternGlass.Res("StudioTextBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        _startedAtText = MutedLine();
+        healthBody.Children.Add(_healthStreamTitle);
+        healthBody.Children.Add(_phaseHeadline);
+        healthBody.Children.Add(_startedAtText);
+
+        var metricsRow = new WrapRow();
+        _connMetric = MetricTile(l["studio.live.health.connection"], "LiveMetricConnection");
+        _signalMetric = MetricTile(l["studio.live.health.signal"], "LiveMetricSignal");
+        _bitrateMetric = MetricTile(l["studio.live.health.bitrate"], "LiveMetricBitrate");
+        _droppedMetric = MetricTile(l["studio.live.health.droppedFrames"], "LiveMetricDropped");
+        _watchingMetric = MetricTile(l["studio.live.health.watching"], "LiveMetricWatching");
+        metricsRow.Children.Add(_connMetric.Tile);
+        metricsRow.Children.Add(_signalMetric.Tile);
+        metricsRow.Children.Add(_bitrateMetric.Tile);
+        metricsRow.Children.Add(_droppedMetric.Tile);
+        metricsRow.Children.Add(_watchingMetric.Tile);
+        healthBody.Children.Add(metricsRow);
+
+        _recordingStatus = MutedLine();
+        healthBody.Children.Add(_recordingStatus);
+
+        _goLiveButton = Ui.Button(l["studio.live.goLive"], () => _ = _vm.GoLiveAsync(), accent: true, id: "LiveGoLive");
+        _endStreamButton = Ui.Button(l["studio.live.endStream"], () => _ = _vm.EndStreamAsync(), id: "LiveEndStream");
+        _endStreamButton.Background = LanternGlass.Res("StudioDangerFillBrush");
+        _endStreamButton.Foreground = LanternGlass.Res("StudioOnDangerFillBrush");
+        _endStreamButton.BorderBrush = LanternGlass.Res("StudioDangerEdgeBrush");
+        _healthActions.Children.Add(_goLiveButton);
+        _healthActions.Children.Add(_endStreamButton);
+        healthBody.Children.Add(_healthActions);
+        _healthCard = LanternGlass.Card(healthBody);
+        Root.Children.Add(_healthCard);
+
+        // Card 4: Encoder settings & one-click OBS export
         var encoderBody = new StackPanel { Spacing = 10 };
         encoderBody.Children.Add(CardHeading(l["studio.live.encoder"]));
         _selectedTitle = MutedLine();
@@ -201,6 +257,37 @@ internal sealed class LivePage
     }
 
     public StackPanel Root { get; }
+
+    private static (Border Tile, TextBlock Value) MetricTile(string labelText, string id)
+    {
+        var value = new TextBlock
+        {
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = LanternGlass.Res("StudioTextBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var content = new StackPanel { Spacing = 2 };
+        content.Children.Add(value);
+        content.Children.Add(MutedLine(labelText));
+        var tile = new Border
+        {
+            MinWidth = 128,
+            Padding = new Thickness(12, 8, 12, 8),
+            CornerRadius = new CornerRadius(10),
+            Background = LanternGlass.Res("StudioCardBrush"),
+            BorderBrush = LanternGlass.Res("StudioEdgeBrush"),
+            BorderThickness = new Thickness(1),
+            Child = content,
+        };
+        AutomationProperties.SetAutomationId(tile, id);
+        return (tile, value);
+    }
+
+    private void UpdateMetric((Border Tile, TextBlock Value) metric, string labelKey, string valueText)
+    {
+        metric.Value.Text = valueText;
+        AutomationProperties.SetName(metric.Tile, _l.Join(_l[labelKey], valueText));
+    }
 
     private static TextBlock CardHeading(string text)
     {
@@ -422,12 +509,44 @@ internal sealed class LivePage
             _streamsBox.Children.Add(row);
         }
 
-        // Encoder card
         var sel = _vm.SelectedStream;
+
+        // Stream health card
+        var showHealth = sel is { HasEncoderIngest: true };
+        _healthCard.Visibility = showHealth ? Visibility.Visible : Visibility.Collapsed;
+        if (showHealth)
+        {
+            Ui.Status(_healthStreamTitle, sel!.Title);
+            _phaseHeadline.Text = _l[_vm.PhaseHeadlineKey];
+            Ui.Status(_startedAtText, _vm.StartedAtDisplay(_l));
+            UpdateMetric(_connMetric, "studio.live.health.connection", _l[_vm.ConnectionStateKey]);
+            UpdateMetric(_signalMetric, "studio.live.health.signal", _l[_vm.SignalStateKey]);
+            UpdateMetric(_bitrateMetric, "studio.live.health.bitrate", _vm.BitrateDisplay(_l));
+            UpdateMetric(_droppedMetric, "studio.live.health.droppedFrames", _vm.DroppedFramesDisplay(_l));
+            UpdateMetric(_watchingMetric, "studio.live.health.watching", _vm.WatchingDisplay(_l));
+            Ui.Status(_recordingStatus, _vm.RecordingStatusKey is { } rk ? _l[rk] : null);
+
+            var showGoLive = _vm.CanManage && _vm.Phase == StudioGoLivePhase.Ready;
+            var showEnd = _vm.CanManage && (_vm.Phase == StudioGoLivePhase.Waiting || _vm.Phase == StudioGoLivePhase.Live);
+            var goLabel = _vm.IsStarting ? _l["studio.live.starting"] : _l["studio.live.goLive"];
+            _goLiveButton.Content = goLabel;
+            AutomationProperties.SetName(_goLiveButton, goLabel);
+            _goLiveButton.Visibility = showGoLive ? Visibility.Visible : Visibility.Collapsed;
+            _goLiveButton.IsEnabled = _vm.CanGoLive;
+
+            var endLabel = _vm.IsEnding ? _l["studio.live.ending"] : _l["studio.live.endStream"];
+            _endStreamButton.Content = endLabel;
+            AutomationProperties.SetName(_endStreamButton, endLabel);
+            _endStreamButton.Visibility = showEnd ? Visibility.Visible : Visibility.Collapsed;
+            _endStreamButton.IsEnabled = _vm.CanEndStream;
+            _healthActions.Visibility = (showGoLive || showEnd) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // Encoder card
         Ui.Status(_selectedTitle, sel?.Title);
         string? encoderHint = sel == null ? _l["studio.live.pickStreamHint"]
             : !sel.HasEncoderIngest ? _l["studio.live.premiereNoEncoder"]
-            : sel.IsSettled ? _l["studio.live.settledNoEncoder"]
+            : (sel.IsSettled || _vm.Phase == StudioGoLivePhase.Ended) ? _l["studio.live.settledNoEncoder"]
             : _vm.IsLoadingIngest ? _l["studio.shell.loading"]
             : null;
         Ui.Status(_encoderState, encoderHint);

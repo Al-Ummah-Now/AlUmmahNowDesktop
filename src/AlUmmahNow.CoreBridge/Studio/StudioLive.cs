@@ -234,7 +234,7 @@ namespace AlUmmahNow.CoreBridge.Studio
         public DateTimeOffset? EndedAt { get; set; }
         public int? BitrateKbps { get; set; }
         public long? DroppedFrames { get; set; }
-        public int Viewers { get; set; }
+        public int? Viewers { get; set; }
         public long? ServerNowMs { get; set; }
         public StudioLiveKind Kind { get; set; }
         public bool CanModerate { get; set; }
@@ -256,7 +256,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                 EndedAt = J.Date(e, "endedAt"),
                 BitrateKbps = J.LongOrNull(e, "bitrateKbps") is long b ? (int?)b : null,
                 DroppedFrames = J.LongOrNull(e, "droppedFrames"),
-                Viewers = (int)J.Long(e, "viewers"),
+                Viewers = J.LongOrNull(e, "viewers") is long v ? (int?)v : null,
                 ServerNowMs = J.LongOrNull(e, "serverNow"),
                 Kind = StudioLiveStream.ParseKind(J.Str(e, "kind")),
                 CanModerate = J.Bool(e, "canModerate"),
@@ -299,5 +299,11 @@ namespace AlUmmahNow.CoreBridge.Studio
         Task DeleteLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default);
 
         Task<StudioLiveIngestView> GetLiveIngestAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default);
+
+        Task<StudioLiveState> GetLiveStateAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default);
+
+        Task<StudioLiveIngestView> StartLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default);
+
+        Task<StudioLiveState> EndLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default);
     }
 }

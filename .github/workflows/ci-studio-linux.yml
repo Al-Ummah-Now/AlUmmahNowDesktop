@@ -112,6 +112,7 @@ jobs:
           for theme in dark light; do
             for lang in ar en; do
               AUN_THEME=$theme run $lang live shell live-$lang-$theme artifacts/studio
+              AUN_THEME=$theme run $lang live shell live-onair-$lang-$theme artifacts/studio "" live-onair
               AUN_THEME=$theme run $lang live shell live-team-$lang-$theme artifacts/studio "" live-team
               AUN_THEME=$theme run $lang captions shell captions-$lang-$theme artifacts/studio
               AUN_THEME=$theme run $lang captions shell captions-editor-$lang-$theme artifacts/studio "" captions-editor
@@ -140,7 +141,7 @@ jobs:
           mkdir -p real && cp source.mp4 real/talk.mp4
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
-          test "$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')" = 72
+          test "$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')" = 76
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -193,6 +194,12 @@ jobs:
           grep "Only the owner can change it" artifacts/studio/brand-team-en-dark.atspi.txt
           grep -P "^button\tExport to OBS$" artifacts/studio/live-en-dark.atspi.txt
           grep -P "^button\tالتصدير إلى OBS$" artifacts/studio/live-ar-dark.atspi.txt
+          grep -P "^button\tGo live$" artifacts/studio/live-en-dark.atspi.txt
+          grep -P "^button\tابدأ البث$" artifacts/studio/live-ar-dark.atspi.txt
+          grep -P "^button\tEnd stream$" artifacts/studio/live-onair-en-dark.atspi.txt
+          grep -P "^button\tإنهاء البث$" artifacts/studio/live-onair-ar-dark.atspi.txt
+          grep "4,280 kbps" artifacts/studio/live-onair-en-dark.atspi.txt
+          grep "٤٢٨٠ ك.ب/ث" artifacts/studio/live-onair-ar-dark.atspi.txt
           grep -P "^button\tReveal stream key$" artifacts/studio/live-en-dark.atspi.txt
           grep -P "^button\tCopy server URL$" artifacts/studio/live-en-dark.atspi.txt
           grep -P "^button\tCopy stream key$" artifacts/studio/live-en-dark.atspi.txt
@@ -421,7 +428,7 @@ jobs:
             export AUN_STAGE_DIR=$PWD/staged-$lang
             # Studio screens (E19): captions and the cue editor, reports, channels and brand kit; Upload with the
             # pre-encode option (files staged) and pre-encoding (uploads running).
-            shot live "" $lang $theme 1440x900; shot live live-team $lang $theme 1440x900; shot live "" $lang $theme 1024x820
+            shot live "" $lang $theme 1440x900; shot live live-onair $lang $theme 1440x900; shot live live-team $lang $theme 1440x900; shot live "" $lang $theme 1024x820
             shot captions "" $lang $theme 1440x900; shot captions captions-editor $lang $theme 1440x900
             shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900
             shot brand "" $lang $theme 1440x900; shot brand brand-team $lang $theme 1440x900
@@ -431,7 +438,7 @@ jobs:
             shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700
             # Titles (19.5 + 19.9): a bilingual lower third in the brand kit's look and a centred title.
             shot timeline editor-titles $lang $theme 1440x900; shot timeline editor-titles $lang $theme 1024x700
-            n=$((n+17))
+            n=$((n+18))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

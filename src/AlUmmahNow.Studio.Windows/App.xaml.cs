@@ -149,6 +149,7 @@ public sealed partial class App : Application
         // AUN_REAL_MEDIA=1 runs a demo pre-encode on the real encoder and packaging (CI); otherwise demo media is simulated.
         var realMedia = !demo || DemoHooks.RealMedia;
         #if DEMO_HOOKS
+        DemoStudioServices? demoLiveServices = null;
         if (demo)
         {
             var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar");
@@ -156,6 +157,7 @@ public sealed partial class App : Application
             accounts = new DemoAccounts(localizer.Language, canned.Avatar);
             uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
             var demoServices = new DemoStudioServices(localizer.Language);
+            demoLiveServices = demoServices;
             captionsApi = demoServices;
             institutionApi = demoServices;
             insightsApi = demoServices;
@@ -294,7 +296,7 @@ public sealed partial class App : Application
         var institutionVm = new InstitutionViewModel(shell, institutionApi);
         var brand = new BrandPage(localizer, institutionVm, () => window.Window.Content?.XamlRoot,
             () => PickFileAsync(new[] { ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mp3", ".m4a", ".wav" }));
-        var liveVm = new StudioLiveViewModel(shell, liveApi);
+        var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         var livePage = new LivePage(localizer, liveVm, () => window.Window.Content?.XamlRoot, PickFolderAsync,
             suggested => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggested), localizer["studio.live.obs.fileType"], ".json"));
         EditorBrand.Attach(institutionVm, editorVm);
@@ -329,7 +331,12 @@ public sealed partial class App : Application
         // Studio screens (E19): the scene's data actually rendered, not only the shell.
         bool SceneOk() => tabName switch
         {
-            StudioPages.Live => scene == "live-team" ? !liveVm.CanManage && liveVm.Streams.Count > 0 : liveVm.Ingest != null && !liveVm.IsKeyRevealed,
+            StudioPages.Live => (scene.StartsWith("highcontrast-", StringComparison.Ordinal) ? scene["highcontrast-".Length..] : scene) switch
+            {
+                "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
+                "live-onair" => liveVm.Phase == StudioGoLivePhase.Live && liveVm.IsSignalArriving && liveVm.StreamState?.BitrateKbps > 0,
+                _ => liveVm.Ingest != null && !liveVm.IsKeyRevealed && liveVm.Phase == StudioGoLivePhase.Ready,
+            },
             StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
             StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
             StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
@@ -344,13 +351,22 @@ public sealed partial class App : Application
             _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
         };
 #endif
-        liveVm.IsTabSelected = pages.Current == StudioPages.Live;
-        pages.Changed += (_, _) => liveVm.IsTabSelected = pages.Current == StudioPages.Live;
+        var windowActive = true;
+        void SyncLiveActive()
+        {
+            var onLive = pages.Current == StudioPages.Live;
+            liveVm.IsTabSelected = onLive;
+            liveVm.IsPageActive = onLive && windowActive;
+        }
+        pages.Changed += (_, _) => SyncLiveActive();
         window.Window.Activate();
+        SyncLiveActive();
         // Features are re-read when Studio comes back to the foreground (at most once a minute).
         window.Window.Activated += (sender, e) =>
         {
-            if (e.WindowActivationState != WindowActivationState.Deactivated) _ = shell.RefreshFeaturesAsync();
+            windowActive = e.WindowActivationState != WindowActivationState.Deactivated;
+            SyncLiveActive();
+            if (windowActive) _ = shell.RefreshFeaturesAsync();
         };
         static async Task ClearSecretBoundedAsync(StudioLiveViewModel vm, CancellationToken stop)
         {
@@ -439,6 +455,11 @@ public sealed partial class App : Application
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
                 else if (act == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);
+                else if (act == "live-onair")
+                {
+                    demoLiveServices?.SimulateEncoderOnAir();
+                    _ = liveVm.RefreshHealthAsync();
+                }
                 else if (act == "preencode")
                 {
                     uploadsVm.Start();

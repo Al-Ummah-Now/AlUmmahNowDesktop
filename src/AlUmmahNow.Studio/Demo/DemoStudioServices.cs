@@ -15,6 +15,7 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
     private readonly List<StudioAsset> _assets;
     private readonly List<StudioLiveStream> _liveStreams;
     private readonly Dictionary<string, StudioLiveIngest> _liveIngests = new();
+    private readonly HashSet<string> _receivingStreams = new();
 
     private BrandKit _kit = new()
     {
@@ -406,18 +407,88 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
                 ?? throw StudioApiException.FromServer("not_found", 404, "not_found");
             if (!stream.HasEncoderIngest) throw StudioApiException.FromServer("premiere_no_ingest", 409, "premiere_no_ingest");
             var ingest = _liveIngests.TryGetValue(streamId, out var i) ? i : MakeDemoIngest("aun_live_demo_key");
-            var state = new StudioLiveState
-            {
-                StreamId = streamId,
-                SessionId = "sess-" + streamId,
-                Status = stream.Status,
-                SessionStatus = stream.Status == StudioLiveStatus.Live ? "live" : "idle",
-                Receiving = stream.Status == StudioLiveStatus.Live,
-                CanModerate = true,
-                Kind = stream.Kind,
-            };
-            return Task.FromResult(new StudioLiveIngestView(ingest, state));
+            return Task.FromResult(new StudioLiveIngestView(ingest, BuildDemoLiveState(stream)));
         }
+    }
+
+    public Task<StudioLiveState> GetLiveStateAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var stream = _liveStreams.FirstOrDefault(s => s.Id == streamId)
+                ?? throw StudioApiException.FromServer("not_found", 404, "not_found");
+            return Task.FromResult(BuildDemoLiveState(stream));
+        }
+    }
+
+    public Task<StudioLiveIngestView> StartLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var stream = _liveStreams.FirstOrDefault(s => s.Id == streamId)
+                ?? throw StudioApiException.FromServer("not_found", 404, "not_found");
+            stream.Status = StudioLiveStatus.Live;
+            stream.ActualStartTime ??= new DateTimeOffset(2026, 11, 21, 18, 15, 0, TimeSpan.Zero);
+            var ingest = _liveIngests.TryGetValue(streamId, out var i) ? i : MakeDemoIngest("aun_live_demo_key");
+            return Task.FromResult(new StudioLiveIngestView(ingest, BuildDemoLiveState(stream)));
+        }
+    }
+
+    public Task<StudioLiveState> EndLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var stream = _liveStreams.FirstOrDefault(s => s.Id == streamId)
+                ?? throw StudioApiException.FromServer("not_found", 404, "not_found");
+            stream.Status = StudioLiveStatus.Ended;
+            stream.ActualEndTime = new DateTimeOffset(2026, 11, 21, 19, 30, 0, TimeSpan.Zero);
+            stream.VodUrl = "https://cdn.alummahnow.example/vod/" + streamId + "/index.m3u8";
+            _receivingStreams.Remove(streamId);
+            return Task.FromResult(BuildDemoLiveState(stream));
+        }
+    }
+
+    /// <summary>CI screenshot scene (<c>live-onair</c>): puts <paramref name="streamId"/> on air with arriving encoder signal and live telemetry.</summary>
+    public void SimulateEncoderOnAir(string streamId = "demo-live-1")
+    {
+        lock (_gate)
+        {
+            var stream = _liveStreams.FirstOrDefault(s => s.Id == streamId);
+            if (stream == null) return;
+            stream.Status = StudioLiveStatus.Live;
+            stream.ActualStartTime = new DateTimeOffset(2026, 11, 21, 18, 15, 0, TimeSpan.Zero);
+            _receivingStreams.Add(streamId);
+        }
+    }
+
+    private StudioLiveState BuildDemoLiveState(StudioLiveStream stream)
+    {
+        var receiving = _receivingStreams.Contains(stream.Id);
+        var isLive = stream.Status == StudioLiveStatus.Live;
+        var isEnded = stream.IsSettled;
+        return new StudioLiveState
+        {
+            StreamId = stream.Id,
+            SessionId = "sess-" + stream.Id,
+            Status = stream.Status,
+            SessionStatus = isEnded ? "ended" : isLive ? "live" : "idle",
+            Receiving = isLive && receiving,
+            StartedAt = stream.ActualStartTime,
+            EndedAt = stream.ActualEndTime,
+            BitrateKbps = isLive && receiving ? 4280 : null,
+            Viewers = isLive ? (receiving ? 148 : 0) : null,
+            VodUrl = stream.VodUrl,
+            CanModerate = true,
+            Kind = stream.Kind,
+            Chat = new StudioLiveChatState
+            {
+                Enabled = stream.AllowChat,
+                Replay = stream.ChatReplay,
+                SlowModeSeconds = stream.SlowModeSeconds,
+                SubscribersOnly = stream.SubscribersOnly,
+                CanPost = !isEnded && stream.AllowChat,
+            },
+        };
     }
 }
 
