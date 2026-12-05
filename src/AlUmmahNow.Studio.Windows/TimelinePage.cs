@@ -264,6 +264,13 @@ internal sealed class TimelinePage
 
     public ScrollViewer Root { get; }
 
+    /// <summary>CI: whether preview frame decoding, clip waveforms, and title overlay rendering have settled.</summary>
+    public bool IsSceneSettled =>
+        !_vm.IsBusy
+        && !_vm.IsExporting
+        && (_vm.Clips.Count == 0 || (!_frameBusy && _frameKey == _frameWanted && _vm.Clips.All(c => _waves.TryGet(c.Path, out _))))
+        && (_vm.TitlesOnScreen.Count == 0 || _overlay.Source != null);
+
     /// <summary>An icon and a name for each lane, level with it, as in the first Timeline picture.</summary>
     private StackPanel LaneNames()
     {

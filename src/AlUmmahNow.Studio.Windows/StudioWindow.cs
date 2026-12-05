@@ -50,6 +50,7 @@ internal sealed class StudioWindow
     private readonly Border _search;
     private TextBox? _searchText;
     private bool _readySettled;
+    private bool _keepSearchFocus;
     private readonly Grid _titleBar = new() { Height = 48 };
     private readonly List<ListViewItem> _order = new();
     private StudioPages? _studioPages;
@@ -255,6 +256,7 @@ internal sealed class StudioWindow
 
     private void Settle()
     {
+        if (_keepSearchFocus) return;
         // The header search, or a page's own field (WinUI focuses the first one it finds).
         if (!SearchHasFocus && !Typing()) return;
         if (_nav.SelectedItem is ListViewItem selected) selected.Focus(FocusState.Programmatic);
@@ -263,8 +265,16 @@ internal sealed class StudioWindow
 
     private bool Typing() => Window.Content?.XamlRoot is { } r && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(r) is TextBox or PasswordBox or RichEditBox or AutoSuggestBox;
 
+    /// <summary>CI: whether the header search is visible and laid out so it can take keyboard focus.</summary>
+    public bool CanFocusSearch => _search.Visibility == Visibility.Visible && _searchText is { IsLoaded: true, ActualWidth: > 0 };
+
     /// <summary>The header search takes the keyboard (Control+K, "/", and a CI scene).</summary>
-    public bool FocusSearch() => _search.Visibility == Visibility.Visible && _searchText != null && _searchText.Focus(FocusState.Keyboard);
+    public bool FocusSearch()
+    {
+        if (_search.Visibility != Visibility.Visible || _searchText is not { IsLoaded: true }) return false;
+        _keepSearchFocus = true;
+        return _searchText.Focus(FocusState.Keyboard);
+    }
 
     /// <summary>The title-bar search was submitted: the Videos page searches for the text.</summary>
     public event EventHandler<string>? SearchRequested;

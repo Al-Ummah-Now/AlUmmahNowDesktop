@@ -255,11 +255,17 @@ internal sealed class VideosPage
             case "deleted":
             case "deleted-open":
                 _deletedExpander.IsExpanded = scene == "deleted-open";
-                // To the end of the page, once it has opened
+                // Scroll to the end of the page as soon as the expander layout settles.
+                var scrollTries = 0;
                 _sceneTimer = _list.DispatcherQueue.CreateTimer();
-                _sceneTimer.Interval = TimeSpan.FromMilliseconds(1500);
-                _sceneTimer.IsRepeating = false;
-                _sceneTimer.Tick += (_, _) => _deletedCard?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false });
+                _sceneTimer.Interval = TimeSpan.FromMilliseconds(150);
+                _sceneTimer.IsRepeating = true;
+                _sceneTimer.Tick += (_, _) =>
+                {
+                    scrollTries++;
+                    _deletedCard?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false });
+                    if (DeletedIsShown || scrollTries >= 25) _sceneTimer.Stop();
+                };
                 _sceneTimer.Start();
                 break;
         }
