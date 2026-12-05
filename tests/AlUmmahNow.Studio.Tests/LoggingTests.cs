@@ -16,6 +16,8 @@ public sealed class LoggingTests
     [InlineData("POST token=rt-123&token_type_hint=refresh_token", "POST token=[redacted]&token_type_hint=refresh_token")]
     [InlineData("http://127.0.0.1:5/auth/callback?code=abc&state=xyz", "http://127.0.0.1:5/auth/callback?code=[redacted]&state=[redacted]")]
     [InlineData("{\"refresh_token\":\"r1\"}", "{\"refresh_token\":\"[redacted]\"}")]
+    [InlineData("{\"streamKey\":\"aun_live_secret123\"}", "{\"streamKey\":\"[redacted]\"}")]
+    [InlineData("ingest?stream_key=sk_999&mode=rtmp", "ingest?stream_key=[redacted]&mode=rtmp")]
     [InlineData("/api/videos?q=تفسير&limit=8", "/api/videos?q=[redacted]&limit=8")]
     [InlineData("upload 3 of 7 finished", "upload 3 of 7 finished")]
     public void ScrubsSecretsAndPersonalData(string input, string expected) => Assert.Equal(expected, LogScrubber.Scrub(input));

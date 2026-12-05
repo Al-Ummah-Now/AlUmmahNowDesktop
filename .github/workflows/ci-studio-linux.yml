@@ -105,12 +105,14 @@ jobs:
           run ar timeline "" timeline-ar artifacts/studio
           run ar encode encode:$PWD/source.mp4 encode-ar artifacts/studio
           run en encode encode:$PWD/source.mp4 encode-en artifacts/studio
-          # Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics feature_off leave no tab.
-          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule run en uploads shell features-off-en artifacts/studio
-          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule run ar uploads shell features-off-ar artifacts/studio
-          # Studio screens (E19): captions and the cue editor, reports, channels and brand kit, pre-encode; dark and light.
+          # Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live feature_off leave no tab.
+          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live run en uploads shell features-off-en artifacts/studio
+          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live run ar uploads shell features-off-ar artifacts/studio
+          # Studio screens (E19): live control room, captions and the cue editor, reports, channels and brand kit, pre-encode; dark and light.
           for theme in dark light; do
             for lang in ar en; do
+              AUN_THEME=$theme run $lang live shell live-$lang-$theme artifacts/studio
+              AUN_THEME=$theme run $lang live shell live-team-$lang-$theme artifacts/studio "" live-team
               AUN_THEME=$theme run $lang captions shell captions-$lang-$theme artifacts/studio
               AUN_THEME=$theme run $lang captions shell captions-editor-$lang-$theme artifacts/studio "" captions-editor
               AUN_THEME=$theme run $lang reports shell reports-$lang-$theme artifacts/studio
@@ -138,14 +140,14 @@ jobs:
           mkdir -p real && cp source.mp4 real/talk.mp4
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
-          test "$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')" = 64
+          test "$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')" = 72
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
           fi
-          grep -q "page=uploads upload=True analytics=True bulkSchedule=True" artifacts/studio/shell-en.log
-          grep -q "page=videos upload=False analytics=False bulkSchedule=False" artifacts/studio/features-off-en.log
-          grep -q "page=videos upload=False analytics=False bulkSchedule=False" artifacts/studio/features-off-ar.log
+          grep -q "page=uploads upload=True analytics=True bulkSchedule=True live=True" artifacts/studio/shell-en.log
+          grep -q "page=videos upload=False analytics=False bulkSchedule=False live=False" artifacts/studio/features-off-en.log
+          grep -q "page=videos upload=False analytics=False bulkSchedule=False live=False" artifacts/studio/features-off-ar.log
           # Both pictures are the frames asked for (#135: a frame left from before the seek, at 0 s, had no title).
           grep "TITLE CHECK" artifacts/studio/editor-titles-export-ar.log
           grep -q "TITLE CHECK at 1500 ms (frame at 1500 ms): want .*; ok$" artifacts/studio/editor-titles-export-ar.log
@@ -171,7 +173,7 @@ jobs:
           grep -q "searchFocused=False" artifacts/studio/shell-en.log
           grep -q "searchFocused=False" artifacts/studio/shell-ar.log
           # No text field at all on open, on any page (the Videos page has its own search field).
-          for n in shell-en shell-ar videos-en videos-ar; do grep -q "fieldFocused=False" artifacts/studio/$n.log; done
+          for n in shell-en shell-ar videos-en videos-ar live-en-dark live-ar-dark; do grep -q "fieldFocused=False" artifacts/studio/$n.log; done
           grep -P "^check box\tSeerah" artifacts/studio/videos-en.atspi.txt
           # The rows that open the table and the deleted videos have their names, and say whether they are open, before
           # and after they are pressed.
@@ -189,6 +191,13 @@ jobs:
           grep -P "^button\tExport CSV$" artifacts/studio/reports-video-en-dark.atspi.txt
           grep -P "^button\tSave brand kit$" artifacts/studio/brand-en-dark.atspi.txt
           grep "Only the owner can change it" artifacts/studio/brand-team-en-dark.atspi.txt
+          grep -P "^button\tExport to OBS$" artifacts/studio/live-en-dark.atspi.txt
+          grep -P "^button\tالتصدير إلى OBS$" artifacts/studio/live-ar-dark.atspi.txt
+          grep -P "^button\tReveal stream key$" artifacts/studio/live-en-dark.atspi.txt
+          grep -P "^button\tCopy server URL$" artifacts/studio/live-en-dark.atspi.txt
+          grep -P "^button\tCopy stream key$" artifacts/studio/live-en-dark.atspi.txt
+          ! grep -q "aun_live_k9m4x7q2w8p5n3v6r1t0" artifacts/studio/live-en-dark.atspi.txt
+          grep "Only the channel's owner and admins can create live streams" artifacts/studio/live-team-en-dark.atspi.txt
           grep -P "^check box\tPre-encode renditions on this computer$" artifacts/studio/upload-staged-en.atspi.txt
           gst-discoverer-1.0 source.mp4.out.mp4 | tee artifacts/studio/discover.txt
           grep -qi 'h.264' artifacts/studio/discover.txt
@@ -412,6 +421,7 @@ jobs:
             export AUN_STAGE_DIR=$PWD/staged-$lang
             # Studio screens (E19): captions and the cue editor, reports, channels and brand kit; Upload with the
             # pre-encode option (files staged) and pre-encoding (uploads running).
+            shot live "" $lang $theme 1440x900; shot live live-team $lang $theme 1440x900; shot live "" $lang $theme 1024x820
             shot captions "" $lang $theme 1440x900; shot captions captions-editor $lang $theme 1440x900
             shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900
             shot brand "" $lang $theme 1440x900; shot brand brand-team $lang $theme 1440x900
@@ -421,7 +431,7 @@ jobs:
             shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700
             # Titles (19.5 + 19.9): a bilingual lower third in the brand kit's look and a centred title.
             shot timeline editor-titles $lang $theme 1440x900; shot timeline editor-titles $lang $theme 1024x700
-            n=$((n+14))
+            n=$((n+17))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

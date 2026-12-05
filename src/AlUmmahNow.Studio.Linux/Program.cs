@@ -20,6 +20,7 @@ using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Institution;
+using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Engines;
 using AlUmmahNow.Studio.Timeline;
 
@@ -79,6 +80,7 @@ Func<string, IUploadService> uploadServiceFor;
 ICaptionsApi captionsApi;
 IInstitutionApi institutionApi;
 IInsightsApi insightsApi;
+IStudioLiveApi liveApi;
 IOnDeviceTranscriber transcriber;
 IRenditionsApi renditionsApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
@@ -97,6 +99,7 @@ if (demo)
     captionsApi = demoServices;
     institutionApi = demoServices;
     insightsApi = demoServices;
+    liveApi = demoServices;
     renditionsApi = demoServices;
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
@@ -113,6 +116,7 @@ else
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
+    liveApi = services;
     renditionsApi = services;
     transcriber = new CoreOnDeviceTranscriber(modelsDir);
 }
@@ -208,9 +212,12 @@ app.OnActivate += (_, _) =>
     var reports = new InsightsPage(localizer, insightsVm, window.Window);
     var institutionVm = new InstitutionViewModel(shell, institutionApi);
     var brand = new BrandPage(localizer, institutionVm, window.Window);
+    var liveVm = new StudioLiveViewModel(shell, liveApi);
+    var livePage = new LivePage(localizer, liveVm, window.Window);
     EditorBrand.Attach(institutionVm, editorVm);
     window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "document-send-symbolic", uploads.Root);
     window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], "view-list-symbolic", videos.Root);
+    window.AddPage(StudioPages.Live, localizer["studio.tab.live"], "camera-video-symbolic", livePage.Root);
     window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "media-view-subtitles-symbolic", captions.Root);
     window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], "power-profile-performance-symbolic", analytics.Root);
     window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], "x-office-spreadsheet-symbolic", reports.Root);
@@ -251,6 +258,7 @@ app.OnActivate += (_, _) =>
     // Studio screens (E19): the scene's data actually rendered, not only the shell.
     bool SceneOk() => tabName switch
     {
+        StudioPages.Live => scene == "live-team" ? !liveVm.CanManage && liveVm.Streams.Count > 0 : liveVm.Ingest != null && !liveVm.IsKeyRevealed,
         StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
         StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
         StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
@@ -265,6 +273,8 @@ app.OnActivate += (_, _) =>
         _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
     };
 #endif
+    liveVm.IsTabSelected = pages.Current == StudioPages.Live;
+    pages.Changed += (_, _) => liveVm.IsTabSelected = pages.Current == StudioPages.Live;
     window.Window.Present();
     // Features are re-read when Studio comes back to the foreground (at most once a minute).
     window.Window.OnNotify += (sender, e) =>
@@ -276,6 +286,7 @@ app.OnActivate += (_, _) =>
     {
         uploadsVm.Tick();
         encodePage.Tick();
+        liveVm.Tick();
         return true;
     });
     var closing = new CancellationTokenSource();
@@ -283,6 +294,7 @@ app.OnActivate += (_, _) =>
     app.OnShutdown += (_, _) =>
     {
         closing.Cancel();
+        liveVm.ClearCopiedSecret();
         uploadsVm.Dispose();
     };
 
@@ -319,6 +331,7 @@ app.OnActivate += (_, _) =>
             else if (scene.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(scene);
             else if (scene == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
             else if (scene == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
+            else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);
             // The uploads card fits under the drop zone, so the page stays at the top: the frame shows the whole page head.
             else if (scene == "preencode") uploadsVm.Start();
             else if (scene == "signout") window.AskSignOut();
@@ -409,7 +422,7 @@ app.OnActivate += (_, _) =>
             var updateWrong = updateScene?.Wrong(updateViews);
             pass = pass && updateWrong == null;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
-            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} RESULT {(pass ? "PASS" : "FAIL")}");
+            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} RESULT {(pass ? "PASS" : "FAIL")}");
             exitCode = pass ? 0 : 3;
             app.Quit();
             return false;

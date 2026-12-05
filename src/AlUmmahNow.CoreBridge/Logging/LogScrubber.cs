@@ -17,7 +17,7 @@ namespace AlUmmahNow.CoreBridge.Logging
 
         // key=value in query strings, forms and JSON-ish text.
         private static readonly Regex SecretParam = new Regex(
-            @"(?i)\b(access_?token|refresh_?token|id_?token|session_?token|token|api_?key|code|code_?verifier|state|password|secret|signature|authorizationsignature|q)(""?\s*[:=]\s*""?)([^&\s"",;]+)",
+            @"(?i)\b(access_?token|refresh_?token|id_?token|session_?token|token|api_?key|stream_?key|code|code_?verifier|state|password|secret|signature|authorizationsignature|q)(""?\s*[:=]\s*""?)([^&\s"",;]+)",
             RegexOptions.Compiled);
 
         public static string Scrub(string? text)

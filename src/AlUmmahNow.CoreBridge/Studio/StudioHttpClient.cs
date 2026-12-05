@@ -124,8 +124,7 @@ namespace AlUmmahNow.CoreBridge.Studio
 
                     if (status == 429)
                     {
-                        var after = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(5);
-                        throw new RateLimitedException(after);
+                        throw RateLimited(response.Headers.RetryAfter?.Delta, bytes);
                     }
 
                     throw Error(what, status, bytes);
@@ -175,9 +174,14 @@ namespace AlUmmahNow.CoreBridge.Studio
                 var root = doc.RootElement;
                 if (root.ValueKind == JsonValueKind.Object)
                 {
-                    if (root.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String) code = e.GetString();
-                    // Gated routes answer { "success": false, "code": "feature_off" }.
-                    if (code == null && root.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String) code = c.GetString();
+                    // Routes sending both a machine "code" and human "error" sentence prefer "code"; NAT-S2 routes
+                    // sending { "success": false, "error": "draft_exists" } fall back to "error".
+                    if (root.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String) code = c.GetString();
+                    if (code == null && root.TryGetProperty("error", out var e))
+                    {
+                        if (e.ValueKind == JsonValueKind.String) code = e.GetString();
+                        else if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("code", out var ec) && ec.ValueKind == JsonValueKind.String) code = ec.GetString();
+                    }
                     if (root.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String) reason = r.GetString();
                     if (root.TryGetProperty("segment", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var si)) segment = si;
                     if (root.TryGetProperty("missing", out var m) && m.ValueKind == JsonValueKind.Array)
@@ -193,6 +197,32 @@ namespace AlUmmahNow.CoreBridge.Studio
 
             var message = what + " failed: HTTP " + status.ToString(CultureInfo.InvariantCulture) + (code == null ? "" : " " + code);
             return StudioApiException.FromServer(message, status, code, missing, reason, segment);
+        }
+
+        internal static RateLimitedException RateLimited(TimeSpan? headerDelta, byte[] body)
+        {
+            string? code = null;
+            double? bodySeconds = null;
+            if (body.Length > 0)
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    var root = doc.RootElement;
+                    if (root.ValueKind == JsonValueKind.Object)
+                    {
+                        if (root.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String) code = c.GetString();
+                        if (root.TryGetProperty("retryAfter", out var ra) && ra.ValueKind == JsonValueKind.Number) bodySeconds = ra.GetDouble();
+                    }
+                }
+                catch (JsonException)
+                {
+                }
+            }
+
+            var after = headerDelta
+                ?? (bodySeconds is double s && s > 0 ? TimeSpan.FromSeconds(s) : TimeSpan.FromSeconds(5));
+            return new RateLimitedException(after, code);
         }
 
         private static JsonDocument Parse(byte[] body, string what)

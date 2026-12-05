@@ -84,8 +84,8 @@ namespace AlUmmahNow.CoreBridge.Studio
         Task CancelAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default);
     }
 
-    /// <summary>The NAT-S2 Studio routes over <see cref="StudioHttpClient"/>.</summary>
-    public sealed class StudioServicesClient : ICaptionsApi, IInstitutionApi, IInsightsApi, IRenditionsApi
+    /// <summary>The NAT-S2 and Studio Live routes over <see cref="StudioHttpClient"/>.</summary>
+    public sealed class StudioServicesClient : ICaptionsApi, IInstitutionApi, IInsightsApi, IRenditionsApi, IStudioLiveApi
     {
         private readonly StudioHttpClient _http;
 
@@ -267,5 +267,47 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public async Task CancelAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default) =>
             (await _http.SendJsonAsync(HttpMethod.Delete, Renditions(videoId) + "/" + Seg(stagingId), channelId, null, null, cancellationToken).ConfigureAwait(false)).Dispose();
+
+        // Live control room (E19 19.7)
+
+        private static string LiveStreamPath(string streamId) => "/api/live-streams/" + Seg(streamId);
+
+        private static StudioLiveStream OneLiveStream(JsonElement root)
+        {
+            var payload = J.Result(root);
+            var stream = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("stream", out var s) && s.ValueKind == JsonValueKind.Object ? s : payload;
+            var parsed = StudioLiveStream.Read(stream);
+            if (string.IsNullOrEmpty(parsed.Id)) throw new StudioApiException("The live stream was not returned");
+            return parsed;
+        }
+
+        public Task<StudioLiveQuota?> LiveQuotaAsync(CancellationToken cancellationToken = default) =>
+            Json(HttpMethod.Get, "/api/me/creator", null, null, StudioLiveQuota.Read, null, cancellationToken);
+
+        public Task<StudioLivePage> ListLiveStreamsAsync(string channelId, string? cursor = null, int limit = 30, CancellationToken cancellationToken = default)
+        {
+            var q = new Dictionary<string, string>
+            {
+                ["channelId"] = channelId ?? "",
+                ["limit"] = limit.ToString(CultureInfo.InvariantCulture),
+            };
+            if (!string.IsNullOrEmpty(cursor)) q["cursor"] = cursor!;
+            return Json(HttpMethod.Get, "/api/live-streams", channelId, null, StudioLivePage.Read, q, cancellationToken);
+        }
+
+        public Task<StudioLiveStream> GetLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default) =>
+            Json(HttpMethod.Get, LiveStreamPath(streamId), channelId, null, OneLiveStream, null, cancellationToken);
+
+        public Task<StudioLiveStream> CreateLiveStreamAsync(StudioLiveCreateRequest request, string? channelId = null, CancellationToken cancellationToken = default)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            return Json(HttpMethod.Post, "/api/live-streams", channelId, request.ToJson(), OneLiveStream, null, cancellationToken);
+        }
+
+        public async Task DeleteLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default) =>
+            (await _http.SendJsonAsync(HttpMethod.Delete, LiveStreamPath(streamId), channelId, null, null, cancellationToken).ConfigureAwait(false)).Dispose();
+
+        public Task<StudioLiveIngestView> GetLiveIngestAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default) =>
+            Json(HttpMethod.Get, LiveStreamPath(streamId) + "/ingest", channelId, null, StudioLiveIngestView.Read, null, cancellationToken);
     }
 }

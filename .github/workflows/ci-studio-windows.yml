@@ -111,24 +111,26 @@ jobs:
           ./scripts/windows-studio-scenario.ps1 $exe en analytics shell analytics-en $out
           ./scripts/windows-studio-scenario.ps1 $exe ar timeline "" timeline-ar $out
           ./scripts/windows-studio-scenario.ps1 $exe en encode "encode:$source" encode-en $out
-          # Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics feature_off leave no tab.
-          $env:AUN_DEMO_FEATURES_OFF = "upload,analytics,bulkSchedule"
+          # Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live feature_off leave no tab.
+          $env:AUN_DEMO_FEATURES_OFF = "upload,analytics,bulkSchedule,live"
           ./scripts/windows-studio-scenario.ps1 $exe en uploads shell features-off-en $out
           ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell features-off-ar $out
           $env:AUN_DEMO_FEATURES_OFF = ""
           foreach ($n in "features-off-en","features-off-ar") {
-            if (-not (Select-String -Quiet -SimpleMatch "page=videos upload=False analytics=False bulkSchedule=False" "artifacts/studio/$n.txt")) { throw "$n still shows Upload or Analytics" }
+            if (-not (Select-String -Quiet -SimpleMatch "page=videos upload=False analytics=False bulkSchedule=False live=False" "artifacts/studio/$n.txt")) { throw "$n still shows Upload, Analytics or Live" }
             if (Select-String -Quiet -SimpleMatch "`tPage_uploads`t" "artifacts/studio/$n.uia.txt") { throw "$n exposes the Upload tab" }
             if (Select-String -Quiet -SimpleMatch "`tPage_analytics`t" "artifacts/studio/$n.uia.txt") { throw "$n exposes the Analytics tab" }
+            if (Select-String -Quiet -SimpleMatch "`tPage_live`t" "artifacts/studio/$n.uia.txt") { throw "$n exposes the Live tab" }
           }
-          if (-not (Select-String -Quiet -SimpleMatch "page=uploads upload=True analytics=True bulkSchedule=True" "artifacts/studio/shell-en.txt")) { throw "shell-en lost Upload or Analytics" }
+          if (-not (Select-String -Quiet -SimpleMatch "page=uploads upload=True analytics=True bulkSchedule=True live=True" "artifacts/studio/shell-en.txt")) { throw "shell-en lost Upload, Analytics or Live" }
           if (-not (Select-String -Quiet -SimpleMatch "`tPage_uploads`t" "artifacts/studio/shell-en.uia.txt")) { throw "shell-en has no Upload tab" }
-          # Studio screens (E19): captions, reports, brand kit and pre-encode in both languages, dark and light.
+          if (-not (Select-String -Quiet -SimpleMatch "`tPage_live`t" "artifacts/studio/shell-en.uia.txt")) { throw "shell-en has no Live tab" }
+          # Studio screens (E19): live control room, captions, reports, brand kit and pre-encode in both languages, dark and light.
           $screens = @()
           foreach ($theme in "dark","light") {
             $env:AUN_THEME = $theme
             foreach ($lang in "ar","en") {
-              $runs = @(@("captions","captions",""), @("captions-editor","captions","captions-editor"), @("reports","reports",""), @("reports-video","reports","reports-video"), @("brand","brand",""), @("brand-team","brand","brand-team"), @("preencode","uploads","preencode"))
+              $runs = @(@("live","live",""), @("live-team","live","live-team"), @("captions","captions",""), @("captions-editor","captions","captions-editor"), @("reports","reports",""), @("reports-video","reports","reports-video"), @("brand","brand",""), @("brand-team","brand","brand-team"), @("preencode","uploads","preencode"))
               foreach ($r in $runs) {
                 $n = "$($r[0])-$lang-$theme"
                 if ($r[2] -eq "preencode") { $env:AUN_STAGE_DIR = $stage }
@@ -181,6 +183,13 @@ jobs:
           if (-not (Select-String -Quiet "`tAnalyticsScope`tShow" artifacts/studio/reports-en-dark.uia.txt)) { throw "analytics scope has no accessible name" }
           if (-not (Select-String -Quiet -SimpleMatch "Switch to Masjid Media Team" artifacts/studio/brand-en-dark.uia.txt)) { throw "channel switch buttons have no accessible names" }
           if (-not (Select-String -Quiet -SimpleMatch "Only the owner can change it" artifacts/studio/brand-team-en-dark.uia.txt)) { throw "read-only brand kit not announced" }
+          if (-not (Select-String -Quiet "`tLiveExportObs`tExport to OBS" artifacts/studio/live-en-dark.uia.txt)) { throw "OBS export button not exposed" }
+          if (-not (Select-String -Quiet "`tLiveExportObs`tالتصدير إلى OBS" artifacts/studio/live-ar-dark.uia.txt)) { throw "Arabic OBS export button not exposed" }
+          if (-not (Select-String -Quiet "`tLiveRevealKey`tReveal stream key" artifacts/studio/live-en-dark.uia.txt)) { throw "reveal key button not exposed" }
+          if (-not (Select-String -Quiet "`tLiveCopyServerUrl`tCopy server URL" artifacts/studio/live-en-dark.uia.txt)) { throw "copy server URL button not exposed" }
+          if (-not (Select-String -Quiet "`tLiveCopyStreamKey`tCopy stream key" artifacts/studio/live-en-dark.uia.txt)) { throw "copy stream key button not exposed" }
+          if (Select-String -Quiet -SimpleMatch "aun_live_k9m4x7q2w8p5n3v6r1t0" artifacts/studio/live-en-dark.uia.txt) { throw "stream key exposed before reveal" }
+          if (-not (Select-String -Quiet -SimpleMatch "Only the channel's owner and admins can create live streams" artifacts/studio/live-team-en-dark.uia.txt)) { throw "read-only live notice not announced" }
           if (-not (Select-String -Quiet -SimpleMatch "Split at playhead" artifacts/studio/editor-en-dark.uia.txt)) { throw "editor tools not exposed" }
           if (-not (Select-String -Quiet -SimpleMatch "opening" artifacts/studio/editor-en-dark.uia.txt)) { throw "editor clip list not exposed" }
           if (-not (Select-String -Quiet -SimpleMatch "titleInExport=True" artifacts/studio/editor-titles-export-ar.txt)) { throw "the lower third is not in the exported video" }
@@ -213,7 +222,7 @@ jobs:
           # Studio opens at rest, as the web: the header search never takes focus on its own.
           foreach ($n in "shell-en","shell-ar") { if (-not (Select-String -Quiet -SimpleMatch "searchFocused=False" "artifacts/studio/$n.txt")) { throw "$n opened with focus in the header search" } }
           # No text field at all on open, on any page (the Videos page has its own search field).
-          foreach ($n in "shell-en","shell-ar","videos-en","videos-ar") { if (-not (Select-String -Quiet -SimpleMatch "fieldFocused=False" "artifacts/studio/$n.txt")) { throw "$n opened with focus in a text field" } }
+          foreach ($n in "shell-en","shell-ar","videos-en","videos-ar","live-en-dark","live-ar-dark") { if (-not (Select-String -Quiet -SimpleMatch "fieldFocused=False" "artifacts/studio/$n.txt")) { throw "$n opened with focus in a text field" } }
           if (-not (Select-String -Quiet -SimpleMatch "Masjid Media Team · Channel · Editor" artifacts/studio/channels-en.uia.txt)) { throw "channel options are not tagged 'Channel'" }
           if (-not (Select-String -Quiet -SimpleMatch "فريق إعلام المسجد، قناة، محرّر" artifacts/studio/channels-ar.uia.txt)) { throw "Arabic channel options are not tagged «قناة»" }
           if (-not (Select-String -Quiet -SimpleMatch "Switch to Noor Channel" artifacts/studio/accounts-en.uia.txt)) { throw "people are not in the identity menu" }
@@ -256,7 +265,7 @@ jobs:
           $env:AUN_EDITOR_FILES = "$clips/Khutbah highlights, gratitude.mp4|$clips/حديث الأسبوع، الرفق في دقيقة.mp4"
           $failed = @()
           foreach ($lang in "en","ar") { foreach ($theme in "dark","light") {
-            foreach ($shot in @(@("timeline","editor","1440x900"), @("timeline","editor","1024x700"), @("timeline","editor-titles","1440x900"), @("timeline","editor-titles","1024x700"), @("captions","","1440x900"), @("captions","captions-editor","1440x900"), @("reports","","1440x900"), @("reports","reports-video","1440x900"), @("brand","","1440x900"), @("brand","brand-team","1440x900"), @("uploads","preencode","1440x900"), @("uploads","","1440x900"), @("uploads","channels","1440x900"), @("uploads","","1920x1032"), @("uploads","","1024x700"), @("uploads","scheduled","1440x900"), @("uploads","schedulepick","1440x900"), @("uploads","schedulesoon","1440x900"), @("uploads","schedulesoonpick","1440x900"), @("uploads","schedulepick","1024x700"), @("videos","","1440x900"), @("videos","bulk","1440x900"), @("videos","private","1440x900"), @("videos","deleted","1440x900"), @("videos","deleted-open","1440x900"), @("videos","searchfocus","1440x900"), @("videos","searchhover","1440x900"), @("videos","","1920x1032"), @("videos","","1024x700"), @("analytics","","1440x900"), @("analytics","cardhover","1440x900"), @("analytics","","1920x1032"), @("analytics","","1024x700"), @("timeline","","1440x900"), @("encode","","1440x900"), @("encode","active","1440x900"), @("timeline","","1024x700"), @("settings","","1440x900"), @("settings","","1024x700"))) {
+            foreach ($shot in @(@("live","","1440x900"), @("live","live-team","1440x900"), @("live","","1024x700"), @("timeline","editor","1440x900"), @("timeline","editor","1024x700"), @("timeline","editor-titles","1440x900"), @("timeline","editor-titles","1024x700"), @("captions","","1440x900"), @("captions","captions-editor","1440x900"), @("reports","","1440x900"), @("reports","reports-video","1440x900"), @("brand","","1440x900"), @("brand","brand-team","1440x900"), @("uploads","preencode","1440x900"), @("uploads","","1440x900"), @("uploads","channels","1440x900"), @("uploads","","1920x1032"), @("uploads","","1024x700"), @("uploads","scheduled","1440x900"), @("uploads","schedulepick","1440x900"), @("uploads","schedulesoon","1440x900"), @("uploads","schedulesoonpick","1440x900"), @("uploads","schedulepick","1024x700"), @("videos","","1440x900"), @("videos","bulk","1440x900"), @("videos","private","1440x900"), @("videos","deleted","1440x900"), @("videos","deleted-open","1440x900"), @("videos","searchfocus","1440x900"), @("videos","searchhover","1440x900"), @("videos","","1920x1032"), @("videos","","1024x700"), @("analytics","","1440x900"), @("analytics","cardhover","1440x900"), @("analytics","","1920x1032"), @("analytics","","1024x700"), @("timeline","","1440x900"), @("encode","","1440x900"), @("encode","active","1440x900"), @("timeline","","1024x700"), @("settings","","1440x900"), @("settings","","1024x700"))) {
               $state = if ($shot[1]) { $shot[1] } else { "closed" }
               $name = "windows-$($shot[0])-$state-$lang-$theme-$($shot[2])"
               ./scripts/windows-studio-shot.ps1 $exe $lang $theme $shot[2] $shot[1] $name $out $shot[0]
@@ -296,7 +305,7 @@ jobs:
               if ($tab -eq "videos") { ./scripts/high-contrast.ps1 off }
             }
             # page, scene, demo (0: signed out)
-            $high = @(@("videos","highcontrast","1"), @("timeline","highcontrast","1"), @("analytics","highcontrast","1"), @("uploads","highcontrast","1"), @("settings","highcontrast","1"), @("encode","highcontrast","1"), @("videos","highcontrast-edit","1"), @("videos","highcontrast-delete","1"), @("uploads","highcontrast-channels","1"), @("uploads","highcontrast-schedulepick","1"), @("uploads","highcontrast-schedulesoon","1"), @("timeline","highcontrast","0"))
+            $high = @(@("live","highcontrast","1"), @("videos","highcontrast","1"), @("timeline","highcontrast","1"), @("analytics","highcontrast","1"), @("uploads","highcontrast","1"), @("settings","highcontrast","1"), @("encode","highcontrast","1"), @("videos","highcontrast-edit","1"), @("videos","highcontrast-delete","1"), @("uploads","highcontrast-channels","1"), @("uploads","highcontrast-schedulepick","1"), @("uploads","highcontrast-schedulesoon","1"), @("timeline","highcontrast","0"))
             foreach ($lang in "en","ar") { foreach ($h in $high) {
               $name = "windows-$(if ($h[2] -eq "0") { "signin" } else { $h[0] })-$($h[1])-$lang-dark-1440x900"
               ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 $h[1] $name $out $h[0] $h[2]
