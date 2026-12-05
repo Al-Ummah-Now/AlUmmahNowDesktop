@@ -74,11 +74,14 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     [ObservableProperty] private string? _noticeKey;
     [ObservableProperty] private IReadOnlyList<object> _noticeArgs = Array.Empty<object>();
 
+    private Func<string, object[], Task<bool>> _confirm = (_, _) => Task.FromResult(false);
+
     public StudioLiveViewModel(StudioShellViewModel shell, IStudioLiveApi api, Func<DateTimeOffset>? now = null)
     {
         _shell = shell;
         _api = api;
         _now = now ?? (() => DateTimeOffset.UtcNow);
+        Chat = new StudioLiveChatViewModel(shell, api, _now);
         _shell.ChannelChanged += (_, _) => OnShellScopeChanged();
         _shell.PropertyChanged += (_, e) =>
         {
@@ -86,7 +89,17 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         };
     }
 
-    public Func<string, object[], Task<bool>> Confirm { get; set; } = (_, _) => Task.FromResult(false);
+    public StudioLiveChatViewModel Chat { get; }
+
+    public Func<string, object[], Task<bool>> Confirm
+    {
+        get => _confirm;
+        set
+        {
+            _confirm = value ?? ((_, _) => Task.FromResult(false));
+            Chat.Confirm = _confirm;
+        }
+    }
 
     public Func<Task<string?>> PickObsFolder { get; set; } = () => Task.FromResult<string?>(null);
 
@@ -259,6 +272,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
     partial void OnIsPageActiveChanged(bool value)
     {
+        Chat.IsPageActive = value;
         if (value && SelectedStream is { HasEncoderIngest: true } && !IsHealthSettled && _nextHealthPollAt == DateTimeOffset.MaxValue)
         {
             _nextHealthPollAt = _now();
@@ -361,6 +375,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         ErrorKey = null;
         IngestErrorKey = null;
         ClearNotice();
+        Chat.Reset();
     }
 
     /// <summary>Clears any copied stream credential if this session still owns that clipboard write.</summary>
@@ -534,9 +549,12 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         IngestErrorKey = null;
         _nextHealthPollAt = DateTimeOffset.MaxValue;
 
+        var chatTask = Chat.AttachStreamAsync(stream, null, Phase);
+
         if (stream == null || !stream.HasEncoderIngest || _shell.ActiveChannel is not { } channel)
         {
             IsLoadingIngest = false;
+            await chatTask;
             return;
         }
 
@@ -549,6 +567,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
                 _ = RefreshHealthAsync();
             }
 
+            await chatTask;
             return;
         }
 
@@ -576,7 +595,10 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         }
         catch (StudioApiException ex) when (ex.Status == 409 && ex.Code == "premiere_no_ingest")
         {
-            if (ingestGen == _ingestGeneration) Ingest = null;
+            if (loadGen == _loadGeneration && ingestGen == _ingestGeneration && CurrentScopeKey == scopeKey)
+            {
+                Ingest = null;
+            }
         }
         catch (StudioApiException ex) when (ex.Status == 403)
         {
@@ -590,12 +612,17 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             Logger.Warn("live ingest did not load", ex);
-            if (ingestGen == _ingestGeneration) IngestErrorKey = "studio.live.ingestFailed";
+            if (loadGen == _loadGeneration && ingestGen == _ingestGeneration && CurrentScopeKey == scopeKey)
+            {
+                IngestErrorKey = "studio.live.ingestFailed";
+            }
         }
         finally
         {
             if (ingestGen == _ingestGeneration) IsLoadingIngest = false;
         }
+
+        await chatTask;
     }
 
     /// <summary>Called on the UI timer tick; expires copied secrets and polls stream health every 5 s while active and unsettled.</summary>
@@ -606,6 +633,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             ClearCopiedSecret();
         }
 
+        Chat.Tick();
         if (!IsPageActive || _activeHealthPollCts != null || IsLoading || IsLoadingIngest || IsStarting || IsEnding) return;
         if (SelectedStream is not { HasEncoderIngest: true } || IsHealthSettled) return;
         if (_now() < _nextHealthPollAt) return;
@@ -866,6 +894,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         }
 
         NotifyHealthChanged();
+        Chat.UpdateRuntimeState(SelectedStream, StreamState, Phase);
     }
 
     private static StudioLiveStream CloneWithState(StudioLiveStream source, StudioLiveState state) => new()
@@ -883,6 +912,11 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         ActualEndTime = state.EndedAt ?? source.ActualEndTime,
         PlaybackUrl = state.PlaybackUrl ?? source.PlaybackUrl,
         VodUrl = state.VodUrl ?? source.VodUrl,
+        AllowChat = source.AllowChat,
+        ChatReplay = source.ChatReplay,
+        SlowModeSeconds = source.SlowModeSeconds,
+        SubscribersOnly = source.SubscribersOnly,
+        AiHold = source.AiHold,
     };
 
     private void ScheduleNextHealthPoll(int? pollAfterMs)

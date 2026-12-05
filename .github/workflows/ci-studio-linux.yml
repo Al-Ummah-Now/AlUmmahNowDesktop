@@ -106,8 +106,8 @@ jobs:
           run ar encode encode:$PWD/source.mp4 encode-ar artifacts/studio
           run en encode encode:$PWD/source.mp4 encode-en artifacts/studio
           # Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live feature_off leave no tab.
-          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live run en uploads shell features-off-en artifacts/studio
-          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live run ar uploads shell features-off-ar artifacts/studio
+          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat run en uploads shell features-off-en artifacts/studio
+          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat run ar uploads shell features-off-ar artifacts/studio
           # Studio screens (E19): live control room, captions and the cue editor, reports, channels and brand kit, pre-encode; dark and light.
           for theme in dark light; do
             for lang in ar en; do
@@ -204,6 +204,14 @@ jobs:
           grep -P "^button\tCopy server URL$" artifacts/studio/live-en-dark.atspi.txt
           grep -P "^button\tCopy stream key$" artifacts/studio/live-en-dark.atspi.txt
           ! grep -q "aun_live_k9m4x7q2w8p5n3v6r1t0" artifacts/studio/live-en-dark.atspi.txt
+          grep "Held for review (1)" artifacts/studio/live-en-dark.atspi.txt
+          grep "محتجزة للمراجعة (١)" artifacts/studio/live-ar-dark.atspi.txt
+          grep -P "^button\tShow message by Khalid Sami in chat$" artifacts/studio/live-en-dark.atspi.txt
+          grep -P "^button\tRemove message by Sara Al-Mansour$" artifacts/studio/live-en-dark.atspi.txt
+          grep -P "^button\tBlock Sara Al-Mansour$" artifacts/studio/live-en-dark.atspi.txt
+          ! grep -q "Block Noor Channel" artifacts/studio/live-en-dark.atspi.txt
+          grep -P "^button\tSave chat settings$" artifacts/studio/live-en-dark.atspi.txt
+          grep -P "^button\tحفظ إعدادات المحادثة$" artifacts/studio/live-ar-dark.atspi.txt
           grep "Only the channel's owner and admins can create live streams" artifacts/studio/live-team-en-dark.atspi.txt
           grep -P "^check box\tPre-encode renditions on this computer$" artifacts/studio/upload-staged-en.atspi.txt
           gst-discoverer-1.0 source.mp4.out.mp4 | tee artifacts/studio/discover.txt

@@ -215,7 +215,7 @@ public sealed class DemoTransport : IApiTransport
             {
                 var keys = new[]
                 {
-                    UserFeatures.Upload, UserFeatures.CreateChannel, UserFeatures.Live, UserFeatures.CaptionsTranscribe, UserFeatures.CaptionsTranslate,
+                    UserFeatures.Upload, UserFeatures.CreateChannel, UserFeatures.Live, UserFeatures.LiveChat, UserFeatures.CaptionsTranscribe, UserFeatures.CaptionsTranslate,
                     UserFeatures.InlineTranslate, UserFeatures.ViewerTranslatedTitles, UserFeatures.QuranEditions, UserFeatures.QuranText, UserFeatures.AudioTracks,
                     UserFeatures.SiteDomains, UserFeatures.SocialAutopost, UserFeatures.YoutubeImport, UserFeatures.AiCategorySuggest, UserFeatures.BulkSchedule,
                 };

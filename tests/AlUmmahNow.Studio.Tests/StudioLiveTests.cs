@@ -20,6 +20,7 @@ public sealed class StudioLiveTests : IDisposable
     private readonly FakeAccounts _accounts = new();
     private readonly FakeTransport _transport = new();
     private bool _liveFeatureOn = true;
+    private bool _liveChatFeatureOn;
 
     public StudioLiveTests()
     {
@@ -38,7 +39,7 @@ public sealed class StudioLiveTests : IDisposable
         _transport.Responses["GET " + FeaturesClient.Route] = _ => FakeTransport.Json(new
         {
             version = 1,
-            features = new { upload = true, live = _liveFeatureOn },
+            features = new { upload = true, live = _liveFeatureOn, liveChat = _liveChatFeatureOn },
         });
         _transport.Responses["get_AnalyticsChannelGet"] = _ => FakeTransport.Json(new { recentMetrics = Array.Empty<object>() });
 
@@ -1152,11 +1153,857 @@ public sealed class StudioLiveTests : IDisposable
         Assert.Equal(1, c3Polls);
     }
 
+    [Fact]
+    public async Task ChatClientRoutesAndPayloadsMatchVideosApiContract()
+    {
+        _server.On("GET /v1/api/live-streams/s1/chat", 200, """
+            {"success":true,"result":{
+              "messages":[
+                {"id":"m2","streamId":"s1","userId":"v2","authorName":"Tariq","text":"Second","createdAt":"2026-11-21T18:02:00Z"},
+                {"id":"m1","streamId":"s1","userId":"u1","authorName":"Noor","authorRole":"owner","text":"First","isPinned":true,"createdAt":"2026-11-21T18:01:00Z"}
+              ],
+              "pinned":{"id":"m1","streamId":"s1","userId":"u1","authorName":"Noor","authorRole":"owner","text":"First","isPinned":true,"createdAt":"2026-11-21T18:01:00Z"},
+              "hasMore":true,
+              "pollAfterMs":8000
+            }}
+            """);
+        var page = await _api.GetLiveChatAsync("s1", before: "m9", limit: 25, channelId: "c1");
+        Assert.Equal(2, page.Messages.Count);
+        Assert.Equal("m1", page.Messages[0].Id); // Sorted chronologically even if server sends out-of-order
+        Assert.Equal("m2", page.Messages[1].Id);
+        Assert.Equal("m1", page.Pinned?.Id);
+        Assert.True(page.HasMore);
+        Assert.Equal(8000, page.PollAfterMs);
+        var getChatReq = _server.Calls("GET /v1/api/live-streams/s1/chat")[0];
+        Assert.Contains("before=m9", getChatReq.Query);
+        Assert.Contains("limit=25", getChatReq.Query);
+        Assert.Equal("c1", getChatReq.Headers["channelId"]);
+
+        _server.On("GET /v1/api/live-streams/s1/chat/held", 200, """
+            {"success":true,"result":{"messages":[{"id":"h1","streamId":"s1","userId":"v3","authorName":"Khalid","text":"Held msg","createdAt":"2026-11-21T18:03:00Z"}]}}
+            """);
+        var held = await _api.GetHeldLiveChatAsync("s1", "c1");
+        Assert.Single(held);
+        Assert.Equal("h1", held[0].Id);
+
+        _server.On("POST /v1/api/live-streams/s1/chat", 201, """
+            {"success":true,"result":{"message":{"id":"m3","streamId":"s1","userId":"u1","authorName":"Noor","authorRole":"owner","text":"Assalamu alaykum","createdAt":"2026-11-21T18:04:00Z"}}}
+            """);
+        var posted = await _api.PostLiveChatAsync("s1", "Assalamu alaykum", "c1");
+        Assert.Equal("m3", posted.Id);
+        Assert.Contains("\"text\":\"Assalamu alaykum\"", _server.Calls("POST /v1/api/live-streams/s1/chat")[0].Text);
+
+        _server.On("POST /v1/api/live-streams/s1/chat/m2/moderate", 200, """{"success":true,"result":{"ok":true}}""");
+        await _api.ModerateLiveChatAsync("s1", "m2", StudioLiveChatAction.BlockAuthor, "c1");
+        Assert.Contains("\"action\":\"block_author\"", _server.Calls("POST /v1/api/live-streams/s1/chat/m2/moderate")[0].Text);
+
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":true,"chatReplay":false,"slowModeSeconds":10,"subscribersOnly":true,"aiHold":"strict"}}}
+            """);
+        var updated = await _api.UpdateLiveChatSettingsAsync("s1", new StudioLiveChatSettings
+        {
+            AllowChat = true,
+            ChatReplay = false,
+            SlowModeSeconds = 10,
+            SubscribersOnly = true,
+            AiHold = "strict",
+        }, "c1");
+        var patchReq = _server.Requests.Last();
+        Assert.Equal("PATCH", patchReq.Method);
+        Assert.Equal(10, updated.SlowModeSeconds);
+        Assert.True(updated.SubscribersOnly);
+        Assert.Equal("strict", updated.AiHold);
+    }
+
+    [Fact]
+    public async Task LiveChatViewModelSupportsSendSlowModeModerationHeldQueueAndSettings()
+    {
+        var clock = new DateTimeOffset(2026, 11, 21, 18, 10, 0, TimeSpan.Zero);
+        _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
+        _server.On("GET /v1/api/live-streams", 200, """
+            {"success":true,"result":{"data":[
+              {"id":"s1","channelId":"c1","title":"Live Q&A","status":"live","kind":"live","allowChat":true,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}
+            ]}}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/ingest", 200, """
+            {"success":true,"result":{
+              "ingest":{"protocol":"rtmp","url":"rtmps://p1.example.net/live","streamKey":"key_chat"},
+              "state":{"streamId":"s1","status":"live","sessionStatus":"live","receiving":true,"canModerate":true,"chat":{"enabled":true,"canPost":true,"slowModeSeconds":0}}
+            }}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/state", 200, """
+            {"success":true,"result":{"streamId":"s1","status":"live","sessionStatus":"live","receiving":true,"canModerate":true,"chat":{"enabled":true,"canPost":true,"slowModeSeconds":0}}}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/chat", 200, """
+            {"success":true,"result":{
+              "messages":[
+                {"id":"m1","streamId":"s1","userId":"u1","authorName":"Noor Channel","authorRole":"owner","text":"Welcome!","isPinned":true,"createdAt":"2026-11-21T18:10:00Z"},
+                {"id":"m2","streamId":"s1","userId":"v1","authorName":"Sara","text":"Hello everyone","createdAt":"2026-11-21T18:10:10Z"},
+                {"id":"m3","streamId":"s1","userId":"v1","authorName":"Sara","text":"Second from Sara","createdAt":"2026-11-21T18:10:20Z"}
+              ],
+              "pinned":{"id":"m1","streamId":"s1","userId":"u1","authorName":"Noor Channel","authorRole":"owner","text":"Welcome!","isPinned":true,"createdAt":"2026-11-21T18:10:00Z"}
+            }}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/chat/held", 200, """
+            {"success":true,"result":{"messages":[
+              {"id":"h1","streamId":"s1","userId":"v2","authorName":"Khalid","text":"Held question","createdAt":"2026-11-21T18:10:30Z"}
+            ]}}
+            """);
+
+        // Start with liveChat off: zero /chat calls
+        _liveChatFeatureOn = false;
+        var shell = CreateShell();
+        var vm = new StudioLiveViewModel(shell, _api, () => clock);
+        await shell.InitializeAsync();
+        for (var i = 0; i < 50 && (vm.IsLoading || vm.Ingest == null); i++) await Task.Delay(10);
+        Assert.False(vm.Chat.IsVisible);
+        Assert.DoesNotContain(_server.Requests, r => r.Path.Contains("/chat"));
+
+        // Enable liveChat: loads messages, pinned banner, and held review queue
+        _liveChatFeatureOn = true;
+        await shell.RefreshFeaturesAsync(force: true);
+        for (var i = 0; i < 50 && (vm.Chat.Status != StudioLiveChatLoadStatus.Ready || vm.Chat.HeldMessages.Count == 0); i++) await Task.Delay(10);
+
+        Assert.True(vm.Chat.IsVisible);
+        Assert.Equal(3, vm.Chat.Messages.Count);
+        Assert.Equal("m1", vm.Chat.PinnedMessage?.Id);
+        Assert.Single(vm.Chat.HeldMessages);
+
+        // Author block rules: never block own/team messages, only viewer messages
+        Assert.False(vm.Chat.CanBlockAuthor(vm.Chat.Messages[0])); // owner
+        Assert.True(vm.Chat.CanBlockAuthor(vm.Chat.Messages[1]));  // viewer
+
+        // 500-Rune limit enforced before network
+        vm.Chat.DraftMessage = new string('أ', 501);
+        Assert.Equal(-1, vm.Chat.RemainingCharacters);
+        Assert.False(vm.Chat.CanSend);
+        await vm.Chat.SendMessageAsync();
+        Assert.Equal("studio.live.chat.error.live_chat_too_long", vm.Chat.ComposerErrorKey);
+
+        // Send message succeeds and appends immediately
+        _server.On("POST /v1/api/live-streams/s1/chat", 201, """
+            {"success":true,"result":{"message":{"id":"m4","streamId":"s1","userId":"u1","authorName":"Noor Channel","authorRole":"owner","text":"Starting now","createdAt":"2026-11-21T18:11:00Z"}}}
+            """);
+        vm.Chat.DraftMessage = "Starting now";
+        await vm.Chat.SendMessageAsync();
+        Assert.Equal("", vm.Chat.DraftMessage);
+        Assert.Contains(vm.Chat.Messages, m => m.Id == "m4");
+
+        // 429 slow mode sets countdown and counts down via Tick()
+        _server.On("POST /v1/api/live-streams/s1/chat", 429, """{"success":false,"code":"live_chat_slow_mode","retryAfter":6}""");
+        vm.Chat.DraftMessage = "Another note";
+        await vm.Chat.SendMessageAsync();
+        Assert.Equal("studio.live.chat.error.live_chat_slow_mode", vm.Chat.ComposerErrorKey);
+        Assert.Equal(6, vm.Chat.WaitSecondsRemaining);
+        Assert.False(vm.Chat.CanSend);
+        clock = clock.AddSeconds(6);
+        vm.Tick();
+        Assert.Equal(0, vm.Chat.WaitSecondsRemaining);
+
+        // Remove viewer message + Undo (restore)
+        _server.On("POST /v1/api/live-streams/s1/chat/m2/moderate", 200, """{"success":true,"result":{"ok":true}}""");
+        var saraMsg = vm.Chat.Messages.First(m => m.Id == "m2");
+        await vm.Chat.RemoveMessageAsync(saraMsg);
+        Assert.DoesNotContain(vm.Chat.Messages, m => m.Id == "m2");
+        Assert.Equal("m2", vm.Chat.UndoMessage?.Id);
+        await vm.Chat.UndoRemoveAsync();
+        Assert.Contains(vm.Chat.Messages, m => m.Id == "m2");
+        Assert.Null(vm.Chat.UndoMessage);
+
+        // Approve held message moves it into live chat
+        _server.On("POST /v1/api/live-streams/s1/chat/h1/moderate", 200, """{"success":true,"result":{"ok":true}}""");
+        await vm.Chat.ApproveHeldAsync(vm.Chat.HeldMessages[0]);
+        Assert.Empty(vm.Chat.HeldMessages);
+        Assert.Contains(vm.Chat.Messages, m => m.Id == "h1");
+
+        // Block author requires confirmation, then drops all messages by that UserId
+        _server.On("POST /v1/api/live-streams/s1/chat/m3/moderate", 200, """{"success":true,"result":{"ok":true}}""");
+        vm.Chat.Confirm = (_, _) => Task.FromResult(false);
+        await vm.Chat.BlockAuthorAsync(vm.Chat.Messages.First(m => m.Id == "m3"));
+        Assert.Contains(vm.Chat.Messages, m => m.UserId == "v1");
+
+        vm.Chat.Confirm = (_, _) => Task.FromResult(true);
+        await vm.Chat.BlockAuthorAsync(vm.Chat.Messages.First(m => m.Id == "m3"));
+        Assert.DoesNotContain(vm.Chat.Messages, m => m.UserId == "v1");
+        Assert.Equal("studio.live.chat.blocked", vm.Chat.ChatNoticeKey);
+
+        // Save chat settings (turning AllowChat off closes chat)
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":false,"chatReplay":true,"slowModeSeconds":30,"subscribersOnly":false,"aiHold":"strict"}}}
+            """);
+        vm.Chat.EditSettings(s =>
+        {
+            s.AllowChat = false;
+            s.SlowModeSeconds = 30;
+            s.AiHold = "strict";
+        });
+        Assert.True(vm.Chat.SettingsDirty);
+        await vm.Chat.SaveSettingsAsync();
+        Assert.False(vm.Chat.SettingsDirty);
+        Assert.Equal(StudioLiveChatLoadStatus.Closed, vm.Chat.Status);
+        Assert.False(vm.Chat.CanPost);
+    }
+
+    [Fact]
+    public async Task SlowStreamSwitchDetachesPreviousChatImmediatelyAndCancelsPendingModerationConfirms()
+    {
+        _liveChatFeatureOn = true;
+        var clock = new DateTimeOffset(2026, 11, 21, 18, 20, 0, TimeSpan.Zero);
+        _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
+        _server.On("GET /v1/api/live-streams", 200, """
+            {"success":true,"result":{"data":[
+              {"id":"s1","channelId":"c1","title":"Stream A","status":"live","kind":"live","allowChat":true},
+              {"id":"s2","channelId":"c1","title":"Stream B","status":"live","kind":"live","allowChat":true}
+            ]}}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/ingest", 200, """
+            {"success":true,"result":{
+              "ingest":{"protocol":"rtmp","url":"rtmps://p1.example.net/live","streamKey":"key_s1"},
+              "state":{"streamId":"s1","status":"live","sessionStatus":"live","receiving":true,"canModerate":true,"chat":{"enabled":true,"canPost":true}}
+            }}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/chat", 200, """
+            {"success":true,"result":{
+              "messages":[
+                {"id":"m1","streamId":"s1","userId":"u1","authorName":"Noor Channel","authorRole":"owner","text":"S1 owner msg","isPinned":true,"createdAt":"2026-11-21T18:20:00Z"},
+                {"id":"m2","streamId":"s1","userId":"v1","authorName":"Zayd","text":"S1 viewer msg","createdAt":"2026-11-21T18:20:05Z"}
+              ],
+              "pinned":{"id":"m1","streamId":"s1","userId":"u1","authorName":"Noor Channel","authorRole":"owner","text":"S1 owner msg","isPinned":true,"createdAt":"2026-11-21T18:20:00Z"}
+            }}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/chat/held", 200, """{"success":true,"result":{"messages":[]}}""");
+        _server.On("GET /v1/api/live-streams/s2/chat", 200, """
+            {"success":true,"result":{
+              "messages":[{"id":"b1","streamId":"s2","userId":"v9","authorName":"Maryam","text":"S2 msg","createdAt":"2026-11-21T18:20:10Z"}],
+              "pinned":null
+            }}
+            """);
+        _server.On("GET /v1/api/live-streams/s2/chat/held", 200, """{"success":true,"result":{"messages":[]}}""");
+
+        var slowS2Ingest = new TaskCompletionSource<StudioLiveIngestView>();
+        var controllable = new ControllableLiveApi(_api)
+        {
+            OnGetIngest = (streamId, ct) => streamId == "s2" ? slowS2Ingest.Task : _api.GetLiveIngestAsync(streamId, "c1", ct),
+        };
+
+        var shell = CreateShell();
+        var vm = new StudioLiveViewModel(shell, controllable, () => clock);
+        await shell.InitializeAsync();
+        for (var i = 0; i < 50 && vm.Chat.Status != StudioLiveChatLoadStatus.Ready; i++) await Task.Delay(10);
+
+        Assert.Equal("s1", vm.SelectedStream?.Id);
+        Assert.Equal(2, vm.Chat.Messages.Count);
+        var s1OwnerMsg = vm.Chat.Messages.First(m => m.Id == "m1");
+        var s1ViewerMsg = vm.Chat.Messages.First(m => m.Id == "m2");
+
+        // Open confirmation dialogs for s1's messages before switching streams
+        var confirmTcs = new TaskCompletionSource<bool>();
+        vm.Confirm = (_, _) => confirmTcs.Task;
+        var pendingBlockTask = vm.Chat.BlockAuthorAsync(s1ViewerMsg);
+        var pendingOwnRemoveTask = vm.Chat.RemoveMessageAsync(s1OwnerMsg);
+
+        // Select s2 while s2's ingest fetch stays pending: s1's chat must detach synchronously!
+        var switchTask = vm.SelectStreamAsync(vm.Streams[1]);
+        Assert.Equal("s2", vm.SelectedStream?.Id);
+        Assert.True(vm.IsLoadingIngest);
+        Assert.Null(vm.Chat.PinnedMessage);
+        Assert.DoesNotContain(vm.Chat.Messages, m => m.StreamId == "s1");
+
+        // Attempting direct moderation of a stale s1 message while s2's ingest is still loading is rejected
+        await vm.Chat.RemoveMessageAsync(s1ViewerMsg);
+        Assert.DoesNotContain(_server.Requests, r => r.Path.Contains("/moderate"));
+
+        // Resolving s1's open confirmation dialogs after switching to s2 also makes zero moderation calls
+        confirmTcs.SetResult(true);
+        await Task.WhenAll(pendingBlockTask, pendingOwnRemoveTask);
+        Assert.DoesNotContain(_server.Requests, r => r.Path.Contains("/moderate"));
+
+        // Complete s2's ingest load; s2's chat and ingest are both active and intact
+        slowS2Ingest.SetResult(new StudioLiveIngestView(
+            new StudioLiveIngest { Protocol = StudioLiveProtocol.Rtmp, Url = "rtmps://p2.example.net/live", StreamKey = "key_s2" },
+            new StudioLiveState { StreamId = "s2", Status = StudioLiveStatus.Live, SessionStatus = "live", Receiving = true, CanModerate = true, Chat = new StudioLiveChatState { Enabled = true, CanPost = true } }));
+        await switchTask;
+
+        Assert.Equal("key_s2", vm.Ingest?.StreamKey);
+        Assert.Single(vm.Chat.Messages);
+        Assert.Equal("b1", vm.Chat.Messages[0].Id);
+    }
+
+    [Fact]
+    public async Task ChatPollingDropsScrolledOffRowsUnlessLoadedAndReconcilesOrDiscardsOlderHistory()
+    {
+        _liveChatFeatureOn = true;
+        var clock = new DateTimeOffset(2026, 11, 21, 18, 30, 0, TimeSpan.Zero);
+        _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
+        _server.On("GET /v1/api/live-streams", 200, """
+            {"success":true,"result":{"data":[{"id":"s1","channelId":"c1","title":"Busy Chat","status":"live","kind":"live","allowChat":true}]}}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/ingest", 200, """
+            {"success":true,"result":{
+              "ingest":{"protocol":"rtmp","url":"rtmps://p1.example.net/live","streamKey":"k1"},
+              "state":{"streamId":"s1","status":"live","sessionStatus":"live","receiving":true,"canModerate":true,"chat":{"enabled":true,"canPost":true}}
+            }}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/chat/held", 200, """{"success":true,"result":{"messages":[]}}""");
+
+        static string BuildMessagesJson(IEnumerable<int> indices, bool hasMore, bool resync = false)
+        {
+            var items = indices.Select(i =>
+            {
+                var id = $"m{i:D3}";
+                var uid = (i == 5 || i == 6) ? "v_blocked" : "v_ok";
+                var ts = new DateTimeOffset(2026, 11, 21, 18, 30, 0, TimeSpan.Zero).AddSeconds(i).ToString("O");
+                return $"{{\"id\":\"{id}\",\"streamId\":\"s1\",\"userId\":\"{uid}\",\"authorName\":\"User {i}\",\"text\":\"Msg {i}\",\"createdAt\":\"{ts}\"}}";
+            });
+            return $"{{\"success\":true,\"result\":{{\"messages\":[{string.Join(",", items)}],\"pinned\":null,\"hasMore\":{(hasMore ? "true" : "false")},\"resync\":{(resync ? "true" : "false")}}}}}";
+        }
+
+        // Initial poll: m001..m050
+        _server.Routes["GET /v1/api/live-streams/s1/chat"] = _ => FakeHttpServer.Answer.Json(200, BuildMessagesJson(Enumerable.Range(1, 50), hasMore: false));
+
+        var shell = CreateShell();
+        var vm = new StudioLiveViewModel(shell, _api, () => clock);
+        await shell.InitializeAsync();
+        for (var i = 0; i < 50 && vm.Chat.Status != StudioLiveChatLoadStatus.Ready; i++) await Task.Delay(10);
+        Assert.Equal(50, vm.Chat.Messages.Count);
+        Assert.Equal("m001", vm.Chat.Messages[0].Id);
+
+        // Next poll shifts latest window to m011..m060; since LoadOlderAsync was NOT used, m001..m010 must NOT stay cached unverified
+        _server.Routes["GET /v1/api/live-streams/s1/chat"] = req =>
+            req.Query.Contains("before=m011", StringComparison.Ordinal)
+                ? FakeHttpServer.Answer.Json(200, BuildMessagesJson(Enumerable.Range(1, 10), hasMore: false))
+                : FakeHttpServer.Answer.Json(200, BuildMessagesJson(Enumerable.Range(11, 50), hasMore: true));
+
+        await vm.Chat.RefreshChatAsync();
+        Assert.Equal(50, vm.Chat.Messages.Count);
+        Assert.Equal("m011", vm.Chat.Messages[0].Id);
+        Assert.True(vm.Chat.HasMore);
+
+        // Explicitly load older history: m001..m010 prepended (60 total)
+        await vm.Chat.LoadOlderAsync();
+        Assert.Equal(60, vm.Chat.Messages.Count);
+        Assert.Equal("m001", vm.Chat.Messages[0].Id);
+        Assert.False(vm.Chat.HasMore);
+
+        // Another moderator removes m003 and blocks v_blocked (m005, m006); next poll reconciles older page and drops them!
+        _server.Routes["GET /v1/api/live-streams/s1/chat"] = req =>
+            req.Query.Contains("before=m011", StringComparison.Ordinal)
+                ? FakeHttpServer.Answer.Json(200, BuildMessagesJson(new[] { 1, 2, 4, 7, 8, 9, 10 }, hasMore: false))
+                : FakeHttpServer.Answer.Json(200, BuildMessagesJson(Enumerable.Range(11, 50), hasMore: true));
+
+        await vm.Chat.RefreshChatAsync();
+        Assert.Equal(57, vm.Chat.Messages.Count);
+        Assert.DoesNotContain(vm.Chat.Messages, m => m.Id is "m003" or "m005" or "m006");
+
+        // If older page cannot be verified (e.g., anchor removed -> resync: true), unverified older history is discarded
+        _server.Routes["GET /v1/api/live-streams/s1/chat"] = req =>
+            req.Query.Contains("before=m011", StringComparison.Ordinal)
+                ? FakeHttpServer.Answer.Json(200, BuildMessagesJson(Array.Empty<int>(), hasMore: false, resync: true))
+                : FakeHttpServer.Answer.Json(200, BuildMessagesJson(Enumerable.Range(11, 50), hasMore: true));
+
+        await vm.Chat.RefreshChatAsync();
+        Assert.Equal(50, vm.Chat.Messages.Count);
+        Assert.Equal("m011", vm.Chat.Messages[0].Id);
+        Assert.True(vm.Chat.HasMore);
+    }
+
+    [Fact]
+    public async Task HeldChatPollingAndDuplicateSubmissionHonorServer429RetryAfterShapes()
+    {
+        _liveChatFeatureOn = true;
+        var clock = new DateTimeOffset(2026, 11, 21, 18, 45, 0, TimeSpan.Zero);
+        _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
+        _server.On("GET /v1/api/live-streams", 200, """
+            {"success":true,"result":{"data":[{"id":"s1","channelId":"c1","title":"Live 429","status":"live","kind":"live","allowChat":true}]}}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/ingest", 200, """
+            {"success":true,"result":{
+              "ingest":{"protocol":"rtmp","url":"rtmps://p1.example.net/live","streamKey":"k1"},
+              "state":{"streamId":"s1","status":"live","sessionStatus":"live","receiving":true,"canModerate":true,"chat":{"enabled":true,"canPost":true}}
+            }}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/chat", 200, """{"success":true,"result":{"messages":[],"pinned":null}}""");
+
+        // Header-only 429 (no retryAfter field in JSON body) is parsed from Retry-After header and enforced across Tick, RefreshHeldAsync, ReloadAsync, and failed moderation
+        var heldCalls = 0;
+        _server.Routes["GET /v1/api/live-streams/s1/chat/held"] = _ =>
+        {
+            heldCalls++;
+            if (heldCalls == 1)
+            {
+                return FakeHttpServer.Answer.Json(
+                    429,
+                    """{"success":false,"code":"rate_limited","error":"Too many requests."}""",
+                    new Dictionary<string, string> { ["Retry-After"] = "90" });
+            }
+
+            return FakeHttpServer.Answer.Json(
+                200,
+                """{"success":true,"result":{"messages":[{"id":"h1","streamId":"s1","userId":"v2","authorName":"Omar","text":"Held after backoff","createdAt":"2026-11-21T18:46:31Z"}]}}""");
+        };
+
+        var shell = CreateShell();
+        var vm = new StudioLiveViewModel(shell, _api, () => clock);
+        await shell.InitializeAsync();
+        for (var i = 0; i < 50 && vm.Chat.Status != StudioLiveChatLoadStatus.Ready; i++) await Task.Delay(10);
+        for (var i = 0; i < 20 && heldCalls == 0; i++) await Task.Delay(10);
+        Assert.Equal(1, heldCalls);
+
+        // Before the 90s Retry-After deadline (+15s and +45s): explicit RefreshHeldAsync, manual ReloadAsync, and Tick all honor the shared guard!
+        clock = clock.AddSeconds(15);
+        await vm.Chat.RefreshHeldAsync();
+        await vm.Chat.ReloadAsync();
+        Assert.Equal(1, heldCalls);
+
+        clock = clock.AddSeconds(30); // +45s total (past normal 30s HeldPollInterval, still before 90s Retry-After)
+        vm.Chat.Tick();
+        await vm.Chat.RefreshHeldAsync();
+        await Task.Delay(20);
+        Assert.Equal(1, heldCalls);
+
+        // At +91s (after 90s header-only Retry-After): explicit refresh succeeds and loads the held message
+        clock = clock.AddSeconds(46);
+        await vm.Chat.RefreshHeldAsync();
+        Assert.Equal(2, heldCalls);
+        Assert.Single(vm.Chat.HeldMessages);
+
+        // If a subsequent poll hits another header-only 429, even a failed held moderation refresh honors the deadline
+        _server.Routes["GET /v1/api/live-streams/s1/chat/held"] = _ =>
+        {
+            heldCalls++;
+            return FakeHttpServer.Answer.Json(429, "{}", new Dictionary<string, string> { ["Retry-After"] = "60" });
+        };
+        clock = clock.AddSeconds(31);
+        await vm.Chat.RefreshHeldAsync();
+        Assert.Equal(3, heldCalls);
+
+        _server.On("POST /v1/api/live-streams/s1/chat/h1/moderate", 500, """{"success":false,"error":"server_error"}""");
+        clock = clock.AddSeconds(10);
+        await vm.Chat.ApproveHeldAsync(vm.Chat.HeldMessages[0]);
+        await Task.Delay(20);
+        Assert.Equal(3, heldCalls); // Moderation failure fallback honored the 60s held deadline!
+
+        // Exact LiveChatPost 429 duplicate shape from apps/api-videos/src/endpoints/live/liveChat.ts (Retry-After: 30)
+        _server.Routes["POST /v1/api/live-streams/s1/chat"] = _ => FakeHttpServer.Answer.Json(
+            429,
+            """{"success":false,"code":"live_chat_duplicate","error":"You just sent this message.","retryAfter":30}""",
+            new Dictionary<string, string> { ["Retry-After"] = "30" });
+
+        vm.Chat.DraftMessage = "Assalamu alaykum";
+        await vm.Chat.SendMessageAsync();
+        Assert.Equal("studio.live.chat.error.live_chat_duplicate", vm.Chat.ComposerErrorKey);
+        Assert.Equal(30, vm.Chat.WaitSecondsRemaining);
+        Assert.False(vm.Chat.CanSend);
+
+        clock = clock.AddSeconds(10);
+        vm.Chat.Tick();
+        Assert.Equal(20, vm.Chat.WaitSecondsRemaining);
+        Assert.False(vm.Chat.CanSend);
+
+        clock = clock.AddSeconds(20);
+        vm.Chat.Tick();
+        Assert.Equal(0, vm.Chat.WaitSecondsRemaining);
+    }
+
+    [Fact]
+    public async Task InFlightChatReadCannotReopenDisabledChatAndTerminal404ClearsMessagesAndPin()
+    {
+        _liveChatFeatureOn = true;
+        var clock = new DateTimeOffset(2026, 11, 21, 19, 0, 0, TimeSpan.Zero);
+        _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
+        _server.On("GET /v1/api/live-streams", 200, """
+            {"success":true,"result":{"data":[{"id":"s1","channelId":"c1","title":"Live Close Race","status":"live","kind":"live","allowChat":true,"chatReplay":true}]}}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/ingest", 200, """
+            {"success":true,"result":{
+              "ingest":{"protocol":"rtmp","url":"rtmps://p1.example.net/live","streamKey":"k1"},
+              "state":{"streamId":"s1","status":"live","sessionStatus":"live","receiving":true,"canModerate":true,"chat":{"enabled":true,"canPost":true}}
+            }}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/state", 200, """
+            {"success":true,"result":{"streamId":"s1","status":"live","sessionStatus":"live","receiving":true,"canModerate":true,"chat":{"enabled":true,"canPost":true}}}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/chat/held", 200, """{"success":true,"result":{"messages":[]}}""");
+        _server.On("GET /v1/api/live-streams/s1/chat", 200, """
+            {"success":true,"result":{
+              "messages":[{"id":"m1","streamId":"s1","userId":"v1","authorName":"Amina","text":"Initial","isPinned":true,"createdAt":"2026-11-21T19:00:00Z"}],
+              "pinned":{"id":"m1","streamId":"s1","userId":"v1","authorName":"Amina","text":"Initial","isPinned":true,"createdAt":"2026-11-21T19:00:00Z"}
+            }}
+            """);
+
+        var controllable = new ControllableLiveApi(_api);
+        var shell = CreateShell();
+        var vm = new StudioLiveViewModel(shell, controllable, () => clock);
+        await shell.InitializeAsync();
+        for (var i = 0; i < 50 && vm.Chat.Status != StudioLiveChatLoadStatus.Ready; i++) await Task.Delay(10);
+
+        Assert.Single(vm.Chat.Messages);
+        Assert.Equal("m1", vm.Chat.PinnedMessage?.Id);
+
+        // Start a slow chat poll BEFORE disabling chat (with ChatReplay still enabled)
+        var slowChatTcs = new TaskCompletionSource<StudioLiveChatPage>();
+        CancellationToken capturedChatCt = default;
+        var extraChatPolls = 0;
+        controllable.OnGetChat = (_, ct) =>
+        {
+            extraChatPolls++;
+            capturedChatCt = ct;
+            return slowChatTcs.Task;
+        };
+
+        var inFlightPoll = vm.Chat.RefreshChatAsync();
+        Assert.Equal(1, extraChatPolls);
+        Assert.False(capturedChatCt.IsCancellationRequested);
+
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":false,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}}}
+            """);
+        vm.Chat.EditSettings(s =>
+        {
+            s.AllowChat = false;
+            s.ChatReplay = true;
+        });
+        await vm.Chat.SaveSettingsAsync();
+
+        Assert.True(capturedChatCt.IsCancellationRequested);
+        Assert.Equal(StudioLiveChatLoadStatus.Closed, vm.Chat.Status);
+        Assert.Empty(vm.Chat.Messages);
+        Assert.Null(vm.Chat.PinnedMessage);
+
+        // Resolving the stale pre-disable chat read must NOT reopen chat, repopulate messages, or schedule another poll!
+        var staleMsg = new StudioLiveChatMessage { Id = "m-stale", StreamId = "s1", UserId = "v1", AuthorName = "Amina", Text = "Stale", IsPinned = true };
+        slowChatTcs.SetResult(new StudioLiveChatPage(new[] { staleMsg }, staleMsg, resync: false, hasMore: false, pollAfterMs: 2000));
+        await inFlightPoll;
+
+        Assert.Equal(StudioLiveChatLoadStatus.Closed, vm.Chat.Status);
+        Assert.Empty(vm.Chat.Messages);
+        Assert.Null(vm.Chat.PinnedMessage);
+
+        clock = clock.AddSeconds(30);
+        vm.Chat.Tick();
+        await Task.Delay(20);
+        Assert.Equal(1, extraChatPolls); // Zero new polls scheduled while closed!
+
+        // Re-enable chat -> loads messages and pin -> terminal 404 clears retained Messages and PinnedMessage and stops polling
+        controllable.OnGetChat = null;
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":true,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}}}
+            """);
+        vm.Chat.EditSettings(s => s.AllowChat = true);
+        await vm.Chat.SaveSettingsAsync();
+        Assert.Equal(StudioLiveChatLoadStatus.Ready, vm.Chat.Status);
+        Assert.Single(vm.Chat.Messages);
+        Assert.NotNull(vm.Chat.PinnedMessage);
+
+        _server.On("GET /v1/api/live-streams/s1/chat", 404, """{"success":false,"error":"not_found"}""");
+        await vm.Chat.RefreshChatAsync();
+        Assert.Equal(StudioLiveChatLoadStatus.Closed, vm.Chat.Status);
+        Assert.Empty(vm.Chat.Messages);
+        Assert.Null(vm.Chat.PinnedMessage);
+    }
+
+    [Fact]
+    public async Task LoadOlderAndHistoryReconciliationCancelOnCloseAndClearOnTerminal404()
+    {
+        _liveChatFeatureOn = true;
+        var clock = new DateTimeOffset(2026, 11, 21, 19, 15, 0, TimeSpan.Zero);
+        _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
+        _server.On("GET /v1/api/live-streams", 200, """
+            {"success":true,"result":{"data":[{"id":"s1","channelId":"c1","title":"History 404","status":"live","kind":"live","allowChat":true,"chatReplay":true}]}}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/ingest", 200, """
+            {"success":true,"result":{
+              "ingest":{"protocol":"rtmp","url":"rtmps://p1.example.net/live","streamKey":"k1"},
+              "state":{"streamId":"s1","status":"live","sessionStatus":"live","receiving":true,"canModerate":true,"chat":{"enabled":true,"canPost":true}}
+            }}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/chat/held", 200, """{"success":true,"result":{"messages":[]}}""");
+
+        static string BuildWindowJson(int start, int count, bool hasMore)
+        {
+            var items = Enumerable.Range(start, count).Select(i =>
+            {
+                var id = $"m{i:D3}";
+                var ts = new DateTimeOffset(2026, 11, 21, 19, 15, 0, TimeSpan.Zero).AddSeconds(i).ToString("O");
+                return $"{{\"id\":\"{id}\",\"streamId\":\"s1\",\"userId\":\"v1\",\"authorName\":\"Amina\",\"text\":\"Msg {i}\",\"isPinned\":{(i == start ? "true" : "false")},\"createdAt\":\"{ts}\"}}";
+            });
+            var pinTs = new DateTimeOffset(2026, 11, 21, 19, 15, 0, TimeSpan.Zero).AddSeconds(start).ToString("O");
+            var pin = $"{{\"id\":\"m{start:D3}\",\"streamId\":\"s1\",\"userId\":\"v1\",\"authorName\":\"Amina\",\"text\":\"Msg {start}\",\"isPinned\":true,\"createdAt\":\"{pinTs}\"}}";
+            return $"{{\"success\":true,\"result\":{{\"messages\":[{string.Join(",", items)}],\"pinned\":{pin},\"hasMore\":{(hasMore ? "true" : "false")},\"resync\":false}}}}";
+        }
+
+        _server.Routes["GET /v1/api/live-streams/s1/chat"] = req =>
+            req.Query.Contains("before=", StringComparison.Ordinal)
+                ? FakeHttpServer.Answer.Json(200, BuildWindowJson(1, 10, hasMore: false))
+                : FakeHttpServer.Answer.Json(200, BuildWindowJson(11, 50, hasMore: true));
+
+        var controllable = new ControllableLiveApi(_api);
+        var shell = CreateShell();
+        var vm = new StudioLiveViewModel(shell, controllable, () => clock);
+        await shell.InitializeAsync();
+        for (var i = 0; i < 50 && vm.Chat.Status != StudioLiveChatLoadStatus.Ready; i++) await Task.Delay(10);
+
+        Assert.Equal(50, vm.Chat.Messages.Count);
+        Assert.NotNull(vm.Chat.PinnedMessage);
+        Assert.True(vm.Chat.HasMore);
+
+        // 1. Disabling chat while LoadOlderAsync is pending cancels LoadOlderAsync's token and resets IsLoadingOlder
+        var slowOlderTcs = new TaskCompletionSource<StudioLiveChatPage>();
+        CancellationToken capturedOlderCt = default;
+        controllable.OnGetChatWithBefore = (streamId, before, ct) =>
+        {
+            if (before != null)
+            {
+                capturedOlderCt = ct;
+                return slowOlderTcs.Task;
+            }
+
+            return _api.GetLiveChatAsync(streamId, before: before, channelId: "c1", cancellationToken: ct);
+        };
+
+        var olderTask = vm.Chat.LoadOlderAsync();
+        Assert.True(vm.Chat.IsLoadingOlder);
+        Assert.False(capturedOlderCt.IsCancellationRequested);
+
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":false,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}}}
+            """);
+        vm.Chat.EditSettings(s => s.AllowChat = false);
+        await vm.Chat.SaveSettingsAsync();
+
+        Assert.True(capturedOlderCt.IsCancellationRequested);
+        Assert.False(vm.Chat.IsLoadingOlder);
+        Assert.Equal(StudioLiveChatLoadStatus.Closed, vm.Chat.Status);
+        Assert.Empty(vm.Chat.Messages);
+        Assert.Null(vm.Chat.PinnedMessage);
+
+        var staleOlderMsg = new StudioLiveChatMessage { Id = "m001", StreamId = "s1", UserId = "v1", AuthorName = "Amina", Text = "Old" };
+        slowOlderTcs.SetResult(new StudioLiveChatPage(new[] { staleOlderMsg }, staleOlderMsg, resync: false, hasMore: false, pollAfterMs: null));
+        await olderTask;
+        Assert.Empty(vm.Chat.Messages);
+        Assert.Null(vm.Chat.PinnedMessage);
+
+        // 2. LoadOlderAsync returning 404 while chat is open closes chat and clears Messages and PinnedMessage
+        controllable.OnGetChatWithBefore = null;
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":true,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}}}
+            """);
+        vm.Chat.EditSettings(s => s.AllowChat = true);
+        await vm.Chat.SaveSettingsAsync();
+        Assert.Equal(StudioLiveChatLoadStatus.Ready, vm.Chat.Status);
+        Assert.Equal(50, vm.Chat.Messages.Count);
+        Assert.NotNull(vm.Chat.PinnedMessage);
+
+        _server.Routes["GET /v1/api/live-streams/s1/chat"] = req =>
+            req.Query.Contains("before=", StringComparison.Ordinal)
+                ? FakeHttpServer.Answer.Json(404, """{"success":false,"error":"not_found"}""")
+                : FakeHttpServer.Answer.Json(200, BuildWindowJson(11, 50, hasMore: true));
+
+        await vm.Chat.LoadOlderAsync();
+        Assert.Equal(StudioLiveChatLoadStatus.Closed, vm.Chat.Status);
+        Assert.Empty(vm.Chat.Messages);
+        Assert.Null(vm.Chat.PinnedMessage);
+
+        // 3. ReconcileOlderPagesAsync: cancels on CloseChat AND clears Messages/PinnedMessage on 404 without applying outer poll's snapshot
+        _server.Routes["GET /v1/api/live-streams/s1/chat"] = req =>
+            req.Query.Contains("before=", StringComparison.Ordinal)
+                ? FakeHttpServer.Answer.Json(200, BuildWindowJson(1, 10, hasMore: false))
+                : FakeHttpServer.Answer.Json(200, BuildWindowJson(11, 50, hasMore: true));
+
+        vm.Chat.EditSettings(s => s.AllowChat = false);
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":false,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}}}
+            """);
+        await vm.Chat.SaveSettingsAsync();
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":true,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}}}
+            """);
+        vm.Chat.EditSettings(s => s.AllowChat = true);
+        await vm.Chat.SaveSettingsAsync();
+        await vm.Chat.LoadOlderAsync();
+        Assert.Equal(60, vm.Chat.Messages.Count);
+        Assert.NotNull(vm.Chat.PinnedMessage);
+
+        // If older history reconciliation returns 404 after the top-level poll returned 200, outer snapshot is NOT applied and chat closes cleanly
+        _server.Routes["GET /v1/api/live-streams/s1/chat"] = req =>
+            req.Query.Contains("before=", StringComparison.Ordinal)
+                ? FakeHttpServer.Answer.Json(404, """{"success":false,"error":"not_found"}""")
+                : FakeHttpServer.Answer.Json(200, BuildWindowJson(12, 50, hasMore: true));
+
+        await vm.Chat.RefreshChatAsync();
+        Assert.Equal(StudioLiveChatLoadStatus.Closed, vm.Chat.Status);
+        Assert.Empty(vm.Chat.Messages);
+        Assert.Null(vm.Chat.PinnedMessage);
+
+        // Re-enable, load older history, then cancel during ReconcileOlderPagesAsync
+        _server.Routes["GET /v1/api/live-streams/s1/chat"] = req =>
+            req.Query.Contains("before=", StringComparison.Ordinal)
+                ? FakeHttpServer.Answer.Json(200, BuildWindowJson(1, 10, hasMore: false))
+                : FakeHttpServer.Answer.Json(200, BuildWindowJson(11, 50, hasMore: true));
+        vm.Chat.EditSettings(s => s.AllowChat = false);
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":false,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}}}
+            """);
+        await vm.Chat.SaveSettingsAsync();
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":true,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}}}
+            """);
+        vm.Chat.EditSettings(s => s.AllowChat = true);
+        await vm.Chat.SaveSettingsAsync();
+        await vm.Chat.LoadOlderAsync();
+        Assert.Equal(60, vm.Chat.Messages.Count);
+
+        var slowReconcileTcs = new TaskCompletionSource<StudioLiveChatPage>();
+        CancellationToken capturedReconcileCt = default;
+        controllable.OnGetChatWithBefore = (streamId, before, ct) =>
+        {
+            if (before != null)
+            {
+                capturedReconcileCt = ct;
+                return slowReconcileTcs.Task;
+            }
+
+            return _api.GetLiveChatAsync(streamId, before: null, channelId: "c1", cancellationToken: ct);
+        };
+
+        var reconcilePollTask = vm.Chat.RefreshChatAsync();
+        for (var i = 0; i < 30 && capturedReconcileCt == default; i++) await Task.Delay(5);
+        Assert.False(capturedReconcileCt.IsCancellationRequested);
+
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":false,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}}}
+            """);
+        vm.Chat.EditSettings(s => s.AllowChat = false);
+        await vm.Chat.SaveSettingsAsync();
+
+        Assert.True(capturedReconcileCt.IsCancellationRequested);
+        slowReconcileTcs.SetCanceled(capturedReconcileCt);
+        await reconcilePollTask;
+        Assert.Equal(StudioLiveChatLoadStatus.Closed, vm.Chat.Status);
+        Assert.Empty(vm.Chat.Messages);
+        Assert.Null(vm.Chat.PinnedMessage);
+    }
+
+    [Fact]
+    public async Task LateSendPinAndModerationResponsesCannotRepopulateClosedOrReopenedChat()
+    {
+        _liveChatFeatureOn = true;
+        var clock = new DateTimeOffset(2026, 11, 21, 19, 30, 0, TimeSpan.Zero);
+        _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
+        _server.On("GET /v1/api/live-streams", 200, """
+            {"success":true,"result":{"data":[{"id":"s1","channelId":"c1","title":"Write Close Race","status":"live","kind":"live","allowChat":true,"chatReplay":true}]}}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/ingest", 200, """
+            {"success":true,"result":{
+              "ingest":{"protocol":"rtmp","url":"rtmps://p1.example.net/live","streamKey":"k1"},
+              "state":{"streamId":"s1","status":"live","sessionStatus":"live","receiving":true,"canModerate":true,"chat":{"enabled":true,"canPost":true}}
+            }}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/chat", 200, """
+            {"success":true,"result":{
+              "messages":[
+                {"id":"m1","streamId":"s1","userId":"v1","authorName":"Amina","text":"First","createdAt":"2026-11-21T19:30:00Z"},
+                {"id":"m2","streamId":"s1","userId":"v2","authorName":"Bilal","text":"Second","createdAt":"2026-11-21T19:30:05Z"}
+              ],
+              "pinned":null
+            }}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/chat/held", 200, """
+            {"success":true,"result":{"messages":[{"id":"h1","streamId":"s1","userId":"v3","authorName":"Tariq","text":"Held msg","createdAt":"2026-11-21T19:30:06Z"}]}}
+            """);
+        _server.On("POST /v1/api/live-streams/s1/chat/m2/moderate", 200, """{"success":true,"result":{"ok":true}}""");
+
+        var controllable = new ControllableLiveApi(_api);
+        var shell = CreateShell();
+        var vm = new StudioLiveViewModel(shell, controllable, () => clock);
+        await shell.InitializeAsync();
+        for (var i = 0; i < 50 && (vm.Chat.Status != StudioLiveChatLoadStatus.Ready || vm.Chat.HeldMessages.Count == 0); i++) await Task.Delay(10);
+
+        // Remove m2 first so UndoMessage is populated for testing UndoRemoveAsync race too
+        var m1 = vm.Chat.Messages.First(m => m.Id == "m1");
+        var m2 = vm.Chat.Messages.First(m => m.Id == "m2");
+        var h1 = vm.Chat.HeldMessages[0];
+        await vm.Chat.RemoveMessageAsync(m2);
+        Assert.Equal("m2", vm.Chat.UndoMessage?.Id);
+
+        // Suspend SendMessageAsync, PinOrUnpinAsync(m1), UndoRemoveAsync(), and ApproveHeldAsync(h1) in flight
+        var postTcs = new TaskCompletionSource<StudioLiveChatMessage>();
+        var pinTcs = new TaskCompletionSource();
+        var restoreTcs = new TaskCompletionSource();
+        var heldApproveTcs = new TaskCompletionSource();
+        controllable.OnPostChat = (_, _) => postTcs.Task;
+        controllable.OnModerateChat = (_, messageId, action) => (messageId, action) switch
+        {
+            ("m1", StudioLiveChatAction.Pin) => pinTcs.Task,
+            ("m2", StudioLiveChatAction.Restore) => restoreTcs.Task,
+            ("h1", StudioLiveChatAction.Restore) => heldApproveTcs.Task,
+            _ => Task.CompletedTask,
+        };
+
+        vm.Chat.DraftMessage = "Late outbound message";
+        var sendTask = vm.Chat.SendMessageAsync();
+        var pinTask = vm.Chat.PinOrUnpinAsync(m1);
+        var undoTask = vm.Chat.UndoRemoveAsync();
+        var approveHeldTask = vm.Chat.ApproveHeldAsync(h1);
+        Assert.True(vm.Chat.IsSending);
+
+        // Close chat while all four write requests are in flight (bumps _chatSessionGeneration)
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":false,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}}}
+            """);
+        vm.Chat.EditSettings(s => s.AllowChat = false);
+        await vm.Chat.SaveSettingsAsync();
+
+        Assert.Equal(StudioLiveChatLoadStatus.Closed, vm.Chat.Status);
+        Assert.False(vm.Chat.IsSending);
+        Assert.Empty(vm.Chat.Messages);
+        Assert.Null(vm.Chat.PinnedMessage);
+
+        // Complete the send and pin responses while chat is Closed: neither may repopulate Messages or PinnedMessage!
+        postTcs.SetResult(new StudioLiveChatMessage
+        {
+            Id = "m-late-post",
+            StreamId = "s1",
+            UserId = "u1",
+            AuthorName = "Noor Channel",
+            Text = "Late outbound message",
+            CreatedAt = clock.AddSeconds(10),
+        });
+        pinTcs.SetResult();
+        await Task.WhenAll(sendTask, pinTask);
+
+        Assert.Equal(StudioLiveChatLoadStatus.Closed, vm.Chat.Status);
+        Assert.Empty(vm.Chat.Messages);
+        Assert.Null(vm.Chat.PinnedMessage);
+
+        // Even if chat is subsequently re-opened (fresh session), stale pre-close restore/approve responses still match the old session generation and are ignored
+        _server.On("GET /v1/api/live-streams/s1/chat", 200, """{"success":true,"result":{"messages":[],"pinned":null}}""");
+        _server.On("GET /v1/api/live-streams/s1/chat/held", 200, """{"success":true,"result":{"messages":[]}}""");
+        _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
+            {"success":true,"result":{"settings":{"allowChat":true,"chatReplay":true,"slowModeSeconds":0,"subscribersOnly":false,"aiHold":"basic"}}}
+            """);
+        vm.Chat.EditSettings(s => s.AllowChat = true);
+        await vm.Chat.SaveSettingsAsync();
+        Assert.Equal(StudioLiveChatLoadStatus.Ready, vm.Chat.Status);
+        Assert.Empty(vm.Chat.Messages);
+
+        restoreTcs.SetResult();
+        heldApproveTcs.SetResult();
+        await Task.WhenAll(undoTask, approveHeldTask);
+        Assert.Empty(vm.Chat.Messages);
+        Assert.Null(vm.Chat.PinnedMessage);
+    }
+
     private sealed class ControllableLiveApi(IStudioLiveApi inner) : IStudioLiveApi
     {
         public Func<Task<StudioLiveQuota?>>? OnLiveQuota { get; set; }
         public Func<Task<StudioLiveStream>>? OnCreate { get; set; }
+        public Func<string, CancellationToken, Task<StudioLiveIngestView>>? OnGetIngest { get; set; }
         public Func<string, CancellationToken, Task<StudioLiveState>>? OnGetState { get; set; }
+        public Func<string, CancellationToken, Task<StudioLiveChatPage>>? OnGetChat { get; set; }
+        public Func<string, string?, CancellationToken, Task<StudioLiveChatPage>>? OnGetChatWithBefore { get; set; }
+        public Func<string, string, Task<StudioLiveChatMessage>>? OnPostChat { get; set; }
+        public Func<string, string, StudioLiveChatAction, Task>? OnModerateChat { get; set; }
 
         public Task<StudioLiveQuota?> LiveQuotaAsync(CancellationToken ct = default) =>
             OnLiveQuota != null ? OnLiveQuota() : inner.LiveQuotaAsync(ct);
@@ -1165,10 +2012,23 @@ public sealed class StudioLiveTests : IDisposable
         public Task<StudioLiveStream> CreateLiveStreamAsync(StudioLiveCreateRequest request, string? channelId = null, CancellationToken ct = default) =>
             OnCreate != null ? OnCreate() : inner.CreateLiveStreamAsync(request, channelId, ct);
         public Task DeleteLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.DeleteLiveStreamAsync(streamId, channelId, ct);
-        public Task<StudioLiveIngestView> GetLiveIngestAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.GetLiveIngestAsync(streamId, channelId, ct);
+        public Task<StudioLiveIngestView> GetLiveIngestAsync(string streamId, string? channelId = null, CancellationToken ct = default) =>
+            OnGetIngest != null ? OnGetIngest(streamId, ct) : inner.GetLiveIngestAsync(streamId, channelId, ct);
         public Task<StudioLiveState> GetLiveStateAsync(string streamId, string? channelId = null, CancellationToken ct = default) =>
             OnGetState != null ? OnGetState(streamId, ct) : inner.GetLiveStateAsync(streamId, channelId, ct);
         public Task<StudioLiveIngestView> StartLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.StartLiveStreamAsync(streamId, channelId, ct);
         public Task<StudioLiveState> EndLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.EndLiveStreamAsync(streamId, channelId, ct);
+        public Task<StudioLiveChatPage> GetLiveChatAsync(string streamId, string? afterId = null, string? before = null, int limit = 50, string? channelId = null, CancellationToken ct = default) =>
+            OnGetChatWithBefore != null ? OnGetChatWithBefore(streamId, before, ct)
+            : OnGetChat != null ? OnGetChat(streamId, ct)
+            : inner.GetLiveChatAsync(streamId, afterId, before, limit, channelId, ct);
+        public Task<IReadOnlyList<StudioLiveChatMessage>> GetHeldLiveChatAsync(string streamId, string? channelId = null, CancellationToken ct = default) =>
+            inner.GetHeldLiveChatAsync(streamId, channelId, ct);
+        public Task<StudioLiveChatMessage> PostLiveChatAsync(string streamId, string text, string? channelId = null, CancellationToken ct = default) =>
+            OnPostChat != null ? OnPostChat(streamId, text) : inner.PostLiveChatAsync(streamId, text, channelId, ct);
+        public Task ModerateLiveChatAsync(string streamId, string messageId, StudioLiveChatAction action, string? channelId = null, CancellationToken ct = default) =>
+            OnModerateChat != null ? OnModerateChat(streamId, messageId, action) : inner.ModerateLiveChatAsync(streamId, messageId, action, channelId, ct);
+        public Task<StudioLiveChatSettings> UpdateLiveChatSettingsAsync(string streamId, StudioLiveChatSettings settings, string? channelId = null, CancellationToken ct = default) =>
+            inner.UpdateLiveChatSettingsAsync(streamId, settings, channelId, ct);
     }
 }

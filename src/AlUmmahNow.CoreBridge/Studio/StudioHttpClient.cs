@@ -124,7 +124,9 @@ namespace AlUmmahNow.CoreBridge.Studio
 
                     if (status == 429)
                     {
-                        throw RateLimited(response.Headers.RetryAfter?.Delta, bytes);
+                        var retryHeader = response.Headers.RetryAfter?.Delta
+                            ?? (response.Headers.RetryAfter?.Date is DateTimeOffset retryAt ? retryAt - DateTimeOffset.UtcNow : (TimeSpan?)null);
+                        throw RateLimited(retryHeader, bytes);
                     }
 
                     throw Error(what, status, bytes);
@@ -220,8 +222,9 @@ namespace AlUmmahNow.CoreBridge.Studio
                 }
             }
 
-            var after = headerDelta
-                ?? (bodySeconds is double s && s > 0 ? TimeSpan.FromSeconds(s) : TimeSpan.FromSeconds(5));
+            var after = (headerDelta is TimeSpan hd && hd > TimeSpan.Zero)
+                ? hd
+                : (bodySeconds is double s && s > 0 ? TimeSpan.FromSeconds(s) : TimeSpan.FromSeconds(5));
             return new RateLimitedException(after, code);
         }
 

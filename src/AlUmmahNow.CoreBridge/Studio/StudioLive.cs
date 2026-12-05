@@ -285,6 +285,177 @@ namespace AlUmmahNow.CoreBridge.Studio
         }
     }
 
+    public enum StudioLiveChatAction
+    {
+        Remove,
+        Restore,
+        Pin,
+        Unpin,
+        BlockAuthor,
+    }
+
+    /// <summary>One message in a live stream's chat or held-for-review queue (<c>/api/live-streams/:id/chat</c>).</summary>
+    public sealed class StudioLiveChatMessage
+    {
+        public const int MaxLength = 500;
+
+        public string Id { get; set; } = "";
+        public string StreamId { get; set; } = "";
+        public string UserId { get; set; } = "";
+        public string AuthorName { get; set; } = "";
+        public string? AuthorHandle { get; set; }
+        public string? AuthorAvatar { get; set; }
+        public string? AuthorRole { get; set; }
+        public string Text { get; set; } = "";
+        public long OffsetMs { get; set; }
+        public bool IsPinned { get; set; }
+        public DateTimeOffset? CreatedAt { get; set; }
+        public string CreatedAtRaw { get; set; } = "";
+
+        public bool IsTeamAuthor => AuthorRole == "owner" || AuthorRole == "moderator";
+
+        public static StudioLiveChatMessage Read(JsonElement e) => new StudioLiveChatMessage
+        {
+            Id = J.Str(e, "id") ?? "",
+            StreamId = J.Str(e, "streamId") ?? "",
+            UserId = J.Str(e, "userId") ?? "",
+            AuthorName = J.Str(e, "authorName") ?? "",
+            AuthorHandle = J.Str(e, "authorHandle"),
+            AuthorAvatar = J.Str(e, "authorAvatar"),
+            AuthorRole = J.Str(e, "authorRole"),
+            Text = J.Str(e, "text") ?? "",
+            OffsetMs = J.Long(e, "offsetMs"),
+            IsPinned = J.Bool(e, "isPinned"),
+            CreatedAt = J.Date(e, "createdAt"),
+            CreatedAtRaw = J.Str(e, "createdAt") ?? "",
+        };
+
+        public static int CompareChronological(StudioLiveChatMessage a, StudioLiveChatMessage b)
+        {
+            if (a.CreatedAt is DateTimeOffset ta && b.CreatedAt is DateTimeOffset tb)
+            {
+                var cmp = ta.CompareTo(tb);
+                if (cmp != 0) return cmp;
+            }
+            else
+            {
+                var rawCmp = string.CompareOrdinal(a.CreatedAtRaw, b.CreatedAtRaw);
+                if (rawCmp != 0) return rawCmp;
+            }
+
+            return string.CompareOrdinal(a.Id, b.Id);
+        }
+    }
+
+    public sealed class StudioLiveChatPage
+    {
+        public StudioLiveChatPage(IReadOnlyList<StudioLiveChatMessage> messages, StudioLiveChatMessage? pinned, bool resync, bool hasMore, int? pollAfterMs)
+        {
+            Messages = messages;
+            Pinned = pinned;
+            Resync = resync;
+            HasMore = hasMore;
+            PollAfterMs = pollAfterMs;
+        }
+
+        public IReadOnlyList<StudioLiveChatMessage> Messages { get; }
+        public StudioLiveChatMessage? Pinned { get; }
+        public bool Resync { get; }
+        public bool HasMore { get; }
+        public int? PollAfterMs { get; }
+
+        public static StudioLiveChatPage Read(JsonElement root)
+        {
+            var payload = J.Result(root);
+            var messages = J.Array(payload, "messages")
+                .Select(StudioLiveChatMessage.Read)
+                .Where(m => !string.IsNullOrEmpty(m.Id))
+                .ToList();
+            messages.Sort(StudioLiveChatMessage.CompareChronological);
+            StudioLiveChatMessage? pinned = null;
+            if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("pinned", out var p) && p.ValueKind == JsonValueKind.Object)
+            {
+                var parsed = StudioLiveChatMessage.Read(p);
+                if (!string.IsNullOrEmpty(parsed.Id)) pinned = parsed;
+            }
+
+            var poll = J.LongOrNull(payload, "pollAfterMs") is long ms ? (int?)ms : null;
+            return new StudioLiveChatPage(messages, pinned, J.Bool(payload, "resync"), J.Bool(payload, "hasMore"), poll);
+        }
+    }
+
+    public sealed class StudioLiveChatSettings
+    {
+        public static readonly IReadOnlyList<int> AllowedSlowModes = new[] { 0, 5, 10, 30, 60 };
+        public static readonly IReadOnlyList<string> AllowedAiHolds = new[] { "none", "basic", "strict" };
+
+        public bool AllowChat { get; set; } = true;
+        public bool ChatReplay { get; set; } = true;
+        public int SlowModeSeconds { get; set; }
+        public bool SubscribersOnly { get; set; }
+        public string AiHold { get; set; } = "basic";
+
+        public StudioLiveChatSettings Clone() => new StudioLiveChatSettings
+        {
+            AllowChat = AllowChat,
+            ChatReplay = ChatReplay,
+            SlowModeSeconds = SlowModeSeconds,
+            SubscribersOnly = SubscribersOnly,
+            AiHold = AiHold,
+        };
+
+        public static StudioLiveChatSettings FromStream(StudioLiveStream stream) => new StudioLiveChatSettings
+        {
+            AllowChat = stream.AllowChat,
+            ChatReplay = stream.ChatReplay,
+            SlowModeSeconds = AllowedSlowModes.Contains(stream.SlowModeSeconds) ? stream.SlowModeSeconds : 0,
+            SubscribersOnly = stream.SubscribersOnly,
+            AiHold = !string.IsNullOrEmpty(stream.AiHold) && AllowedAiHolds.Contains(stream.AiHold!) ? stream.AiHold! : "basic",
+        };
+
+        internal string ToJson() => CaptionJson.Write(w =>
+        {
+            w.WriteStartObject();
+            w.WriteBoolean("allowChat", AllowChat);
+            w.WriteBoolean("chatReplay", ChatReplay);
+            w.WriteNumber("slowModeSeconds", AllowedSlowModes.Contains(SlowModeSeconds) ? SlowModeSeconds : 0);
+            w.WriteBoolean("subscribersOnly", SubscribersOnly);
+            var hold = AllowedAiHolds.Contains(AiHold) ? AiHold : "basic";
+            w.WriteString("aiHold", hold);
+            w.WriteEndObject();
+        });
+
+        public static StudioLiveChatSettings Read(JsonElement root)
+        {
+            var payload = J.Result(root);
+            var s = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("settings", out var inner) && inner.ValueKind == JsonValueKind.Object
+                ? inner
+                : payload;
+            var slow = (int)J.Long(s, "slowModeSeconds");
+            var hold = J.Str(payload, "aiHold") ?? J.Str(s, "aiHold") ?? "basic";
+            return new StudioLiveChatSettings
+            {
+                AllowChat = J.BoolOr(s, "allowChat", true),
+                ChatReplay = J.BoolOr(s, "chatReplay", true),
+                SlowModeSeconds = AllowedSlowModes.Contains(slow) ? slow : 0,
+                SubscribersOnly = J.Bool(s, "subscribersOnly"),
+                AiHold = AllowedAiHolds.Contains(hold) ? hold : "basic",
+            };
+        }
+    }
+
+    public static class StudioLiveChatActions
+    {
+        public static string Wire(StudioLiveChatAction action) => action switch
+        {
+            StudioLiveChatAction.Restore => "restore",
+            StudioLiveChatAction.Pin => "pin",
+            StudioLiveChatAction.Unpin => "unpin",
+            StudioLiveChatAction.BlockAuthor => "block_author",
+            _ => "remove",
+        };
+    }
+
     /// <summary>Studio Live control room endpoints (<c>/api/live-streams</c> and <c>/api/me/creator</c>, E19 19.7).</summary>
     public interface IStudioLiveApi
     {
@@ -305,5 +476,15 @@ namespace AlUmmahNow.CoreBridge.Studio
         Task<StudioLiveIngestView> StartLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default);
 
         Task<StudioLiveState> EndLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default);
+
+        Task<StudioLiveChatPage> GetLiveChatAsync(string streamId, string? afterId = null, string? before = null, int limit = 50, string? channelId = null, CancellationToken cancellationToken = default);
+
+        Task<IReadOnlyList<StudioLiveChatMessage>> GetHeldLiveChatAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default);
+
+        Task<StudioLiveChatMessage> PostLiveChatAsync(string streamId, string text, string? channelId = null, CancellationToken cancellationToken = default);
+
+        Task ModerateLiveChatAsync(string streamId, string messageId, StudioLiveChatAction action, string? channelId = null, CancellationToken cancellationToken = default);
+
+        Task<StudioLiveChatSettings> UpdateLiveChatSettingsAsync(string streamId, StudioLiveChatSettings settings, string? channelId = null, CancellationToken cancellationToken = default);
     }
 }
