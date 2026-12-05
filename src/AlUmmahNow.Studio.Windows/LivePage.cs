@@ -48,9 +48,19 @@ internal sealed class LivePage
     private readonly Button _exportObsButton;
     private readonly Button _saveServiceButton;
 
+    private const uint CfUnicodeText = 13;
+    private const uint GmemMoveable = 0x0002;
+    private const uint GmemZeroInit = 0x0040;
+    private static long _nextSecretToken;
+    private static uint _cfExcludeFromMonitor;
+    private static uint _cfCanIncludeInHistory;
+    private static uint _cfCanUploadToCloud;
+    private static uint _cfStudioSecretToken;
+
     private readonly object _clipboardGate = new();
     private bool _syncing;
-    private uint _ownedClipboardSequence;
+    private string? _pendingSecretText;
+    private ulong _pendingSecretToken;
 
     public LivePage(
         Localizer l,
@@ -165,13 +175,13 @@ internal sealed class LivePage
         var copyUrl = Ui.Button(l["studio.live.copy"], () => _vm.CopyServerUrl(), name: l["studio.live.copyServerUrl"], id: "LiveCopyServerUrl");
         _credentialsBox.Children.Add(CredentialRow(H("studio.live.serverUrl"), _serverUrlBox, copyUrl));
 
-        _streamKeyField = NonSelectableLtrField(H("studio.live.streamKey"), "LiveStreamKey");
+        _streamKeyField = NonSelectableLtrField(H("studio.live.streamKey"), "LiveStreamKey", () => _vm.CopyStreamKey());
         _revealKeyButton = Ui.Button(l["studio.live.reveal"], () => _vm.ToggleRevealKey(), name: l["studio.live.revealKey"], id: "LiveRevealKey");
         var copyKey = Ui.Button(l["studio.live.copy"], () => _vm.CopyStreamKey(), name: l["studio.live.copyStreamKey"], id: "LiveCopyStreamKey");
         _credentialsBox.Children.Add(CredentialRow(H("studio.live.streamKey"), _streamKeyField.Box, _revealKeyButton, copyKey));
         _credentialsBox.Children.Add(MutedLine(l["studio.live.keyWarning"]));
 
-        _ffmpegField = NonSelectableLtrField(H("studio.live.ffmpeg"), "LiveFfmpegCommand");
+        _ffmpegField = NonSelectableLtrField(H("studio.live.ffmpeg"), "LiveFfmpegCommand", () => _vm.CopyFfmpegCommand());
         var copyFfmpeg = Ui.Button(l["studio.live.copy"], () => _vm.CopyFfmpegCommand(), name: l["studio.live.copyFfmpeg"], id: "LiveCopyFfmpeg");
         _credentialsBox.Children.Add(CredentialRow(H("studio.live.ffmpeg"), _ffmpegField.Box, copyFfmpeg));
 
@@ -238,7 +248,7 @@ internal sealed class LivePage
         return box;
     }
 
-    private static (Border Box, TextBlock Text) NonSelectableLtrField(string label, string id)
+    private static (Border Box, TextBlock Text) NonSelectableLtrField(string label, string id, Action onCopy)
     {
         var text = new TextBlock
         {
@@ -260,8 +270,28 @@ internal sealed class LivePage
             BorderBrush = LanternGlass.Res("StudioEdgeBrush"),
             BorderThickness = new Thickness(1),
             FlowDirection = FlowDirection.LeftToRight,
+            IsTabStop = true,
+            UseSystemFocusVisuals = true,
+            KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden,
             Child = text,
         };
+        box.PointerPressed += (_, e) =>
+        {
+            box.Focus(FocusState.Pointer);
+            e.Handled = true;
+        };
+        var copyAccelerator = new Microsoft.UI.Xaml.Input.KeyboardAccelerator
+        {
+            Key = global::Windows.System.VirtualKey.C,
+            Modifiers = global::Windows.System.VirtualKeyModifiers.Control,
+            ScopeOwner = box,
+        };
+        copyAccelerator.Invoked += (_, e) =>
+        {
+            onCopy();
+            e.Handled = true;
+        };
+        box.KeyboardAccelerators.Add(copyAccelerator);
         AutomationProperties.SetName(box, label);
         AutomationProperties.SetAutomationId(box, id);
         return (box, text);
@@ -435,18 +465,125 @@ internal sealed class LivePage
         if (box.Text != value) box.Text = value;
     }
 
-    private void CopyPublicText(string value)
+    private static void EnsureClipboardFormats()
+    {
+        if (_cfExcludeFromMonitor == 0) _cfExcludeFromMonitor = RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing");
+        if (_cfCanIncludeInHistory == 0) _cfCanIncludeInHistory = RegisterClipboardFormatW("CanIncludeInClipboardHistory");
+        if (_cfCanUploadToCloud == 0) _cfCanUploadToCloud = RegisterClipboardFormatW("CanUploadToCloudClipboard");
+        if (_cfStudioSecretToken == 0) _cfStudioSecretToken = RegisterClipboardFormatW("AlUmmahNow.Studio.SecretOwnershipToken");
+    }
+
+    private static bool SetZeroDwordFormat(uint format)
+    {
+        if (format == 0) return false;
+        var hMem = GlobalAlloc(GmemMoveable | GmemZeroInit, sizeof(uint));
+        if (hMem == IntPtr.Zero) return false;
+        if (SetClipboardData(format, hMem) == IntPtr.Zero)
+        {
+            _ = GlobalFree(hMem);
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool SetUInt64Format(uint format, ulong value)
+    {
+        if (format == 0) return false;
+        var hMem = GlobalAlloc(GmemMoveable, sizeof(ulong));
+        if (hMem == IntPtr.Zero) return false;
+        var ptr = GlobalLock(hMem);
+        if (ptr == IntPtr.Zero)
+        {
+            _ = GlobalFree(hMem);
+            return false;
+        }
+
+        try
+        {
+            Marshal.WriteInt64(ptr, (long)value);
+        }
+        finally
+        {
+            _ = GlobalUnlock(hMem);
+        }
+
+        if (SetClipboardData(format, hMem) == IntPtr.Zero)
+        {
+            _ = GlobalFree(hMem);
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryReadClipboardUnicodeText(out string? text)
+    {
+        text = null;
+        var hData = GetClipboardData(CfUnicodeText);
+        if (hData == IntPtr.Zero) return false;
+        var byteSize = GlobalSize(hData);
+        if (byteSize == 0) return false;
+        var ptr = GlobalLock(hData);
+        if (ptr == IntPtr.Zero) return false;
+        try
+        {
+            var maxChars = (int)Math.Min(byteSize / sizeof(char), 1_048_576);
+            var chars = new char[maxChars];
+            Marshal.Copy(ptr, chars, 0, maxChars);
+            var nul = Array.IndexOf(chars, '\0');
+            text = new string(chars, 0, nul >= 0 ? nul : maxChars);
+            return true;
+        }
+        finally
+        {
+            _ = GlobalUnlock(hData);
+        }
+    }
+
+    private static bool TryReadClipboardUInt64(uint format, out ulong value)
+    {
+        value = 0;
+        var hData = GetClipboardData(format);
+        if (hData == IntPtr.Zero) return false;
+        if (GlobalSize(hData) < sizeof(ulong)) return false;
+        var ptr = GlobalLock(hData);
+        if (ptr == IntPtr.Zero) return false;
+        try
+        {
+            value = (ulong)Marshal.ReadInt64(ptr);
+            return true;
+        }
+        finally
+        {
+            _ = GlobalUnlock(hData);
+        }
+    }
+
+    private void DropPendingSecret(string expectedText, ulong expectedToken)
     {
         lock (_clipboardGate)
         {
-            _ownedClipboardSequence = 0;
+            if (_pendingSecretToken == expectedToken && string.Equals(_pendingSecretText, expectedText, StringComparison.Ordinal))
+            {
+                _pendingSecretText = null;
+                _pendingSecretToken = 0;
+            }
         }
+    }
 
+    private void CopyPublicText(string value)
+    {
         try
         {
             var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
             package.SetText(value);
             global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            lock (_clipboardGate)
+            {
+                _pendingSecretText = null;
+                _pendingSecretToken = 0;
+            }
         }
         catch (Exception)
         {
@@ -455,43 +592,100 @@ internal sealed class LivePage
 
     private void CopySecretText(string value)
     {
-        try
+        var token = (ulong)Interlocked.Increment(ref _nextSecretToken);
+        var byteCount = checked(((nuint)value.Length + 1) * sizeof(char));
+        var deadline = Environment.TickCount64 + 200;
+        while (true)
         {
-            var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(value);
-            var options = new global::Windows.ApplicationModel.DataTransfer.ClipboardContentOptions
+            if (OpenClipboard(IntPtr.Zero))
             {
-                IsAllowedInHistory = false,
-                IsRoamable = false,
-            };
-            global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContentWithOptions(package, options);
-            var seq = GetClipboardSequenceNumber();
-            lock (_clipboardGate)
-            {
-                _ownedClipboardSequence = seq;
+                try
+                {
+                    if (!EmptyClipboard())
+                    {
+                        return;
+                    }
+
+                    lock (_clipboardGate)
+                    {
+                        _pendingSecretText = null;
+                        _pendingSecretToken = 0;
+                    }
+
+                    EnsureClipboardFormats();
+                    _ = SetZeroDwordFormat(_cfExcludeFromMonitor);
+                    _ = SetZeroDwordFormat(_cfCanIncludeInHistory);
+                    _ = SetZeroDwordFormat(_cfCanUploadToCloud);
+                    var tokenSaved = SetUInt64Format(_cfStudioSecretToken, token);
+
+                    var hText = GlobalAlloc(GmemMoveable, byteCount);
+                    if (hText == IntPtr.Zero)
+                    {
+                        _ = EmptyClipboard();
+                        return;
+                    }
+
+                    var ptr = GlobalLock(hText);
+                    if (ptr == IntPtr.Zero)
+                    {
+                        _ = GlobalFree(hText);
+                        _ = EmptyClipboard();
+                        return;
+                    }
+
+                    try
+                    {
+                        Marshal.Copy(value.ToCharArray(), 0, ptr, value.Length);
+                        Marshal.WriteInt16(ptr, value.Length * sizeof(char), 0);
+                    }
+                    finally
+                    {
+                        _ = GlobalUnlock(hText);
+                    }
+
+                    if (SetClipboardData(CfUnicodeText, hText) == IntPtr.Zero)
+                    {
+                        _ = GlobalFree(hText);
+                        _ = EmptyClipboard();
+                        return;
+                    }
+
+                    // Captured while OpenClipboard is still held so another copy cannot interleave before recording ownership.
+                    lock (_clipboardGate)
+                    {
+                        _pendingSecretText = value;
+                        _pendingSecretToken = tokenSaved ? token : 0;
+                    }
+
+                    return;
+                }
+                finally
+                {
+                    _ = CloseClipboard();
+                }
             }
-        }
-        catch (Exception)
-        {
-            lock (_clipboardGate)
-            {
-                _ownedClipboardSequence = 0;
-            }
+
+            if (Environment.TickCount64 >= deadline) return;
+            Thread.Sleep(10);
         }
     }
 
-    private void ClearOwnedSecret(string secret) => ClearOwnedSecretNow();
+    private bool ClearOwnedSecret(string secret) => TryClearOwnedSecretNow();
 
-    public void ClearOwnedSecretNow()
+    public bool TryClearOwnedSecretNow()
     {
-        uint expected;
+        string? expectedText;
+        ulong expectedToken;
         lock (_clipboardGate)
         {
-            expected = _ownedClipboardSequence;
-            _ownedClipboardSequence = 0;
+            expectedText = _pendingSecretText;
+            expectedToken = _pendingSecretToken;
         }
 
-        if (expected == 0 || GetClipboardSequenceNumber() != expected) return;
+        if (string.IsNullOrEmpty(expectedText))
+        {
+            return true;
+        }
 
         var deadline = Environment.TickCount64 + 200;
         while (true)
@@ -500,26 +694,63 @@ internal sealed class LivePage
             {
                 try
                 {
-                    if (GetClipboardSequenceNumber() == expected)
+                    EnsureClipboardFormats();
+                    if (!IsClipboardFormatAvailable(CfUnicodeText)
+                        || (expectedToken != 0 && _cfStudioSecretToken != 0 && !IsClipboardFormatAvailable(_cfStudioSecretToken)))
                     {
-                        _ = EmptyClipboard();
+                        // Content is no longer ours; drop pending record without erasing the current owner's clipboard.
+                        DropPendingSecret(expectedText, expectedToken);
+                        return true;
                     }
+
+                    if (!TryReadClipboardUnicodeText(out var currentText))
+                    {
+                        return false;
+                    }
+
+                    var tokenMatches = true;
+                    if (expectedToken != 0 && _cfStudioSecretToken != 0)
+                    {
+                        if (!TryReadClipboardUInt64(_cfStudioSecretToken, out var currentToken))
+                        {
+                            return false;
+                        }
+
+                        tokenMatches = currentToken == expectedToken;
+                    }
+
+                    if (!tokenMatches || !string.Equals(currentText, expectedText, StringComparison.Ordinal))
+                    {
+                        DropPendingSecret(expectedText, expectedToken);
+                        return true;
+                    }
+
+                    if (!EmptyClipboard())
+                    {
+                        // Keep pending record intact so Tick() or awaited shutdown retries.
+                        return false;
+                    }
+
+                    DropPendingSecret(expectedText, expectedToken);
+                    return true;
                 }
                 finally
                 {
                     _ = CloseClipboard();
                 }
-
-                return;
             }
 
-            if (Environment.TickCount64 >= deadline || GetClipboardSequenceNumber() != expected) return;
+            if (Environment.TickCount64 >= deadline)
+            {
+                return false;
+            }
+
             Thread.Sleep(10);
         }
     }
 
-    [DllImport("user32.dll", ExactSpelling = true)]
-    private static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern uint RegisterClipboardFormatW(string lpszFormat);
 
     [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -532,4 +763,30 @@ internal sealed class LivePage
     [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CloseClipboard();
+
+    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsClipboardFormatAvailable(uint format);
+
+    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
+    private static extern IntPtr GetClipboardData(uint uFormat);
+
+    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
+    private static extern IntPtr SetClipboardData(uint uFormat, IntPtr hMem);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    private static extern IntPtr GlobalAlloc(uint uFlags, nuint dwBytes);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    private static extern nuint GlobalSize(IntPtr hMem);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    private static extern IntPtr GlobalLock(IntPtr hMem);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalUnlock(IntPtr hMem);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    private static extern IntPtr GlobalFree(IntPtr hMem);
 }

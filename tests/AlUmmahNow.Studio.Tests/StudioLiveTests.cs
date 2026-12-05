@@ -558,7 +558,42 @@ public sealed class StudioLiveTests : IDisposable
             Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(childUnderWritableAncestor, hlsIngest, "Noor Channel", "Evening"));
             Assert.Empty(Directory.GetFileSystemEntries(childUnderWritableAncestor));
 
-            if (!OperatingSystem.IsWindows())
+            if (OperatingSystem.IsWindows())
+            {
+                // Item 1: Windows directory check rejects an unrestricted null DACL on destination or ancestor
+                using var identity = WindowsIdentity.GetCurrent();
+                var userSid = identity.User!;
+                var rawNullDacl = new RawSecurityDescriptor(ControlFlags.DiscretionaryAclPresent, userSid, null, null, null);
+                var nullDaclBytes = new byte[rawNullDacl.BinaryLength];
+                rawNullDacl.GetBinaryForm(nullDaclBytes, 0);
+                Assert.True(ObsProfileExport.HasNullDiscretionaryAcl(nullDaclBytes));
+
+                var rawUnpresentDacl = new RawSecurityDescriptor(ControlFlags.None, userSid, null, null, null);
+                var unpresentBytes = new byte[rawUnpresentDacl.BinaryLength];
+                rawUnpresentDacl.GetBinaryForm(unpresentBytes, 0);
+                Assert.True(ObsProfileExport.HasNullDiscretionaryAcl(unpresentBytes));
+
+                var normalDirSec = new DirectorySecurity();
+                normalDirSec.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                normalDirSec.AddAccessRule(new FileSystemAccessRule(userSid, FileSystemRights.FullControl, AccessControlType.Allow));
+                Assert.False(ObsProfileExport.HasNullDiscretionaryAcl(normalDirSec.GetSecurityDescriptorBinaryForm()));
+
+                var nullDaclDir = Path.Combine(temp, "null-dacl-dir");
+                Directory.CreateDirectory(nullDaclDir);
+                var appliedNullSec = new DirectorySecurity();
+                appliedNullSec.SetSecurityDescriptorBinaryForm(nullDaclBytes, AccessControlSections.Access);
+                new DirectoryInfo(nullDaclDir).SetAccessControl(appliedNullSec);
+
+                var privateUnderNullAncestor = Path.Combine(nullDaclDir, "private-sub");
+                ObsProfileExport.TryCreateExclusiveOwnerOnlyDirectory(privateUnderNullAncestor);
+
+                var nullEx1 = Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(nullDaclDir, hlsIngest, "Noor Channel", "Evening"));
+                Assert.Contains("null DACL", nullEx1.Message, StringComparison.OrdinalIgnoreCase);
+                var nullEx2 = Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(privateUnderNullAncestor, hlsIngest, "Noor Channel", "Evening"));
+                Assert.Contains("null DACL", nullEx2.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.Throws<IOException>(() => ObsProfileExport.WriteServiceFile(Path.Combine(nullDaclDir, "service.json"), hlsIngest));
+            }
+            else
             {
                 // Symlinked destination or symlinked ancestor is rejected
                 var realTarget = Path.Combine(temp, "real-target");
@@ -570,30 +605,117 @@ public sealed class StudioLiveTests : IDisposable
                 Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(linkDir, hlsIngest, "Noor Channel", "Evening"));
                 Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(Path.Combine(linkDir, "nested"), hlsIngest, "Noor Channel", "Evening"));
                 Assert.Empty(Directory.GetFileSystemEntries(realTarget));
+
+                // Item 2: Unix exclusive rename publish + hard-link fallback unlink check & rollback
+                var pubDir = Path.Combine(temp, "unix-publish");
+                ObsProfileExport.TryCreateExclusiveOwnerOnlyDirectory(pubDir);
+
+                var exclusiveTemp = Path.Combine(pubDir, ".exclusive.tmp");
+                var exclusiveFinal = Path.Combine(pubDir, "service.json");
+                File.WriteAllText(exclusiveTemp, "secret_one");
+                ObsProfileExport.AtomicPublishSameVolume(exclusiveTemp, exclusiveFinal, overwrite: false);
+                Assert.False(File.Exists(exclusiveTemp));
+                Assert.Equal("secret_one", File.ReadAllText(exclusiveFinal));
+
+                // Exclusive rename refuses to overwrite an existing destination
+                var collidingTemp = Path.Combine(pubDir, ".colliding.tmp");
+                File.WriteAllText(collidingTemp, "secret_two");
+                Assert.Throws<IOException>(() => ObsProfileExport.AtomicPublishSameVolume(collidingTemp, exclusiveFinal, overwrite: false));
+                Assert.Equal("secret_one", File.ReadAllText(exclusiveFinal));
+                File.Delete(collidingTemp);
+
+                // Fallback link+unlink: if unlink(temp) fails after link succeeded, published final name is immediately removed and export fails
+                var failUnlinkTemp = Path.Combine(pubDir, ".fail-unlink.tmp");
+                var failUnlinkFinal = Path.Combine(pubDir, "basic.ini");
+                File.WriteAllText(failUnlinkTemp, "secret_rollback");
+                Assert.Throws<IOException>(() =>
+                {
+                    if (!OperatingSystem.IsWindows())
+                    {
+                        ObsProfileExport.PublishHardLinkExclusiveUnix(failUnlinkTemp, failUnlinkFinal, unlinkTempOverride: _ => -1);
+                    }
+                });
+                Assert.False(File.Exists(failUnlinkFinal));
+                File.Delete(failUnlinkTemp);
+
+                // Fallback link+unlink normal success path removes temp and publishes final
+                var okLinkTemp = Path.Combine(pubDir, ".ok-link.tmp");
+                var okLinkFinal = Path.Combine(pubDir, "fallback.ini");
+                File.WriteAllText(okLinkTemp, "secret_ok");
+                ObsProfileExport.PublishHardLinkExclusiveUnix(okLinkTemp, okLinkFinal);
+                Assert.False(File.Exists(okLinkTemp));
+                Assert.Equal("secret_ok", File.ReadAllText(okLinkFinal));
             }
 
             if (OperatingSystem.IsMacOS())
             {
-                // Destination directory with a macOS extended ACL entry fails closed with a clear message
-                var macAclDir = Path.Combine(temp, "mac-acl-dir");
-                Directory.CreateDirectory(macAclDir);
-                File.SetUnixFileMode(macAclDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-                using (var chmodAdd = Process.Start(new ProcessStartInfo("chmod", new[] { "+a", "everyone allow list,search", macAclDir }) { RedirectStandardError = true })!)
+                static void RunChmodAcl(params string[] args)
                 {
-                    chmodAdd.WaitForExit();
-                    Assert.Equal(0, chmodAdd.ExitCode);
+                    using var proc = Process.Start(new ProcessStartInfo("chmod", args) { RedirectStandardError = true })!;
+                    proc.WaitForExit();
+                    Assert.Equal(0, proc.ExitCode);
                 }
 
+                // Item 3a: Deny-only ACL entries (like macOS default "everyone deny delete" on ~, Documents, Downloads, Library)
+                // AND owner allow entries are accepted across both ancestors and destination
+                var denyAncestor = Path.Combine(temp, "mac-deny-ancestor");
+                var denyDest = Path.Combine(denyAncestor, "Downloads");
+                Directory.CreateDirectory(denyDest);
+                File.SetUnixFileMode(denyAncestor, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                File.SetUnixFileMode(denyDest, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                RunChmodAcl("+a", "everyone deny delete", denyAncestor);
+                RunChmodAcl("+a", "everyone deny delete", denyDest);
+                RunChmodAcl("+a", $"user:{Environment.UserName} allow write,add_file,delete_child", denyDest);
                 try
                 {
-                    var aclEx = Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(macAclDir, hlsIngest, "Noor Channel", "Evening"));
-                    Assert.Contains("ACL", aclEx.Message, StringComparison.OrdinalIgnoreCase);
-                    Assert.Empty(Directory.GetFileSystemEntries(macAclDir));
+                    var (_, exportedUnderDeny) = ObsProfileExport.WriteProfile(denyDest, hlsIngest, "Noor Channel", "Evening");
+                    Assert.True(File.Exists(Path.Combine(exportedUnderDeny, "service.json")));
+                    var serviceInDeny = Path.Combine(denyDest, "standalone-service.json");
+                    ObsProfileExport.WriteServiceFile(serviceInDeny, hlsIngest);
+                    Assert.True(File.Exists(serviceInDeny));
                 }
                 finally
                 {
-                    using var chmodClear = Process.Start(new ProcessStartInfo("chmod", new[] { "-N", macAclDir }) { RedirectStandardError = true })!;
-                    chmodClear.WaitForExit();
+                    RunChmodAcl("-N", denyDest);
+                    RunChmodAcl("-N", denyAncestor);
+                }
+
+                // Item 3b: Existing ancestor with an untrusted allow-write/add/delete_child/writesecurity/chown ACL is refused
+                // even when the child destination folder itself is 0700 with no ACL
+                var badAncestor = Path.Combine(temp, "mac-bad-ancestor");
+                var cleanChild = Path.Combine(badAncestor, "clean-obs");
+                Directory.CreateDirectory(badAncestor);
+                File.SetUnixFileMode(badAncestor, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                ObsProfileExport.TryCreateExclusiveOwnerOnlyDirectory(cleanChild);
+                RunChmodAcl("+a", "everyone allow add_file", badAncestor);
+                try
+                {
+                    var ancEx = Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(cleanChild, hlsIngest, "Noor Channel", "Evening"));
+                    Assert.Contains("ACL", ancEx.Message, StringComparison.OrdinalIgnoreCase);
+                    Assert.Empty(Directory.GetFileSystemEntries(cleanChild));
+                }
+                finally
+                {
+                    RunChmodAcl("-N", badAncestor);
+                }
+
+                // Item 3c: Destination directory with untrusted allow write/delete/chown ACL fails closed
+                var macAclDir = Path.Combine(temp, "mac-acl-dir");
+                Directory.CreateDirectory(macAclDir);
+                File.SetUnixFileMode(macAclDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                foreach (var badPerm in new[] { "write", "delete", "delete_child", "writesecurity", "chown", "read,file_inherit,directory_inherit" })
+                {
+                    RunChmodAcl("+a", $"everyone allow {badPerm}", macAclDir);
+                    try
+                    {
+                        var aclEx = Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(macAclDir, hlsIngest, "Noor Channel", "Evening"));
+                        Assert.Contains("ACL", aclEx.Message, StringComparison.OrdinalIgnoreCase);
+                        Assert.Empty(Directory.GetFileSystemEntries(macAclDir));
+                    }
+                    finally
+                    {
+                        RunChmodAcl("-N", macAclDir);
+                    }
                 }
             }
 
@@ -668,13 +790,16 @@ public sealed class StudioLiveTests : IDisposable
 
             // 1. Secret clipboard expires after SecretClipboardLifetime and clears on scope/tab exit, but not if overwritten by public URL
             string? secretOnClipboard = null;
+            var clipboardBusy = false;
             var clearedSecrets = new List<string>();
-            vm.CopyToClipboard = _ => secretOnClipboard = null;
+            vm.CopyToClipboard = s => secretOnClipboard = s;
             vm.CopySecretToClipboard = s => secretOnClipboard = s;
             vm.ClearOwnedSecretFromClipboard = s =>
             {
                 clearedSecrets.Add(s);
+                if (clipboardBusy) return false;
                 if (secretOnClipboard == s) secretOnClipboard = null;
+                return true;
             };
 
             vm.CopyStreamKey();
@@ -687,17 +812,42 @@ public sealed class StudioLiveTests : IDisposable
             Assert.Null(secretOnClipboard);
             Assert.Contains("old_c1_secret", clearedSecrets);
 
-            // Copying ffmpeg command then leaving the Live tab clears immediately
+            // Item 4a: If clipboard is temporarily busy / EmptyClipboard fails on tab hide or initial shutdown attempt,
+            // the pending-clear record is retained so the next Tick() or awaited shutdown pass retries and clears it
+            clearedSecrets.Clear();
             vm.CopyFfmpegCommand();
             Assert.Equal("ffmpeg old_c1_secret", secretOnClipboard);
+            clipboardBusy = true;
             vm.IsTabSelected = false;
+            Assert.Single(clearedSecrets);
+            Assert.Equal("ffmpeg old_c1_secret", secretOnClipboard); // Still on clipboard while busy
+            Assert.False(vm.TryClearCopiedSecret()); // Shutdown retry 1 still sees busy clipboard and retains pending record
+            Assert.Equal(2, clearedSecrets.Count);
+
+            clipboardBusy = false;
+            Assert.True(vm.TryClearCopiedSecret()); // Shutdown retry 2 succeeds and drops pending record
             Assert.Null(secretOnClipboard);
+            Assert.Equal(3, clearedSecrets.Count);
+            Assert.True(vm.TryClearCopiedSecret()); // Already cleared: no-op
+            Assert.Equal(3, clearedSecrets.Count);
             vm.IsTabSelected = true;
+
+            // Item 4b: If another app overwrote the clipboard before hide/shutdown, clear does NOT erase the other app's text
+            // and drops the pending record once ownership is observed lost
+            clearedSecrets.Clear();
+            vm.CopyStreamKey();
+            secretOnClipboard = "other_app_clipboard_text";
+            Assert.True(vm.TryClearCopiedSecret());
+            Assert.Equal("other_app_clipboard_text", secretOnClipboard);
+            Assert.Single(clearedSecrets);
+            Assert.True(vm.TryClearCopiedSecret());
+            Assert.Single(clearedSecrets);
 
             // Copying stream key then copying public server URL drops secret ownership so timer won't clear the URL
             clearedSecrets.Clear();
             vm.CopyStreamKey();
             vm.CopyServerUrl();
+            Assert.Equal("rtmps://live.example.net/app", secretOnClipboard);
             clock = clock.AddSeconds(120);
             vm.Tick();
             Assert.Empty(clearedSecrets);

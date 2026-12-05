@@ -80,8 +80,11 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     /// <summary>Copies secret credentials (stream key or ffmpeg command) excluded from clipboard history/roaming where supported.</summary>
     public Action<string>? CopySecretToClipboard { get; set; }
 
-    /// <summary>Clears the clipboard only if this application still owns the given secret write.</summary>
-    public Action<string>? ClearOwnedSecretFromClipboard { get; set; }
+    /// <summary>
+    /// Clears the clipboard only if this application still owns the given secret write.
+    /// Returns <c>true</c> when cleared or when the clipboard no longer holds this secret; returns <c>false</c> when busy so callers can retry.
+    /// </summary>
+    public Func<string, bool>? ClearOwnedSecretFromClipboard { get; set; }
 
     public Func<string?> DetectObsProfilesDir { get; set; } = () => ObsProfileExport.DetectObsProfilesDirectory();
 
@@ -182,12 +185,34 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     }
 
     /// <summary>Clears any copied stream credential if this session still owns that clipboard write.</summary>
-    public void ClearCopiedSecret()
+    public void ClearCopiedSecret() => _ = TryClearCopiedSecret();
+
+    /// <summary>
+    /// Attempts to clear any copied stream credential if this session still owns that clipboard write.
+    /// Retains the pending-clear record and returns <c>false</c> when the clipboard is temporarily locked/busy so <see cref="Tick"/> or shutdown can retry.
+    /// </summary>
+    public bool TryClearCopiedSecret()
     {
         var secret = _copiedSecret;
+        if (secret == null)
+        {
+            _clearSecretAt = DateTimeOffset.MaxValue;
+            return true;
+        }
+
+        if (ClearOwnedSecretFromClipboard != null && !ClearOwnedSecretFromClipboard(secret))
+        {
+            if (_clearSecretAt == DateTimeOffset.MaxValue)
+            {
+                _clearSecretAt = _now();
+            }
+
+            return false;
+        }
+
         _copiedSecret = null;
         _clearSecretAt = DateTimeOffset.MaxValue;
-        if (secret != null) ClearOwnedSecretFromClipboard?.Invoke(secret);
+        return true;
     }
 
     /// <summary>Called on the UI timer tick; expires copied secrets from the clipboard after <see cref="SecretClipboardLifetime"/>.</summary>

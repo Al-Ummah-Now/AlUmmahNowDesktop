@@ -362,16 +362,18 @@ public sealed class LivePage
         _ownedClipboardContentHandle = cb.GetContent()?.Handle.DangerousGetHandle() ?? IntPtr.Zero;
     }
 
-    private void ClearOwnedSecret()
+    private bool ClearOwnedSecret()
     {
         var owned = _ownedClipboardContentHandle;
         _ownedClipboardContentHandle = IntPtr.Zero;
-        if (owned == IntPtr.Zero) return;
+        if (owned == IntPtr.Zero) return true;
         var cb = Gdk.Display.GetDefault()?.GetClipboard();
         if (cb != null && cb.IsLocal() && cb.GetContent() is { } current && current.Handle.DangerousGetHandle() == owned)
         {
             cb.SetContent(null);
         }
+
+        return true;
     }
 
     private async Task<string?> PickFolderAsync()

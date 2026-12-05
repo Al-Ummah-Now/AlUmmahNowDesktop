@@ -352,11 +352,19 @@ public sealed partial class App : Application
         {
             if (e.WindowActivationState != WindowActivationState.Deactivated) _ = shell.RefreshFeaturesAsync();
         };
-        static async Task ClearSecretBoundedAsync(StudioLiveViewModel vm)
+        static async Task ClearSecretBoundedAsync(StudioLiveViewModel vm, CancellationToken stop)
         {
             try
             {
-                await Task.Run(vm.ClearCopiedSecret).WaitAsync(TimeSpan.FromSeconds(1));
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                cts.CancelAfter(TimeSpan.FromSeconds(1));
+                await Task.Run(async () =>
+                {
+                    while (!vm.TryClearCopiedSecret() && !cts.Token.IsCancellationRequested)
+                    {
+                        await Task.Delay(25, cts.Token);
+                    }
+                }, cts.Token);
             }
             catch (Exception)
             {
@@ -367,7 +375,7 @@ public sealed partial class App : Application
         _ = updates.RunAsync(closing.Token);
         WindowsEnd.Attach(window.Window, updates, new Action[] { closing.Cancel, liveVm.ClearCopiedSecret },
             // Uploads (and the details of finished ones), encodes, and bounded secret cleanup, at once and within the end's limit
-            stop => Task.WhenAll(uploadsVm.StopAsync(stop), encode.StopAsync(stop), ClearSecretBoundedAsync(liveVm)), allowRestart: updateScene == null);
+            stop => Task.WhenAll(uploadsVm.StopAsync(stop), encode.StopAsync(stop), ClearSecretBoundedAsync(liveVm, stop)), allowRestart: updateScene == null);
 
         _refresh = ui.CreateTimer();
         _refresh.Interval = TimeSpan.FromMilliseconds(300);

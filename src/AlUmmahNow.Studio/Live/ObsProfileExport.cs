@@ -29,8 +29,28 @@ public static class ObsProfileExport
     private const int ErrnoExdev = 18;
     private const int ErrnoEnotsup = 45;
     private const int ErrnoEopnotsupp = 102;
+    private const int MacErrnoEnosys = 78;
+    private const uint MacRenameExcl = 0x00000004;
+    private const int LinuxAtFdcwd = -100;
+    private const uint LinuxRenameNoreplace = 1;
+    private const int LinuxErrnoEinval = 22;
+    private const int LinuxErrnoEnosys = 38;
+    private const int LinuxErrnoEopnotsupp = 95;
     private const int AclTypeExtended = 0x00000100;
     private const int AclFirstEntry = 0;
+    private const int AclNextEntry = -1;
+    private const int AclExtendedAllow = 1;
+    private const int AclExtendedDeny = 2;
+    private const int MacIdTypeUid = 0;
+    private const ulong MacAclUntrustedWriteMask =
+        (1UL << 2)    // ACL_WRITE_DATA / ACL_ADD_FILE
+        | (1UL << 4)  // ACL_DELETE
+        | (1UL << 5)  // ACL_APPEND_DATA / ACL_ADD_SUBDIRECTORY
+        | (1UL << 6)  // ACL_DELETE_CHILD
+        | (1UL << 8)  // ACL_WRITE_ATTRIBUTES
+        | (1UL << 10) // ACL_WRITE_EXTATTRIBUTES
+        | (1UL << 12) // ACL_WRITE_SECURITY
+        | (1UL << 13); // ACL_CHANGE_OWNER
 
     private const int ErrorNotSameDevice = 17;
     private const int ErrorFileExists = 80;
@@ -360,12 +380,12 @@ public static class ObsProfileExport
                     // Concurrent creation of an intermediate ancestor: verify it without claiming cleanup ownership.
                     RejectIfLink(part);
                     if (!Directory.Exists(part)) throw new IOException("Destination directory does not exist: " + part);
-                    VerifyProtectedDirectory(part, lockDown: false, mustOwn: true, checkMacAcl: isTarget);
+                    VerifyProtectedDirectory(part, lockDown: false, mustOwn: true);
                 }
             }
             else
             {
-                VerifyProtectedDirectory(part, lockDown: false, mustOwn: mustOwn, checkMacAcl: isTarget);
+                VerifyProtectedDirectory(part, lockDown: false, mustOwn: mustOwn);
             }
         }
 
@@ -449,7 +469,7 @@ public static class ObsProfileExport
         try
         {
             File.SetUnixFileMode(path, OwnerAll);
-            VerifyProtectedDirectoryUnix(path, lockDown: true, mustOwn: true, checkMacAcl: true);
+            VerifyProtectedDirectoryUnix(path, lockDown: true, mustOwn: true);
             return true;
         }
         catch
@@ -511,7 +531,7 @@ public static class ObsProfileExport
         }
     }
 
-    private static void VerifyProtectedDirectory(string path, bool lockDown, bool mustOwn, bool checkMacAcl)
+    private static void VerifyProtectedDirectory(string path, bool lockDown, bool mustOwn)
     {
         RejectIfLink(path);
         if (OperatingSystem.IsWindows())
@@ -520,12 +540,12 @@ public static class ObsProfileExport
         }
         else
         {
-            VerifyProtectedDirectoryUnix(path, lockDown, mustOwn, checkMacAcl);
+            VerifyProtectedDirectoryUnix(path, lockDown, mustOwn);
         }
     }
 
     [UnsupportedOSPlatform("windows")]
-    private static void VerifyProtectedDirectoryUnix(string path, bool lockDown, bool mustOwn, bool checkMacAcl)
+    private static void VerifyProtectedDirectoryUnix(string path, bool lockDown, bool mustOwn)
     {
         const UnixFileMode OwnerAll = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
         UnixFileMode current;
@@ -555,14 +575,14 @@ public static class ObsProfileExport
             throw new IOException("Could not restrict OBS profile directory permissions to owner-only: " + path);
         }
 
-        if (checkMacAcl && OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsMacOS())
         {
-            VerifyNoExtendedAclOnPathMacOs(path);
+            VerifyAllowedAclOnPathMacOs(path, mustOwn: mustOwn, rejectAnyUntrustedAllow: lockDown);
         }
     }
 
     [SupportedOSPlatform("macos")]
-    private static void VerifyNoExtendedAclOnPathMacOs(string path)
+    private static void VerifyAllowedAclOnPathMacOs(string path, bool mustOwn, bool rejectAnyUntrustedAllow)
     {
         Marshal.SetLastSystemError(0);
         var acl = acl_get_link_np(path, AclTypeExtended);
@@ -575,10 +595,7 @@ public static class ObsProfileExport
 
         try
         {
-            if (acl_get_entry(acl, AclFirstEntry, out _) == 0)
-            {
-                throw new IOException("OBS export refused: destination directory has macOS extended ACL entries: " + path);
-            }
+            VerifyMacAclEntries(acl, mustOwn, rejectAnyUntrustedAllow, path);
         }
         finally
         {
@@ -587,7 +604,7 @@ public static class ObsProfileExport
     }
 
     [SupportedOSPlatform("macos")]
-    private static void VerifyNoExtendedAclOnFdMacOs(int fd, string displayPath)
+    private static void VerifyAllowedAclOnFdMacOs(int fd, string displayPath)
     {
         Marshal.SetLastSystemError(0);
         var acl = acl_get_fd_np(fd, AclTypeExtended);
@@ -600,14 +617,74 @@ public static class ObsProfileExport
 
         try
         {
-            if (acl_get_entry(acl, AclFirstEntry, out _) == 0)
-            {
-                throw new IOException("OBS export refused: temporary credential file inherited macOS extended ACL entries: " + displayPath);
-            }
+            VerifyMacAclEntries(acl, mustOwn: true, rejectAnyUntrustedAllow: true, displayPath);
         }
         finally
         {
             _ = acl_free(acl);
+        }
+    }
+
+    [SupportedOSPlatform("macos")]
+    private static void VerifyMacAclEntries(IntPtr acl, bool mustOwn, bool rejectAnyUntrustedAllow, string displayPath)
+    {
+        var currentUid = geteuid();
+        var forbiddenMask = rejectAnyUntrustedAllow ? ~0UL : MacAclUntrustedWriteMask;
+
+        for (var entryId = AclFirstEntry; acl_get_entry(acl, entryId, out var entry) == 0; entryId = AclNextEntry)
+        {
+            if (acl_get_tag_type(entry, out var tag) != 0)
+            {
+                throw new IOException("OBS export refused: could not read macOS ACL entry tag on: " + displayPath);
+            }
+
+            if (tag == AclExtendedDeny)
+            {
+                // Deny-only entries (e.g. macOS default "group:everyone deny delete" on ~, Documents, Downloads, Library) grant no access.
+                continue;
+            }
+
+            if (tag != AclExtendedAllow)
+            {
+                throw new IOException("OBS export refused: unsupported macOS ACL entry tag on: " + displayPath);
+            }
+
+            if (acl_get_permset_mask_np(entry, out var mask) != 0)
+            {
+                throw new IOException("OBS export refused: could not read macOS ACL permissions on: " + displayPath);
+            }
+
+            if ((mask & forbiddenMask) == 0)
+            {
+                continue;
+            }
+
+            var qualifier = acl_get_qualifier(entry);
+            if (qualifier == IntPtr.Zero)
+            {
+                throw new IOException("OBS export refused: could not read macOS ACL principal on: " + displayPath);
+            }
+
+            uint principalId;
+            int idType;
+            int mapRc;
+            try
+            {
+                mapRc = mbr_uuid_to_id(qualifier, out principalId, out idType);
+            }
+            finally
+            {
+                _ = acl_free(qualifier);
+            }
+
+            var isTrustedOwner = mapRc == 0
+                && idType == MacIdTypeUid
+                && (principalId == currentUid || (!mustOwn && principalId == 0u));
+
+            if (!isTrustedOwner)
+            {
+                throw new IOException("OBS export refused: macOS ACL grants write or admin permission to another principal on: " + displayPath);
+            }
         }
     }
 
@@ -630,6 +707,15 @@ public static class ObsProfileExport
                 new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
                 new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
             };
+    }
+
+    /// <summary>Returns <c>true</c> when a raw Windows security descriptor has no DACL or an unrestricted null DACL.</summary>
+    [SupportedOSPlatform("windows")]
+    public static bool HasNullDiscretionaryAcl(byte[] securityDescriptorBinaryForm)
+    {
+        if (securityDescriptorBinaryForm == null || securityDescriptorBinaryForm.Length == 0) return true;
+        var raw = new RawSecurityDescriptor(securityDescriptorBinaryForm, 0);
+        return (raw.ControlFlags & ControlFlags.DiscretionaryAclPresent) == 0 || raw.DiscretionaryAcl == null;
     }
 
     [SupportedOSPlatform("windows")]
@@ -675,6 +761,11 @@ public static class ObsProfileExport
         if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !allowedOwners.Contains(owner))
         {
             throw new IOException("Destination directory belongs to another user: " + path);
+        }
+
+        if (HasNullDiscretionaryAcl(security.GetSecurityDescriptorBinaryForm()))
+        {
+            throw new IOException("Destination directory or an ancestor has an unrestricted null DACL: " + path);
         }
 
         foreach (FileSystemAccessRule rule in security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)))
@@ -740,10 +831,11 @@ public static class ObsProfileExport
     }
 
     /// <summary>
-    /// Publishes <paramref name="tempPath"/> to <paramref name="finalPath"/> using a true atomic rename/link without copy fallback.
-    /// Fails closed if source and destination reside on different volumes or if <paramref name="overwrite"/> is false and destination exists.
+    /// Publishes <paramref name="tempPath"/> to <paramref name="finalPath"/> using an atomic same-volume rename
+    /// (preferring <c>renamex_np(RENAME_EXCL)</c> on macOS and <c>renameat2(RENAME_NOREPLACE)</c> on Linux when <paramref name="overwrite"/> is false,
+    /// with checked <c>link</c>+<c>unlink</c> rollback as fallback). Fails closed across volumes or on existing targets.
     /// </summary>
-    internal static void AtomicPublishSameVolume(string tempPath, string finalPath, bool overwrite)
+    public static void AtomicPublishSameVolume(string tempPath, string finalPath, bool overwrite)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -764,18 +856,51 @@ public static class ObsProfileExport
 
         if (!overwrite)
         {
-            if (link(tempPath, finalPath) != 0)
+            if (OperatingSystem.IsMacOS())
             {
+                if (renamex_np(tempPath, finalPath, MacRenameExcl) == 0)
+                {
+                    return;
+                }
+
                 var err = Marshal.GetLastPInvokeError();
                 if (err == ErrnoExdev)
                 {
                     throw new IOException("OBS export refused: temporary file and destination are on different volumes.");
                 }
 
-                throw new IOException($"Could not atomically publish credential file '{finalPath}' (errno {err}).");
+                if (err is not (ErrnoEnotsup or ErrnoEopnotsupp or MacErrnoEnosys))
+                {
+                    throw new IOException($"Could not atomically publish credential file '{finalPath}' (errno {err}).");
+                }
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                try
+                {
+                    if (renameat2(LinuxAtFdcwd, tempPath, LinuxAtFdcwd, finalPath, LinuxRenameNoreplace) == 0)
+                    {
+                        return;
+                    }
+
+                    var err = Marshal.GetLastPInvokeError();
+                    if (err == ErrnoExdev)
+                    {
+                        throw new IOException("OBS export refused: temporary file and destination are on different volumes.");
+                    }
+
+                    if (err is not (LinuxErrnoEnosys or LinuxErrnoEinval or LinuxErrnoEopnotsupp))
+                    {
+                        throw new IOException($"Could not atomically publish credential file '{finalPath}' (errno {err}).");
+                    }
+                }
+                catch (EntryPointNotFoundException)
+                {
+                    // Fall back to checked link+unlink on C libraries lacking renameat2.
+                }
             }
 
-            _ = unlink(tempPath);
+            PublishHardLinkExclusiveUnix(tempPath, finalPath);
             return;
         }
 
@@ -789,6 +914,38 @@ public static class ObsProfileExport
             }
 
             throw new IOException($"Could not atomically replace credential file '{finalPath}' (errno {err}).");
+        }
+    }
+
+    /// <summary>
+    /// Fallback Unix non-overwriting publish via <c>link</c> + checked <c>unlink</c>.
+    /// If <c>unlink</c> of <paramref name="tempPath"/> fails after <c>link</c> succeeded, immediately removes
+    /// <paramref name="finalPath"/> and throws <see cref="IOException"/> so two credential names never remain on disk.
+    /// </summary>
+    [UnsupportedOSPlatform("windows")]
+    public static void PublishHardLinkExclusiveUnix(string tempPath, string finalPath, Func<string, int>? unlinkTempOverride = null)
+    {
+        if (link(tempPath, finalPath) != 0)
+        {
+            var err = Marshal.GetLastPInvokeError();
+            if (err == ErrnoExdev)
+            {
+                throw new IOException("OBS export refused: temporary file and destination are on different volumes.");
+            }
+
+            throw new IOException($"Could not atomically publish credential file '{finalPath}' (errno {err}).");
+        }
+
+        var unlinkRc = unlinkTempOverride != null ? unlinkTempOverride(tempPath) : unlink(tempPath);
+        if (unlinkRc != 0)
+        {
+            var unlinkErr = Marshal.GetLastPInvokeError();
+            if (unlink(finalPath) != 0)
+            {
+                TryDeleteFile(finalPath);
+            }
+
+            throw new IOException($"Could not remove temporary credential file after hard-link publish (errno {unlinkErr}); rolled back '{finalPath}'.");
         }
     }
 
@@ -834,7 +991,7 @@ public static class ObsProfileExport
 
         if (OperatingSystem.IsMacOS())
         {
-            VerifyNoExtendedAclOnFdMacOs((int)handle.DangerousGetHandle(), displayPath);
+            VerifyAllowedAclOnFdMacOs((int)handle.DangerousGetHandle(), displayPath);
         }
     }
 
@@ -851,7 +1008,7 @@ public static class ObsProfileExport
 
         if (OperatingSystem.IsMacOS())
         {
-            VerifyNoExtendedAclOnPathMacOs(path);
+            VerifyAllowedAclOnPathMacOs(path, mustOwn: true, rejectAnyUntrustedAllow: true);
         }
     }
 
@@ -969,6 +1126,11 @@ public static class ObsProfileExport
         if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !trusted.Contains(owner))
         {
             throw new IOException("Credential file belongs to another user: " + path);
+        }
+
+        if (HasNullDiscretionaryAcl(security.GetSecurityDescriptorBinaryForm()))
+        {
+            throw new IOException("Credential file has an unrestricted null DACL: " + path);
         }
 
         foreach (FileSystemAccessRule rule in security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)))
@@ -1104,6 +1266,15 @@ public static class ObsProfileExport
     private static extern int rename([MarshalAs(UnmanagedType.LPUTF8Str)] string oldPath, [MarshalAs(UnmanagedType.LPUTF8Str)] string newPath);
 
     [DllImport("libc", SetLastError = true)]
+    private static extern int renamex_np([MarshalAs(UnmanagedType.LPUTF8Str)] string from, [MarshalAs(UnmanagedType.LPUTF8Str)] string to, uint flags);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int renameat2(int olddirfd, [MarshalAs(UnmanagedType.LPUTF8Str)] string oldPath, int newdirfd, [MarshalAs(UnmanagedType.LPUTF8Str)] string newPath, uint flags);
+
+    [DllImport("libc")]
+    private static extern uint geteuid();
+
+    [DllImport("libc", SetLastError = true)]
     private static extern IntPtr acl_get_link_np([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int type);
 
     [DllImport("libc", SetLastError = true)]
@@ -1111,6 +1282,18 @@ public static class ObsProfileExport
 
     [DllImport("libc", SetLastError = true)]
     private static extern int acl_get_entry(IntPtr acl, int entryId, out IntPtr entry);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int acl_get_tag_type(IntPtr entry, out int tagType);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int acl_get_permset_mask_np(IntPtr entry, out ulong mask);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern IntPtr acl_get_qualifier(IntPtr entry);
+
+    [DllImport("libc")]
+    private static extern int mbr_uuid_to_id(IntPtr uu, out uint uidOrGid, out int idType);
 
     [DllImport("libc", SetLastError = true)]
     private static extern int acl_free(IntPtr obj);
