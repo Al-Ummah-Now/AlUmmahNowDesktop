@@ -469,6 +469,7 @@ public sealed partial class App : Application
                 "brand-team" or "emptychannel" or "live-team" => shell.Channels.Count >= 2,
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                 "editor-titles" => institutionVm.State != null,
+                "searchfocus" => window.CanFocusSearch,
                 _ => window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0 },
             };
 
@@ -480,7 +481,11 @@ public sealed partial class App : Application
                 else if (act == "searchfocus") window.FocusSearch();
                 else if (act == "addpasskey") _ = window.AddPasskeyAsync();
                 else if (act is "scheduled" or "schedulepick" or "schedulesoon" or "schedulesoonpick") uploads.RunScene(act);
-                else if (act == "active") AlUmmahNow.Studio.Demo.DemoEncodeBackend.Seed(encode, Path.GetTempPath());
+                else if (act == "active")
+                {
+                    AlUmmahNow.Studio.Demo.DemoEncodeBackend.Seed(encode, Path.GetTempPath());
+                    encodePage.Tick();
+                }
                 // The demo's second channel has no videos: the Videos empty state.
                 else if (act == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
                 else if (act is "editor" or "editor-titles") await RunEditorSceneAsync();
@@ -619,6 +624,11 @@ public sealed partial class App : Application
                     return;
                 }
 
+                if (captureShot && act == "searchfocus" && sceneActed && !window.SearchHasFocus && Environment.TickCount64 < deadlineAt)
+                {
+                    window.FocusSearch();
+                }
+
                 if (captureHold && updateScene is { IsInSettings: true } && updateViews.IsSectionShown
                     && !settingsPage.IsUpdateCardInView && !triedUpdateScroll)
                 {
@@ -693,8 +703,12 @@ public sealed partial class App : Application
                                 && (act != "search" || videosVm.Items.Count == 1)
                                 && (act != "private" || videosVm.Items.All(v => !v.IsPublic)),
                             StudioPages.Live => !liveVm.IsLoading && !liveVm.IsLoadingIngest,
+                            StudioPages.Brand => !institutionVm.IsLoading && (institutionVm.Kit.Logo == null || institutionVm.LogoData != null),
                             StudioPages.Timeline => timeline.IsSceneSettled,
-                            StudioPages.Encode => act != "active" || encode.Jobs.Count >= 2,
+                            StudioPages.Encode => encodePage.IsSettled
+                                && (act != "active" || (encode.Jobs.Count >= 2
+                                    && encode.Jobs.Any(j => j.Status == EncodeStatus.Completed)
+                                    && encode.Jobs.Any(j => j.Status == EncodeStatus.Running && j.Progress >= 0.6))),
                             _ => true,
                         });
 

@@ -130,7 +130,10 @@ try {
     if ($Scene -in "searchhover", "cardhover" -and $readySw.ElapsedMilliseconds -ge $nextHoverMs) {
       Focus-Window $h $p.Id
       Invoke-HoverScene $h
-      $nextHoverMs = $readySw.ElapsedMilliseconds + 900
+      $nextHoverMs = $readySw.ElapsedMilliseconds + 1200
+    } elseif ($Scene -eq "searchfocus" -and $readySw.ElapsedMilliseconds -ge $nextHoverMs) {
+      Focus-Window $h $p.Id
+      $nextHoverMs = $readySw.ElapsedMilliseconds + 500
     }
     if ($readySw.Elapsed.TotalSeconds -ge ($maxReadySeconds + 3)) {
       throw "FAST-FAIL: Frame $Name waited $([math]::Round($readySw.Elapsed.TotalSeconds, 2))s for ready signal (limit ${maxReadySeconds}s)"

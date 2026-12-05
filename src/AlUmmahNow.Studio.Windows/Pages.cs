@@ -54,6 +54,12 @@ internal sealed class EncodePage
 
     public StackPanel Root { get; }
 
+    /// <summary>CI: whether the rendered job rows match the current encode queue and have completed layout.</summary>
+    public bool IsSettled =>
+        Volatile.Read(ref _dirty) == 0
+        && _rows.Children.Count == _encode.Jobs.Count
+        && _rows.Children.OfType<FrameworkElement>().All(r => r.ActualHeight > 0);
+
     public void Tick()
     {
         if (Interlocked.Exchange(ref _dirty, 0) == 0) return;
