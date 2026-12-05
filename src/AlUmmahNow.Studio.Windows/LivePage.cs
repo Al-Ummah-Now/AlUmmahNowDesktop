@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Live;
@@ -39,17 +40,17 @@ internal sealed class LivePage
     private readonly TextBlock _ingestError;
     private readonly StackPanel _credentialsBox = new() { Spacing = 10 };
     private readonly TextBox _serverUrlBox;
-    private readonly TextBox _streamKeyBox;
+    private readonly (Border Box, TextBlock Text) _streamKeyField;
     private readonly Button _revealKeyButton;
-    private readonly TextBox _ffmpegBox;
+    private readonly (Border Box, TextBlock Text) _ffmpegField;
     private readonly TextBlock _protocolHelp;
     private readonly WrapRow _obsActions = new();
     private readonly Button _exportObsButton;
     private readonly Button _saveServiceButton;
 
-    private const string SecretClipboardFormat = "application/x-alummahnow-secret-token";
+    private readonly object _clipboardGate = new();
     private bool _syncing;
-    private string? _ownedSecretToken;
+    private uint _ownedClipboardSequence;
 
     public LivePage(
         Localizer l,
@@ -159,19 +160,20 @@ internal sealed class LivePage
         encoderBody.Children.Add(_ingestError);
 
         // Server URL, stream key and ffmpeg command are strictly LTR so they never mirror in RTL.
+        // Revealed credentials use non-selectable TextBlocks so Ctrl+C cannot bypass secret clipboard protections.
         _serverUrlBox = ReadOnlyLtrBox(H("studio.live.serverUrl"), "LiveServerUrl");
         var copyUrl = Ui.Button(l["studio.live.copy"], () => _vm.CopyServerUrl(), name: l["studio.live.copyServerUrl"], id: "LiveCopyServerUrl");
         _credentialsBox.Children.Add(CredentialRow(H("studio.live.serverUrl"), _serverUrlBox, copyUrl));
 
-        _streamKeyBox = ReadOnlyLtrBox(H("studio.live.streamKey"), "LiveStreamKey");
+        _streamKeyField = NonSelectableLtrField(H("studio.live.streamKey"), "LiveStreamKey");
         _revealKeyButton = Ui.Button(l["studio.live.reveal"], () => _vm.ToggleRevealKey(), name: l["studio.live.revealKey"], id: "LiveRevealKey");
         var copyKey = Ui.Button(l["studio.live.copy"], () => _vm.CopyStreamKey(), name: l["studio.live.copyStreamKey"], id: "LiveCopyStreamKey");
-        _credentialsBox.Children.Add(CredentialRow(H("studio.live.streamKey"), _streamKeyBox, _revealKeyButton, copyKey));
+        _credentialsBox.Children.Add(CredentialRow(H("studio.live.streamKey"), _streamKeyField.Box, _revealKeyButton, copyKey));
         _credentialsBox.Children.Add(MutedLine(l["studio.live.keyWarning"]));
 
-        _ffmpegBox = ReadOnlyLtrBox(H("studio.live.ffmpeg"), "LiveFfmpegCommand");
+        _ffmpegField = NonSelectableLtrField(H("studio.live.ffmpeg"), "LiveFfmpegCommand");
         var copyFfmpeg = Ui.Button(l["studio.live.copy"], () => _vm.CopyFfmpegCommand(), name: l["studio.live.copyFfmpeg"], id: "LiveCopyFfmpeg");
-        _credentialsBox.Children.Add(CredentialRow(H("studio.live.ffmpeg"), _ffmpegBox, copyFfmpeg));
+        _credentialsBox.Children.Add(CredentialRow(H("studio.live.ffmpeg"), _ffmpegField.Box, copyFfmpeg));
 
         _protocolHelp = MutedLine();
         _credentialsBox.Children.Add(_protocolHelp);
@@ -236,7 +238,36 @@ internal sealed class LivePage
         return box;
     }
 
-    private static StackPanel CredentialRow(string labelText, TextBox box, params Button[] actions)
+    private static (Border Box, TextBlock Text) NonSelectableLtrField(string label, string id)
+    {
+        var text = new TextBlock
+        {
+            IsTextSelectionEnabled = false,
+            FlowDirection = FlowDirection.LeftToRight,
+            TextReadingOrder = TextReadingOrder.UseFlowDirection,
+            TextAlignment = TextAlignment.Left,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = LanternGlass.Res("StudioTextBrush"),
+        };
+        var box = new Border
+        {
+            MinHeight = 34,
+            Padding = new Thickness(10, 6, 10, 6),
+            CornerRadius = new CornerRadius(6),
+            Background = LanternGlass.Res("StudioCardBrush"),
+            BorderBrush = LanternGlass.Res("StudioEdgeBrush"),
+            BorderThickness = new Thickness(1),
+            FlowDirection = FlowDirection.LeftToRight,
+            Child = text,
+        };
+        AutomationProperties.SetName(box, label);
+        AutomationProperties.SetAutomationId(box, id);
+        return (box, text);
+    }
+
+    private static StackPanel CredentialRow(string labelText, FrameworkElement field, params Button[] actions)
     {
         var block = new StackPanel { Spacing = 4 };
         block.Children.Add(new TextBlock
@@ -248,7 +279,7 @@ internal sealed class LivePage
 
         var row = new Grid { ColumnSpacing = 8 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Children.Add(box);
+        row.Children.Add(field);
         for (var i = 0; i < actions.Length; i++)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -381,8 +412,8 @@ internal sealed class LivePage
         if (_vm.Ingest is { } ingest)
         {
             SetText(_serverUrlBox, ingest.Url);
-            SetText(_streamKeyBox, _vm.DisplayedStreamKey);
-            SetText(_ffmpegBox, _vm.DisplayedFfmpegCommand);
+            _streamKeyField.Text.Text = _vm.DisplayedStreamKey;
+            _ffmpegField.Text.Text = _vm.DisplayedFfmpegCommand;
             var revealText = _vm.IsKeyRevealed ? _l["studio.live.hide"] : _l["studio.live.reveal"];
             var revealSay = _vm.IsKeyRevealed ? _l["studio.live.hideKey"] : _l["studio.live.revealKey"];
             _revealKeyButton.Content = revealText;
@@ -406,7 +437,11 @@ internal sealed class LivePage
 
     private void CopyPublicText(string value)
     {
-        _ownedSecretToken = null;
+        lock (_clipboardGate)
+        {
+            _ownedClipboardSequence = 0;
+        }
+
         try
         {
             var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
@@ -422,45 +457,79 @@ internal sealed class LivePage
     {
         try
         {
-            var token = Guid.NewGuid().ToString("N");
-            _ownedSecretToken = token;
             var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
             package.SetText(value);
-            package.SetData(SecretClipboardFormat, token);
             var options = new global::Windows.ApplicationModel.DataTransfer.ClipboardContentOptions
             {
                 IsAllowedInHistory = false,
                 IsRoamable = false,
             };
             global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContentWithOptions(package, options);
-        }
-        catch (Exception)
-        {
-            _ownedSecretToken = null;
-        }
-    }
-
-    private void ClearOwnedSecret(string secret) => _ = ClearOwnedSecretAsync();
-
-    private async Task ClearOwnedSecretAsync()
-    {
-        var expected = _ownedSecretToken;
-        _ownedSecretToken = null;
-        if (expected == null) return;
-        try
-        {
-            var view = global::Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
-            if (view != null && view.Contains(SecretClipboardFormat))
+            var seq = GetClipboardSequenceNumber();
+            lock (_clipboardGate)
             {
-                var actual = await view.GetDataAsync(SecretClipboardFormat) as string;
-                if (string.Equals(actual, expected, StringComparison.Ordinal))
-                {
-                    global::Windows.ApplicationModel.DataTransfer.Clipboard.Clear();
-                }
+                _ownedClipboardSequence = seq;
             }
         }
         catch (Exception)
         {
+            lock (_clipboardGate)
+            {
+                _ownedClipboardSequence = 0;
+            }
         }
     }
+
+    private void ClearOwnedSecret(string secret) => ClearOwnedSecretNow();
+
+    public void ClearOwnedSecretNow()
+    {
+        uint expected;
+        lock (_clipboardGate)
+        {
+            expected = _ownedClipboardSequence;
+            _ownedClipboardSequence = 0;
+        }
+
+        if (expected == 0 || GetClipboardSequenceNumber() != expected) return;
+
+        var deadline = Environment.TickCount64 + 200;
+        while (true)
+        {
+            if (OpenClipboard(IntPtr.Zero))
+            {
+                try
+                {
+                    if (GetClipboardSequenceNumber() == expected)
+                    {
+                        _ = EmptyClipboard();
+                    }
+                }
+                finally
+                {
+                    _ = CloseClipboard();
+                }
+
+                return;
+            }
+
+            if (Environment.TickCount64 >= deadline || GetClipboardSequenceNumber() != expected) return;
+            Thread.Sleep(10);
+        }
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern uint GetClipboardSequenceNumber();
+
+    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenClipboard(IntPtr hWndNewOwner);
+
+    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EmptyClipboard();
+
+    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseClipboard();
 }

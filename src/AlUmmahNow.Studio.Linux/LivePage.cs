@@ -36,10 +36,10 @@ public sealed class LivePage
     private readonly Gtk.Label _ingestError = Ui.Label("");
     private readonly Gtk.Box _credentialsBox = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
     private readonly Gtk.Entry _serverUrlEntry = Gtk.Entry.New();
-    private readonly Gtk.Entry _streamKeyEntry = Gtk.Entry.New();
+    private readonly (Gtk.Box Box, Gtk.Label Label) _streamKeyField;
     private readonly Gtk.Button _revealKeyButton;
     private readonly Gtk.Label _revealKeyLabel;
-    private readonly Gtk.Entry _ffmpegEntry = Gtk.Entry.New();
+    private readonly (Gtk.Box Box, Gtk.Label Label) _ffmpegField;
     private readonly Gtk.Label _protocolHelp = Ui.Label("", dim: true);
     private readonly Gtk.Box _obsFooter = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
     private readonly Gtk.Button _exportObsButton;
@@ -137,15 +137,15 @@ public sealed class LivePage
         var copyUrl = SayButton(l["studio.live.copy"], l["studio.live.copyServerUrl"], () => _vm.CopyServerUrl());
         _credentialsBox.Append(CredentialRow(l["studio.live.serverUrl"], _serverUrlEntry, copyUrl));
 
-        ConfigureReadOnlyLtr(_streamKeyEntry);
+        _streamKeyField = NonSelectableLtrField(l["studio.live.streamKey"]);
         (_revealKeyButton, _revealKeyLabel) = SayButtonWithLabel(l["studio.live.reveal"], l["studio.live.revealKey"], () => _vm.ToggleRevealKey());
         var copyKey = SayButton(l["studio.live.copy"], l["studio.live.copyStreamKey"], () => _vm.CopyStreamKey());
-        _credentialsBox.Append(CredentialRow(l["studio.live.streamKey"], _streamKeyEntry, _revealKeyButton, copyKey));
+        _credentialsBox.Append(CredentialRow(l["studio.live.streamKey"], _streamKeyField.Box, _revealKeyButton, copyKey));
         _credentialsBox.Append(Ui.Label(l["studio.live.keyWarning"], dim: true));
 
-        ConfigureReadOnlyLtr(_ffmpegEntry);
+        _ffmpegField = NonSelectableLtrField(l["studio.live.ffmpeg"]);
         var copyFfmpeg = SayButton(l["studio.live.copy"], l["studio.live.copyFfmpeg"], () => _vm.CopyFfmpegCommand());
-        _credentialsBox.Append(CredentialRow(l["studio.live.ffmpeg"], _ffmpegEntry, copyFfmpeg));
+        _credentialsBox.Append(CredentialRow(l["studio.live.ffmpeg"], _ffmpegField.Box, copyFfmpeg));
         _credentialsBox.Append(_protocolHelp);
         encoderBody.Append(_credentialsBox);
 
@@ -190,18 +190,37 @@ public sealed class LivePage
         Ui.SetTextDirection(entry, rtl: false);
     }
 
-    private static Gtk.Box CredentialRow(string labelText, Gtk.Entry entry, params Gtk.Button[] actions)
+    private static (Gtk.Box Box, Gtk.Label Label) NonSelectableLtrField(string labelText)
+    {
+        var text = Gtk.Label.New("");
+        text.SetSelectable(false);
+        text.SetXalign(0);
+        text.SetHexpand(true);
+        text.SetEllipsize(Pango.EllipsizeMode.End);
+        Ui.SetTextDirection(text, rtl: false);
+
+        var box = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        box.AddCssClass("card");
+        box.AddCssClass("aun-pad");
+        box.SetHexpand(true);
+        Ui.SetTextDirection(box, rtl: false);
+        Ui.Say(box, labelText);
+        box.Append(text);
+        return (box, text);
+    }
+
+    private static Gtk.Box CredentialRow(string labelText, Gtk.Widget field, params Gtk.Button[] actions)
     {
         var block = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         var label = Gtk.Label.New(labelText);
         label.SetHalign(Gtk.Align.Start);
         label.SetXalign(0);
-        label.SetMnemonicWidget(entry);
-        Ui.Say(entry, labelText);
+        if (field is Gtk.Entry) label.SetMnemonicWidget(field);
+        Ui.Say(field, labelText);
         block.Append(label);
 
         var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        row.Append(entry);
+        row.Append(field);
         foreach (var button in actions) row.Append(button);
         block.Append(row);
         return block;
@@ -305,8 +324,8 @@ public sealed class LivePage
         if (_vm.Ingest is { } ingest)
         {
             SetText(_serverUrlEntry, ingest.Url);
-            SetText(_streamKeyEntry, _vm.DisplayedStreamKey);
-            SetText(_ffmpegEntry, _vm.DisplayedFfmpegCommand);
+            _streamKeyField.Label.SetText(_vm.DisplayedStreamKey);
+            _ffmpegField.Label.SetText(_vm.DisplayedFfmpegCommand);
             var revealText = _vm.IsKeyRevealed ? _l["studio.live.hide"] : _l["studio.live.reveal"];
             var revealSay = _vm.IsKeyRevealed ? _l["studio.live.hideKey"] : _l["studio.live.revealKey"];
             _revealKeyLabel.SetText(revealText);

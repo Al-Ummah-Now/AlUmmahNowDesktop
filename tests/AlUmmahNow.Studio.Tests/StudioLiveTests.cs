@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
@@ -53,6 +54,20 @@ public sealed class StudioLiveTests : IDisposable
 
     private StudioShellViewModel CreateShell() =>
         new(_accounts, new StudioApiClient(_transport), new FeaturesClient(_transport));
+
+    private static string CreatePrivateTempDirectory()
+    {
+        var dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".aun-live-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        return dir;
+    }
 
     [Fact]
     public async Task ErrorCodePrefersMachineCodeOverHumanErrorSentenceAndParses429Body()
@@ -207,7 +222,7 @@ public sealed class StudioLiveTests : IDisposable
     [Fact]
     public void ObsProfileExportDetectsInstalledDirsAndWritesFilesWithoutBom()
     {
-        var temp = Directory.CreateTempSubdirectory().FullName;
+        var temp = CreatePrivateTempDirectory();
         try
         {
             // Absent OBS root returns null so the UI prompts for a folder
@@ -259,7 +274,7 @@ public sealed class StudioLiveTests : IDisposable
     [Fact]
     public async Task LivePageFollowsLiveFeatureAndViewModelHidesKeyByDefaultAndExportsObs()
     {
-        var temp = Directory.CreateTempSubdirectory().FullName;
+        var temp = CreatePrivateTempDirectory();
         try
         {
             _server.On("GET /v1/api/me/creator", 200, """
@@ -406,9 +421,9 @@ public sealed class StudioLiveTests : IDisposable
     }
 
     [Fact]
-    public async Task ObsProfileCollisionCreatesUniqueProfileByDefaultAndRequiresConfirmToReplace()
+    public async Task ObsProfileCollisionReservesDirectoryAtomicallyAndServiceOverwriteRequiresConfirm()
     {
-        var temp = Directory.CreateTempSubdirectory().FullName;
+        var temp = CreatePrivateTempDirectory();
         try
         {
             var obsDir = Path.Combine(temp, "profiles");
@@ -431,6 +446,10 @@ public sealed class StudioLiveTests : IDisposable
             var originalIni = File.ReadAllText(Path.Combine(dir1, "basic.ini"));
             var originalService = File.ReadAllText(Path.Combine(dir1, "service.json"));
 
+            // Exclusive directory reservation returns false on an existing profile folder without disturbing its files
+            Assert.False(ObsProfileExport.TryCreateExclusiveOwnerOnlyDirectory(dir1));
+            Assert.Equal(originalService, File.ReadAllText(Path.Combine(dir1, "service.json")));
+
             var (name2, dir2) = ObsProfileExport.WriteProfile(obsDir, secondIngest, "Noor Channel", longTitle);
             var (name3, _) = ObsProfileExport.WriteProfile(obsDir, secondIngest, "Noor Channel", longTitle);
             Assert.NotEqual(name1, name2);
@@ -443,12 +462,23 @@ public sealed class StudioLiveTests : IDisposable
             Assert.Equal(originalService, File.ReadAllText(Path.Combine(dir1, "service.json")));
             Assert.Contains("key_stream_two", File.ReadAllText(Path.Combine(dir2, "basic.ini")));
 
-            // ReplaceProfile refuses when unconfirmed
-            Assert.Throws<InvalidOperationException>(() =>
-                ObsProfileExport.ReplaceProfile(obsDir, name1, secondIngest, confirmed: false));
-            Assert.Equal(originalService, File.ReadAllText(Path.Combine(dir1, "service.json")));
+            // Parallel exports for the same title atomically reserve distinct profile directories without races
+            var raceDir = Path.Combine(temp, "race-profiles");
+            var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => Task.Run(() =>
+                ObsProfileExport.WriteProfile(raceDir, new StudioLiveIngest
+                {
+                    Protocol = StudioLiveProtocol.Rtmp,
+                    Url = "rtmps://live.example.net/app",
+                    StreamKey = "race_key_" + i,
+                }, "Noor Channel", "Concurrent Stream"))));
+            Assert.Equal(6, results.Select(r => r.ProfileName).Distinct(StringComparer.Ordinal).Count());
+            foreach (var (_, rDir) in results)
+            {
+                Assert.True(File.Exists(Path.Combine(rDir, "basic.ini")));
+                Assert.True(File.Exists(Path.Combine(rDir, "service.json")));
+            }
 
-            // ViewModel ReplaceObsProfileAsync and SaveObsServiceFileAsync require explicit user confirmation
+            // Standalone service.json overwrite requires explicit user confirmation and preserves existing file on refusal
             _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
             _server.On("GET /v1/api/live-streams", 200, """{"success":true,"result":{"data":[{"id":"s1","channelId":"c1","title":"Stream 1","status":"scheduled","kind":"live"}]}}""");
             _server.On("GET /v1/api/live-streams/s1/ingest", 200, """{"success":true,"result":{"ingest":{"protocol":"rtmp","url":"rtmps://live.example.net/app","streamKey":"key_replacement"}}}""");
@@ -458,19 +488,11 @@ public sealed class StudioLiveTests : IDisposable
             await shell.InitializeAsync();
             for (var i = 0; i < 50 && vm.Ingest == null; i++) await Task.Delay(10);
 
-            // Declining replace confirmation leaves existing profile untouched
-            vm.Confirm = (_, _) => Task.FromResult(false);
-            await vm.ReplaceObsProfileAsync(name1);
-            Assert.Equal(originalService, File.ReadAllText(Path.Combine(dir1, "service.json")));
-
-            // Accepting replace confirmation replaces the target profile
-            vm.Confirm = (_, _) => Task.FromResult(true);
-            await vm.ReplaceObsProfileAsync(name1);
-            Assert.Contains("key_replacement", File.ReadAllText(Path.Combine(dir1, "service.json")));
-
-            // Standalone service.json overwrite also requires confirmation
             var existingService = Path.Combine(temp, "service.json");
             ObsProfileExport.WriteServiceFile(existingService, firstIngest);
+            Assert.Throws<IOException>(() => ObsProfileExport.WriteServiceFile(existingService, secondIngest, overwrite: false));
+            Assert.Contains("key_stream_one", File.ReadAllText(existingService));
+
             vm.PickObsServiceSavePath = _ => Task.FromResult<string?>(existingService);
             vm.Confirm = (_, _) => Task.FromResult(false);
             await vm.SaveObsServiceFileAsync();
@@ -487,33 +509,42 @@ public sealed class StudioLiveTests : IDisposable
     }
 
     [Fact]
-    public async Task ObsExportRejectsSharedDirectoryAndCreatesOwnerOnlyFilesFromStart()
+    public async Task ObsExportRejectsSharedDirectoryAncestorsLinksMacAclsAndCreatesOwnerOnlyFilesFromStart()
     {
-        var temp = Directory.CreateTempSubdirectory().FullName;
+        var temp = CreatePrivateTempDirectory();
         try
         {
+            static void MakeWorldWritable(string dir)
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    var info = new DirectoryInfo(dir);
+                    var acl = info.GetAccessControl();
+                    acl.AddAccessRule(new FileSystemAccessRule(
+                        new SecurityIdentifier(WellKnownSidType.WorldSid, null),
+                        FileSystemRights.Modify,
+                        InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                        PropagationFlags.None,
+                        AccessControlType.Allow));
+                    info.SetAccessControl(acl);
+                }
+                else
+                {
+                    File.SetUnixFileMode(
+                        dir,
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                        | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+                        | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute);
+                }
+            }
+
             var sharedDir = Path.Combine(temp, "shared");
             Directory.CreateDirectory(sharedDir);
-            if (OperatingSystem.IsWindows())
-            {
-                var info = new DirectoryInfo(sharedDir);
-                var acl = info.GetAccessControl();
-                acl.AddAccessRule(new FileSystemAccessRule(
-                    new SecurityIdentifier(WellKnownSidType.WorldSid, null),
-                    FileSystemRights.Modify,
-                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-                    PropagationFlags.None,
-                    AccessControlType.Allow));
-                info.SetAccessControl(acl);
-            }
-            else
-            {
-                File.SetUnixFileMode(
-                    sharedDir,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-                    | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
-                    | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute);
-            }
+            MakeWorldWritable(sharedDir);
+
+            // Private child directory under a world-writable ancestor must ALSO be rejected!
+            var childUnderWritableAncestor = Path.Combine(sharedDir, "private-child");
+            ObsProfileExport.TryCreateExclusiveOwnerOnlyDirectory(childUnderWritableAncestor);
 
             var hlsIngest = new StudioLiveIngest
             {
@@ -522,10 +553,49 @@ public sealed class StudioLiveTests : IDisposable
                 StreamKey = "https_hls_secret_key",
             };
 
-            // Both profile export and standalone service export fail closed on a shared directory and leave no files behind
             Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(sharedDir, hlsIngest, "Noor Channel", "Evening"));
             Assert.Throws<IOException>(() => ObsProfileExport.WriteServiceFile(Path.Combine(sharedDir, "service.json"), hlsIngest));
-            Assert.Empty(Directory.GetFileSystemEntries(sharedDir));
+            Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(childUnderWritableAncestor, hlsIngest, "Noor Channel", "Evening"));
+            Assert.Empty(Directory.GetFileSystemEntries(childUnderWritableAncestor));
+
+            if (!OperatingSystem.IsWindows())
+            {
+                // Symlinked destination or symlinked ancestor is rejected
+                var realTarget = Path.Combine(temp, "real-target");
+                Directory.CreateDirectory(realTarget);
+                File.SetUnixFileMode(realTarget, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                var linkDir = Path.Combine(temp, "linked-obs");
+                Directory.CreateSymbolicLink(linkDir, realTarget);
+
+                Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(linkDir, hlsIngest, "Noor Channel", "Evening"));
+                Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(Path.Combine(linkDir, "nested"), hlsIngest, "Noor Channel", "Evening"));
+                Assert.Empty(Directory.GetFileSystemEntries(realTarget));
+            }
+
+            if (OperatingSystem.IsMacOS())
+            {
+                // Destination directory with a macOS extended ACL entry fails closed with a clear message
+                var macAclDir = Path.Combine(temp, "mac-acl-dir");
+                Directory.CreateDirectory(macAclDir);
+                File.SetUnixFileMode(macAclDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                using (var chmodAdd = Process.Start(new ProcessStartInfo("chmod", new[] { "+a", "everyone allow list,search", macAclDir }) { RedirectStandardError = true })!)
+                {
+                    chmodAdd.WaitForExit();
+                    Assert.Equal(0, chmodAdd.ExitCode);
+                }
+
+                try
+                {
+                    var aclEx = Assert.Throws<IOException>(() => ObsProfileExport.WriteProfile(macAclDir, hlsIngest, "Noor Channel", "Evening"));
+                    Assert.Contains("ACL", aclEx.Message, StringComparison.OrdinalIgnoreCase);
+                    Assert.Empty(Directory.GetFileSystemEntries(macAclDir));
+                }
+                finally
+                {
+                    using var chmodClear = Process.Start(new ProcessStartInfo("chmod", new[] { "-N", macAclDir }) { RedirectStandardError = true })!;
+                    chmodClear.WaitForExit();
+                }
+            }
 
             // ViewModel reports failure (not success) when exporting to a shared directory
             _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
@@ -575,7 +645,7 @@ public sealed class StudioLiveTests : IDisposable
     [Fact]
     public async Task PickerScopeSwitchAbortsExportClipboardSecretExpiresAndIsCreatingResetsOnSwitch()
     {
-        var temp = Directory.CreateTempSubdirectory().FullName;
+        var temp = CreatePrivateTempDirectory();
         try
         {
             var clock = new DateTimeOffset(2026, 11, 21, 18, 0, 0, TimeSpan.Zero);

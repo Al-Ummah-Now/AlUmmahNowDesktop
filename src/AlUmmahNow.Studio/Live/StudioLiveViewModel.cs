@@ -410,7 +410,11 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             await SelectStreamCoreAsync(created, _loadGeneration);
             if (createGen == _createGeneration && CurrentScopeKey == scopeKey && channel.Role == ChannelRole.Owner)
             {
-                Quota = await SafeQuotaAsync() ?? Quota;
+                var quota = await SafeQuotaAsync();
+                if (createGen == _createGeneration && CurrentScopeKey == scopeKey && quota != null)
+                {
+                    Quota = quota;
+                }
             }
 
             Logger.Info("live stream created");
@@ -467,7 +471,15 @@ public sealed partial class StudioLiveViewModel : ObservableObject
                 await SelectStreamCoreAsync(next, gen);
             }
 
-            if (channel.Role == ChannelRole.Owner) Quota = await SafeQuotaAsync() ?? Quota;
+            if (gen == _loadGeneration && CurrentScopeKey == scopeKey && channel.Role == ChannelRole.Owner)
+            {
+                var quota = await SafeQuotaAsync();
+                if (gen == _loadGeneration && CurrentScopeKey == scopeKey && quota != null)
+                {
+                    Quota = quota;
+                }
+            }
+
             Logger.Info("live stream deleted");
         }
         catch (AuthRequiredException)
@@ -563,41 +575,6 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             Logger.Warn("OBS profile export failed", ex);
-            ErrorKey = "studio.live.obs.failed";
-        }
-    }
-
-    /// <summary>Replaces an existing OBS profile only after explicit user confirmation and scope/stream re-validation.</summary>
-    public async Task ReplaceObsProfileAsync(string profileName)
-    {
-        if (string.IsNullOrWhiteSpace(profileName) || Ingest is not { } ingest || SelectedStream is not { IsSettled: false } stream) return;
-        var loadGen = _loadGeneration;
-        var ingestGen = _ingestGeneration;
-        var scopeKey = CurrentScopeKey;
-        var streamId = stream.Id;
-
-        ErrorKey = null;
-        ClearNotice();
-        var folder = DetectObsProfilesDir();
-        if (string.IsNullOrEmpty(folder))
-        {
-            folder = await PickObsFolder();
-            if (string.IsNullOrEmpty(folder)) return;
-        }
-
-        if (!IsSameExportTarget(loadGen, ingestGen, scopeKey, streamId, ingest)) return;
-        if (!await Confirm("studio.live.obs.replaceConfirm", new object[] { profileName })) return;
-        if (!IsSameExportTarget(loadGen, ingestGen, scopeKey, streamId, ingest)) return;
-
-        try
-        {
-            var (replacedName, dir) = ObsProfileExport.ReplaceProfile(folder!, profileName, ingest, confirmed: true);
-            SetNotice("studio.live.obs.exported", replacedName, dir);
-            Logger.Info("replaced OBS profile after confirmation");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
-        {
-            Logger.Warn("OBS profile replacement failed", ex);
             ErrorKey = "studio.live.obs.failed";
         }
     }
