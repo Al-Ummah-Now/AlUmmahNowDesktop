@@ -49,10 +49,12 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
     private readonly Func<DateTimeOffset> _now;
     private readonly Dictionary<string, DateTimeOffset> _postedAt = new(StringComparer.Ordinal);
     private int _generation;
+    private int _chatSessionGeneration;
     private int _chatReadGeneration;
     private int _olderLoadedCount;
     private int _consecutiveFailures;
     private CancellationTokenSource? _activeChatPollCts;
+    private CancellationTokenSource? _activeOlderLoadCts;
     private CancellationTokenSource? _activeHeldPollCts;
     private DateTimeOffset _nextChatPollAt = DateTimeOffset.MaxValue;
     private DateTimeOffset _nextHeldPollAt = DateTimeOffset.MaxValue;
@@ -159,15 +161,16 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         && (string.IsNullOrEmpty(message.StreamId) || string.Equals(message.StreamId, _stream.Id, StringComparison.Ordinal));
 
     public bool CanPin(StudioLiveChatMessage message) =>
-        message != null && BelongsToActiveStream(message) && CanModerate && !IsSettled;
+        message != null && BelongsToActiveStream(message) && Status != StudioLiveChatLoadStatus.Closed && CanModerate && !IsSettled;
 
     public bool CanRemove(StudioLiveChatMessage message) =>
-        message != null && BelongsToActiveStream(message) && (CanModerate || IsOwnMessage(message)) && !IsSettled;
+        message != null && BelongsToActiveStream(message) && Status != StudioLiveChatLoadStatus.Closed && (CanModerate || IsOwnMessage(message)) && !IsSettled;
 
     /// <summary>Authors on the channel's team and the caller themselves are never blockable (server + web rule).</summary>
     public bool CanBlockAuthor(StudioLiveChatMessage message) =>
         message != null
         && BelongsToActiveStream(message)
+        && Status != StudioLiveChatLoadStatus.Closed
         && CanModerate
         && !IsSettled
         && !IsOwnMessage(message)
@@ -256,9 +259,17 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         if (CanModerate && _activeHeldPollCts == null && now >= _nextHeldPollAt && now >= _heldRateLimitedUntil) _ = RefreshHeldAsync();
     }
 
-    private bool IsChatReadStillApplicable(CancellationTokenSource cts, int gen, int readGen, string streamId, string? channelId) =>
+    private bool IsSameChatSession(int gen, int sessionGen, string streamId, string? channelId) =>
+        gen == _generation
+        && sessionGen == _chatSessionGeneration
+        && Status != StudioLiveChatLoadStatus.Closed
+        && _stream?.Id == streamId
+        && ChannelId == channelId;
+
+    private bool IsChatReadStillApplicable(CancellationTokenSource cts, int gen, int sessionGen, int readGen, string streamId, string? channelId) =>
         !cts.IsCancellationRequested
         && gen == _generation
+        && sessionGen == _chatSessionGeneration
         && readGen == _chatReadGeneration
         && _stream?.Id == streamId
         && ChannelId == channelId
@@ -281,6 +292,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         }
 
         var gen = _generation;
+        var sessionGen = _chatSessionGeneration;
         var readGen = _chatReadGeneration;
         var channelId = ChannelId;
         using var cts = new CancellationTokenSource();
@@ -288,7 +300,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         try
         {
             var page = await _api.GetLiveChatAsync(stream.Id, limit: 50, channelId: channelId, cancellationToken: cts.Token);
-            if (!IsChatReadStillApplicable(cts, gen, readGen, stream.Id, channelId)) return;
+            if (!IsChatReadStillApplicable(cts, gen, sessionGen, readGen, stream.Id, channelId)) return;
 
             var verifiedOlder = Array.Empty<StudioLiveChatMessage>();
             var hasMore = page.HasMore;
@@ -302,7 +314,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
                 else
                 {
                     var reconciled = await ReconcileOlderPagesAsync(stream.Id, page.Messages[0].Id, _olderLoadedCount, channelId, cts.Token);
-                    if (!IsChatReadStillApplicable(cts, gen, readGen, stream.Id, channelId)) return;
+                    if (!IsChatReadStillApplicable(cts, gen, sessionGen, readGen, stream.Id, channelId)) return;
 
                     if (reconciled.Discarded)
                     {
@@ -347,14 +359,19 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         }
         catch (StudioApiException ex) when (ex.Status == 404)
         {
-            if (!cts.IsCancellationRequested && gen == _generation && readGen == _chatReadGeneration && _stream?.Id == stream.Id && ChannelId == channelId)
+            if (!cts.IsCancellationRequested
+                && gen == _generation
+                && sessionGen == _chatSessionGeneration
+                && readGen == _chatReadGeneration
+                && _stream?.Id == stream.Id
+                && ChannelId == channelId)
             {
                 CloseChat();
             }
         }
         catch (RateLimitedException rate)
         {
-            if (IsChatReadStillApplicable(cts, gen, readGen, stream.Id, channelId))
+            if (IsChatReadStillApplicable(cts, gen, sessionGen, readGen, stream.Id, channelId))
             {
                 if (_olderLoadedCount > 0) TrimToLatestWindow();
                 if (CanScheduleChatPoll)
@@ -372,7 +389,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         catch (StudioApiException ex)
         {
             Logger.Debug($"live chat poll failed: {ex.Status}");
-            if (IsChatReadStillApplicable(cts, gen, readGen, stream.Id, channelId))
+            if (IsChatReadStillApplicable(cts, gen, sessionGen, readGen, stream.Id, channelId))
             {
                 if (_olderLoadedCount > 0) TrimToLatestWindow();
                 _consecutiveFailures++;
@@ -406,6 +423,10 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
                 older = await _api.GetLiveChatAsync(streamId, before: currentAnchor, limit: batchLimit, channelId: channelId, cancellationToken: ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (StudioApiException ex) when (ex.Status == 404 || ex.IsFeatureOff)
             {
                 throw;
             }
@@ -460,13 +481,14 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         }
 
         var gen = _generation;
+        var sessionGen = _chatSessionGeneration;
         var channelId = ChannelId;
         using var cts = new CancellationTokenSource();
         _activeHeldPollCts = cts;
         try
         {
             var held = await _api.GetHeldLiveChatAsync(stream.Id, channelId, cts.Token);
-            if (cts.IsCancellationRequested || gen != _generation || _stream?.Id != stream.Id || ChannelId != channelId || Status == StudioLiveChatLoadStatus.Closed || !SavedSettings.AllowChat) return;
+            if (cts.IsCancellationRequested || !IsSameChatSession(gen, sessionGen, stream.Id, channelId) || !SavedSettings.AllowChat) return;
             _heldRateLimitedUntil = DateTimeOffset.MinValue;
             HeldMessages = held;
             _nextHeldPollAt = _now() + HeldPollInterval;
@@ -480,7 +502,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         }
         catch (StudioApiException ex) when (ex.Status is 403 or 404)
         {
-            if (!cts.IsCancellationRequested && gen == _generation && _stream?.Id == stream.Id && ChannelId == channelId)
+            if (!cts.IsCancellationRequested && IsSameChatSession(gen, sessionGen, stream.Id, channelId))
             {
                 HeldMessages = Array.Empty<StudioLiveChatMessage>();
                 _nextHeldPollAt = DateTimeOffset.MaxValue;
@@ -489,7 +511,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         catch (RateLimitedException rate)
         {
             Logger.Debug("held chat poll rate-limited");
-            if (!cts.IsCancellationRequested && gen == _generation && _stream?.Id == stream.Id && ChannelId == channelId)
+            if (!cts.IsCancellationRequested && IsSameChatSession(gen, sessionGen, stream.Id, channelId))
             {
                 var serverWait = rate.RetryAfter > TimeSpan.Zero ? rate.RetryAfter : HeldPollInterval;
                 var pollDelay = serverWait > HeldPollInterval ? serverWait : HeldPollInterval;
@@ -501,7 +523,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         catch (StudioApiException)
         {
             Logger.Debug("held chat poll failed");
-            if (!cts.IsCancellationRequested && gen == _generation && _stream?.Id == stream.Id && ChannelId == channelId)
+            if (!cts.IsCancellationRequested && IsSameChatSession(gen, sessionGen, stream.Id, channelId))
             {
                 _nextHeldPollAt = _now() + HeldPollInterval;
             }
@@ -514,16 +536,30 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
 
     public async Task LoadOlderAsync()
     {
-        if (!IsVisible || Status == StudioLiveChatLoadStatus.Closed || IsLoadingOlder || !HasMore || Messages.Count == 0 || _stream is not { } stream) return;
+        if (!IsVisible
+            || Status == StudioLiveChatLoadStatus.Closed
+            || (!SavedSettings.AllowChat && !IsSettled)
+            || _activeOlderLoadCts != null
+            || IsLoadingOlder
+            || !HasMore
+            || Messages.Count == 0
+            || _stream is not { } stream)
+        {
+            return;
+        }
+
         var gen = _generation;
+        var sessionGen = _chatSessionGeneration;
         var readGen = _chatReadGeneration;
         var channelId = ChannelId;
         var beforeId = Messages[0].Id;
+        using var cts = new CancellationTokenSource();
+        _activeOlderLoadCts = cts;
         IsLoadingOlder = true;
         try
         {
-            var page = await _api.GetLiveChatAsync(stream.Id, before: beforeId, limit: 50, channelId: channelId);
-            if (gen != _generation || readGen != _chatReadGeneration || Status == StudioLiveChatLoadStatus.Closed || _stream?.Id != stream.Id || ChannelId != channelId) return;
+            var page = await _api.GetLiveChatAsync(stream.Id, before: beforeId, limit: 50, channelId: channelId, cancellationToken: cts.Token);
+            if (!IsChatReadStillApplicable(cts, gen, sessionGen, readGen, stream.Id, channelId)) return;
             if (page.Resync)
             {
                 _olderLoadedCount = 0;
@@ -539,19 +575,47 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
             Messages = combined;
             HasMore = page.HasMore;
         }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        catch (AuthRequiredException)
+        {
+            if (!cts.IsCancellationRequested && gen == _generation && ChannelId == channelId) _shell.ReportAuthRequired();
+        }
+        catch (StudioApiException ex) when (ex.IsFeatureOff)
+        {
+            if (!cts.IsCancellationRequested && gen == _generation)
+            {
+                ClearAll();
+                _ = _shell.RefreshFeaturesAsync(force: true);
+            }
+        }
+        catch (StudioApiException ex) when (ex.Status == 404)
+        {
+            if (!cts.IsCancellationRequested
+                && gen == _generation
+                && sessionGen == _chatSessionGeneration
+                && readGen == _chatReadGeneration
+                && _stream?.Id == stream.Id
+                && ChannelId == channelId)
+            {
+                CloseChat();
+            }
+        }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             Logger.Debug("older live chat messages did not load");
         }
         finally
         {
-            if (gen == _generation) IsLoadingOlder = false;
+            if (ReferenceEquals(_activeOlderLoadCts, cts)) _activeOlderLoadCts = null;
+            if (gen == _generation && sessionGen == _chatSessionGeneration) IsLoadingOlder = false;
         }
     }
 
     public async Task SendMessageAsync()
     {
-        if (!IsVisible || IsSending || _stream is not { } stream) return;
+        if (!IsVisible || Status == StudioLiveChatLoadStatus.Closed || IsSending || _stream is not { } stream) return;
         UpdateWaitCountdown();
         if (WaitSecondsRemaining > 0) return;
 
@@ -569,6 +633,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         }
 
         var gen = _generation;
+        var sessionGen = _chatSessionGeneration;
         var streamId = stream.Id;
         var channelId = ChannelId;
         IsSending = true;
@@ -576,7 +641,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         try
         {
             var posted = await _api.PostLiveChatAsync(streamId, trimmed, channelId);
-            if (gen != _generation || _stream?.Id != streamId || ChannelId != channelId) return;
+            if (!IsSameChatSession(gen, sessionGen, streamId, channelId)) return;
 
             DraftMessage = "";
             _postedAt[posted.Id] = _now();
@@ -601,14 +666,14 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         }
         catch (StudioApiException ex) when (ex.Status == 404)
         {
-            if (gen == _generation && _stream?.Id == streamId && ChannelId == channelId)
+            if (IsSameChatSession(gen, sessionGen, streamId, channelId))
             {
                 CloseChat();
             }
         }
         catch (RateLimitedException rate)
         {
-            if (gen == _generation && _stream?.Id == streamId && ChannelId == channelId)
+            if (IsSameChatSession(gen, sessionGen, streamId, channelId))
             {
                 _waitUntil = _now() + (rate.RetryAfter > TimeSpan.Zero ? rate.RetryAfter : TimeSpan.FromSeconds(5));
                 UpdateWaitCountdown();
@@ -618,7 +683,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         }
         catch (StudioApiException ex)
         {
-            if (gen == _generation && _stream?.Id == streamId && ChannelId == channelId)
+            if (IsSameChatSession(gen, sessionGen, streamId, channelId))
             {
                 ComposerErrorKey = ex.Code != null && KnownComposerCodes.Contains(ex.Code)
                     ? "studio.live.chat.error." + ex.Code
@@ -627,7 +692,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         }
         finally
         {
-            if (gen == _generation) IsSending = false;
+            if (gen == _generation && sessionGen == _chatSessionGeneration) IsSending = false;
         }
     }
 
@@ -635,6 +700,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
     {
         if (message == null || !CanPin(message) || _stream is not { } stream) return;
         var gen = _generation;
+        var sessionGen = _chatSessionGeneration;
         var streamId = stream.Id;
         var channelId = ChannelId;
         var unpin = PinnedMessage?.Id == message.Id;
@@ -642,7 +708,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         try
         {
             await _api.ModerateLiveChatAsync(streamId, message.Id, unpin ? StudioLiveChatAction.Unpin : StudioLiveChatAction.Pin, channelId);
-            if (gen != _generation || _stream?.Id != streamId || ChannelId != channelId) return;
+            if (!IsSameChatSession(gen, sessionGen, streamId, channelId)) return;
             PinnedMessage = unpin ? null : ClonePinned(message, pinned: true);
         }
         catch (AuthRequiredException)
@@ -652,7 +718,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             Logger.Warn("pin/unpin chat message failed", ex);
-            if (gen == _generation && _stream?.Id == streamId && ChannelId == channelId)
+            if (IsSameChatSession(gen, sessionGen, streamId, channelId))
             {
                 SetChatNotice("studio.live.chat.actionFailed", isError: true);
                 _ = RefreshChatAsync();
@@ -664,20 +730,21 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
     {
         if (message == null || !CanRemove(message) || _stream is not { } stream) return;
         var gen = _generation;
+        var sessionGen = _chatSessionGeneration;
         var streamId = stream.Id;
         var channelId = ChannelId;
         var own = IsOwnMessage(message);
         if (own)
         {
             if (!await Confirm("studio.live.chat.removeOwnConfirm", Array.Empty<object>())) return;
-            if (gen != _generation || _stream?.Id != streamId || ChannelId != channelId || !CanRemove(message)) return;
+            if (!IsSameChatSession(gen, sessionGen, streamId, channelId) || !CanRemove(message)) return;
         }
 
         ClearChatNotice();
         try
         {
             await _api.ModerateLiveChatAsync(streamId, message.Id, StudioLiveChatAction.Remove, channelId);
-            if (gen != _generation || _stream?.Id != streamId || ChannelId != channelId) return;
+            if (!IsSameChatSession(gen, sessionGen, streamId, channelId)) return;
             Messages = Messages.Where(m => m.Id != message.Id).ToList();
             if (PinnedMessage?.Id == message.Id) PinnedMessage = null;
             SetChatNotice("studio.live.chat.removed", isError: false, undo: own ? null : message);
@@ -689,7 +756,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             Logger.Warn("remove chat message failed", ex);
-            if (gen == _generation && _stream?.Id == streamId && ChannelId == channelId)
+            if (IsSameChatSession(gen, sessionGen, streamId, channelId))
             {
                 SetChatNotice("studio.live.chat.actionFailed", isError: true);
                 _ = RefreshChatAsync();
@@ -699,15 +766,16 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
 
     public async Task UndoRemoveAsync()
     {
-        if (UndoMessage is not { } message || _stream is not { } stream || !BelongsToActiveStream(message)) return;
+        if (UndoMessage is not { } message || Status == StudioLiveChatLoadStatus.Closed || _stream is not { } stream || !BelongsToActiveStream(message)) return;
         var gen = _generation;
+        var sessionGen = _chatSessionGeneration;
         var streamId = stream.Id;
         var channelId = ChannelId;
         ClearChatNotice();
         try
         {
             await _api.ModerateLiveChatAsync(streamId, message.Id, StudioLiveChatAction.Restore, channelId);
-            if (gen != _generation || _stream?.Id != streamId || ChannelId != channelId) return;
+            if (!IsSameChatSession(gen, sessionGen, streamId, channelId)) return;
             var restored = ClonePinned(message, pinned: false);
             _postedAt[restored.Id] = _now();
             Messages = InsertMessage(Messages, restored, KeepLimit);
@@ -719,7 +787,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             Logger.Warn("restore chat message failed", ex);
-            if (gen == _generation && _stream?.Id == streamId && ChannelId == channelId)
+            if (IsSameChatSession(gen, sessionGen, streamId, channelId))
             {
                 SetChatNotice("studio.live.chat.actionFailed", isError: true);
             }
@@ -730,16 +798,17 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
     {
         if (message == null || !CanBlockAuthor(message) || _stream is not { } stream) return;
         var gen = _generation;
+        var sessionGen = _chatSessionGeneration;
         var streamId = stream.Id;
         var channelId = ChannelId;
         if (!await Confirm("studio.live.chat.blockConfirm", new object[] { message.AuthorName })) return;
-        if (gen != _generation || _stream?.Id != streamId || ChannelId != channelId || !CanBlockAuthor(message)) return;
+        if (!IsSameChatSession(gen, sessionGen, streamId, channelId) || !CanBlockAuthor(message)) return;
 
         ClearChatNotice();
         try
         {
             await _api.ModerateLiveChatAsync(streamId, message.Id, StudioLiveChatAction.BlockAuthor, channelId);
-            if (gen != _generation || _stream?.Id != streamId || ChannelId != channelId) return;
+            if (!IsSameChatSession(gen, sessionGen, streamId, channelId)) return;
             Messages = Messages.Where(m => !string.Equals(m.UserId, message.UserId, StringComparison.Ordinal)).ToList();
             HeldMessages = HeldMessages.Where(m => !string.Equals(m.UserId, message.UserId, StringComparison.Ordinal)).ToList();
             if (PinnedMessage != null && string.Equals(PinnedMessage.UserId, message.UserId, StringComparison.Ordinal))
@@ -756,7 +825,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             Logger.Warn("block chat author failed", ex);
-            if (gen == _generation && _stream?.Id == streamId && ChannelId == channelId)
+            if (IsSameChatSession(gen, sessionGen, streamId, channelId))
             {
                 SetChatNotice("studio.live.chat.actionFailed", isError: true);
                 _ = RefreshChatAsync();
@@ -770,15 +839,16 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
 
     private async Task DecideHeldCoreAsync(StudioLiveChatMessage message, StudioLiveChatAction action)
     {
-        if (message == null || !BelongsToActiveStream(message) || !CanModerate || _stream is not { } stream) return;
+        if (message == null || Status == StudioLiveChatLoadStatus.Closed || !BelongsToActiveStream(message) || !CanModerate || _stream is not { } stream) return;
         var gen = _generation;
+        var sessionGen = _chatSessionGeneration;
         var streamId = stream.Id;
         var channelId = ChannelId;
         ClearChatNotice();
         try
         {
             await _api.ModerateLiveChatAsync(streamId, message.Id, action, channelId);
-            if (gen != _generation || _stream?.Id != streamId || ChannelId != channelId) return;
+            if (!IsSameChatSession(gen, sessionGen, streamId, channelId)) return;
             HeldMessages = HeldMessages.Where(m => m.Id != message.Id).ToList();
             if (action == StudioLiveChatAction.Restore)
             {
@@ -794,7 +864,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             Logger.Warn("held message moderation failed", ex);
-            if (gen == _generation && _stream?.Id == streamId && ChannelId == channelId)
+            if (IsSameChatSession(gen, sessionGen, streamId, channelId))
             {
                 SetChatNotice("studio.live.chat.actionFailed", isError: true);
                 _ = RefreshHeldAsync();
@@ -869,50 +939,49 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         }
     }
 
+    private static void CancelCts(ref CancellationTokenSource? slot)
+    {
+        var cts = Interlocked.Exchange(ref slot, null);
+        if (cts != null)
+        {
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
     private void CancelChatPoll()
     {
         Interlocked.Increment(ref _chatReadGeneration);
-        var cts = Interlocked.Exchange(ref _activeChatPollCts, null);
-        if (cts != null)
-        {
-            try
-            {
-                cts.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-        }
+        CancelCts(ref _activeChatPollCts);
+        CancelCts(ref _activeOlderLoadCts);
     }
 
-    private void CancelHeldPoll()
-    {
-        var cts = Interlocked.Exchange(ref _activeHeldPollCts, null);
-        if (cts != null)
-        {
-            try
-            {
-                cts.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-        }
-    }
+    private void CancelHeldPoll() => CancelCts(ref _activeHeldPollCts);
 
     private void CloseChat()
     {
+        Interlocked.Increment(ref _chatSessionGeneration);
         CancelChatPoll();
         CancelHeldPoll();
         _olderLoadedCount = 0;
         _consecutiveFailures = 0;
         _nextChatPollAt = DateTimeOffset.MaxValue;
         _nextHeldPollAt = DateTimeOffset.MaxValue;
+        _waitUntil = DateTimeOffset.MinValue;
+        _postedAt.Clear();
         Messages = Array.Empty<StudioLiveChatMessage>();
         PinnedMessage = null;
         HeldMessages = Array.Empty<StudioLiveChatMessage>();
         HasMore = false;
         IsLoadingOlder = false;
+        IsSending = false;
+        WaitSecondsRemaining = 0;
+        ComposerErrorKey = null;
         ClearChatNotice();
         Status = StudioLiveChatLoadStatus.Closed;
     }
@@ -920,6 +989,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
     private void ClearAll()
     {
         Interlocked.Increment(ref _generation);
+        Interlocked.Increment(ref _chatSessionGeneration);
         CancelChatPoll();
         CancelHeldPoll();
         _stream = null;
