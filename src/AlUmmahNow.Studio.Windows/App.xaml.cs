@@ -370,7 +370,13 @@ public sealed partial class App : Application
             SyncLiveActive();
             if (windowActive) _ = shell.RefreshFeaturesAsync();
         };
-        static async Task ClearSecretBoundedAsync(StudioLiveViewModel vm, CancellationToken stop)
+        static Task ClearSecretBoundedAsync(StudioLiveViewModel vm, CancellationToken stop)
+        {
+            if (vm.TryClearCopiedSecret()) return Task.CompletedTask;
+            return RetryClearSecretAsync(vm, stop);
+        }
+
+        static async Task RetryClearSecretAsync(StudioLiveViewModel vm, CancellationToken stop)
         {
             try
             {
@@ -391,7 +397,7 @@ public sealed partial class App : Application
 
         var closing = new CancellationTokenSource();
         _ = updates.RunAsync(closing.Token);
-        WindowsEnd.Attach(window.Window, updates, new Action[] { closing.Cancel, liveVm.ClearCopiedSecret },
+        WindowsEnd.Attach(window.Window, updates, new Action[] { closing.Cancel, () => _refresh?.Stop(), liveVm.ClearCopiedSecret },
             // Uploads (and the details of finished ones), encodes, and bounded secret cleanup, at once and within the end's limit
             stop => Task.WhenAll(uploadsVm.StopAsync(stop), encode.StopAsync(stop), ClearSecretBoundedAsync(liveVm, stop)), allowRestart: updateScene == null);
 
@@ -410,6 +416,7 @@ public sealed partial class App : Application
         if (DemoHooks.StageDir is { Length: > 0 } stageDir) uploadsVm.AddFolder(stageDir, recursive: false);
 
 #if DEMO_HOOKS
+        var launchedAt = Environment.TickCount64;
         EncodeJob? job = null;
         if (automation.StartsWith("encode:", StringComparison.Ordinal))
         {
@@ -418,17 +425,31 @@ public sealed partial class App : Application
         }
 
         var captureUpdate = demo && updateScene != null && !string.IsNullOrEmpty(DemoHooks.EndFile);
+        var captureShot = DemoHooks.StoreShot && !string.IsNullOrEmpty(DemoHooks.EndFile) && (updateScene == null || scene == "diagnostics");
+        var captureHold = captureUpdate || captureShot;
+        var placedPath = captureShot ? DemoHooks.EndFile + ".placed" : null;
+        var updateActed = updateScene == null;
 #endif
         if (updateScene != null)
         {
             _updateTimer = ui.CreateTimer();
+#if DEMO_HOOKS
+            _updateTimer.Interval = captureShot && scene == "diagnostics" ? TimeSpan.FromMilliseconds(1800) : TimeSpan.FromSeconds(6);
+#else
             _updateTimer.Interval = TimeSpan.FromSeconds(6);
+#endif
             _updateTimer.IsRepeating = false;
             _updateTimer.Tick += (_, _) =>
             {
                 if (updateScene.IsInSettings) window.ShowPage(StudioPages.Settings);
                 // The page's controls are there a moment later
-                ui.TryEnqueue(DispatcherQueuePriority.Low, () => _ = updateScene.ActAsync(updateViews));
+                ui.TryEnqueue(DispatcherQueuePriority.Low, async () =>
+                {
+                    await updateScene.ActAsync(updateViews);
+#if DEMO_HOOKS
+                    updateActed = true;
+#endif
+                });
             };
             _updateTimer.Start();
         }
@@ -436,12 +457,22 @@ public sealed partial class App : Application
 #if DEMO_HOOKS
         // "highcontrast-delete": the scene "delete", in high contrast
         var act = scene.StartsWith("highcontrast-", StringComparison.Ordinal) ? scene["highcontrast-".Length..] : scene;
-        if (scene.Length > 0)
+        var isPassiveScene = scene.Length == 0 || act is "diagnostics" or "avatar" or "searchhover" or "cardhover" or "highcontrast" or "highcontrastswitch";
+        var sceneActed = isPassiveScene;
+        if (scene.Length > 0 && !(captureShot && isPassiveScene))
         {
-            _sceneTimer = ui.CreateTimer();
-            _sceneTimer.Interval = TimeSpan.FromSeconds(5);
-            _sceneTimer.IsRepeating = false;
-            _sceneTimer.Tick += (_, _) =>
+            bool ReadyToRunScene() => (!demo || shell.State == ShellState.Ready) && act switch
+            {
+                "edit" or "bulk" or "delete" or "search" or "private" or "deleted" or "deleted-open" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videos.Root.IsLoaded,
+                "captions" or "captions-editor" => captionsVm.Drafts != null,
+                "reports-video" => insightsVm.Summary != null && insightsVm.VideoStats.Count > 0,
+                "brand-team" or "emptychannel" or "live-team" => shell.Channels.Count >= 2,
+                "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
+                "editor-titles" => institutionVm.State != null,
+                _ => window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0 },
+            };
+
+            async Task ApplySceneAsync()
             {
                 if (act == "accounts") window.OpenAccountMenu();
                 else if (act == "channels") window.OpenChannelPicker();
@@ -452,7 +483,7 @@ public sealed partial class App : Application
                 else if (act == "active") AlUmmahNow.Studio.Demo.DemoEncodeBackend.Seed(encode, Path.GetTempPath());
                 // The demo's second channel has no videos: the Videos empty state.
                 else if (act == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
-                else if (act is "editor" or "editor-titles") _ = RunEditorSceneAsync();
+                else if (act is "editor" or "editor-titles") await RunEditorSceneAsync();
                 else if (act.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(act);
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
@@ -460,7 +491,7 @@ public sealed partial class App : Application
                 else if (act == "live-onair")
                 {
                     demoLiveServices?.SimulateEncoderOnAir();
-                    _ = liveVm.RefreshHealthAsync();
+                    await liveVm.RefreshHealthAsync();
                 }
                 else if (act == "preencode")
                 {
@@ -468,6 +499,35 @@ public sealed partial class App : Application
                     uploads.ShowQueue();
                 }
                 else videos.RunScene(act);
+
+                sceneActed = true;
+            }
+
+            var sceneDeadline = launchedAt + 45_000L;
+            long? scenePlacedAt = null;
+            var sceneStarted = false;
+            _sceneTimer = ui.CreateTimer();
+            _sceneTimer.Interval = captureShot ? TimeSpan.FromMilliseconds(100) : TimeSpan.FromSeconds(5);
+            _sceneTimer.IsRepeating = captureShot;
+            _sceneTimer.Tick += (_, _) =>
+            {
+                if (sceneStarted) return;
+                if (captureShot)
+                {
+                    if (placedPath != null && !File.Exists(placedPath))
+                    {
+                        if (Environment.TickCount64 < sceneDeadline) return;
+                    }
+                    else
+                    {
+                        scenePlacedAt ??= Environment.TickCount64;
+                        if (Environment.TickCount64 - scenePlacedAt.Value < 5000L && !ReadyToRunScene()) return;
+                    }
+                }
+
+                sceneStarted = true;
+                _sceneTimer.Stop();
+                _ = ApplySceneAsync();
             };
             _sceneTimer.Start();
         }
@@ -513,17 +573,21 @@ public sealed partial class App : Application
 
         if (exitAfter > 0)
         {
+            var hardSafetyAt = launchedAt + 45_000L;
+            long? placedAt = placedPath == null ? launchedAt : null;
             _endTimer = ui.CreateTimer();
-            _endTimer.Interval = TimeSpan.FromSeconds(exitAfter);
+            _endTimer.Interval = captureShot ? TimeSpan.FromMilliseconds(200) : TimeSpan.FromSeconds(exitAfter);
             _endTimer.IsRepeating = false;
             var told = DemoHooks.EndWaits();
             var resultWritten = false;
             var triedUpdateScroll = false;
+            var scrolledPreencodeQueue = false;
+            var readyStreak = 0;
             _endTimer.Tick += (_, _) =>
             {
-                if ((!captureUpdate || resultWritten) && told())
+                if ((!captureHold || resultWritten) && told())
                 {
-                    _endTimer.Interval = TimeSpan.FromMilliseconds(500);
+                    _endTimer.Interval = TimeSpan.FromMilliseconds(captureShot ? 50 : 500);
                     _endTimer.Start();
                     return;
                 }
@@ -534,18 +598,48 @@ public sealed partial class App : Application
                     return;
                 }
 
-                if (captureUpdate && updateScene!.IsInSettings && updateViews.IsSectionShown
+                if (captureShot && placedAt == null)
+                {
+                    if (placedPath != null && !File.Exists(placedPath) && Environment.TickCount64 < hardSafetyAt)
+                    {
+                        _endTimer.Interval = TimeSpan.FromMilliseconds(100);
+                        _endTimer.Start();
+                        return;
+                    }
+
+                    placedAt = Environment.TickCount64;
+                }
+
+                var deadlineAt = (placedAt ?? launchedAt) + (exitAfter * 1000L);
+                if (captureShot && Environment.TickCount64 < deadlineAt && (!sceneActed || !updateActed))
+                {
+                    readyStreak = 0;
+                    _endTimer.Interval = TimeSpan.FromMilliseconds(150);
+                    _endTimer.Start();
+                    return;
+                }
+
+                if (captureHold && updateScene is { IsInSettings: true } && updateViews.IsSectionShown
                     && !settingsPage.IsUpdateCardInView && !triedUpdateScroll)
                 {
                     triedUpdateScroll = true;
                     settingsPage.BringUpdatesIntoView();
-                    _endTimer.Interval = TimeSpan.FromMilliseconds(500);
+                    _endTimer.Interval = TimeSpan.FromMilliseconds(captureShot ? 200 : 500);
                     _endTimer.Start();
                     return;
                 }
 
                 var snapshot = uploadsVm.Items;
                 var uploadsDone = snapshot.Count > 0 && snapshot.All(i => i.Phase == UploadPhase.Done);
+                if (captureShot && act == "preencode" && uploadsDone && !scrolledPreencodeQueue)
+                {
+                    scrolledPreencodeQueue = true;
+                    uploads.ShowQueue();
+                    _endTimer.Interval = TimeSpan.FromMilliseconds(150);
+                    _endTimer.Start();
+                    return;
+                }
+
                 var preEncoded = snapshot.Select(i => preEncoder.StatusOf(i.Id)?.Outcome).FirstOrDefault(o => o != null);
                 var pass = job != null ? job.Status == EncodeStatus.Completed
                     : automation == "shell" ? shell.State == ShellState.Ready && shell.ActiveChannel != null
@@ -575,19 +669,77 @@ public sealed partial class App : Application
                 pass = pass && sceneOk;
                 var updateWrong = updateScene?.Wrong(updateViews);
                 if (updateWrong == null && updateScene != null && !updateViews.IsPainted) updateWrong = "not the system's colors";
-                if (updateWrong == null && captureUpdate && updateScene!.IsInSettings && updateViews.IsSectionShown && !settingsPage.IsUpdateCardInView)
+                if (updateWrong == null && captureHold && updateScene is { IsInSettings: true } && updateViews.IsSectionShown && !settingsPage.IsUpdateCardInView)
                     updateWrong = "the Settings card is cut off";
                 pass = pass && updateWrong == null;
+
+                var settled = true;
+                var timedOut = false;
+                if (captureShot)
+                {
+                    settled = (placedPath == null || File.Exists(placedPath))
+                        && sceneActed
+                        && updateActed
+                        && window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 } content
+                        && LanternGlass.ImagesAreLoaded(content)
+                        && (demo ? shell.State == ShellState.Ready : shell.State == ShellState.SignedOut)
+                        && (act is not ("edit" or "bulk" or "delete" or "channels" or "schedulepick" or "schedulesoonpick" or "accounts" or "signout") || window.HasPopup)
+                        && (!demo || pages.Current switch
+                        {
+                            StudioPages.Uploads => (string.IsNullOrEmpty(DemoHooks.WatchDir) || uploadsDone)
+                                && (act != "preencode" || ((string.IsNullOrEmpty(DemoHooks.StageDir) || snapshot.Count >= 5) && uploadsDone)),
+                            StudioPages.Videos => !videosVm.IsLoading
+                                && (act == "emptychannel" || videosVm.Items.Count > 0)
+                                && (act != "search" || videosVm.Items.Count == 1)
+                                && (act != "private" || videosVm.Items.All(v => !v.IsPublic)),
+                            StudioPages.Live => !liveVm.IsLoading && !liveVm.IsLoadingIngest,
+                            StudioPages.Timeline => timeline.IsSceneSettled,
+                            StudioPages.Encode => act != "active" || encode.Jobs.Count >= 2,
+                            _ => true,
+                        });
+
+                    if (pass && settled)
+                    {
+                        readyStreak++;
+                        if (readyStreak < 2 && Environment.TickCount64 < deadlineAt)
+                        {
+                            _endTimer.Interval = TimeSpan.FromMilliseconds(150);
+                            _endTimer.Start();
+                            return;
+                        }
+
+                        if (readyStreak < 2)
+                        {
+                            timedOut = true;
+                            pass = false;
+                        }
+                    }
+                    else
+                    {
+                        readyStreak = 0;
+                        if (Environment.TickCount64 < deadlineAt)
+                        {
+                            _endTimer.Interval = TimeSpan.FromMilliseconds(150);
+                            _endTimer.Start();
+                            return;
+                        }
+
+                        timedOut = true;
+                        pass = false;
+                    }
+                }
+
                 var updateLine = updateScene == null ? "" : $" update={updateScene.Name}:{updateWrong ?? "ok"}";
+                var shotLine = captureShot ? $" settled={settled} timedOut={timedOut} readyMs={Environment.TickCount64 - (placedAt ?? launchedAt)}" : "";
                 var captureLine = captureUpdate ? $" pid={Environment.ProcessId} hwnd={hwnd.ToInt64()} lang={localizer.Language} updatesScrolled={triedUpdateScroll}" : "";
-                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
-                if (captureUpdate)
+                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown}{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
+                if (captureHold)
                 {
                     // Publish the completed validation before letting the capture script release the window.
                     File.WriteAllText(ResultPath + ".pending", result);
                     File.Move(ResultPath + ".pending", ResultPath, overwrite: true);
                     resultWritten = true;
-                    _endTimer.Interval = TimeSpan.FromMilliseconds(500);
+                    _endTimer.Interval = TimeSpan.FromMilliseconds(captureShot ? 50 : 500);
                     _endTimer.Start();
                     return;
                 }

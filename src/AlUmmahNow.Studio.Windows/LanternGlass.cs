@@ -539,8 +539,9 @@ internal static class LanternGlass
         var (pictures, mirrored, avatars, avatarPictures, unreadable) = (0, 0, 0, 0, 0);
         foreach (var part in Descendants(root))
         {
-            if (part is Border { Background: ImageBrush, ActualWidth: > 0 } picture)
+            if (part is Border { Background: ImageBrush brush, ActualWidth: > 0 } picture)
             {
+                if (brush.ImageSource is BitmapImage { PixelWidth: 0 }) continue;
                 pictures++;
                 if (picture.FlowDirection != FlowDirection.LeftToRight) mirrored++;
             }
@@ -548,12 +549,40 @@ internal static class LanternGlass
             if (part is Grid { Tag: AvatarTag, ActualWidth: > 0 } face)
             {
                 avatars++;
-                if (face.Children.OfType<Border>().Any(b => b.Background is ImageBrush)) avatarPictures++;
+                if (face.Children.OfType<Border>().Any(b => b.Background is ImageBrush { ImageSource: not BitmapImage { PixelWidth: 0 } })) avatarPictures++;
                 if (!IsReadable(face.Children.OfType<TextBlock>().FirstOrDefault()?.Foreground, face.Children.OfType<Border>().FirstOrDefault()?.Background)) unreadable++;
             }
         }
 
         return (pictures, mirrored, avatars, avatarPictures, unreadable);
+    }
+
+    /// <summary>Whether every visible <see cref="BitmapImage"/> in <paramref name="root"/> (and open popups) has finished decoding.</summary>
+    public static bool ImagesAreLoaded(DependencyObject root)
+    {
+        static bool TreeReady(DependencyObject tree)
+        {
+            foreach (var part in Descendants(tree))
+            {
+                if (part is Border { Background: ImageBrush { ImageSource: BitmapImage { PixelWidth: 0 } }, ActualWidth: > 0, Visibility: Visibility.Visible })
+                    return false;
+                if (part is Image { Source: BitmapImage { PixelWidth: 0 }, ActualWidth: > 0, Visibility: Visibility.Visible })
+                    return false;
+            }
+
+            return true;
+        }
+
+        if (!TreeReady(root)) return false;
+        if (root is UIElement { XamlRoot: { } xr })
+        {
+            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xr))
+            {
+                if (popup.Child != null && !TreeReady(popup.Child)) return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The texts and buttons of a page that are not wholly within its width, and by how much (CI's scenarios ask).</summary>
