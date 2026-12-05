@@ -782,6 +782,9 @@ public sealed class StudioLiveTests : IDisposable
             _server.On("GET /v1/api/live-streams/s1/ingest", 200, """
                 {"success":true,"result":{"ingest":{"protocol":"rtmp","url":"rtmps://live.example.net/app","streamKey":"old_c1_secret","ffmpegExample":"ffmpeg old_c1_secret"}}}
                 """);
+            _server.On("GET /v1/api/live-streams/s1/state", 200, """
+                {"success":true,"result":{"streamId":"s1","status":"scheduled","sessionStatus":"idle","receiving":false}}
+                """);
 
             var shell = CreateShell();
             var vm = new StudioLiveViewModel(shell, _api, () => clock);
@@ -867,11 +870,8 @@ public sealed class StudioLiveTests : IDisposable
             Assert.False(File.Exists(exportedPath));
 
             // 3. Switching channels while CreateStreamAsync is in flight resets IsCreating immediately and keeps Create enabled
-            var createGate = new TaskCompletionSource<FakeHttpServer.Answer>();
-            _server.Routes["POST /v1/api/live-streams"] = _ => createGate.Task.GetAwaiter().GetResult();
-            // Use async-pausing IStudioLiveApi wrapper so CreateStreamAsync suspends cleanly on the UI thread
             var slowCreateTcs = new TaskCompletionSource<StudioLiveStream>();
-            var slowVm = new StudioLiveViewModel(shell, new SlowCreateApi(_api, slowCreateTcs), () => clock);
+            var slowVm = new StudioLiveViewModel(shell, new ControllableLiveApi(_api) { OnCreate = () => slowCreateTcs.Task }, () => clock);
             slowVm.DraftTitle = "Slow Create";
             var createTask = slowVm.CreateStreamAsync();
             Assert.True(slowVm.IsCreating);
@@ -891,13 +891,284 @@ public sealed class StudioLiveTests : IDisposable
         }
     }
 
-    private sealed class SlowCreateApi(IStudioLiveApi inner, TaskCompletionSource<StudioLiveStream> createTcs) : IStudioLiveApi
+    [Fact]
+    public async Task GoLiveFailoverLiveHealthPollingAndEndStreamRecordingSettle()
     {
-        public Task<StudioLiveQuota?> LiveQuotaAsync(CancellationToken ct = default) => inner.LiveQuotaAsync(ct);
+        var clock = new DateTimeOffset(2026, 11, 21, 18, 0, 0, TimeSpan.Zero);
+        _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true,"hoursMonth":null,"usedMinutes":0}}}""");
+        _server.On("GET /v1/api/live-streams", 200, """
+            {"success":true,"result":{"data":[{"id":"s1","channelId":"c1","title":"Evening Broadcast","status":"scheduled","kind":"live"}]}}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/ingest", 200, """
+            {"success":true,"result":{
+              "ingest":{"protocol":"rtmp","url":"rtmps://p1.example.net/live","streamKey":"key_p1","ffmpegExample":"ffmpeg key_p1"},
+              "state":{"streamId":"s1","sessionId":"sess-1","status":"scheduled","sessionStatus":"idle","receiving":false}
+            }}
+            """);
+
+        var shell = CreateShell();
+        var vm = new StudioLiveViewModel(shell, _api, () => clock);
+        await shell.InitializeAsync();
+        for (var i = 0; i < 50 && (vm.IsLoading || vm.Ingest == null); i++) await Task.Delay(10);
+
+        Assert.Equal(StudioGoLivePhase.Ready, vm.Phase);
+        Assert.Equal("studio.live.health.connection.idle", vm.ConnectionStateKey);
+        Assert.False(vm.IsSignalArriving);
+        Assert.True(vm.CanGoLive);
+        Assert.False(vm.CanEndStream);
+
+        // Reveal key before Go Live; failover during Go Live hands back a new provider's ingest & key, re-hiding the key!
+        vm.ToggleRevealKey();
+        Assert.True(vm.IsKeyRevealed);
+
+        _server.On("POST /v1/api/live-streams/s1/start", 200, """
+            {"success":true,"result":{
+              "ingest":{"protocol":"https-hls","url":"https://p2.example.net/ingest/sess-2","streamKey":"key_p2","ffmpegExample":"ffmpeg key_p2"},
+              "state":{"streamId":"s1","sessionId":"sess-2","status":"live","sessionStatus":"live","receiving":false,"pollAfterMs":4000}
+            }}
+            """);
+
+        await vm.GoLiveAsync();
+        Assert.Equal(StudioGoLivePhase.Waiting, vm.Phase);
+        Assert.Equal("studio.live.health.connection.waiting", vm.ConnectionStateKey);
+        Assert.Equal(StudioLiveProtocol.HttpsHls, vm.Ingest?.Protocol);
+        Assert.Equal("key_p2", vm.Ingest?.StreamKey);
+        Assert.False(vm.IsKeyRevealed); // Re-hidden because failover rotated the stream key
+        Assert.False(vm.CanGoLive);
+        Assert.True(vm.CanEndStream);
+
+        // Polling is paused while IsPageActive is false, and respects pollAfterMs (4000 ms)
+        var statePolls = 0;
+        _server.Routes["GET /v1/api/live-streams/s1/state"] = _ =>
+        {
+            statePolls++;
+            return FakeHttpServer.Answer.Json(200, """
+                {"success":true,"result":{
+                  "streamId":"s1","sessionId":"sess-2","status":"live","sessionStatus":"live","receiving":true,
+                  "startedAt":"2026-11-21T18:01:00Z","bitrateKbps":3850,"viewers":64
+                }}
+                """);
+        };
+
+        clock = clock.AddSeconds(3);
+        vm.Tick();
+        Assert.Equal(0, statePolls); // Not yet 4000 ms
+
+        clock = clock.AddSeconds(2);
+        vm.IsPageActive = false;
+        vm.Tick();
+        Assert.Equal(0, statePolls); // Paused while page inactive
+
+        vm.IsPageActive = true;
+        vm.Tick();
+        for (var i = 0; i < 50 && vm.Phase != StudioGoLivePhase.Live; i++) await Task.Delay(10);
+
+        Assert.Equal(1, statePolls);
+        Assert.Equal(StudioGoLivePhase.Live, vm.Phase);
+        Assert.Equal("studio.live.health.connection.connected", vm.ConnectionStateKey);
+        Assert.True(vm.IsSignalArriving);
+        var en = new Localizer("en");
+        var ar = new Localizer("ar");
+        Assert.Equal("3,850 kbps", vm.BitrateDisplay(en));
+        Assert.Equal("٣٨٥٠ ك.ب/ث", vm.BitrateDisplay(ar));
+        Assert.Equal("—", vm.DroppedFramesDisplay(en)); // Unreported by server -> graceful dash
+        Assert.Equal("64", vm.WatchingDisplay(en));
+        Assert.Equal("٦٤", vm.WatchingDisplay(ar));
+        Assert.NotNull(vm.StartedAtDisplay(en));
+
+        // End stream requires confirmation; first returns preparing recording (vodUrl: null), then settles once vodUrl arrives
+        vm.Confirm = (_, _) => Task.FromResult(false);
+        await vm.EndStreamAsync();
+        Assert.Equal(StudioGoLivePhase.Live, vm.Phase);
+
+        _server.On("POST /v1/api/live-streams/s1/end", 200, """
+            {"success":true,"result":{"state":{"streamId":"s1","sessionId":"sess-2","status":"ended","sessionStatus":"ended","receiving":false,"vodUrl":null}}}
+            """);
+        vm.Confirm = (_, _) => Task.FromResult(true);
+        await vm.EndStreamAsync();
+
+        Assert.Equal(StudioGoLivePhase.Ended, vm.Phase);
+        Assert.Null(vm.Ingest);
+        Assert.Equal("studio.live.health.recordingPreparing", vm.RecordingStatusKey);
+        Assert.False(vm.IsHealthSettled);
+
+        // Next 5s poll delivers vodUrl -> Recording ready and polling stops!
+        _server.Routes["GET /v1/api/live-streams/s1/state"] = _ =>
+        {
+            statePolls++;
+            return FakeHttpServer.Answer.Json(200, """
+                {"success":true,"result":{"streamId":"s1","sessionId":"sess-2","status":"ended","sessionStatus":"ended","receiving":false,"vodUrl":"https://cdn.example.net/vod/s1.m3u8"}}
+                """);
+        };
+        clock = clock.AddSeconds(6);
+        vm.Tick();
+        for (var i = 0; i < 50 && !vm.IsHealthSettled; i++) await Task.Delay(10);
+
+        Assert.True(vm.IsHealthSettled);
+        Assert.Equal("studio.live.health.recordingReady", vm.RecordingStatusKey);
+
+        // Settled streams make no further health polls
+        var settledCount = statePolls;
+        clock = clock.AddSeconds(30);
+        vm.Tick();
+        await Task.Delay(30);
+        Assert.Equal(settledCount, statePolls);
+    }
+
+    [Fact]
+    public async Task LateHealthReadAfterEndIsIgnoredAnd404OrCancelledStreamsStopPolling()
+    {
+        var clock = new DateTimeOffset(2026, 11, 21, 18, 0, 0, TimeSpan.Zero);
+        _server.On("GET /v1/api/me/creator", 200, """{"success":true,"result":{"termsAccepted":true,"live":{"allowed":true,"unlimited":true}}}""");
+        _server.On("GET /v1/api/live-streams", 200, """
+            {"success":true,"result":{"data":[
+              {"id":"s1","channelId":"c1","title":"Live One","status":"live","kind":"live"},
+              {"id":"s2","channelId":"c1","title":"Cancelled Broadcast","status":"cancelled","kind":"live"}
+            ]}}
+            """);
+        _server.On("GET /v1/api/live-streams/s1/ingest", 200, """
+            {"success":true,"result":{
+              "ingest":{"protocol":"rtmp","url":"rtmps://p1.example.net/live","streamKey":"k1"},
+              "state":{"streamId":"s1","sessionId":"sess-1","status":"live","sessionStatus":"live","receiving":true,"bitrateKbps":4000}
+            }}
+            """);
+
+        var latePollTcs = new TaskCompletionSource<StudioLiveState>();
+        CancellationToken capturedPollToken = default;
+        var controllable = new ControllableLiveApi(_api)
+        {
+            OnGetState = (_, ct) =>
+            {
+                capturedPollToken = ct;
+                return latePollTcs.Task;
+            },
+        };
+
+        var shell = CreateShell();
+        var vm = new StudioLiveViewModel(shell, controllable, () => clock)
+        {
+            Confirm = (_, _) => Task.FromResult(true),
+        };
+        await shell.InitializeAsync();
+        for (var i = 0; i < 50 && vm.Phase != StudioGoLivePhase.Live; i++) await Task.Delay(10);
+        Assert.True(vm.CanEndStream);
+
+        // Start an in-flight health GET before EndStreamAsync begins
+        var staleHealthTask = vm.RefreshHealthAsync();
+        Assert.False(capturedPollToken.IsCancellationRequested);
+
+        // End stream succeeds while the older health GET is still in flight
+        _server.On("POST /v1/api/live-streams/s1/end", 200, """
+            {"success":true,"result":{"state":{"streamId":"s1","sessionId":"sess-1","status":"ended","sessionStatus":"ended","receiving":false,"vodUrl":null}}}
+            """);
+        await vm.EndStreamAsync();
+
+        Assert.True(capturedPollToken.IsCancellationRequested);
+        Assert.Equal(StudioGoLivePhase.Ended, vm.Phase);
+        Assert.False(vm.CanEndStream);
+
+        // Now the stale pre-End health response arrives claiming the stream is still live: must NOT undo Ended or re-enable End!
+        latePollTcs.SetResult(new StudioLiveState
+        {
+            StreamId = "s1",
+            SessionId = "sess-1",
+            Status = StudioLiveStatus.Live,
+            SessionStatus = "live",
+            Receiving = true,
+            BitrateKbps = 4200,
+        });
+        await staleHealthTask;
+        Assert.Equal(StudioGoLivePhase.Ended, vm.Phase);
+        Assert.False(vm.CanEndStream);
+
+        // Fresh health read after End works and is not blocked by the cancelled poll's in-flight flag;
+        // simulate 404 (stream deleted in another client): stops polling and advances selection to s2 (cancelled, no VOD)
+        var stateCallsAfterEnd = 0;
+        controllable.OnGetState = (_, _) =>
+        {
+            stateCallsAfterEnd++;
+            throw StudioApiException.FromServer("not_found", 404, "not_found");
+        };
+
+        clock = clock.AddSeconds(6);
+        vm.Tick();
+        for (var i = 0; i < 50 && vm.SelectedStream?.Id == "s1"; i++) await Task.Delay(10);
+
+        Assert.Equal(1, stateCallsAfterEnd);
+        Assert.Equal("s2", vm.SelectedStream?.Id); // Refreshed selection to remaining stream
+        Assert.Equal(StudioGoLivePhase.Ended, vm.Phase);
+        Assert.Null(vm.RecordingStatusKey); // Cancelled stream has no "Preparing the recording…" banner
+        Assert.True(vm.IsHealthSettled);    // Settled despite having no VOD URL
+
+        // Cancelled stream never polls /state
+        clock = clock.AddSeconds(30);
+        vm.Tick();
+        await Task.Delay(30);
+        Assert.Equal(1, stateCallsAfterEnd);
+
+        // Switching channels during post-End quota fetch does not leak Channel A's quota or poll deadline onto Channel B
+        _server.Routes["GET /v1/api/live-streams"] = req =>
+        {
+            var cid = req.Headers.TryGetValue("channelId", out var h) ? h : "c1";
+            return cid == "c1"
+                ? FakeHttpServer.Answer.Json(200, """{"success":true,"result":{"data":[{"id":"s-end-a","channelId":"c1","title":"Channel A Live","status":"live","kind":"live"}]}}""")
+                : FakeHttpServer.Answer.Json(200, """{"success":true,"result":{"data":[{"id":"s-live-b","channelId":"c3","title":"Channel B Live","status":"live","kind":"live"}]}}""");
+        };
+        _server.On("GET /v1/api/live-streams/s-end-a/ingest", 200, """
+            {"success":true,"result":{"ingest":{"protocol":"rtmp","url":"rtmps://p1.example.net/live","streamKey":"ka"},"state":{"streamId":"s-end-a","status":"live","sessionStatus":"live","receiving":true}}}
+            """);
+        _server.On("GET /v1/api/live-streams/s-live-b/ingest", 200, """
+            {"success":true,"result":{"ingest":{"protocol":"rtmp","url":"rtmps://p2.example.net/live","streamKey":"kb"},"state":{"streamId":"s-live-b","status":"live","sessionStatus":"live","receiving":true,"pollAfterMs":5000}}}
+            """);
+        _server.On("POST /v1/api/live-streams/s-end-a/end", 200, """
+            {"success":true,"result":{"state":{"streamId":"s-end-a","status":"ended","sessionStatus":"ended","receiving":false,"vodUrl":null,"pollAfterMs":45000}}}
+            """);
+
+        controllable.OnGetState = null;
+        await vm.LoadAsync();
+        Assert.Equal("s-end-a", vm.SelectedStream?.Id);
+
+        var postEndQuotaTcs = new TaskCompletionSource<StudioLiveQuota?>();
+        controllable.OnLiveQuota = () => postEndQuotaTcs.Task;
+
+        var endTask = vm.EndStreamAsync();
+        shell.SelectChannel(shell.Channels[2]); // Switch to non-owner channel c3 while c1's post-End quota call is in flight
+        for (var i = 0; i < 50 && vm.SelectedStream?.Id != "s-live-b"; i++) await Task.Delay(10);
+
+        var c3Polls = 0;
+        controllable.OnGetState = (sid, _) =>
+        {
+            if (sid == "s-live-b") c3Polls++;
+            return Task.FromResult(new StudioLiveState { StreamId = sid, Status = StudioLiveStatus.Live, SessionStatus = "live", Receiving = true });
+        };
+
+        postEndQuotaTcs.SetResult(new StudioLiveQuota { Allowed = true, Unlimited = false, HoursMonth = 20, UsedMinutes = 120 });
+        await endTask;
+
+        Assert.Null(vm.Quota); // c1's quota was NOT written onto c3
+        clock = clock.AddSeconds(6); // c3's 5s poll deadline was NOT overwritten by c1's 45s pollAfterMs
+        vm.Tick();
+        for (var i = 0; i < 50 && c3Polls == 0; i++) await Task.Delay(10);
+        Assert.Equal(1, c3Polls);
+    }
+
+    private sealed class ControllableLiveApi(IStudioLiveApi inner) : IStudioLiveApi
+    {
+        public Func<Task<StudioLiveQuota?>>? OnLiveQuota { get; set; }
+        public Func<Task<StudioLiveStream>>? OnCreate { get; set; }
+        public Func<string, CancellationToken, Task<StudioLiveState>>? OnGetState { get; set; }
+
+        public Task<StudioLiveQuota?> LiveQuotaAsync(CancellationToken ct = default) =>
+            OnLiveQuota != null ? OnLiveQuota() : inner.LiveQuotaAsync(ct);
         public Task<StudioLivePage> ListLiveStreamsAsync(string channelId, string? cursor = null, int limit = 30, CancellationToken ct = default) => inner.ListLiveStreamsAsync(channelId, cursor, limit, ct);
         public Task<StudioLiveStream> GetLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.GetLiveStreamAsync(streamId, channelId, ct);
-        public Task<StudioLiveStream> CreateLiveStreamAsync(StudioLiveCreateRequest request, string? channelId = null, CancellationToken ct = default) => createTcs.Task;
+        public Task<StudioLiveStream> CreateLiveStreamAsync(StudioLiveCreateRequest request, string? channelId = null, CancellationToken ct = default) =>
+            OnCreate != null ? OnCreate() : inner.CreateLiveStreamAsync(request, channelId, ct);
         public Task DeleteLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.DeleteLiveStreamAsync(streamId, channelId, ct);
         public Task<StudioLiveIngestView> GetLiveIngestAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.GetLiveIngestAsync(streamId, channelId, ct);
+        public Task<StudioLiveState> GetLiveStateAsync(string streamId, string? channelId = null, CancellationToken ct = default) =>
+            OnGetState != null ? OnGetState(streamId, ct) : inner.GetLiveStateAsync(streamId, channelId, ct);
+        public Task<StudioLiveIngestView> StartLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.StartLiveStreamAsync(streamId, channelId, ct);
+        public Task<StudioLiveState> EndLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.EndLiveStreamAsync(streamId, channelId, ct);
     }
 }

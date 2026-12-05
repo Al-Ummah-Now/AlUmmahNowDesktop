@@ -309,5 +309,21 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public Task<StudioLiveIngestView> GetLiveIngestAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default) =>
             Json(HttpMethod.Get, LiveStreamPath(streamId) + "/ingest", channelId, null, StudioLiveIngestView.Read, null, cancellationToken);
+
+        private static StudioLiveState OneLiveState(JsonElement root)
+        {
+            var payload = J.Result(root);
+            var node = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("state", out var s) && s.ValueKind == JsonValueKind.Object ? s : payload;
+            return StudioLiveState.Read(node) ?? throw new StudioApiException("The live stream state was not returned");
+        }
+
+        public Task<StudioLiveState> GetLiveStateAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default) =>
+            Json(HttpMethod.Get, LiveStreamPath(streamId) + "/state", channelId, null, OneLiveState, null, cancellationToken);
+
+        public Task<StudioLiveIngestView> StartLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default) =>
+            Json(HttpMethod.Post, LiveStreamPath(streamId) + "/start", channelId, null, StudioLiveIngestView.Read, null, cancellationToken);
+
+        public Task<StudioLiveState> EndLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default) =>
+            Json(HttpMethod.Post, LiveStreamPath(streamId) + "/end", channelId, null, OneLiveState, null, cancellationToken);
     }
 }

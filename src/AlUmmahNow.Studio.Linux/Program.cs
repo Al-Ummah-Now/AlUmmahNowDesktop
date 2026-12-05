@@ -90,12 +90,14 @@ var modelsDir = DemoHooks.ModelsDir is { Length: > 0 } md ? md : Path.Combine(da
 // AUN_REAL_MEDIA=1 runs a demo pre-encode on the real encoder and packaging (CI); otherwise demo media is simulated.
 var realMedia = !demo || DemoHooks.RealMedia;
 #if DEMO_HOOKS
+DemoStudioServices? demoLiveServices = null;
 if (demo)
 {
     accounts = new DemoAccounts(localizer.Language);
     transport = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal));
     uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
     var demoServices = new DemoStudioServices(localizer.Language);
+    demoLiveServices = demoServices;
     captionsApi = demoServices;
     institutionApi = demoServices;
     insightsApi = demoServices;
@@ -212,7 +214,7 @@ app.OnActivate += (_, _) =>
     var reports = new InsightsPage(localizer, insightsVm, window.Window);
     var institutionVm = new InstitutionViewModel(shell, institutionApi);
     var brand = new BrandPage(localizer, institutionVm, window.Window);
-    var liveVm = new StudioLiveViewModel(shell, liveApi);
+    var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     var livePage = new LivePage(localizer, liveVm, window.Window);
     EditorBrand.Attach(institutionVm, editorVm);
     window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "document-send-symbolic", uploads.Root);
@@ -258,7 +260,12 @@ app.OnActivate += (_, _) =>
     // Studio screens (E19): the scene's data actually rendered, not only the shell.
     bool SceneOk() => tabName switch
     {
-        StudioPages.Live => scene == "live-team" ? !liveVm.CanManage && liveVm.Streams.Count > 0 : liveVm.Ingest != null && !liveVm.IsKeyRevealed,
+        StudioPages.Live => scene switch
+        {
+            "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
+            "live-onair" => liveVm.Phase == StudioGoLivePhase.Live && liveVm.IsSignalArriving && liveVm.StreamState?.BitrateKbps > 0,
+            _ => liveVm.Ingest != null && !liveVm.IsKeyRevealed && liveVm.Phase == StudioGoLivePhase.Ready,
+        },
         StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
         StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
         StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
@@ -273,13 +280,23 @@ app.OnActivate += (_, _) =>
         _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
     };
 #endif
-    liveVm.IsTabSelected = pages.Current == StudioPages.Live;
-    pages.Changed += (_, _) => liveVm.IsTabSelected = pages.Current == StudioPages.Live;
+    void SyncLiveActive()
+    {
+        var onLive = pages.Current == StudioPages.Live;
+        liveVm.IsTabSelected = onLive;
+        liveVm.IsPageActive = onLive && (!window.Window.GetMapped() || window.Window.IsActive);
+    }
+    pages.Changed += (_, _) => SyncLiveActive();
     window.Window.Present();
+    SyncLiveActive();
     // Features are re-read when Studio comes back to the foreground (at most once a minute).
     window.Window.OnNotify += (sender, e) =>
     {
-        if (e.Pspec.GetName() == "is-active" && window.Window.IsActive) _ = shell.RefreshFeaturesAsync();
+        if (e.Pspec.GetName() == "is-active")
+        {
+            SyncLiveActive();
+            if (window.Window.IsActive) _ = shell.RefreshFeaturesAsync();
+        }
     };
 
     GLib.Functions.TimeoutAdd(0, 300, () =>
@@ -332,6 +349,11 @@ app.OnActivate += (_, _) =>
             else if (scene == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
             else if (scene == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);
+            else if (scene == "live-onair")
+            {
+                demoLiveServices?.SimulateEncoderOnAir();
+                _ = liveVm.RefreshHealthAsync();
+            }
             // The uploads card fits under the drop zone, so the page stays at the top: the frame shows the whole page head.
             else if (scene == "preencode") uploadsVm.Start();
             else if (scene == "signout") window.AskSignOut();

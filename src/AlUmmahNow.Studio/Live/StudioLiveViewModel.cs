@@ -7,14 +7,24 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.Live;
 
+public enum StudioGoLivePhase
+{
+    Ready,
+    Waiting,
+    Live,
+    Ended,
+}
+
 /// <summary>
 /// Studio Live control room (E19 19.7): channel live streams, creation/deletion, hidden-by-default stream key and
-/// server URL with copy actions, and one-click OBS profile / service file export.
+/// server URL with copy actions, one-click OBS export, live-refreshed stream health, and Go live / End stream.
 /// Kept platform-neutral so Windows, Linux and macOS share or mirror the exact state machine.
 /// </summary>
 public sealed partial class StudioLiveViewModel : ObservableObject
 {
+    public static readonly TimeSpan DefaultHealthPollInterval = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan SecretClipboardLifetime = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan ErrorHealthPollInterval = TimeSpan.FromSeconds(15);
 
     private static readonly Logger Logger = Log.For("live");
     private static readonly HashSet<string> KnownErrorCodes = new(StringComparer.Ordinal)
@@ -24,6 +34,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         "live_hours_used",
         "live_concurrent_limit",
         "terms_required",
+        "transfer_in_progress",
     };
 
     private readonly StudioShellViewModel _shell;
@@ -32,9 +43,13 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     private int _loadGeneration;
     private int _ingestGeneration;
     private int _createGeneration;
+    private int _healthGeneration;
+    private CancellationTokenSource? _activeHealthPollCts;
     private string? _loadedKey;
+    private string? _startedStreamId;
     private string? _copiedSecret;
     private DateTimeOffset _clearSecretAt = DateTimeOffset.MaxValue;
+    private DateTimeOffset _nextHealthPollAt = DateTimeOffset.MaxValue;
 
     [ObservableProperty] private StudioLiveQuota? _quota;
     [ObservableProperty] private IReadOnlyList<StudioLiveStream> _streams = Array.Empty<StudioLiveStream>();
@@ -46,8 +61,11 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     [ObservableProperty] private bool _isLoadingMore;
     [ObservableProperty] private bool _isCreating;
     [ObservableProperty] private bool _isLoadingIngest;
+    [ObservableProperty] private bool _isStarting;
+    [ObservableProperty] private bool _isEnding;
     [ObservableProperty] private bool _isKeyRevealed;
     [ObservableProperty] private bool _isTabSelected = true;
+    [ObservableProperty] private bool _isPageActive = true;
     [ObservableProperty] private string _draftTitle = "";
     [ObservableProperty] private string _draftDescription = "";
     [ObservableProperty] private bool _draftIsPrivate;
@@ -112,14 +130,139 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         _ => null,
     };
 
+    /// <summary>Broadcast phase matching web Studio <c>goLivePhase(state, started)</c>.</summary>
+    public StudioGoLivePhase Phase
+    {
+        get
+        {
+            if (SelectedStream == null) return StudioGoLivePhase.Ready;
+            if (StreamState is { } st)
+            {
+                if (st.Status is StudioLiveStatus.Ended or StudioLiveStatus.Cancelled
+                    || st.SessionStatus is "ended" or "failed")
+                {
+                    return StudioGoLivePhase.Ended;
+                }
+
+                if (st.Receiving) return StudioGoLivePhase.Live;
+                if (st.Status == StudioLiveStatus.Live || st.SessionStatus == "live" || _startedStreamId == SelectedStream.Id)
+                {
+                    return StudioGoLivePhase.Waiting;
+                }
+
+                return StudioGoLivePhase.Ready;
+            }
+
+            return SelectedStream.IsSettled ? StudioGoLivePhase.Ended : StudioGoLivePhase.Ready;
+        }
+    }
+
+    public string PhaseHeadlineKey => Phase switch
+    {
+        StudioGoLivePhase.Live => "studio.live.health.live",
+        StudioGoLivePhase.Waiting => "studio.live.health.waiting",
+        StudioGoLivePhase.Ended => "studio.live.health.ended",
+        _ => "studio.live.health.ready",
+    };
+
+    public string ConnectionStateKey
+    {
+        get
+        {
+            if (Phase == StudioGoLivePhase.Ended)
+            {
+                return StreamState?.SessionStatus == "failed"
+                    ? "studio.live.health.connection.disconnected"
+                    : "studio.live.health.connection.ended";
+            }
+
+            return Phase switch
+            {
+                StudioGoLivePhase.Live => "studio.live.health.connection.connected",
+                StudioGoLivePhase.Waiting => "studio.live.health.connection.waiting",
+                _ => "studio.live.health.connection.idle",
+            };
+        }
+    }
+
+    public bool IsSignalArriving => StreamState?.Receiving == true;
+
+    public string SignalStateKey => IsSignalArriving
+        ? "studio.live.health.signal.receiving"
+        : "studio.live.health.signal.none";
+
+    public string? EffectiveVodUrl =>
+        !string.IsNullOrEmpty(StreamState?.VodUrl) ? StreamState!.VodUrl : SelectedStream?.VodUrl;
+
+    private bool IsCancelledStream =>
+        StreamState?.Status == StudioLiveStatus.Cancelled
+        || (StreamState == null && SelectedStream?.Status == StudioLiveStatus.Cancelled);
+
+    public string? RecordingStatusKey => Phase != StudioGoLivePhase.Ended
+        ? null
+        : (!string.IsNullOrEmpty(EffectiveVodUrl)
+            ? "studio.live.health.recordingReady"
+            : (IsCancelledStream ? null : "studio.live.health.recordingPreparing"));
+
+    public bool IsHealthSettled =>
+        Phase == StudioGoLivePhase.Ended && (!string.IsNullOrEmpty(EffectiveVodUrl) || IsCancelledStream);
+
+    public bool CanGoLive =>
+        CanManage && SelectedStream is { HasEncoderIngest: true } && Phase == StudioGoLivePhase.Ready
+        && !IsStarting && !IsEnding && !IsLoadingIngest;
+
+    public bool CanEndStream =>
+        CanManage && SelectedStream is { HasEncoderIngest: true }
+        && (Phase == StudioGoLivePhase.Waiting || Phase == StudioGoLivePhase.Live)
+        && !IsStarting && !IsEnding;
+
+    public string BitrateDisplay(Localizer l) =>
+        StreamState?.BitrateKbps is int kbps && kbps > 0
+            ? l.Format("studio.live.health.kbps", l.Number(kbps))
+            : l["studio.live.health.notReported"];
+
+    public string DroppedFramesDisplay(Localizer l) =>
+        StreamState?.DroppedFrames is long df && df >= 0
+            ? l.Number(df)
+            : l["studio.live.health.notReported"];
+
+    public string WatchingDisplay(Localizer l) =>
+        StreamState?.Viewers is int v && v >= 0
+            ? l.Number(v)
+            : l["studio.live.health.notReported"];
+
+    public string? StartedAtDisplay(Localizer l)
+    {
+        var at = StreamState?.StartedAt ?? SelectedStream?.ActualStartTime;
+        return at is DateTimeOffset t ? l.Format("studio.live.health.startedAt", l.DateTime(t)) : null;
+    }
+
     private string? CurrentScopeKey =>
         _shell.ActiveAccount is { } a && _shell.ActiveChannel is { } c ? a.UserId + "\n" + c.Id : null;
 
     partial void OnNextCursorChanged(string? value) => OnPropertyChanged(nameof(HasMore));
 
+    partial void OnSelectedStreamChanged(StudioLiveStream? value) => NotifyHealthChanged();
+
+    partial void OnStreamStateChanged(StudioLiveState? value) => NotifyHealthChanged();
+
+    partial void OnIsLoadingIngestChanged(bool value) => NotifyHealthChanged();
+
+    partial void OnIsStartingChanged(bool value) => NotifyHealthChanged();
+
+    partial void OnIsEndingChanged(bool value) => NotifyHealthChanged();
+
     partial void OnIsTabSelectedChanged(bool value)
     {
         if (!value) ClearCopiedSecret();
+    }
+
+    partial void OnIsPageActiveChanged(bool value)
+    {
+        if (value && SelectedStream is { HasEncoderIngest: true } && !IsHealthSettled && _nextHealthPollAt == DateTimeOffset.MaxValue)
+        {
+            _nextHealthPollAt = _now();
+        }
     }
 
     partial void OnIngestChanged(StudioLiveIngest? value)
@@ -135,12 +278,43 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         OnPropertyChanged(nameof(DisplayedFfmpegCommand));
     }
 
+    private void NotifyHealthChanged()
+    {
+        OnPropertyChanged(nameof(Phase));
+        OnPropertyChanged(nameof(PhaseHeadlineKey));
+        OnPropertyChanged(nameof(ConnectionStateKey));
+        OnPropertyChanged(nameof(IsSignalArriving));
+        OnPropertyChanged(nameof(SignalStateKey));
+        OnPropertyChanged(nameof(EffectiveVodUrl));
+        OnPropertyChanged(nameof(RecordingStatusKey));
+        OnPropertyChanged(nameof(IsHealthSettled));
+        OnPropertyChanged(nameof(CanGoLive));
+        OnPropertyChanged(nameof(CanEndStream));
+    }
+
+    private void CancelInFlightHealthPoll()
+    {
+        Interlocked.Increment(ref _healthGeneration);
+        var cts = Interlocked.Exchange(ref _activeHealthPollCts, null);
+        if (cts != null)
+        {
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
     private void OnShellScopeChanged()
     {
         ResetState();
         OnPropertyChanged(nameof(ActiveChannel));
         OnPropertyChanged(nameof(CanManage));
         OnPropertyChanged(nameof(IsChannelOwner));
+        NotifyHealthChanged();
         if (_shell.Features.IsOn(UserFeatures.Live) && CurrentScopeKey != null)
         {
             _ = LoadAsync();
@@ -166,7 +340,10 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         Interlocked.Increment(ref _loadGeneration);
         Interlocked.Increment(ref _ingestGeneration);
         Interlocked.Increment(ref _createGeneration);
+        CancelInFlightHealthPoll();
         _loadedKey = null;
+        _startedStreamId = null;
+        _nextHealthPollAt = DateTimeOffset.MaxValue;
         ClearCopiedSecret();
         Quota = null;
         Streams = Array.Empty<StudioLiveStream>();
@@ -179,6 +356,8 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         IsLoadingMore = false;
         IsCreating = false;
         IsLoadingIngest = false;
+        IsStarting = false;
+        IsEnding = false;
         ErrorKey = null;
         IngestErrorKey = null;
         ClearNotice();
@@ -213,15 +392,6 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         _copiedSecret = null;
         _clearSecretAt = DateTimeOffset.MaxValue;
         return true;
-    }
-
-    /// <summary>Called on the UI timer tick; expires copied secrets from the clipboard after <see cref="SecretClipboardLifetime"/>.</summary>
-    public void Tick()
-    {
-        if (_copiedSecret != null && _now() >= _clearSecretAt)
-        {
-            ClearCopiedSecret();
-        }
     }
 
     /// <summary>Formats the owner's monthly live quota line (null when unlimited or acting as a team member).</summary>
@@ -350,16 +520,35 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     private async Task SelectStreamCoreAsync(StudioLiveStream? stream, int loadGen)
     {
         var ingestGen = Interlocked.Increment(ref _ingestGeneration);
-        if (SelectedStream?.Id != stream?.Id) ClearCopiedSecret();
+        CancelInFlightHealthPoll();
+        if (SelectedStream?.Id != stream?.Id)
+        {
+            _startedStreamId = null;
+            ClearCopiedSecret();
+        }
+
         SelectedStream = stream;
         IsKeyRevealed = false;
         Ingest = null;
         StreamState = null;
         IngestErrorKey = null;
+        _nextHealthPollAt = DateTimeOffset.MaxValue;
 
-        if (stream == null || !stream.HasEncoderIngest || stream.IsSettled || _shell.ActiveChannel is not { } channel)
+        if (stream == null || !stream.HasEncoderIngest || _shell.ActiveChannel is not { } channel)
         {
             IsLoadingIngest = false;
+            return;
+        }
+
+        if (stream.IsSettled)
+        {
+            IsLoadingIngest = false;
+            if (string.IsNullOrEmpty(stream.VodUrl) && stream.Status != StudioLiveStatus.Cancelled)
+            {
+                _nextHealthPollAt = _now() + DefaultHealthPollInterval;
+                _ = RefreshHealthAsync();
+            }
+
             return;
         }
 
@@ -369,8 +558,9 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         {
             var view = await _api.GetLiveIngestAsync(stream.Id, channel.Id);
             if (loadGen != _loadGeneration || ingestGen != _ingestGeneration || CurrentScopeKey != scopeKey) return;
-            Ingest = view.Ingest;
-            StreamState = view.State;
+            ApplyStreamState(stream.Id, view.State);
+            Ingest = Phase == StudioGoLivePhase.Ended ? null : view.Ingest;
+            ScheduleNextHealthPoll(view.State?.PollAfterMs);
         }
         catch (AuthRequiredException)
         {
@@ -390,7 +580,12 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         }
         catch (StudioApiException ex) when (ex.Status == 403)
         {
-            if (ingestGen == _ingestGeneration) IngestErrorKey = "studio.live.ingestNotOwner";
+            if (loadGen == _loadGeneration && ingestGen == _ingestGeneration && CurrentScopeKey == scopeKey)
+            {
+                IngestErrorKey = "studio.live.ingestNotOwner";
+                ScheduleNextHealthPoll(null);
+                _ = RefreshHealthAsync();
+            }
         }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
@@ -401,6 +596,307 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         {
             if (ingestGen == _ingestGeneration) IsLoadingIngest = false;
         }
+    }
+
+    /// <summary>Called on the UI timer tick; expires copied secrets and polls stream health every 5 s while active and unsettled.</summary>
+    public void Tick()
+    {
+        if (_copiedSecret != null && _now() >= _clearSecretAt)
+        {
+            ClearCopiedSecret();
+        }
+
+        if (!IsPageActive || _activeHealthPollCts != null || IsLoading || IsLoadingIngest || IsStarting || IsEnding) return;
+        if (SelectedStream is not { HasEncoderIngest: true } || IsHealthSettled) return;
+        if (_now() < _nextHealthPollAt) return;
+        _ = RefreshHealthAsync();
+    }
+
+    /// <summary>Polls <c>GET /api/live-streams/:id/state</c> once for the selected stream.</summary>
+    public async Task RefreshHealthAsync()
+    {
+        if (_activeHealthPollCts != null || SelectedStream is not { HasEncoderIngest: true } stream || _shell.ActiveChannel is not { } channel) return;
+        var loadGen = _loadGeneration;
+        var ingestGen = _ingestGeneration;
+        var healthGen = _healthGeneration;
+        var scopeKey = CurrentScopeKey;
+        using var cts = new CancellationTokenSource();
+        _activeHealthPollCts = cts;
+        try
+        {
+            var state = await _api.GetLiveStateAsync(stream.Id, channel.Id, cts.Token);
+            if (cts.IsCancellationRequested
+                || healthGen != _healthGeneration
+                || loadGen != _loadGeneration
+                || ingestGen != _ingestGeneration
+                || CurrentScopeKey != scopeKey
+                || SelectedStream?.Id != stream.Id)
+            {
+                return;
+            }
+
+            ApplyStreamState(stream.Id, state);
+            if (Phase == StudioGoLivePhase.Ended)
+            {
+                Ingest = null;
+                IsKeyRevealed = false;
+                ClearCopiedSecret();
+            }
+
+            ScheduleNextHealthPoll(state.PollAfterMs);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        catch (AuthRequiredException)
+        {
+            if (!cts.IsCancellationRequested && loadGen == _loadGeneration && CurrentScopeKey == scopeKey)
+            {
+                _shell.ReportAuthRequired();
+            }
+        }
+        catch (StudioApiException ex) when (IsLiveFeatureHidden(ex))
+        {
+            if (!cts.IsCancellationRequested && loadGen == _loadGeneration && CurrentScopeKey == scopeKey)
+            {
+                ResetState();
+                _ = _shell.RefreshFeaturesAsync(force: true);
+            }
+        }
+        catch (StudioApiException ex) when (ex.Status == 404)
+        {
+            if (!cts.IsCancellationRequested
+                && healthGen == _healthGeneration
+                && loadGen == _loadGeneration
+                && CurrentScopeKey == scopeKey
+                && SelectedStream?.Id == stream.Id)
+            {
+                if (ReferenceEquals(_activeHealthPollCts, cts)) _activeHealthPollCts = null;
+                _nextHealthPollAt = DateTimeOffset.MaxValue;
+                var remaining = Streams.Where(s => s.Id != stream.Id).ToList();
+                Streams = remaining;
+                var next = remaining.FirstOrDefault(s => s.HasEncoderIngest && !s.IsSettled) ?? remaining.FirstOrDefault();
+                await SelectStreamCoreAsync(next, loadGen);
+            }
+        }
+        catch (RateLimitedException rate)
+        {
+            if (!cts.IsCancellationRequested && healthGen == _healthGeneration && loadGen == _loadGeneration && ingestGen == _ingestGeneration)
+            {
+                var delay = rate.RetryAfter > DefaultHealthPollInterval ? rate.RetryAfter : DefaultHealthPollInterval;
+                _nextHealthPollAt = _now() + delay;
+            }
+        }
+        catch (StudioApiException ex)
+        {
+            Logger.Debug($"live state poll failed: {ex.Status}");
+            if (!cts.IsCancellationRequested && healthGen == _healthGeneration && loadGen == _loadGeneration && ingestGen == _ingestGeneration)
+            {
+                _nextHealthPollAt = _now() + ErrorHealthPollInterval;
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_activeHealthPollCts, cts)) _activeHealthPollCts = null;
+        }
+    }
+
+    public async Task GoLiveAsync()
+    {
+        if (!CanGoLive || SelectedStream is not { } stream || _shell.ActiveChannel is not { } channel) return;
+        var loadGen = _loadGeneration;
+        var ingestGen = _ingestGeneration;
+        var scopeKey = CurrentScopeKey;
+        CancelInFlightHealthPoll();
+        IsStarting = true;
+        ErrorKey = null;
+        ClearNotice();
+        try
+        {
+            var view = await _api.StartLiveStreamAsync(stream.Id, channel.Id);
+            if (loadGen != _loadGeneration || ingestGen != _ingestGeneration || CurrentScopeKey != scopeKey || SelectedStream?.Id != stream.Id) return;
+            CancelInFlightHealthPoll();
+            _startedStreamId = stream.Id;
+            if (view.Ingest != null)
+            {
+                if (Ingest?.StreamKey != view.Ingest.StreamKey)
+                {
+                    IsKeyRevealed = false;
+                    ClearCopiedSecret();
+                }
+
+                Ingest = view.Ingest;
+            }
+
+            ApplyStreamState(stream.Id, view.State);
+            if (view.State == null)
+            {
+                IsStarting = false;
+                await RefreshHealthAsync();
+            }
+            else
+            {
+                ScheduleNextHealthPoll(view.State.PollAfterMs);
+            }
+
+            Logger.Info("live stream started");
+        }
+        catch (AuthRequiredException)
+        {
+            if (loadGen == _loadGeneration && CurrentScopeKey == scopeKey) _shell.ReportAuthRequired();
+        }
+        catch (StudioApiException ex) when (IsLiveFeatureHidden(ex))
+        {
+            if (loadGen == _loadGeneration && CurrentScopeKey == scopeKey)
+            {
+                ResetState();
+                _ = _shell.RefreshFeaturesAsync(force: true);
+            }
+        }
+        catch (StudioApiException ex)
+        {
+            Logger.Warn("go live failed", ex);
+            if (loadGen == _loadGeneration && CurrentScopeKey == scopeKey)
+            {
+                ErrorKey = MapLiveError(ex);
+                ScheduleNextHealthPoll(null);
+            }
+        }
+        catch (RateLimitedException)
+        {
+            if (loadGen == _loadGeneration && CurrentScopeKey == scopeKey)
+            {
+                ErrorKey = "studio.live.error.generic";
+                ScheduleNextHealthPoll(null);
+            }
+        }
+        finally
+        {
+            if (loadGen == _loadGeneration) IsStarting = false;
+        }
+    }
+
+    public async Task EndStreamAsync()
+    {
+        if (!CanEndStream || SelectedStream is not { } stream || _shell.ActiveChannel is not { } channel) return;
+        var loadGen = _loadGeneration;
+        var ingestGen = _ingestGeneration;
+        var scopeKey = CurrentScopeKey;
+        if (!await Confirm("studio.live.endConfirm", Array.Empty<object>())) return;
+        if (loadGen != _loadGeneration || ingestGen != _ingestGeneration || CurrentScopeKey != scopeKey || SelectedStream?.Id != stream.Id || !CanEndStream) return;
+
+        CancelInFlightHealthPoll();
+        IsEnding = true;
+        ErrorKey = null;
+        ClearNotice();
+        try
+        {
+            var state = await _api.EndLiveStreamAsync(stream.Id, channel.Id);
+            if (loadGen != _loadGeneration || ingestGen != _ingestGeneration || CurrentScopeKey != scopeKey || SelectedStream?.Id != stream.Id) return;
+            CancelInFlightHealthPoll();
+            _startedStreamId = null;
+            Ingest = null;
+            IsKeyRevealed = false;
+            ClearCopiedSecret();
+            ApplyStreamState(stream.Id, state);
+            if (channel.Role == ChannelRole.Owner)
+            {
+                var quota = await SafeQuotaAsync();
+                if (loadGen != _loadGeneration || ingestGen != _ingestGeneration || CurrentScopeKey != scopeKey || SelectedStream?.Id != stream.Id) return;
+                if (quota != null) Quota = quota;
+            }
+
+            ScheduleNextHealthPoll(state.PollAfterMs);
+            Logger.Info("live stream ended");
+        }
+        catch (AuthRequiredException)
+        {
+            if (loadGen == _loadGeneration && CurrentScopeKey == scopeKey) _shell.ReportAuthRequired();
+        }
+        catch (StudioApiException ex) when (IsLiveFeatureHidden(ex))
+        {
+            if (loadGen == _loadGeneration && CurrentScopeKey == scopeKey)
+            {
+                ResetState();
+                _ = _shell.RefreshFeaturesAsync(force: true);
+            }
+        }
+        catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
+        {
+            Logger.Warn("end live stream failed", ex);
+            if (loadGen == _loadGeneration && CurrentScopeKey == scopeKey)
+            {
+                ErrorKey = ex is StudioApiException apiEx ? MapLiveError(apiEx) : "studio.live.error.generic";
+                ScheduleNextHealthPoll(null);
+            }
+        }
+        finally
+        {
+            if (loadGen == _loadGeneration && CurrentScopeKey == scopeKey) IsEnding = false;
+        }
+    }
+
+    private void ApplyStreamState(string streamId, StudioLiveState? state)
+    {
+        StreamState = state;
+        if (state == null) return;
+
+        var listChanged = false;
+        var updated = new List<StudioLiveStream>(Streams.Count);
+        StudioLiveStream? updatedSelected = SelectedStream;
+        foreach (var item in Streams)
+        {
+            if (item.Id == streamId && (item.Status != state.Status || (!string.IsNullOrEmpty(state.VodUrl) && item.VodUrl != state.VodUrl) || (state.StartedAt != null && item.ActualStartTime != state.StartedAt)))
+            {
+                var copy = CloneWithState(item, state);
+                updated.Add(copy);
+                if (SelectedStream?.Id == streamId) updatedSelected = copy;
+                listChanged = true;
+            }
+            else
+            {
+                updated.Add(item);
+            }
+        }
+
+        if (listChanged)
+        {
+            Streams = updated;
+            SelectedStream = updatedSelected;
+        }
+
+        NotifyHealthChanged();
+    }
+
+    private static StudioLiveStream CloneWithState(StudioLiveStream source, StudioLiveState state) => new()
+    {
+        Id = source.Id,
+        ChannelId = source.ChannelId,
+        Title = source.Title,
+        Description = source.Description,
+        Status = state.Status,
+        Kind = source.Kind,
+        IsPrivate = source.IsPrivate,
+        DateCreated = source.DateCreated,
+        ScheduledStartTime = source.ScheduledStartTime,
+        ActualStartTime = state.StartedAt ?? source.ActualStartTime,
+        ActualEndTime = state.EndedAt ?? source.ActualEndTime,
+        PlaybackUrl = state.PlaybackUrl ?? source.PlaybackUrl,
+        VodUrl = state.VodUrl ?? source.VodUrl,
+    };
+
+    private void ScheduleNextHealthPoll(int? pollAfterMs)
+    {
+        if (IsHealthSettled || SelectedStream is not { HasEncoderIngest: true })
+        {
+            _nextHealthPollAt = DateTimeOffset.MaxValue;
+            return;
+        }
+
+        var interval = pollAfterMs is int ms && ms >= 1000
+            ? TimeSpan.FromMilliseconds(ms)
+            : DefaultHealthPollInterval;
+        _nextHealthPollAt = _now() + interval;
     }
 
     public async Task CreateStreamAsync()
@@ -479,6 +975,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         if (!await Confirm("studio.live.deleteConfirm", new object[] { stream.Title })) return;
         if (gen != _loadGeneration || CurrentScopeKey != scopeKey || !CanManage || _shell.ActiveChannel?.Id != channel.Id) return;
 
+        if (SelectedStream?.Id == stream.Id) CancelInFlightHealthPoll();
         ErrorKey = null;
         ClearNotice();
         try
@@ -567,12 +1064,13 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         && CurrentScopeKey == scopeKey
         && SelectedStream is { IsSettled: false } current
         && current.Id == streamId
+        && Phase != StudioGoLivePhase.Ended
         && ReferenceEquals(Ingest, ingest);
 
     /// <summary>Creates a new, uniquely named OBS profile directory for the selected stream.</summary>
     public async Task ExportToObsAsync()
     {
-        if (Ingest is not { } ingest || SelectedStream is not { IsSettled: false } stream) return;
+        if (Ingest is not { } ingest || SelectedStream is not { IsSettled: false } stream || Phase == StudioGoLivePhase.Ended) return;
         var loadGen = _loadGeneration;
         var ingestGen = _ingestGeneration;
         var scopeKey = CurrentScopeKey;
@@ -606,7 +1104,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
     public async Task SaveObsServiceFileAsync()
     {
-        if (Ingest is not { } ingest || SelectedStream is not { IsSettled: false } stream) return;
+        if (Ingest is not { } ingest || SelectedStream is not { IsSettled: false } stream || Phase == StudioGoLivePhase.Ended) return;
         var loadGen = _loadGeneration;
         var ingestGen = _ingestGeneration;
         var scopeKey = CurrentScopeKey;
