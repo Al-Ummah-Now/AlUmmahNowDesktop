@@ -38,6 +38,9 @@ public sealed partial class VideosViewModel : ObservableObject
     [ObservableProperty] private string? _categoryFilter;
     [ObservableProperty] private string? _languageFilter;
     [ObservableProperty] private StudioSort _sort;
+
+    /// <summary>"Has title suggestion": only videos with a caption title waiting for review.</summary>
+    [ObservableProperty] private bool _titleSuggestionFilter;
     [ObservableProperty] private IReadOnlyDictionary<StudioContentStatus, int>? _counts;
 
     /// <summary>The Recently deleted list could be read (the server lets owners and admins see it), so its pill shows.</summary>
@@ -103,6 +106,7 @@ public sealed partial class VideosViewModel : ObservableObject
 
     public void SetSelected(string id, bool selected)
     {
+        if (selected && _selected.Count >= MaxEditSelection) return;
         if (selected) _selected.Add(id);
         else _selected.Remove(id);
         OnPropertyChanged(nameof(Selected));
@@ -111,7 +115,9 @@ public sealed partial class VideosViewModel : ObservableObject
     public void SelectAll(bool selected)
     {
         _selected.Clear();
-        if (selected) foreach (var v in Items) _selected.Add(v.Id);
+        // The page's videos only: "Select all matching" is offered again
+        _matching.Clear();
+        if (selected) foreach (var v in Items.Take(MaxEditSelection)) _selected.Add(v.Id);
         OnPropertyChanged(nameof(Selected));
     }
 
@@ -128,6 +134,8 @@ public sealed partial class VideosViewModel : ObservableObject
     partial void OnLanguageFilterChanged(string? value) => FiltersChanged();
 
     partial void OnSortChanged(StudioSort value) => FiltersChanged();
+
+    partial void OnTitleSuggestionFilterChanged(bool value) => FiltersChanged();
 
     partial void OnStatusChanged(StudioContentStatus value) => _ = LoadAsync();
 
@@ -157,7 +165,7 @@ public sealed partial class VideosViewModel : ObservableObject
     public bool OnlySearched => Query.Length > 0 && !FiltersSet;
 
     private bool FiltersSet => Visibility != StudioVisibilityFilter.All || Type != StudioTypeFilter.All
-        || Duration != StudioDurationFilter.All || CategoryFilter != null || LanguageFilter != null;
+        || Duration != StudioDurationFilter.All || CategoryFilter != null || LanguageFilter != null || TitleSuggestionFilter;
 
     partial void OnQueryChanged(string value) => OnPropertyChanged(nameof(IsFiltered));
 
@@ -174,6 +182,7 @@ public sealed partial class VideosViewModel : ObservableObject
             Duration = StudioDurationFilter.All;
             CategoryFilter = null;
             LanguageFilter = null;
+            TitleSuggestionFilter = false;
         }
         finally
         {
@@ -208,6 +217,7 @@ public sealed partial class VideosViewModel : ObservableObject
     {
         var gen = Interlocked.Increment(ref _generation);
         _selected.Clear();
+        _matching.Clear();
         OnPropertyChanged(nameof(Selected));
         Cursor = null;
         Items = Array.Empty<StudioVideo>();
@@ -450,6 +460,7 @@ public sealed partial class VideosViewModel : ObservableObject
                 Category = CategoryFilter,
                 Language = LanguageFilter,
                 Sort = Sort,
+                HasTitleSuggestion = TitleSuggestionFilter,
                 Cursor = cursor,
             });
             if (gen != _generation) return;

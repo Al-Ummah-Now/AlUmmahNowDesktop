@@ -81,6 +81,9 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public StudioSort Sort { get; set; }
 
+        /// <summary>Only videos with a caption title suggestion waiting (web's hasTitleSuggestion).</summary>
+        public bool HasTitleSuggestion { get; set; }
+
         /// <summary>The previous page's cursor (an offset), or null for the first page.</summary>
         public string? Cursor { get; set; }
 

@@ -355,6 +355,44 @@ public sealed class DemoTransport : IApiTransport
                 return "{\"success\":true}";
             }
 
+            case "PATCH /api/videos/bulk":
+            case "POST /api/videos/bulk/undo":
+            {
+                // As api-videos: each video's result; the demo applies visibility and category
+                using var doc = JsonDocument.Parse(r.BodyJson ?? "{}");
+                var ids = doc.RootElement.GetProperty("ids").EnumerateArray().Select(x => x.GetString()!).ToList();
+                if (doc.RootElement.TryGetProperty("changes", out var changes))
+                {
+                    foreach (var v in _videos.Where(x => ids.Contains((string)x["id"]!)))
+                    {
+                        if (changes.TryGetProperty("visibility", out var vis)) v["isPublic"] = vis.GetString() == "public";
+                        if (changes.TryGetProperty("category", out var cat)) v["category"] = cat.ValueKind == JsonValueKind.Null ? null : cat.GetString();
+                    }
+                }
+
+                return Json(new { success = true, results = ids.Select(id => new { videoId = id, success = true, changed = true }), summary = new { total = ids.Count, succeeded = ids.Count, failed = 0 } });
+            }
+
+            case "POST /api/videos/bulk-schedule":
+            {
+                using var doc = JsonDocument.Parse(r.BodyJson ?? "{}");
+                var count = doc.RootElement.GetProperty("videoIds").GetArrayLength();
+                return Json(new { success = true, summary = new { total = count, succeeded = count, failed = 0 } });
+            }
+
+            case "POST /api/videos/bulk/caption-titles":
+            {
+                using var doc = JsonDocument.Parse(r.BodyJson ?? "{}");
+                var action = doc.RootElement.GetProperty("action").GetString();
+                if (action == "preview")
+                {
+                    var ids = doc.RootElement.GetProperty("ids").EnumerateArray().Select(x => x.GetString()!).ToList();
+                    return Json(new { success = true, result = new { preview = ids.Select(id => new { videoId = id, status = "no_suggestion" }) } });
+                }
+
+                return Json(new { success = true, result = new { job = new { id = new string('a', 64), replacementId = new string('b', 64), status = "succeeded", total = 0, items = Array.Empty<object>() } } });
+            }
+
             case "post_VideoBulkDelete":
             case "POST /api/videos/bulk-restore":
             case "POST /api/videos/bulk-purge":

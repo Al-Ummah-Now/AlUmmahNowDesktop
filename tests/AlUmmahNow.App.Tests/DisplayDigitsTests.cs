@@ -262,6 +262,7 @@ public class DisplayDigitsTests
         ["src/AlUmmahNow.Studio.Linux/GesTimelineRenderer.cs"] = "GStreamer caps",
         ["src/AlUmmahNow.Studio/Engines/CsvWriter.cs"] = "CSV export",
         ["src/AlUmmahNow.Studio/Upload/UploadPlanner.cs"] = "video titles people edit and the server stores",
+        ["src/AlUmmahNow.Studio/Videos/BulkRename.cs"] = "bulk-renamed video titles the server stores (web's {n} and {date}, digits as the creator chose)",
     };
 
     private static readonly Regex Bypass = new(

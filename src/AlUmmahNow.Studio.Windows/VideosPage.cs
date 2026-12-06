@@ -37,6 +37,24 @@ internal sealed class VideosPage
         Background = LanternGlass.Res("StudioSelectedBrush"),
     };
     private readonly TextBlock _selectionLabel = new() { VerticalAlignment = VerticalAlignment.Center };
+    // The bar scrolls sideways when the window is narrow (web's bulk bar wraps)
+    private readonly ScrollViewer _selectionHost = new()
+    {
+        HorizontalScrollMode = ScrollMode.Auto,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+        VerticalScrollMode = ScrollMode.Disabled,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+    };
+    private readonly Button _bulkEdit;
+    private readonly Button _captionTitles;
+    private readonly DropDownButton _playlistButton;
+    private readonly Button _bulkSchedule;
+    private readonly Button _bulkDelete;
+    private readonly Button _selectMatching;
+    private readonly TextBlock _limit = new TextBlock { VerticalAlignment = VerticalAlignment.Center }.Dim(0.8);
+    private readonly ToggleButton _hasSuggestion = new();
+    private readonly Button _selectSuggestions;
+    private readonly Button _reprocessAll;
     // Lantern Glass: a grid of thumbnail cards (Edit and Delete in each card's footer).
     private readonly ItemsRepeater _list = new()
     {
@@ -69,6 +87,9 @@ internal sealed class VideosPage
     // Held in a field: a DispatcherQueueTimer referenced only locally can be garbage collected
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _sceneTimer;
     private readonly MenuFlyout _playlistMenu = new();
+
+    /// <summary>"Upload again": the window opens the Upload page.</summary>
+    public Action? OpenUpload { get; set; }
 
     /// <summary>The title-bar search: show this text in the search box and search for it.</summary>
     public void SearchFor(string text)
@@ -177,7 +198,21 @@ internal sealed class VideosPage
 
         AutomationProperties.SetName(_filters, l["studio.videos.filters.label"]);
         Root.Children.Add(_filters);
-        Root.Children.Add(_clear);
+        var more = Ui.Row();
+        more.Children.Add(_clear);
+        _hasSuggestion.Content = l["studio.captionTitles.filter"];
+        AutomationProperties.SetAutomationId(_hasSuggestion, "Filter_titleSuggestion");
+        _hasSuggestion.Click += (_, _) =>
+        {
+            if (_vm.TitleSuggestionFilter != (_hasSuggestion.IsChecked == true)) _vm.TitleSuggestionFilter = _hasSuggestion.IsChecked == true;
+        };
+        more.Children.Add(_hasSuggestion);
+        _selectSuggestions = Ui.Button(l["studio.captionTitles.select"], () => _ = _vm.SelectAllWithSuggestionsAsync());
+        more.Children.Add(_selectSuggestions);
+        _reprocessAll = Ui.Button(l["studio.videos.reprocess.processAll"], () => _ = ReprocessAllAsync(), id: "ReprocessAll");
+        _reprocessAll.Visibility = Visibility.Collapsed;
+        more.Children.Add(_reprocessAll);
+        Root.Children.Add(more);
         Root.Children.Add(_error);
         Root.Children.Add(_notice);
         _playlistJob.CloseButtonClick += (_, _) => _vm.DismissPlaylistJob();
@@ -185,10 +220,11 @@ internal sealed class VideosPage
         Root.Children.Add(_playlistJob);
 
         _selectionBar.Children.Add(_selectionLabel);
-        var bulk = new Button { Content = l["studio.videos.bulkEdit"] };
-        bulk.Click += async (_, _) => await BulkEditAsync();
-        _selectionBar.Children.Add(bulk);
-        var playlists = new DropDownButton { Content = l["studio.videos.addToPlaylist"], Flyout = _playlistMenu };
+        _bulkEdit = Ui.Button(l["studio.videos.bulk.edit"], () => _ = BulkEditAsync(), id: "BulkEdit");
+        _selectionBar.Children.Add(_bulkEdit);
+        _captionTitles = Ui.Button(l["studio.captionTitles.action"], () => _ = CaptionTitlesAsync(), id: "CaptionTitles");
+        _selectionBar.Children.Add(_captionTitles);
+        var playlists = _playlistButton = new DropDownButton { Content = l["studio.videos.addToPlaylist"], Flyout = _playlistMenu };
         _playlistMenu.Opening += (_, _) =>
         {
             _playlistMenu.Items.Clear();
@@ -200,9 +236,19 @@ internal sealed class VideosPage
             }
         };
         _selectionBar.Children.Add(playlists);
-        var delete = new Button { Content = l["studio.videos.delete"] };
-        delete.Click += async (_, _) => await DeleteAsync(_vm.Selected.ToList());
-        _selectionBar.Children.Add(delete);
+        _bulkSchedule = Ui.Button(l["studio.videos.bulk.schedule"], () => _ = BulkScheduleAsync(), id: "BulkSchedule");
+        _selectionBar.Children.Add(_bulkSchedule);
+        _bulkDelete = Ui.Button(l["studio.videos.delete"], () => _ = DeleteAsync(_vm.Selected.ToList()));
+        _selectionBar.Children.Add(_bulkDelete);
+        _selectMatching = Ui.Button("", () => _ = _vm.SelectAllMatchingAsync(), id: "SelectAllMatching");
+        _selectionBar.Children.Add(_selectMatching);
+        _selectionBar.Children.Add(Ui.Button(l["studio.videos.bulk.clear"], () =>
+        {
+            _vm.SelectAll(false);
+            RenderList();
+        }));
+        _selectionBar.Children.Add(_limit);
+        _selectionHost.Content = _selectionBar;
         _all = new CheckBox { Content = l["studio.videos.selectAll"] };
         _all.Click += (_, _) =>
         {
@@ -210,7 +256,7 @@ internal sealed class VideosPage
             RenderList();
         };
         Root.Children.Add(_all);
-        Root.Children.Add(_selectionBar);
+        Root.Children.Add(_selectionHost);
         Root.Children.Add(_list);
         Root.Children.Add(_empty);
         _more = new Button { Content = l["studio.videos.loadMore"], HorizontalAlignment = HorizontalAlignment.Center };
@@ -244,6 +290,9 @@ internal sealed class VideosPage
             {
                 case nameof(VideosViewModel.Items): RenderList(); break;
                 case nameof(VideosViewModel.Selected): RenderSelection(); break;
+                case nameof(VideosViewModel.SelectingAll): RenderSelection(); break;
+                case nameof(VideosViewModel.Reprocessing): RenderReprocess(); break;
+                case nameof(VideosViewModel.TitleSuggestionFilter): _hasSuggestion.IsChecked = _vm.TitleSuggestionFilter; break;
                 case nameof(VideosViewModel.IsLoading):
                     _loading.IsActive = _vm.IsLoading;
                     // A short list (or a tall window) leaves nothing to scroll: fill the window
@@ -266,7 +315,7 @@ internal sealed class VideosPage
                     Ui.Show(_error, _vm.ErrorKey is { } k ? _l[k] : null);
                     break;
                 case nameof(VideosViewModel.NoticeKey):
-                    Ui.Show(_notice, _vm.NoticeKey is { } n ? _l[n] : null);
+                    Ui.Show(_notice, _vm.NoticeKey != null ? _vm.NoticeText(_l.Format) : null);
                     break;
                 case nameof(VideosViewModel.PlaylistJob):
                     if (_watchedJob != null) _watchedJob.PropertyChanged -= OnPlaylistJobChanged;
@@ -483,8 +532,31 @@ internal sealed class VideosPage
     private void RenderSelection()
     {
         var n = _vm.Selected.Count;
-        _selectionBar.Visibility = n > 0 && !_vm.ShowingDeleted ? Visibility.Visible : Visibility.Collapsed;
+        _selectionHost.Visibility = n > 0 && !_vm.ShowingDeleted ? Visibility.Visible : Visibility.Collapsed;
         _selectionLabel.Text = _l.Format("studio.videos.selected", n);
+        var over = _vm.OverOtherLimit;
+        _bulkEdit.Visibility = Shown(_vm.Can("video.edit"));
+        _captionTitles.Visibility = Shown(_vm.Can("video.edit"));
+        _playlistButton.Visibility = Shown(_vm.Can("playlist.manage"));
+        _bulkSchedule.Visibility = Shown(_vm.BulkScheduleOn);
+        _bulkDelete.Visibility = Shown(_vm.Can("video.delete"));
+        foreach (var c in new Control[] { _playlistButton, _bulkSchedule, _bulkDelete }) c.IsEnabled = !over;
+        _selectMatching.Visibility = Shown(_vm.CanSelectAllMatching || _vm.SelectingAll);
+        _selectMatching.IsEnabled = !_vm.SelectingAll;
+        _selectMatching.Content = _vm.SelectingAll ? _l["studio.bulk.loadingMatching"] : _l.Format("studio.bulk.selectAllMatching", _vm.MatchingCount is { } m ? _l.Number(m) : "…");
+        Ui.Status(_limit, over ? _l.Format("studio.bulk.otherActionsLimit", VideosViewModel.MaxOtherSelection) : null);
+        _hasSuggestion.Visibility = Shown(_vm.Can("video.edit") && !_vm.ShowingDeleted);
+        _selectSuggestions.Visibility = Shown(_vm.Can("video.edit") && !_vm.ShowingDeleted);
+        _selectSuggestions.IsEnabled = !_vm.SelectingAll;
+        RenderReprocess();
+    }
+
+    private static Visibility Shown(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+
+    private void RenderReprocess()
+    {
+        _reprocessAll.Visibility = Shown(_vm.CanReprocessAll);
+        _reprocessAll.IsEnabled = !_vm.Reprocessing;
     }
 
     /// <summary>No card cuts its Edit and Delete (CI's scenarios ask): the grid gives every card one height.</summary>
@@ -574,15 +646,42 @@ internal sealed class VideosPage
         body.Children.Add(check);
         body.Children.Add(metaRoom);
 
-        var edit = new Button { Content = _l["studio.videos.edit"], Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Foreground = LanternGlass.Res("StudioLinkBrush") };
-        AutomationProperties.SetName(edit, _l.Format("studio.videos.editOne", title));
-        edit.Click += async (_, _) => await EditAsync(v);
-        var delete = new Button { Content = _l["studio.videos.delete"], Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Foreground = LanternGlass.Res("StudioDangerBrush") };
-        AutomationProperties.SetName(delete, _l.Format("studio.videos.deleteOne", title));
-        delete.Click += async (_, _) => await DeleteAsync(new[] { v.Id });
+        // Web's row: the recovery buttons, Edit, Delete and the "⋮" menu with the rest, as this video's status allows.
+        // A failure's reason or a ready title suggestion is the details' line's tooltip and its name, so cards keep one height.
+        var actions = _vm.ActionsFor(v);
+        var notes = new List<string>();
+        if (VideosViewModel.FailureKey(v) is { } failure && _l[failure] != failure) notes.Add(_l[failure]);
+        if (v.CaptionTitleReady && actions.Contains(RowAction.Edit)) notes.Add(_l["studio.captionTitles.bulkReady"]);
+        if (notes.Count > 0)
+        {
+            ToolTipService.SetToolTip(metaRoom, string.Join("\n", notes));
+            AutomationProperties.SetHelpText(check, string.Join(" ", notes));
+        }
+
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(8, 4, 8, 8) };
-        footer.Children.Add(edit);
-        footer.Children.Add(delete);
+        if (actions.Contains(RowAction.ProcessAgain))
+        {
+            var again = FooterButton(_l["studio.videos.reprocess.processAgain"], "StudioLinkBrush", () => _ = _vm.ReprocessAsync(v.Id));
+            again.IsEnabled = !_vm.Reprocessing;
+            footer.Children.Add(again);
+        }
+
+        if (actions.Contains(RowAction.RetryUpload)) footer.Children.Add(FooterButton(_l["studio.videos.actions.retryUpload"], "StudioLinkBrush", () => OpenUpload?.Invoke()));
+        if (actions.Contains(RowAction.Edit) || actions.Count == 0)
+        {
+            var edit = FooterButton(_l["studio.videos.edit"], "StudioLinkBrush", () => _ = EditAsync(v));
+            AutomationProperties.SetName(edit, _l.Format("studio.videos.editOne", title));
+            footer.Children.Add(edit);
+        }
+
+        if (actions.Contains(RowAction.Delete) || actions.Count == 0)
+        {
+            var delete = FooterButton(_l["studio.videos.delete"], "StudioDangerBrush", () => _ = DeleteAsync(new[] { v.Id }));
+            AutomationProperties.SetName(delete, _l.Format("studio.videos.deleteOne", title));
+            footer.Children.Add(delete);
+        }
+
+        if (RowMenu(v, actions) is { } rowMenu) footer.Children.Add(rowMenu);
 
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -609,6 +708,38 @@ internal sealed class VideosPage
             card.BorderThickness = new Thickness(check.IsChecked == true ? 2 : 1);
         };
         return LanternGlass.WithGlow(card, 14, 0.22f, 22f);
+    }
+
+    private static Button FooterButton(string text, string brush, Action click)
+    {
+        var b = new Button { Content = text, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Foreground = LanternGlass.Res(brush) };
+        b.Click += (_, _) => click();
+        return b;
+    }
+
+    /// <summary>The row's "⋮" menu: every action but Edit, Delete and the recovery buttons, which the card shows itself.</summary>
+    private Button? RowMenu(StudioVideo v, IReadOnlyList<RowAction> actions)
+    {
+        var shown = actions.Where(a => a is not (RowAction.Edit or RowAction.Delete or RowAction.ProcessAgain or RowAction.RetryUpload)).ToList();
+        if (shown.Count == 0) return null;
+        var menu = new MenuFlyout();
+        foreach (var action in shown)
+        {
+            var item = new MenuFlyoutItem { Text = _l[RowActions.Key(action)] };
+            item.Click += (_, _) => _ = RowActionAsync(action, v);
+            menu.Items.Add(item);
+        }
+
+        var button = new Button
+        {
+            Content = new FontIcon { Glyph = "\uE712", FontSize = 14 },
+            Flyout = menu,
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+        };
+        AutomationProperties.SetName(button, _l.Format("studio.videos.rowActions", v.TitleFor(_l.Language)));
+        ToolTipService.SetToolTip(button, _l.Format("studio.videos.rowActions", v.TitleFor(_l.Language)));
+        return button;
     }
 
     private static Border Chip(string text, global::Windows.UI.Color color, HorizontalAlignment h, VerticalAlignment v, double radius = 10) => new()
@@ -741,26 +872,111 @@ internal sealed class VideosPage
         await _vm.SaveAsync(v.Id, edit.ChangesFrom());
     }
 
+    /// <summary>"Edit selected": web Studio's bulk edit panel; the list re-reads when it closes.</summary>
     private async Task BulkEditAsync()
     {
+        if (_root() is not { } root || _vm.CreateBulkEdit(_l.Language) is not { } bulk) return;
+        var dialog = new BulkEditDialog(_l, bulk, _vm.Can("playlist.manage") ? _uploads.Playlists : Array.Empty<StudioPlaylist>(), _vm.CreatePlaylistAsync, root);
+        await dialog.ShowAsync();
+        await _vm.LoadAsync();
+    }
+
+    /// <summary>"Replace titles with suggestions" for the selection.</summary>
+    private async Task CaptionTitlesAsync()
+    {
+        if (_root() is not { } root || _vm.CreateCaptionTitles() is not { } titles) return;
+        var labels = _vm.SelectedVideos.ToDictionary(v => v.Id, v => v.TitleFor(_l.Language));
+        var dialog = new CaptionTitlesDialog(_l, titles, id => labels.TryGetValue(id, out var t) ? t : id, root);
+        _ = titles.LoadAsync();
+        await dialog.ShowAsync();
+    }
+
+    /// <summary>Bulk Schedule: when the first selected video publishes, and the minutes between the rest.</summary>
+    private async Task BulkScheduleAsync()
+    {
+        var zone = Formats.LocalTimeZone();
+        var pick = new SchedulePick(_l, SchedulePick.TomorrowMorning(DateTimeOffset.Now), () => DateTimeOffset.Now);
+        var picker = new SchedulePicker(_l, pick, () => { });
+        var minutes = new NumberBox { Header = _l["studio.videos.bulkSchedule.interval"], Minimum = 0, Maximum = 10080, SmallChange = 5, Value = 0, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
         var form = new StackPanel { Spacing = 10, MinWidth = 400 };
-        var visibility = new ComboBox { Header = _l["studio.upload.visibility"], ItemsSource = new[] { _l["studio.videos.noChange"], _l["studio.upload.visibility.public"], _l["studio.upload.visibility.private"] }, SelectedIndex = 0 };
-        var categories = new[] { (string?)null, "" }.Concat(StudioCatalog.Categories).ToList();
-        var category = new ComboBox { Header = _l["studio.upload.category"], ItemsSource = categories.Select(c => c == null ? _l["studio.videos.noChange"] : c.Length == 0 ? _l["studio.upload.none"] : _l["studio.category." + c]).ToList(), SelectedIndex = 0 };
-        var languages = new[] { (string?)null }.Concat(StudioCatalog.Languages).ToList();
-        var language = new ComboBox { Header = _l["studio.upload.language"], ItemsSource = languages.Select(c => c == null ? _l["studio.videos.noChange"] : _l["studio.language." + c]).ToList(), SelectedIndex = 0 };
-        var add = new TextBox { Header = _l["studio.videos.addTags"] };
-        var remove = new TextBox { Header = _l["studio.videos.removeTags"] };
-        foreach (var c in new FrameworkElement[] { visibility, category, language, add, remove }) form.Children.Add(c);
-        if (!await FormAsync(_l.Format("studio.videos.bulkEditTitle", _vm.Selected.Count), form, _l["studio.videos.apply"])) return;
-        await _vm.BulkEditAsync(new BulkVideoChanges
+        form.Children.Add(Ui.Text(_l["studio.videos.bulkSchedule.start"]));
+        form.Children.Add(picker.Root);
+        form.Children.Add(minutes);
+        form.Children.Add(Ui.Text(_l.Format("studio.videos.bulkSchedule.timezone", zone), dim: true));
+        if (!await FormAsync(_l["studio.videos.bulkSchedule.title"], form, _l["studio.videos.bulkSchedule.submit"])) return;
+        await _vm.BulkScheduleAsync(pick.Value, double.IsNaN(minutes.Value) ? 0 : (int)Math.Round(minutes.Value), zone);
+    }
+
+    private async Task ReprocessAllAsync()
+    {
+        if (_root() is { } root && await Confirm.AskAsync(root, _direction, _l["studio.videos.reprocess.processAll"], _l["studio.videos.reprocess.confirmBody"], _l["studio.videos.reprocess.processAll"], _l["common.cancel"], destructive: false))
         {
-            IsPublic = visibility.SelectedIndex switch { 1 => true, 2 => false, _ => null },
-            Category = categories[Math.Max(0, category.SelectedIndex)],
-            Language = languages[Math.Max(0, language.SelectedIndex)],
-            AddTags = UploadPlanner.ParseTags(add.Text),
-            RemoveTags = UploadPlanner.ParseTags(remove.Text),
-        });
+            await _vm.ReprocessAsync();
+        }
+    }
+
+    /// <summary>A row's action, as web Studio's row menu does it.</summary>
+    private async Task RowActionAsync(RowAction action, StudioVideo v)
+    {
+        switch (action)
+        {
+            case RowAction.Edit: await EditAsync(v); break;
+            case RowAction.View:
+                if (_vm.WatchLink(v, _l.Language) is { } watch) await OpenAsync(watch);
+                break;
+            case RowAction.Analytics:
+                if (_vm.AnalyticsLink(v, _l.Language) is { } analytics) await OpenAsync(analytics);
+                break;
+            case RowAction.CopyLink:
+                if (_vm.WatchLink(v, _l.Language) is { } link)
+                {
+                    var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
+                    package.SetText(link);
+                    global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+                    _vm.Notify(new NoticePart("studio.videos.done.copied"));
+                }
+
+                break;
+            case RowAction.PublishNow:
+            case RowAction.RetryPublish:
+                await _vm.PublishNowAsync(v.Id);
+                break;
+            case RowAction.CancelSchedule: await _vm.CancelScheduleAsync(v.Id); break;
+            case RowAction.Schedule:
+            case RowAction.Reschedule:
+            {
+                var zone = Formats.LocalTimeZone();
+                var pick = new SchedulePick(_l, v.ScheduledFor ?? SchedulePick.TomorrowMorning(DateTimeOffset.Now), () => DateTimeOffset.Now);
+                var picker = new SchedulePicker(_l, pick, () => { });
+                var title = _l[action == RowAction.Schedule ? "studio.videos.schedule.title" : "studio.videos.reschedule.title"];
+                picker.Root.MinWidth = 360;
+                if (!await FormAsync(title, picker.Root, title)) return;
+                if (action == RowAction.Schedule) await _vm.ScheduleAsync(v.Id, pick.Value, zone);
+                else await _vm.RescheduleAsync(v.Id, pick.Value, zone);
+                break;
+            }
+
+            case RowAction.ProcessAgain: await _vm.ReprocessAsync(v.Id); break;
+            case RowAction.RetryUpload: OpenUpload?.Invoke(); break;
+            case RowAction.Resubmit: await _vm.ResubmitAsync(v.Id); break;
+            case RowAction.Appeal:
+            {
+                var text = new TextBox { Header = _l["studio.videos.review.appeal.label"], AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 100 };
+                var form = new StackPanel { Spacing = 10, MinWidth = 420 };
+                form.Children.Add(Ui.Text(_l["studio.videos.review.appeal.body"], dim: true));
+                form.Children.Add(text);
+                if (!await FormAsync(_l["studio.videos.review.appeal.title"], form, _l["studio.videos.review.appeal.submit"])) return;
+                await _vm.AppealAsync(v.Id, text.Text);
+                break;
+            }
+
+            case RowAction.Delete: await DeleteAsync(new[] { v.Id }); break;
+        }
+    }
+
+    private static async Task OpenAsync(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps) await global::Windows.System.Launcher.LaunchUriAsync(uri);
     }
 
     private void OnPlaylistJobChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => RenderPlaylistJob();

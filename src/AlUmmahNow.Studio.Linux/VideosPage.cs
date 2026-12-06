@@ -22,7 +22,7 @@ public sealed class VideosPage
     private readonly Gtk.SearchEntry _search = Gtk.SearchEntry.New();
     private readonly Gtk.ListBox _suggestions = Gtk.ListBox.New();
     private readonly Gtk.Label _suggestionCount = Ui.Label("", dim: true);
-    private readonly Gtk.Box _selectionBar = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    private readonly Gtk.FlowBox _selectionBar = Gtk.FlowBox.New();
     private readonly Gtk.Label _selectionLabel = Ui.Label("");
     // Lantern Glass: a grid of thumbnail cards (Edit and Delete in each card's footer).
     private const int Gap = 16, CardWidth = 280;
@@ -51,6 +51,19 @@ public sealed class VideosPage
     private readonly List<Gtk.DropDown> _filterBoxes = new();
     private readonly Gtk.Button _clear;
     private readonly Gtk.CheckButton _all;
+    private readonly Gtk.Button _bulkEdit;
+    private readonly Gtk.Button _captionTitles;
+    private readonly Gtk.MenuButton _playlistButton;
+    private readonly Gtk.Button _bulkSchedule;
+    private readonly Gtk.Button _bulkDelete;
+    private readonly Gtk.Button _selectMatching;
+    private readonly Gtk.Label _limit = Ui.Label("", dim: true);
+    private readonly Gtk.ToggleButton _hasSuggestion = Gtk.ToggleButton.New();
+    private readonly Gtk.Button _selectSuggestions;
+    private readonly Gtk.Button _reprocessAll;
+
+    /// <summary>"Upload again": the window opens the Upload page.</summary>
+    public Action? OpenUpload { get; set; }
     private bool _renderingPills;
     private bool _syncingSearch;
     private Gtk.Box? _deletedCard;
@@ -143,8 +156,20 @@ public sealed class VideosPage
             foreach (var box in _filterBoxes.Take(5)) box.SetSelected(0);
         }, "flat");
         _filters.Append(_clear);
+        _hasSuggestion.SetLabel(l["studio.captionTitles.filter"]);
+        _hasSuggestion.OnToggled += (_, _) =>
+        {
+            if (_vm.TitleSuggestionFilter != _hasSuggestion.GetActive()) _vm.TitleSuggestionFilter = _hasSuggestion.GetActive();
+        };
+        _filters.Append(_hasSuggestion);
+        _selectSuggestions = Ui.Button(l["studio.captionTitles.select"], () => _ = _vm.SelectAllWithSuggestionsAsync());
+        _filters.Append(_selectSuggestions);
         Ui.Named(_filters, l["studio.videos.filters.label"]);
         page.Append(_filters);
+        _reprocessAll = Ui.Button(l["studio.videos.reprocess.processAll"], () => _ = ReprocessAllAsync());
+        _reprocessAll.SetHalign(Gtk.Align.Start);
+        _reprocessAll.SetVisible(false);
+        page.Append(_reprocessAll);
 
         _suggestions.AddCssClass("boxed-list");
         _suggestions.SetVisible(false);
@@ -164,14 +189,21 @@ public sealed class VideosPage
         _playlistJob.SetVisible(false);
         page.Append(_playlistJob);
 
-        // Selection actions: a gold bar while videos are selected.
+        // Selection actions: a gold bar while videos are selected, wrapping in a narrow window (web's bulk bar).
         _selectionBar.AddCssClass("selection-bar");
+        _selectionBar.SetSelectionMode(Gtk.SelectionMode.None);
+        _selectionBar.SetColumnSpacing(8);
+        _selectionBar.SetRowSpacing(8);
+        _selectionBar.SetMaxChildrenPerLine(12);
         _selectionLabel.AddCssClass("heading");
         // One line ("8 selected" / «٨ محدد»): a wrapping label broke the count onto its own line.
         _selectionLabel.SetWrap(false);
         _selectionBar.Append(_selectionLabel);
-        _selectionBar.Append(Ui.Button(l["studio.videos.bulkEdit"], () => _ = BulkEditAsync()));
-        var playlistButton = Gtk.MenuButton.New();
+        _bulkEdit = Ui.Button(l["studio.videos.bulk.edit"], BulkEdit);
+        _selectionBar.Append(_bulkEdit);
+        _captionTitles = Ui.Button(l["studio.captionTitles.action"], () => CaptionTitles());
+        _selectionBar.Append(_captionTitles);
+        var playlistButton = _playlistButton = Gtk.MenuButton.New();
         playlistButton.SetLabel(l["studio.videos.addToPlaylist"]);
         var playlistMenu = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
         var playlistPopover = Gtk.Popover.New();
@@ -193,7 +225,18 @@ public sealed class VideosPage
             }
         };
         _selectionBar.Append(playlistButton);
-        _selectionBar.Append(Ui.Button(l["studio.videos.delete"], () => _ = DeleteAsync(_vm.Selected.ToList()), "destructive-action"));
+        _bulkSchedule = Ui.Button(l["studio.videos.bulk.schedule"], () => _ = BulkScheduleAsync());
+        _selectionBar.Append(_bulkSchedule);
+        _bulkDelete = Ui.Button(l["studio.videos.delete"], () => _ = DeleteAsync(_vm.Selected.ToList()), "destructive-action");
+        _selectionBar.Append(_bulkDelete);
+        _selectMatching = Ui.Button("", () => _ = _vm.SelectAllMatchingAsync(), "flat");
+        _selectionBar.Append(_selectMatching);
+        _selectionBar.Append(Ui.Button(l["studio.videos.bulk.clear"], () =>
+        {
+            _vm.SelectAll(false);
+            RenderList();
+        }, "flat"));
+        _selectionBar.Append(_limit);
         var all = _all = Gtk.CheckButton.NewWithLabel(l["studio.videos.selectAll"]);
         all.OnToggled += (_, _) =>
         {
@@ -266,6 +309,9 @@ public sealed class VideosPage
             {
                 case nameof(VideosViewModel.Items): RenderList(); break;
                 case nameof(VideosViewModel.Selected): RenderSelection(); break;
+                case nameof(VideosViewModel.SelectingAll): RenderSelection(); break;
+                case nameof(VideosViewModel.Reprocessing): RenderReprocess(); break;
+                case nameof(VideosViewModel.TitleSuggestionFilter): _hasSuggestion.SetActive(_vm.TitleSuggestionFilter); break;
                 case nameof(VideosViewModel.IsLoading):
                     RenderLoading();
                     // A short list (or a tall window) leaves nothing to scroll: fill the window
@@ -293,7 +339,7 @@ public sealed class VideosPage
                     _error.SetVisible(_vm.ErrorKey != null);
                     break;
                 case nameof(VideosViewModel.NoticeKey):
-                    if (_vm.NoticeKey is { } n) _toasts.AddToast(Adw.Toast.New(_l[n]));
+                    if (_vm.NoticeKey != null) _toasts.AddToast(Adw.Toast.New(_vm.NoticeText(_l.Format)));
                     break;
                 case nameof(VideosViewModel.PlaylistJob):
                     if (_watchedJob != null) _watchedJob.PropertyChanged -= OnPlaylistJobChanged;
@@ -492,7 +538,7 @@ public sealed class VideosPage
             case "bulk":
                 _vm.SelectAll(true);
                 RenderList();
-                _ = BulkEditAsync();
+                BulkEdit();
                 break;
             case "delete":
                 _vm.SelectAll(true);
@@ -531,6 +577,27 @@ public sealed class VideosPage
         var n = _vm.Selected.Count;
         _selectionBar.SetVisible(n > 0 && !_vm.ShowingDeleted);
         _selectionLabel.SetText(_l.Format("studio.videos.selected", n));
+        var over = _vm.OverOtherLimit;
+        _bulkEdit.SetVisible(_vm.Can("video.edit"));
+        _captionTitles.SetVisible(_vm.Can("video.edit"));
+        _playlistButton.SetVisible(_vm.Can("playlist.manage"));
+        _bulkSchedule.SetVisible(_vm.BulkScheduleOn);
+        _bulkDelete.SetVisible(_vm.Can("video.delete"));
+        foreach (var w in new Gtk.Widget[] { _playlistButton, _bulkSchedule, _bulkDelete }) w.SetSensitive(!over);
+        _selectMatching.SetVisible(_vm.CanSelectAllMatching || _vm.SelectingAll);
+        _selectMatching.SetSensitive(!_vm.SelectingAll);
+        _selectMatching.SetLabel(_vm.SelectingAll ? _l["studio.bulk.loadingMatching"] : _l.Format("studio.bulk.selectAllMatching", _vm.MatchingCount is { } m ? _l.Number(m) : "…"));
+        Ui.Status(_limit, over ? _l.Format("studio.bulk.otherActionsLimit", VideosViewModel.MaxOtherSelection) : null);
+        _hasSuggestion.SetVisible(_vm.Can("video.edit"));
+        _selectSuggestions.SetVisible(_vm.Can("video.edit"));
+        _selectSuggestions.SetSensitive(!_vm.SelectingAll);
+        RenderReprocess();
+    }
+
+    private void RenderReprocess()
+    {
+        _reprocessAll.SetVisible(_vm.CanReprocessAll);
+        _reprocessAll.SetSensitive(!_vm.Reprocessing);
     }
 
     /// <summary>Where a check button's label starts, from its own start edge.</summary>
@@ -635,14 +702,35 @@ public sealed class VideosPage
         body.Append(titleRow);
         body.Append(meta);
 
+        // Web's row: the recovery buttons, Edit, Delete and the "⋮" menu with the rest, as this video's status allows
+        var actions = _vm.ActionsFor(v);
+        if (VideosViewModel.FailureKey(v) is { } failure && _l[failure] != failure) body.Append(Ui.Label(_l[failure], dim: true));
+        if (v.CaptionTitleReady && actions.Contains(RowAction.Edit)) body.Append(Ui.Label(_l["studio.captionTitles.bulkReady"], dim: true));
         var footer = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
-        var edit = Ui.Button(_l["studio.videos.edit"], () => _ = EditAsync(v), "flat");
-        Ui.Named(edit, _l.Format("studio.videos.editOne", title));
-        footer.Append(edit);
-        var delete = Ui.Button(_l["studio.videos.delete"], () => _ = DeleteAsync(new[] { v.Id }), "flat");
-        delete.AddCssClass("danger");
-        Ui.Named(delete, _l.Format("studio.videos.deleteOne", title));
-        footer.Append(delete);
+        if (actions.Contains(RowAction.ProcessAgain))
+        {
+            var again = Ui.Button(_l["studio.videos.reprocess.processAgain"], () => _ = _vm.ReprocessAsync(v.Id), "flat");
+            again.SetSensitive(!_vm.Reprocessing);
+            footer.Append(again);
+        }
+
+        if (actions.Contains(RowAction.RetryUpload)) footer.Append(Ui.Button(_l["studio.videos.actions.retryUpload"], () => OpenUpload?.Invoke(), "flat"));
+        if (actions.Contains(RowAction.Edit) || actions.Count == 0)
+        {
+            var edit = Ui.Button(_l["studio.videos.edit"], () => _ = EditAsync(v), "flat");
+            Ui.Named(edit, _l.Format("studio.videos.editOne", title));
+            footer.Append(edit);
+        }
+
+        if (actions.Contains(RowAction.Delete) || actions.Count == 0)
+        {
+            var delete = Ui.Button(_l["studio.videos.delete"], () => _ = DeleteAsync(new[] { v.Id }), "flat");
+            delete.AddCssClass("danger");
+            Ui.Named(delete, _l.Format("studio.videos.deleteOne", title));
+            footer.Append(delete);
+        }
+
+        if (RowMenu(v, actions) is { } more) footer.Append(more);
 
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
         card.AddCssClass("card");
@@ -800,31 +888,141 @@ public sealed class VideosPage
         await _vm.SaveAsync(v.Id, edit.ChangesFrom());
     }
 
-    private async Task BulkEditAsync()
+    /// <summary>"Edit selected": web Studio's bulk edit panel; the list re-reads when it closes.</summary>
+    private void BulkEdit()
     {
-        var n = _vm.Selected.Count;
-        var form = Ui.Form();
-        var visibility = Gtk.DropDown.NewFromStrings(new[] { _l["studio.videos.noChange"], _l["studio.upload.visibility.public"], _l["studio.upload.visibility.private"] });
-        Ui.FormRow(form, _l["studio.upload.visibility"], visibility);
-        var categories = new[] { (string?)null, "" }.Concat(StudioCatalog.Categories).ToList();
-        var category = Gtk.DropDown.NewFromStrings(categories.Select(c => c == null ? _l["studio.videos.noChange"] : c.Length == 0 ? _l["studio.upload.none"] : _l["studio.category." + c]).ToArray());
-        Ui.FormRow(form, _l["studio.upload.category"], category);
-        var languages = new[] { (string?)null }.Concat(StudioCatalog.Languages).ToList();
-        var language = Gtk.DropDown.NewFromStrings(languages.Select(c => c == null ? _l["studio.videos.noChange"] : _l["studio.language." + c]).ToArray());
-        Ui.FormRow(form, _l["studio.upload.language"], language);
-        var add = Gtk.Entry.New();
-        Ui.FormRow(form, _l["studio.videos.addTags"], add);
-        var remove = Gtk.Entry.New();
-        Ui.FormRow(form, _l["studio.videos.removeTags"], remove);
-        if (!await Ask(_l.Format("studio.videos.bulkEditTitle", n), form, _l["studio.videos.apply"])) return;
-        await _vm.BulkEditAsync(new BulkVideoChanges
+        if (_vm.CreateBulkEdit(_l.Language) is not { } bulk) return;
+        var dialog = new BulkEditDialog(_l, bulk, _vm.Can("playlist.manage") ? _uploads.Playlists : Array.Empty<StudioPlaylist>(), _vm.CreatePlaylistAsync);
+        dialog.Closed += (_, _) => _ = _vm.LoadAsync();
+        dialog.Present(_window);
+    }
+
+    /// <summary>"Replace titles with suggestions" for the selection.</summary>
+    private void CaptionTitles()
+    {
+        if (_vm.CreateCaptionTitles() is not { } titles) return;
+        var labels = _vm.SelectedVideos.ToDictionary(v => v.Id, v => v.TitleFor(_l.Language));
+        new CaptionTitlesDialog(_l, titles, id => labels.TryGetValue(id, out var t) ? t : id).Present(_window);
+        _ = titles.LoadAsync();
+    }
+
+    /// <summary>Bulk Schedule: when the first selected video publishes, and the minutes between the rest.</summary>
+    private async Task BulkScheduleAsync()
+    {
+        var zone = Formats.LocalTimeZone();
+        var pick = new SchedulePick(_l, SchedulePick.TomorrowMorning(DateTimeOffset.Now), () => DateTimeOffset.Now);
+        var picker = new SchedulePicker(_l, pick, () => { });
+        var minutes = Gtk.SpinButton.NewWithRange(0, 10080, 5);
+        minutes.SetValue(0);
+        var form = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        form.Append(Ui.LabelledAbove(_l["studio.videos.bulkSchedule.start"], picker.Root));
+        form.Append(Ui.LabelledAbove(_l["studio.videos.bulkSchedule.interval"], minutes));
+        form.Append(Ui.Label(_l.Format("studio.videos.bulkSchedule.timezone", zone), dim: true));
+        if (!await Ask(_l["studio.videos.bulkSchedule.title"], form, _l["studio.videos.bulkSchedule.submit"])) return;
+        await _vm.BulkScheduleAsync(pick.Value, minutes.GetValueAsInt(), zone);
+    }
+
+    private async Task ReprocessAllAsync()
+    {
+        if (await Confirm.AskAsync(_window, _l["studio.videos.reprocess.processAll"], _l["studio.videos.reprocess.confirmBody"], _l["studio.videos.reprocess.processAll"], _l["common.cancel"], destructive: false))
         {
-            IsPublic = visibility.GetSelected() switch { 1 => true, 2 => false, _ => null },
-            Category = categories[(int)category.GetSelected()],
-            Language = languages[(int)language.GetSelected()],
-            AddTags = UploadPlanner.ParseTags(add.GetText()),
-            RemoveTags = UploadPlanner.ParseTags(remove.GetText()),
-        });
+            await _vm.ReprocessAsync();
+        }
+    }
+
+    /// <summary>A row's action, as web Studio's row menu does it.</summary>
+    private async Task RowActionAsync(RowAction action, StudioVideo v)
+    {
+        switch (action)
+        {
+            case RowAction.Edit: await EditAsync(v); break;
+            case RowAction.View:
+                if (_vm.WatchLink(v, _l.Language) is { } watch) Open(watch);
+                break;
+            case RowAction.Analytics:
+                if (_vm.AnalyticsLink(v, _l.Language) is { } analytics) Open(analytics);
+                break;
+            case RowAction.CopyLink:
+                if (_vm.WatchLink(v, _l.Language) is { } link)
+                {
+                    Gdk.Display.GetDefault()?.GetClipboard().SetText(link);
+                    _vm.Notify(new NoticePart("studio.videos.done.copied"));
+                }
+
+                break;
+            case RowAction.PublishNow:
+            case RowAction.RetryPublish:
+                await _vm.PublishNowAsync(v.Id);
+                break;
+            case RowAction.CancelSchedule: await _vm.CancelScheduleAsync(v.Id); break;
+            case RowAction.Schedule:
+            case RowAction.Reschedule:
+            {
+                var zone = Formats.LocalTimeZone();
+                var pick = new SchedulePick(_l, v.ScheduledFor ?? SchedulePick.TomorrowMorning(DateTimeOffset.Now), () => DateTimeOffset.Now);
+                var picker = new SchedulePicker(_l, pick, () => { });
+                var title = _l[action == RowAction.Schedule ? "studio.videos.schedule.title" : "studio.videos.reschedule.title"];
+                if (!await Ask(title, picker.Root, title)) return;
+                if (action == RowAction.Schedule) await _vm.ScheduleAsync(v.Id, pick.Value, zone);
+                else await _vm.RescheduleAsync(v.Id, pick.Value, zone);
+                break;
+            }
+
+            case RowAction.ProcessAgain: await _vm.ReprocessAsync(v.Id); break;
+            case RowAction.RetryUpload: OpenUpload?.Invoke(); break;
+            case RowAction.Resubmit: await _vm.ResubmitAsync(v.Id); break;
+            case RowAction.Appeal:
+            {
+                var text = Gtk.TextView.New();
+                text.SetWrapMode(Gtk.WrapMode.WordChar);
+                text.SetSizeRequest(420, 100);
+                var frame = Gtk.Frame.New(null);
+                frame.SetChild(text);
+                var form = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+                form.Append(Ui.Label(_l["studio.videos.review.appeal.body"], dim: true));
+                form.Append(Ui.LabelledAbove(_l["studio.videos.review.appeal.label"], frame));
+                if (!await Ask(_l["studio.videos.review.appeal.title"], form, _l["studio.videos.review.appeal.submit"])) return;
+                var buffer = text.GetBuffer();
+                buffer.GetBounds(out var s, out var e);
+                await _vm.AppealAsync(v.Id, buffer.GetText(s, e, false));
+                break;
+            }
+
+            case RowAction.Delete: await DeleteAsync(new[] { v.Id }); break;
+        }
+    }
+
+    private static void Open(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri)) new AlUmmahNow.CoreBridge.Native.ShellBrowserLauncher().Open(uri);
+    }
+
+    /// <summary>The row's "⋮" menu: every action but Edit, Delete and the recovery buttons, which the card shows itself.</summary>
+    private Gtk.Widget? RowMenu(StudioVideo v, IReadOnlyList<RowAction> actions)
+    {
+        var shown = actions.Where(a => a is not (RowAction.Edit or RowAction.Delete or RowAction.ProcessAgain or RowAction.RetryUpload)).ToList();
+        if (shown.Count == 0) return null;
+        var button = Gtk.MenuButton.New();
+        button.SetIconName("view-more-symbolic");
+        button.AddCssClass("flat");
+        Ui.Named(button, _l.Format("studio.videos.rowActions", v.TitleFor(_l.Language)));
+        var menu = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        var popover = Gtk.Popover.New();
+        popover.SetChild(menu);
+        button.SetPopover(popover);
+        foreach (var action in shown)
+        {
+            var item = Gtk.Button.NewWithLabel(_l[RowActions.Key(action)]);
+            item.AddCssClass("flat");
+            item.OnClicked += (_, _) =>
+            {
+                popover.Popdown();
+                _ = RowActionAsync(action, v);
+            };
+            menu.Append(item);
+        }
+
+        return button;
     }
 
     /// <summary>An in-app form dialog; Cancel closes it (Escape), the action must be chosen.</summary>

@@ -73,6 +73,32 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         /// <summary>Where the Videos list shows it (the API's studioStatus); null when the answer has none.</summary>
         public StudioContentStatus? StudioStatus { get; set; }
+
+        /// <summary>Unlisted (D-SEO-5): not public, but watchable by link.</summary>
+        public bool IsUnlisted { get; set; }
+
+        /// <summary>The uploaded file's name, when the API keeps it (the bulk rename's {filename}).</summary>
+        public string? OriginalFilename { get; set; }
+
+        /// <summary>Failed list only: "upload" or "publish" (web's failureKind).</summary>
+        public string? FailureKind { get; set; }
+
+        /// <summary>Failed processing: why (a VideoFailureReason) and what fixes it ("process_again", "upload_again", "contact_team").</summary>
+        public string? FailureReason { get; set; }
+
+        public string? FailureRecovery { get; set; }
+
+        /// <summary>A caption title suggestion is waiting for review.</summary>
+        public bool CaptionTitleReady { get; set; }
+
+        /// <summary>Not approved: the one appeal was used.</summary>
+        public bool AppealUsed { get; set; }
+
+        /// <summary>Waiting for its premiere: its time belongs to the live stream (wiki E17).</summary>
+        public bool PremiereHeld { get; set; }
+
+        /// <summary>"on", "held" or "off".</summary>
+        public string? CommentSettings { get; set; }
     }
 
     public sealed class StudioVideoPage
