@@ -26,6 +26,7 @@ using AlUmmahNow.Studio.Playlists;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Posts;
 using AlUmmahNow.Studio.Customization;
+using AlUmmahNow.Studio.Customization.Design;
 using AlUmmahNow.Studio.Engines;
 using AlUmmahNow.Studio.Timeline;
 
@@ -90,6 +91,7 @@ IStudioLiveApi liveApi;
 IStudioDashboardApi dashboardApi;
 IStudioProfileApi profileApi;
 IStudioLayoutApi layoutApi;
+IStudioDesignApi designApi;
 IOnDeviceTranscriber transcriber;
 IRenditionsApi renditionsApi;
 IStudioCommentsApi commentsApi;
@@ -107,6 +109,7 @@ VideoEditServices editServices;
 #if DEMO_HOOKS
 DemoStudioServices? demoLiveServices = null;
 DemoStudioPlaylists? demoPlaylists = null;
+DemoStudioDesign? demoDesign = null;
 if (demo)
 {
     accounts = new DemoAccounts(localizer.Language);
@@ -122,6 +125,7 @@ if (demo)
     dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now);
     profileApi = new DemoStudioProfile(localizer.Language, DemoHooks.Thumbs);
     layoutApi = new DemoStudioLayout(localizer.Language, DemoHooks.Thumbs);
+    designApi = demoDesign = new DemoStudioDesign(localizer.Language);
     renditionsApi = demoServices;
     commentsApi = new DemoStudioComments(localizer.Language);
     var demoTransport = (DemoTransport)transport;
@@ -151,6 +155,7 @@ else
     sourcesApi = new StudioSourcesClient(http);
     profileApi = new StudioProfileClient(http);
     layoutApi = new StudioLayoutClient(http);
+    designApi = new StudioDesignClient(http, new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -317,7 +322,11 @@ app.OnActivate += (_, _) =>
     void OpenUrl(string url) => new ShellBrowserLauncher().Open(new Uri(url));
     var layoutVm = new LayoutViewModel(shell, layoutApi, environment.ShortLinkHost, () => localizer.Language);
     var layoutView = new LayoutView(localizer, layoutVm, window.Window, OpenUrl);
-    var customization = new CustomizationPage(localizer, profileVm, layoutView, window.Window, OpenUrl);
+    // Review frames keep the published note (Undo publish) until they are taken
+    var designVm = new DesignViewModel(shell, designApi, layoutApi, institutionApi, localizer, environment.Site,
+        demo ? (Func<TimeSpan, CancellationToken, Task>)((t, ct) => t == DesignViewModel.PublishedNoteTime ? Task.Delay(Timeout.Infinite, ct) : Task.Delay(t, ct)) : null);
+    var designView = new DesignView(localizer, designVm, window.Window, OpenUrl);
+    var customization = new CustomizationPage(localizer, profileVm, layoutView, designView, window.Window, OpenUrl);
     EditorBrand.Attach(institutionVm, editorVm);
     var channelActions = new ChannelActionsViewModel(shell, channelsApi);
     window.UseChannelActions(channelActions);
@@ -372,7 +381,7 @@ app.OnActivate += (_, _) =>
     bool? postsScene = null;
     async Task RunPostsSceneAsync() => postsScene = await posts.RunSceneAsync(scene);
     bool? profileScene = null;
-    async Task RunProfileSceneAsync() => profileScene = await customization.RunSceneAsync(scene, DemoHooks.Thumbs);
+    async Task RunProfileSceneAsync() => profileScene = await customization.RunSceneAsync(scene, DemoHooks.Thumbs, demoDesign);
 
     // Studio screens (E19): the scene's data actually rendered, not only the shell.
     bool SceneOk() => tabName switch

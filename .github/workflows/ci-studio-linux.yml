@@ -162,6 +162,11 @@ jobs:
               for scene in layout-sections layout-moved layout-tabs layout-add layout-form layout-errors layout-edit; do
                 AUN_THEME=$theme AUN_DEMO_THUMBS=$PWD/tests/fixtures/studio-thumbs run $lang customization shell $scene-$lang-$theme artifacts/studio "" $scene
               done
+              # Customization → Design (§11c): the draft and its preview, a block's fields, a colour adjusted for
+              # readability, Undo publish, Restore's question, a stale draft, and the offer without the entitlement.
+              for scene in design design-block design-colour design-published design-restore design-conflict design-upsell; do
+                AUN_THEME=$theme AUN_DEMO_THUMBS=$PWD/tests/fixtures/studio-thumbs run $lang customization shell $scene-$lang-$theme artifacts/studio "" $scene
+              done
             done
           done
           # Editor (19.5): the cut timeline in both languages and themes, a real GES export, and a real pre-encode
@@ -183,8 +188,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 196)"
-          test "$pass_count" = 196
+          echo "RESULT PASS count: $pass_count (expected 224)"
+          test "$pass_count" = 224
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -535,7 +540,12 @@ jobs:
             shot customization layout-tabs $lang $theme 1440x900; shot customization layout-add $lang $theme 1440x900
             shot customization layout-form $lang $theme 1440x900; shot customization layout-errors $lang $theme 1440x900
             shot customization layout-edit $lang $theme 1440x900; shot customization layout-sections $lang $theme 1024x820
-            n=$((n+65))
+            # Customization → Design (§11c): the draft, a block, an adjusted colour, Undo publish, Restore, a stale draft, the offer.
+            shot customization design $lang $theme 1440x900; shot customization design-block $lang $theme 1440x900
+            shot customization design-colour $lang $theme 1440x900; shot customization design-published $lang $theme 1440x900
+            shot customization design-restore $lang $theme 1440x900; shot customization design-conflict $lang $theme 1440x900
+            shot customization design-upsell $lang $theme 1440x900; shot customization design $lang $theme 1024x820
+            n=$((n+73))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

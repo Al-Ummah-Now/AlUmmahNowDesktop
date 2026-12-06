@@ -87,6 +87,9 @@ namespace AlUmmahNow.App.I18n
         /// <summary>A number with at most one decimal ("1.5", "١٫٥" in Arabic).</summary>
         public string Decimal(double value) => Figure(value.ToString("#,0.#", CultureInfo.InvariantCulture));
 
+        /// <summary>A number with exactly one decimal, ungrouped ("4.0", «٤٫٠» in Arabic): contrast ratios.</summary>
+        public string Decimal1(double value) => Figure(value.ToString("0.0", CultureInfo.InvariantCulture));
+
         /// <summary>
         /// A headline total for a stat tile. Zero is a word in Arabic («لا يوجد»): the Eastern Arabic zero «٠»
         /// is a single dot, which on its own in a tile reads as an empty value. A count of 1,000 or more is compact,

@@ -266,6 +266,10 @@ public class DisplayDigitsTests
         ["src/AlUmmahNow.Studio/Engines/CsvWriter.cs"] = "CSV export",
         ["src/AlUmmahNow.Studio/Upload/UploadPlanner.cs"] = "video titles people edit and the server stores",
         ["src/AlUmmahNow.Studio/Videos/BulkRename.cs"] = "bulk-renamed video titles the server stores (web's {n} and {date}, digits as the creator chose)",
+        ["src/AlUmmahNow.Studio/Customization/Design/ThemeEngine.cs"] = "theme colour codes (#rrggbb), as the web's theme packages write them",
+        ["src/AlUmmahNow.Studio/Customization/Design/PageBlocks.cs"] = "layout entry ids (s-1, s-2 …) as the API stores them",
+        ["src/AlUmmahNow.Studio.Linux/DesignView.cs"] = "colour codes (#rrggbb) as the API stores them",
+        ["src/AlUmmahNow.Studio.Windows/DesignView.cs"] = "colour codes (#rrggbb) as the API stores them, and the draft's field keys",
     };
 
     private static readonly Regex Bypass = new(

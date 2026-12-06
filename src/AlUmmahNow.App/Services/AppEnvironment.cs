@@ -48,6 +48,9 @@ namespace AlUmmahNow.App.Services
         /// <summary>The short-link host whose links open this environment's site.</summary>
         public string ShortLinkHost => Name == "prod" ? CoreBridge.ShortLinks.ProdHost : CoreBridge.ShortLinks.QaHost;
         public Uri VideosApi { get; }
+
+        /// <summary>The videos site (videos.alummahnow.net, videos.qa.alummahnow.net): its pages, such as Upgrade.</summary>
+        public Uri Site => new Uri("https://" + VideosApi.Host.Replace("videos.api.", "videos.") + "/");
         public Uri AuthIssuer { get; }
 
         /// <summary>Public PKCE clients registered in the auth server (no secret).</summary>

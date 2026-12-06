@@ -9,6 +9,8 @@
     <EmbeddedResource Include="Assets\app-icon.png" LogicalName="studio/app-icon.png" />
     <EmbeddedResource Include="Theme\*.xaml" LogicalName="studio/theme/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Theme\*.css" LogicalName="studio/theme/%(Filename)%(Extension)" />
+    <!-- Customization → Design's preview: the web theme library's roles, parts and built-in packages (tools/theme-data.mjs). -->
+    <EmbeddedResource Include="Customization\Design\theme-data.json" LogicalName="studio/design/theme-data.json" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />

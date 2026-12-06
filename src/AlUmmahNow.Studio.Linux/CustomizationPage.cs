@@ -2,6 +2,9 @@ using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Customization;
+#if DEMO_HOOKS
+using AlUmmahNow.Studio.Demo;
+#endif
 using AlUmmahNow.Studio.Shell;
 
 namespace AlUmmahNow.Studio.Linux;
@@ -68,9 +71,10 @@ public sealed class CustomizationPage
     private readonly Gtk.Button _discard;
     private readonly Gtk.Button _viewSaved;
 
-    public CustomizationPage(Localizer l, ProfileViewModel vm, LayoutView layout, Gtk.Window window, Action<string> open)
+    public CustomizationPage(Localizer l, ProfileViewModel vm, LayoutView layout, DesignView design, Gtk.Window window, Action<string> open)
     {
         Layout = layout;
+        Design = design;
         _l = l;
         _vm = vm;
         _window = window;
@@ -272,13 +276,27 @@ public sealed class CustomizationPage
         scroll.SetChild(page);
         stack.AddTitled(scroll, "profile", l["studio.customization.profile"]);
         stack.AddTitled(layout.Root, "layout", l["studio.layout.heading"]);
+        // Design: for roles with channel.design
+        var designPage = stack.AddTitled(design.Root, "design", l["studio.customization.design"]);
         _stack = stack;
         stack.OnNotify += (_, a) =>
         {
             if (a.Pspec.GetName() != "visible-child-name") return;
             layout.Vm.IsShown = stack.GetVisibleChildName() == "layout";
+            design.Vm.IsShown = stack.GetVisibleChildName() == "design";
             RenderBar();
         };
+        void DesignAvailable()
+        {
+            designPage.SetVisible(design.Vm.IsAvailable);
+            if (!design.Vm.IsAvailable && stack.GetVisibleChildName() == "design") stack.SetVisibleChildName("profile");
+        }
+
+        design.Vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(design.Vm.IsAvailable)) DesignAvailable();
+        };
+        DesignAvailable();
 
         // The unsaved-changes bar
         _barStatus.SetHexpand(true);
@@ -308,9 +326,11 @@ public sealed class CustomizationPage
 
     public LayoutView Layout { get; }
 
+    public DesignView Design { get; }
+
     private Gtk.Stack? _stack;
 
-    /// <summary>The section on screen: profile or layout.</summary>
+    /// <summary>The section on screen: profile, layout or design.</summary>
     public void ShowSection(string name) => _stack?.SetVisibleChildName(name);
 
     private static Gtk.Box Above(Gtk.Label label, Gtk.Widget control)
@@ -424,8 +444,8 @@ public sealed class CustomizationPage
     private void RenderBar()
     {
         var count = _vm.Changed.Count;
-        // The bar belongs to Profile: Layout publishes and saves on its own
-        _bar.SetRevealed(_stack?.GetVisibleChildName() != "layout" && (count > 0 || _vm.JustSaved || _vm.SaveErrorKey != null));
+        // The bar belongs to Profile: Layout and Design publish and save on their own
+        _bar.SetRevealed((_stack?.GetVisibleChildName() ?? "profile") == "profile" && (count > 0 || _vm.JustSaved || _vm.SaveErrorKey != null));
         string text;
         if (_vm.SaveErrorKey is { } error) text = _l[error];
         else if (count == 0 && _vm.JustSaved) text = _l["studio.profile.saved"];
@@ -568,12 +588,19 @@ public sealed class CustomizationPage
 
 #if DEMO_HOOKS
     /// <summary>Review frames: the profile edited, with problems, saved, or a picture being cropped.</summary>
-    public async Task<bool> RunSceneAsync(string scene, string? thumbs)
+    public async Task<bool> RunSceneAsync(string scene, string? thumbs, DemoStudioDesign? demoDesign = null)
     {
         if (scene.StartsWith("layout", StringComparison.Ordinal))
         {
             ShowSection("layout");
             return await Layout.RunSceneAsync(scene);
+        }
+
+        if (scene.StartsWith("design", StringComparison.Ordinal))
+        {
+            if (demoDesign == null) return false;
+            ShowSection("design");
+            return await Design.RunSceneAsync(scene, demoDesign);
         }
 
         for (var i = 0; i < 100 && _vm.Load != ProfileLoad.Ready; i++) await Task.Delay(50);

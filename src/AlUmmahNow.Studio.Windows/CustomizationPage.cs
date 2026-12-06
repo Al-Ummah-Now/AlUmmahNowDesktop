@@ -2,6 +2,9 @@ using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Customization;
+#if DEMO_HOOKS
+using AlUmmahNow.Studio.Demo;
+#endif
 using AlUmmahNow.Studio.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -71,9 +74,10 @@ internal sealed class CustomizationPage
     private readonly Button _discard;
     private readonly Button _viewSaved;
 
-    public CustomizationPage(Localizer l, ProfileViewModel vm, LayoutView layout, Func<XamlRoot?> root, Action<string> open, Func<Task<string?>> pick)
+    public CustomizationPage(Localizer l, ProfileViewModel vm, LayoutView layout, DesignView design, Func<XamlRoot?> root, Action<string> open, Func<Task<string?>> pick)
     {
         Layout = layout;
+        Design = design;
         _l = l;
         _vm = vm;
         _root = root;
@@ -83,7 +87,7 @@ internal sealed class CustomizationPage
 
         var page = new StackPanel { Spacing = 16, Padding = new Thickness(16, 4, 16, 8), MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Stretch };
         // The sections of Customization, as the web's tab row (Layout and Design join Profile)
-        _sections = new RadioButtons { MaxColumns = 3, ItemsSource = new[] { l["studio.customization.profile"], l["studio.layout.heading"] }, SelectedIndex = 0 };
+        _sections = new RadioButtons { MaxColumns = 3, SelectedIndex = 0 };
         AutomationProperties.SetName(_sections, l["studio.customization.sections"]);
         page.Children.Add(_sections);
         // Profile (with its unsaved-changes bar) or Layout, which publishes and saves on its own
@@ -97,7 +101,18 @@ internal sealed class CustomizationPage
         page.Children.Add(_profileView);
         layout.Root.Visibility = Visibility.Collapsed;
         page.Children.Add(layout.Root);
-        _sections.SelectionChanged += (_, _) => ShowSection(_sections.SelectedIndex == 1 ? "layout" : "profile");
+        design.Root.Visibility = Visibility.Collapsed;
+        page.Children.Add(design.Root);
+        // Design: for roles with channel.design
+        SectionNames();
+        design.Vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(design.Vm.IsAvailable)) SectionNames();
+        };
+        _sections.SelectionChanged += (_, _) =>
+        {
+            if (!_syncingSections && _sections.SelectedIndex >= 0 && _sections.SelectedIndex < _shownSections.Count) ShowSection(_shownSections[_sections.SelectedIndex]);
+        };
 
         // Toolbar: edit mode, the language being edited, View channel
         var toolbar = new Grid { ColumnSpacing = 16 };
@@ -273,14 +288,48 @@ internal sealed class CustomizationPage
 
     public LayoutView Layout { get; }
 
-    /// <summary>The section on screen: profile or layout.</summary>
+    public DesignView Design { get; }
+
+    private List<string> _shownSections = new();
+    private string _section = "profile";
+    private bool _syncingSections;
+
+    /// <summary>The sections in the row: Profile, Layout, and Design for roles that may design the channel.</summary>
+    private void SectionNames()
+    {
+        var names = new List<string> { "profile", "layout" };
+        if (Design.Vm.IsAvailable) names.Add("design");
+        if (names.SequenceEqual(_shownSections)) return;
+        _shownSections = names;
+        _syncingSections = true;
+        _sections.ItemsSource = names.Select(n => n switch
+        {
+            "layout" => _l["studio.layout.heading"],
+            "design" => _l["studio.customization.design"],
+            _ => _l["studio.customization.profile"],
+        }).ToList();
+        _syncingSections = false;
+        ShowSection(names.Contains(_section) ? _section : "profile");
+    }
+
+    /// <summary>The section on screen: profile, layout or design.</summary>
     public void ShowSection(string name)
     {
-        var layout = name == "layout";
-        if (_sections.SelectedIndex != (layout ? 1 : 0)) _sections.SelectedIndex = layout ? 1 : 0;
-        Shown(_profileView, !layout);
-        Shown(Layout.Root, layout);
-        Layout.Vm.IsShown = layout;
+        if (!_shownSections.Contains(name)) name = "profile";
+        _section = name;
+        var index = _shownSections.IndexOf(name);
+        if (_sections.SelectedIndex != index)
+        {
+            _syncingSections = true;
+            _sections.SelectedIndex = index;
+            _syncingSections = false;
+        }
+
+        Shown(_profileView, name == "profile");
+        Shown(Layout.Root, name == "layout");
+        Shown(Design.Root, name == "design");
+        Layout.Vm.IsShown = name == "layout";
+        Design.Vm.IsShown = name == "design";
     }
 
     private static Microsoft.UI.Xaml.Input.InputScope Scope(Microsoft.UI.Xaml.Input.InputScopeNameValue value)
@@ -574,12 +623,21 @@ internal sealed class CustomizationPage
 
 #if DEMO_HOOKS
     /// <summary>Review frames: the profile edited, with problems, saved, or a picture being cropped.</summary>
-    public async Task<bool> RunSceneAsync(string scene, string? thumbs)
+    public async Task<bool> RunSceneAsync(string scene, string? thumbs, DemoStudioDesign? demoDesign = null)
     {
         if (scene.StartsWith("layout", StringComparison.Ordinal))
         {
             ShowSection("layout");
             return await Layout.RunSceneAsync(scene);
+        }
+
+        if (scene.StartsWith("design", StringComparison.Ordinal))
+        {
+            if (demoDesign == null) return false;
+            // The row may not offer Design until the channel's role is known
+            for (var i = 0; i < 100 && !Design.Vm.IsAvailable; i++) await Task.Delay(50);
+            ShowSection("design");
+            return _section == "design" && await Design.RunSceneAsync(scene, demoDesign);
         }
 
         for (var i = 0; i < 100 && _vm.Load != ProfileLoad.Ready; i++) await Task.Delay(50);
