@@ -333,15 +333,17 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         OnPropertyChanged(nameof(CanManage));
         OnPropertyChanged(nameof(IsChannelOwner));
         NotifyHealthChanged();
-        if (_shell.Features.IsOn(UserFeatures.Live) && CurrentScopeKey != null)
+        if (HasLivePage && CurrentScopeKey != null)
         {
             _ = LoadAsync();
         }
     }
 
+    private bool HasLivePage => _shell.Features.IsOn(UserFeatures.Live) || _shell.Features.IsOn(UserFeatures.LivePremieres);
+
     private void OnFeaturesChanged()
     {
-        if (!_shell.Features.IsOn(UserFeatures.Live))
+        if (!HasLivePage)
         {
             ResetState();
             return;
@@ -379,6 +381,17 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         ErrorKey = null;
         IngestErrorKey = null;
         ClearNotice();
+        Interlocked.Increment(ref _planGeneration);
+        ClearPlanDrafts();
+        PremiereCandidates = Array.Empty<StudioVideo>();
+        IsFindingVideos = false;
+        IsSchedulingPremiere = false;
+        PremiereErrorKey = null;
+        IsSavingSettings = false;
+        SettingsNoticeKey = null;
+        IsChangingPremiere = false;
+        IsSwapping = false;
+        PremiereNoticeKey = null;
         Chat.Reset();
     }
 
@@ -921,6 +934,9 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         SlowModeSeconds = source.SlowModeSeconds,
         SubscribersOnly = source.SubscribersOnly,
         AiHold = source.AiHold,
+        EventType = source.EventType,
+        PremiereVideoId = source.PremiereVideoId,
+        ReminderCount = source.ReminderCount,
     };
 
     private void ScheduleNextHealthPoll(int? pollAfterMs)

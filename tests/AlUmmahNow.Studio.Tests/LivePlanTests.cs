@@ -235,16 +235,47 @@ public sealed class LivePlanTests
     }
 
     [Fact]
-    public async Task OnlyPremieresStillShowTheLivePage()
+    public async Task OnlyPremieresStillShowAndLoadTheLivePage()
     {
         var demo = new DemoTransport(DemoTransport.FeaturesOff("live"), null, "en");
         var shell = new StudioShellViewModel(new DemoAccounts("en"), new StudioApiClient(demo), new FeaturesClient(demo));
+        var vm = new StudioLiveViewModel(shell, new DemoStudioServices("en"), () => Now);
         await shell.InitializeAsync();
         var pages = new StudioPages(shell, new AlUmmahNow.Studio.Analytics.AnalyticsViewModel(shell, new StudioApiClient(demo)), StudioPages.Live);
         Assert.True(pages.IsVisible(StudioPages.Live));
-        var vm = new StudioLiveViewModel(shell, new DemoStudioServices("en"), () => Now);
         Assert.False(vm.ShowsKindChoice);
         Assert.False(vm.ShowsStreamForm);
         Assert.True(vm.ShowsPremiereForm);
+        for (var i = 0; i < 40 && vm.Streams.Count == 0; i++) await Task.Delay(25);
+        Assert.Contains(vm.Streams, s => s.Kind == StudioLiveKind.Premiere);
+    }
+
+    [Fact]
+    public async Task SwitchingChannelClearsPremiereDraftsAndPreservesEventTypeOnHealthPoll()
+    {
+        var demo = new DemoTransport(null, null, "en");
+        var shell = new StudioShellViewModel(new DemoAccounts("en"), new StudioApiClient(demo), new FeaturesClient(demo));
+        var services = new DemoStudioServices("en");
+        var vm = new StudioLiveViewModel(shell, services, () => Now);
+        await shell.InitializeAsync();
+        for (var i = 0; i < 40 && vm.Streams.Count == 0; i++) await Task.Delay(25);
+
+        // Health poll keeps EventType on a live stream (N1)
+        var liveStream = vm.Streams.First(s => s.HasEncoderIngest);
+        await vm.SelectStreamAsync(liveStream);
+        vm.SettingsEventType = "jumuah";
+        await vm.SaveSettingsAsync();
+        Assert.Equal("jumuah", vm.SelectedStream?.EventType);
+        await vm.RefreshHealthAsync();
+        Assert.Equal("jumuah", vm.SelectedStream?.EventType);
+
+        // Switching channel clears picked premiere draft (N2)
+        vm.PremiereVideo = new StudioVideo { Id = "v-pick", Title = "Draft pick", IsPublic = false, Status = StudioVideoStatus.Ready };
+        vm.PremiereTitle = "Custom title";
+        vm.DraftEventType = "halqa";
+        shell.SelectChannel(shell.Channels[1]);
+        Assert.Null(vm.PremiereVideo);
+        Assert.Equal("", vm.PremiereTitle);
+        Assert.Null(vm.DraftEventType);
     }
 }
