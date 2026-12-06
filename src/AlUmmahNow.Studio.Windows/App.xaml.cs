@@ -22,6 +22,7 @@ using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Studio.Dashboard;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
+using AlUmmahNow.Studio.Comments;
 using AlUmmahNow.Studio.Institution;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Engines;
@@ -144,6 +145,7 @@ public sealed partial class App : Application
         IStudioDashboardApi dashboardApi;
         IOnDeviceTranscriber transcriber;
         IRenditionsApi renditionsApi;
+        IStudioCommentsApi commentsApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -166,6 +168,7 @@ public sealed partial class App : Application
             liveApi = demoServices;
             dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now);
             renditionsApi = demoServices;
+            commentsApi = new AlUmmahNow.Studio.Demo.DemoStudioComments(localizer.Language);
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -180,6 +183,7 @@ public sealed partial class App : Application
             var session = new AccountsAuthSession(core);
             var http = new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language);
             var services = new StudioServicesClient(http);
+            commentsApi = new StudioCommentsClient(http);
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
@@ -346,6 +350,9 @@ public sealed partial class App : Application
         var captions = new CaptionsPage(localizer, captionsVm, () => window.Window.Content?.XamlRoot, () => PickFileAsync(UploadPlanner.VideoExtensions));
         var insightsVm = new InsightsViewModel(shell, api, insightsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         var reports = new InsightsPage(localizer, insightsVm, PickSaveAsync);
+        var commentsVm = new CommentsViewModel(shell, commentsApi);
+        var comments = new CommentsPage(localizer, commentsVm, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost,
+            url => new ShellBrowserLauncher().Open(new Uri(url)), demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         var institutionVm = new InstitutionViewModel(shell, institutionApi);
         var brand = new BrandPage(localizer, institutionVm, () => window.Window.Content?.XamlRoot,
             () => PickFileAsync(new[] { ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mp3", ".m4a", ".wav" }));
@@ -360,6 +367,7 @@ public sealed partial class App : Application
         window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], Symbol.ClosedCaption, captions.Root);
         window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], Symbol.Calculator, analytics.Root);
         window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], Symbol.ViewAll, reports.Root);
+        window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], Symbol.Comment, comments.Root);
         window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], Symbol.People, brand.Root);
         window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], Symbol.Video, encodePage.Root);
         window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], Symbol.Edit, timeline.Root);
@@ -396,6 +404,16 @@ public sealed partial class App : Application
             },
             StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
             StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
+            StudioPages.Comments => commentsVm.Items.Count > 0 && (scene switch
+            {
+                "comments-held" => commentsVm.Tab == StudioCommentTab.Held,
+                "comments-removed" => commentsVm.Tab == StudioCommentTab.Removed,
+                "comments-reply" => commentsVm.ReplyingTo != null && commentsVm.ReplyText.Length > 0,
+                "comments-bulk" => commentsVm.Selected.Count == 2,
+                "comments-filtered" => commentsVm.Target != null,
+                "comments-blocks" => commentsVm.Blocks?.Count > 0,
+                _ => commentsVm.Tab == StudioCommentTab.Inbox,
+            }),
             StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
             StudioPages.Timeline => scene switch
             {
@@ -523,6 +541,7 @@ public sealed partial class App : Application
                 "edit" or "bulk" or "delete" or "search" or "private" or "deleted" or "deleted-open" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videos.Root.IsLoaded,
                 "captions" or "captions-editor" => captionsVm.Drafts != null,
                 "reports-video" => insightsVm.Summary != null && insightsVm.VideoStats.Count > 0,
+                _ when act.StartsWith("comments-", StringComparison.Ordinal) => !commentsVm.IsLoading && commentsVm.Items.Count > 0 && comments.Root.IsLoaded,
                 "brand-team" or "emptychannel" or "live-team" => shell.Channels.Count >= 2,
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                 "editor-titles" => institutionVm.State != null,
@@ -551,6 +570,7 @@ public sealed partial class App : Application
                 else if (act == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
                 else if (act is "editor" or "editor-titles") await RunEditorSceneAsync();
                 else if (act.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(act);
+                else if (act.StartsWith("comments-", StringComparison.Ordinal)) await comments.RunSceneAsync(act);
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
                 else if (act == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);
@@ -786,6 +806,7 @@ public sealed partial class App : Application
                                 && (act != "search" || videosVm.Items.Count == 1)
                                 && (act != "private" || videosVm.Items.All(v => !v.IsPublic)),
                             StudioPages.Live => !liveVm.IsLoading && !liveVm.IsLoadingIngest,
+                            StudioPages.Comments => comments.IsSettled && (act != "comments-blocks" || window.HasPopup),
                             StudioPages.Brand => !institutionVm.IsLoading && (institutionVm.Kit.Logo == null || institutionVm.LogoData != null),
                             StudioPages.Timeline => timeline.IsSceneSettled,
                             StudioPages.Encode => encodePage.IsSettled

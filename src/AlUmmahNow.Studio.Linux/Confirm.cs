@@ -27,6 +27,6 @@ public static class ConfirmKeys
     public static Func<string, object[], Task<bool>> For(Gtk.Widget parent, AlUmmahNow.App.I18n.Localizer l) => (key, args) =>
     {
         var shown = args.Select(a => a is string s && s.StartsWith("studio.", StringComparison.Ordinal) ? (object)l[s] : a).ToArray();
-        return Confirm.AskAsync(parent, l[key + ".heading"], l.Format(key, shown), l[key + ".ok"], l["common.cancel"]);
+        return Confirm.AskAsync(parent, l.Format(key + ".heading", shown), l.Format(key, shown), l[key + ".ok"], l["common.cancel"]);
     };
 }

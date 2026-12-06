@@ -123,6 +123,9 @@ jobs:
               AUN_THEME=$theme run $lang captions shell captions-editor-$lang-$theme artifacts/studio "" captions-editor
               AUN_THEME=$theme run $lang reports shell reports-$lang-$theme artifacts/studio
               AUN_THEME=$theme run $lang reports shell reports-video-$lang-$theme artifacts/studio "" reports-video
+              AUN_THEME=$theme run $lang comments shell comments-$lang-$theme artifacts/studio
+              AUN_THEME=$theme run $lang comments shell comments-held-$lang-$theme artifacts/studio "" comments-held
+              AUN_THEME=$theme run $lang comments shell comments-blocks-$lang-$theme artifacts/studio "" comments-blocks
               AUN_THEME=$theme run $lang brand shell brand-$lang-$theme artifacts/studio
               AUN_THEME=$theme run $lang brand shell brand-team-$lang-$theme artifacts/studio "" brand-team
               AUN_THEME=$theme AUN_STAGE_DIR=$PWD/staged run $lang uploads shell preencode-$lang-$theme artifacts/studio "" preencode
@@ -147,8 +150,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 86)"
-          test "$pass_count" = 86
+          echo "RESULT PASS count: $pass_count (expected 98)"
+          test "$pass_count" = 98
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -449,13 +452,17 @@ jobs:
             shot dashboard "" $lang $theme 1440x900; shot dashboard dashboard-welcome $lang $theme 1440x900; shot dashboard dashboard-invite $lang $theme 1440x900
             shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900
             shot brand "" $lang $theme 1440x900; shot brand brand-team $lang $theme 1440x900
+            # Comments: Inbox, Held for review, Removed, a reply, two selected, one video's comments, Blocked people.
+            shot comments "" $lang $theme 1440x900; shot comments comments-held $lang $theme 1440x900; shot comments comments-removed $lang $theme 1440x900
+            shot comments comments-reply $lang $theme 1440x900; shot comments comments-bulk $lang $theme 1440x900; shot comments comments-filtered $lang $theme 1440x900
+            shot comments comments-blocks $lang $theme 1440x900; shot comments "" $lang $theme 1024x820
             shot uploads preencode $lang $theme 1440x900
             shot captions captions-editor $lang $theme 1024x820; shot reports "" $lang $theme 1024x820; shot brand "" $lang $theme 1024x820
             # The editor (19.5): a cut timeline of two clips.
             shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700
             # Titles (19.5 + 19.9): a bilingual lower third in the brand kit's look and a centred title.
             shot timeline editor-titles $lang $theme 1440x900; shot timeline editor-titles $lang $theme 1024x700
-            n=$((n+21))
+            n=$((n+29))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n
