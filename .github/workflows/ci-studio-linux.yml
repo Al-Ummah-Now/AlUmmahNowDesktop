@@ -378,11 +378,11 @@ jobs:
           fi
           # Delete beside the selection can be read, outside a dialog too.
           if [ "$LANG_SHOTS" = en ]; then
-          for f in artifacts/review/linux-videos-selected-en-*-1440x900.png; do python3 scripts/initials-contrast.py $f 689,361; done
+          for f in artifacts/review/linux-videos-selected-en-*-1440x900.png; do python3 scripts/initials-contrast.py $f 1079,412; done
           grep -P "\tActing as$" artifacts/review/linux-uploads-channels-en-light-1440x900.atspi.txt
           grep -P "^button\t.*Masjid Media Team Channel · Editor$" artifacts/review/linux-uploads-channels-en-light-1440x900.atspi.txt
           else
-          for f in artifacts/review/linux-videos-selected-ar-*-1440x900.png; do python3 scripts/initials-contrast.py $f 716,362; done
+          for f in artifacts/review/linux-videos-selected-ar-*-1440x900.png; do python3 scripts/initials-contrast.py $f 318,413; done
           grep -P "\tتتصرّف باسم$" artifacts/review/linux-uploads-channels-ar-light-1440x900.atspi.txt
           grep -P "^button\t.*فريق إعلام المسجد قناة، محرّر$" artifacts/review/linux-uploads-channels-ar-light-1440x900.atspi.txt
           fi

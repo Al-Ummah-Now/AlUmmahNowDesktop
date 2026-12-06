@@ -82,6 +82,22 @@ public sealed class BulkActionsTests
         Assert.False(vm.CanRetry);
     }
 
+    [Theory]
+    [InlineData(404)]
+    [InlineData(0)]
+    public async Task FollowingStopsWhenTheJobIsGoneOrSignInIsNeeded(int status)
+    {
+        var api = new FakeBulk { Previews = new[] { Ready("a") } };
+        api.Jobs.Enqueue(Job("running"));
+        var vm = new CaptionTitlesViewModel(api, "c1", new[] { "a" }, (_, _) => Task.CompletedTask);
+        await vm.LoadAsync();
+        api.JobError = status == 0 ? new AuthRequiredException("sign in") : StudioApiException.FromServer("gone", status, "not_found");
+        // Applying starts following the running job; the first refusal ends it
+        await vm.ApplyAsync();
+        Assert.Equal(1, api.JobReads);
+        Assert.Equal("failed", vm.Error);
+    }
+
     [Fact]
     public async Task UndoOfATitleChangedSinceSaysSo()
     {
@@ -256,5 +272,8 @@ public sealed class BulkActionsTests
         var vm = await OwnerAsync();
         vm.Notify(new NoticePart("a", 2), new NoticePart("b"));
         Assert.Equal("a:2 b:", vm.NoticeText((k, args) => k + ":" + string.Join(",", args)));
+        // A later notice by its key alone replaces all of it
+        vm.NoticeKey = "studio.videos.saved";
+        Assert.Equal("studio.videos.saved:", vm.NoticeText((k, args) => k + ":" + string.Join(",", args)));
     }
 }

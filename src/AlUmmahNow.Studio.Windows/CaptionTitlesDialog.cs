@@ -38,7 +38,7 @@ internal sealed class CaptionTitlesDialog
             Content = content,
         }, destructive: false);
         _dialog.Resources["ContentDialogMaxWidth"] = 760.0;
-        _vm.PropertyChanged += (_, e) =>
+        _vm.PropertyChanged += (sender, e) =>
         {
             if (e.PropertyName is nameof(CaptionTitlesViewModel.Preview) or nameof(CaptionTitlesViewModel.Job) or nameof(CaptionTitlesViewModel.Busy)
                 or nameof(CaptionTitlesViewModel.Error) or nameof(CaptionTitlesViewModel.Page)) Render();

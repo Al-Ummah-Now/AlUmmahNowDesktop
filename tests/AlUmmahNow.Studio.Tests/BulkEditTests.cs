@@ -339,7 +339,15 @@ internal sealed class FakeBulk : IStudioBulkApi
         return Task.FromResult(Jobs.Dequeue());
     }
 
-    public Task<CaptionTitleJob> CaptionTitleJobAsync(string channelId, string jobId, CancellationToken cancellationToken = default) => Task.FromResult(Jobs.Dequeue());
+    public Exception? JobError;
+
+    public int JobReads;
+
+    public Task<CaptionTitleJob> CaptionTitleJobAsync(string channelId, string jobId, CancellationToken cancellationToken = default)
+    {
+        JobReads++;
+        return JobError != null ? Task.FromException<CaptionTitleJob>(JobError) : Task.FromResult(Jobs.Dequeue());
+    }
 
     public Task<CaptionTitleJob> RetryCaptionTitlesAsync(string channelId, string jobId, string operationId, CancellationToken cancellationToken = default)
     {

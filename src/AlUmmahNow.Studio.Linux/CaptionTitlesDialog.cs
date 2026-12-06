@@ -39,7 +39,7 @@ internal sealed class CaptionTitlesDialog
         _footer.SetMarginBottom(12);
         view.AddBottomBar(_footer);
         _dialog.SetChild(view);
-        _vm.PropertyChanged += (_, e) =>
+        _vm.PropertyChanged += (sender, e) =>
         {
             if (e.PropertyName is nameof(CaptionTitlesViewModel.Preview) or nameof(CaptionTitlesViewModel.Job) or nameof(CaptionTitlesViewModel.Busy)
                 or nameof(CaptionTitlesViewModel.Error) or nameof(CaptionTitlesViewModel.Page)) Render();

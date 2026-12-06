@@ -118,11 +118,11 @@ internal sealed class VideosPage
         {
             if (_search.Text.Length == 0) ShowRecents();
         };
-        _search.SuggestionChosen += (_, e) =>
+        _search.SuggestionChosen += (sender, e) =>
         {
             if (e.SelectedItem is SuggestionItem i && i.Action != null) i.Action();
         };
-        _search.QuerySubmitted += (_, e) =>
+        _search.QuerySubmitted += (sender, e) =>
         {
             if (e.ChosenSuggestion is SuggestionItem i)
             {
@@ -284,7 +284,7 @@ internal sealed class VideosPage
             LoadMoreIfNear();
         };
 
-        _vm.PropertyChanged += (_, e) =>
+        _vm.PropertyChanged += (sender, e) =>
         {
             switch (e.PropertyName)
             {
@@ -325,7 +325,7 @@ internal sealed class VideosPage
                     break;
             }
         };
-        _vm.Search.PropertyChanged += (_, e) =>
+        _vm.Search.PropertyChanged += (sender, e) =>
         {
             if (e.PropertyName == nameof(_vm.Search.Suggestions)) ShowSuggestions();
             if (e.PropertyName == nameof(_vm.Search.Text) && _search.Text != _vm.Search.Text) _search.Text = _vm.Search.Text;

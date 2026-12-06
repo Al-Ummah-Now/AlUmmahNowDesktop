@@ -43,7 +43,7 @@ internal sealed class BulkEditDialog
         }, destructive: false);
         _dialog.Resources["ContentDialogMaxWidth"] = 760.0;
         // Review and Apply move to the next step, Back and Stop act: the dialog stays
-        _dialog.PrimaryButtonClick += (_, e) =>
+        _dialog.PrimaryButtonClick += (sender, e) =>
         {
             switch (_vm.Step)
             {
@@ -57,19 +57,19 @@ internal sealed class BulkEditDialog
                     break;
             }
         };
-        _dialog.SecondaryButtonClick += (_, e) =>
+        _dialog.SecondaryButtonClick += (sender, e) =>
         {
             e.Cancel = true;
             if (_vm.Step == BulkStep.Confirm) _vm.Back();
             else if (_vm.Step == BulkStep.Running) _vm.Stop();
         };
-        _dialog.Closing += (_, e) =>
+        _dialog.Closing += (sender, e) =>
         {
             // Escape while it runs: the run goes on, and so does the dialog
             if (_vm.Step == BulkStep.Running || _vm.Undoing) e.Cancel = true;
         };
         _error.Visibility = Visibility.Collapsed;
-        _vm.PropertyChanged += (_, e) =>
+        _vm.PropertyChanged += (sender, e) =>
         {
             switch (e.PropertyName)
             {
@@ -299,7 +299,7 @@ internal sealed class BulkEditDialog
     private NumberBox Number(string header, int min, int max, int value, Action<int> set)
     {
         var number = new NumberBox { Header = header, Minimum = min, Maximum = max, Value = value, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, MinWidth = 110 };
-        number.ValueChanged += (_, e) =>
+        number.ValueChanged += (sender, e) =>
         {
             if (double.IsNaN(e.NewValue)) return;
             set((int)Math.Round(e.NewValue));

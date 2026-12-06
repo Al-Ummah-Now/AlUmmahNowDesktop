@@ -56,7 +56,7 @@ internal sealed class BulkEditDialog
         _dialog.SetChild(view);
         _error.AddCssClass("error");
         _review = Ui.Button(l["studio.bulk.review"], () => _vm.ReviewChanges(), "suggested-action");
-        _vm.PropertyChanged += (_, e) =>
+        _vm.PropertyChanged += (sender, e) =>
         {
             switch (e.PropertyName)
             {
@@ -243,7 +243,7 @@ internal sealed class BulkEditDialog
     {
         var drop = Gtk.DropDown.NewFromStrings(options);
         drop.SetSelected((uint)Math.Max(0, selected));
-        drop.OnNotify += (_, e) =>
+        drop.OnNotify += (sender, e) =>
         {
             if (e.Pspec.GetName() != "selected") return;
             chosen((int)drop.GetSelected());

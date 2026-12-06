@@ -184,6 +184,19 @@ public sealed partial class CaptionTitlesViewModel : ObservableObject
             {
                 return;
             }
+            catch (StudioApiException ex) when (ex.Status is >= 400 and < 500)
+            {
+                // Gone or not allowed: asking again will not change it
+                Logger.Warn("caption title status refused; stopped following", ex);
+                Error = "failed";
+                return;
+            }
+            catch (AuthRequiredException ex)
+            {
+                Logger.Warn("caption title status needs sign-in; stopped following", ex);
+                Error = "failed";
+                return;
+            }
             catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
             {
                 Logger.Warn("caption title status failed", ex);

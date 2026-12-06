@@ -578,20 +578,28 @@ public sealed class VideosPage
         _selectionBar.SetVisible(n > 0 && !_vm.ShowingDeleted);
         _selectionLabel.SetText(_l.Format("studio.videos.selected", n));
         var over = _vm.OverOtherLimit;
-        _bulkEdit.SetVisible(_vm.Can("video.edit"));
-        _captionTitles.SetVisible(_vm.Can("video.edit"));
-        _playlistButton.SetVisible(_vm.Can("playlist.manage"));
-        _bulkSchedule.SetVisible(_vm.BulkScheduleOn);
-        _bulkDelete.SetVisible(_vm.Can("video.delete"));
+        InBar(_bulkEdit, _vm.Can("video.edit"));
+        InBar(_captionTitles, _vm.Can("video.edit"));
+        InBar(_playlistButton, _vm.Can("playlist.manage"));
+        InBar(_bulkSchedule, _vm.BulkScheduleOn);
+        InBar(_bulkDelete, _vm.Can("video.delete"));
         foreach (var w in new Gtk.Widget[] { _playlistButton, _bulkSchedule, _bulkDelete }) w.SetSensitive(!over);
-        _selectMatching.SetVisible(_vm.CanSelectAllMatching || _vm.SelectingAll);
+        InBar(_selectMatching, _vm.CanSelectAllMatching || _vm.SelectingAll);
         _selectMatching.SetSensitive(!_vm.SelectingAll);
         _selectMatching.SetLabel(_vm.SelectingAll ? _l["studio.bulk.loadingMatching"] : _l.Format("studio.bulk.selectAllMatching", _vm.MatchingCount is { } m ? _l.Number(m) : "…"));
         Ui.Status(_limit, over ? _l.Format("studio.bulk.otherActionsLimit", VideosViewModel.MaxOtherSelection) : null);
+        InBar(_limit, over);
         _hasSuggestion.SetVisible(_vm.Can("video.edit"));
         _selectSuggestions.SetVisible(_vm.Can("video.edit"));
         _selectSuggestions.SetSensitive(!_vm.SelectingAll);
         RenderReprocess();
+    }
+
+    /// <summary>Shows or hides an item of the selection bar with its place: a hidden button leaves no gap in the flow.</summary>
+    private static void InBar(Gtk.Widget w, bool on)
+    {
+        w.SetVisible(on);
+        w.GetParent()?.SetVisible(on);
     }
 
     private void RenderReprocess()

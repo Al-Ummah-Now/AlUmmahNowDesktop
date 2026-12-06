@@ -44,9 +44,25 @@ public sealed partial class VideosViewModel
     /// <summary>Shows a notice of one or more sentences.</summary>
     public void Notify(params NoticePart[] parts)
     {
-        Notice = parts;
-        NoticeKey = null;
-        NoticeKey = parts.Length > 0 ? parts[0].Key : null;
+        _notifying = true;
+        try
+        {
+            Notice = parts;
+            NoticeKey = null;
+            NoticeKey = parts.Length > 0 ? parts[0].Key : null;
+        }
+        finally
+        {
+            _notifying = false;
+        }
+    }
+
+    private bool _notifying;
+
+    // A notice set by its key alone (Saved, Restored …) is one sentence: an earlier one of several is gone
+    partial void OnNoticeKeyChanging(string? value)
+    {
+        if (!_notifying) Notice = Array.Empty<NoticePart>();
     }
 
     /// <summary>The notice as text, each sentence formatted by the page's localizer.</summary>
