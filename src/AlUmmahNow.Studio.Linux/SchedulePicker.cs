@@ -189,7 +189,7 @@ internal sealed class SchedulePicker
 
     private Gtk.Label Error()
     {
-        var error = Ui.Label(_l.Format("studio.upload.scheduleTooSoon", (int)SchedulePick.Lead.TotalMinutes));
+        var error = Ui.Label(_pick.TooSoonText);
         error.AddCssClass("error");
         error.SetMaxWidthChars(34);
         return error;

@@ -179,7 +179,7 @@ internal sealed class SchedulePicker
 
     private TextBlock Error()
     {
-        var error = new TextBlock { Text = _l.Format("studio.upload.scheduleTooSoon", (int)SchedulePick.Lead.TotalMinutes), TextWrapping = TextWrapping.Wrap, MaxWidth = 292, HorizontalAlignment = HorizontalAlignment.Left, Foreground = LanternGlass.Res("StudioDangerBrush") };
+        var error = new TextBlock { Text = _pick.TooSoonText, TextWrapping = TextWrapping.Wrap, MaxWidth = 292, HorizontalAlignment = HorizontalAlignment.Left, Foreground = LanternGlass.Res("StudioDangerBrush") };
         AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Polite);
         return error;
     }
