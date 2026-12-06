@@ -255,20 +255,22 @@ public sealed class LivePlanTests
     {
         var demo = new DemoTransport(null, null, "en");
         var shell = new StudioShellViewModel(new DemoAccounts("en"), new StudioApiClient(demo), new FeaturesClient(demo));
-        var services = new DemoStudioServices("en");
-        var vm = new StudioLiveViewModel(shell, services, () => Now);
+        var proxy = new LiveStateProxy(new DemoStudioServices("en"));
+        var vm = new StudioLiveViewModel(shell, proxy, () => Now);
         await shell.InitializeAsync();
         for (var i = 0; i < 40 && vm.Streams.Count == 0; i++) await Task.Delay(25);
 
-        // Health poll keeps EventType on a live stream even when ApplyStreamState clones it (N1)
+        // Health poll keeps EventType on a live stream when ApplyStreamState actually clones it (N1)
         var liveStream = vm.Streams.First(s => s.HasEncoderIngest);
         await vm.SelectStreamAsync(liveStream);
         vm.SettingsEventType = "taraweeh";
         await vm.SaveSettingsAsync();
-        Assert.Equal("taraweeh", vm.SelectedStream?.EventType);
-        Assert.Equal(StudioLiveStatus.Scheduled, vm.SelectedStream?.Status);
-        services.SimulateEncoderOnAir();
+        var before = vm.SelectedStream!;
+        Assert.Equal("taraweeh", before.EventType);
+        Assert.Equal(StudioLiveStatus.Scheduled, before.Status);
+        proxy.ForcedState = new StudioLiveState { Status = StudioLiveStatus.Live, StartedAt = Now };
         await vm.RefreshHealthAsync();
+        Assert.NotSame(before, vm.SelectedStream);
         Assert.Equal(StudioLiveStatus.Live, vm.SelectedStream?.Status);
         Assert.Equal("taraweeh", vm.SelectedStream?.EventType);
 
@@ -280,5 +282,27 @@ public sealed class LivePlanTests
         Assert.Null(vm.PremiereVideo);
         Assert.Equal("", vm.PremiereTitle);
         Assert.Null(vm.DraftEventType);
+    }
+
+    private sealed class LiveStateProxy(DemoStudioServices inner) : IStudioLiveApi
+    {
+        public StudioLiveState? ForcedState { get; set; }
+        public Task<StudioLiveQuota?> LiveQuotaAsync(CancellationToken ct = default) => inner.LiveQuotaAsync(ct);
+        public Task<StudioLivePage> ListLiveStreamsAsync(string channelId, string? cursor = null, int limit = 30, CancellationToken ct = default) => inner.ListLiveStreamsAsync(channelId, cursor, limit, ct);
+        public Task<StudioLiveStream> GetLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.GetLiveStreamAsync(streamId, channelId, ct);
+        public Task<StudioLiveStream> CreateLiveStreamAsync(StudioLiveCreateRequest request, string? channelId = null, CancellationToken ct = default) => inner.CreateLiveStreamAsync(request, channelId, ct);
+        public Task DeleteLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.DeleteLiveStreamAsync(streamId, channelId, ct);
+        public Task<StudioLiveIngestView> GetLiveIngestAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.GetLiveIngestAsync(streamId, channelId, ct);
+        public Task<StudioLiveState> GetLiveStateAsync(string streamId, string? channelId = null, CancellationToken ct = default) => ForcedState != null ? Task.FromResult(ForcedState) : inner.GetLiveStateAsync(streamId, channelId, ct);
+        public Task<StudioLiveIngestView> StartLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.StartLiveStreamAsync(streamId, channelId, ct);
+        public Task<StudioLiveState> EndLiveStreamAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.EndLiveStreamAsync(streamId, channelId, ct);
+        public Task<StudioLiveChatPage> GetLiveChatAsync(string streamId, string? afterId = null, string? before = null, int limit = 50, string? channelId = null, CancellationToken ct = default) => inner.GetLiveChatAsync(streamId, afterId, before, limit, channelId, ct);
+        public Task<IReadOnlyList<StudioLiveChatMessage>> GetHeldLiveChatAsync(string streamId, string? channelId = null, CancellationToken ct = default) => inner.GetHeldLiveChatAsync(streamId, channelId, ct);
+        public Task<StudioLiveChatMessage> PostLiveChatAsync(string streamId, string text, string? channelId = null, CancellationToken ct = default) => inner.PostLiveChatAsync(streamId, text, channelId, ct);
+        public Task ModerateLiveChatAsync(string streamId, string messageId, StudioLiveChatAction action, string? channelId = null, CancellationToken ct = default) => inner.ModerateLiveChatAsync(streamId, messageId, action, channelId, ct);
+        public Task<StudioLiveChatSettings> UpdateLiveChatSettingsAsync(string streamId, StudioLiveChatSettings settings, string? channelId = null, CancellationToken ct = default) => inner.UpdateLiveChatSettingsAsync(streamId, settings, channelId, ct);
+        public Task<StudioLiveStream> UpdateLiveStreamAsync(string streamId, StudioLiveUpdate update, string? channelId = null, CancellationToken ct = default) => inner.UpdateLiveStreamAsync(streamId, update, channelId, ct);
+        public Task<StudioLiveStream> SchedulePremiereAsync(string videoId, StudioPremiereRequest request, string? channelId = null, CancellationToken ct = default) => inner.SchedulePremiereAsync(videoId, request, channelId, ct);
+        public Task<StudioLiveStream> SwapPremiereAsync(string streamId, string videoId, string? channelId = null, CancellationToken ct = default) => inner.SwapPremiereAsync(streamId, videoId, channelId, ct);
     }
 }
