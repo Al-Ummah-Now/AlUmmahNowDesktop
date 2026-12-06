@@ -27,6 +27,27 @@ public static bool MoveTo(int x, int y) {
 [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
 "@
 }
+if (-not ("AunShot.Pixels" -as [type])) {
+  Add-Type -Namespace AunShot -Name Pixels -MemberDefinition @"
+// Of every second pixel from row 'top' down (32-bit BGRA), the share that differs from the first one:
+// 0 when only the window's background is on screen and Studio's content has not been presented yet.
+public static double DrawnShare(byte[] bgra, int stride, int width, int height, int top) {
+  if (height <= top || width < 1) return 0;
+  int first = top * stride;
+  int b = bgra[first], g = bgra[first + 1], r = bgra[first + 2];
+  long drawn = 0, all = 0;
+  for (int y = top; y < height; y += 2) {
+    int row = y * stride;
+    for (int x = 0; x < width; x += 2) {
+      int i = row + x * 4;
+      if (Math.Abs(bgra[i] - b) + Math.Abs(bgra[i + 1] - g) + Math.Abs(bgra[i + 2] - r) > 24) drawn++;
+      all++;
+    }
+  }
+  return (double)drawn / all;
+}
+"@
+}
 
 $processName = [IO.Path]::GetFileNameWithoutExtension($Exe)
 foreach ($stale in @(Get-Process -Name $processName -ErrorAction SilentlyContinue)) {
@@ -149,17 +170,43 @@ try {
   # Without the frame's one-pixel border: it is translucent, and the desktop showed through it.
   $r.Left += 1; $r.Top += 1; $r.Right -= 1; $r.Bottom -= 1
   $w = $r.Right - $r.Left; $hgt = $r.Bottom - $r.Top
-  $bmp = New-Object System.Drawing.Bitmap $w, $hgt
-  try {
-    $g = [System.Drawing.Graphics]::FromImage($bmp)
+  # Studio's ready signal says its tree is laid out, not that the compositor has put that frame on screen: copied at
+  # once, a frame could be the bare window (its background and caption buttons). Copy until the content is there.
+  $presentSw = [Diagnostics.Stopwatch]::StartNew()
+  $drawn = 0.0
+  while ($true) {
+    $bmp = New-Object System.Drawing.Bitmap $w, $hgt
     try {
-      $g.CopyFromScreen($r.Left, $r.Top, 0, 0, (New-Object System.Drawing.Size $w, $hgt))
-      $bmp.Save($pngFile, [System.Drawing.Imaging.ImageFormat]::Png)
+      $g = [System.Drawing.Graphics]::FromImage($bmp)
+      try {
+        $g.CopyFromScreen($r.Left, $r.Top, 0, 0, (New-Object System.Drawing.Size $w, $hgt))
+      } finally {
+        $g.Dispose()
+      }
+      $bits = $bmp.LockBits((New-Object System.Drawing.Rectangle 0, 0, $w, $hgt), [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+      try {
+        $bytes = New-Object byte[] ($bits.Stride * $hgt)
+        [Runtime.InteropServices.Marshal]::Copy($bits.Scan0, $bytes, 0, $bytes.Length)
+        # Below the 48-pixel title bar, whose caption buttons are drawn even when the content is not.
+        $drawn = [AunShot.Pixels]::DrawnShare($bytes, $bits.Stride, $w, $hgt, 48)
+      } finally {
+        $bmp.UnlockBits($bits)
+      }
+      # A presented page draws far more than this (the sparsest review frame draws about 7% of its pixels).
+      $presented = $drawn -ge 0.01
+      if ($presented -or $presentSw.Elapsed.TotalSeconds -ge 5) {
+        $bmp.Save($pngFile, [System.Drawing.Imaging.ImageFormat]::Png)
+        break
+      }
     } finally {
-      $g.Dispose()
+      $bmp.Dispose()
     }
-  } finally {
-    $bmp.Dispose()
+    if ($p.HasExited) { throw "FAST-FAIL: Studio exited before its content was on screen for $Name (exit=$($p.ExitCode))" }
+    Start-Sleep -Milliseconds 100
+  }
+  $presentElapsed = $presentSw.Elapsed.TotalSeconds
+  if (-not $presented) {
+    throw "FAST-FAIL: Frame $Name is blank on screen $([math]::Round($presentElapsed, 2))s after Studio was ready (drawn=$([math]::Round($drawn, 4)))"
   }
 
   if ($Scene -eq "diagnostics") {
@@ -179,7 +226,7 @@ try {
 
   $printed = & "$PSScriptRoot/windows-result.ps1" $resultFile
   $printed | Out-Host
-  Write-Host ("[shot {0:N2}s: ready={1:N2}s exit={2:N2}s] {3}" -f $totalSw.Elapsed.TotalSeconds, $readyElapsed, $exitElapsed, $Name)
+  Write-Host ("[shot {0:N2}s: ready={1:N2}s presented={2:N2}s exit={3:N2}s] {4}" -f $totalSw.Elapsed.TotalSeconds, $readyElapsed, $presentElapsed, $exitElapsed, $Name)
 
   if ("$printed" -match "\btimedOut=True\b" -or "$printed" -match "\bsettled=False\b" -or $readyElapsed -ge $maxReadySeconds) {
     throw "FAST-FAIL: Frame $Name waited $([math]::Round($readyElapsed, 2))s to settle (limit ${maxReadySeconds}s): $printed"
