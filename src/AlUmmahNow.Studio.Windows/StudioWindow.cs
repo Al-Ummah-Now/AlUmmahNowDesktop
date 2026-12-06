@@ -413,8 +413,13 @@ internal sealed class StudioWindow
     {
         if (_search.XamlRoot is not { } root || _search.ActualWidth <= 0) return;
         var bounds = _search.TransformToVisual(null).TransformBounds(new global::Windows.Foundation.Rect(0, 0, _search.ActualWidth, _search.ActualHeight));
+        // Under a RightToLeft root, XAML x runs from the window's right edge, but non-client regions are in
+        // client pixels from the left: mirror it, or in Arabic the passthrough sits 132 px off the search box
+        // (a dead strip beside it, and the box's far end drags the window instead of taking clicks).
+        var x = bounds.X;
+        if (_direction == FlowDirection.RightToLeft && root.Content is FrameworkElement content) x = content.ActualWidth - bounds.X - bounds.Width;
         var s = root.RasterizationScale;
-        var rect = new global::Windows.Graphics.RectInt32((int)Math.Round(bounds.X * s), (int)Math.Round(bounds.Y * s), (int)Math.Round(bounds.Width * s), (int)Math.Round(bounds.Height * s));
+        var rect = new global::Windows.Graphics.RectInt32((int)Math.Round(x * s), (int)Math.Round(bounds.Y * s), (int)Math.Round(bounds.Width * s), (int)Math.Round(bounds.Height * s));
         InputNonClientPointerSource.GetForWindowId(Window.AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, new[] { rect });
     }
 
