@@ -27,6 +27,9 @@ namespace AlUmmahNow.App.Services
 
         /// <summary>Send usage diagnostics. Off until the person turns it on.</summary>
         public bool TelemetryEnabled { get; set; }
+
+        /// <summary>Studio: first-run invite welcome banner dismissed on this device.</summary>
+        public bool InviteWelcomeDismissed { get; set; }
     }
 
     /// <summary>Stores settings as JSON. A corrupt or missing file yields defaults.</summary>

@@ -11,6 +11,7 @@ namespace AlUmmahNow.Studio.Shell;
 /// </summary>
 public sealed class StudioPages
 {
+    public const string Dashboard = "dashboard";
     public const string Uploads = "uploads";
     public const string Videos = "videos";
     public const string Live = "live";
@@ -29,21 +30,22 @@ public sealed class StudioPages
     public const string Settings = "settings";
 
     /// <summary>Navigation order.</summary>
-    public static readonly IReadOnlyList<string> All = new[] { Uploads, Videos, Live, Captions, Analytics, Reports, Brand, Encode, Timeline, Settings };
+    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, Captions, Analytics, Reports, Brand, Encode, Timeline, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
 
-    public StudioPages(StudioShellViewModel shell, AnalyticsViewModel analytics, string requested = Uploads)
+    public StudioPages(StudioShellViewModel shell, AnalyticsViewModel analytics, string requested = Dashboard)
     {
         _shell = shell;
         _analytics = analytics;
-        Wanted = All.Contains(requested) ? requested : Uploads;
+        Wanted = All.Contains(requested) ? requested : Dashboard;
         Current = Resolve(Wanted);
         _shell.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(StudioShellViewModel.Features)) Update();
         };
+        _shell.ChannelChanged += (_, _) => Update();
         _analytics.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(AnalyticsViewModel.IsHidden)) Update();
@@ -61,11 +63,14 @@ public sealed class StudioPages
 
     public bool IsVisible(string page) => page switch
     {
+        Dashboard => Can("video.view_private") || Can("comment.moderate"),
         Uploads => _shell.Features.IsOn(UserFeatures.Upload),
         Live => _shell.Features.IsOn(UserFeatures.Live),
         Analytics or Reports => !_analytics.IsHidden,
         _ => true,
     };
+
+    private bool Can(string capability) => _shell.ActiveChannel?.Can(capability) ?? true;
 
     /// <summary><paramref name="requested"/> when it is visible, else the first visible page (Videos is always there).</summary>
     public string Resolve(string requested) => IsVisible(requested) ? requested : All.First(IsVisible);

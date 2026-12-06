@@ -154,8 +154,8 @@ jobs:
             exit 1
           fi
           grep -q "page=uploads upload=True analytics=True bulkSchedule=True live=True" artifacts/studio/shell-en.log
-          grep -q "page=videos upload=False analytics=False bulkSchedule=False live=False" artifacts/studio/features-off-en.log
-          grep -q "page=videos upload=False analytics=False bulkSchedule=False live=False" artifacts/studio/features-off-ar.log
+          grep -q "page=dashboard upload=False analytics=False bulkSchedule=False live=False" artifacts/studio/features-off-en.log
+          grep -q "page=dashboard upload=False analytics=False bulkSchedule=False live=False" artifacts/studio/features-off-ar.log
           # Both pictures are the frames asked for (#135: a frame left from before the seek, at 0 s, had no title).
           grep "TITLE CHECK" artifacts/studio/editor-titles-export-ar.log
           grep -q "TITLE CHECK at 1500 ms (frame at 1500 ms): want .*; ok$" artifacts/studio/editor-titles-export-ar.log
@@ -446,6 +446,7 @@ jobs:
             # pre-encode option (files staged) and pre-encoding (uploads running).
             shot live "" $lang $theme 1440x900; shot live live-onair $lang $theme 1440x900; shot live live-team $lang $theme 1440x900; shot live "" $lang $theme 1024x820
             shot captions "" $lang $theme 1440x900; shot captions captions-editor $lang $theme 1440x900
+            shot dashboard "" $lang $theme 1440x900; shot dashboard dashboard-welcome $lang $theme 1440x900; shot dashboard dashboard-invite $lang $theme 1440x900
             shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900
             shot brand "" $lang $theme 1440x900; shot brand brand-team $lang $theme 1440x900
             shot uploads preencode $lang $theme 1440x900
@@ -454,7 +455,7 @@ jobs:
             shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700
             # Titles (19.5 + 19.9): a bilingual lower third in the brand kit's look and a centred title.
             shot timeline editor-titles $lang $theme 1440x900; shot timeline editor-titles $lang $theme 1024x700
-            n=$((n+18))
+            n=$((n+21))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

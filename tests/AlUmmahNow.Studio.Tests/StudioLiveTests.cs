@@ -299,9 +299,9 @@ public sealed class StudioLiveTests : IDisposable
             var vm = new StudioLiveViewModel(shell, _api);
 
             await shell.InitializeAsync();
-            // When live feature is off: page is hidden, Videos shows instead, and zero live API calls were made!
+            // When live feature is off: page is hidden, Dashboard shows instead, and zero live API calls were made!
             Assert.False(pages.IsVisible(StudioPages.Live));
-            Assert.Equal(StudioPages.Uploads, pages.Current == StudioPages.Uploads ? StudioPages.Uploads : pages.Current);
+            Assert.Equal(StudioPages.Dashboard, pages.Current);
             Assert.Empty(_server.Requests);
 
             // Turn live feature on: Live tab appears and StudioLiveViewModel automatically loads streams + ingest
