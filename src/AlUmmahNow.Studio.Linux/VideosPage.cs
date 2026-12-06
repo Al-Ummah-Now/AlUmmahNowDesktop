@@ -530,6 +530,8 @@ public sealed class VideosPage
             }
             case "edit" when _vm.Items.Count > 0:
                 _ = EditAsync(_vm.Items[0]);
+                // The full editor: a changed field, then Back asks before the change is lost.
+                Editor?.RunEditScene();
                 break;
             case "selected":
                 _vm.SelectAll(true);
@@ -849,7 +851,45 @@ public sealed class VideosPage
         if (await Confirm.AskAsync(_window, title, _l.Format("studio.videos.deleteBody", VideosViewModel.RestoreDays), _l["studio.videos.delete"], _l["common.cancel"])) await _vm.DeleteAsync(ids);
     }
 
+    /// <summary>The full editor while it is open (web Studio's edit page), in place of the list.</summary>
+    public VideoEditPage? Editor { get; private set; }
+
+    private VideoEditViewModel? _editVm;
+
+    /// <summary>Edit opens the full editor when its services are there, else the quick dialog.</summary>
     private async Task EditAsync(StudioVideo v)
+    {
+        if (_vm.CreateEdit(v) is { } editVm)
+        {
+            OpenEditor(editVm);
+            return;
+        }
+
+        await QuickEditAsync(v);
+    }
+
+    private void OpenEditor(VideoEditViewModel editVm)
+    {
+        CloseEditor();
+        _editVm = editVm;
+        var page = Editor = new VideoEditPage(_l, editVm, _window);
+        editVm.Saved += (_, _) => _ = _vm.EditSavedAsync(editVm.VideoId);
+        editVm.UploadAgainRequested += (_, _) => OpenUpload?.Invoke();
+        page.Closed += (_, _) => CloseEditor();
+        _toasts.SetChild(page.Root);
+        _ = editVm.LoadAsync();
+    }
+
+    private void CloseEditor()
+    {
+        if (Editor == null) return;
+        _editVm?.Dispose();
+        _editVm = null;
+        Editor = null;
+        _toasts.SetChild(_scroll);
+    }
+
+    private async Task QuickEditAsync(StudioVideo v)
     {
         var edit = new VideoEdit(v);
         var form = Ui.Form();

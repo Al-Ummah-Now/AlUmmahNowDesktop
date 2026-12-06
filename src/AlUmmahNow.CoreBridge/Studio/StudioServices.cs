@@ -85,7 +85,7 @@ namespace AlUmmahNow.CoreBridge.Studio
     }
 
     /// <summary>The NAT-S2 and Studio Live routes over <see cref="StudioHttpClient"/>.</summary>
-    public sealed class StudioServicesClient : ICaptionsApi, IInstitutionApi, IInsightsApi, IRenditionsApi, IStudioLiveApi
+    public sealed partial class StudioServicesClient : ICaptionsApi, IInstitutionApi, IInsightsApi, IRenditionsApi, IStudioLiveApi
     {
         private readonly StudioHttpClient _http;
 

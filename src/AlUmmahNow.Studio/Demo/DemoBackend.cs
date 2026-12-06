@@ -195,6 +195,17 @@ public sealed class DemoTransport : IApiTransport
         lock (_gate) return Answer(request);
     }
 
+    /// <summary>The demo video editor reads and changes the same videos the list shows.</summary>
+    internal T WithVideo<T>(string id, Func<Dictionary<string, object?>?, T> read)
+    {
+        lock (_gate)
+        {
+            return read(_videos.FirstOrDefault(v => (string)v["id"]! == id));
+        }
+    }
+
+    internal string Language => _language;
+
     public Task<IReadOnlyList<Suggestion>> SuggestAsync(string text, string? channelId, int limit, CancellationToken cancellationToken = default)
     {
         lock (_gate)

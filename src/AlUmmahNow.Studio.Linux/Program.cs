@@ -100,6 +100,7 @@ var probe = new CoreMediaProbe();
 var modelsDir = DemoHooks.ModelsDir is { Length: > 0 } md ? md : Path.Combine(dataDir, "models");
 // AUN_REAL_MEDIA=1 runs a demo pre-encode on the real encoder and packaging (CI); otherwise demo media is simulated.
 var realMedia = !demo || DemoHooks.RealMedia;
+VideoEditServices editServices;
 #if DEMO_HOOKS
 DemoStudioServices? demoLiveServices = null;
 DemoStudioPlaylists? demoPlaylists = null;
@@ -124,6 +125,7 @@ if (demo)
     channelsApi = new DemoStudioChannels();
     postsApi = new DemoStudioPosts(localizer.Language, () => AlUmmahNow.App.Demo.DemoClock.Now);
     sourcesApi = new DemoStudioSources();
+    editServices = new VideoEditServices(new DemoVideoEdit((DemoTransport)transport), demoServices, demoServices);
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -149,6 +151,7 @@ else
     liveApi = services;
     dashboardApi = new StudioDashboardClient(http);
     renditionsApi = services;
+    editServices = new VideoEditServices(services, services, services);
     transcriber = new CoreOnDeviceTranscriber(modelsDir);
 }
 
@@ -240,6 +243,7 @@ app.OnActivate += (_, _) =>
             settingsStore.Save(settings);
         });
     videosVm.ShortLinkHost = environment.ShortLinkHost;
+    videosVm.EditServices = editServices;
     var videos = new VideosPage(localizer, videosVm, uploadsVm, window.Window) { OpenUpload = () => window.ShowPage(StudioPages.Uploads) };
     var analytics = new AnalyticsPage(localizer, analyticsVm);
     // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
