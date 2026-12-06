@@ -44,6 +44,7 @@ public sealed class StudioPages
         _analytics = analytics;
         Wanted = All.Contains(requested) ? requested : Dashboard;
         Current = Resolve(Wanted);
+        _shown = Current + "|" + string.Join(",", All.Where(IsVisible));
         _shell.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(StudioShellViewModel.Features)) Update();
@@ -71,7 +72,8 @@ public sealed class StudioPages
         Uploads => _shell.Features.IsOn(UserFeatures.Upload),
         Live => _shell.Features.IsOn(UserFeatures.Live),
         Analytics or Reports => !_analytics.IsHidden,
-        Comments => _shell.ActiveChannel?.Can("comment.moderate") == true,
+        // Until a channel is chosen the pages stay as for an owner, so the list does not change while Studio loads
+        Comments => _shell.ActiveChannel?.Can("comment.moderate") ?? true,
         _ => true,
     };
 
@@ -88,9 +90,16 @@ public sealed class StudioPages
         Update();
     }
 
+    private string _shown = "";
+
     private void Update()
     {
         Current = Resolve(Wanted);
+        // Raised only when a page appears or disappears or Current moves: a channel switch that changes nothing leaves
+        // the navigation alone.
+        var shown = Current + "|" + string.Join(",", All.Where(IsVisible));
+        if (shown == _shown) return;
+        _shown = shown;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 }
