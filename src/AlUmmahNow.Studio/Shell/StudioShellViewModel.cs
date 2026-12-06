@@ -178,6 +178,14 @@ public sealed partial class StudioShellViewModel : ObservableObject
         return PasskeyOutcome.Done;
     }
 
+    /// <summary>A fresh browser sign-in of the active account (Move channel). False when cancelled or another account signed in.</summary>
+    public async Task<bool> SignInAgainAsync(CancellationToken cancellationToken = default)
+    {
+        var again = await _accounts.SignInAgainAsync(cancellationToken);
+        SyncAccounts();
+        return again;
+    }
+
     /// <summary>"Add a passkey" for the active account; <paramref name="confirmSignInAgain"/> asks before a step-up sign-in.</summary>
     public async Task<PasskeyOutcome> AddPasskeyAsync(Func<CancellationToken, Task<bool>>? confirmSignInAgain, CancellationToken cancellationToken = default)
     {

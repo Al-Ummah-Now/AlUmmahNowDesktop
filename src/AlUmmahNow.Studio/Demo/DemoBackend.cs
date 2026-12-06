@@ -46,6 +46,8 @@ public sealed class DemoAccounts : IStudioAccounts
     public Task<SavedPasskey> AddPasskeyAsync(Func<CancellationToken, Task<bool>>? confirmSignInAgain = null, CancellationToken cancellationToken = default) =>
         Task.FromResult(new SavedPasskey("demo-passkey", "Windows Hello", DateTimeOffset.UtcNow));
 
+    public Task<bool> SignInAgainAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
     public void Switch(string userId)
     {
         _active = userId;
@@ -270,6 +272,7 @@ public sealed class DemoTransport : IApiTransport
                     UserFeatures.Upload, UserFeatures.CreateChannel, UserFeatures.Live, UserFeatures.LiveChat, UserFeatures.LivePremieres, UserFeatures.LiveEvents, UserFeatures.LiveReminders, UserFeatures.CaptionsTranscribe, UserFeatures.CaptionsTranslate,
                     UserFeatures.InlineTranslate, UserFeatures.ViewerTranslatedTitles, UserFeatures.QuranEditions, UserFeatures.QuranText, UserFeatures.AudioTracks,
                     UserFeatures.SiteDomains, UserFeatures.SocialAutopost, UserFeatures.YoutubeImport, UserFeatures.AiCategorySuggest, UserFeatures.BulkSchedule, UserFeatures.OfflineDownloads,
+                    UserFeatures.ChannelMove,
                 };
                 return Json(new { version = 1, features = keys.ToDictionary(k => k, k => !_off.Contains(k)) });
             }

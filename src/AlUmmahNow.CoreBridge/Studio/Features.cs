@@ -30,6 +30,7 @@ namespace AlUmmahNow.CoreBridge.Studio
         public const string AudioTracks = "audioTracks";
         public const string SiteDomains = "siteDomains";
         public const string SocialAutopost = "socialAutopost";
+        public const string ChannelMove = "channelMove";
         public const string YoutubeImport = "youtubeImport";
         public const string AiCategorySuggest = "aiCategorySuggest";
         public const string BulkSchedule = "bulkSchedule";

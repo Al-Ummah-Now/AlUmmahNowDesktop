@@ -189,3 +189,6 @@ button.kpi:checked {
 .post-badge.post-badge-scheduled { background-color: #1d4ed8; color: white; }
 button.post-type { padding: 10px 12px; border-radius: 12px; }
 button.post-type:checked { background-color: alpha(@fanous_primary, 0.14); box-shadow: inset 0 0 0 2px @fanous_primary_edge; color: inherit; }
+
+.pill-tag.inline { margin: 0; }
+.danger-card { border: 1px solid alpha(#ff6b5e, 0.55); }

@@ -134,6 +134,9 @@ jobs:
               AUN_THEME=$theme run $lang playlists shell playlists-edit-$lang-$theme artifacts/studio "" playlists-edit
               AUN_THEME=$theme run $lang brand shell brand-$lang-$theme artifacts/studio
               AUN_THEME=$theme run $lang brand shell brand-team-$lang-$theme artifacts/studio "" brand-team
+              # Settings (§14): General (ownership, limits, upload defaults, danger zone) and Permissions (team, invites).
+              AUN_THEME=$theme run $lang general shell general-$lang-$theme artifacts/studio
+              AUN_THEME=$theme run $lang permissions shell permissions-$lang-$theme artifacts/studio
               AUN_THEME=$theme AUN_STAGE_DIR=$PWD/staged run $lang uploads shell preencode-$lang-$theme artifacts/studio "" preencode
               # Content → Posts (web PostsTab, PostForm): the list, Scheduled, New post (type tiles, a poll, two images),
               # an article's Edit, a poll's locked Edit (caption and settings only) and Delete with Undo.
@@ -208,6 +211,12 @@ jobs:
               AUN_THEME=$theme run $lang timeline "" editor-titles-$lang-$theme artifacts/studio "" editor-titles
             done
           done
+          # Settings scenes (§14): Move channel filled in and sent, a template open in the editor, Delete channel half typed,
+          # the team's activity and the invite suggestions.
+          for lang in ar en; do
+            for scene in general-move general-offer general-template general-delete; do run $lang general shell $scene-$lang artifacts/studio "" $scene; done
+            for scene in permissions-activity permissions-invite; do run $lang permissions shell $scene-$lang artifacts/studio "" $scene; done
+          done
           AUN_EXIT_AFTER=60 AUN_EXPORT_TO=$PWD/edited.mp4 run en timeline export editor-export-en artifacts/studio "" editor
           # A titled export: the app checks the lower third's box colour in the exported picture, and that the same
           # place shows the video before the lower third comes in. The checked pictures go in the artifact, pass or fail.
@@ -218,8 +227,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 274)"
-          test "$pass_count" = 274
+          echo "RESULT PASS count: $pass_count (expected 294)"
+          test "$pass_count" = 294
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -317,6 +326,32 @@ jobs:
           grep -P "^button\tحفظ ونشر$" artifacts/studio/captions-editor-ar-dark.atspi.txt
           grep -P "^button\tExport CSV$" artifacts/studio/reports-video-en-dark.atspi.txt
           grep -P "^button\tSave brand kit$" artifacts/studio/brand-en-dark.atspi.txt
+          # Settings (§14): named controls on General and Permissions, in both languages.
+          grep -P "^button\tMove channel$" artifacts/studio/general-en-dark.atspi.txt
+          grep -P "^button\tنقل القناة$" artifacts/studio/general-ar-dark.atspi.txt
+          grep -P "^button\tCreate New Template$" artifacts/studio/general-en-dark.atspi.txt
+          # GTK4 names a labelled button by its own label (LABELLED_BY), so a row's title and its button are checked apart
+          grep -P "^label\tFriday khutbah$" artifacts/studio/general-en-dark.atspi.txt
+          grep -P "^button\tEdit$" artifacts/studio/general-en-dark.atspi.txt
+          grep -P "^label\tخطبة الجمعة$" artifacts/studio/general-ar-dark.atspi.txt
+          grep -P "^button\tتعديل$" artifacts/studio/general-ar-dark.atspi.txt
+          grep -P "^button\tDelete channel$" artifacts/studio/general-en-dark.atspi.txt
+          grep -P "^button\tSend offer$" artifacts/studio/general-move-en.atspi.txt
+          grep -P "^button\tإرسال العرض$" artifacts/studio/general-move-ar.atspi.txt
+          grep -P "^button\tWithdraw offer$" artifacts/studio/general-offer-en.atspi.txt
+          grep "Offer sent" artifacts/studio/general-offer-en.atspi.txt
+          grep -P "^button\tSave$" artifacts/studio/general-template-en.atspi.txt
+          grep -P "^label\tYusuf Ahmed$" artifacts/studio/permissions-en-dark.atspi.txt
+          grep -P "^button\tRemove$" artifacts/studio/permissions-en-dark.atspi.txt
+          grep -P "^label\tيوسف أحمد$" artifacts/studio/permissions-ar-dark.atspi.txt
+          grep -P "^button\tإزالة$" artifacts/studio/permissions-ar-dark.atspi.txt
+          grep -P "^label\tIbrahim Khalil$" artifacts/studio/permissions-en-dark.atspi.txt
+          grep -P "^button\tCancel$" artifacts/studio/permissions-en-dark.atspi.txt
+          grep -P "^button\tSend invitation$" artifacts/studio/permissions-en-dark.atspi.txt
+          grep -P "^button\tShow more$" artifacts/studio/permissions-activity-en.atspi.txt
+          grep -P "^button\tعرض المزيد$" artifacts/studio/permissions-activity-ar.atspi.txt
+          grep "Noor Academy" artifacts/studio/permissions-invite-en.atspi.txt
+          grep -q "page=general .*RESULT PASS" artifacts/studio/general-delete-ar.log
           grep "Only the owner can change it" artifacts/studio/brand-team-en-dark.atspi.txt
           grep -P "^button\tExport to OBS$" artifacts/studio/live-en-dark.atspi.txt
           grep -P "^button\tالتصدير إلى OBS$" artifacts/studio/live-ar-dark.atspi.txt
@@ -648,7 +683,12 @@ jobs:
             shot youtube youtube-pick $lang $theme 1024x820; shot youtube youtube-review $lang $theme 1024x820
             # Live planning (wiki E17): a planned stream, the premiere form and a premiere's own page.
             shot live live-plan $lang $theme 1440x900; shot live live-premiere $lang $theme 1440x900; shot live live-premiere-manage $lang $theme 1440x900
-            n=$((n+102))
+            # Settings (§14): General with Move channel (filled in, then sent), an upload default in the editor and Delete
+            # channel; Permissions with the team, the activity log and the invite suggestions.
+            shot general "" $lang $theme 1440x900; shot general general-move $lang $theme 1440x900; shot general general-offer $lang $theme 1440x900
+            shot general general-template $lang $theme 1440x900; shot general general-delete $lang $theme 1440x900; shot general "" $lang $theme 1024x820
+            shot permissions "" $lang $theme 1440x900; shot permissions permissions-activity $lang $theme 1440x900; shot permissions permissions-invite $lang $theme 1440x900
+            n=$((n+111))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

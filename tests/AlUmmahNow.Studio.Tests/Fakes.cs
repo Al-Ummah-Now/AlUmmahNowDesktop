@@ -104,6 +104,16 @@ public sealed class FakeAccounts : IStudioAccounts
         return SignInAsync(SignInMode.Default, cancellationToken);
     }
 
+    public int SignInsAgain { get; private set; }
+
+    public bool SignInAgainSucceeds { get; set; } = true;
+
+    public Task<bool> SignInAgainAsync(CancellationToken cancellationToken = default)
+    {
+        SignInsAgain++;
+        return Task.FromResult(SignInAgainSucceeds);
+    }
+
     public Task<SavedPasskey> AddPasskeyAsync(Func<CancellationToken, Task<bool>>? confirmSignInAgain = null, CancellationToken cancellationToken = default)
     {
         if (PasskeyError != null) throw PasskeyError;

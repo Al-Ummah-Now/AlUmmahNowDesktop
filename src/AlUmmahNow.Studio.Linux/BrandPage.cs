@@ -394,6 +394,8 @@ public sealed class BrandPage
                 row.Append(name);
                 row.Append(Ui.Label(_l["studio.assets.kind." + a.Kind.ToString().ToLowerInvariant()], dim: true));
                 row.Append(Ui.Label(Size(a.Bytes), dim: true));
+                var asset = a;
+                row.Append(Ui.Named(Ui.Button(_l["studio.assets.download"], () => _ = DownloadAsync(asset), "flat"), _l.Format("studio.assets.downloadName", a.Name)));
                 if (_vm.CanEdit) row.Append(Ui.Named(Ui.Button(_l["studio.assets.delete"], () => _ = _vm.DeleteAssetAsync(a), "flat"), _l.Format("studio.assets.deleteName", a.Name)));
                 _assets.Append(row);
             }
@@ -532,6 +534,22 @@ public sealed class BrandPage
         }
 
         return _logoPixbuf;
+    }
+
+    private async Task DownloadAsync(StudioAsset asset)
+    {
+        try
+        {
+            var dialog = Gtk.FileDialog.New();
+            dialog.SetTitle(_l["studio.assets.saveAs"]);
+            dialog.SetInitialName(asset.FileName);
+            var file = await dialog.SaveAsync(_window);
+            if (file?.GetPath() is { } path) await _vm.DownloadAssetAsync(asset, path);
+        }
+        catch (GLib.GException)
+        {
+            // dismissed
+        }
     }
 
     private async Task PickAssetAsync()

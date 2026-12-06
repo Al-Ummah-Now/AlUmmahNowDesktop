@@ -25,6 +25,7 @@ using AlUmmahNow.Studio.Social;
 using AlUmmahNow.Studio.Site;
 using AlUmmahNow.Studio.Institution;
 using AlUmmahNow.Studio.Playlists;
+using AlUmmahNow.Studio.Settings;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Posts;
 using AlUmmahNow.Studio.Customization;
@@ -106,6 +107,7 @@ IStudioPostsApi postsApi;
 IStudioSourcesApi sourcesApi;
 IStudioSocialApi socialApi;
 IStudioSiteApi siteApi;
+IStudioChannelSettingsApi channelSettingsApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
 // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
 var probe = new CoreMediaProbe();
@@ -148,6 +150,7 @@ if (demo)
     youtubeUploads = demoYoutube;
     socialApi = new DemoStudioSocial(localizer.Language);
     siteApi = new DemoStudioSite(localizer.Language);
+    channelSettingsApi = new DemoStudioChannelSettings(localizer.Language);
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -171,6 +174,7 @@ else
     designApi = new StudioDesignClient(http, new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
     socialApi = new StudioSocialClient(http);
     siteApi = new StudioSiteClient(http);
+    channelSettingsApi = new StudioChannelSettingsClient(http);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -395,7 +399,12 @@ app.OnActivate += (_, _) =>
     var channelActions = new ChannelActionsViewModel(shell, channelsApi);
     window.UseChannelActions(channelActions);
     brand.UseChannelActions(channelActions, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
-    // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, Site, desktop tools, Brand, Settings.
+    var uploadDefaultsVm = new UploadDefaultsViewModel(shell, channelSettingsApi);
+    var generalVm = new GeneralViewModel(shell, channelSettingsApi, uploadDefaultsVm);
+    var teamVm = new TeamViewModel(shell, channelSettingsApi);
+    var general = new StudioGeneralPage(localizer, generalVm, window.Window, () => window.ShowPage(StudioPages.Permissions));
+    var permissions = new StudioPermissionsPage(localizer, teamVm, window.Window, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, Customization, Social, Site, desktop tools, General, Permissions, Brand, Settings.
     window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], "go-home-symbolic", dashboard.Root);
     window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "document-send-symbolic", uploads.Root);
     window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], "view-list-symbolic", videos.Root);
@@ -413,6 +422,8 @@ app.OnActivate += (_, _) =>
     window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "media-view-subtitles-symbolic", captions.Root);
     window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], "video-x-generic-symbolic", encodePage.Root);
     window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], "edit-cut-symbolic", timeline.Root);
+    window.AddPage(StudioPages.General, localizer["studio.tab.general"], "preferences-system-symbolic", general.Root);
+    window.AddPage(StudioPages.Permissions, localizer["studio.tab.permissions"], "system-users-symbolic", permissions.Root);
     window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], "applications-graphics-symbolic", brand.Root);
     async Task<string?> ChooseFolderAsync()
     {
@@ -481,6 +492,8 @@ app.OnActivate += (_, _) =>
         }),
         StudioPages.Site => site.IsSettled && SiteScenes.Ok(siteVm, scene),
         StudioPages.Playlists => scene.Length == 0 ? playlistsVm.Items.Count > 0 : playlistsScene == true,
+        StudioPages.General => general.IsSettled && SettingsScenes.GeneralOk(generalVm, scene.Length == 0 ? null : scene),
+        StudioPages.Permissions => permissions.IsSettled && SettingsScenes.PermissionsOk(teamVm, scene.Length == 0 ? null : scene),
         StudioPages.Brand => scene switch
         {
             "brand-team" => institutionVm.State != null && !institutionVm.CanEdit,
@@ -574,6 +587,7 @@ app.OnActivate += (_, _) =>
             else if (scene.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(scene);
             else if (scene.StartsWith("comments-", StringComparison.Ordinal)) _ = comments.RunSceneAsync(scene);
             else if (scene.StartsWith("playlists", StringComparison.Ordinal)) _ = RunPlaylistsSceneAsync();
+            else if (SettingsScenes.Is(scene)) _ = RunSettingsSceneAsync();
             else if (scene == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) _ = analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
             else if (scene.StartsWith("posts", StringComparison.Ordinal)) _ = RunPostsSceneAsync();
             else if (SocialScenes.Is(scene))
@@ -637,6 +651,14 @@ app.OnActivate += (_, _) =>
     {
         await YoutubeImportScenes.RunAsync(youtubeVm, demoYoutube!, scene, Path.Combine(Path.GetTempPath(), "aun-demo-takeout-" + localizer.Language));
         youtubePage.RunScene(scene);
+    }
+
+    // CI: a Settings scene once its page has loaded, then the section it shows scrolled into view.
+    async Task RunSettingsSceneAsync()
+    {
+        for (var i = 0; i < 50 && (generalVm.IsLoading || teamVm.IsLoading || (SettingsScenes.PageOf(scene) == StudioPages.General && !uploadDefaultsVm.Loaded)); i++) await Task.Delay(100);
+        await SettingsScenes.RunAsync(generalVm, teamVm, scene);
+        if (SettingsScenes.Section(scene) is { } section) general.ScrollTo(section);
     }
 
     // CI: the editor scene, then (AUN_EXPORT_TO) a real export of the cut timeline through GES. With titles, the

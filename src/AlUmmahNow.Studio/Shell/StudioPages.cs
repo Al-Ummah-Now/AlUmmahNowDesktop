@@ -42,6 +42,12 @@ public sealed class StudioPages
     /// <summary>Site (web Studio → Site): owners and channel admins of a channel that has a white-label site.</summary>
     public const string Site = "site";
 
+    /// <summary>Settings → General (web): ownership, Move channel, upload limits and defaults, Delete channel.</summary>
+    public const string General = "general";
+
+    /// <summary>Settings → Permissions (web): the channel's team and its activity.</summary>
+    public const string Permissions = "permissions";
+
     /// <summary>Channels and brand kit (E19 19.9).</summary>
     public const string Brand = "brand";
     public const string Encode = "encode";
@@ -51,11 +57,11 @@ public sealed class StudioPages
     public const string Settings = "settings";
 
     /// <summary>
-    /// Navigation order: the web's (lib/studio/nav.ts: Dashboard, Content (Videos, Live, Move from YouTube, Posts), Analytics, Comments, Playlists, Customisation, Social, Site, …, Settings with its Brand kit),
+    /// Navigation order: the web's (lib/studio/nav.ts: Dashboard, Content (Videos, Live, Move from YouTube, Posts), Analytics, Comments, Playlists, Customisation, Social, Site, …, Settings with General, Permissions and Brand kit),
     /// Upload first after Dashboard as the web rail's Upload button, and the desktop's own tools (Captions, Encode, Editor) before Brand
     /// and Settings.
     /// </summary>
-    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, YoutubeImport, Posts, Analytics, Reports, Comments, Playlists, Customization, Social, Site, Captions, Encode, Timeline, Brand, Settings };
+    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, YoutubeImport, Posts, Analytics, Reports, Comments, Playlists, Customization, Social, Site, Captions, Encode, Timeline, General, Permissions, Brand, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
@@ -104,7 +110,7 @@ public sealed class StudioPages
     /// <summary>
     /// Shown when the feature is on and the role on the active channel holds what the web nav asks
     /// (lib/studio/nav.ts): Upload video.upload, Videos video.view_private, Live live.manage or live.moderate,
-    /// Analytics and Reports analytics.view, Captions video.edit. Brand kit, the local tools and Settings are for every role.
+    /// Analytics and Reports analytics.view, Captions video.edit, General channel.view_private, Permissions members.view. Brand kit, the local tools and Settings are for every role.
     /// </summary>
     public bool IsVisible(string page) => page switch
     {
@@ -122,6 +128,8 @@ public sealed class StudioPages
         Social => _shell.Features.IsOn(UserFeatures.SocialAutopost) && Can("channel.edit"),
         // Only once the channel's site has been read (web nav: channel.edit and the channel has a site)
         Site => _site?.HasSite == true && Can("channel.edit"),
+        General => Can("channel.view_private"),
+        Permissions => Can("members.view"),
         _ => true,
     };
 

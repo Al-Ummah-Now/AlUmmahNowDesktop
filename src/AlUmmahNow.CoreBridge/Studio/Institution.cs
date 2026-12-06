@@ -163,6 +163,33 @@ namespace AlUmmahNow.CoreBridge.Studio
         public long Bytes { get; set; }
         public DateTimeOffset? CreatedAt { get; set; }
 
+        /// <summary>The name a download is saved under: the file's name with the extension of its type.</summary>
+        public string FileName
+        {
+            get
+            {
+                var extension = ContentType.ToLowerInvariant() switch
+                {
+                    "image/png" => ".png",
+                    "image/jpeg" or "image/jpg" => ".jpg",
+                    "image/webp" => ".webp",
+                    "video/mp4" => ".mp4",
+                    "video/quicktime" => ".mov",
+                    "audio/mpeg" or "audio/mp3" => ".mp3",
+                    "audio/mp4" or "audio/x-m4a" or "audio/m4a" => ".m4a",
+                    "audio/wav" or "audio/x-wav" or "audio/wave" => ".wav",
+                    _ => "",
+                };
+                var invalid = System.IO.Path.GetInvalidFileNameChars();
+                var name = new string(Name.Select(c => Array.IndexOf(invalid, c) >= 0 || c == '/' || c == '\\' ? '_' : c).ToArray()).Trim();
+                if (name.Length == 0) name = Id;
+                return extension.Length > 0 && !name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? name + extension : name;
+            }
+        }
+
+        /// <summary>The extension <see cref="FileName"/> ends in, or "" when the type is unknown.</summary>
+        public string Extension => System.IO.Path.GetExtension(FileName);
+
         public static StudioAsset Read(JsonElement a) => new StudioAsset
         {
             Id = J.Str(a, "id") ?? "",
