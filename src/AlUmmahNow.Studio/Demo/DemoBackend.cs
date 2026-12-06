@@ -73,6 +73,7 @@ public sealed class DemoTransport : IApiTransport
     private readonly string? _thumbs;
     private readonly string _language;
     private readonly DateTime _today;
+    private readonly bool _owner;
 
     /// <summary>The demo channel's video titles as uploaded (demo-v1, demo-v2, …), shared with the demo captions and reports.</summary>
     public static readonly IReadOnlyList<string> VideoTitles = new[]
@@ -109,7 +110,8 @@ public sealed class DemoTransport : IApiTransport
     /// </param>
     /// <param name="withDeleted">Review frames: the channel has deleted videos, two to restore and one queued for good.</param>
     /// <param name="withAvatars">Review frames: the channels and accounts have a picture, the first title card.</param>
-    public DemoTransport(IEnumerable<string>? featuresOff = null, string? thumbnailFolder = null, string language = "ar", DateTime? today = null, bool withDeleted = false, bool withAvatars = false)
+    /// <param name="owner">CI: the owner's production shape (<see cref="DemoOwnerChannel"/>): a super admin on Unlimited, 73 videos.</param>
+    public DemoTransport(IEnumerable<string>? featuresOff = null, string? thumbnailFolder = null, string language = "ar", DateTime? today = null, bool withDeleted = false, bool withAvatars = false, bool owner = false)
     {
         _today = (today ?? DemoClock.Today).Date;
         _off = new HashSet<string>(featuresOff ?? Array.Empty<string>(), StringComparer.Ordinal);
@@ -158,6 +160,8 @@ public sealed class DemoTransport : IApiTransport
             ["thumbnailUrl"] = Thumbnail(i),
             ["dateCreated"] = v.Created,
         }).ToList();
+        _owner = owner;
+        if (owner) _videos = DemoOwnerChannel.Videos(Ago, s => Thumbnail(s % videos.Length), _today);
         if (!withDeleted) return;
         var deleted = new[]
         {
@@ -241,7 +245,11 @@ public sealed class DemoTransport : IApiTransport
                     .Where(v => string.IsNullOrWhiteSpace(q) || Matches(v, q.Trim()))
                     .Where(v => filter == "all" || (filter == "public") == (bool)v["isPublic"]!)
                     .ToList();
-                return Json(new { data = rows });
+                // Pages as the API sends them: `limit` rows and the cursor of the next page ("" after the last).
+                var limit = r.Query.TryGetValue("limit", out var l) && int.TryParse(l, out var n) && n > 0 ? n : 9;
+                var from = r.Query.TryGetValue("cursor", out var cur) && int.TryParse(cur, out var o) && o > 0 ? o : 0;
+                var page = rows.Skip(from).Take(limit).ToList();
+                return Json(new { data = page, cursor = from + limit < rows.Count ? (from + limit).ToString(System.Globalization.CultureInfo.InvariantCulture) : "", limit });
             }
 
             case "put_VideoUpdate":
@@ -341,6 +349,9 @@ public sealed class DemoTransport : IApiTransport
                         .Select(d => new { date = d.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), views = d.Views, likes = d.Likes, comments = d.Comments, subscribers = d.Subscribers, watchTime = d.WatchSeconds }),
                 });
             }
+
+            case "GET " + ProfileClient.Route:
+                return _owner ? Json(DemoOwnerChannel.Profile(_language)) : "{\"success\":true}";
 
             case "get_AnalyticsVideoGet":
                 return Json(new { views = 1200, likes = 40, comments = 8, watchTime = 54000, avgViewDuration = 312 });

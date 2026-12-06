@@ -91,9 +91,9 @@ public sealed class DesktopCrashReports
             var (enabled, locale) = PendingCrash.Settings(_settings, _defaultLocale);
             if (enabled != true) return;
             var os = Environment.OSVersion.Version;
+            var (kind, message, stack) = Describe(exception);
             var report = new PendingCrash(_app, IsWindows ? "windows" : "linux", _version,
-                os.ToString(os.Build < 0 ? 2 : 3), locale, exception.GetType().FullName ?? "Exception",
-                exception.Message, new StackTrace(exception, false).ToString(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()).Scrub();
+                os.ToString(os.Build < 0 ? 2 : 3), locale, kind, message, stack, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()).Scrub();
             Directory.CreateDirectory(_folder);
             var path = Path.Combine(_folder, Guid.NewGuid().ToString("N"));
             using (var file = new FileStream(path + ".tmp", FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -116,6 +116,22 @@ public sealed class DesktopCrashReports
         {
             // A failure recording diagnostics must not replace the original exception.
         }
+    }
+
+    /// <summary>
+    /// What a report names: the exception's type, message and stack. A task's unobserved exception arrives as an
+    /// <see cref="AggregateException"/> rethrown by the finalizer, with no stack of its own: the report names the first
+    /// exception inside it, whose stack shows where it was thrown (Studio 0.1.7 sent only "A Task's exception(s) were not
+    /// observed … (Value does not fall within the expected range.)").
+    /// </summary>
+    public static (string Kind, string Message, string Stack) Describe(Exception exception)
+    {
+        var shown = exception;
+        while (shown is AggregateException { InnerExceptions.Count: > 0 } aggregate) shown = aggregate.InnerExceptions[0];
+        var stack = new StackTrace(shown, false).ToString();
+        // The rethrown wrapper's own stack, when the inner one has none (rare)
+        if (stack.Length == 0 && !ReferenceEquals(shown, exception)) stack = new StackTrace(exception, false).ToString();
+        return (shown.GetType().FullName ?? "Exception", shown.Message, stack);
     }
 
     /// <summary>Discard unsent crash reports after saving the disabled setting.</summary>

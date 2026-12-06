@@ -152,7 +152,7 @@ public sealed partial class App : Application
         DemoStudioServices? demoLiveServices = null;
         if (demo)
         {
-            var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar");
+            var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar", owner: DemoHooks.DemoChannel == "owner");
             transport = canned;
             accounts = new DemoAccounts(localizer.Language, canned.Avatar);
             uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
@@ -459,6 +459,8 @@ public sealed partial class App : Application
         var act = scene.StartsWith("highcontrast-", StringComparison.Ordinal) ? scene["highcontrast-".Length..] : scene;
         var isPassiveScene = scene.Length == 0 || act is "diagnostics" or "avatar" or "searchhover" or "cardhover" or "highcontrast" or "highcontrastswitch";
         var sceneActed = isPassiveScene;
+        // "pageswitch": away from Upload to every other page and back, twice, as the owner clicked (0.1.7 closed on Upload)
+        var pageSwitchesWanted = 0;
         if (scene.Length > 0 && !(captureShot && isPassiveScene))
         {
             bool ReadyToRunScene() => (!demo || shell.State == ShellState.Ready) && act switch
@@ -470,6 +472,7 @@ public sealed partial class App : Application
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                 "editor-titles" => institutionVm.State != null,
                 "searchfocus" => window.CanFocusSearch,
+                "pageswitch" => pages.IsVisible(StudioPages.Uploads) && window.PageOnScreen == StudioPages.Uploads,
                 _ => window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0 },
             };
 
@@ -497,6 +500,23 @@ public sealed partial class App : Application
                 {
                     demoLiveServices?.SimulateEncoderOnAir();
                     await liveVm.RefreshHealthAsync();
+                }
+                else if (act == "pageswitch")
+                {
+                    var order = StudioPages.All.Where(pages.IsVisible).Where(p => p != StudioPages.Uploads).ToList();
+                    var before = window.PageSwitches;
+                    for (var round = 0; round < 2; round++)
+                    {
+                        foreach (var name in order)
+                        {
+                            window.ShowPage(name);
+                            await Task.Delay(120);
+                            window.ShowPage(StudioPages.Uploads);
+                            await Task.Delay(120);
+                        }
+                    }
+
+                    pageSwitchesWanted = before + order.Count * 4;
                 }
                 else if (act == "preencode")
                 {
@@ -665,6 +685,7 @@ public sealed partial class App : Application
                     && (act is not ("edit" or "bulk" or "delete") || LanternGlass.CheckedDialogs > 0)
                     && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown)
                     && (scene != "searchfocus" || window.SearchHasFocus)
+                    && (act != "pageswitch" || (pageSwitchesWanted > 0 && window.PageSwitches >= pageSwitchesWanted && window.PageOnScreen == StudioPages.Uploads))
                     && (scene != "searchhover" || window.SearchIsHovered)
                     && (pages.Current != StudioPages.Analytics || !demo || (analytics.PickedIsReadable == true && analytics.ChartIsSeen))
                     && (scene != "cardhover" || analytics.PickedIsHovered)
@@ -746,7 +767,7 @@ public sealed partial class App : Application
                 var updateLine = updateScene == null ? "" : $" update={updateScene.Name}:{updateWrong ?? "ok"}";
                 var shotLine = captureShot ? $" settled={settled} timedOut={timedOut} readyMs={Environment.TickCount64 - (placedAt ?? launchedAt)}" : "";
                 var captureLine = captureUpdate ? $" pid={Environment.ProcessId} hwnd={hwnd.ToInt64()} lang={localizer.Language} updatesScrolled={triedUpdateScroll}" : "";
-                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown}{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
+                var result = $"AUTOMATION {tabName} page={pages.Current} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown}{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
                 if (captureHold)
                 {
                     // Publish the completed validation before letting the capture script release the window.

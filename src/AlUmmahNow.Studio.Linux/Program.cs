@@ -94,7 +94,7 @@ DemoStudioServices? demoLiveServices = null;
 if (demo)
 {
     accounts = new DemoAccounts(localizer.Language);
-    transport = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal));
+    transport = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), owner: DemoHooks.DemoChannel == "owner");
     uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
     var demoServices = new DemoStudioServices(localizer.Language);
     demoLiveServices = demoServices;
