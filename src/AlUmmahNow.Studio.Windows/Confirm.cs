@@ -48,6 +48,6 @@ public static class ConfirmKeys
     {
         if (root() is not { } r) return false;
         var shown = args.Select(a => a is string s && s.StartsWith("studio.", StringComparison.Ordinal) ? (object)l[s] : a).ToArray();
-        return await Confirm.AskAsync(r, l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, l[key + ".heading"], l.Format(key, shown), l[key + ".ok"], l["common.cancel"]);
+        return await Confirm.AskAsync(r, l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, l.Format(key + ".heading", shown), l.Format(key, shown), l[key + ".ok"], l["common.cancel"]);
     };
 }

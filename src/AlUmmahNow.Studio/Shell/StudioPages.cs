@@ -21,6 +21,9 @@ public sealed class StudioPages
     /// <summary>Deeper reports (E19 19.6): one video, retention, tables and CSV exports. Shown with Analytics.</summary>
     public const string Reports = "reports";
 
+    /// <summary>Comments (web Studio → Comments): for roles that can moderate the channel's comments.</summary>
+    public const string Comments = "comments";
+
     /// <summary>Channels and brand kit (E19 19.9).</summary>
     public const string Brand = "brand";
     public const string Encode = "encode";
@@ -30,7 +33,7 @@ public sealed class StudioPages
     public const string Settings = "settings";
 
     /// <summary>Navigation order.</summary>
-    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, Captions, Analytics, Reports, Brand, Encode, Timeline, Settings };
+    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, Captions, Analytics, Reports, Comments, Brand, Encode, Timeline, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
@@ -45,6 +48,7 @@ public sealed class StudioPages
         {
             if (e.PropertyName == nameof(StudioShellViewModel.Features)) Update();
         };
+        // Role-based pages (Dashboard, Comments) follow the active channel
         _shell.ChannelChanged += (_, _) => Update();
         _analytics.PropertyChanged += (_, e) =>
         {
@@ -67,6 +71,7 @@ public sealed class StudioPages
         Uploads => _shell.Features.IsOn(UserFeatures.Upload),
         Live => _shell.Features.IsOn(UserFeatures.Live),
         Analytics or Reports => !_analytics.IsHidden,
+        Comments => _shell.ActiveChannel?.Can("comment.moderate") == true,
         _ => true,
     };
 

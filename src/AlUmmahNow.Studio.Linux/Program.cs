@@ -20,6 +20,7 @@ using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Studio.Dashboard;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
+using AlUmmahNow.Studio.Comments;
 using AlUmmahNow.Studio.Institution;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Engines;
@@ -85,6 +86,7 @@ IStudioLiveApi liveApi;
 IStudioDashboardApi dashboardApi;
 IOnDeviceTranscriber transcriber;
 IRenditionsApi renditionsApi;
+IStudioCommentsApi commentsApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
 // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
 var probe = new CoreMediaProbe();
@@ -106,6 +108,7 @@ if (demo)
     liveApi = demoServices;
     dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now);
     renditionsApi = demoServices;
+    commentsApi = new DemoStudioComments(localizer.Language);
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -119,6 +122,7 @@ else
     var session = new AccountsAuthSession(core);
     var http = new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language);
     var services = new StudioServicesClient(http);
+    commentsApi = new StudioCommentsClient(http);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -265,6 +269,9 @@ app.OnActivate += (_, _) =>
     var captions = new CaptionsPage(localizer, captionsVm, window.Window);
     var insightsVm = new InsightsViewModel(shell, api, insightsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     var reports = new InsightsPage(localizer, insightsVm, window.Window);
+    var commentsVm = new CommentsViewModel(shell, commentsApi);
+    var comments = new CommentsPage(localizer, commentsVm, window.Window, environment.ShortLinkHost,
+        url => new ShellBrowserLauncher().Open(new Uri(url)), demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     var institutionVm = new InstitutionViewModel(shell, institutionApi);
     var brand = new BrandPage(localizer, institutionVm, window.Window);
     var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
@@ -277,6 +284,7 @@ app.OnActivate += (_, _) =>
     window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "media-view-subtitles-symbolic", captions.Root);
     window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], "power-profile-performance-symbolic", analytics.Root);
     window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], "x-office-spreadsheet-symbolic", reports.Root);
+    window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], "mail-unread-symbolic", comments.Root);
     window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], "applications-graphics-symbolic", brand.Root);
     window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], "video-x-generic-symbolic", encodePage.Root);
     window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], "edit-cut-symbolic", timeline.Root);
@@ -325,6 +333,16 @@ app.OnActivate += (_, _) =>
         },
         StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
         StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
+        StudioPages.Comments => comments.IsSettled && commentsVm.Items.Count > 0 && (scene switch
+        {
+            "comments-held" => commentsVm.Tab == StudioCommentTab.Held,
+            "comments-removed" => commentsVm.Tab == StudioCommentTab.Removed,
+            "comments-reply" => commentsVm.ReplyingTo != null && commentsVm.ReplyText.Length > 0,
+            "comments-bulk" => commentsVm.Selected.Count == 2,
+            "comments-filtered" => commentsVm.Target != null,
+            "comments-blocks" => comments.BlocksShown && commentsVm.Blocks?.Count > 0,
+            _ => commentsVm.Tab == StudioCommentTab.Inbox,
+        }),
         StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
         StudioPages.Timeline => scene switch
         {
@@ -403,6 +421,7 @@ app.OnActivate += (_, _) =>
             if (scene == "accounts") window.OpenAccountMenu();
             else if (scene == "channels") window.OpenChannelPicker();
             else if (scene.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(scene);
+            else if (scene.StartsWith("comments-", StringComparison.Ordinal)) _ = comments.RunSceneAsync(scene);
             else if (scene == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
             else if (scene == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);
