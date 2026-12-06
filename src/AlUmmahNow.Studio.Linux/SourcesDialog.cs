@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -89,7 +90,16 @@ internal sealed class SourcesDialog
         _dialog.SetChild(toolbar);
 
         vm.PropertyChanged += OnChanged;
-        vm.Results.CollectionChanged += (_, _) => Results();
+        // A search adds its passages one by one: each gets its card once, nothing is rebuilt
+        vm.Results.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == NotifyCollectionChangedAction.Add && e.NewItems != null)
+            {
+                foreach (SourceResult added in e.NewItems) AddCard(added);
+                Render();
+            }
+            else Results();
+        };
         vm.Inserted += (_, _) => _dialog.Close();
         Render();
         Results();
@@ -175,18 +185,20 @@ internal sealed class SourcesDialog
     private void Results()
     {
         Ui.Clear(_results);
-        foreach (var result in _vm.Results)
-        {
-            var card = Ui.Card(8);
-            Fill(card, result);
-            result.PropertyChanged += (_, _) =>
-            {
-                Ui.Clear(card);
-                Fill(card, result);
-            };
-            _results.Append(card);
-        }
+        foreach (var result in _vm.Results) AddCard(result);
         Render();
+    }
+
+    private void AddCard(SourceResult result)
+    {
+        var card = Ui.Card(8);
+        Fill(card, result);
+        result.PropertyChanged += (_, _) =>
+        {
+            Ui.Clear(card);
+            Fill(card, result);
+        };
+        _results.Append(card);
     }
 
     private static Gtk.Label Arabic(string text, bool dim)

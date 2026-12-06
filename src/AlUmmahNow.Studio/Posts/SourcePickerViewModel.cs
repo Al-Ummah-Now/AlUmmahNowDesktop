@@ -111,12 +111,19 @@ public sealed partial class SourcePickerViewModel : ObservableObject
     public bool IsEmpty => HasSearched && Results.Count == 0 && ErrorKey == null;
 
     /// <summary>The reason a Qaf request failed (web useQafError).</summary>
-    public static string ErrorKeyOf(Exception ex) => (ex switch
+    public static string ErrorKeyOf(Exception ex)
     {
-        StudioApiException api => api.Code,
-        RateLimitedException limited => limited.Code ?? "minute",
-        _ => null,
-    }) switch
+        var key = KeyOf(ex switch
+        {
+            StudioApiException api => api.Code,
+            RateLimitedException limited => limited.Code,
+            _ => null,
+        });
+        // A 429 is per minute unless it names another limit (another 429 may carry free text in "error")
+        return ex is RateLimitedException && key == "studio.sources.unavailable" ? "studio.sources.minute" : key;
+    }
+
+    private static string KeyOf(string? code) => code switch
     {
         "minute" => "studio.sources.minute",
         "week" => "studio.sources.week",

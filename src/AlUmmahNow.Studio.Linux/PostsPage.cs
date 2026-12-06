@@ -491,7 +491,6 @@ public sealed class PostsPage
         {
             nameof(PostComposerViewModel.Kind), nameof(PostComposerViewModel.Gif), nameof(PostComposerViewModel.ArticleCover),
             nameof(PostComposerViewModel.LinkImage), nameof(PostComposerViewModel.UploadingSlot), nameof(PostComposerViewModel.CorrectOptionId),
-            nameof(PostComposerViewModel.SourcesEnabled),
         };
 
         private void OnChanged(object? sender, PropertyChangedEventArgs e)
@@ -520,6 +519,8 @@ public sealed class PostsPage
             {
                 _syncing = false;
             }
+            // Source search answering later only shows the button: the fields being typed in stay
+            _findSource?.SetVisible(_vm.SourcesEnabled);
             _primary.SetLabel(_vm.IsBusy && !_vm.IsEditing ? _l["studio.posts.uploading"] : _l[_vm.PrimaryKey]);
             _primary.SetSensitive(!_vm.IsBusy);
             _publishNow.SetSensitive(!_vm.IsBusy);
@@ -612,6 +613,7 @@ public sealed class PostsPage
             Ui.Clear(_content);
             _imagesProblem = _gifProblem = _remaining = _linkState = _slotProblem = null;
             _linkFetch = null;
+            _findSource = null;
             _linkFields.Clear();
             if (_vm.IsContentLocked)
             {
@@ -697,10 +699,11 @@ public sealed class PostsPage
             return entry;
         }
 
-        /// <summary>Find a source (when source search is on): the selected text, else the draft, is the topic.</summary>
+        private Gtk.Button? _findSource;
+
+        /// <summary>Find a source (shown while source search is on): the selected text, else the draft, is the topic.</summary>
         private void FindSources(PostSourceField field, Gtk.TextView area)
         {
-            if (!_vm.SourcesEnabled) return;
             var button = Ui.Button(_l["studio.sources.find"], () =>
             {
                 var buffer = area.GetBuffer();
@@ -711,6 +714,8 @@ public sealed class PostsPage
             });
             button.SetHalign(Gtk.Align.Start);
             button.SetName("PostFindSource");
+            button.SetVisible(_vm.SourcesEnabled);
+            _findSource = button;
             _content.Append(button);
         }
 

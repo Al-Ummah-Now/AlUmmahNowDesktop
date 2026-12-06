@@ -260,7 +260,7 @@ namespace AlUmmahNow.CoreBridge.Studio
         {
             var q = new Dictionary<string, string>
             {
-                ["radius"] = "2",
+                ["radius"] = StudioSources.ContextRadius.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["locale"] = locale == "ar" ? "ar" : "en",
             };
             using var doc = await _http.SendJsonAsync(HttpMethod.Get, Sources(channelId) + "/passages/" + StudioHttpClient.Segment(passageId), channelId, null, q, cancellationToken).ConfigureAwait(false);

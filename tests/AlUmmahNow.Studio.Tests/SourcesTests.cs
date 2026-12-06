@@ -32,6 +32,21 @@ public sealed class SourcesClientTests : IDisposable
          "author":{"id":261,"name":"Muslim ibn al-Hajjaj","nameArabic":"مسلم بن الحجاج"}}
         """;
 
+    [Theory]
+    [InlineData("week", "studio.sources.week")]
+    [InlineData("user_week", "studio.sources.userWeek")]
+    [InlineData("minute", "studio.sources.minute")]
+    [InlineData("Too many requests", "studio.sources.minute")]
+    public async Task QafLimitsAnswerWithErrorNotCodeAndStillSayWhichLimit(string limit, string key)
+    {
+        // Qaf's 429: { "error": "week" | "user_week" | "minute", "retryAfter" } without a "code"
+        _server.On("POST /v1/api/community/channels/c1/sources/search", 429, "{\"error\":\"" + limit + "\",\"retryAfter\":3600}");
+        var limited = await Assert.ThrowsAsync<RateLimitedException>(() => _api.SearchAsync("c1", new QafSearch { Query = "patience", Locale = "en" }));
+        Assert.Equal(limit, limited.Code);
+        Assert.Equal(TimeSpan.FromHours(1), limited.RetryAfter);
+        Assert.Equal(key, SourcePickerViewModel.ErrorKeyOf(limited));
+    }
+
     [Fact]
     public async Task SearchSendsTheTopicAndOnlyTheFiltersChosen()
     {

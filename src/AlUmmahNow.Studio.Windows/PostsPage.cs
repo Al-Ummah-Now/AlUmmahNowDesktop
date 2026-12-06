@@ -474,7 +474,6 @@ internal sealed class PostsPage
         {
             nameof(PostComposerViewModel.Kind), nameof(PostComposerViewModel.Gif), nameof(PostComposerViewModel.ArticleCover),
             nameof(PostComposerViewModel.LinkImage), nameof(PostComposerViewModel.UploadingSlot), nameof(PostComposerViewModel.CorrectOptionId),
-            nameof(PostComposerViewModel.SourcesEnabled),
         };
 
         private void OnChanged(object? sender, PropertyChangedEventArgs e)
@@ -504,6 +503,8 @@ internal sealed class PostsPage
             {
                 _syncing = false;
             }
+            // Source search answering later only shows the button: the fields being typed in stay
+            if (_findSource != null) Shown(_findSource, _vm.SourcesEnabled);
             _primary.Content = _vm.IsBusy && !_vm.IsEditing ? _l["studio.posts.uploading"] : _l[_vm.PrimaryKey];
             _primary.IsEnabled = !_vm.IsBusy;
             _publishNow.IsEnabled = !_vm.IsBusy;
@@ -595,6 +596,7 @@ internal sealed class PostsPage
             _content.Children.Clear();
             _imagesProblem = _gifProblem = _remaining = _linkState = _slotProblem = null;
             _linkFetch = null;
+            _findSource = null;
             _linkFields.Clear();
             if (_vm.IsContentLocked)
             {
@@ -668,10 +670,11 @@ internal sealed class PostsPage
             foreach (var show in _linkFields) show();
         }
 
-        /// <summary>Find a source (when source search is on): the selected text, else the draft, is the topic.</summary>
+        private Button? _findSource;
+
+        /// <summary>Find a source (shown while source search is on): the selected text, else the draft, is the topic.</summary>
         private void FindSources(PostSourceField field, TextBox area)
         {
-            if (!_vm.SourcesEnabled) return;
             var button = Ui.Button(_l["studio.sources.find"], () => _ = OpenSources(field, area.SelectedText), id: "PostFindSource");
             button.Content = new StackPanel
             {
@@ -679,6 +682,8 @@ internal sealed class PostsPage
                 Children = { new FontIcon { Glyph = "\uE82D", FontSize = 14 }, new TextBlock { Text = _l["studio.sources.find"] } },
             };
             AutomationProperties.SetName(button, _l["studio.sources.find"]);
+            Shown(button, _vm.SourcesEnabled);
+            _findSource = button;
             _content.Children.Add(button);
         }
 

@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -105,7 +106,16 @@ internal sealed class SourcesDialog
         _dialog.Resources["ContentDialogMaxWidth"] = 800.0;
 
         vm.PropertyChanged += OnChanged;
-        vm.Results.CollectionChanged += (_, _) => Results();
+        // A search adds its passages one by one: each gets its card once, nothing is rebuilt
+        vm.Results.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == NotifyCollectionChangedAction.Add && e.NewItems != null)
+            {
+                foreach (SourceResult added in e.NewItems) AddCard(added);
+                Render();
+            }
+            else Results();
+        };
         vm.Inserted += (_, _) => _dialog.Hide();
         Render();
         Results();
@@ -210,18 +220,20 @@ internal sealed class SourcesDialog
     private void Results()
     {
         _results.Children.Clear();
-        foreach (var result in _vm.Results)
-        {
-            var body = new StackPanel { Spacing = 8 };
-            Fill(body, result);
-            result.PropertyChanged += (_, _) =>
-            {
-                body.Children.Clear();
-                Fill(body, result);
-            };
-            _results.Children.Add(LanternGlass.Card(body));
-        }
+        foreach (var result in _vm.Results) AddCard(result);
         Render();
+    }
+
+    private void AddCard(SourceResult result)
+    {
+        var body = new StackPanel { Spacing = 8 };
+        Fill(body, result);
+        result.PropertyChanged += (_, _) =>
+        {
+            body.Children.Clear();
+            Fill(body, result);
+        };
+        _results.Children.Add(LanternGlass.Card(body));
     }
 
     private static TextBlock Arabic(string text, bool dim) => new()
