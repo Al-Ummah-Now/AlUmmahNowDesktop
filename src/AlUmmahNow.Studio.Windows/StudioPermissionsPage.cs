@@ -9,7 +9,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Windows.System;
 
 namespace AlUmmahNow.Studio.WindowsApp;
 
@@ -92,7 +91,7 @@ internal sealed class StudioPermissionsPage
         };
         _who.KeyDown += (_, e) =>
         {
-            if (e.Key == VirtualKey.Enter) _ = _vm.InviteAsync();
+            if (e.Key == global::Windows.System.VirtualKey.Enter) _ = _vm.InviteAsync();
         };
         _inviteRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _inviteRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
