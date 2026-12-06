@@ -157,6 +157,11 @@ jobs:
               for scene in profile-edit profile-errors profile-saved profile-crop profile-cover; do
                 AUN_THEME=$theme AUN_DEMO_THUMBS=$PWD/tests/fixtures/studio-thumbs run $lang customization shell $scene-$lang-$theme artifacts/studio "" $scene
               done
+              # Customization → Layout (§11b): the sections, an order not yet published, the tabs, the section types, a
+              # featured channels form, a form's problems, and an edit of picked videos.
+              for scene in layout-sections layout-moved layout-tabs layout-add layout-form layout-errors layout-edit; do
+                AUN_THEME=$theme AUN_DEMO_THUMBS=$PWD/tests/fixtures/studio-thumbs run $lang customization shell $scene-$lang-$theme artifacts/studio "" $scene
+              done
             done
           done
           # Editor (19.5): the cut timeline in both languages and themes, a real GES export, and a real pre-encode
@@ -178,8 +183,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 168)"
-          test "$pass_count" = 168
+          echo "RESULT PASS count: $pass_count (expected 196)"
+          test "$pass_count" = 196
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -525,7 +530,12 @@ jobs:
             shot customization profile-errors $lang $theme 1440x900; shot customization profile-saved $lang $theme 1440x900
             shot customization profile-crop $lang $theme 1440x900; shot customization profile-cover $lang $theme 1440x900
             shot customization "" $lang $theme 1024x820
-            n=$((n+57))
+            # Customization → Layout (§11b): the sections, moved, the tabs, the types, a form, its problems, an edit.
+            shot customization layout-sections $lang $theme 1440x900; shot customization layout-moved $lang $theme 1440x900
+            shot customization layout-tabs $lang $theme 1440x900; shot customization layout-add $lang $theme 1440x900
+            shot customization layout-form $lang $theme 1440x900; shot customization layout-errors $lang $theme 1440x900
+            shot customization layout-edit $lang $theme 1440x900; shot customization layout-sections $lang $theme 1024x820
+            n=$((n+65))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

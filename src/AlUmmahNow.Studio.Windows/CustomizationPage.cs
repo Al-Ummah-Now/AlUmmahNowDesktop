@@ -29,6 +29,8 @@ internal sealed class CustomizationPage
     private readonly TextBlock _loading;
     private readonly StackPanel _failed = new() { Spacing = 8 };
     private readonly StackPanel _profile = new() { Spacing = 16 };
+    private readonly StackPanel _profileView = new() { Spacing = 16 };
+    private readonly RadioButtons _sections;
 
     private readonly ToggleSwitch _editMode;
     private readonly RadioButtons _language;
@@ -69,8 +71,9 @@ internal sealed class CustomizationPage
     private readonly Button _discard;
     private readonly Button _viewSaved;
 
-    public CustomizationPage(Localizer l, ProfileViewModel vm, Func<XamlRoot?> root, Action<string> open, Func<Task<string?>> pick)
+    public CustomizationPage(Localizer l, ProfileViewModel vm, LayoutView layout, Func<XamlRoot?> root, Action<string> open, Func<Task<string?>> pick)
     {
+        Layout = layout;
         _l = l;
         _vm = vm;
         _root = root;
@@ -80,16 +83,21 @@ internal sealed class CustomizationPage
 
         var page = new StackPanel { Spacing = 16, Padding = new Thickness(16, 4, 16, 8), MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Stretch };
         // The sections of Customization, as the web's tab row (Layout and Design join Profile)
-        var sections = new RadioButtons { MaxColumns = 3, ItemsSource = new[] { l["studio.customization.profile"] }, SelectedIndex = 0 };
-        AutomationProperties.SetName(sections, l["studio.customization.sections"]);
-        page.Children.Add(sections);
-        page.Children.Add(Ui.Text(l["studio.profile.intro"], dim: true));
+        _sections = new RadioButtons { MaxColumns = 3, ItemsSource = new[] { l["studio.customization.profile"], l["studio.layout.heading"] }, SelectedIndex = 0 };
+        AutomationProperties.SetName(_sections, l["studio.customization.sections"]);
+        page.Children.Add(_sections);
+        // Profile (with its unsaved-changes bar) or Layout, which publishes and saves on its own
+        _profileView.Children.Add(Ui.Text(l["studio.profile.intro"], dim: true));
         _loading = Ui.Text(l["state.loading"], dim: true);
-        page.Children.Add(_loading);
+        _profileView.Children.Add(_loading);
         _failed.Children.Add(Ui.Text(l["studio.profile.loadFailed"]));
         _failed.Children.Add(Ui.Button(l["studio.shell.retry"], () => _ = vm.RetryAsync()));
-        page.Children.Add(_failed);
-        page.Children.Add(_profile);
+        _profileView.Children.Add(_failed);
+        _profileView.Children.Add(_profile);
+        page.Children.Add(_profileView);
+        layout.Root.Visibility = Visibility.Collapsed;
+        page.Children.Add(layout.Root);
+        _sections.SelectionChanged += (_, _) => ShowSection(_sections.SelectedIndex == 1 ? "layout" : "profile");
 
         // Toolbar: edit mode, the language being edited, View channel
         var toolbar = new Grid { ColumnSpacing = 16 };
@@ -262,6 +270,18 @@ internal sealed class CustomizationPage
     }
 
     public FrameworkElement Root { get; }
+
+    public LayoutView Layout { get; }
+
+    /// <summary>The section on screen: profile or layout.</summary>
+    public void ShowSection(string name)
+    {
+        var layout = name == "layout";
+        if (_sections.SelectedIndex != (layout ? 1 : 0)) _sections.SelectedIndex = layout ? 1 : 0;
+        Shown(_profileView, !layout);
+        Shown(Layout.Root, layout);
+        Layout.Vm.IsShown = layout;
+    }
 
     private static Microsoft.UI.Xaml.Input.InputScope Scope(Microsoft.UI.Xaml.Input.InputScopeNameValue value)
     {
@@ -556,6 +576,12 @@ internal sealed class CustomizationPage
     /// <summary>Review frames: the profile edited, with problems, saved, or a picture being cropped.</summary>
     public async Task<bool> RunSceneAsync(string scene, string? thumbs)
     {
+        if (scene.StartsWith("layout", StringComparison.Ordinal))
+        {
+            ShowSection("layout");
+            return await Layout.RunSceneAsync(scene);
+        }
+
         for (var i = 0; i < 100 && _vm.Load != ProfileLoad.Ready; i++) await Task.Delay(50);
         if (_vm.Load != ProfileLoad.Ready || _vm.Draft == null) return false;
         var image = thumbs is { Length: > 0 } ? System.IO.Path.Combine(thumbs, "thumb-3.jpg") : "";

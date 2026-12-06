@@ -68,8 +68,9 @@ public sealed class CustomizationPage
     private readonly Gtk.Button _discard;
     private readonly Gtk.Button _viewSaved;
 
-    public CustomizationPage(Localizer l, ProfileViewModel vm, Gtk.Window window, Action<string> open)
+    public CustomizationPage(Localizer l, ProfileViewModel vm, LayoutView layout, Gtk.Window window, Action<string> open)
     {
+        Layout = layout;
         _l = l;
         _vm = vm;
         _window = window;
@@ -270,6 +271,14 @@ public sealed class CustomizationPage
         scroll.SetVexpand(true);
         scroll.SetChild(page);
         stack.AddTitled(scroll, "profile", l["studio.customization.profile"]);
+        stack.AddTitled(layout.Root, "layout", l["studio.layout.heading"]);
+        _stack = stack;
+        stack.OnNotify += (_, a) =>
+        {
+            if (a.Pspec.GetName() != "visible-child-name") return;
+            layout.Vm.IsShown = stack.GetVisibleChildName() == "layout";
+            RenderBar();
+        };
 
         // The unsaved-changes bar
         _barStatus.SetHexpand(true);
@@ -296,6 +305,13 @@ public sealed class CustomizationPage
     }
 
     public Gtk.Box Root { get; }
+
+    public LayoutView Layout { get; }
+
+    private Gtk.Stack? _stack;
+
+    /// <summary>The section on screen: profile or layout.</summary>
+    public void ShowSection(string name) => _stack?.SetVisibleChildName(name);
 
     private static Gtk.Box Above(Gtk.Label label, Gtk.Widget control)
     {
@@ -408,7 +424,8 @@ public sealed class CustomizationPage
     private void RenderBar()
     {
         var count = _vm.Changed.Count;
-        _bar.SetRevealed(count > 0 || _vm.JustSaved || _vm.SaveErrorKey != null);
+        // The bar belongs to Profile: Layout publishes and saves on its own
+        _bar.SetRevealed(_stack?.GetVisibleChildName() != "layout" && (count > 0 || _vm.JustSaved || _vm.SaveErrorKey != null));
         string text;
         if (_vm.SaveErrorKey is { } error) text = _l[error];
         else if (count == 0 && _vm.JustSaved) text = _l["studio.profile.saved"];
@@ -553,6 +570,12 @@ public sealed class CustomizationPage
     /// <summary>Review frames: the profile edited, with problems, saved, or a picture being cropped.</summary>
     public async Task<bool> RunSceneAsync(string scene, string? thumbs)
     {
+        if (scene.StartsWith("layout", StringComparison.Ordinal))
+        {
+            ShowSection("layout");
+            return await Layout.RunSceneAsync(scene);
+        }
+
         for (var i = 0; i < 100 && _vm.Load != ProfileLoad.Ready; i++) await Task.Delay(50);
         if (_vm.Load != ProfileLoad.Ready || _vm.Draft == null) return false;
         var image = thumbs is { Length: > 0 } ? Path.Combine(thumbs, "thumb-3.jpg") : "";

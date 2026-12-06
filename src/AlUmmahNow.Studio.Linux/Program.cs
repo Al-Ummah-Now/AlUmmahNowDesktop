@@ -89,6 +89,7 @@ IStudioAnalyticsApi analyticsApi;
 IStudioLiveApi liveApi;
 IStudioDashboardApi dashboardApi;
 IStudioProfileApi profileApi;
+IStudioLayoutApi layoutApi;
 IOnDeviceTranscriber transcriber;
 IRenditionsApi renditionsApi;
 IStudioCommentsApi commentsApi;
@@ -120,6 +121,7 @@ if (demo)
     liveApi = demoServices;
     dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now);
     profileApi = new DemoStudioProfile(localizer.Language, DemoHooks.Thumbs);
+    layoutApi = new DemoStudioLayout(localizer.Language, DemoHooks.Thumbs);
     renditionsApi = demoServices;
     commentsApi = new DemoStudioComments(localizer.Language);
     var demoTransport = (DemoTransport)transport;
@@ -148,6 +150,7 @@ else
     postsApi = new StudioPostsClient(http);
     sourcesApi = new StudioSourcesClient(http);
     profileApi = new StudioProfileClient(http);
+    layoutApi = new StudioLayoutClient(http);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -311,7 +314,10 @@ app.OnActivate += (_, _) =>
     var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
     var posts = new PostsPage(localizer, postsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
     var profileVm = new ProfileViewModel(shell, profileApi, environment.ShortLinkHost, () => localizer.Language);
-    var customization = new CustomizationPage(localizer, profileVm, window.Window, url => new ShellBrowserLauncher().Open(new Uri(url)));
+    void OpenUrl(string url) => new ShellBrowserLauncher().Open(new Uri(url));
+    var layoutVm = new LayoutViewModel(shell, layoutApi, environment.ShortLinkHost, () => localizer.Language);
+    var layoutView = new LayoutView(localizer, layoutVm, window.Window, OpenUrl);
+    var customization = new CustomizationPage(localizer, profileVm, layoutView, window.Window, OpenUrl);
     EditorBrand.Attach(institutionVm, editorVm);
     var channelActions = new ChannelActionsViewModel(shell, channelsApi);
     window.UseChannelActions(channelActions);
