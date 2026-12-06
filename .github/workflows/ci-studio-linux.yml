@@ -99,8 +99,12 @@ jobs:
           run en videos shell delete-en artifacts/studio "" delete
           AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="عرض كجدول" run ar analytics shell analytics-ar artifacts/studio
           AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="Show as table" run en analytics shell analytics-en artifacts/studio
-          AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="المحذوفة مؤخرًا (٣)" run ar videos shell deleted-ar artifacts/studio "" deleted
-          AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="Recently deleted (3)" run en videos shell deleted-en artifacts/studio "" deleted
+          AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="المحذوفة مؤخرًا" run ar videos shell deleted-ar artifacts/studio "" deleted
+          AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="Recently deleted" run en videos shell deleted-en artifacts/studio "" deleted
+          # The owner's Videos page showed 30 of 73 videos in 0.1.7 and had no status filters. As web Studio: a pill per
+          # status with its count, and every page of the list as you scroll (64 published).
+          AUN_DEMO_CHANNEL=owner AUN_EXIT_AFTER=40 run en videos shell allvideos-en artifacts/studio "" allvideos
+          AUN_DEMO_CHANNEL=owner AUN_EXIT_AFTER=40 run ar videos shell allvideos-ar artifacts/studio "" allvideos
           # Settings pinned at the bottom of the sidebar, every page above it and reachable by scrolling, on screens the size
           # of the owner's laptops (1366x768 and 1440x900 at 125% and 150%, less the taskbar) and at the minimum window.
           for size in 1093x576 911x480 1152x682 960x568 1024x700; do for lang in en ar; do
@@ -200,15 +204,24 @@ jobs:
           grep -q "searchFocused=False" artifacts/studio/shell-ar.log
           # No text field at all on open, on any page (the Videos page has its own search field).
           for n in shell-en shell-ar videos-en videos-ar live-en-dark live-ar-dark; do grep -q "fieldFocused=False" artifacts/studio/$n.log; done
-          grep -P "^check box\tSeerah" artifacts/studio/videos-en.atspi.txt
+          grep -P "^check box\tHadith of the week" artifacts/studio/videos-en.atspi.txt
+          for n in allvideos-en allvideos-ar; do grep -q "videoStatus=published videos=64/64 hasMore=False.*RESULT PASS" artifacts/studio/$n.log; done
+          grep -P "^toggle button\tPublished \(64\)$" artifacts/studio/allvideos-en.atspi.txt
+          grep -P "^toggle button\tمنشور \(٦٤\)$" artifacts/studio/allvideos-ar.atspi.txt
           # The rows that open the table and the deleted videos have their names, and say whether they are open, before
           # and after they are pressed.
-          for t in "analytics-en:Show as table" "analytics-ar:عرض كجدول" "deleted-en:Recently deleted (3)" "deleted-ar:المحذوفة مؤخرًا (٣)"; do
+          for t in "analytics-en:Show as table" "analytics-ar:عرض كجدول"; do
             f=artifacts/studio/${t%%:*}; n=${t#*:}
             grep -P "^toggle button\t\Q$n\E$" $f.atspi.txt
             grep -P "^expandable\tcollapsed\t\Q$n\E$" $f.atspi.txt
             grep -P "^toggle button\t\Q$n\E$" $f.pressed.atspi.txt
             grep -P "^expandable\texpanded\t\Q$n\E$" $f.pressed.atspi.txt
+          done
+          # Recently deleted is a status pill, as web's: named, and its videos can be restored once it is chosen
+          for t in "deleted-en:Recently deleted:Restore " "deleted-ar:المحذوفة مؤخرًا:استعادة "; do
+            IFS=: read -r f n r <<< "$t"
+            grep -P "^toggle button\t\Q$n\E$" artifacts/studio/$f.atspi.txt
+            grep -P "^button\t\Q$r\E" artifacts/studio/$f.pressed.atspi.txt
           done
           grep -P "^button\tUpload 3 videos$" artifacts/studio/upload-staged-en.atspi.txt
           grep -P "^button\tTranscribe on the server$" artifacts/studio/captions-en-dark.atspi.txt
@@ -332,7 +345,13 @@ jobs:
             shot encode active $lang $theme 1440x900
             shot videos deleted $lang $theme 1440x900; shot videos deleted-open $lang $theme 1440x900
             shot videos searchfocus $lang $theme 1440x900
-            n=$((n+27))
+            # The owner's channel (73 videos): status pills with their counts, and a status's own list (web Studio's names)
+            for s in statuses failed drafts; do
+              name="linux-videos-owner-$s-$lang-$theme-1440x900"
+              AUN_DEMO_CHANNEL=owner AUN_WINDOW_SIZE=1440x900 AUN_THEME=$theme dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" \
+                scripts/studio-scenario.sh $lang videos shell "$name" artifacts/review "" "$([ $s = statuses ] || echo $s)" > "artifacts/review/$name.log" 2>&1 || true
+            done
+            n=$((n+30))
           done; done
           for lang in $LANG_SHOTS; do shot videos search $lang dark 1440x900; shot videos edit $lang dark 1440x900; shot videos delete $lang dark 1440x900; n=$((n+3)); done
           grep -h AUTOMATION artifacts/review/*.log

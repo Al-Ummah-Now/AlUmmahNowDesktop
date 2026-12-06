@@ -6,7 +6,10 @@ using AlUmmahNow.Studio.Videos;
 
 namespace AlUmmahNow.Studio.Linux;
 
-/// <summary>Manage videos: search, filter, edit one or many, delete to Recently deleted, restore.</summary>
+/// <summary>
+/// Manage videos as in web Studio: a pill per status with its count (and Recently deleted), search, web's filters and
+/// sort, every page as you scroll, edit one or many, delete to Recently deleted, restore.
+/// </summary>
 public sealed class VideosPage
 {
     private readonly Gtk.Box _playlistJob = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
@@ -39,9 +42,16 @@ public sealed class VideosPage
     private readonly Gtk.Label _error = Ui.Label("");
     private readonly Gtk.Button _more;
     private readonly Gtk.Spinner _spinner = Gtk.Spinner.New();
-    private readonly Disclosure _deletedRow;
     private readonly Gtk.ScrolledWindow _scroll;
     private readonly Gtk.Box _deleted = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+    private readonly Gtk.Label _deletedEmpty = Ui.Label("", dim: true);
+    private readonly Gtk.FlowBox _pills = Gtk.FlowBox.New();
+    private readonly List<(Gtk.ToggleButton Pill, StudioContentStatus? Status)> _pillButtons = new();
+    private readonly Gtk.FlowBox _filters = Gtk.FlowBox.New();
+    private readonly List<Gtk.DropDown> _filterBoxes = new();
+    private readonly Gtk.Button _clear;
+    private readonly Gtk.CheckButton _all;
+    private bool _renderingPills;
     private bool _syncingSearch;
     private Gtk.Box? _deletedCard;
 
@@ -84,15 +94,57 @@ public sealed class VideosPage
         var focus = Gtk.EventControllerFocus.New();
         focus.OnEnter += (_, _) => RenderSuggestions();
         _search.AddController(focus);
-        var filters = new[] { StudioVisibilityFilter.All, StudioVisibilityFilter.Public, StudioVisibilityFilter.Private };
-        var filter = Gtk.DropDown.NewFromStrings(filters.Select(f => l["studio.videos.filter." + f.ToString().ToLowerInvariant()]).ToArray());
-        filter.OnNotify += (_, e) =>
-        {
-            if (e.Pspec.GetName() == "selected") _vm.Visibility = filters[(int)filter.GetSelected()];
-        };
-        top.Append(Ui.Labelled(l["studio.videos.filter"], filter));
         top.Append(_spinner);
         page.Append(top);
+
+        // A pill per status with its count, as web Studio's, then Recently deleted; they wrap in a narrow window
+        foreach (var flow in new[] { _pills, _filters })
+        {
+            flow.SetSelectionMode(Gtk.SelectionMode.None);
+            flow.SetColumnSpacing(8);
+            flow.SetRowSpacing(8);
+            flow.SetMaxChildrenPerLine(12);
+            flow.SetHomogeneous(false);
+        }
+
+        Ui.Named(_pills, l["studio.videos.statusLabel"]);
+        foreach (var status in StudioContent.Statuses) AddPill(status);
+        AddPill(null);
+        page.Append(_pills);
+
+        // Web's filters and sort, with web's names: "Visibility: All" until one is chosen
+        var visibilities = new[] { StudioVisibilityFilter.All, StudioVisibilityFilter.Public, StudioVisibilityFilter.Private };
+        AddFilter("visibility", new[] { l.Format("studio.videos.filters.any", l["studio.videos.filters.visibility"]), l["studio.videos.filters.public"], l["studio.videos.filters.private"] },
+            i => _vm.Visibility = visibilities[i]);
+        var types = new[] { StudioTypeFilter.All, StudioTypeFilter.Videos, StudioTypeFilter.Shorts };
+        AddFilter("type", new[] { l.Format("studio.videos.filters.any", l["studio.videos.filters.type"]), l["studio.videos.filters.videos"], l["studio.videos.filters.shorts"] },
+            i => _vm.Type = types[i]);
+        var durations = new[] { StudioDurationFilter.All, StudioDurationFilter.Short, StudioDurationFilter.Medium, StudioDurationFilter.Long };
+        AddFilter("duration", new[]
+            {
+                l.Format("studio.videos.filters.any", l["studio.videos.filters.duration"]),
+                l.Format("studio.videos.filters.short", StudioContent.MediumMinutes),
+                l.Format("studio.videos.filters.medium", StudioContent.MediumMinutes, StudioContent.LongMinutes),
+                l.Format("studio.videos.filters.long", StudioContent.LongMinutes),
+            },
+            i => _vm.Duration = durations[i]);
+        var categories = new[] { (string?)null }.Concat(StudioCatalog.Categories).ToList();
+        AddFilter("category", categories.Select(c => c == null ? l.Format("studio.videos.filters.any", l["studio.videos.filters.category"]) : l["studio.category." + c]).ToArray(),
+            i => _vm.CategoryFilter = categories[i]);
+        var languages = new[] { (string?)null }.Concat(StudioCatalog.Languages).ToList();
+        AddFilter("language", languages.Select(c => c == null ? l.Format("studio.videos.filters.any", l["studio.videos.filters.language"]) : l["studio.language." + c]).ToArray(),
+            i => _vm.LanguageFilter = languages[i]);
+        var sorts = new[] { StudioSort.Newest, StudioSort.Oldest, StudioSort.Views, StudioSort.Title };
+        AddFilter("sort", sorts.Select(o => l["studio.videos.filters." + o.ToString().ToLowerInvariant()]).ToArray(), i => _vm.Sort = sorts[i]);
+        _clear = Ui.Button(l["studio.videos.filters.clear"], () =>
+        {
+            _vm.ClearFilters();
+            // The sort stays, as web's "Clear filters" leaves it
+            foreach (var box in _filterBoxes.Take(5)) box.SetSelected(0);
+        }, "flat");
+        _filters.Append(_clear);
+        Ui.Named(_filters, l["studio.videos.filters.label"]);
+        page.Append(_filters);
 
         _suggestions.AddCssClass("boxed-list");
         _suggestions.SetVisible(false);
@@ -142,7 +194,7 @@ public sealed class VideosPage
         };
         _selectionBar.Append(playlistButton);
         _selectionBar.Append(Ui.Button(l["studio.videos.delete"], () => _ = DeleteAsync(_vm.Selected.ToList()), "destructive-action"));
-        var all = Gtk.CheckButton.NewWithLabel(l["studio.videos.selectAll"]);
+        var all = _all = Gtk.CheckButton.NewWithLabel(l["studio.videos.selectAll"]);
         all.OnToggled += (_, _) =>
         {
             _vm.SelectAll(all.GetActive());
@@ -190,9 +242,23 @@ public sealed class VideosPage
         _more.SetHalign(Gtk.Align.Center);
         page.Append(_more);
 
-        _deletedRow = new Disclosure(l, "", _deleted);
-        _deletedCard = Ui.Card(_deletedRow.Root);
+        // Recently deleted, in place of the list while its pill is chosen (web's "trash" tab)
+        var deletedBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+        var deletedTitle = Ui.Label(l["studio.videos.statuses.deleted"]);
+        deletedTitle.AddCssClass("heading");
+        deletedBody.Append(deletedTitle);
+        deletedBody.Append(Ui.Label(l.Format("studio.videos.deletedIntro", VideosViewModel.RestoreDays), dim: true));
+        deletedBody.Append(_deletedEmpty);
+        deletedBody.Append(_deleted);
+        _deletedCard = Ui.Card(deletedBody);
         page.Append(_deletedCard);
+
+        // The next page as you near the end, as web Studio's list (Load more stays for keyboards and errors)
+        if (_scroll.GetVadjustment() is { } adjustment)
+        {
+            adjustment.OnValueChanged += (_, _) => LoadMoreIfNear();
+            adjustment.OnChanged += (_, _) => LoadMoreIfNear();
+        }
 
         _vm.PropertyChanged += (_, e) =>
         {
@@ -200,9 +266,28 @@ public sealed class VideosPage
             {
                 case nameof(VideosViewModel.Items): RenderList(); break;
                 case nameof(VideosViewModel.Selected): RenderSelection(); break;
-                case nameof(VideosViewModel.IsLoading): RenderLoading(); break;
+                case nameof(VideosViewModel.IsLoading):
+                    RenderLoading();
+                    // A short list (or a tall window) leaves nothing to scroll: fill the window
+                    if (!_vm.IsLoading) GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_LOW, () =>
+                    {
+                        LoadMoreIfNear();
+                        return false;
+                    });
+                    break;
+                case nameof(VideosViewModel.HasMore): _more.SetVisible(_vm.HasMore && !_vm.ShowingDeleted); break;
                 case nameof(VideosViewModel.ShowEmpty): RenderEmpty(); break;
                 case nameof(VideosViewModel.Deleted): RenderDeleted(); break;
+                case nameof(VideosViewModel.Counts):
+                case nameof(VideosViewModel.Status):
+                case nameof(VideosViewModel.CanSeeDeleted):
+                    RenderPills();
+                    break;
+                case nameof(VideosViewModel.ShowingDeleted):
+                    RenderPills();
+                    RenderMode();
+                    break;
+                case nameof(VideosViewModel.IsFiltered): _clear.SetVisible(_vm.IsFiltered && !_vm.ShowingDeleted); break;
                 case nameof(VideosViewModel.ErrorKey):
                     _error.SetText(_vm.ErrorKey is { } k ? _l[k] : "");
                     _error.SetVisible(_vm.ErrorKey != null);
@@ -232,9 +317,94 @@ public sealed class VideosPage
         RenderList();
         RenderSelection();
         RenderDeleted();
+        RenderPills();
+        RenderMode();
     }
 
     public Gtk.Widget Root => _toasts;
+
+    private void AddPill(StudioContentStatus? status)
+    {
+        var pill = Gtk.ToggleButton.New();
+        pill.SetName("Status_" + (status is { } s ? StudioContent.Wire(s) : "deleted"));
+        pill.OnToggled += (_, _) =>
+        {
+            if (_renderingPills) return;
+            if (status is { } chosen) _vm.ShowStatus(chosen);
+            else _vm.ShowDeleted();
+            RenderPills();
+        };
+        _pillButtons.Add((pill, status));
+        _pills.Append(pill);
+    }
+
+    /// <summary>"Published (64)": web's name and the count from the summary (Arabic digits, never grouped); the chosen one is pressed.</summary>
+    private void RenderPills()
+    {
+        _renderingPills = true;
+        try
+        {
+            foreach (var (pill, status) in _pillButtons)
+            {
+                string text;
+                if (status is { } s)
+                {
+                    var name = _l["studio.videos.statuses." + StudioContent.Wire(s)];
+                    text = _vm.CountOf(s) is { } n ? _l.Format("studio.videos.statusCount", name, n) : name;
+                    pill.SetActive(!_vm.ShowingDeleted && _vm.Status == s);
+                }
+                else
+                {
+                    text = _l["studio.videos.statuses.deleted"];
+                    pill.SetActive(_vm.ShowingDeleted);
+                    // The FlowBox wraps each child in a FlowBoxChild: hiding that keeps no gap
+                    (pill.GetParent() ?? pill).SetVisible(_vm.CanSeeDeleted);
+                }
+
+                pill.SetLabel(text);
+                Ui.Named(pill, text);
+            }
+        }
+        finally
+        {
+            _renderingPills = false;
+        }
+    }
+
+    /// <summary>The list and its filters, or Recently deleted.</summary>
+    private void RenderMode()
+    {
+        var list = !_vm.ShowingDeleted;
+        _filters.SetVisible(list);
+        _clear.SetVisible(list && _vm.IsFiltered);
+        _all.SetVisible(list);
+        _list.SetVisible(list && _vm.Items.Count > 0);
+        _deletedCard?.SetVisible(_vm.ShowingDeleted);
+        _more.SetVisible(list && _vm.HasMore);
+        RenderEmpty();
+        RenderSelection();
+    }
+
+    private void AddFilter(string name, string[] options, Action<int> chosen)
+    {
+        var box = Gtk.DropDown.NewFromStrings(options);
+        Ui.Named(box, _l["studio.videos.filters." + name]);
+        box.OnNotify += (_, e) =>
+        {
+            if (e.Pspec.GetName() == "selected") chosen((int)Math.Min(box.GetSelected(), (uint)(options.Length - 1)));
+        };
+        _filterBoxes.Add(box);
+        _filters.Append(box);
+    }
+
+    private void LoadMoreIfNear()
+    {
+        if (!_vm.HasMore || _vm.IsLoading || _vm.ShowingDeleted || _vm.ErrorKey != null || _scroll.GetVadjustment() is not { } v) return;
+        if (v.GetUpper() - (v.GetValue() + v.GetPageSize()) <= Math.Max(600, v.GetPageSize())) _ = _vm.LoadMoreAsync();
+    }
+
+    /// <summary>CI: every video of the chosen status is in the list (all pages loaded) and as many as its pill counts.</summary>
+    public bool ListIsWhole => !_vm.HasMore && !_vm.IsLoading && _vm.CountOf(_vm.Status) is { } n && _vm.Items.Count == n;
 
     private void RenderSuggestions()
     {
@@ -306,7 +476,8 @@ public sealed class VideosPage
             case "search":
             {
                 // A query that visibly narrows the list (the Seerah video only), in the page's language.
-                var q = _l.Language == "ar" ? "السيرة" : "Seerah";
+                // (Published: the Seerah video is still processing, on the Processing pill.)
+                var q = _l.Language == "ar" ? "حديث" : "Hadith";
                 _search.SetText(q);
                 _vm.Search.Submit(q);
                 break;
@@ -330,30 +501,35 @@ public sealed class VideosPage
                 break;
             case "deleted":
             case "deleted-open":
-                if (scene == "deleted-open") _deletedRow.Open();
-                // To the end of the page, once the row has opened
-                GLib.Functions.TimeoutAdd(0, 1500, () =>
+                _vm.ShowDeleted();
+                break;
+            case "processing":
+            case "failed":
+            case "scheduled":
+            case "drafts":
+                _vm.ShowStatus(StudioContent.Parse(scene)!.Value);
+                break;
+            case "allvideos":
+            {
+                // As someone scrolling to the end, again and again, until the last page is in
+                var tries = 0;
+                GLib.Functions.TimeoutAdd(0, 200, () =>
                 {
-                    if (_scroll.GetVadjustment() is { } v)
-                    {
-                        v.SetValue(v.GetUpper());
-                        // Kept: the scenario may press the row afterwards, and the page grows
-                        DeletedIsShown = _deletedCard?.GetVisible() == true && v.GetValue() + v.GetPageSize() >= v.GetUpper() - 1 && (v.GetUpper() <= v.GetPageSize() || v.GetValue() > 0);
-                    }
-
-                    return false;
+                    if (_scroll.GetVadjustment() is { } v) v.SetValue(v.GetUpper());
+                    return !ListIsWhole && ++tries < 100;
                 });
                 break;
+            }
         }
     }
 
-    /// <summary>CI: the page was scrolled to its end, where the deleted videos are.</summary>
-    public bool DeletedIsShown { get; private set; }
+    /// <summary>CI: Recently deleted is chosen and its card is shown.</summary>
+    public bool DeletedIsShown => _vm.ShowingDeleted && _deletedCard?.GetVisible() == true;
 
     private void RenderSelection()
     {
         var n = _vm.Selected.Count;
-        _selectionBar.SetVisible(n > 0);
+        _selectionBar.SetVisible(n > 0 && !_vm.ShowingDeleted);
         _selectionLabel.SetText(_l.Format("studio.videos.selected", n));
     }
 
@@ -364,9 +540,9 @@ public sealed class VideosPage
         _thumbBoxes.Clear();
         foreach (var v in _vm.Items) _list.Append(Card(v));
 
-        _list.SetVisible(_vm.Items.Count > 0);
+        _list.SetVisible(_vm.Items.Count > 0 && !_vm.ShowingDeleted);
         RenderEmpty();
-        _more.SetVisible(_vm.HasMore);
+        _more.SetVisible(_vm.HasMore && !_vm.ShowingDeleted);
         RenderSelection();
     }
 
@@ -406,11 +582,10 @@ public sealed class VideosPage
         // and bottom (the lantern and the channel mark) at widths where the card is wide and short.
         thumb.SetSizeRequest(-1, _thumbHeight);
         _thumbBoxes.Add(thumb);
-        var pill = Gtk.Label.New(v.Status is StudioVideoStatus.Processing or StudioVideoStatus.Failed or StudioVideoStatus.Uploading
-            ? _l["studio.videos.status." + v.Status.ToString().ToLowerInvariant()]
-            : _l["studio.upload.visibility." + (v.IsPublic ? "public" : "private")]);
+        var (pillKey, tone) = VideoBadge.Of(v);
+        var pill = Gtk.Label.New(_l[pillKey]);
         pill.AddCssClass("pill-tag");
-        pill.AddCssClass(v.Status == StudioVideoStatus.Failed ? "bad" : v.Status is StudioVideoStatus.Processing or StudioVideoStatus.Uploading ? "busy" : v.IsPublic ? "good" : "quiet");
+        pill.AddCssClass(tone switch { VideoBadge.Tone.Bad => "bad", VideoBadge.Tone.Busy => "busy", VideoBadge.Tone.Public => "good", _ => "quiet" });
         pill.SetHalign(Gtk.Align.End);
         pill.SetValign(Gtk.Align.Start);
         thumb.AddOverlay(pill);
@@ -441,7 +616,10 @@ public sealed class VideosPage
         Ui.Named(check, _l.Format("studio.videos.select", title));
         check.OnToggled += (_, _) => _vm.SetSelected(v.Id, check.GetActive());
 
-        var meta = Ui.Label(_l.Join(_l.Views(v.Views), v.CreatedAt is { } at ? _l.Date(at) : null, v.Category is { } c ? _l["studio.category." + c] : null), dim: true);
+        // A scheduled video shows when it publishes, as web's Scheduled list does
+        var meta = Ui.Label(_l.Join(_l.Views(v.Views),
+            v.StudioStatus == StudioContentStatus.Scheduled && v.ScheduledFor is { } publishAt ? _l.Format("studio.videos.scheduledFor", _l.Date(publishAt)) : v.CreatedAt is { } at ? _l.Date(at) : null,
+            v.Category is { } c ? _l["studio.category." + c] : null), dim: true);
         meta.AddCssClass("caption");
         // Ellipsized, so the line's natural width never sets the card's minimum width: English and Arabic get the same
         // number of columns at the same window width.
@@ -516,8 +694,8 @@ public sealed class VideosPage
 
     private void RenderEmpty()
     {
-        _empty.SetVisible(_vm.ShowEmpty);
-        _empty.SetText(_vm.Query.Length > 0 ? _l.Format("studio.videos.noResults", _vm.Query) : _l["studio.videos.empty"]);
+        _empty.SetVisible(_vm.ShowEmpty && !_vm.ShowingDeleted);
+        _empty.SetText(_vm.OnlySearched ? _l.Format("studio.videos.noResults", _vm.Query) : _l[_vm.EmptyKey]);
     }
 
     private string Meta(StudioVideo v)
@@ -533,8 +711,8 @@ public sealed class VideosPage
     private void RenderDeleted()
     {
         Ui.Clear(_deleted);
-        _deletedRow.SetTitle(_l.Format("studio.videos.deletedTitle", _vm.Deleted.Count));
-        _deletedCard?.SetVisible(_vm.Deleted.Count > 0);
+        _deletedEmpty.SetText(_l.Format("studio.videos.empty.deleted", VideosViewModel.RestoreDays));
+        _deletedEmpty.SetVisible(_vm.Deleted.Count == 0);
         foreach (var d in _vm.Deleted)
         {
             var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);

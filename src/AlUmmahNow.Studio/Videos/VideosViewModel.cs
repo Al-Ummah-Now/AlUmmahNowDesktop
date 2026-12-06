@@ -8,8 +8,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace AlUmmahNow.Studio.Videos;
 
 /// <summary>
-/// The Videos page: the active channel's videos with search (live autocomplete) and a visibility
-/// filter, paging, selection for bulk edit, single edit, delete to Recently deleted and restore.
+/// The Videos page, as web Studio's: the active channel's videos in one status (Published, Scheduled, Drafts,
+/// Processing, In review, Not approved, Failed, each with its count) or Recently deleted, with search (live
+/// autocomplete), web's filters and sort, every page as you scroll, selection for bulk edit, single edit, delete to
+/// Recently deleted and restore.
 /// </summary>
 public sealed partial class VideosViewModel : ObservableObject
 {
@@ -29,6 +31,17 @@ public sealed partial class VideosViewModel : ObservableObject
     [ObservableProperty] private string? _errorKey;
     [ObservableProperty] private string? _noticeKey;
     [ObservableProperty] private StudioVisibilityFilter _visibility;
+    [ObservableProperty] private StudioContentStatus _status;
+    [ObservableProperty] private bool _showingDeleted;
+    [ObservableProperty] private StudioTypeFilter _type;
+    [ObservableProperty] private StudioDurationFilter _duration;
+    [ObservableProperty] private string? _categoryFilter;
+    [ObservableProperty] private string? _languageFilter;
+    [ObservableProperty] private StudioSort _sort;
+    [ObservableProperty] private IReadOnlyDictionary<StudioContentStatus, int>? _counts;
+
+    /// <summary>The Recently deleted list could be read (the server lets owners and admins see it), so its pill shows.</summary>
+    [ObservableProperty] private bool _canSeeDeleted;
     [ObservableProperty] private string _query = "";
     [ObservableProperty] private IReadOnlyList<DeletedVideo> _deleted = Array.Empty<DeletedVideo>();
     [ObservableProperty] private AlUmmahNow.Studio.Playlists.PlaylistJobTracker? _playlistJob;
@@ -98,7 +111,82 @@ public sealed partial class VideosViewModel : ObservableObject
         OnPropertyChanged(nameof(Selected));
     }
 
-    partial void OnVisibilityChanged(StudioVisibilityFilter value) => _ = LoadAsync();
+    private bool _clearing;
+
+    partial void OnVisibilityChanged(StudioVisibilityFilter value) => FiltersChanged();
+
+    partial void OnTypeChanged(StudioTypeFilter value) => FiltersChanged();
+
+    partial void OnDurationChanged(StudioDurationFilter value) => FiltersChanged();
+
+    partial void OnCategoryFilterChanged(string? value) => FiltersChanged();
+
+    partial void OnLanguageFilterChanged(string? value) => FiltersChanged();
+
+    partial void OnSortChanged(StudioSort value) => FiltersChanged();
+
+    partial void OnStatusChanged(StudioContentStatus value) => _ = LoadAsync();
+
+    // The page shows "Load more" (and loads the next page as you scroll) from the cursor: HasMore follows it.
+    partial void OnCursorChanged(string? value) => OnPropertyChanged(nameof(HasMore));
+
+    private void FiltersChanged()
+    {
+        OnPropertyChanged(nameof(IsFiltered));
+        if (!_clearing) _ = LoadAsync();
+    }
+
+    /// <summary>A status pill: that status's videos (it leaves Recently deleted).</summary>
+    public void ShowStatus(StudioContentStatus status)
+    {
+        ShowingDeleted = false;
+        Status = status;
+    }
+
+    /// <summary>The Recently deleted pill.</summary>
+    public void ShowDeleted() => ShowingDeleted = true;
+
+    /// <summary>A filter other than the status is set (web: the search, visibility, type, duration, category or language).</summary>
+    public bool IsFiltered => Query.Length > 0 || FiltersSet;
+
+    /// <summary>Only the search narrows the list: the empty list says what was searched for ("No videos match "…"").</summary>
+    public bool OnlySearched => Query.Length > 0 && !FiltersSet;
+
+    private bool FiltersSet => Visibility != StudioVisibilityFilter.All || Type != StudioTypeFilter.All
+        || Duration != StudioDurationFilter.All || CategoryFilter != null || LanguageFilter != null;
+
+    partial void OnQueryChanged(string value) => OnPropertyChanged(nameof(IsFiltered));
+
+    /// <summary>"Clear filters": every filter back to All and the search emptied, then one reload.</summary>
+    public void ClearFilters()
+    {
+        _clearing = true;
+        try
+        {
+            Query = "";
+            Search.Text = "";
+            Visibility = StudioVisibilityFilter.All;
+            Type = StudioTypeFilter.All;
+            Duration = StudioDurationFilter.All;
+            CategoryFilter = null;
+            LanguageFilter = null;
+        }
+        finally
+        {
+            _clearing = false;
+        }
+
+        _ = LoadAsync();
+    }
+
+    /// <summary>The count on a status pill, or null before the counts arrive (or when they could not be read).</summary>
+    public int? CountOf(StudioContentStatus status) => Counts is { } counts ? counts.TryGetValue(status, out var n) ? n : 0 : null;
+
+    /// <summary>
+    /// The empty list's text, as web's: "No videos match these filters." when filtered, else the status's own
+    /// ("No drafts. Videos you save without publishing appear here.").
+    /// </summary>
+    public string EmptyKey => IsFiltered ? "studio.videos.empty.filtered" : "studio.videos.empty." + StudioContent.Wire(Status);
 
     /// <summary>
     /// "No videos here yet" (or "no results"): the load ended with nothing and no error. Raised whenever any of
@@ -117,10 +205,37 @@ public sealed partial class VideosViewModel : ObservableObject
         var gen = Interlocked.Increment(ref _generation);
         _selected.Clear();
         OnPropertyChanged(nameof(Selected));
-        Items = Array.Empty<StudioVideo>();
         Cursor = null;
+        Items = Array.Empty<StudioVideo>();
+        var counts = LoadCountsAsync();
         await FetchAsync(gen, null);
         await LoadDeletedAsync();
+        await counts;
+    }
+
+    /// <summary>Re-reads the count on each status pill. Without them the pills show their names only, as web's do.</summary>
+    public async Task LoadCountsAsync()
+    {
+        if (_shell.ActiveChannel is not { } channel)
+        {
+            Counts = null;
+            return;
+        }
+
+        try
+        {
+            var counts = await _api.ContentCountsAsync(channel.Id);
+            if (_shell.ActiveChannel?.Id == channel.Id) Counts = counts;
+        }
+        catch (Exception ex) when (ex is StudioApiException || ex is RateLimitedException)
+        {
+            Logger.Warn("video counts unavailable", ex);
+            Counts = null;
+        }
+        catch (AuthRequiredException)
+        {
+            _shell.ReportAuthRequired();
+        }
     }
 
     /// <summary>Re-reads Recently deleted from the server.</summary>
@@ -129,19 +244,24 @@ public sealed partial class VideosViewModel : ObservableObject
         if (_shell.ActiveChannel is not { } channel)
         {
             Deleted = Array.Empty<DeletedVideo>();
+            CanSeeDeleted = false;
             return;
         }
 
         try
         {
             var list = await _api.ListDeletedAsync(channel.Id);
-            if (_shell.ActiveChannel?.Id == channel.Id) Deleted = list;
+            if (_shell.ActiveChannel?.Id != channel.Id) return;
+            Deleted = list;
+            CanSeeDeleted = true;
         }
         catch (Exception ex) when (ex is StudioApiException || ex is RateLimitedException)
         {
-            // Owner-only on the server; editors simply don't see the list.
+            // Owner-only on the server; editors simply don't see the list (or its pill).
             Logger.Warn("recently deleted unavailable", ex);
             Deleted = Array.Empty<DeletedVideo>();
+            CanSeeDeleted = false;
+            ShowingDeleted = false;
         }
         catch (AuthRequiredException)
         {
@@ -246,6 +366,7 @@ public sealed partial class VideosViewModel : ObservableObject
 
             if (gone.Count > 0) NoticeKey = "studio.videos.movedToDeleted";
             await LoadDeletedAsync();
+            await LoadCountsAsync();
             return gone.Count;
         }
         catch (Exception ex) when (Handle(ex, "studio.videos.deleteFailed"))
@@ -287,6 +408,7 @@ public sealed partial class VideosViewModel : ObservableObject
             if (outcome.Failed.Count > 0) ErrorKey = "studio.videos.deleteFailed";
             else NoticeKey = "studio.videos.deletedForever";
             await LoadDeletedAsync();
+            await LoadCountsAsync();
             return outcome.Failed.Count == 0;
         }
         catch (Exception ex) when (Handle(ex, "studio.videos.deleteFailed"))
@@ -308,12 +430,25 @@ public sealed partial class VideosViewModel : ObservableObject
         ErrorKey = null;
         try
         {
-            var page = await _api.ListVideosAsync(new StudioVideoQuery { ChannelId = channel.Id, Text = Query, Visibility = Visibility, Cursor = cursor });
+            var page = await _api.ListContentAsync(new StudioContentQuery
+            {
+                ChannelId = channel.Id,
+                Status = Status,
+                Text = Query,
+                Visibility = Visibility,
+                Type = Type,
+                Duration = Duration,
+                Category = CategoryFilter,
+                Language = LanguageFilter,
+                Sort = Sort,
+                Cursor = cursor,
+            });
             if (gen != _generation) return;
             var fresh = page.Items;
-            Items = cursor == null ? fresh.ToList() : Items.Concat(fresh).GroupBy(v => v.Id).Select(g => g.First()).ToList();
+            // The cursor first: the page draws the list (and its "Load more") when Items changes. Set after it, the
+            // button was drawn while there was no next page yet and never shown, so the list stopped at 30 (0.1.7).
             Cursor = page.Cursor;
-            OnPropertyChanged(nameof(HasMore));
+            Items = cursor == null ? fresh.ToList() : Items.Concat(fresh).GroupBy(v => v.Id).Select(g => g.First()).ToList();
         }
         catch (Exception ex) when (Handle(ex, "studio.videos.loadFailed"))
         {
@@ -330,7 +465,13 @@ public sealed partial class VideosViewModel : ObservableObject
         try
         {
             var fresh = await _api.GetVideoAsync(channel.Id, videoId);
-            Items = Items.Select(v => v.Id == videoId ? fresh : v).ToList();
+            // The single-video answer may not carry the Studio status; the list's still holds
+            Items = Items.Select(v =>
+            {
+                if (v.Id != videoId) return v;
+                fresh.StudioStatus ??= v.StudioStatus;
+                return fresh;
+            }).ToList();
         }
         catch (StudioApiException ex)
         {

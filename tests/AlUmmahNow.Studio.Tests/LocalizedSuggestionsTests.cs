@@ -18,9 +18,9 @@ public sealed class LocalizedSuggestionsTests
         accounts.ActiveId = "u1";
         var t = new FakeTransport();
         t.Responses["get_ChannelAccessList"] = _ => FakeTransport.Json(new { data = new[] { new { id = "c1", userId = "u1", name = "C", isMain = true, role = "owner", capabilities = Array.Empty<string>() } } });
-        t.Responses["get_VideosList"] = _ => FakeTransport.Json(new
+        t.Responses["GET /api/channels/{id}/content"] = _ => FakeTransport.Json(new
         {
-            data = new object[] { new { id = "v1", title = "خطبة الجمعة: الصبر", channelId = "c1", titleLocalized = new { en = "Friday khutbah: patience", ar = "خطبة الجمعة: الصبر" } } },
+            result = new { items = new object[] { new { id = "v1", title = "خطبة الجمعة: الصبر", channelId = "c1", titleLocalized = new { en = "Friday khutbah: patience", ar = "خطبة الجمعة: الصبر" } } } },
         });
         // The API's suggestion carries the original title only.
         t.Suggestions = (_, _) => new[]

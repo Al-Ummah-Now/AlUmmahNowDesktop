@@ -100,6 +100,8 @@ public sealed class SuggestViewModelTests
 
 public sealed class VideosViewModelTests : IDisposable
 {
+    private const string ContentRoute = "GET /api/channels/{id}/content";
+
     private readonly string _dir = Directory.CreateTempSubdirectory().FullName;
     private readonly FakeAccounts _accounts = new();
     private readonly FakeTransport _t = new();
@@ -108,12 +110,16 @@ public sealed class VideosViewModelTests : IDisposable
     public VideosViewModelTests()
     {
         _t.Responses["get_ChannelAccessList"] = _ => FakeTransport.Json(new { data = new[] { new { id = "c1", userId = "u1", name = "C", isMain = true, role = "owner", capabilities = Array.Empty<string>() } } });
-        _t.Responses["get_VideosList"] = r => FakeTransport.Json(new
+        _t.Responses[ContentRoute] = r => FakeTransport.Json(new
         {
-            cursor = r.Query.ContainsKey("cursor") ? null : "p2",
-            data = r.Query.ContainsKey("cursor")
-                ? new object[] { new { id = "v3", title = "Three", channelId = "c1", isPublic = true } }
-                : new object[] { new { id = "v1", title = "One", channelId = "c1", isPublic = true, tags = new[] { "a" } }, new { id = "v2", title = "Two", channelId = "c1", isPublic = false } },
+            success = true,
+            result = new
+            {
+                cursor = r.Query.ContainsKey("cursor") ? null : "2",
+                items = r.Query.ContainsKey("cursor")
+                    ? new object[] { new { id = "v3", title = "Three", channelId = "c1", isPublic = true } }
+                    : new object[] { new { id = "v1", title = "One", channelId = "c1", isPublic = true, tags = new[] { "a" } }, new { id = "v2", title = "Two", channelId = "c1", isPublic = false } },
+            },
         });
         _t.Responses["get_VideoFetch"] = r => FakeTransport.Json(new { id = r.PathParams["id"], title = "Edited", channelId = "c1", isPublic = true });
         _accounts.Saved.Add(new StudioAccount("u1", null, "A", null, null, false));
@@ -142,8 +148,8 @@ public sealed class VideosViewModelTests : IDisposable
         Assert.Equal(3, vm.Items.Count);
         Assert.False(vm.HasMore);
         vm.Search.Submit("One");
-        for (var i = 0; i < 20 && _t.Calls("get_VideosList").All(c => !c.Query.ContainsKey("q")); i++) await Task.Delay(10);
-        Assert.Equal("One", _t.Calls("get_VideosList").Last().Query["q"]);
+        for (var i = 0; i < 20 && _t.Calls(ContentRoute).All(c => !c.Query.ContainsKey("q")); i++) await Task.Delay(10);
+        Assert.Equal("One", _t.Calls(ContentRoute).Last().Query["q"]);
     }
 
     [Fact]
