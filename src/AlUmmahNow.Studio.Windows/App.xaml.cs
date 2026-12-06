@@ -24,6 +24,7 @@ using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Comments;
 using AlUmmahNow.Studio.Institution;
+using AlUmmahNow.Studio.Playlists;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Engines;
 using AlUmmahNow.Studio.Timeline;
@@ -146,6 +147,7 @@ public sealed partial class App : Application
         IOnDeviceTranscriber transcriber;
         IRenditionsApi renditionsApi;
         IStudioCommentsApi commentsApi;
+        IStudioPlaylistsApi playlistsApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -154,6 +156,7 @@ public sealed partial class App : Application
         var realMedia = !demo || DemoHooks.RealMedia;
         #if DEMO_HOOKS
         DemoStudioServices? demoLiveServices = null;
+        DemoStudioPlaylists? demoPlaylists = null;
         if (demo)
         {
             var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar", owner: DemoHooks.DemoChannel == "owner");
@@ -169,6 +172,8 @@ public sealed partial class App : Application
             dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now);
             renditionsApi = demoServices;
             commentsApi = new AlUmmahNow.Studio.Demo.DemoStudioComments(localizer.Language);
+            demoPlaylists = new DemoStudioPlaylists(canned.ThumbnailFor);
+            playlistsApi = demoPlaylists;
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -184,6 +189,7 @@ public sealed partial class App : Application
             var http = new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language);
             var services = new StudioServicesClient(http);
             commentsApi = new StudioCommentsClient(http);
+            playlistsApi = new StudioPlaylistsClient(http);
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
@@ -353,6 +359,9 @@ public sealed partial class App : Application
         var commentsVm = new CommentsViewModel(shell, commentsApi);
         var comments = new CommentsPage(localizer, commentsVm, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost,
             url => new ShellBrowserLauncher().Open(new Uri(url)), demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+        videosVm.PlaylistJobs = playlistsApi;
+        var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api);
+        var playlists = new PlaylistsPage(localizer, playlistsVm, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
         var institutionVm = new InstitutionViewModel(shell, institutionApi);
         var brand = new BrandPage(localizer, institutionVm, () => window.Window.Content?.XamlRoot,
             () => PickFileAsync(new[] { ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mp3", ".m4a", ".wav" }));
@@ -368,6 +377,7 @@ public sealed partial class App : Application
         window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], Symbol.Calculator, analytics.Root);
         window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], Symbol.ViewAll, reports.Root);
         window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], Symbol.Comment, comments.Root);
+        window.AddPage(StudioPages.Playlists, localizer["studio.tab.playlists"], Symbol.List, playlists.Root);
         window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], Symbol.People, brand.Root);
         window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], Symbol.Video, encodePage.Root);
         window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], Symbol.Edit, timeline.Root);
@@ -389,6 +399,7 @@ public sealed partial class App : Application
 
 #if DEMO_HOOKS
         bool? titleInExport = null;
+        bool? playlistsScene = null;
 
         // Studio screens (E19): the scene's data actually rendered, not only the shell.
         bool SceneOk() => tabName switch
@@ -414,6 +425,7 @@ public sealed partial class App : Application
                 "comments-blocks" => commentsVm.Blocks?.Count > 0,
                 _ => commentsVm.Tab == StudioCommentTab.Inbox,
             }),
+            StudioPages.Playlists => scene.Length == 0 ? playlistsVm.Items.Count > 0 : playlistsScene == true,
             StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
             StudioPages.Timeline => scene switch
             {
@@ -571,6 +583,7 @@ public sealed partial class App : Application
                 else if (act is "editor" or "editor-titles") await RunEditorSceneAsync();
                 else if (act.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(act);
                 else if (act.StartsWith("comments-", StringComparison.Ordinal)) await comments.RunSceneAsync(act);
+                else if (act.StartsWith("playlists", StringComparison.Ordinal)) playlistsScene = await playlists.RunSceneAsync(act, demoPlaylists);
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
                 else if (act == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);

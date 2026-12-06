@@ -31,6 +31,13 @@ public sealed partial class VideosViewModel : ObservableObject
     [ObservableProperty] private StudioVisibilityFilter _visibility;
     [ObservableProperty] private string _query = "";
     [ObservableProperty] private IReadOnlyList<DeletedVideo> _deleted = Array.Empty<DeletedVideo>();
+    [ObservableProperty] private AlUmmahNow.Studio.Playlists.PlaylistJobTracker? _playlistJob;
+
+    /// <summary>Reads the state of an add the server queued (over 200 videos), for <see cref="PlaylistJob"/>.</summary>
+    public IStudioPlaylistsApi? PlaylistJobs { get; set; }
+
+    /// <summary>The wait between reads of a queued add's state (tests pass a fast one).</summary>
+    public Func<TimeSpan, CancellationToken, Task> JobDelay { get; set; } = (t, ct) => Task.Delay(t, ct);
 
     /// <param name="language">The page language: suggestions show a video's title in it, as its card does.</param>
     public VideosViewModel(StudioShellViewModel shell, IStudioApi api, Func<IReadOnlyList<string>> loadRecents, Action<IReadOnlyList<string>> saveRecents, Func<DateTimeOffset>? now = null, Func<TimeSpan, CancellationToken, Task>? delay = null, Func<string>? language = null)
@@ -179,12 +186,35 @@ public sealed partial class VideosViewModel : ObservableObject
         }
     }
 
-    public async Task<bool> AddSelectedToPlaylistAsync(string playlistId)
+    /// <summary>
+    /// Adds the selected videos (up to 1000) in one request. Over 200, the server continues the rest as a queued job,
+    /// followed in <see cref="PlaylistJob"/> with its progress and Retry.
+    /// </summary>
+    public async Task<bool> AddSelectedToPlaylistAsync(string playlistId, string playlistTitle = "")
     {
         if (_shell.ActiveChannel is not { } channel || _selected.Count == 0) return false;
+        if (_selected.Count > StudioPlaylists.BulkMax)
+        {
+            ErrorKey = "studio.videos.playlistTooMany";
+            return false;
+        }
         try
         {
-            await _api.AddToPlaylistAsync(channel.Id, playlistId, _selected.ToList());
+            var result = await _api.AddToPlaylistAsync(channel.Id, playlistId, _selected.ToList());
+            if (result.Status == "failed")
+            {
+                ErrorKey = "studio.videos.saveFailed";
+                return false;
+            }
+            if (result.Status == "queued" && result.JobId != null && PlaylistJobs != null)
+            {
+                NoticeKey = null;
+                var job = new AlUmmahNow.Studio.Playlists.PlaylistJobTracker(PlaylistJobs, channel.Id, playlistId, playlistTitle,
+                    new PlaylistAddJob { Id = result.JobId, Status = "queued", Total = result.Pending }, JobDelay, _shell.ReportAuthRequired, CancellationToken.None);
+                PlaylistJob = job;
+                _ = job.FollowAsync();
+                return true;
+            }
             NoticeKey = "studio.videos.addedToPlaylist";
             return true;
         }
@@ -193,6 +223,9 @@ public sealed partial class VideosViewModel : ObservableObject
             return false;
         }
     }
+
+    /// <summary>Hides a finished playlist job's line.</summary>
+    public void DismissPlaylistJob() => PlaylistJob = null;
 
     /// <summary>Soft delete: gone from the channel at once, restorable for 30 days. The UI confirms first.</summary>
     public async Task<int> DeleteAsync(IReadOnlyCollection<string> videoIds)

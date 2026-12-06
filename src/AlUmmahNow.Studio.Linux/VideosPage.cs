@@ -9,6 +9,8 @@ namespace AlUmmahNow.Studio.Linux;
 /// <summary>Manage videos: search, filter, edit one or many, delete to Recently deleted, restore.</summary>
 public sealed class VideosPage
 {
+    private readonly Gtk.Box _playlistJob = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+    private AlUmmahNow.Studio.Playlists.PlaylistJobTracker? _watchedJob;
     private readonly Localizer _l;
     private readonly VideosViewModel _vm;
     private readonly UploadsViewModel _uploads;
@@ -105,6 +107,10 @@ public sealed class VideosPage
         _error.AddCssClass("error");
         _error.SetVisible(false);
         page.Append(_error);
+        _playlistJob.AddCssClass("card");
+        _playlistJob.AddCssClass("aun-pad");
+        _playlistJob.SetVisible(false);
+        page.Append(_playlistJob);
 
         // Selection actions: a gold bar while videos are selected.
         _selectionBar.AddCssClass("selection-bar");
@@ -129,7 +135,7 @@ public sealed class VideosPage
                 b.OnClicked += (_, _) =>
                 {
                     playlistPopover.Popdown();
-                    _ = _vm.AddSelectedToPlaylistAsync(p.Id);
+                    _ = _vm.AddSelectedToPlaylistAsync(p.Id, p.TitleFor(_l.Language));
                 };
                 playlistMenu.Append(b);
             }
@@ -203,6 +209,12 @@ public sealed class VideosPage
                     break;
                 case nameof(VideosViewModel.NoticeKey):
                     if (_vm.NoticeKey is { } n) _toasts.AddToast(Adw.Toast.New(_l[n]));
+                    break;
+                case nameof(VideosViewModel.PlaylistJob):
+                    if (_watchedJob != null) _watchedJob.PropertyChanged -= OnPlaylistJobChanged;
+                    _watchedJob = _vm.PlaylistJob;
+                    if (_watchedJob != null) _watchedJob.PropertyChanged += OnPlaylistJobChanged;
+                    RenderPlaylistJob();
                     break;
             }
         };
@@ -650,5 +662,34 @@ public sealed class VideosPage
         dialog.OnResponse += (_, a) => done.TrySetResult(a.Response == "ok");
         dialog.Present(_window);
         return done.Task;
+    }
+
+    private void OnPlaylistJobChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => RenderPlaylistJob();
+
+    /// <summary>An add the server queued (over 200 videos): its progress, and Retry when it failed.</summary>
+    private void RenderPlaylistJob()
+    {
+        Ui.Clear(_playlistJob);
+        if (_vm.PlaylistJob is not { } job)
+        {
+            _playlistJob.SetVisible(false);
+            return;
+        }
+        _playlistJob.SetVisible(true);
+        var line = Ui.Label(_l.Format(job.StateKey, job.StateArgs));
+        if (job.IsFailed) line.AddCssClass("error");
+        _playlistJob.Append(line);
+        if (job.IsRunning)
+        {
+            var bar = Gtk.ProgressBar.New();
+            bar.SetFraction(job.Fraction);
+            _playlistJob.Append(bar);
+            _playlistJob.Append(Ui.Label(_l.Format("studio.playlists.addProgress", job.ProgressArgs), dim: true));
+        }
+        if (job.IsFailed) _playlistJob.Append(Ui.Label(_l.Format("studio.playlists.errorRef", job.Job.Id), dim: true));
+        var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        if (job.IsFailed || job.ReadFailed) actions.Append(Ui.Button(_l["studio.playlists.retry"], () => _ = job.RetryAsync()));
+        if (!job.IsRunning) actions.Append(Ui.Button(_l["common.close"], () => _vm.DismissPlaylistJob(), "flat"));
+        if (actions.GetFirstChild() != null) _playlistJob.Append(actions);
     }
 }

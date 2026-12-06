@@ -47,7 +47,8 @@ namespace AlUmmahNow.CoreBridge.Studio
         Task<StudioPlaylist> UpdatePlaylistAsync(string channelId, string playlistId, IReadOnlyDictionary<string, string>? titles,
             IReadOnlyDictionary<string, string>? descriptions, CancellationToken cancellationToken = default);
 
-        Task AddToPlaylistAsync(string channelId, string playlistId, IReadOnlyList<string> videoIds, CancellationToken cancellationToken = default);
+        /// <summary>One request (at most 1000 videos); over 200 the server queues the rest as a job.</summary>
+        Task<PlaylistAddResult> AddToPlaylistAsync(string channelId, string playlistId, IReadOnlyList<string> videoIds, CancellationToken cancellationToken = default);
 
         Task<ChannelAnalytics> ChannelAnalyticsAsync(string channelId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default);
 

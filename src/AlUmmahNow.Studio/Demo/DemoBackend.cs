@@ -386,6 +386,9 @@ public sealed class DemoTransport : IApiTransport
     /// <summary>The picture of the channels and accounts, if they have one.</summary>
     public string? Avatar { get; }
 
+    /// <summary>The demo video's thumbnail (0-based), shared with the demo playlists.</summary>
+    public string? ThumbnailFor(int index) => Thumbnail(index);
+
     private string? Thumbnail(int index)
     {
         if (string.IsNullOrEmpty(_thumbs)) return null;
