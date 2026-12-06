@@ -112,7 +112,7 @@ jobs:
           ./scripts/windows-studio-scenario.ps1 $exe ar timeline "" timeline-ar $out
           ./scripts/windows-studio-scenario.ps1 $exe en encode "encode:$source" encode-en $out
           # Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live feature_off leave no tab.
-          $env:AUN_DEMO_FEATURES_OFF = "upload,analytics,bulkSchedule,live,liveChat"
+          $env:AUN_DEMO_FEATURES_OFF = "upload,analytics,bulkSchedule,live,liveChat,livePremieres"
           ./scripts/windows-studio-scenario.ps1 $exe en uploads shell features-off-en $out
           ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell features-off-ar $out
           $env:AUN_DEMO_FEATURES_OFF = ""

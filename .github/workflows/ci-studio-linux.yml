@@ -115,8 +115,8 @@ jobs:
           run ar encode encode:$PWD/source.mp4 encode-ar artifacts/studio
           run en encode encode:$PWD/source.mp4 encode-en artifacts/studio
           # Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live feature_off leave no tab.
-          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat run en uploads shell features-off-en artifacts/studio
-          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat run ar uploads shell features-off-ar artifacts/studio
+          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat,livePremieres run en uploads shell features-off-en artifacts/studio
+          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat,livePremieres run ar uploads shell features-off-ar artifacts/studio
           # Studio screens (E19): live control room, captions and the cue editor, reports, channels and brand kit, pre-encode; dark and light.
           for theme in dark light; do
             for lang in ar en; do
