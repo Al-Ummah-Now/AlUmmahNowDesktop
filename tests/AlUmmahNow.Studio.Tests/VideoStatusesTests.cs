@@ -79,17 +79,19 @@ public sealed class VideoStatusesTests
         Assert.Null(StudioContent.Parse("deleted"));
     }
 
-    private static async Task<VideosViewModel> OwnerAsync()
+    private static async Task<VideosViewModel> OwnerAsync(IApiTransport? transport = null) => (await OwnerAndShellAsync(transport)).Videos;
+
+    private static async Task<(VideosViewModel Videos, StudioShellViewModel Shell)> OwnerAndShellAsync(IApiTransport? transport = null)
     {
         var accounts = new FakeAccounts();
         accounts.Saved.Add(new StudioAccount("u1", null, "A", null, null, false));
         accounts.ActiveId = "u1";
-        var api = new StudioApiClient(new DemoTransport(language: "en", owner: true));
+        var api = new StudioApiClient(transport ?? new DemoTransport(language: "en", owner: true));
         var shell = new StudioShellViewModel(accounts, api);
         var vm = new VideosViewModel(shell, api, () => Array.Empty<string>(), _ => { }, null, (_, _) => Task.CompletedTask);
         await shell.InitializeAsync();
         await vm.LoadAsync();
-        return vm;
+        return (vm, shell);
     }
 
     /// <summary>
@@ -185,5 +187,98 @@ public sealed class VideoStatusesTests
         Assert.Equal(VideoBadge.Tone.Bad, VideoBadge.Of(new StudioVideo { StudioStatus = StudioContentStatus.NotApproved }).Tone);
         Assert.Equal("studio.upload.visibility.private", VideoBadge.Of(new StudioVideo { StudioStatus = StudioContentStatus.Published, IsPublic = false }).Key);
         Assert.Equal("studio.videos.status.processing", VideoBadge.Of(new StudioVideo { Status = StudioVideoStatus.Processing }).Key);
+    }
+
+    private const string DeletedRoute = "GET /api/channels/{id}/content/deleted";
+
+    /// <summary>The owner's demo answers, with a hook that can hold or fail a call first.</summary>
+    private sealed class HookedTransport : IApiTransport
+    {
+        private readonly DemoTransport _demo = new(language: "en", owner: true);
+
+        public Func<ApiRequest, Task>? Before;
+
+        public async Task<string> SendAsync(ApiRequest request, CancellationToken cancellationToken = default)
+        {
+            if (Before is { } before) await before(request);
+            return await _demo.SendAsync(request, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<Suggestion>> SuggestAsync(string text, string? channelId, int limit, CancellationToken cancellationToken = default) =>
+            _demo.SuggestAsync(text, channelId, limit, cancellationToken);
+    }
+
+    [Fact]
+    public async Task OnlyARefusalHidesRecentlyDeleted()
+    {
+        var t = new HookedTransport();
+        var vm = await OwnerAsync(t);
+        vm.ShowDeleted();
+
+        // Busy, offline or a server error: the pill and the open list stay.
+        foreach (var failure in new Exception[] { new RateLimitedException(TimeSpan.FromSeconds(5)), new StudioApiException("offline"), new StudioApiException("boom", 500) })
+        {
+            t.Before = r => r.OperationId == DeletedRoute ? Task.FromException(failure) : Task.CompletedTask;
+            await vm.LoadDeletedAsync();
+            Assert.True(vm.CanSeeDeleted);
+            Assert.True(vm.ShowingDeleted);
+        }
+
+        // 403: Recently deleted is not this account's.
+        t.Before = r => r.OperationId == DeletedRoute ? Task.FromException(new StudioApiException("forbidden", 403)) : Task.CompletedTask;
+        await vm.LoadDeletedAsync();
+        Assert.False(vm.CanSeeDeleted);
+        Assert.False(vm.ShowingDeleted);
+    }
+
+    [Fact]
+    public async Task AnOlderPagesFailureDoesNotShowOnTheNewerList()
+    {
+        var t = new HookedTransport();
+        var vm = await OwnerAsync(t);
+        Assert.True(vm.HasMore);
+        var release = new TaskCompletionSource();
+        t.Before = async r =>
+        {
+            if (r.OperationId != ContentRoute || !r.Query.ContainsKey("cursor")) return;
+            await release.Task;
+            throw new StudioApiException("boom", 500);
+        };
+        var more = vm.LoadMoreAsync();
+        vm.Visibility = StudioVisibilityFilter.Private;
+        for (var i = 0; i < 50 && (vm.IsLoading || vm.Items.Any(v => v.IsPublic)); i++) await Task.Delay(10);
+        Assert.NotEmpty(vm.Items);
+
+        release.SetResult();
+        await more;
+        Assert.Null(vm.ErrorKey);
+        Assert.NotEmpty(vm.Items);
+        Assert.All(vm.Items, v => Assert.False(v.IsPublic));
+    }
+
+    [Fact]
+    public async Task ASearchLeavesRecentlyDeleted()
+    {
+        var vm = await OwnerAsync();
+        vm.ShowDeleted();
+        vm.Search.Submit("khutbah");
+        Assert.False(vm.ShowingDeleted);
+        Assert.Equal("khutbah", vm.Query);
+    }
+
+    [Fact]
+    public async Task AnotherChannelsPillsWaitForItsOwnCounts()
+    {
+        var t = new HookedTransport();
+        var (vm, shell) = await OwnerAndShellAsync(t);
+        Assert.NotNull(vm.Counts);
+        var release = new TaskCompletionSource();
+        t.Before = r => r.OperationId == "GET /api/channels/{id}/content/summary" ? release.Task : Task.CompletedTask;
+        shell.SelectChannel(shell.Channels.Single(c => c.Id != shell.ActiveChannel!.Id));
+        Assert.Null(vm.Counts);
+        Assert.Null(vm.CountOf(StudioContentStatus.Published));
+        release.SetResult();
+        for (var i = 0; i < 50 && vm.Counts == null; i++) await Task.Delay(10);
+        Assert.NotNull(vm.Counts);
     }
 }
