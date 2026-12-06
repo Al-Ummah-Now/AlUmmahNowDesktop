@@ -98,7 +98,7 @@ jobs:
           run ar videos shell bulk-ar artifacts/studio "" bulk
           run en videos shell delete-en artifacts/studio "" delete
           AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="عرض كجدول" run ar analytics shell analytics-ar artifacts/studio
-          AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="Show as a table" run en analytics shell analytics-en artifacts/studio
+          AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="Show as table" run en analytics shell analytics-en artifacts/studio
           AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="المحذوفة مؤخرًا (٣)" run ar videos shell deleted-ar artifacts/studio "" deleted
           AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="Recently deleted (3)" run en videos shell deleted-en artifacts/studio "" deleted
           # Settings pinned at the bottom of the sidebar, every page above it and reachable by scrolling, on screens the size
@@ -191,7 +191,7 @@ jobs:
           grep -P "^check box\tSeerah" artifacts/studio/videos-en.atspi.txt
           # The rows that open the table and the deleted videos have their names, and say whether they are open, before
           # and after they are pressed.
-          for t in "analytics-en:Show as a table" "analytics-ar:عرض كجدول" "deleted-en:Recently deleted (3)" "deleted-ar:المحذوفة مؤخرًا (٣)"; do
+          for t in "analytics-en:Show as table" "analytics-ar:عرض كجدول" "deleted-en:Recently deleted (3)" "deleted-ar:المحذوفة مؤخرًا (٣)"; do
             f=artifacts/studio/${t%%:*}; n=${t#*:}
             grep -P "^toggle button\t\Q$n\E$" $f.atspi.txt
             grep -P "^expandable\tcollapsed\t\Q$n\E$" $f.atspi.txt
@@ -453,6 +453,7 @@ jobs:
             shot captions "" $lang $theme 1440x900; shot captions captions-editor $lang $theme 1440x900
             shot dashboard "" $lang $theme 1440x900; shot dashboard dashboard-welcome $lang $theme 1440x900; shot dashboard dashboard-invite $lang $theme 1440x900
             shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900
+            shot analytics analytics-video $lang $theme 1440x900
             shot brand "" $lang $theme 1440x900; shot brand brand-team $lang $theme 1440x900
             # Comments: Inbox, Held for review, Removed, a reply, two selected, one video's comments, Blocked people.
             shot comments "" $lang $theme 1440x900; shot comments comments-held $lang $theme 1440x900; shot comments comments-removed $lang $theme 1440x900
@@ -467,7 +468,7 @@ jobs:
             shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700
             # Titles (19.5 + 19.9): a bilingual lower third in the brand kit's look and a centred title.
             shot timeline editor-titles $lang $theme 1440x900; shot timeline editor-titles $lang $theme 1024x700
-            n=$((n+35))
+            n=$((n+36))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

@@ -142,6 +142,7 @@ public sealed partial class App : Application
         ICaptionsApi captionsApi;
         IInstitutionApi institutionApi;
         IInsightsApi insightsApi;
+        IStudioAnalyticsApi analyticsApi;
         IStudioLiveApi liveApi;
         IStudioDashboardApi dashboardApi;
         IOnDeviceTranscriber transcriber;
@@ -168,6 +169,7 @@ public sealed partial class App : Application
             captionsApi = demoServices;
             institutionApi = demoServices;
             insightsApi = demoServices;
+            analyticsApi = new DemoStudioAnalytics(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), localizer.Language, DemoClock.Today, DemoHooks.Thumbs);
             liveApi = demoServices;
             dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now);
             renditionsApi = demoServices;
@@ -193,6 +195,7 @@ public sealed partial class App : Application
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
+            analyticsApi = new StudioAnalyticsClient(http);
             liveApi = services;
             dashboardApi = new StudioDashboardClient(http);
             renditionsApi = services;
@@ -295,7 +298,7 @@ public sealed partial class App : Application
                 settingsStore.Save(settings);
             },
             language: () => localizer.Language);
-        var analyticsVm = new AnalyticsViewModel(shell, api, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+        var analyticsVm = new AnalyticsViewModel(shell, api, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, analyticsApi, demo ? TimeZoneInfo.Utc : null);
         var dashboardVm = new DashboardViewModel(
             shell,
             dashboardApi,
@@ -414,6 +417,7 @@ public sealed partial class App : Application
                     && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
             },
             StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
+            StudioPages.Analytics => scene == "analytics-video" ? analyticsVm.IsViewingVideo && analyticsVm.VideoAnalytics != null && analyticsVm.VideoRetention != null : !analyticsVm.IsLoading,
             StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
             StudioPages.Comments => commentsVm.Items.Count > 0 && (scene switch
             {
@@ -552,6 +556,7 @@ public sealed partial class App : Application
             {
                 "edit" or "bulk" or "delete" or "search" or "private" or "deleted" or "deleted-open" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videos.Root.IsLoaded,
                 "captions" or "captions-editor" => captionsVm.Drafts != null,
+                "analytics-video" => !analyticsVm.IsLoading && analyticsVm.TopContent.Count > 0,
                 "reports-video" => insightsVm.Summary != null && insightsVm.VideoStats.Count > 0,
                 _ when act.StartsWith("comments-", StringComparison.Ordinal) => !commentsVm.IsLoading && commentsVm.Items.Count > 0 && comments.Root.IsLoaded,
                 "brand-team" or "emptychannel" or "live-team" => shell.Channels.Count >= 2,
@@ -584,6 +589,7 @@ public sealed partial class App : Application
                 else if (act.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(act);
                 else if (act.StartsWith("comments-", StringComparison.Ordinal)) await comments.RunSceneAsync(act);
                 else if (act.StartsWith("playlists", StringComparison.Ordinal)) playlistsScene = await playlists.RunSceneAsync(act, demoPlaylists);
+                else if (act == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) await analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
                 else if (act == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);
@@ -780,7 +786,7 @@ public sealed partial class App : Application
                     && (scene != "searchfocus" || window.SearchHasFocus)
                     && (act != "pageswitch" || (pageSwitchesWanted > 0 && window.PageSwitches >= pageSwitchesWanted && window.PageOnScreen == StudioPages.Uploads))
                     && (scene != "searchhover" || window.SearchIsHovered)
-                    && (pages.Current != StudioPages.Analytics || !demo || (analytics.PickedIsReadable == true && analytics.ChartIsSeen))
+                    && (pages.Current != StudioPages.Analytics || !demo || analyticsVm.IsViewingVideo || (analytics.PickedIsReadable == true && analytics.ChartIsSeen))
                     && (scene != "cardhover" || analytics.PickedIsHovered)
                     && (scene != "avatar" || look.AvatarPictures >= 3)
                     && look.Mirrored == 0 && look.Unreadable == 0
@@ -812,6 +818,7 @@ public sealed partial class App : Application
                         && (!demo || pages.Current switch
                         {
                             StudioPages.Dashboard => dashboardVm.HasLoaded && !dashboardVm.IsLoading,
+                            StudioPages.Analytics => !analyticsVm.IsLoading && (act != "analytics-video" || (analyticsVm.IsViewingVideo && !analyticsVm.IsVideoLoading && analyticsVm.VideoAnalytics != null)),
                             StudioPages.Uploads => (string.IsNullOrEmpty(DemoHooks.WatchDir) || uploadsDone)
                                 && (act != "preencode" || ((string.IsNullOrEmpty(DemoHooks.StageDir) || snapshot.Count >= 5) && uploadsDone)),
                             StudioPages.Videos => !videosVm.IsLoading

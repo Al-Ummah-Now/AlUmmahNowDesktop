@@ -111,7 +111,8 @@ internal sealed class InsightsPage
         try
         {
             var ids = new List<string?> { null };
-            var names = new List<string> { _l["studio.insights.wholeChannel"] };
+            var whole = _vm.ActiveChannel is { } ch ? _l.Join(_l["studio.insights.wholeChannel"], ch.Name) : _l["studio.insights.wholeChannel"];
+            var names = new List<string> { whole };
             foreach (var v in _vm.Videos)
             {
                 ids.Add(v.Id);

@@ -83,6 +83,7 @@ Func<string, IUploadService> uploadServiceFor;
 ICaptionsApi captionsApi;
 IInstitutionApi institutionApi;
 IInsightsApi insightsApi;
+IStudioAnalyticsApi analyticsApi;
 IStudioLiveApi liveApi;
 IStudioDashboardApi dashboardApi;
 IOnDeviceTranscriber transcriber;
@@ -108,6 +109,7 @@ if (demo)
     captionsApi = demoServices;
     institutionApi = demoServices;
     insightsApi = demoServices;
+    analyticsApi = new DemoStudioAnalytics(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), localizer.Language, DemoClock.Today, DemoHooks.Thumbs);
     liveApi = demoServices;
     dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now);
     renditionsApi = demoServices;
@@ -133,6 +135,7 @@ else
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
+    analyticsApi = new StudioAnalyticsClient(http);
     liveApi = services;
     dashboardApi = new StudioDashboardClient(http);
     renditionsApi = services;
@@ -215,7 +218,7 @@ app.OnActivate += (_, _) =>
             settingsStore.Save(settings);
         },
         language: () => localizer.Language);
-    var analyticsVm = new AnalyticsViewModel(shell, api, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    var analyticsVm = new AnalyticsViewModel(shell, api, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, analyticsApi, demo ? TimeZoneInfo.Utc : null);
     var dashboardVm = new DashboardViewModel(
         shell,
         dashboardApi,
@@ -345,6 +348,7 @@ app.OnActivate += (_, _) =>
                 && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
         },
         StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
+        StudioPages.Analytics => scene == "analytics-video" ? analyticsVm.IsViewingVideo && analyticsVm.VideoAnalytics != null && analyticsVm.VideoRetention != null : !analyticsVm.IsLoading,
         StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
         StudioPages.Comments => comments.IsSettled && commentsVm.Items.Count > 0 && (scene switch
         {
@@ -437,6 +441,7 @@ app.OnActivate += (_, _) =>
             else if (scene.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(scene);
             else if (scene.StartsWith("comments-", StringComparison.Ordinal)) _ = comments.RunSceneAsync(scene);
             else if (scene.StartsWith("playlists", StringComparison.Ordinal)) _ = RunPlaylistsSceneAsync();
+            else if (scene == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) _ = analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
             else if (scene == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
             else if (scene == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);

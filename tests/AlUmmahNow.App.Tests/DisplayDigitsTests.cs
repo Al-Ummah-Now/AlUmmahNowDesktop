@@ -21,7 +21,7 @@ public class DisplayDigitsTests
         l.Bytes(12_900_000), l.Bytes(512), l.Money(12.69m, "USD"), l.Money(1500m, "EUR"),
         l.Views(1234), l.SignedPercent(0.12), l.SignedPercent(-0.05), l.WatchTime(54000), l.WatchTime(1800),
         l.CountNoun(1234, "likes"), l.CountNoun(42, "comments"), l.RelativeTime(Day.AddMinutes(-5), Day),
-        l.Format("studio.analytics.days", 28), l.Format("studio.upload.progress", l.Bytes(1024), l.Bytes(2048)),
+        l.ShortDateTime(Day), l.Format("studio.analytics.days", 28), l.Format("studio.upload.progress", l.Bytes(1024), l.Bytes(2048)),
         l.Format("studio.videos.deleteBody", 30), l.Format("admin.stepup.body", 15), l.Format("passkey.error.limit", 10),
     };
 
@@ -240,6 +240,8 @@ public class DisplayDigitsTests
         ["src/AlUmmahNow.CoreBridge/Studio/StudioServices.cs"] = "ISO dates on the wire",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioDashboard.cs"] = "API query values and ISO dates on the wire",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioComments.cs"] = "API query values",
+        ["src/AlUmmahNow.CoreBridge/Studio/StudioAnalytics.cs"] = "API query values and ISO dates on the wire",
+        ["src/AlUmmahNow.Studio/Demo/DemoStudioAnalytics.cs"] = "demo API pagination cursor",
         ["src/AlUmmahNow.CoreBridge/ShortLinks.cs"] = "short-link URL query values on the wire",
         ["src/AlUmmahNow.CoreBridge/Temporary/HttpCatalogClient.cs"] = "API query values",
         ["src/AlUmmahNow.CoreBridge/Temporary/HttpLiveClient.cs"] = "API query values",
