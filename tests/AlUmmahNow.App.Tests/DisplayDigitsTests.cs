@@ -246,6 +246,7 @@ public class DisplayDigitsTests
         ["src/AlUmmahNow.CoreBridge/Studio/StudioComments.cs"] = "API query values",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioAnalytics.cs"] = "API query values and ISO dates on the wire",
         ["src/AlUmmahNow.Studio/Demo/DemoStudioAnalytics.cs"] = "demo API pagination cursor",
+        ["src/AlUmmahNow.CoreBridge/Studio/StudioProfile.cs"] = "Quran edition id in the request body",
         ["src/AlUmmahNow.CoreBridge/ShortLinks.cs"] = "short-link URL query values on the wire",
         ["src/AlUmmahNow.CoreBridge/Temporary/HttpCatalogClient.cs"] = "API query values",
         ["src/AlUmmahNow.CoreBridge/Temporary/HttpLiveClient.cs"] = "API query values",

@@ -269,7 +269,7 @@ public sealed class DemoTransport : IApiTransport
                 {
                     UserFeatures.Upload, UserFeatures.CreateChannel, UserFeatures.Live, UserFeatures.LiveChat, UserFeatures.CaptionsTranscribe, UserFeatures.CaptionsTranslate,
                     UserFeatures.InlineTranslate, UserFeatures.ViewerTranslatedTitles, UserFeatures.QuranEditions, UserFeatures.QuranText, UserFeatures.AudioTracks,
-                    UserFeatures.SiteDomains, UserFeatures.SocialAutopost, UserFeatures.YoutubeImport, UserFeatures.AiCategorySuggest, UserFeatures.BulkSchedule,
+                    UserFeatures.SiteDomains, UserFeatures.SocialAutopost, UserFeatures.YoutubeImport, UserFeatures.AiCategorySuggest, UserFeatures.BulkSchedule, UserFeatures.OfflineDownloads,
                 };
                 return Json(new { version = 1, features = keys.ToDictionary(k => k, k => !_off.Contains(k)) });
             }

@@ -369,6 +369,35 @@ public sealed partial class StudioShellViewModel : ObservableObject
         await RefreshNameAsync(account.UserId);
     }
 
+    /// <summary>
+    /// Reads the channels again after the active one was edited (its name, handle or picture): the switcher and the
+    /// header follow, the window stays where it is and no page reloads. A failure keeps what is shown.
+    /// </summary>
+    public async Task RefreshChannelsAsync()
+    {
+        var account = ActiveAccount;
+        if (account == null || account.NeedsReauth) return;
+        var generation = _loadGeneration;
+        IReadOnlyList<StudioChannel> channels;
+        try
+        {
+            channels = await _api.ListMyChannelsAsync();
+        }
+        catch (Exception ex) when (ex is StudioApiException || ex is RateLimitedException || ex is OperationCanceledException || ex is AuthRequiredException)
+        {
+            Logger.Warn("channels did not refresh", ex);
+            return;
+        }
+
+        if (generation != _loadGeneration || ActiveAccount?.UserId != account.UserId) return;
+        var usable = channels.Where(c => !c.IsSuspended).ToList();
+        var activeId = ActiveChannel?.Id;
+        if (activeId == null || usable.FirstOrDefault(c => c.Id == activeId) is not { } fresh) return;
+        Channels = usable;
+        // The same channel, newer details: no ChannelChanged, so pages keep their state
+        ActiveChannel = fresh;
+    }
+
     /// <summary>Reads the active account's resolved name. A failure keeps the name already known.</summary>
     private async Task RefreshNameAsync(string userId)
     {
