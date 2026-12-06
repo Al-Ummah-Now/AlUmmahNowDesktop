@@ -489,7 +489,7 @@ app.OnActivate += (_, _) =>
             else if (scene == "preencode") uploadsVm.Start();
             else if (scene == "signout") window.AskSignOut();
             else if (scene == "searchfocus") window.FocusSearch();
-            else if (scene is "scheduled" or "schedulepick" or "schedulesoon" or "schedulesoonpick") uploads.RunScene(scene);
+            else if (scene is "schedulepick" or "schedulesoon" or "schedulesoonpick" || (scene == "scheduled" && pages.Current == StudioPages.Uploads)) uploads.RunScene(scene);
             else if (scene == "active") AlUmmahNow.Studio.Demo.DemoEncodeBackend.Seed(encode, Path.GetTempPath());
             // The demo's second channel has no videos: the Videos empty state.
             else if (scene == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));

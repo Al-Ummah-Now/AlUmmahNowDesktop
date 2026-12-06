@@ -592,7 +592,8 @@ public sealed partial class App : Application
             {
                 "edit" or "bulk" or "delete" or "search" or "private" or "deleted" or "deleted-open" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videos.Root.IsLoaded,
                 // The owner's channel (73 videos): the status pills and their counts are in
-                "allvideos" or "processing" or "failed" or "scheduled" or "drafts" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
+                "allvideos" or "processing" or "failed" or "drafts" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
+                "scheduled" when pages.Current == StudioPages.Videos => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
                 "captions" or "captions-editor" => captionsVm.Drafts != null,
                 "analytics-video" => !analyticsVm.IsLoading && analyticsVm.TopContent.Count > 0,
                 "reports-video" => insightsVm.Summary != null && insightsVm.VideoStats.Count > 0,
@@ -616,7 +617,7 @@ public sealed partial class App : Application
                 else if (act == "searchfocus") window.FocusSearch();
                 else if (act == "sidebar") await window.CheckSidebarAsync();
                 else if (act == "addpasskey") _ = window.AddPasskeyAsync();
-                else if (act is "scheduled" or "schedulepick" or "schedulesoon" or "schedulesoonpick") uploads.RunScene(act);
+                else if (act is "schedulepick" or "schedulesoon" or "schedulesoonpick" || (act == "scheduled" && pages.Current == StudioPages.Uploads)) uploads.RunScene(act);
                 else if (act == "active")
                 {
                     AlUmmahNow.Studio.Demo.DemoEncodeBackend.Seed(encode, Path.GetTempPath());
@@ -831,7 +832,7 @@ public sealed partial class App : Application
                     && (act != "sidebar" || window.SidebarProblem == "")
                     // Every page of the list as you scroll (0.1.7 stopped at 30 of the owner's 73), as many as its pill counts
                     && (act != "allvideos" || videos.ListIsWhole)
-                    && (act is not ("processing" or "failed" or "scheduled" or "drafts") || (videosVm.Status == StudioContent.Parse(act) && videosVm.Items.Count == videosVm.CountOf(videosVm.Status) && videosVm.Items.All(v => v.StudioStatus == videosVm.Status)))
+                    && (pages.Current != StudioPages.Videos || act is not ("processing" or "failed" or "scheduled" or "drafts") || (videosVm.Status == StudioContent.Parse(act) && videosVm.Items.Count == videosVm.CountOf(videosVm.Status) && videosVm.Items.All(v => v.StudioStatus == videosVm.Status)))
                     && (scene != "searchfocus" || window.SearchHasFocus)
                     && (act != "pageswitch" || (pageSwitchesWanted > 0 && window.PageSwitches >= pageSwitchesWanted && window.PageOnScreen == StudioPages.Uploads))
                     && (scene != "searchhover" || window.SearchIsHovered)
