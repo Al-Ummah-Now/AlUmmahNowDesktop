@@ -398,7 +398,7 @@ public sealed partial class StudioLiveViewModel
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             Logger.Warn("premiere not changed", ex);
-            if (ex is StudioApiException { IsFeatureOff: true }) _ = _shell.RefreshFeaturesAsync();
+            if (ex is StudioApiException apiEx && IsLiveFeatureHidden(apiEx)) _ = _shell.RefreshFeaturesAsync(force: true);
             PremiereNoticeIsError = true;
             PremiereNoticeKey = ex is StudioApiException api ? MapLiveError(api) : "studio.live.error.generic";
         }

@@ -260,14 +260,17 @@ public sealed class LivePlanTests
         await shell.InitializeAsync();
         for (var i = 0; i < 40 && vm.Streams.Count == 0; i++) await Task.Delay(25);
 
-        // Health poll keeps EventType on a live stream (N1)
+        // Health poll keeps EventType on a live stream even when ApplyStreamState clones it (N1)
         var liveStream = vm.Streams.First(s => s.HasEncoderIngest);
         await vm.SelectStreamAsync(liveStream);
-        vm.SettingsEventType = "jumuah";
+        vm.SettingsEventType = "taraweeh";
         await vm.SaveSettingsAsync();
-        Assert.Equal("jumuah", vm.SelectedStream?.EventType);
+        Assert.Equal("taraweeh", vm.SelectedStream?.EventType);
+        Assert.Equal(StudioLiveStatus.Scheduled, vm.SelectedStream?.Status);
+        services.SimulateEncoderOnAir();
         await vm.RefreshHealthAsync();
-        Assert.Equal("jumuah", vm.SelectedStream?.EventType);
+        Assert.Equal(StudioLiveStatus.Live, vm.SelectedStream?.Status);
+        Assert.Equal("taraweeh", vm.SelectedStream?.EventType);
 
         // Switching channel clears picked premiere draft (N2)
         vm.PremiereVideo = new StudioVideo { Id = "v-pick", Title = "Draft pick", IsPublic = false, Status = StudioVideoStatus.Ready };
