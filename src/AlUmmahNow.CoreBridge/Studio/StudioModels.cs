@@ -93,6 +93,9 @@ namespace AlUmmahNow.CoreBridge.Studio
         public StudioVisibilityFilter Visibility { get; set; }
         public string? Cursor { get; set; }
         public int Limit { get; set; } = 30;
+
+        /// <summary>"video" or "short" (the playlist picker's Videos / Shorts); null: both.</summary>
+        public string? Format { get; set; }
     }
 
     /// <summary>Fields to change on one video; null leaves a field unchanged.</summary>

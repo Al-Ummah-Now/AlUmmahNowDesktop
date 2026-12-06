@@ -170,6 +170,9 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         /// <summary>New playlists only: the chosen videos, in order (the API adds them in the same request).</summary>
         public IList<string> VideoIds { get; } = new List<string>();
+
+        /// <summary>A change of order alone: only sortMode, sortField and sortDirection are sent (the web's changeSort).</summary>
+        public bool SortOnly { get; set; }
     }
 
     /// <summary>Studio → Playlists (web PlaylistManager, NewPlaylistPage, PlaylistEditor), with the channelId header.</summary>
@@ -252,19 +255,31 @@ namespace AlUmmahNow.CoreBridge.Studio
             localized.TryGetValue(language, out var t) && !string.IsNullOrWhiteSpace(t) ? t : fallback;
 
         /// <summary>The JSON body of a create or save (createBody / patchBody on the web).</summary>
+        private static void WriteSort(Utf8JsonWriter w, PlaylistSort sort)
+        {
+            w.WriteString("sortMode", sort.Mode == PlaylistSortMode.Auto ? "auto" : "manual");
+            w.WriteString("sortField", Key(sort.Field));
+            w.WriteString("sortDirection", sort.Direction == PlaylistSortDirection.Asc ? "asc" : "desc");
+        }
+
         public static string Body(PlaylistDraft draft, bool create)
         {
             using var stream = new MemoryStream();
             using (var w = new Utf8JsonWriter(stream))
             {
                 w.WriteStartObject();
+                if (draft.SortOnly && !create)
+                {
+                    WriteSort(w, draft.Sort);
+                    w.WriteEndObject();
+                    w.Flush();
+                    return Encoding.UTF8.GetString(stream.ToArray());
+                }
                 Text(w, "title", "titleLocalized", draft.Titles, MaxTitle);
                 Text(w, "description", "descriptionLocalized", draft.Descriptions, MaxDescription);
                 w.WriteString("visibility", Key(draft.Visibility));
                 w.WriteBoolean("isPublic", draft.Visibility != PlaylistVisibility.Private);
-                w.WriteString("sortMode", draft.Sort.Mode == PlaylistSortMode.Auto ? "auto" : "manual");
-                w.WriteString("sortField", Key(draft.Sort.Field));
-                w.WriteString("sortDirection", draft.Sort.Direction == PlaylistSortDirection.Asc ? "asc" : "desc");
+                WriteSort(w, draft.Sort);
                 if (create)
                 {
                     if (draft.VideoIds.Count > 0)

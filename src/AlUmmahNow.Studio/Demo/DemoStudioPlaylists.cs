@@ -47,6 +47,9 @@ public sealed class DemoStudioPlaylists : IStudioPlaylistsApi
     /// <summary>Queued jobs fail (until Retry clears it), as a job the server gave up on.</summary>
     public bool FailJobs { get; set; }
 
+    /// <summary>The last saved draft (tests).</summary>
+    public PlaylistDraft? LastSave { get; private set; }
+
     public IReadOnlyList<string> Deleted => _deleted;
     private readonly List<string> _deleted = new();
 
@@ -131,7 +134,9 @@ public sealed class DemoStudioPlaylists : IStudioPlaylistsApi
         lock (_gate)
         {
             var (info, videos) = Find(playlistId);
-            Apply(info, draft);
+            LastSave = draft;
+            if (draft.SortOnly) info.Sort = draft.Sort;
+            else Apply(info, draft);
             Refresh(info, videos);
             return Task.FromResult(Copy(info));
         }

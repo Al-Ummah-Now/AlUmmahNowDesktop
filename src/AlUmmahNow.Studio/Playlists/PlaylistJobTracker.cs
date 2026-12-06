@@ -18,7 +18,7 @@ public sealed partial class PlaylistJobTracker : ObservableObject
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly Action _authRequired;
     private readonly CancellationToken _cancel;
-    private bool _following;
+    private Task? _follow;
 
     [ObservableProperty] private PlaylistAddJob _job;
     [ObservableProperty] private bool _isRetrying;
@@ -73,11 +73,15 @@ public sealed partial class PlaylistJobTracker : ObservableObject
         OnPropertyChanged(nameof(Fraction));
     }
 
-    /// <summary>Reads the job's state every 3 seconds until it ends.</summary>
-    public async Task FollowAsync()
+    /// <summary>Reads the job's state every 3 seconds until it ends. A second call waits for the same reading.</summary>
+    public Task FollowAsync()
     {
-        if (_following) return;
-        _following = true;
+        if (_follow is { IsCompleted: false } running) return running;
+        return _follow = FollowCoreAsync();
+    }
+
+    private async Task FollowCoreAsync()
+    {
         try
         {
             while (!Job.IsFinished && !_cancel.IsCancellationRequested)
@@ -100,10 +104,6 @@ public sealed partial class PlaylistJobTracker : ObservableObject
             // The job keeps running on the server; only its state could not be read.
             Logger.Warn("playlist job state did not load", ex);
             ReadFailed = true;
-        }
-        finally
-        {
-            _following = false;
         }
     }
 

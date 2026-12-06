@@ -40,6 +40,7 @@ public sealed partial class PlaylistsViewModel : ObservableObject
         _delay = delay ?? ((t, ct) => Task.Delay(t, ct));
         _shell.ChannelChanged += (_, _) =>
         {
+            Editor?.Dispose();
             Editor = null;
             Items = Array.Empty<StudioPlaylistInfo>();
             Cursor = null;
@@ -154,7 +155,8 @@ public sealed partial class PlaylistsViewModel : ObservableObject
     public async Task EditAsync(StudioPlaylistInfo playlist)
     {
         if (ChannelId is not { } channel) return;
-        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, playlist, _delay) { Language = Language };
+        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, playlist, _delay) { Language = Language, Confirm = Confirm };
+        Editor?.Dispose();
         Editor = editor;
         await editor.LoadAsync();
     }
@@ -163,12 +165,13 @@ public sealed partial class PlaylistsViewModel : ObservableObject
     public PlaylistEditorViewModel? New()
     {
         if (ChannelId is not { } channel) return null;
-        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, null, _delay) { Language = Language };
+        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, null, _delay) { Language = Language, Confirm = Confirm };
         editor.Created += (_, created) =>
         {
             Items = new[] { created }.Concat(Items.Where(p => p.Id != created.Id)).ToList();
             OnPropertyChanged(nameof(IsEmpty));
         };
+        Editor?.Dispose();
         Editor = editor;
         // A new playlist's videos are optional; the picker is open from the start, as on the web.
         editor.OpenPicker();

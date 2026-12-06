@@ -6,6 +6,7 @@ using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Playlists;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -291,6 +292,7 @@ internal sealed class PlaylistsPage
         private readonly ComboBox _format = new() { MinWidth = 140 };
         private readonly StackPanel _pickerList = new() { Spacing = 4 };
         private readonly TextBlock _pickerStatus = Ui.Text("", dim: true);
+        private Button _pickerRetry = null!;
         private readonly TextBlock _picked = new() { VerticalAlignment = VerticalAlignment.Center };
         private readonly Button _pickerMore;
         private readonly Button _pickerCancel;
@@ -429,6 +431,9 @@ internal sealed class PlaylistsPage
             bulk.Children.Add(_picked);
             picker.Children.Add(bulk);
             picker.Children.Add(_pickerStatus);
+            _pickerRetry = Ui.Button(l["studio.playlists.tryAgain"], () => _ = _vm.LoadPickerAsync(), id: "PlaylistPickerRetry");
+            _pickerRetry.Visibility = Visibility.Collapsed;
+            picker.Children.Add(_pickerRetry);
             picker.Children.Add(_pickerList);
             _pickerMore = Ui.Button(l["studio.playlist.loadLater"], () => _ = _vm.LoadPickerAsync(more: true));
             _pickerMore.HorizontalAlignment = HorizontalAlignment.Center;
@@ -476,7 +481,7 @@ internal sealed class PlaylistsPage
             {
                 var isNew = _vm.IsNew;
                 _title.Text = isNew ? _l["studio.playlists.newPlaylistHeading"] : _vm.Playlist!.TitleIn(_l.Language);
-                _count.Text = isNew ? _l["studio.playlists.newPlaylistHelp"] : Count(_l, _vm.Items.Count);
+                _count.Text = isNew ? _l["studio.playlists.newPlaylistHelp"] : Count(_l, _vm.VideosCount);
                 Shown(_view, !isNew);
                 if (changed is null or nameof(PlaylistEditorViewModel.Playlist))
                 {
@@ -616,7 +621,7 @@ internal sealed class PlaylistsPage
                 {
                     var badges = new List<string>();
                     if (item.Video.IsShort) badges.Add(_l["studio.playlists.shortBadge"]);
-                    if (item.Video.UploadStatus is "processing" or "uploading" or "queued") badges.Add(_l["studio.playlists.processingBadge"]);
+                    if (item.Video.UploadStatus is { Length: > 0 } uploadStatus && uploadStatus != "ready") badges.Add(_l["studio.playlists.processingBadge"]);
                     if (!item.Video.IsPublic) badges.Add(_l["studio.playlist.privateLabel"]);
                     if (badges.Count > 0) text.Children.Add(Ui.Text(_l.Join(badges), dim: true));
                 }
@@ -663,6 +668,7 @@ internal sealed class PlaylistsPage
                 : _vm.PickerFailed ? _l["studio.playlists.loadVideosFailed"]
                 : _vm.PickerVideos.Count == 0 ? _l[string.IsNullOrWhiteSpace(_vm.PickerSearch) ? "studio.playlists.noChannelVideos" : "studio.playlists.noMatches"]
                 : null);
+            Shown(_pickerRetry, _vm.PickerFailed && !_vm.PickerLoading);
             Shown(_pickerMore, _vm.PickerCursor != null);
             Shown(_pickerCancel, !_vm.IsNew);
             if (_vm.IsNew)

@@ -23,6 +23,10 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     private readonly CancellationTokenSource _life = new();
     private CancellationTokenSource? _pickerDelay;
     private int _pickerGeneration;
+    private int _loadGeneration;
+    private bool _loadingMore;
+    private bool _pickerLoadingMore;
+    private bool _detailsLoaded;
 
     [ObservableProperty] private StudioPlaylistInfo? _playlist;
     [ObservableProperty] private string _nameEn = "";
@@ -97,7 +101,11 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     partial void OnIsSavingChanged(bool value) => OnPropertyChanged(nameof(CanSave));
     partial void OnPlaylistChanged(StudioPlaylistInfo? value) => OnPropertyChanged(nameof(IsNew));
     partial void OnSortModeChanged(PlaylistSortMode value) => OnPropertyChanged(nameof(IsManual));
-    partial void OnItemsChanged(IReadOnlyList<StudioPlaylistItem> value) => OnPropertyChanged(nameof(CoverChoices));
+    partial void OnItemsChanged(IReadOnlyList<StudioPlaylistItem> value)
+    {
+        OnPropertyChanged(nameof(CoverChoices));
+        OnPropertyChanged(nameof(VideosCount));
+    }
 
     private void Fill(StudioPlaylistInfo p)
     {
@@ -128,20 +136,43 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
         return d;
     }
 
-    /// <summary>The playlist's videos, first page (or the next with <paramref name="more"/>).</summary>
+    /// <summary>The videos in the header: the playlist's own count once known.</summary>
+    public int VideosCount => Math.Max(Playlist?.VideosCount ?? 0, Items.Count);
+
+    /// <summary>
+    /// The playlist's videos, first page (or the next with <paramref name="more"/>). The first load fills the form;
+    /// later loads (after an add, a finished job, a new order) keep what was typed and take only the order, as the
+    /// web's <c>load(true)</c>.
+    /// </summary>
     public async Task LoadAsync(bool more = false)
     {
-        if (Playlist is not { } p || (more && NextOffset == null)) return;
-        IsLoading = !more;
+        if (Playlist is not { } p || (more && (NextOffset == null || _loadingMore))) return;
+        var generation = more ? _loadGeneration : ++_loadGeneration;
+        if (more) _loadingMore = true;
+        else IsLoading = true;
         LoadFailed = false;
         try
         {
             var page = await _api.ItemsAsync(_channelId, p.Id, more ? NextOffset ?? 0 : 0, StudioPlaylists.ItemsPageSize, _life.Token);
-            Items = more ? Items.Concat(page.Items).ToList() : page.Items;
+            if (generation != _loadGeneration) return;
+            Items = more ? Items.Concat(page.Items.Where(i => Items.All(x => x.Id != i.Id))).ToList() : page.Items;
             NextOffset = page.NextOffset;
             if (!more)
             {
-                Fill(page.Playlist.Id.Length > 0 ? page.Playlist : p);
+                var latest = page.Playlist.Id.Length > 0 ? page.Playlist : p;
+                if (_detailsLoaded)
+                {
+                    Playlist = latest;
+                    SortMode = latest.Sort.Mode;
+                    SortField = latest.Sort.Field;
+                    SortDirection = latest.Sort.Direction;
+                }
+                else
+                {
+                    Fill(latest);
+                    _detailsLoaded = true;
+                }
+                OnPropertyChanged(nameof(VideosCount));
             }
         }
         catch (AuthRequiredException)
@@ -151,11 +182,12 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException or OperationCanceledException)
         {
             Logger.Warn("playlist videos did not load", ex);
-            LoadFailed = true;
+            if (generation == _loadGeneration) LoadFailed = true;
         }
         finally
         {
-            IsLoading = false;
+            if (more) _loadingMore = false;
+            else if (generation == _loadGeneration) IsLoading = false;
         }
     }
 
@@ -174,6 +206,7 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
             if (Playlist is { } p)
             {
                 Playlist = await _api.SaveAsync(_channelId, p.Id, Draft(), _life.Token);
+                OnPropertyChanged(nameof(VideosCount));
                 Say("studio.playlists.detailsSaved");
                 return true;
             }
@@ -182,6 +215,7 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
             foreach (var id in Picked) draft.VideoIds.Add(id);
             var (created, add) = await _api.CreateAsync(_channelId, draft, _life.Token);
             Playlist = created;
+            _detailsLoaded = true;
             Picked = Array.Empty<string>();
             Created?.Invoke(this, created);
             var title = created.TitleIn(Language());
@@ -207,9 +241,14 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
         }
     }
 
-    /// <summary>Changes the order: saved at once, as on the web; an automatic order sorts the videos again.</summary>
+    /// <summary>
+    /// Changes the order: saved at once, as on the web, and only the order (unsaved names and descriptions stay
+    /// unsaved); an automatic order sorts the videos again. When it fails, the order goes back.
+    /// </summary>
     public async Task SetSortAsync(PlaylistSortMode mode, PlaylistSortField field, PlaylistSortDirection direction)
     {
+        var before = (SortMode, SortField, SortDirection);
+        if (before == (mode, field, direction)) return;
         SortMode = mode;
         SortField = field;
         SortDirection = direction;
@@ -217,7 +256,8 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
         IsBusy = true;
         try
         {
-            Playlist = await _api.SaveAsync(_channelId, p.Id, Draft(), _life.Token);
+            var saved = await _api.SaveAsync(_channelId, p.Id, new PlaylistDraft { SortOnly = true, Sort = new PlaylistSort { Mode = mode, Field = field, Direction = direction } }, _life.Token);
+            Playlist = saved;
             Say("studio.playlists.sortSaved");
             await LoadAsync();
         }
@@ -228,6 +268,7 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException or OperationCanceledException)
         {
             Logger.Warn("playlist order was not saved", ex);
+            (SortMode, SortField, SortDirection) = before;
             Say("studio.playlists.sortFailed", error: true);
         }
         finally
@@ -283,16 +324,29 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
         }
     }
 
+    /// <summary>Asks before a video leaves the playlist ("studio.playlist.removeConfirm", the video's title).</summary>
+    public Func<string, object[], Task<bool>> Confirm { get; set; } = (_, _) => Task.FromResult(true);
+
+    /// <summary>Removes a video after asking; the video itself is not deleted.</summary>
     public async Task RemoveAsync(StudioPlaylistItem item)
     {
         if (Playlist is not { } p) return;
+        var title = item.Video?.TitleIn(Language()) ?? item.Id;
+        if (!await Confirm("studio.playlist.removeConfirm", new object[] { title })) return;
         IsBusy = true;
         try
         {
             await _api.RemoveAsync(_channelId, p.Id, new[] { item.Id }, _life.Token);
             Items = Items.Where(x => x.Id != item.Id).ToList();
+            // The next page starts one earlier now, so no video is skipped
+            if (NextOffset is int next) NextOffset = Math.Max(0, next - 1);
+            if (Playlist is { } now)
+            {
+                now.VideosCount = Math.Max(0, now.VideosCount - 1);
+                OnPropertyChanged(nameof(VideosCount));
+            }
             if (CoverVideoId == item.Id) CoverVideoId = null;
-            Say("studio.playlists.removedOne", false, item.Video?.TitleIn(Language()) ?? item.Id);
+            Say("studio.playlists.removedOne", false, title);
         }
         catch (AuthRequiredException)
         {
@@ -348,16 +402,19 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     /// <summary>The channel's videos for the picker, a page at a time (Videos / Shorts filter as the web's Format).</summary>
     public async Task LoadPickerAsync(bool more = false)
     {
-        if (more && PickerCursor == null) return;
+        if (more && (PickerCursor == null || _pickerLoadingMore)) return;
         var generation = more ? _pickerGeneration : ++_pickerGeneration;
+        if (more) _pickerLoadingMore = true;
         PickerLoading = true;
         PickerFailed = false;
         try
         {
-            var page = await _videos.ListVideosAsync(new StudioVideoQuery { ChannelId = _channelId, Text = PickerSearch, Cursor = more ? PickerCursor : null, Limit = 30 }, _life.Token);
+            // The server filters Videos / Shorts (format), so every page is full
+            var format = PickerFormat switch { "videos" => "video", "shorts" => "short", _ => null };
+            var page = await _videos.ListVideosAsync(new StudioVideoQuery { ChannelId = _channelId, Text = PickerSearch, Cursor = more ? PickerCursor : null, Limit = 30, Format = format }, _life.Token);
             if (generation != _pickerGeneration) return;
-            var rows = page.Items.Where(v => PickerFormat == "all" || (PickerFormat == "shorts") == v.IsShort).ToList();
-            PickerVideos = more ? PickerVideos.Concat(rows).ToList() : rows;
+            var rows = page.Items.Where(v => format == null || (format == "short") == v.IsShort).ToList();
+            PickerVideos = more ? PickerVideos.Concat(rows.Where(v => PickerVideos.All(x => x.Id != v.Id))).ToList() : rows;
             PickerCursor = page.Cursor;
         }
         catch (AuthRequiredException)
@@ -371,6 +428,7 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
         }
         finally
         {
+            if (more) _pickerLoadingMore = false;
             if (generation == _pickerGeneration) PickerLoading = false;
         }
     }
@@ -450,6 +508,7 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
 
     public void Dispose()
     {
+        _pickerDelay?.Cancel();
         _life.Cancel();
         _life.Dispose();
     }

@@ -43,6 +43,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             r.Query["filter"] = query.Visibility == StudioVisibilityFilter.Public ? "public" : query.Visibility == StudioVisibilityFilter.Private ? "private" : "all";
             if (!string.IsNullOrWhiteSpace(query.Text)) r.Query["q"] = query.Text!.Trim();
             if (!string.IsNullOrEmpty(query.Cursor)) r.Query["cursor"] = query.Cursor!;
+            if (query.Format is "video" or "short") r.Query["format"] = query.Format;
             using var doc = await SendAsync(r, cancellationToken).ConfigureAwait(false);
             var items = Array(doc.RootElement, "data").Select(ReadVideo).Where(v => v.ChannelId.Length == 0 || v.ChannelId == query.ChannelId).ToList();
             var cursor = Str(doc.RootElement, "cursor");

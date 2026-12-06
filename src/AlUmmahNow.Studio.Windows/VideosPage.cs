@@ -588,7 +588,16 @@ internal sealed class VideosPage
         if (job.IsRunning) message = _l.Join(message, _l.Format("studio.playlists.addProgress", job.ProgressArgs));
         if (job.IsFailed) message = _l.Join(message, _l.Format("studio.playlists.errorRef", job.Job.Id));
         _playlistJob.IsClosable = !job.IsRunning;
-        _playlistJob.ActionButton = job.IsFailed || job.ReadFailed ? Ui.Button(_l["studio.playlists.retry"], () => _ = job.RetryAsync(), id: "VideosPlaylistJobRetry") : null;
+        if (job.IsFailed || job.ReadFailed)
+        {
+            var retry = Ui.Button(_l["studio.playlists.retry"], () => _ = job.RetryAsync(), id: "VideosPlaylistJobRetry");
+            retry.IsEnabled = !job.IsRetrying;
+            _playlistJob.ActionButton = retry;
+        }
+        else
+        {
+            _playlistJob.ActionButton = null;
+        }
         Ui.Show(_playlistJob, message);
     }
 }

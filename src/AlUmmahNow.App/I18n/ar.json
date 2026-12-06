@@ -1430,5 +1430,8 @@
   "studio.playlists.loadingPlaylists": "جارٍ تحميل قوائم التشغيل…",
   "studio.playlists.save": "حفظ",
   "studio.playlists.saving": "جارٍ الحفظ…",
-  "studio.videos.playlistTooMany": "اختر حتى ١٠٠٠ مرئي في المرة الواحدة."
+  "studio.videos.playlistTooMany": "اختر حتى ١٠٠٠ مرئي في المرة الواحدة.",
+  "studio.playlist.removeConfirm.heading": "إزالة من قائمة التشغيل؟",
+  "studio.playlist.removeConfirm": "ستُزال «{0}» من قائمة التشغيل هذه. لن يُحذف المرئي نفسه.",
+  "studio.playlist.removeConfirm.ok": "إزالة"
 }

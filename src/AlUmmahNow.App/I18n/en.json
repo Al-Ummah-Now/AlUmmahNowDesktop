@@ -1430,5 +1430,8 @@
   "studio.playlists.loadingPlaylists": "Loading playlists…",
   "studio.playlists.save": "Save",
   "studio.playlists.saving": "Saving…",
-  "studio.videos.playlistTooMany": "Choose up to 1,000 videos at a time."
+  "studio.videos.playlistTooMany": "Choose up to 1,000 videos at a time.",
+  "studio.playlist.removeConfirm.heading": "Remove from playlist?",
+  "studio.playlist.removeConfirm": "“{0}” is removed from this playlist. The video itself is not deleted.",
+  "studio.playlist.removeConfirm.ok": "Remove"
 }

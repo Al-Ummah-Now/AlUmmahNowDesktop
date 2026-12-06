@@ -191,7 +191,7 @@ public sealed class PlaylistsViewModelTests
     {
         var (shell, api, _) = await ScreensSetup.ShellAsync();
         var demo = new DemoStudioPlaylists();
-        var vm = new PlaylistsViewModel(shell, demo, api, Now);
+        var vm = new PlaylistsViewModel(shell, demo, api, Now) { Confirm = (_, _) => Task.FromResult(true) };
         await vm.LoadAsync();
         await vm.EditAsync(vm.Items.First(p => p.Id == "demo-p1"));
         var editor = vm.Editor!;
@@ -241,6 +241,79 @@ public sealed class PlaylistsViewModelTests
         Assert.Equal(before, editor.Items.Select(i => i.Id).ToArray());
         Assert.Equal("studio.playlists.autoNoDrag", editor.NoticeKey);
         Assert.True(editor.NoticeIsError);
+    }
+
+    [Fact]
+    public async Task AnOrderChangeSendsOnlyTheOrderAndKeepsTypedDetails()
+    {
+        var (shell, api, _) = await ScreensSetup.ShellAsync();
+        var demo = new DemoStudioPlaylists();
+        var vm = new PlaylistsViewModel(shell, demo, api, Now);
+        await vm.LoadAsync();
+        await vm.EditAsync(vm.Items.First(p => p.Id == "demo-p1"));
+        var editor = vm.Editor!;
+        editor.NameEn = "Typed, not saved";
+        await editor.SetSortAsync(PlaylistSortMode.Auto, PlaylistSortField.Views, PlaylistSortDirection.Desc);
+        Assert.True(demo.LastSave!.SortOnly);
+        Assert.Equal("Typed, not saved", editor.NameEn);
+        Assert.NotEqual("Typed, not saved", (await demo.ItemsAsync("c1", "demo-p1", 0, 10)).Playlist.Title);
+        var body = StudioPlaylists.Body(demo.LastSave, create: false);
+        using var doc = JsonDocument.Parse(body);
+        Assert.Equal(new[] { "sortMode", "sortField", "sortDirection" }, doc.RootElement.EnumerateObject().Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task RemovingAsksFirstAndTheNextPageSkipsNothing()
+    {
+        var (shell, api, _) = await ScreensSetup.ShellAsync();
+        var demo = new DemoStudioPlaylists();
+        var asked = new List<string>();
+        var answer = false;
+        var vm = new PlaylistsViewModel(shell, demo, api, Now) { Confirm = (k, _) => { asked.Add(k); return Task.FromResult(answer); } };
+        await vm.LoadAsync();
+        await vm.EditAsync(vm.Items.First(p => p.Id == "demo-p1"));
+        var editor = vm.Editor!;
+        var count = editor.VideosCount;
+        await editor.RemoveAsync(editor.Items[0]);
+        Assert.Equal("studio.playlist.removeConfirm", Assert.Single(asked));
+        Assert.Equal(count, editor.Items.Count);
+        answer = true;
+        editor.NextOffset = 3;
+        await editor.RemoveAsync(editor.Items[0]);
+        Assert.Equal(count - 1, editor.Items.Count);
+        Assert.Equal(count - 1, editor.VideosCount);
+        Assert.Equal(2, editor.NextOffset);
+    }
+
+    [Fact]
+    public async Task ASecondFollowWaitsForTheSameReading()
+    {
+        var gate = new TaskCompletionSource();
+        var reads = 0;
+        var demo = new DemoStudioPlaylists { FailJobs = true };
+        var job = new PlaylistJobTracker(demo, "c1", "demo-p1", "T", new PlaylistAddJob { Id = "job-x", Status = "queued", Total = 10 },
+            async (_, _) => { reads++; await gate.Task; }, () => { }, CancellationToken.None);
+        var first = job.FollowAsync();
+        var second = job.FollowAsync();
+        Assert.Same(first, second);
+        Assert.False(second.IsCompleted);
+        gate.SetResult();
+        await second;
+        Assert.Equal(1, reads);
+    }
+
+    [Fact]
+    public async Task ThePickersFormatIsFilteredByTheServer()
+    {
+        var (shell, api, t) = await ScreensSetup.ShellAsync();
+        var demo = new DemoStudioPlaylists();
+        var vm = new PlaylistsViewModel(shell, demo, api, Now);
+        await vm.LoadAsync();
+        await vm.EditAsync(vm.Items.First(p => p.Id == "demo-p1"));
+        var editor = vm.Editor!;
+        editor.PickerFormat = "shorts";
+        await editor.LoadPickerAsync();
+        Assert.Contains(t.Calls("get_VideosList"), r => r.Query.TryGetValue("format", out var f) && f == "short");
     }
 
     [Fact]

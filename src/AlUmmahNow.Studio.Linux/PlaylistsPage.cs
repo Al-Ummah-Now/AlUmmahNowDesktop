@@ -133,11 +133,25 @@ public sealed class PlaylistsPage
         foreach (var p in _vm.Items) _list.Append(Row(p));
     }
 
+    // The list's thumbnails, kept across renders: typing in the search never downloads them again.
+    private readonly Dictionary<string, Gtk.Widget> _listThumbs = new();
+
+    private Gtk.Widget ListThumb(string? url)
+    {
+        if (url is not { Length: > 0 }) return Ui.Thumbnail(null, 128, 72);
+        if (_listThumbs.TryGetValue(url, out var thumb))
+        {
+            if (thumb.GetParent() is Gtk.Box parent) parent.Remove(thumb);
+            return thumb;
+        }
+        return _listThumbs[url] = Ui.Thumbnail(url, 128, 72);
+    }
+
     private Gtk.Widget Row(StudioPlaylistInfo p)
     {
         var title = p.TitleIn(_l.Language);
         var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 14);
-        row.Append(Ui.Thumbnail(p.ThumbnailUrl, 128, 72));
+        row.Append(ListThumb(p.ThumbnailUrl));
         var text = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         text.SetHexpand(true);
         text.SetValign(Gtk.Align.Center);
@@ -270,6 +284,7 @@ public sealed class PlaylistsPage
         private readonly Gtk.DropDown _format;
         private readonly Gtk.Box _pickerList = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         private readonly Gtk.Label _pickerStatus = Ui.Label("", dim: true);
+        private Gtk.Button _pickerRetry = null!;
         private readonly Gtk.Label _picked = Ui.Label("", dim: true);
         private readonly Gtk.Button _pickerMore;
         private readonly Gtk.Button _addPicked;
@@ -418,6 +433,10 @@ public sealed class PlaylistsPage
             bulk.Append(_picked);
             _picker.Append(bulk);
             _picker.Append(_pickerStatus);
+            _pickerRetry = Ui.Button(l["studio.playlists.tryAgain"], () => _ = _vm.LoadPickerAsync());
+            _pickerRetry.SetHalign(Gtk.Align.Start);
+            _pickerRetry.SetVisible(false);
+            _picker.Append(_pickerRetry);
             _picker.Append(_pickerList);
             _pickerMore = Ui.Button(l["studio.playlist.loadLater"], () => _ = _vm.LoadPickerAsync(more: true));
             _pickerMore.SetHalign(Gtk.Align.Center);
@@ -489,7 +508,7 @@ public sealed class PlaylistsPage
             {
                 var isNew = _vm.IsNew;
                 _title.SetText(isNew ? _l["studio.playlists.newPlaylistHeading"] : _vm.Playlist!.TitleIn(_l.Language));
-                _count.SetText(isNew ? _l["studio.playlists.newPlaylistHelp"] : Count(_l, _vm.Items.Count));
+                _count.SetText(isNew ? _l["studio.playlists.newPlaylistHelp"] : Count(_l, _vm.VideosCount));
                 _view.SetVisible(!isNew);
                 if (changed is null or nameof(PlaylistEditorViewModel.Playlist))
                 {
@@ -655,7 +674,7 @@ public sealed class PlaylistsPage
                 {
                     var badges = new List<string>();
                     if (item.Video.IsShort) badges.Add(_l["studio.playlists.shortBadge"]);
-                    if (item.Video.UploadStatus is "processing" or "uploading" or "queued") badges.Add(_l["studio.playlists.processingBadge"]);
+                    if (item.Video.UploadStatus is { Length: > 0 } uploadStatus && uploadStatus != "ready") badges.Add(_l["studio.playlists.processingBadge"]);
                     if (!item.Video.IsPublic) badges.Add(_l["studio.playlist.privateLabel"]);
                     if (badges.Count > 0) text.Append(Ui.Label(_l.Join(badges), dim: true));
                 }
@@ -698,6 +717,7 @@ public sealed class PlaylistsPage
                 : _vm.PickerFailed ? _l["studio.playlists.loadVideosFailed"]
                 : _vm.PickerVideos.Count == 0 ? _l[string.IsNullOrWhiteSpace(_vm.PickerSearch) ? "studio.playlists.noChannelVideos" : "studio.playlists.noMatches"]
                 : null);
+            _pickerRetry.SetVisible(_vm.PickerFailed && !_vm.PickerLoading);
             _pickerMore.SetVisible(_vm.PickerCursor != null);
             if (_vm.IsNew)
             {

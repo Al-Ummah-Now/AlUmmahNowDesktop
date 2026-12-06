@@ -688,7 +688,12 @@ public sealed class VideosPage
         }
         if (job.IsFailed) _playlistJob.Append(Ui.Label(_l.Format("studio.playlists.errorRef", job.Job.Id), dim: true));
         var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        if (job.IsFailed || job.ReadFailed) actions.Append(Ui.Button(_l["studio.playlists.retry"], () => _ = job.RetryAsync()));
+        if (job.IsFailed || job.ReadFailed)
+        {
+            var retry = Ui.Button(_l["studio.playlists.retry"], () => _ = job.RetryAsync());
+            retry.SetSensitive(!job.IsRetrying);
+            actions.Append(retry);
+        }
         if (!job.IsRunning) actions.Append(Ui.Button(_l["common.close"], () => _vm.DismissPlaylistJob(), "flat"));
         if (actions.GetFirstChild() != null) _playlistJob.Append(actions);
     }
