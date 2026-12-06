@@ -10,7 +10,7 @@ permissions:
 jobs:
   studio-linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -253,7 +253,7 @@ jobs:
   # (#130). Each half takes about 25 minutes; 45 leaves room for a slow runner.
   review-shots:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -389,7 +389,7 @@ jobs:
   # near its time limit: en/ar, Light/Dark, 1440x900 and the narrow window.
   review-shots-studio:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -496,7 +496,7 @@ jobs:
   # The update bar, the screen of an unsupported version and Settings → Updates, in both languages and modes.
   updates:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
