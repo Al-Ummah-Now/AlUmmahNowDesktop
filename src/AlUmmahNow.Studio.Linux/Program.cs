@@ -330,6 +330,20 @@ app.OnActivate += (_, _) =>
     var institutionVm = new InstitutionViewModel(shell, institutionApi);
     var brand = new BrandPage(localizer, institutionVm, window.Window);
     var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    liveVm.FindVideos = async (channelId, text) =>
+        (await api.ListVideosAsync(new StudioVideoQuery { ChannelId = channelId, Text = text, Visibility = StudioVisibilityFilter.Private, Limit = 30 })).Items;
+    liveVm.OpenWatchPage = stream =>
+    {
+        // Never a production page from a demo or QA build
+        var host = environment.Name == "prod" && !demo ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+        if (!demo) browser.Open(LivePlan.WatchUri(host, localizer.Language, stream.Id));
+    };
+    liveVm.OpenVideo = id =>
+    {
+        if (shell.ActiveChannel is not { } ch) return;
+        window.ShowPage(StudioPages.Videos);
+        _ = videos.EditAsync(api, ch.Id, id);
+    };
     var livePage = new LivePage(localizer, liveVm, window.Window);
     var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
     var posts = new PostsPage(localizer, postsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
@@ -407,6 +421,7 @@ app.OnActivate += (_, _) =>
         StudioPages.Live => scene switch
         {
             "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
+            _ when LivePlanScenes.Is(scene) => LivePlanScenes.Ok(liveVm, scene),
             "live-onair" => liveVm.Phase == StudioGoLivePhase.Live && liveVm.IsSignalArriving && liveVm.StreamState?.BitrateKbps > 0
                 && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
             _ => liveVm.Ingest != null && !liveVm.IsKeyRevealed && liveVm.Phase == StudioGoLivePhase.Ready
@@ -529,6 +544,7 @@ app.OnActivate += (_, _) =>
                 _ = channelActions.LeaveAsync();
             }
             else if (scene == "nochannel") { }
+            else if (LivePlanScenes.Is(scene)) _ = LivePlanScenes.RunAsync(liveVm, scene, localizer.Language, liveVm.Now);
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
             else if (scene == "live-onair")
             {

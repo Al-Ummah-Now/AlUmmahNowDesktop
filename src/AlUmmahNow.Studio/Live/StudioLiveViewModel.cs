@@ -255,7 +255,11 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
     partial void OnNextCursorChanged(string? value) => OnPropertyChanged(nameof(HasMore));
 
-    partial void OnSelectedStreamChanged(StudioLiveStream? value) => NotifyHealthChanged();
+    partial void OnSelectedStreamChanged(StudioLiveStream? value)
+    {
+        NotifyHealthChanged();
+        ResetSettings(value);
+    }
 
     partial void OnStreamStateChanged(StudioLiveState? value) => NotifyHealthChanged();
 
@@ -943,6 +947,13 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             return;
         }
 
+        var (start, startProblem) = Offers.Schedule ? ReadDraftStart(required: false) : (null, null);
+        if (startProblem != null)
+        {
+            ErrorKey = startProblem;
+            return;
+        }
+
         var scopeKey = CurrentScopeKey;
         var createGen = Interlocked.Increment(ref _createGeneration);
         IsCreating = true;
@@ -950,17 +961,22 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         ClearNotice();
         try
         {
+            var (eventType, chat) = DraftOptions();
             var created = await _api.CreateLiveStreamAsync(new StudioLiveCreateRequest
             {
                 Title = title,
                 Description = (DraftDescription ?? "").Trim(),
                 IsPrivate = DraftIsPrivate,
+                ScheduledStartTime = start,
+                EventType = eventType,
+                Chat = chat,
             }, channel.Id);
             if (createGen != _createGeneration || CurrentScopeKey != scopeKey) return;
 
             DraftTitle = "";
             DraftDescription = "";
             DraftIsPrivate = false;
+            ClearPlanDrafts();
             Streams = new[] { created }.Concat(Streams.Where(s => s.Id != created.Id)).ToList();
             await SelectStreamCoreAsync(created, _loadGeneration);
             if (createGen == _createGeneration && CurrentScopeKey == scopeKey && channel.Role == ChannelRole.Owner)

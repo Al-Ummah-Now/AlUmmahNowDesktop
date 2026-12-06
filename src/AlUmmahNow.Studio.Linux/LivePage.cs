@@ -28,6 +28,7 @@ public sealed class LivePage
     private readonly Gtk.Entry _titleEntry = Gtk.Entry.New();
     private readonly Gtk.Entry _descEntry = Gtk.Entry.New();
     private readonly Gtk.CheckButton _privateCheck;
+    private readonly LivePlanUi _plan;
     private readonly Gtk.Button _createButton;
 
     private readonly Gtk.Label _loadingStreams = Ui.Label("", dim: true);
@@ -151,9 +152,13 @@ public sealed class LivePage
         privateRow.Append(privateHint);
         createBody.Append(privateRow);
 
+        _plan = new LivePlanUi(l, vm);
+        createBody.Append(_plan.StreamExtras);
         _createButton = Ui.Button(l["studio.live.create"], () => _ = _vm.CreateStreamAsync(), "suggested-action");
         _createCard = Ui.Card(createBody, _createButton);
+        page.Append(_plan.KindChoice);
         page.Append(_createCard);
+        page.Append(_plan.PremiereCard);
 
         // Card 2: Channel's live streams
         var streamsBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
@@ -174,6 +179,8 @@ public sealed class LivePage
         _loadMoreButton.SetHalign(Gtk.Align.Start);
         streamsBody.Append(_loadMoreButton);
         page.Append(Ui.Card(streamsBody));
+        page.Append(_plan.ManageCard);
+        page.Append(_plan.SettingsCard);
 
         // Card 3: Stream health & Go live / End stream controls
         var healthBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
@@ -441,7 +448,8 @@ public sealed class LivePage
         Ui.Status(_error, _vm.ErrorKey is { } err ? _l[err] : null);
         Ui.Status(_notice, _vm.FormattedNotice(_l));
 
-        _createCard.SetVisible(_vm.CanManage);
+        _createCard.SetVisible(_vm.ShowsStreamForm);
+        _plan.Render();
         _syncing = true;
         try
         {
@@ -482,8 +490,8 @@ public sealed class LivePage
             var statusText = _l["studio.live.status." + StatusKey(stream.Status)];
             var kindText = stream.HasEncoderIngest ? null : _l["studio.live.premiere"];
             var visText = stream.IsPrivate ? _l["studio.live.private"] : null;
-            var createdText = stream.DateCreated is { } dt ? _l.Format("studio.live.created", _l.Date(dt)) : null;
-            text.Append(Ui.Label(_l.Join(statusText, kindText, visText, createdText), dim: true));
+            var eventText = stream.EventType is { } type ? _l[LivePlan.EventKey(type)] : null;
+            text.Append(Ui.Label(_l.Join(statusText, kindText, eventText, visText, StudioLiveViewModel.RowWhen(_l, stream)), dim: true));
             row.Append(text);
 
             var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -499,6 +507,11 @@ public sealed class LivePage
                 var target = stream;
                 var selectName = _l.Format("studio.live.selectName", stream.Title);
                 actions.Append(SayButton(_l["studio.live.select"], selectName, () => _ = _vm.SelectStreamAsync(target)));
+            }
+
+            {
+                var target = stream;
+                actions.Append(SayButton(_l["studio.live.watch"], _l.Format("studio.live.watchName", stream.Title), () => _vm.OpenWatch(target), "flat"));
             }
 
             if (_vm.CanManage)

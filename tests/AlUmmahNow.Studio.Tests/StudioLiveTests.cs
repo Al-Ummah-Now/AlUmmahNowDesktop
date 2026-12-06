@@ -2030,5 +2030,11 @@ public sealed class StudioLiveTests : IDisposable
             OnModerateChat != null ? OnModerateChat(streamId, messageId, action) : inner.ModerateLiveChatAsync(streamId, messageId, action, channelId, ct);
         public Task<StudioLiveChatSettings> UpdateLiveChatSettingsAsync(string streamId, StudioLiveChatSettings settings, string? channelId = null, CancellationToken ct = default) =>
             inner.UpdateLiveChatSettingsAsync(streamId, settings, channelId, ct);
+        public Task<StudioLiveStream> UpdateLiveStreamAsync(string streamId, StudioLiveUpdate update, string? channelId = null, CancellationToken ct = default) =>
+            inner.UpdateLiveStreamAsync(streamId, update, channelId, ct);
+        public Task<StudioLiveStream> SchedulePremiereAsync(string videoId, StudioPremiereRequest request, string? channelId = null, CancellationToken ct = default) =>
+            inner.SchedulePremiereAsync(videoId, request, channelId, ct);
+        public Task<StudioLiveStream> SwapPremiereAsync(string streamId, string videoId, string? channelId = null, CancellationToken ct = default) =>
+            inner.SwapPremiereAsync(streamId, videoId, channelId, ct);
     }
 }
