@@ -60,6 +60,8 @@ public sealed partial class VideosViewModel : ObservableObject
             now);
         Search.Submitted += (_, q) =>
         {
+            // A search (the page's, or the header's) asks for videos: it leaves Recently deleted.
+            if (q.Length > 0) ShowingDeleted = false;
             Query = q;
             _ = LoadAsync();
         };
@@ -67,6 +69,8 @@ public sealed partial class VideosViewModel : ObservableObject
         {
             Query = "";
             Search.Text = "";
+            // The last channel's counts must not sit on this channel's pills while they load.
+            Counts = null;
             _ = LoadAsync();
         };
     }
@@ -248,13 +252,18 @@ public sealed partial class VideosViewModel : ObservableObject
             Deleted = list;
             CanSeeDeleted = true;
         }
-        catch (Exception ex) when (ex is StudioApiException || ex is RateLimitedException)
+        catch (StudioApiException ex) when (ex.Status == 403)
         {
             // Owner-only on the server; editors simply don't see the list (or its pill).
-            Logger.Warn("recently deleted unavailable", ex);
+            Logger.Info("recently deleted is not this account's");
             Deleted = Array.Empty<DeletedVideo>();
             CanSeeDeleted = false;
             ShowingDeleted = false;
+        }
+        catch (Exception ex) when (ex is StudioApiException || ex is RateLimitedException)
+        {
+            // Offline, busy or a server error: the pill (and the list, if open) stays as it was until the next read.
+            Logger.Warn("recently deleted unavailable", ex);
         }
         catch (AuthRequiredException)
         {
@@ -417,8 +426,12 @@ public sealed partial class VideosViewModel : ObservableObject
             Cursor = page.Cursor;
             Items = cursor == null ? fresh.ToList() : Items.Concat(fresh).GroupBy(v => v.Id).Select(g => g.First()).ToList();
         }
-        catch (Exception ex) when (Handle(ex, "studio.videos.loadFailed"))
+        catch (Exception ex) when (gen == _generation && Handle(ex, "studio.videos.loadFailed"))
         {
+        }
+        catch (Exception ex) when (gen != _generation && Stale(ex))
+        {
+            // A page of an older list (a filter or status changed since): its error isn't the newer list's.
         }
         finally
         {
@@ -443,6 +456,22 @@ public sealed partial class VideosViewModel : ObservableObject
         catch (StudioApiException ex)
         {
             Logger.Warn("video refresh failed", ex);
+        }
+    }
+
+    /// <summary>The failure of a load that a newer one replaced: only signing in again still matters.</summary>
+    private bool Stale(Exception ex)
+    {
+        switch (ex)
+        {
+            case AuthRequiredException:
+                _shell.ReportAuthRequired();
+                return true;
+            case StudioApiException or RateLimitedException or OperationCanceledException:
+                Logger.Info("an older videos page failed: " + ex.Message);
+                return true;
+            default:
+                return false;
         }
     }
 
