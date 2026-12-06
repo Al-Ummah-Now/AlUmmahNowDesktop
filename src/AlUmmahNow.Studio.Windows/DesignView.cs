@@ -8,7 +8,6 @@ using AlUmmahNow.Studio.Customization.Design;
 #if DEMO_HOOKS
 using AlUmmahNow.Studio.Demo;
 #endif
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -32,7 +31,7 @@ internal sealed class DesignView
 {
     private readonly Localizer _l;
     private readonly DesignViewModel _vm;
-    private readonly DispatcherQueue _ui;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue _ui;
     private readonly TextBlock _loading;
     private readonly StackPanel _failed = new() { Spacing = 8 };
     private readonly StackPanel _upsell = Ui.Card(10);
@@ -82,7 +81,7 @@ internal sealed class DesignView
     {
         _l = l;
         _vm = vm;
-        _ui = DispatcherQueue.GetForCurrentThread();
+        _ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         vm.Confirm = ConfirmKeys.For(root, l);
         vm.Open = open;
 
