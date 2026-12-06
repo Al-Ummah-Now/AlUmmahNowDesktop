@@ -39,6 +39,9 @@ public sealed class StudioPages
     /// <summary>Social (web Studio → Social): auto-post, feeds and webhooks, for owners and channel admins while socialAutopost is on.</summary>
     public const string Social = "social";
 
+    /// <summary>Site (web Studio → Site): owners and channel admins of a channel that has a white-label site.</summary>
+    public const string Site = "site";
+
     /// <summary>Channels and brand kit (E19 19.9).</summary>
     public const string Brand = "brand";
     public const string Encode = "encode";
@@ -48,15 +51,16 @@ public sealed class StudioPages
     public const string Settings = "settings";
 
     /// <summary>
-    /// Navigation order: the web's (lib/studio/nav.ts: Dashboard, Content (Videos, Live, Move from YouTube, Posts), Analytics, Comments, Playlists, Customisation, Social, …, Settings with its Brand kit),
+    /// Navigation order: the web's (lib/studio/nav.ts: Dashboard, Content (Videos, Live, Move from YouTube, Posts), Analytics, Comments, Playlists, Customisation, Social, Site, …, Settings with its Brand kit),
     /// Upload first after Dashboard as the web rail's Upload button, and the desktop's own tools (Captions, Encode, Editor) before Brand
     /// and Settings.
     /// </summary>
-    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, YoutubeImport, Posts, Analytics, Reports, Comments, Playlists, Customization, Social, Captions, Encode, Timeline, Brand, Settings };
+    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, YoutubeImport, Posts, Analytics, Reports, Comments, Playlists, Customization, Social, Site, Captions, Encode, Timeline, Brand, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
     private string _shown;
+    private AlUmmahNow.Studio.Site.SiteViewModel? _site;
 
     public StudioPages(StudioShellViewModel shell, AnalyticsViewModel analytics, string requested = Dashboard)
     {
@@ -75,6 +79,17 @@ public sealed class StudioPages
         {
             if (e.PropertyName == nameof(AnalyticsViewModel.IsHidden)) Update();
         };
+    }
+
+    /// <summary>Site follows <paramref name="site"/>: it shows once the channel's site is read, and leaves with it.</summary>
+    public void Watch(AlUmmahNow.Studio.Site.SiteViewModel site)
+    {
+        _site = site;
+        site.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AlUmmahNow.Studio.Site.SiteViewModel.HasSite)) Update();
+        };
+        Update();
     }
 
     /// <summary>The page last chosen (startup tab, a click). It comes back when it reappears.</summary>
@@ -105,6 +120,8 @@ public sealed class StudioPages
         Playlists => Can("playlist.manage"),
         Customization => Can("channel.edit"),
         Social => _shell.Features.IsOn(UserFeatures.SocialAutopost) && Can("channel.edit"),
+        // Only once the channel's site has been read (web nav: channel.edit and the channel has a site)
+        Site => _site?.HasSite == true && Can("channel.edit"),
         _ => true,
     };
 

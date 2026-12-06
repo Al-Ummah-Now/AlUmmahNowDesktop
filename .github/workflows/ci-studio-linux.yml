@@ -191,6 +191,14 @@ jobs:
               run $lang social shell $scene-$lang artifacts/studio "" $scene
             done
           done
+          # Site (E19 §13): the settings with the menu, search engines with a new redirect, a new page being named,
+          # own domains with a domain waiting for DNS, and a page in the block editor.
+          for lang in ar en; do
+            run $lang site shell site-$lang artifacts/studio
+            for scene in site-menu site-seo site-pages site-domains site-page; do
+              run $lang site shell $scene-$lang artifacts/studio "" $scene
+            done
+          done
           # Editor (19.5): the cut timeline in both languages and themes, a real GES export, and a real pre-encode
           # (GStreamer per rung, Core packaging) against the demo server.
           for theme in dark light; do
@@ -210,8 +218,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 262)"
-          test "$pass_count" = 262
+          echo "RESULT PASS count: $pass_count (expected 274)"
+          test "$pass_count" = 274
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -282,6 +290,29 @@ jobs:
           grep -P "^button\tTry again$" artifacts/studio/social-deliveries-en.atspi.txt
           grep -P "^button\tCopy secret$" artifacts/studio/social-webhooks-en.atspi.txt
           grep -P "^button\tنسخ السرّ$" artifacts/studio/social-webhooks-ar.atspi.txt
+          # Site: the settings, pages, domains and page editor controls are named for screen readers in both languages.
+          grep -P "^button\tSave$" artifacts/studio/site-en.atspi.txt
+          grep -P "^button\tحفظ$" artifacts/studio/site-ar.atspi.txt
+          grep -P "^button\tAdd item$" artifacts/studio/site-menu-en.atspi.txt
+          grep -P "^button\tإضافة عنصر$" artifacts/studio/site-menu-ar.atspi.txt
+          grep -P "^button\tAdd redirect$" artifacts/studio/site-seo-en.atspi.txt
+          grep -P "^button\tإضافة تحويل$" artifacts/studio/site-seo-ar.atspi.txt
+          grep -P "^button\tCreate page$" artifacts/studio/site-pages-en.atspi.txt
+          grep -P "^button\tإنشاء الصفحة$" artifacts/studio/site-pages-ar.atspi.txt
+          # GTK4 names a labelled button by its own label (LABELLED_BY), so the row's title and the button are checked apart
+          grep -P "^label\t/about-us/$" artifacts/studio/site-pages-en.atspi.txt
+          grep -P "^button\tEdit$" artifacts/studio/site-pages-en.atspi.txt
+          grep -P "^button\tCheck now$" artifacts/studio/site-domains-en.atspi.txt
+          grep -P "^button\tتحقق الآن$" artifacts/studio/site-domains-ar.atspi.txt
+          grep -P "^label\twww.noor-demo.qa-sites.alummahnow.com$" artifacts/studio/site-domains-en.atspi.txt
+          grep -P "^button\tRemove$" artifacts/studio/site-domains-en.atspi.txt
+          grep -P "^label\twww.noor-demo.qa-sites.alummahnow.com$" artifacts/studio/site-domains-ar.atspi.txt
+          grep -P "^button\tإزالة$" artifacts/studio/site-domains-ar.atspi.txt
+          grep -P "^button\tSave page$" artifacts/studio/site-page-en.atspi.txt
+          grep -P "^button\tحفظ الصفحة$" artifacts/studio/site-page-ar.atspi.txt
+          grep -P "^button\tBack to draft$" artifacts/studio/site-page-en.atspi.txt
+          grep -P "^button\tإعادة إلى مسودة$" artifacts/studio/site-page-ar.atspi.txt
+          grep -P "^button\tAdd block$" artifacts/studio/site-page-en.atspi.txt
           grep -P "^button\tSave and publish$" artifacts/studio/captions-editor-en-dark.atspi.txt
           grep -P "^button\tحفظ ونشر$" artifacts/studio/captions-editor-ar-dark.atspi.txt
           grep -P "^button\tExport CSV$" artifacts/studio/reports-video-en-dark.atspi.txt
@@ -579,6 +610,10 @@ jobs:
             shot social "" $lang $theme 1440x900; shot social social-telegram $lang $theme 1440x900; shot social social-browser $lang $theme 1440x900
             shot social social-templates $lang $theme 1440x900; shot social social-deliveries $lang $theme 1440x900; shot social social-webhooks $lang $theme 1440x900
             shot social "" $lang $theme 1024x820
+            # Site: the settings, the menu, search engines with a new redirect, a new page, own domains, the page editor.
+            shot site "" $lang $theme 1440x900; shot site site-menu $lang $theme 1440x900; shot site site-seo $lang $theme 1440x900
+            shot site site-pages $lang $theme 1440x900; shot site site-domains $lang $theme 1440x900; shot site site-page $lang $theme 1440x900
+            shot site "" $lang $theme 1024x820
             shot uploads preencode $lang $theme 1440x900
             # Content → Posts: the list, Scheduled, New post, a poll, two images, an article's Edit, a locked Edit, Delete with Undo.
             shot posts "" $lang $theme 1440x900; shot posts posts-scheduled $lang $theme 1440x900; shot posts posts-new $lang $theme 1440x900; shot posts posts-poll $lang $theme 1440x900; shot posts posts-image $lang $theme 1440x900; shot posts posts-edit $lang $theme 1440x900; shot posts posts-locked $lang $theme 1440x900; shot posts posts-deleted $lang $theme 1440x900
@@ -613,7 +648,7 @@ jobs:
             shot youtube youtube-pick $lang $theme 1024x820; shot youtube youtube-review $lang $theme 1024x820
             # Live planning (wiki E17): a planned stream, the premiere form and a premiere's own page.
             shot live live-plan $lang $theme 1440x900; shot live live-premiere $lang $theme 1440x900; shot live live-premiere-manage $lang $theme 1440x900
-            n=$((n+95))
+            n=$((n+102))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n
