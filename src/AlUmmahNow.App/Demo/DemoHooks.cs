@@ -35,6 +35,8 @@ namespace AlUmmahNow.App.Demo
         public static string? EndFile => V("AUN_END_FILE");
         public static bool DiagnosticsOn => V("AUN_DEMO_DIAGNOSTICS") == "on";
         public static string? FeaturesOff => V("AUN_DEMO_FEATURES_OFF");
+        /// <summary>CI: <c>owner</c> serves the owner's production shape (a super admin on Unlimited, 73 videos).</summary>
+        public static string? DemoChannel => V("AUN_DEMO_CHANNEL");
         public static string? Thumbs => V("AUN_DEMO_THUMBS");
         public static string? Today => V("AUN_DEMO_TODAY");
         public static string? Stream => V("AUN_DEMO_STREAM");
@@ -98,6 +100,7 @@ namespace AlUmmahNow.App.Demo
         public static string? EndFile => null;
         public static bool DiagnosticsOn => false;
         public static string? FeaturesOff => null;
+        public static string? DemoChannel => null;
         public static string? Thumbs => null;
         public static string? Today => null;
         public static string? Stream => null;

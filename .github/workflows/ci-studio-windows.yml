@@ -125,6 +125,18 @@ jobs:
           if (-not (Select-String -Quiet -SimpleMatch "page=uploads upload=True analytics=True bulkSchedule=True live=True" "artifacts/studio/shell-en.txt")) { throw "shell-en lost Upload, Analytics or Live" }
           if (-not (Select-String -Quiet -SimpleMatch "`tPage_uploads`t" "artifacts/studio/shell-en.uia.txt")) { throw "shell-en has no Upload tab" }
           if (-not (Select-String -Quiet -SimpleMatch "`tPage_live`t" "artifacts/studio/shell-en.uia.txt")) { throw "shell-en has no Live tab" }
+          # Clicking Upload closed Studio 0.1.7 (a page went back into a new scroll host while its old one still held it).
+          # On the owner's shape (super admin, Unlimited, 73 videos): away from Upload to every page and back, twice.
+          $env:AUN_DEMO_CHANNEL = "owner"
+          ./scripts/windows-studio-scenario.ps1 $exe en uploads shell pageswitch-en $out "" pageswitch
+          ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell pageswitch-ar $out "" pageswitch
+          $env:AUN_DEMO_CHANNEL = ""
+          foreach ($n in "pageswitch-en","pageswitch-ar") {
+            if (Test-Path "artifacts/studio/$n.txt.crash.txt") { Get-Content "artifacts/studio/$n.txt.crash.txt" | Select-Object -First 20; throw "$n crashed going back to Upload" }
+            if (Test-Path "artifacts/studio/$n.txt.hang.txt") { throw "$n did not exit" }
+            if (-not (Select-String -Quiet -SimpleMatch "pageOnScreen=uploads" "artifacts/studio/$n.txt")) { throw "$n did not end on Upload" }
+            if (-not (Select-String -Quiet "RESULT PASS" "artifacts/studio/$n.txt")) { throw "$n failed" }
+          }
           # Studio screens (E19): live control room, captions, reports, brand kit and pre-encode in both languages, dark and light.
           $screens = @()
           foreach ($theme in "dark","light") {

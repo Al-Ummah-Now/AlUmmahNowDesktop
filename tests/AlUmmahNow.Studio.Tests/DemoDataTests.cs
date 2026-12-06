@@ -7,6 +7,35 @@ namespace AlUmmahNow.Studio.Tests;
 /// <summary>Review frames show the demo channel; its numbers must agree with each other and look like a real channel.</summary>
 public class DemoDataTests
 {
+    /// <summary>The owner's shape: more than one page of videos, and every one reachable by following the cursor.</summary>
+    [Fact]
+    public async Task OwnerChannelHasMoreThanOnePageAndTheCursorReachesEveryVideo()
+    {
+        var transport = new DemoTransport(language: "en", owner: true);
+        var api = new StudioApiClient(transport);
+        var first = await api.ListVideosAsync(new StudioVideoQuery { ChannelId = "demo-c1" });
+        Assert.Equal(30, first.Items.Count);
+        Assert.NotNull(first.Cursor);
+
+        var all = first.Items.ToList();
+        for (var cursor = first.Cursor; cursor != null;)
+        {
+            var page = await api.ListVideosAsync(new StudioVideoQuery { ChannelId = "demo-c1", Cursor = cursor });
+            all.AddRange(page.Items);
+            cursor = page.Cursor;
+        }
+
+        Assert.Equal(DemoOwnerChannel.VideoCount, all.Select(v => v.Id).Distinct().Count());
+        Assert.Contains(all, v => !v.IsPublic);
+        Assert.Contains(all, v => v.Status == StudioVideoStatus.Processing);
+        Assert.Contains(all, v => v.Status == StudioVideoStatus.Failed);
+
+        // A super admin on the Unlimited tier
+        var profile = await transport.SendAsync(ApiRequest.Path("GET", ProfileClient.Route));
+        Assert.Contains("\"super_admin\"", profile);
+        Assert.Contains("\"unlimited\"", profile);
+    }
+
     [Fact]
     public async Task AnalyticsAgreeWithTheVideoLibrary()
     {

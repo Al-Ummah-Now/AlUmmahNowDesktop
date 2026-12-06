@@ -91,8 +91,12 @@ internal sealed class StudioWindow
             {
                 if (list.SelectedItem is not ListViewItem { Tag: string name } || !_pages.TryGetValue(name, out var p)) return;
                 other.SelectedItem = null;
-                _page.Content = new ScrollViewer { Content = p.Page, HorizontalScrollMode = ScrollMode.Disabled, Padding = new Thickness(12, 0, 12, 24) };
+                // One scroll host per page, made once: a page is a XAML child of its host for good. A new host on
+                // every visit threw "Element is already the child of another element" (COMException) when the page
+                // came back while its previous host still held it, which closed Studio (Upload, 0.1.7).
+                _page.Content = HostOf(name, p.Page);
                 _pageTitle.Text = p.Title;
+                PageSwitches++;
                 if (!_syncingPages) _studioPages?.Select(name);
             };
         }
@@ -452,6 +456,25 @@ internal sealed class StudioWindow
     }
 
     private IEnumerable<ListViewItem> NavItems => _nav.Items.Concat(_navFooter.Items).OfType<ListViewItem>();
+
+    private readonly Dictionary<string, ScrollViewer> _hosts = new();
+
+    /// <summary>The page's scroll host: the same one every time (it also keeps the page's scroll position).</summary>
+    private ScrollViewer HostOf(string name, FrameworkElement page)
+    {
+        if (!_hosts.TryGetValue(name, out var host))
+        {
+            host = new ScrollViewer { Content = page, HorizontalScrollMode = ScrollMode.Disabled, Padding = new Thickness(12, 0, 12, 24) };
+            _hosts[name] = host;
+        }
+
+        return host;
+    }
+
+    /// <summary>CI: how many times a page was opened (a click or <see cref="ShowPage"/>), and the one on screen.</summary>
+    public int PageSwitches { get; private set; }
+
+    public string? PageOnScreen => _hosts.FirstOrDefault(h => ReferenceEquals(h.Value, _page.Content)).Key;
 
     /// <summary>Signs an account out after the in-app confirmation (Settings).</summary>
     public Task SignOut(StudioAccount account) => SignOutAsync(account);
