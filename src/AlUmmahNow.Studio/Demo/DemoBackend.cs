@@ -111,8 +111,11 @@ public sealed class DemoTransport : IApiTransport
     /// <param name="withDeleted">Review frames: the channel has deleted videos, two to restore and one queued for good.</param>
     /// <param name="withAvatars">Review frames: the channels and accounts have a picture, the first title card.</param>
     /// <param name="owner">CI: the owner's production shape (<see cref="DemoOwnerChannel"/>): a super admin on Unlimited, 73 videos.</param>
-    public DemoTransport(IEnumerable<string>? featuresOff = null, string? thumbnailFolder = null, string language = "ar", DateTime? today = null, bool withDeleted = false, bool withAvatars = false, bool owner = false)
+    private readonly bool _noChannels;
+
+    public DemoTransport(IEnumerable<string>? featuresOff = null, string? thumbnailFolder = null, string language = "ar", DateTime? today = null, bool withDeleted = false, bool withAvatars = false, bool owner = false, bool noChannels = false)
     {
+        _noChannels = noChannels;
         _today = (today ?? DemoClock.Today).Date;
         _off = new HashSet<string>(featuresOff ?? Array.Empty<string>(), StringComparer.Ordinal);
         _thumbs = thumbnailFolder;
@@ -234,6 +237,9 @@ public sealed class DemoTransport : IApiTransport
                 return Json(new { version = 1, features = keys.ToDictionary(k => k, k => !_off.Contains(k)) });
             }
 
+            // "No channel yet" (scene nochannel): an account that owns and helps run no channel.
+            case "get_ChannelAccessList" when _noChannels:
+                return Json(new { success = true, data = Array.Empty<object>() });
             case "get_ChannelAccessList":
                 return Json(new
                 {
@@ -241,7 +247,9 @@ public sealed class DemoTransport : IApiTransport
                     data = new object[]
                     {
                         new { id = "demo-c1", userId = "demo-1", name = DemoAccounts.PrimaryName(_language), handle = "alnoor", avatarUrl = Avatar, isMain = true, role = "owner", capabilities = Array.Empty<string>() },
-                        new { id = "demo-c2", userId = "demo-9", name = _language == "ar" ? "فريق إعلام المسجد" : "Masjid Media Team", handle = "masjidmedia", avatarUrl = Avatar, isMain = false, role = "editor", capabilities = new[] { "video.upload", "video.edit" } },
+                        new { id = "demo-c2", userId = "demo-9", name = _language == "ar" ? "فريق إعلام المسجد" : "Masjid Media Team", handle = "masjidmedia", avatarUrl = Avatar, isMain = false, role = "editor", capabilities = new[] { "channel.speak", "video.upload", "video.view_private", "video.edit", "video.delete", "video.schedule", "post.manage", "playlist.manage" } },
+                        // A moderator's channel: Live (to moderate) and Comments, no Videos or Upload (web nav).
+                        new { id = "demo-c3", userId = "demo-8", name = _language == "ar" ? "مشرفو حلقة الأسبوع" : "Weekly halaqa moderators", handle = "weeklyhalaqa", avatarUrl = Avatar, isMain = false, role = "moderator", capabilities = new[] { "channel.speak", "comment.moderate", "live.moderate" } },
                     },
                 });
             case "get_VideosList":

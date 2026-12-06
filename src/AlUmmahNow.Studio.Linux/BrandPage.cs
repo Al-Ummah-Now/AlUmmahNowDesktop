@@ -1,6 +1,7 @@
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Institution;
+using AlUmmahNow.Studio.Shell;
 
 namespace AlUmmahNow.Studio.Linux;
 
@@ -15,6 +16,10 @@ public sealed class BrandPage
     private readonly InstitutionViewModel _vm;
     private readonly Gtk.Window _window;
     private readonly Gtk.Box _channels = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+    private readonly Gtk.Box _channelActions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    private readonly Gtk.Label _channelError = Ui.Label("");
+    private ChannelActionsViewModel? _actions;
+    private Gtk.Button? _leave;
     private readonly Gtk.Label _status = Ui.Label("", dim: true);
     private readonly Gtk.Label _readOnly = Ui.Label("");
     private readonly Gtk.Label _error = Ui.Label("");
@@ -53,6 +58,11 @@ public sealed class BrandPage
         page.Append(Ui.Heading(l["studio.channels.title"]));
         page.Append(Ui.Label(l["studio.channels.body"], dim: true));
         page.Append(_channels);
+        _channelActions.SetVisible(false);
+        page.Append(_channelActions);
+        _channelError.AddCssClass("error");
+        _channelError.SetVisible(false);
+        page.Append(_channelError);
 
         page.Append(Ui.Heading(l["studio.brand.title"]));
         page.Append(Ui.Label(l["studio.brand.body"], dim: true));
@@ -177,6 +187,95 @@ public sealed class BrandPage
         if (_syncing) return;
         _vm.Edit(change);
     }
+
+    /// <summary>
+    /// The web switcher's actions under the channel list: View channel, Create channel, and Leave this channel for a
+    /// channel the person helps run.
+    /// </summary>
+    public void UseChannelActions(ChannelActionsViewModel actions, string shortLinkHost, Action<string> open)
+    {
+        _actions = actions;
+        actions.Confirm = ConfirmKeys.For(_window, _l);
+        _channelActions.Append(Ui.Button(_l["studio.switcher.viewChannel"], () =>
+        {
+            if (_vm.Active is { } c && ChannelActionsViewModel.ViewLink(c, shortLinkHost, _l.Language) is { } url) open(url);
+        }));
+        _channelActions.Append(Ui.Button(_l["studio.switcher.createChannel"], () => _ = CreateAsync()));
+        _leave = Ui.Button(_l["studio.switcher.leave"], () => _ = actions.LeaveAsync(), "destructive-action");
+        _channelActions.Append(_leave);
+        _channelActions.SetVisible(true);
+        actions.PropertyChanged += (_, _) => RenderActions();
+        RenderActions();
+    }
+
+    private void RenderActions()
+    {
+        if (_actions is not { } a || _leave == null) return;
+        _leave.SetVisible(a.CanLeave || a.IsLeaving);
+        _leave.SetSensitive(a.CanLeave);
+        Ui.Status(_channelError, a.LeaveErrorKey is { } k ? _l[k] : null);
+    }
+
+    /// <summary>Create channel: its name, as the web's form (POST /api/channels); Studio then opens it.</summary>
+    public Task CreateAsync()
+    {
+        var done = new TaskCompletionSource<bool>();
+        if (_actions is not { } a)
+        {
+            done.SetResult(false);
+            return done.Task;
+        }
+        var form = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        form.SetSizeRequest(340, -1);
+        var name = Gtk.Entry.New();
+        name.SetMaxLength(StudioChannelsClient.MaxNameLength);
+        name.SetText(a.NewName);
+        form.Append(Ui.LabelledAbove(_l["studio.noChannel.nameLabel"], name));
+        var error = Ui.Label("");
+        error.AddCssClass("error");
+        error.SetVisible(false);
+        form.Append(error);
+        var dialog = Adw.AlertDialog.New(_l["studio.switcher.createChannel"], null);
+        dialog.SetExtraChild(form);
+        dialog.AddResponse("cancel", _l["common.cancel"]);
+        dialog.AddResponse("create", _l["studio.noChannel.create"]);
+        dialog.SetResponseAppearance("create", Adw.ResponseAppearance.Suggested);
+        dialog.SetResponseEnabled("create", a.CanCreate);
+        dialog.SetCloseResponse("cancel");
+        // Create waits for the server; when it fails the form comes back and says why.
+        name.OnChanged += (_, _) =>
+        {
+            a.NewName = name.GetText();
+            dialog.SetResponseEnabled("create", a.CanCreate);
+            Ui.Status(error, null);
+        };
+        dialog.OnResponse += (sender, r) =>
+        {
+            if (r.Response != "create")
+            {
+                done.TrySetResult(false);
+                return;
+            }
+            _ = CreateFromDialogAsync();
+        };
+        async Task CreateFromDialogAsync()
+        {
+            var created = await a.CreateAsync();
+            if (!created)
+            {
+                Ui.Status(error, a.CreateErrorKey is { } k ? _l[k] : null);
+                dialog.Present(_window);
+                return;
+            }
+            done.TrySetResult(true);
+        }
+        dialog.Present(_window);
+        CreateShown = true;
+        return done.Task;
+    }
+
+    /// <summary>The Create channel form was opened (CI frames).</summary>
+    public bool CreateShown { get; private set; }
 
     private void Render()
     {

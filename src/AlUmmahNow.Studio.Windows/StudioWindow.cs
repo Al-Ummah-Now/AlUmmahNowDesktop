@@ -605,6 +605,51 @@ internal sealed class StudioWindow
     /// <summary>For CI screenshots: open the identity menu (formerly the "Acting as" picker).</summary>
     public void OpenChannelPicker() => _identityFlyout.ShowAt(_identityButton);
 
+    private ChannelActionsViewModel? _channelActions;
+    private FrameworkElement? _noChannelView;
+
+    /// <summary>"No channel yet" becomes the web's first-channel form (StudioNoChannel): a name and Create channel.</summary>
+    public void UseChannelActions(ChannelActionsViewModel actions)
+    {
+        _channelActions = actions;
+        _noChannelView = null;
+        Render();
+    }
+
+    private FrameworkElement FirstChannelForm(ChannelActionsViewModel a)
+    {
+        var form = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, MinWidth = 320 };
+        var name = new TextBox
+        {
+            Header = _l["studio.noChannel.nameLabel"], MaxLength = StudioChannelsClient.MaxNameLength, Text = a.NewName,
+            TextReadingOrder = TextReadingOrder.DetectFromContent,
+        };
+        AutomationProperties.SetAutomationId(name, "FirstChannelName");
+        name.TextChanged += (_, _) => a.NewName = name.Text;
+        form.Children.Add(name);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
+        var create = Action(_l["studio.noChannel.create"], () => _ = a.CreateAsync(), primary: true, id: "FirstChannelCreate");
+        row.Children.Add(create);
+        row.Children.Add(Action(_l["studio.shell.retry"], () => _ = _shell.RetryAsync()));
+        form.Children.Add(row);
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Foreground = LanternGlass.Res("StudioDangerBrush"), Visibility = Visibility.Collapsed };
+        form.Children.Add(error);
+        void Sync()
+        {
+            create.IsEnabled = a.CanCreate;
+            if (name.Text != a.NewName) name.Text = a.NewName;
+            error.Text = a.CreateErrorKey is { } k ? _l[k] : "";
+            error.Visibility = a.CreateErrorKey != null ? Visibility.Visible : Visibility.Collapsed;
+        }
+        a.PropertyChanged += (_, _) => Sync();
+        name.KeyDown += (_, e) =>
+        {
+            if (e.Key == global::Windows.System.VirtualKey.Enter && a.CanCreate) _ = a.CreateAsync();
+        };
+        Sync();
+        return form;
+    }
+
     /// <summary>For CI screenshots: show the sign-out confirmation for the active account.</summary>
     public void AskSignOut()
     {
@@ -619,7 +664,9 @@ internal sealed class StudioWindow
             ShellState.SignedOut => Status(_l["studio.shell.signInTitle"], _shell.PasskeysAvailable ? _l["passkey.intro"] : _l["studio.shell.signInBody"], SignInActions(), _shell.ErrorKey is { } k ? _l[k] : null),
             ShellState.SigningIn => Status(_l["auth.signingIn"], null, new ProgressRing { IsActive = true }),
             ShellState.Loading => Status(_l["studio.shell.loading"], null, new ProgressRing { IsActive = true }),
-            ShellState.NoChannel => Status(_l["studio.shell.noChannelTitle"], _l["studio.shell.noChannelBody"], Action(_l["studio.shell.retry"], () => _ = _shell.RetryAsync())),
+            ShellState.NoChannel => _channelActions != null
+                ? _noChannelView ??= Status(_l["studio.noChannel.title"], _l["studio.noChannel.body"], FirstChannelForm(_channelActions))
+                : Status(_l["studio.shell.noChannelTitle"], _l["studio.shell.noChannelBody"], Action(_l["studio.shell.retry"], () => _ = _shell.RetryAsync())),
             ShellState.Error => Status(_l["studio.shell.errorTitle"], _shell.ErrorKey is { } e ? _l[e] : null, Action(_l["studio.shell.retry"], () => _ = _shell.RetryAsync())),
             ShellState.NeedsReauth => Status(_l["studio.shell.reauthTitle"], _l.Format("studio.shell.reauthBody", Localizer.Isolate(_shell.ActiveAccountName ?? "")), SignInActions()),
             _ => _studio,

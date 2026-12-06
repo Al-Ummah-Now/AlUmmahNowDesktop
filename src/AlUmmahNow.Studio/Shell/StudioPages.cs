@@ -35,8 +35,12 @@ public sealed class StudioPages
     /// <summary>Studio settings (Light/Dark, language, accounts, passkeys, watched folder): always there.</summary>
     public const string Settings = "settings";
 
-    /// <summary>Navigation order.</summary>
-    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, Captions, Analytics, Reports, Comments, Playlists, Brand, Encode, Timeline, Settings };
+    /// <summary>
+    /// Navigation order: the web's (lib/studio/nav.ts: Dashboard, Content, Analytics, Comments, …, Settings with its Brand kit),
+    /// Upload first after Dashboard as the web rail's Upload button, and the desktop's own tools (Captions, Encode, Editor) before Brand
+    /// and Settings.
+    /// </summary>
+    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, Analytics, Reports, Comments, Playlists, Captions, Encode, Timeline, Brand, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
@@ -53,7 +57,7 @@ public sealed class StudioPages
         {
             if (e.PropertyName == nameof(StudioShellViewModel.Features)) Update();
         };
-        // Role-based pages (Dashboard, Analytics, Comments, Playlists) follow the active channel
+        // Role-based pages follow the active channel
         _shell.ChannelChanged += (_, _) => Update();
         _analytics.PropertyChanged += (_, e) =>
         {
@@ -70,21 +74,28 @@ public sealed class StudioPages
     /// <summary>Raised on the UI thread when a page appears or disappears, or <see cref="Current"/> moves.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>
+    /// Shown when the feature is on and the role on the active channel holds what the web nav asks
+    /// (lib/studio/nav.ts): Upload video.upload, Videos video.view_private, Live live.manage or live.moderate,
+    /// Analytics and Reports analytics.view, Captions video.edit. Brand kit, the local tools and Settings are for every role.
+    /// </summary>
     public bool IsVisible(string page) => page switch
     {
         Dashboard => Can("video.view_private") || Can("comment.moderate"),
-        Uploads => _shell.Features.IsOn(UserFeatures.Upload),
-        Live => _shell.Features.IsOn(UserFeatures.Live),
-        Analytics or Reports => !_analytics.IsHidden && (_shell.ActiveChannel?.Can("analytics.view") ?? true),
-        // Until a channel is chosen the pages stay as for an owner, so the list does not change while Studio loads
-        Comments => _shell.ActiveChannel?.Can("comment.moderate") ?? true,
-        Playlists => _shell.ActiveChannel?.Can("playlist.manage") ?? true,
+        Uploads => _shell.Features.IsOn(UserFeatures.Upload) && Can("video.upload"),
+        Videos => Can("video.view_private"),
+        Live => _shell.Features.IsOn(UserFeatures.Live) && (Can("live.manage") || Can("live.moderate")),
+        Captions => Can("video.edit"),
+        Analytics or Reports => !_analytics.IsHidden && Can("analytics.view"),
+        Comments => Can("comment.moderate"),
+        Playlists => Can("playlist.manage"),
         _ => true,
     };
 
+    // Before a channel is chosen (signed out, loading) the pages are as for an owner: the shell covers them anyway.
     private bool Can(string capability) => _shell.ActiveChannel?.Can(capability) ?? true;
 
-    /// <summary><paramref name="requested"/> when it is visible, else the first visible page (Videos is always there).</summary>
+    /// <summary><paramref name="requested"/> when it is visible, else the first visible page (Settings is always there).</summary>
     public string Resolve(string requested) => IsVisible(requested) ? requested : All.First(IsVisible);
 
     /// <summary>The person (or automation) opened <paramref name="page"/>.</summary>

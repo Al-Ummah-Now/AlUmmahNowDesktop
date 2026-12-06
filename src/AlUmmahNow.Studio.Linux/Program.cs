@@ -90,6 +90,7 @@ IOnDeviceTranscriber transcriber;
 IRenditionsApi renditionsApi;
 IStudioCommentsApi commentsApi;
 IStudioPlaylistsApi playlistsApi;
+IStudioChannelsApi channelsApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
 // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
 var probe = new CoreMediaProbe();
@@ -102,7 +103,7 @@ DemoStudioPlaylists? demoPlaylists = null;
 if (demo)
 {
     accounts = new DemoAccounts(localizer.Language);
-    transport = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), owner: DemoHooks.DemoChannel == "owner");
+    transport = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), owner: DemoHooks.DemoChannel == "owner", noChannels: scene == "nochannel");
     uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
     var demoServices = new DemoStudioServices(localizer.Language);
     demoLiveServices = demoServices;
@@ -117,6 +118,7 @@ if (demo)
     var demoTransport = (DemoTransport)transport;
     demoPlaylists = new DemoStudioPlaylists(demoTransport.ThumbnailFor);
     playlistsApi = demoPlaylists;
+    channelsApi = new DemoStudioChannels();
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -132,6 +134,7 @@ else
     var services = new StudioServicesClient(http);
     commentsApi = new StudioCommentsClient(http);
     playlistsApi = new StudioPlaylistsClient(http);
+    channelsApi = new StudioChannelsClient(http);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -290,18 +293,22 @@ app.OnActivate += (_, _) =>
     var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     var livePage = new LivePage(localizer, liveVm, window.Window);
     EditorBrand.Attach(institutionVm, editorVm);
+    var channelActions = new ChannelActionsViewModel(shell, channelsApi);
+    window.UseChannelActions(channelActions);
+    brand.UseChannelActions(channelActions, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
+    // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, desktop tools, Brand, Settings.
     window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], "go-home-symbolic", dashboard.Root);
     window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "document-send-symbolic", uploads.Root);
     window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], "view-list-symbolic", videos.Root);
     window.AddPage(StudioPages.Live, localizer["studio.tab.live"], "camera-video-symbolic", livePage.Root);
-    window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "media-view-subtitles-symbolic", captions.Root);
     window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], "power-profile-performance-symbolic", analytics.Root);
     window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], "x-office-spreadsheet-symbolic", reports.Root);
     window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], "mail-unread-symbolic", comments.Root);
     window.AddPage(StudioPages.Playlists, localizer["studio.tab.playlists"], "view-list-bullet-symbolic", playlists.Root);
-    window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], "applications-graphics-symbolic", brand.Root);
+    window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "media-view-subtitles-symbolic", captions.Root);
     window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], "video-x-generic-symbolic", encodePage.Root);
     window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], "edit-cut-symbolic", timeline.Root);
+    window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], "applications-graphics-symbolic", brand.Root);
     async Task<string?> ChooseFolderAsync()
     {
         try
@@ -361,7 +368,14 @@ app.OnActivate += (_, _) =>
             _ => commentsVm.Tab == StudioCommentTab.Inbox,
         }),
         StudioPages.Playlists => scene.Length == 0 ? playlistsVm.Items.Count > 0 : playlistsScene == true,
-        StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
+        StudioPages.Brand => scene switch
+        {
+            "brand-team" => institutionVm.State != null && !institutionVm.CanEdit,
+            "channel-create" => brand.CreateShown,
+            "channel-leave" => shell.ActiveChannel?.Role != ChannelRole.Owner,
+            "nochannel" => shell.State == ShellState.NoChannel,
+            _ => institutionVm.State is { CanEdit: true },
+        },
         StudioPages.Timeline => scene switch
         {
             "editor" => editorVm.Clips.Count >= 3,
@@ -444,7 +458,14 @@ app.OnActivate += (_, _) =>
             else if (scene == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) _ = analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
             else if (scene == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
             else if (scene == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
-            else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);
+            else if (scene == "channel-create") _ = brand.CreateAsync();
+            else if (scene == "channel-leave" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } helped)
+            {
+                institutionVm.Switch(helped);
+                _ = channelActions.LeaveAsync();
+            }
+            else if (scene == "nochannel") { }
+            else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
             else if (scene == "live-onair")
             {
                 demoLiveServices?.SimulateEncoderOnAir();
@@ -529,12 +550,12 @@ app.OnActivate += (_, _) =>
             var encoded = automationJob == null || automationJob.Status == EncodeStatus.Completed;
             var preEncoded = items.Select(i => preEncoder.StatusOf(i.Id)?.Outcome).FirstOrDefault(o => o != null);
             var pass = automation.StartsWith("encode:", StringComparison.Ordinal) ? encoded
-                : automation == "shell" ? shell.State == ShellState.Ready && shell.ActiveChannel != null
+                : automation == "shell" ? (scene == "nochannel" ? shell.State == ShellState.NoChannel : shell.State == ShellState.Ready && shell.ActiveChannel != null)
                 : automation == "export" ? editorVm.ExportedPath is { } exported && new FileInfo(exported).Length > 0
                 : automation == "preencode" ? preEncoded == RenditionOutcomeKind.Ready
                 : uploadsDone || tabName != "uploads";
             // The screen of an unsupported version is in place of the sidebar
-            pass = pass && uploads.ScheduleIs(scene) && (updateViews.IsForced || window.RailIsCentered) && (scene != "searchfocus" || window.SearchHasFocus) && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown);
+            pass = pass && uploads.ScheduleIs(scene) && (updateViews.IsForced || scene == "nochannel" || window.RailIsCentered) && (scene != "searchfocus" || window.SearchHasFocus) && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown);
             // Settings pinned at the bottom of the sidebar, every page above it and reachable (0.1.7: pages under Settings)
             var sidebarProblem = window.SidebarProblem();
             pass = pass && (scene != "sidebar" || sidebarProblem.Length == 0);

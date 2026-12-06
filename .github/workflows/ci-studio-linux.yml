@@ -462,13 +462,15 @@ jobs:
             # Playlists: the list, one playlist, a new one with picked videos, the picker, and a queued add that failed (Retry).
             shot playlists "" $lang $theme 1440x900; shot playlists playlists-edit $lang $theme 1440x900; shot playlists playlists-new $lang $theme 1440x900
             shot playlists playlists-picker $lang $theme 1440x900; shot playlists playlists-job $lang $theme 1440x900; shot playlists "" $lang $theme 1024x820
+            # Channel actions (web switcher): Create channel, Leave this channel, and the first channel when there is none.
+            shot brand channel-create $lang $theme 1440x900; shot brand channel-leave $lang $theme 1440x900; shot brand nochannel $lang $theme 1440x900
             shot uploads preencode $lang $theme 1440x900
             shot captions captions-editor $lang $theme 1024x820; shot reports "" $lang $theme 1024x820; shot brand "" $lang $theme 1024x820
             # The editor (19.5): a cut timeline of two clips.
             shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700
             # Titles (19.5 + 19.9): a bilingual lower third in the brand kit's look and a centred title.
             shot timeline editor-titles $lang $theme 1440x900; shot timeline editor-titles $lang $theme 1024x700
-            n=$((n+36))
+            n=$((n+39))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

@@ -149,6 +149,7 @@ public sealed partial class App : Application
         IRenditionsApi renditionsApi;
         IStudioCommentsApi commentsApi;
         IStudioPlaylistsApi playlistsApi;
+        IStudioChannelsApi channelsApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -160,7 +161,7 @@ public sealed partial class App : Application
         DemoStudioPlaylists? demoPlaylists = null;
         if (demo)
         {
-            var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar", owner: DemoHooks.DemoChannel == "owner");
+            var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar", owner: DemoHooks.DemoChannel == "owner", noChannels: scene == "nochannel");
             transport = canned;
             accounts = new DemoAccounts(localizer.Language, canned.Avatar);
             uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
@@ -176,6 +177,7 @@ public sealed partial class App : Application
             commentsApi = new AlUmmahNow.Studio.Demo.DemoStudioComments(localizer.Language);
             demoPlaylists = new DemoStudioPlaylists(canned.ThumbnailFor);
             playlistsApi = demoPlaylists;
+            channelsApi = new DemoStudioChannels();
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -192,6 +194,7 @@ public sealed partial class App : Application
             var services = new StudioServicesClient(http);
             commentsApi = new StudioCommentsClient(http);
             playlistsApi = new StudioPlaylistsClient(http);
+            channelsApi = new StudioChannelsClient(http);
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
@@ -372,18 +375,22 @@ public sealed partial class App : Application
         var livePage = new LivePage(localizer, liveVm, () => window.Window.Content?.XamlRoot, PickFolderAsync,
             suggested => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggested), localizer["studio.live.obs.fileType"], ".json"));
         EditorBrand.Attach(institutionVm, editorVm);
+        var channelActions = new ChannelActionsViewModel(shell, channelsApi);
+        window.UseChannelActions(channelActions);
+        brand.UseChannelActions(channelActions, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
+        // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, desktop tools, Brand, Settings.
         window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], Symbol.Home, dashboard.Root);
         window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], Symbol.Upload, uploads.Root);
         window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], Symbol.List, videos.Root);
         window.AddPage(StudioPages.Live, localizer["studio.tab.live"], Symbol.Camera, livePage.Root);
-        window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], Symbol.ClosedCaption, captions.Root);
         window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], Symbol.Calculator, analytics.Root);
         window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], Symbol.ViewAll, reports.Root);
         window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], Symbol.Comment, comments.Root);
         window.AddPage(StudioPages.Playlists, localizer["studio.tab.playlists"], Symbol.List, playlists.Root);
-        window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], Symbol.People, brand.Root);
+        window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], Symbol.ClosedCaption, captions.Root);
         window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], Symbol.Video, encodePage.Root);
         window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], Symbol.Edit, timeline.Root);
+        window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], Symbol.People, brand.Root);
         // The check for a new version: none in a demo, or in a build that is no release.
         bool IsBusy() => uploadsVm.IsWorking || encode.IsBusy;
         var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Installer, IsBusy);
@@ -430,7 +437,14 @@ public sealed partial class App : Application
                 _ => commentsVm.Tab == StudioCommentTab.Inbox,
             }),
             StudioPages.Playlists => scene.Length == 0 ? playlistsVm.Items.Count > 0 : playlistsScene == true,
-            StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
+            StudioPages.Brand => scene switch
+            {
+                "brand-team" => institutionVm.State != null && !institutionVm.CanEdit,
+                "channel-create" => brand.CreateShown,
+                "channel-leave" => shell.ActiveChannel?.Role != ChannelRole.Owner,
+                "nochannel" => shell.State == ShellState.NoChannel,
+                _ => institutionVm.State is { CanEdit: true },
+            },
             StudioPages.Timeline => scene switch
             {
                 "editor" => editorVm.Clips.Count >= 3,
@@ -546,7 +560,7 @@ public sealed partial class App : Application
 #if DEMO_HOOKS
         // "highcontrast-delete": the scene "delete", in high contrast
         var act = scene.StartsWith("highcontrast-", StringComparison.Ordinal) ? scene["highcontrast-".Length..] : scene;
-        var isPassiveScene = scene.Length == 0 || act is "diagnostics" or "avatar" or "searchhover" or "cardhover" or "highcontrast" or "highcontrastswitch" or "dashboard-welcome" or "dashboard-invite";
+        var isPassiveScene = scene.Length == 0 || act is "nochannel" or "diagnostics" or "avatar" or "searchhover" or "cardhover" or "highcontrast" or "highcontrastswitch" or "dashboard-welcome" or "dashboard-invite";
         var sceneActed = isPassiveScene;
         // "pageswitch": away from Upload to every other page and back, twice, as the owner clicked (0.1.7 closed on Upload)
         var pageSwitchesWanted = 0;
@@ -559,7 +573,8 @@ public sealed partial class App : Application
                 "analytics-video" => !analyticsVm.IsLoading && analyticsVm.TopContent.Count > 0,
                 "reports-video" => insightsVm.Summary != null && insightsVm.VideoStats.Count > 0,
                 _ when act.StartsWith("comments-", StringComparison.Ordinal) => !commentsVm.IsLoading && commentsVm.Items.Count > 0 && comments.Root.IsLoaded,
-                "brand-team" or "emptychannel" or "live-team" => shell.Channels.Count >= 2,
+                "brand-team" or "emptychannel" or "live-team" or "channel-leave" => shell.Channels.Count >= 2,
+                "channel-create" => institutionVm.State != null,
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                 "editor-titles" => institutionVm.State != null,
                 "searchfocus" => window.CanFocusSearch,
@@ -592,7 +607,13 @@ public sealed partial class App : Application
                 else if (act == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) await analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
-                else if (act == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);
+                else if (act == "channel-create") _ = brand.CreateAsync();
+                else if (act == "channel-leave" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } helped)
+                {
+                    institutionVm.Switch(helped);
+                    _ = channelActions.LeaveAsync();
+                }
+                else if (act == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
                 else if (act == "live-onair")
                 {
                     demoLiveServices?.SimulateEncoderOnAir();
@@ -769,7 +790,7 @@ public sealed partial class App : Application
 
                 var preEncoded = snapshot.Select(i => preEncoder.StatusOf(i.Id)?.Outcome).FirstOrDefault(o => o != null);
                 var pass = job != null ? job.Status == EncodeStatus.Completed
-                    : automation == "shell" ? shell.State == ShellState.Ready && shell.ActiveChannel != null
+                    : automation == "shell" ? (act == "nochannel" ? shell.State == ShellState.NoChannel : shell.State == ShellState.Ready && shell.ActiveChannel != null)
                     : automation == "export" ? editorVm.ExportedPath is { } exported && new FileInfo(exported).Length > 0
                     : automation == "preencode" ? preEncoded == RenditionOutcomeKind.Ready
                     : uploadsDone || tabName != "uploads";
@@ -812,8 +833,8 @@ public sealed partial class App : Application
                         && updateActed
                         && window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 } content
                         && LanternGlass.ImagesAreLoaded(content)
-                        && (demo ? shell.State == ShellState.Ready : shell.State == ShellState.SignedOut)
-                        && (act is not ("edit" or "bulk" or "delete" or "channels" or "schedulepick" or "schedulesoonpick" or "accounts" or "signout") || window.HasPopup)
+                        && (demo ? shell.State == (act == "nochannel" ? ShellState.NoChannel : ShellState.Ready) : shell.State == ShellState.SignedOut)
+                        && (act is not ("edit" or "bulk" or "delete" or "channels" or "schedulepick" or "schedulesoonpick" or "accounts" or "signout" or "channel-create" or "channel-leave") || window.HasPopup)
                         && (act != "sidebar" || window.SidebarProblem != null)
                         && (!demo || pages.Current switch
                         {
