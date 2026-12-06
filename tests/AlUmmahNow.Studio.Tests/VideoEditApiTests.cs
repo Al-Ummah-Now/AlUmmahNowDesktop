@@ -103,6 +103,14 @@ public sealed class VideoEditApiTests : IDisposable
     }
 
     [Fact]
+    public async Task TranslateFairUseRefusalKeepsItsCode()
+    {
+        _server.On("POST /v1/api/translate", 429, """{"success":false,"error":"fair_use_limit","resetsAt":"2026-12-07T00:00:00Z"}""");
+        var refused = await Assert.ThrowsAsync<RateLimitedException>(() => _api.TranslateAsync("v1", "مرحبا", "ar", "en", "title"));
+        Assert.Equal("fair_use_limit", refused.Code);
+    }
+
+    [Fact]
     public async Task TranslateAndTitleSuggestionRoutes()
     {
         _server.On("POST /v1/api/translate", 200, """{"success":true,"data":{"items":[{"id":"t","text":"Hello"}]}}""");
@@ -121,10 +129,10 @@ public sealed class VideoEditApiTests : IDisposable
     }
 
     [Fact]
-    public async Task ScheduleIsPostedThenPut()
+    public async Task ScheduleIsPostedThenPatched()
     {
         _server.On("POST /v1/api/videos/v1/schedule", 200, """{"success":true,"result":{"scheduledPublishDate":"2026-12-10T09:00:00Z","timezone":"Asia/Riyadh","status":"scheduled"}}""");
-        _server.On("PUT /v1/api/videos/v1/schedule", 200, """{"success":true,"result":{"status":"scheduled"}}""");
+        _server.On("PATCH /v1/api/videos/v1/schedule", 200, """{"success":true,"result":{"status":"scheduled"}}""");
         _server.On("GET /v1/api/videos/v1/schedule", 200, """{"success":true,"result":{"isScheduled":false}}""");
         var at = new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
         var first = await _api.ScheduleVideoAsync("c1", "v1", at, "Asia/Riyadh", true, change: false);
@@ -134,6 +142,8 @@ public sealed class VideoEditApiTests : IDisposable
         Assert.True(body.GetProperty("notifyOnPublish").GetBoolean());
         var changed = await _api.ScheduleVideoAsync("c1", "v1", at, "UTC", false, change: true);
         Assert.Equal(at, changed.At);
+        Assert.Single(_server.Calls("PATCH /v1/api/videos/v1/schedule"));
+        Assert.Empty(_server.Calls("PUT /v1/api/videos/v1/schedule"));
         Assert.Null(await _api.ScheduleAsync("c1", "v1"));
     }
 

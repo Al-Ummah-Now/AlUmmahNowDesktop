@@ -26,6 +26,7 @@ internal sealed class VideoEditPage
     private readonly Func<IEnumerable<string>, Task<string?>> _pickFile;
     private readonly FlowDirection _direction;
     private readonly Button _save;
+    private readonly Button _back;
     private readonly TextBlock _unsaved;
     private readonly TextBlock _feedback = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly Grid _bar = new() { ColumnSpacing = 12, Padding = new Thickness(0, 8, 0, 8) };
@@ -54,7 +55,7 @@ internal sealed class VideoEditPage
         _direction = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         vm.Confirm = AskAsync;
 
-        var back = new Button { Content = BackContent(), Background = LanternGlass.Res("StudioPageBrush") };
+        var back = _back = new Button { Content = BackContent(), Background = LanternGlass.Res("StudioPageBrush") };
         AutomationProperties.SetName(back, l["studio.edit.back"]);
         AutomationProperties.SetAutomationId(back, "VideoEditBack");
         back.Click += (_, _) => _ = BackAsync();
@@ -123,7 +124,7 @@ internal sealed class VideoEditPage
 
     public async Task BackAsync()
     {
-        if (!await _vm.CanLeaveAsync()) return;
+        if (_vm.IsSaving || !await _vm.CanLeaveAsync()) return;
         Closed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -180,6 +181,8 @@ internal sealed class VideoEditPage
     private void RenderBar()
     {
         _save.IsEnabled = _vm.CanSave;
+        // Leaving mid-save would drop its answer (and the guard would ask about changes being saved)
+        _back.IsEnabled = !_vm.IsSaving;
         _save.Content = _vm.IsSaving ? _l["studio.edit.saving"] : _l["studio.edit.save"];
         _unsaved.Visibility = _vm.HasChanges ? Visibility.Visible : Visibility.Collapsed;
         Ui.Status(_feedback, _vm.Feedback?.Text.Show(_l));
@@ -216,7 +219,7 @@ internal sealed class VideoEditPage
         _body.Children.Add(Main(Processing));
         _body.Children.Add(Titles());
         _body.Children.Add(Main(Thumbnail));
-        _body.Children.Add(Main(Tags));
+        _body.Children.Add(TagsSection());
         _body.Children.Add(Main(Category));
         _body.Children.Add(Main(Playlists));
         _body.Children.Add(Main(VisibilityChoice));
@@ -609,51 +612,52 @@ internal sealed class VideoEditPage
 
     // ---- Tags ----------------------------------------------------------------------------------------------------------
 
-    private AutoSuggestBox? _tagBox;
-
-    private void Tags(StackPanel box)
+    /// <summary>
+    /// The tag field is made once and kept: a redraw (a suggestion arriving, a save) only redraws the chips, so the field
+    /// never loses its focus or what is being typed.
+    /// </summary>
+    private StackPanel TagsSection()
     {
+        var box = new StackPanel { Spacing = 8 };
         box.Children.Add(Title(_l["studio.edit.tags.label"]));
         var row = new Grid { ColumnSpacing = 8 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        if (_tagBox == null)
+        var tagBox = new AutoSuggestBox { PlaceholderText = _l["studio.edit.tags.enter"] };
+        AutomationProperties.SetName(tagBox, _l["studio.edit.tags.enter"]);
+        tagBox.TextChanged += (s, e) =>
         {
-            var tagBox = _tagBox = new AutoSuggestBox { PlaceholderText = _l["studio.edit.tags.enter"] };
-            AutomationProperties.SetName(tagBox, _l["studio.edit.tags.enter"]);
-            tagBox.TextChanged += (s, e) =>
+            if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) s.ItemsSource = _vm.TagSuggestions(s.Text);
+        };
+        tagBox.SuggestionChosen += (s, e) =>
+        {
+            if (e.SelectedItem is string tag)
             {
-                if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) s.ItemsSource = _vm.TagSuggestions(s.Text);
-            };
-            tagBox.SuggestionChosen += (s, e) =>
-            {
-                if (e.SelectedItem is string tag)
-                {
-                    _vm.AddTag(tag);
-                    s.Text = "";
-                }
-            };
-            tagBox.QuerySubmitted += (s, e) =>
-            {
-                if (e.ChosenSuggestion != null) return;
-                _vm.AddTag(e.QueryText);
+                _vm.AddTag(tag);
                 s.Text = "";
-            };
-        }
-        else if (_tagBox.Parent is Panel old)
+            }
+        };
+        tagBox.QuerySubmitted += (s, e) =>
         {
-            old.Children.Remove(_tagBox);
-        }
-
+            if (e.ChosenSuggestion != null) return;
+            _vm.AddTag(e.QueryText);
+            s.Text = "";
+        };
         var add = Ui.Button(_l["studio.edit.tags.add"], () =>
         {
-            _vm.AddTag(_tagBox!.Text);
-            _tagBox.Text = "";
+            _vm.AddTag(tagBox.Text);
+            tagBox.Text = "";
         });
         Grid.SetColumn(add, 1);
-        row.Children.Add(_tagBox);
+        row.Children.Add(tagBox);
         row.Children.Add(add);
         box.Children.Add(row);
+        box.Children.Add(Main(TagChips));
+        return box;
+    }
+
+    private void TagChips(StackPanel box)
+    {
         if (_vm.Tags.Count == 0) return;
         var chips = Wrap();
         foreach (var tag in _vm.Tags)
@@ -1218,7 +1222,7 @@ internal sealed class VideoEditPage
                 Text = c.Times.TryGetValue(chapter.Id, out var typed) ? typed : ChapterText.Clock(chapter.StartTime),
                 IsEnabled = i > 0,
                 FlowDirection = FlowDirection.LeftToRight,
-                PlaceholderText = "0:00",
+                PlaceholderText = _l.InDigits("0:00"),
             };
             AutomationProperties.SetName(time, _l["studio.edit.chapters.timestamp"]);
             time.LostFocus += (_, _) =>

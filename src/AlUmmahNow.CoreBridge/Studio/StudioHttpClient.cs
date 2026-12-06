@@ -266,7 +266,8 @@ namespace AlUmmahNow.CoreBridge.Studio
                     if (root.ValueKind == JsonValueKind.Object)
                     {
                         if (root.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String) code = c.GetString();
-                        // Qaf's limits answer { "error": "week" | "user_week" | "minute", "retryAfter" } with no "code" (as Error())
+                        // Qaf's limits ({ "error": "week" | "user_week" | "minute", "retryAfter" }) and Translate's fair-use refusal
+                        // ({"error":"fair_use_limit","resetsAt":…}) name themselves in "error", with no "code" (as Error())
                         if (code == null && root.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String) code = e.GetString();
                         if (root.TryGetProperty("retryAfter", out var ra) && ra.ValueKind == JsonValueKind.Number) bodySeconds = ra.GetDouble();
                         resetsAt = J.Date(root, "resetsAt");

@@ -92,7 +92,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                 w.WriteBoolean("notifyOnPublish", notifyOnPublish);
                 w.WriteEndObject();
             });
-            return Json(change ? HttpMethod.Put : HttpMethod.Post, SchedulePath(videoId), channelId, body,
+            return Json(change ? PatchMethod : HttpMethod.Post, SchedulePath(videoId), channelId, body,
                 r => VideoEditJson.Schedule(r) ?? new VideoScheduleInfo { At = at, TimeZone = timeZone, Status = J.Str(J.Result(r), "status") ?? "scheduled" },
                 null, cancellationToken);
         }

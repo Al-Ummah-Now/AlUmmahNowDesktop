@@ -44,7 +44,7 @@ namespace AlUmmahNow.CoreBridge.Studio
         /// <summary>The pending schedule, or null when the video has none.</summary>
         Task<VideoScheduleInfo?> ScheduleAsync(string channelId, string videoId, CancellationToken cancellationToken = default);
 
-        /// <summary>POST a new schedule, or PUT (<paramref name="change"/>) the one the video has.</summary>
+        /// <summary>POST a new schedule, or PATCH (<paramref name="change"/>) the one the video has (the API has no PUT).</summary>
         Task<VideoScheduleInfo> ScheduleVideoAsync(string channelId, string videoId, DateTimeOffset at, string timeZone, bool notifyOnPublish, bool change, CancellationToken cancellationToken = default);
 
         Task CancelScheduleAsync(string channelId, string videoId, CancellationToken cancellationToken = default);

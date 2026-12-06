@@ -18,6 +18,7 @@ public sealed class VideoEditPage
     private readonly VideoEditViewModel _vm;
     private readonly Gtk.Window _window;
     private readonly Gtk.Button _save;
+    private readonly Gtk.Button _back;
     private readonly Gtk.Label _unsaved;
     private readonly Gtk.Label _feedback = Ui.Label("");
     private readonly Gtk.Box _body = Ui.Page(18);
@@ -39,7 +40,7 @@ public sealed class VideoEditPage
         _window = window;
         vm.Confirm = AskAsync;
 
-        var back = Gtk.Button.New();
+        var back = _back = Gtk.Button.New();
         var backRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
         backRow.Append(Gtk.Image.NewFromIconName("go-previous-symbolic"));
         backRow.Append(Gtk.Label.New(l["studio.edit.back"]));
@@ -89,7 +90,7 @@ public sealed class VideoEditPage
 
     public async Task BackAsync()
     {
-        if (!await _vm.CanLeaveAsync()) return;
+        if (_vm.IsSaving || !await _vm.CanLeaveAsync()) return;
         Closed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -133,6 +134,8 @@ public sealed class VideoEditPage
     private void RenderBar()
     {
         _save.SetSensitive(_vm.CanSave);
+        // Leaving mid-save would drop its answer (and the guard would ask about changes being saved)
+        _back.SetSensitive(!_vm.IsSaving);
         _save.SetLabel(_vm.IsSaving ? _l["studio.edit.saving"] : _l["studio.edit.save"]);
         _unsaved.SetVisible(_vm.HasChanges);
         Ui.Status(_feedback, _vm.Feedback?.Text.Show(_l));
@@ -184,7 +187,7 @@ public sealed class VideoEditPage
         _body.Append(Main(Processing));
         _body.Append(Titles());
         _body.Append(Main(Thumbnail));
-        _body.Append(Main(Tags));
+        _body.Append(TagsSection());
         _body.Append(Main(Category));
         _body.Append(Main(Playlists));
         _body.Append(Main(Visibility));
@@ -578,34 +581,34 @@ public sealed class VideoEditPage
         if (await PickFileAsync(_l["studio.edit.thumbnail.upload"]) is { } file) await _vm.UploadThumbnailAsync(file.Name, file.Bytes);
     }
 
+    /// <summary>A language's name, or its code when it is not one the editor names (a track from elsewhere).</summary>
+    private string LanguageName(string code) => EditLanguages.Known(code) ? _l[EditLanguages.NameKey(code)] : code;
+
     // ---- Tags ----------------------------------------------------------------------------------------------------------
 
     private Gtk.Entry? _tagEntry;
     private Gtk.FlowBox? _tagSuggestions;
-    private bool _tagWired;
 
-    private void Tags(Gtk.Box box)
+    /// <summary>
+    /// The tag field and its suggestions are made once and kept: a redraw (a suggestion arriving, a save) only redraws
+    /// the chips, so the field never loses its focus or what is being typed.
+    /// </summary>
+    private Gtk.Box TagsSection()
     {
+        var box = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         box.Append(Title(_l["studio.edit.tags.label"]));
         var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var entry = _tagEntry ??= Gtk.Entry.New();
-        if (entry.GetParent() is Gtk.Box old) old.Remove(entry);
+        var entry = _tagEntry = Gtk.Entry.New();
         entry.SetPlaceholderText(_l["studio.edit.tags.enter"]);
         entry.SetHexpand(true);
         Ui.Say(entry, _l["studio.edit.tags.enter"]);
-        var suggestions = _tagSuggestions ??= Flow();
-        if (suggestions.GetParent() is Gtk.Box oldBox) oldBox.Remove(suggestions);
-        if (!_tagWired)
+        _tagSuggestions = Flow();
+        entry.OnChanged += (_, _) => RenderTagSuggestions();
+        entry.OnActivate += (_, _) =>
         {
-            _tagWired = true;
-            entry.OnChanged += (_, _) => RenderTagSuggestions();
-            entry.OnActivate += (_, _) =>
-            {
-                _vm.AddTag(entry.GetText());
-                entry.SetText("");
-            };
-        }
-
+            _vm.AddTag(entry.GetText());
+            entry.SetText("");
+        };
         row.Append(entry);
         row.Append(Ui.Button(_l["studio.edit.tags.add"], () =>
         {
@@ -613,7 +616,13 @@ public sealed class VideoEditPage
             entry.SetText("");
         }));
         box.Append(row);
-        box.Append(suggestions);
+        box.Append(_tagSuggestions);
+        box.Append(Main(TagChips));
+        return box;
+    }
+
+    private void TagChips(Gtk.Box box)
+    {
         RenderTagSuggestions();
         if (_vm.Tags.Count == 0) return;
         var chips = Flow();
@@ -861,7 +870,7 @@ public sealed class VideoEditPage
         foreach (var track in s.Tracks)
         {
             var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-            var name = EditLanguages.Known(track.Language) ? _l[EditLanguages.NameKey(track.Language)] : track.Label;
+            var name = EditLanguages.Known(track.Language) ? LanguageName(track.Language) : track.Label;
             var info = Ui.Label(_l.Join(name, _l[StatusKey(track.Status)], _l.Bytes(track.FileSize), track.IsDefault ? _l["studio.edit.subtitles.default"] : null));
             info.SetHexpand(true);
             row.Append(info);
@@ -886,7 +895,7 @@ public sealed class VideoEditPage
             foreach (var draft in s.Translate.Sources.Where(d => s.Tracks.All(t => t.Language != d.Language)))
             {
                 var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-                var label = Ui.Label(EditLanguages.Known(draft.Language) ? _l[EditLanguages.NameKey(draft.Language)] : draft.Language);
+                var label = Ui.Label(LanguageName(draft.Language));
                 label.SetHexpand(true);
                 row.Append(label);
                 row.Append(Ui.Button(_l["studio.edit.translateCaptions.action"], () => s.Translate.Open(draft.Language), "flat"));
@@ -920,7 +929,7 @@ public sealed class VideoEditPage
         var s = _vm.Subtitles;
         var languages = s.AvailableLanguages.ToList();
         var form = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
-        var language = Gtk.DropDown.NewFromStrings(languages.Select(c => _l[EditLanguages.NameKey(c)]).Prepend(_l["studio.edit.subtitles.chooseLanguage"]).ToArray());
+        var language = Gtk.DropDown.NewFromStrings(languages.Select(c => LanguageName(c)).Prepend(_l["studio.edit.subtitles.chooseLanguage"]).ToArray());
         form.Append(Ui.LabelledAbove(_l["studio.edit.subtitles.language"], language));
         (string Name, byte[] Bytes)? file = null;
         var fileLabel = Ui.Label("", dim: true);
@@ -948,7 +957,7 @@ public sealed class VideoEditPage
             foreach (var job in t.VisibleJobs(source))
             {
                 var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-                var name = _l[EditLanguages.NameKey(job.Language)];
+                var name = LanguageName(job.Language);
                 if (job.Status == CaptionJobStatus.Failed)
                 {
                     var failed = Ui.Label(_l.Format("studio.edit.translateCaptions.chip", name, _l[CaptionTranslateViewModel.FailedKey(job)]));
@@ -978,14 +987,14 @@ public sealed class VideoEditPage
 
         var card = Ui.Card();
         card.Append(Title(_l["studio.edit.translateCaptions.title"]));
-        card.Append(Ui.Label(_l.Format("studio.edit.translateCaptions.body", _l[EditLanguages.NameKey(from)]), dim: true));
+        card.Append(Ui.Label(_l.Format("studio.edit.translateCaptions.body", LanguageName(from)), dim: true));
         card.Append(Ui.Label(_l["studio.edit.translateCaptions.quranNote"], dim: true));
         card.Append(Ui.Label(_l["studio.edit.translateCaptions.languagesLabel"]));
         card.Append(Ui.Label(_l.Format("studio.edit.translateCaptions.limit", t.Max), dim: true));
         var flow = Flow();
         foreach (var code in t.Targets)
         {
-            var check = Gtk.CheckButton.NewWithLabel(_l[EditLanguages.NameKey(code)]);
+            var check = Gtk.CheckButton.NewWithLabel(LanguageName(code));
             check.SetActive(t.Chosen.Contains(code));
             check.SetSensitive(!t.Busy && t.CanChoose(code));
             check.OnToggled += (_, _) => t.Toggle(code, check.GetActive());
@@ -1076,7 +1085,7 @@ public sealed class VideoEditPage
     private Gtk.DropDown LanguagePick(string selected, out List<string> codes)
     {
         codes = EditLanguages.Codes.ToList();
-        var drop = Gtk.DropDown.NewFromStrings(codes.Select(c => _l[EditLanguages.NameKey(c)]).ToArray());
+        var drop = Gtk.DropDown.NewFromStrings(codes.Select(c => LanguageName(c)).ToArray());
         drop.SetSelected((uint)Math.Max(0, codes.IndexOf(selected)));
         return drop;
     }
@@ -1098,7 +1107,7 @@ public sealed class VideoEditPage
             return;
         }
 
-        streamPick = Gtk.DropDown.NewFromStrings(streams.Select(s => AudioTracksViewModel.StreamText(s, c => _l[EditLanguages.NameKey(c)], _l.Separator).Show(_l)).ToArray());
+        streamPick = Gtk.DropDown.NewFromStrings(streams.Select(s => AudioTracksViewModel.StreamText(s, c => LanguageName(c), _l.Separator).Show(_l)).ToArray());
         form.Append(Ui.LabelledAbove(_l["studio.edit.audio.form.pickStream"], streamPick));
         var first = EditLanguages.FromTag(streams[0].Language) ?? a.FirstFreeLanguage;
         var language = LanguagePick(first, out var codes);
@@ -1382,7 +1391,7 @@ public sealed class VideoEditPage
         foreach (var language in new[] { "en", "ar" })
         {
             var card = Ui.Card();
-            card.Append(Title(_l[EditLanguages.NameKey(language)]));
+            card.Append(Title(LanguageName(language)));
             card.Append(CopyRow(_l["studio.edit.shareKit.caption"], s.Caption(language), language == "ar"));
             card.Append(CopyRow(_l["studio.edit.shareKit.link"], s.Link(language), false));
             box.Append(card);
