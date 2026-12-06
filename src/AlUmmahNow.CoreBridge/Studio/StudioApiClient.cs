@@ -49,6 +49,47 @@ namespace AlUmmahNow.CoreBridge.Studio
             return new StudioVideoPage(items, string.IsNullOrEmpty(cursor) ? null : cursor);
         }
 
+        public async Task<StudioVideoPage> ListContentAsync(StudioContentQuery query, CancellationToken cancellationToken = default)
+        {
+            var r = ApiRequest.Path("GET", "/api/channels/{id}/content");
+            r.PathParams["id"] = query.ChannelId;
+            r.Headers["channelId"] = query.ChannelId;
+            r.Query["status"] = StudioContent.Wire(query.Status);
+            r.Query["limit"] = query.Limit.ToString(CultureInfo.InvariantCulture);
+            r.Query["sort"] = StudioContent.Wire(query.Sort);
+            // As web Studio: "all" (and an empty value) is left out
+            if (query.Visibility != StudioVisibilityFilter.All) r.Query["visibility"] = query.Visibility == StudioVisibilityFilter.Public ? "public" : "private";
+            if (query.Type != StudioTypeFilter.All) r.Query["type"] = query.Type == StudioTypeFilter.Shorts ? "shorts" : "videos";
+            if (query.Duration != StudioDurationFilter.All) r.Query["duration"] = query.Duration.ToString().ToLowerInvariant();
+            if (!string.IsNullOrEmpty(query.Category)) r.Query["category"] = query.Category!;
+            if (!string.IsNullOrEmpty(query.Language)) r.Query["language"] = query.Language!;
+            if (!string.IsNullOrWhiteSpace(query.Text)) r.Query["q"] = query.Text!.Trim();
+            if (!string.IsNullOrEmpty(query.Cursor)) r.Query["cursor"] = query.Cursor!;
+            using var doc = await SendAsync(r, cancellationToken).ConfigureAwait(false);
+            var result = Unwrap(doc.RootElement);
+            var items = Array(result, "items").Select(ReadVideo).Where(v => v.ChannelId.Length == 0 || v.ChannelId == query.ChannelId).ToList();
+            var cursor = Str(result, "cursor");
+            return new StudioVideoPage(items, string.IsNullOrEmpty(cursor) ? null : cursor);
+        }
+
+        public async Task<IReadOnlyDictionary<StudioContentStatus, int>> ContentCountsAsync(string channelId, CancellationToken cancellationToken = default)
+        {
+            var r = ApiRequest.Path("GET", "/api/channels/{id}/content/summary");
+            r.PathParams["id"] = channelId;
+            r.Headers["channelId"] = channelId;
+            using var doc = await SendAsync(r, cancellationToken).ConfigureAwait(false);
+            var counts = new Dictionary<StudioContentStatus, int>();
+            if (Unwrap(doc.RootElement) is var result && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("counts", out var c) && c.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var p in c.EnumerateObject())
+                {
+                    if (StudioContent.Parse(p.Name) is { } status && p.Value.ValueKind == JsonValueKind.Number && p.Value.TryGetInt32(out var n)) counts[status] = n;
+                }
+            }
+
+            return counts;
+        }
+
         public async Task<StudioVideo> GetVideoAsync(string channelId, string videoId, CancellationToken cancellationToken = default)
         {
             var r = new ApiRequest("get_VideoFetch");
@@ -392,6 +433,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                 CreatedAt = DateTimeOffsetOrNull(Str(v, "dateCreated")),
                 ScheduledFor = DateTimeOffsetOrNull(Str(v, "scheduledPublishDate")),
                 IsShort = Bool(v, "isShort"),
+                StudioStatus = StudioContent.Parse(Str(v, "studioStatus")),
             };
         }
 

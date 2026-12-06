@@ -309,7 +309,7 @@ public sealed class FeaturesTests
     [Fact]
     public async Task VideosFeatureOffShowsNoText()
     {
-        _t.Responses["get_VideosList"] = _ => FakeTransport.Json(new { data = new[] { new { id = "v1", title = "One", channelId = "c1", isPublic = true } } });
+        _t.Responses["GET /api/channels/{id}/content"] = _ => FakeTransport.Json(new { result = new { items = new[] { new { id = "v1", title = "One", channelId = "c1", isPublic = true } } } });
         _t.Responses["put_VideoUpdate"] = _ => throw StudioApiException.FromServer("x", 402, "upgrade_required");
         var api = new StudioApiClient(_t);
         var shell = Shell(api);

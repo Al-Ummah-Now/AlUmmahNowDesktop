@@ -94,7 +94,7 @@ public sealed class FollowUpTests
     [MemberData(nameof(Outcomes))]
     public async Task VideosLoadingEnds(string outcome)
     {
-        _t.Responses["get_VideosList"] = _ => throw Failure(outcome);
+        _t.Responses["GET /api/channels/{id}/content"] = _ => throw Failure(outcome);
         var api = new StudioApiClient(_t);
         var shell = Shell(api);
         var vm = new VideosViewModel(shell, api, () => Array.Empty<string>(), _ => { });
@@ -132,7 +132,7 @@ public sealed class FollowUpTests
     [Fact]
     public async Task AChannelWithNoVideosShowsTheEmptyStateAfterLoading()
     {
-        _t.Responses["get_VideosList"] = _ => FakeTransport.Json(new { data = Array.Empty<object>() });
+        _t.Responses["GET /api/channels/{id}/content"] = _ => FakeTransport.Json(new { result = new { items = Array.Empty<object>() } });
         var api = new StudioApiClient(_t);
         var shell = Shell(api);
         var vm = new VideosViewModel(shell, api, () => Array.Empty<string>(), _ => { });

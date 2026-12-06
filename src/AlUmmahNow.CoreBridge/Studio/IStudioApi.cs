@@ -16,6 +16,12 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         Task<StudioVideoPage> ListVideosAsync(StudioVideoQuery query, CancellationToken cancellationToken = default);
 
+        /// <summary>One page of the Videos list in one status (GET /api/channels/{id}/content), as web Studio lists it.</summary>
+        Task<StudioVideoPage> ListContentAsync(StudioContentQuery query, CancellationToken cancellationToken = default);
+
+        /// <summary>How many videos the channel has in each status (GET /api/channels/{id}/content/summary).</summary>
+        Task<IReadOnlyDictionary<StudioContentStatus, int>> ContentCountsAsync(string channelId, CancellationToken cancellationToken = default);
+
         Task<StudioVideo> GetVideoAsync(string channelId, string videoId, CancellationToken cancellationToken = default);
 
         Task UpdateVideoAsync(string channelId, string videoId, VideoChanges changes, CancellationToken cancellationToken = default);

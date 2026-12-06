@@ -207,6 +207,32 @@ public sealed class DemoTransport : IApiTransport
         return fields.Any(f => f.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0);
     }
 
+    /// <summary>
+    /// A video's Studio status as api-videos derives it: the owner fixture names it; the demo channel's videos are
+    /// processing while their upload is, scheduled while a publish date is ahead, and published otherwise.
+    /// </summary>
+    private string StudioStatusOf(Dictionary<string, object?> video)
+    {
+        if (video.TryGetValue("studioStatus", out var named) && named is string status) return status;
+        if (Equals(video["uploadStatus"], "processing")) return "processing";
+        if (Equals(video["uploadStatus"], "failed")) return "failed";
+        if (video.TryGetValue("scheduledPublishDate", out var at) && at is string day && DateTime.TryParse(day, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var when) && when > _today) return "scheduled";
+        return "published";
+    }
+
+    /// <summary>The API's duration filter: short under 4 minutes, medium 4 to 20, long over 20.</summary>
+    private static bool DurationIs(Dictionary<string, object?> video, string duration)
+    {
+        var minutes = Convert.ToDouble(video["duration"] ?? 0, System.Globalization.CultureInfo.InvariantCulture) / 60;
+        return duration switch
+        {
+            "short" => minutes < StudioContent.MediumMinutes,
+            "medium" => minutes >= StudioContent.MediumMinutes && minutes <= StudioContent.LongMinutes,
+            "long" => minutes > StudioContent.LongMinutes,
+            _ => true,
+        };
+    }
+
     /// <summary>Parses <c>AUN_DEMO_FEATURES_OFF</c> ("upload,analytics").</summary>
     public static IReadOnlyList<string> FeaturesOff(string? value) =>
         (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -250,6 +276,39 @@ public sealed class DemoTransport : IApiTransport
                 var from = r.Query.TryGetValue("cursor", out var cur) && int.TryParse(cur, out var o) && o > 0 ? o : 0;
                 var page = rows.Skip(from).Take(limit).ToList();
                 return Json(new { data = page, cursor = from + limit < rows.Count ? (from + limit).ToString(System.Globalization.CultureInfo.InvariantCulture) : "", limit });
+            }
+
+            case "GET /api/channels/{id}/content":
+            {
+                // As api-videos: one status (default published), its filters, `limit` rows and an offset cursor (null after the last page).
+                string Q(string key) => r.Query.TryGetValue(key, out var value) ? value : "";
+                var status = Q("status") is { Length: > 0 } s ? s : "published";
+                var rows = _videos.Where(v => (string)v["channelId"]! == r.PathParams["id"] && StudioStatusOf(v) == status)
+                    .Where(v => Q("q").Trim() is var q && Matches(v, q))
+                    .Where(v => Q("visibility") is not ("public" or "private") || (Q("visibility") == "public") == (bool)v["isPublic"]!)
+                    .Where(v => Q("type") is not ("videos" or "shorts") || (Q("type") == "shorts") == (v.TryGetValue("isShort", out var sh) && sh is true))
+                    .Where(v => Q("duration") is not { Length: > 0 } d || d == "all" || DurationIs(v, d))
+                    .Where(v => Q("category") is not { Length: > 0 } cat || Equals(v["category"], cat))
+                    .Where(v => Q("language") is not { Length: > 0 } lang || Equals(v["language"], lang));
+                rows = Q("sort") switch
+                {
+                    "oldest" => rows.OrderBy(v => (string)v["dateCreated"]!, StringComparer.Ordinal),
+                    "views" => rows.OrderByDescending(v => Convert.ToInt64(v["views"], System.Globalization.CultureInfo.InvariantCulture)),
+                    "title" => rows.OrderBy(v => (string)v["title"]!, StringComparer.CurrentCulture),
+                    _ => rows.OrderByDescending(v => (string)v["dateCreated"]!, StringComparer.Ordinal),
+                };
+                var list = rows.ToList();
+                var limit = int.TryParse(Q("limit"), out var n) && n > 0 ? Math.Min(n, 100) : 30;
+                var from = int.TryParse(Q("cursor"), out var o) && o > 0 ? o : 0;
+                var items = list.Skip(from).Take(limit).Select(v => new Dictionary<string, object?>(v) { ["studioStatus"] = StudioStatusOf(v) }).ToList();
+                var next = from + limit < list.Count ? (from + limit).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+                return Json(new { success = true, result = new { items, cursor = next, indexComplete = true, reviewQueueMinutes = (int?)null } });
+            }
+
+            case "GET /api/channels/{id}/content/summary":
+            {
+                var counts = StudioContent.Statuses.ToDictionary(StudioContent.Wire, w => _videos.Count(v => (string)v["channelId"]! == r.PathParams["id"] && StudioStatusOf(v) == StudioContent.Wire(w)));
+                return Json(new { success = true, result = new { counts, indexComplete = true } });
             }
 
             case "put_VideoUpdate":

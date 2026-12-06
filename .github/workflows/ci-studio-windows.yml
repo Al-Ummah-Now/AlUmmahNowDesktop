@@ -137,6 +137,24 @@ jobs:
             if (-not (Select-String -Quiet -SimpleMatch "pageOnScreen=uploads" "artifacts/studio/$n.txt")) { throw "$n did not end on Upload" }
             if (-not (Select-String -Quiet "RESULT PASS" "artifacts/studio/$n.txt")) { throw "$n failed" }
           }
+          # The owner's Videos page showed 30 of 73 videos in 0.1.7 and had no status filters. As web Studio: a pill per
+          # status with its count, and every page of the list as you scroll (64 published, 2 failed in the owner's shape).
+          $env:AUN_DEMO_CHANNEL = "owner"
+          foreach ($lang in "en","ar") { foreach ($act in "allvideos","failed") {
+            ./scripts/windows-studio-scenario.ps1 $exe $lang videos shell "$act-$lang" $out "" $act
+          } }
+          $env:AUN_DEMO_CHANNEL = ""
+          foreach ($t in @(@("allvideos","videoStatus=published videos=64/64 hasMore=False"), @("failed","videoStatus=failed videos=2/2"))) { foreach ($lang in "en","ar") {
+            $n = "$($t[0])-$lang"
+            Get-Content "artifacts/studio/$n.txt" -ErrorAction SilentlyContinue
+            if (Test-Path "artifacts/studio/$n.txt.crash.txt") { Get-Content "artifacts/studio/$n.txt.crash.txt" | Select-Object -First 20; throw "$n crashed" }
+            if (-not (Select-String -Quiet -SimpleMatch $t[1] "artifacts/studio/$n.txt")) { throw "$n did not list $($t[1])" }
+            if (-not (Select-String -Quiet "RESULT PASS" "artifacts/studio/$n.txt")) { throw "$n failed" }
+          } }
+          # Web's names and counts on the pills, Arabic digits never grouped
+          foreach ($t in @(@("allvideos-en","Published (64)"), @("allvideos-en","Failed (2)"), @("allvideos-en","Recently deleted"), @("allvideos-ar","منشور (٦٤)"), @("allvideos-ar","فشل (٢)"), @("allvideos-ar","المحذوفة مؤخرًا"))) {
+            if (-not (Select-String -Quiet -SimpleMatch "`t$($t[1])" "artifacts/studio/$($t[0]).uia.txt")) { throw "$($t[0]) has no status pill named $($t[1])" }
+          }
           # Studio screens (E19): live control room, captions, reports, brand kit and pre-encode in both languages, dark and light.
           $screens = @()
           foreach ($theme in "dark","light") {
@@ -251,7 +269,7 @@ jobs:
           if (-not (Select-String -Quiet -SimpleMatch "Switch to Noor Channel" artifacts/studio/accounts-en.uia.txt)) { throw "people are not in the identity menu" }
           if (-not (Select-String -Quiet "Sign out of" artifacts/studio/accounts-en.uia.txt)) { throw "account menu items not exposed" }
           if (-not (Select-String -Quiet "`tVideoSearch`tSearch your videos" artifacts/studio/videos-en.uia.txt)) { throw "video search has no accessible name" }
-          if (-not (Select-String -Quiet "Select Seerah" artifacts/studio/videos-en.uia.txt)) { throw "row checkboxes have no accessible names" }
+          if (-not (Select-String -Quiet "Select Hadith of the week" artifacts/studio/videos-en.uia.txt)) { throw "row checkboxes have no accessible names" }
           if (-not (Select-String -Quiet "`tStartUpload`tUpload 3 videos" artifacts/studio/upload-staged-en.uia.txt)) { throw "upload button not exposed" }
           # The time the first video publishes at, its month and its days are named, in the interface's language and digits.
           foreach ($t in "`tScheduleStart`tFirst video publishes", "Sunday, November 22, 2026", "Previous month", "`tScheduleDone`tDone") { if (-not (Select-String -Quiet -SimpleMatch $t artifacts/studio/schedulepick-en.uia.txt)) { throw "not in the schedule: $t" } }
@@ -295,6 +313,15 @@ jobs:
               if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
             }
           } }
+          # The owner's channel (73 videos): status pills with counts, a status's own list (web Studio's names)
+          $env:AUN_DEMO_CHANNEL = "owner"
+          foreach ($lang in "en","ar") { foreach ($theme in "dark","light") { foreach ($shot in @(@("","1440x900"), @("failed","1440x900"), @("drafts","1440x900"), @("","1024x700"))) {
+            $state = if ($shot[0]) { $shot[0] } else { "statuses" }
+            $name = "windows-videos-owner-$state-$lang-$theme-$($shot[1])"
+            ./scripts/windows-studio-shot.ps1 $exe $lang $theme $shot[1] $shot[0] $name $out videos
+            if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+          } } }
+          $env:AUN_DEMO_CHANNEL = ""
           foreach ($lang in "en","ar") { foreach ($scene in "search","edit","delete") {
             $name = "windows-videos-$scene-$lang-dark-1440x900"
             ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 $scene $name $out videos
