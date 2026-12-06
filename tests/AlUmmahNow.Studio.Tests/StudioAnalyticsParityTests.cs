@@ -375,6 +375,60 @@ public sealed class StudioAnalyticsParityTests : IDisposable
     }
 
     [Fact]
+    public async Task Superseding_load_more_resets_IsLoadingMoreTop_on_sort_and_range_change()
+    {
+        var loadMoreGate1 = new TaskCompletionSource<TopContentPage>();
+        var loadMoreGate2 = new TaskCompletionSource<TopContentPage>();
+        var fake = new FakeAnalyticsApi
+        {
+            Channel = (_, _) => new StudioChannelAnalyticsData
+            {
+                Daily = new[] { new DailyMetric { Day = new DateTime(2026, 11, 21, 0, 0, 0, DateTimeKind.Utc), Views = 100 } },
+            },
+            TopAsync = (_, _, sort, cursor, _) =>
+            {
+                if (cursor == "p2-views") return loadMoreGate1.Task;
+                if (cursor == "p2-watch") return loadMoreGate2.Task;
+                return Task.FromResult(new TopContentPage(
+                    new[] { new TopContentItem { VideoId = sort.ToString(), Title = sort.ToString(), Views = 100 } },
+                    sort == TopContentSort.Views ? "p2-views" : "p2-watch"));
+            },
+        };
+
+        var shell = CreateShell();
+        await shell.InitializeAsync();
+        var vm = new AnalyticsViewModel(shell, new StudioApiClient(_transport), () => _now, fake, TimeZoneInfo.Utc) { AutoRetryDelay = TimeSpan.Zero };
+        await vm.LoadAsync();
+        Assert.Equal("p2-views", vm.TopCursor);
+
+        // Start LoadMoreTopAsync and keep it in flight, then supersede via ChangeTopSortAsync
+        var staleMore1 = vm.LoadMoreTopAsync();
+        Assert.True(vm.IsLoadingMoreTop);
+        await vm.ChangeTopSortAsync(TopContentSort.WatchTime);
+        Assert.False(vm.IsLoadingMoreTop);
+        Assert.Equal("p2-watch", vm.TopCursor);
+
+        // Stale LoadMoreTopAsync completing must not corrupt state or leave IsLoadingMoreTop true
+        loadMoreGate1.SetResult(new TopContentPage(new[] { new TopContentItem { VideoId = "stale", Title = "Stale", Views = 1 } }, null));
+        await staleMore1;
+        Assert.False(vm.IsLoadingMoreTop);
+        Assert.Single(vm.TopContent);
+        Assert.Equal("WatchTime", vm.TopContent[0].VideoId);
+
+        // Start another LoadMoreTopAsync and supersede via full LoadAsync (e.g. range change)
+        var staleMore2 = vm.LoadMoreTopAsync();
+        Assert.True(vm.IsLoadingMoreTop);
+        await vm.LoadAsync();
+        Assert.False(vm.IsLoadingMoreTop);
+
+        loadMoreGate2.SetResult(new TopContentPage(new[] { new TopContentItem { VideoId = "stale2", Title = "Stale2", Views = 1 } }, null));
+        await staleMore2;
+        Assert.False(vm.IsLoadingMoreTop);
+        Assert.Single(vm.TopContent);
+        Assert.Equal("WatchTime", vm.TopContent[0].VideoId);
+    }
+
+    [Fact]
     public void Analytics_en_and_ar_labels_match_web_studio()
     {
         var en = new Localizer("en");
@@ -399,6 +453,7 @@ public sealed class StudioAnalyticsParityTests : IDisposable
         public Func<string, AnalyticsDateWindow, StudioChannelAnalyticsData>? Channel { get; set; }
         public Func<string, AnalyticsDateWindow, CancellationToken, Task<StudioChannelAnalyticsData>>? ChannelAsync { get; set; }
         public Func<string, AnalyticsDateWindow, TopContentSort, string?, TopContentPage>? Top { get; set; }
+        public Func<string, AnalyticsDateWindow, TopContentSort, string?, CancellationToken, Task<TopContentPage>>? TopAsync { get; set; }
         public Func<string, string, AnalyticsDateWindow, StudioVideoAnalyticsData>? Video { get; set; }
         public Func<string, string, AnalyticsDateWindow, RetentionCurve>? Retention { get; set; }
 
@@ -407,7 +462,8 @@ public sealed class StudioAnalyticsParityTests : IDisposable
             : Task.FromResult(Channel?.Invoke(channelId, window) ?? new StudioChannelAnalyticsData());
 
         public Task<TopContentPage> GetTopContentAsync(string channelId, AnalyticsDateWindow window, TopContentSort sort = TopContentSort.Views, string? cursor = null, int limit = 20, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Top?.Invoke(channelId, window, sort, cursor) ?? new TopContentPage(Array.Empty<TopContentItem>(), null));
+            TopAsync != null ? TopAsync(channelId, window, sort, cursor, cancellationToken)
+            : Task.FromResult(Top?.Invoke(channelId, window, sort, cursor) ?? new TopContentPage(Array.Empty<TopContentItem>(), null));
 
         public Task<StudioVideoAnalyticsData> GetVideoAnalyticsAsync(string channelId, string videoId, AnalyticsDateWindow window, CancellationToken cancellationToken = default) =>
             Task.FromResult(Video?.Invoke(channelId, videoId, window) ?? new StudioVideoAnalyticsData { VideoId = videoId });

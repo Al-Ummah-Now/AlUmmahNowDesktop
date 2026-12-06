@@ -349,6 +349,7 @@ public sealed partial class AnalyticsViewModel : ObservableObject
         var gen = Interlocked.Increment(ref _generation);
         var topGen = Interlocked.Increment(ref _topGeneration);
         IsLoading = true;
+        IsLoadingMoreTop = false;
         OverviewFailed = false;
         TopFailed = false;
         ErrorKey = null;
@@ -574,6 +575,7 @@ public sealed partial class AnalyticsViewModel : ObservableObject
         var nextSort = sort ?? TopSort;
         TopSort = nextSort;
         var topGen = Interlocked.Increment(ref _topGeneration);
+        IsLoadingMoreTop = false;
         TopFailed = false;
         try
         {

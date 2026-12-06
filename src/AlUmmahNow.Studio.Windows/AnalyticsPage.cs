@@ -41,13 +41,23 @@ internal sealed class AnalyticsPage
     private readonly StackPanel _top = new() { Spacing = 4 };
     private readonly StackPanel _trafficHost = new() { Spacing = 18 };
 
-    // Per-video view widgets
+    // Per-video view widgets (built once so BarChart canvases are never re-parented across re-renders)
     private readonly ComboBox _videoRange;
     private readonly TextBlock _videoTitle = new() { FontSize = 20, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _videoUpdated = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 6) }.Dim(0.8);
-    private readonly StackPanel _videoBody = new() { Spacing = 16 };
+    private readonly TextBlock _videoLoading;
+    private readonly StackPanel _videoError = new() { Spacing = 8, Visibility = Visibility.Collapsed };
+    private readonly StackPanel _videoContent = new() { Spacing = 16, Visibility = Visibility.Collapsed };
+    private readonly Grid _videoTiles = new() { ColumnSpacing = 12 };
     private readonly BarChart _videoDailyChart;
+    private readonly StackPanel _videoDailyTable = new();
+    private readonly FrameworkElement _videoDailyCard;
     private readonly BarChart _videoRetentionChart;
+    private readonly StackPanel _videoRetentionTable = new();
+    private readonly Expander _videoRetentionExpander;
+    private readonly TextBlock _videoRetentionEmpty;
+    private readonly FrameworkElement _videoRetentionCard;
+    private readonly StackPanel _videoTrafficHost = new() { Spacing = 16 };
 
     private bool _syncingRange;
     private Button? _picked;
@@ -132,7 +142,37 @@ internal sealed class AnalyticsPage
         videoHeader.Children.Add(_videoRange);
         _videoView.Children.Add(videoHeader);
         _videoView.Children.Add(_videoUpdated);
-        _videoView.Children.Add(_videoBody);
+
+        _videoLoading = Ui.Text(l["studio.shell.loading"], dim: true);
+        _videoLoading.Visibility = Visibility.Collapsed;
+        _videoView.Children.Add(_videoLoading);
+
+        _videoError.Children.Add(Ui.Text(l["studio.analytics.failed"]));
+        _videoError.Children.Add(Ui.Button(l["studio.analytics.retry"], () => _ = _vm.LoadSelectedVideoAsync()));
+        _videoView.Children.Add(_videoError);
+
+        _videoContent.Children.Add(_videoTiles);
+
+        var videoDailyBody = new StackPanel { Spacing = 8 };
+        videoDailyBody.Children.Add(Heading(l["studio.analytics.viewsChart"]));
+        videoDailyBody.Children.Add(_videoDailyChart.View);
+        videoDailyBody.Children.Add(new Expander { Header = l["studio.analytics.table"], Content = _videoDailyTable, HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) });
+        _videoDailyCard = LanternGlass.Card(videoDailyBody);
+        _videoContent.Children.Add(_videoDailyCard);
+
+        var videoRetBody = new StackPanel { Spacing = 8 };
+        videoRetBody.Children.Add(Heading(l["studio.analytics.retention.title"]));
+        videoRetBody.Children.Add(Ui.Text(l["studio.analytics.retention.note"], dim: true));
+        videoRetBody.Children.Add(_videoRetentionChart.View);
+        _videoRetentionExpander = new Expander { Header = l["studio.analytics.table"], Content = _videoRetentionTable, HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        videoRetBody.Children.Add(_videoRetentionExpander);
+        _videoRetentionEmpty = Ui.Text(l["studio.analytics.retention.notEnough"], dim: true);
+        videoRetBody.Children.Add(_videoRetentionEmpty);
+        _videoRetentionCard = LanternGlass.Card(videoRetBody);
+        _videoContent.Children.Add(_videoRetentionCard);
+
+        _videoContent.Children.Add(_videoTrafficHost);
+        _videoView.Children.Add(_videoContent);
 
         Root.Children.Add(_channelView);
         Root.Children.Add(_videoView);
@@ -394,54 +434,57 @@ internal sealed class AnalyticsPage
             ? _l.Format("studio.analytics.totalsUpdated", _l.ShortDateTime(at))
             : "";
 
-        _videoBody.Children.Clear();
         if (_vm.IsVideoLoading)
         {
-            _videoBody.Children.Add(Ui.Text(_l["studio.shell.loading"], dim: true));
+            _videoLoading.Visibility = Visibility.Visible;
+            _videoError.Visibility = Visibility.Collapsed;
+            _videoContent.Visibility = Visibility.Collapsed;
             return;
         }
 
         if (_vm.VideoFailed || _vm.VideoAnalytics == null)
         {
-            _videoBody.Children.Add(Ui.Text(_l["studio.analytics.failed"]));
-            _videoBody.Children.Add(Ui.Button(_l["studio.analytics.retry"], () => _ = _vm.LoadSelectedVideoAsync()));
+            _videoLoading.Visibility = Visibility.Collapsed;
+            _videoError.Visibility = Visibility.Visible;
+            _videoContent.Visibility = Visibility.Collapsed;
             return;
         }
 
+        _videoLoading.Visibility = Visibility.Collapsed;
+        _videoError.Visibility = Visibility.Collapsed;
+        _videoContent.Visibility = Visibility.Visible;
+
         var v = _vm.VideoAnalytics;
         // 5 tiles matching web VideoAnalytics.tsx
-        var tiles = new Grid { ColumnSpacing = 12 };
+        _videoTiles.Children.Clear();
+        _videoTiles.ColumnDefinitions.Clear();
         var lifetimeNote = v.RangeViews.HasValue ? _l.Format("studio.analytics.lifetimeViews", _l.Views(v.Views)) : null;
-        AddStaticTile(tiles, _l["studio.analytics.views"], _l.Stat(v.PeriodViews), lifetimeNote);
-        AddStaticTile(tiles, _l["studio.analytics.watchTime"], _l.WatchTime(v.WatchTimeSeconds));
-        AddStaticTile(tiles, _l["studio.analytics.avgViewDuration"], _l.Duration(v.AvgViewDurationSeconds));
-        AddStaticTile(tiles, _l["studio.analytics.likes"], _l.Stat(v.PeriodLikes));
-        AddStaticTile(tiles, _l["studio.analytics.comments"], _l.Stat(v.PeriodComments));
-        _videoBody.Children.Add(tiles);
+        AddStaticTile(_videoTiles, _l["studio.analytics.views"], _l.Stat(v.PeriodViews), lifetimeNote);
+        AddStaticTile(_videoTiles, _l["studio.analytics.watchTime"], _l.WatchTime(v.WatchTimeSeconds));
+        AddStaticTile(_videoTiles, _l["studio.analytics.avgViewDuration"], _l.Duration(v.AvgViewDurationSeconds));
+        AddStaticTile(_videoTiles, _l["studio.analytics.likes"], _l.Stat(v.PeriodLikes));
+        AddStaticTile(_videoTiles, _l["studio.analytics.comments"], _l.Stat(v.PeriodComments));
 
         // Views per day chart + table
+        _videoDailyTable.Children.Clear();
         if (v.Daily.Count > 0)
         {
-            var dailyCardBody = new StackPanel { Spacing = 8 };
-            dailyCardBody.Children.Add(Heading(_l["studio.analytics.viewsChart"]));
             var dates = v.Daily.Select(d => _l.ShortDate(d.Day)).ToList();
             var values = v.Daily.Select(d => (double)d.Views).ToList();
             _videoDailyChart.Set(values, dates, integer: true, x => _l.Compact(x),
                 i => _l.Format("studio.analytics.readout", dates[i], _l.Number((long)values[i])),
                 _l["studio.analytics.emptyViews"]);
-            dailyCardBody.Children.Add(_videoDailyChart.View);
-
-            var dailyTable = new StackPanel();
             for (var i = 0; i < v.Daily.Count; i++)
-                dailyTable.Children.Add(new TextBlock { Text = dates[i] + "    " + _l.Number(v.Daily[i].Views) });
-            dailyCardBody.Children.Add(new Expander { Header = _l["studio.analytics.table"], Content = dailyTable, HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) });
-            _videoBody.Children.Add(LanternGlass.Card(dailyCardBody));
+                _videoDailyTable.Children.Add(new TextBlock { Text = dates[i] + "    " + _l.Number(v.Daily[i].Views) });
+            _videoDailyCard.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _videoDailyCard.Visibility = Visibility.Collapsed;
         }
 
         // Audience retention
-        var retBody = new StackPanel { Spacing = 8 };
-        retBody.Children.Add(Heading(_l["studio.analytics.retention.title"]));
-        retBody.Children.Add(Ui.Text(_l["studio.analytics.retention.note"], dim: true));
+        _videoRetentionTable.Children.Clear();
         if (_vm.VideoRetention?.Points is { Count: > 0 } points)
         {
             var labels = points.Select(p => _vm.SelectedVideoDurationSeconds is { } dur && dur > 0
@@ -451,23 +494,20 @@ internal sealed class AnalyticsPage
             _videoRetentionChart.Set(shares, labels, integer: false, x => _l.Percent(x / 100.0),
                 i => _l.Format("studio.analytics.readout", labels[i], _l.Percent(points[i].Share)),
                 "");
-            retBody.Children.Add(_videoRetentionChart.View);
-
-            var retTable = new StackPanel();
             for (var i = 0; i < points.Count; i++)
-                retTable.Children.Add(new TextBlock { Text = labels[i] + "    " + _l.Percent(points[i].Share) });
-            retBody.Children.Add(new Expander { Header = _l["studio.analytics.table"], Content = retTable, HorizontalAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) });
+                _videoRetentionTable.Children.Add(new TextBlock { Text = labels[i] + "    " + _l.Percent(points[i].Share) });
+            _videoRetentionChart.View.Visibility = Visibility.Visible;
+            _videoRetentionExpander.Visibility = Visibility.Visible;
+            _videoRetentionEmpty.Visibility = Visibility.Collapsed;
         }
         else
         {
-            retBody.Children.Add(Ui.Text(_l["studio.analytics.retention.notEnough"], dim: true));
+            _videoRetentionChart.View.Visibility = Visibility.Collapsed;
+            _videoRetentionExpander.Visibility = Visibility.Collapsed;
+            _videoRetentionEmpty.Visibility = Visibility.Visible;
         }
 
-        _videoBody.Children.Add(LanternGlass.Card(retBody));
-
-        var videoTraffic = new StackPanel { Spacing = 16 };
-        RenderTrafficAndOrigins(videoTraffic, v.Traffic, showTrafficEmpty: true);
-        _videoBody.Children.Add(videoTraffic);
+        RenderTrafficAndOrigins(_videoTrafficHost, v.Traffic, showTrafficEmpty: true);
     }
 
     private static void AddStaticTile(Grid grid, string label, string value, string? note = null)

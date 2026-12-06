@@ -32,13 +32,23 @@ public sealed class AnalyticsPage
     private readonly Gtk.Box _top = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
     private readonly Gtk.Box _trafficHost = Gtk.Box.New(Gtk.Orientation.Vertical, 18);
 
-    // Per-video view widgets
+    // Per-video view widgets (built once so BarChartView drawing areas are never re-parented across re-renders)
     private readonly Gtk.DropDown _videoRange;
     private readonly Gtk.Label _videoTitle = Ui.Label("");
     private readonly Gtk.Label _videoUpdated = Ui.Label("", dim: true);
-    private readonly Gtk.Box _videoBody = Gtk.Box.New(Gtk.Orientation.Vertical, 16);
+    private readonly Gtk.Label _videoLoading;
+    private readonly Gtk.Box _videoError = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+    private readonly Gtk.Box _videoContent = Gtk.Box.New(Gtk.Orientation.Vertical, 16);
+    private readonly Gtk.Box _videoTiles = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
     private readonly BarChartView _videoDailyChart;
+    private readonly Gtk.Grid _videoDailyTable = Gtk.Grid.New();
+    private readonly Gtk.Box _videoDailyCard;
     private readonly BarChartView _videoRetentionChart;
+    private readonly Gtk.Grid _videoRetentionTable = Gtk.Grid.New();
+    private readonly Gtk.Box _videoRetentionDisclosure;
+    private readonly Gtk.Label _videoRetentionEmpty;
+    private readonly Gtk.Box _videoRetentionCard;
+    private readonly Gtk.Box _videoTrafficHost = Gtk.Box.New(Gtk.Orientation.Vertical, 16);
 
     private bool _syncingRange;
     private ChartLayout? _layout;
@@ -144,7 +154,48 @@ public sealed class AnalyticsPage
         _videoView.Append(videoHead);
         _videoUpdated.AddCssClass("caption");
         _videoView.Append(_videoUpdated);
-        _videoView.Append(_videoBody);
+
+        _videoLoading = Ui.Label(l["studio.shell.loading"], dim: true);
+        _videoLoading.SetVisible(false);
+        _videoView.Append(_videoLoading);
+
+        _videoError.Append(Ui.Label(l["studio.analytics.failed"]));
+        var videoRetry = Ui.Button(l["studio.analytics.retry"], () => _ = _vm.LoadSelectedVideoAsync());
+        videoRetry.SetHalign(Gtk.Align.Start);
+        _videoError.Append(videoRetry);
+        _videoError.SetVisible(false);
+        _videoView.Append(_videoError);
+
+        _videoTiles.SetHomogeneous(true);
+        _videoContent.Append(_videoTiles);
+
+        var videoDailyBody = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        videoDailyBody.Append(Ui.CardTitle(l["studio.analytics.viewsChart"]));
+        videoDailyBody.Append(_videoDailyChart.Area);
+        _videoDailyTable.SetColumnSpacing(24);
+        _videoDailyTable.SetRowSpacing(2);
+        videoDailyBody.Append(new Disclosure(l, l["studio.analytics.table"], _videoDailyTable).Root);
+        _videoDailyCard = Ui.Card(videoDailyBody);
+        _videoContent.Append(_videoDailyCard);
+
+        var videoRetBody = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        videoRetBody.Append(Ui.CardTitle(l["studio.analytics.retention.title"]));
+        var retNote = Ui.Label(l["studio.analytics.retention.note"], dim: true);
+        retNote.AddCssClass("caption");
+        videoRetBody.Append(retNote);
+        videoRetBody.Append(_videoRetentionChart.Area);
+        _videoRetentionTable.SetColumnSpacing(24);
+        _videoRetentionTable.SetRowSpacing(2);
+        _videoRetentionDisclosure = new Disclosure(l, l["studio.analytics.table"], _videoRetentionTable).Root;
+        videoRetBody.Append(_videoRetentionDisclosure);
+        _videoRetentionEmpty = Ui.Label(l["studio.analytics.retention.notEnough"], dim: true);
+        videoRetBody.Append(_videoRetentionEmpty);
+        _videoRetentionCard = Ui.Card(videoRetBody);
+        _videoContent.Append(_videoRetentionCard);
+
+        _videoContent.Append(_videoTrafficHost);
+        _videoContent.SetVisible(false);
+        _videoView.Append(_videoContent);
         _videoView.SetVisible(false);
 
         page.Append(_channelView);
@@ -347,62 +398,57 @@ public sealed class AnalyticsPage
             ? _l.Format("studio.analytics.totalsUpdated", _l.ShortDateTime(at))
             : null);
 
-        Ui.Clear(_videoBody);
         if (_vm.IsVideoLoading)
         {
-            _videoBody.Append(Ui.Label(_l["studio.shell.loading"], dim: true));
+            _videoLoading.SetVisible(true);
+            _videoError.SetVisible(false);
+            _videoContent.SetVisible(false);
             return;
         }
 
         if (_vm.VideoFailed || _vm.VideoAnalytics == null)
         {
-            _videoBody.Append(Ui.Label(_l["studio.analytics.failed"]));
-            var retry = Ui.Button(_l["studio.analytics.retry"], () => _ = _vm.LoadSelectedVideoAsync());
-            retry.SetHalign(Gtk.Align.Start);
-            _videoBody.Append(retry);
+            _videoLoading.SetVisible(false);
+            _videoError.SetVisible(true);
+            _videoContent.SetVisible(false);
             return;
         }
 
-        var v = _vm.VideoAnalytics;
-        var tiles = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
-        tiles.SetHomogeneous(true);
-        var lifetimeNote = v.RangeViews.HasValue ? _l.Format("studio.analytics.lifetimeViews", _l.Views(v.Views)) : null;
-        AddStaticTile(tiles, _l["studio.analytics.views"], _l.Stat(v.PeriodViews), lifetimeNote);
-        AddStaticTile(tiles, _l["studio.analytics.watchTime"], _l.WatchTime(v.WatchTimeSeconds));
-        AddStaticTile(tiles, _l["studio.analytics.avgViewDuration"], _l.Duration(v.AvgViewDurationSeconds));
-        AddStaticTile(tiles, _l["studio.analytics.likes"], _l.Stat(v.PeriodLikes));
-        AddStaticTile(tiles, _l["studio.analytics.comments"], _l.Stat(v.PeriodComments));
-        _videoBody.Append(tiles);
+        _videoLoading.SetVisible(false);
+        _videoError.SetVisible(false);
+        _videoContent.SetVisible(true);
 
+        var v = _vm.VideoAnalytics;
+        Ui.Clear(_videoTiles);
+        var lifetimeNote = v.RangeViews.HasValue ? _l.Format("studio.analytics.lifetimeViews", _l.Views(v.Views)) : null;
+        AddStaticTile(_videoTiles, _l["studio.analytics.views"], _l.Stat(v.PeriodViews), lifetimeNote);
+        AddStaticTile(_videoTiles, _l["studio.analytics.watchTime"], _l.WatchTime(v.WatchTimeSeconds));
+        AddStaticTile(_videoTiles, _l["studio.analytics.avgViewDuration"], _l.Duration(v.AvgViewDurationSeconds));
+        AddStaticTile(_videoTiles, _l["studio.analytics.likes"], _l.Stat(v.PeriodLikes));
+        AddStaticTile(_videoTiles, _l["studio.analytics.comments"], _l.Stat(v.PeriodComments));
+
+        while (_videoDailyTable.GetFirstChild() is { } c) _videoDailyTable.Remove(c);
         if (v.Daily.Count > 0)
         {
-            var dailyBody = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
-            dailyBody.Append(Ui.CardTitle(_l["studio.analytics.viewsChart"]));
             var dates = v.Daily.Select(d => _l.ShortDate(d.Day)).ToList();
             var values = v.Daily.Select(d => (double)d.Views).ToList();
             _videoDailyChart.Set(values, dates, integer: true, x => _l.Compact(x),
                 i => _l.Format("studio.analytics.readout", dates[i], _l.Number((long)values[i])),
                 _l["studio.analytics.emptyViews"]);
-            dailyBody.Append(_videoDailyChart.Area);
-
-            var dailyTable = Gtk.Grid.New();
-            dailyTable.SetColumnSpacing(24);
-            dailyTable.SetRowSpacing(2);
             for (var i = 0; i < v.Daily.Count; i++)
             {
-                dailyTable.Attach(Ui.Label(dates[i]), 0, i, 1, 1);
-                dailyTable.Attach(Ui.Label(_l.Number(v.Daily[i].Views)), 1, i, 1, 1);
+                _videoDailyTable.Attach(Ui.Label(dates[i]), 0, i, 1, 1);
+                _videoDailyTable.Attach(Ui.Label(_l.Number(v.Daily[i].Views)), 1, i, 1, 1);
             }
 
-            dailyBody.Append(new Disclosure(_l, _l["studio.analytics.table"], dailyTable).Root);
-            _videoBody.Append(Ui.Card(dailyBody));
+            _videoDailyCard.SetVisible(true);
+        }
+        else
+        {
+            _videoDailyCard.SetVisible(false);
         }
 
-        var retBody = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
-        retBody.Append(Ui.CardTitle(_l["studio.analytics.retention.title"]));
-        var retNote = Ui.Label(_l["studio.analytics.retention.note"], dim: true);
-        retNote.AddCssClass("caption");
-        retBody.Append(retNote);
+        while (_videoRetentionTable.GetFirstChild() is { } c) _videoRetentionTable.Remove(c);
         if (_vm.VideoRetention?.Points is { Count: > 0 } points)
         {
             var labels = points.Select(p => _vm.SelectedVideoDurationSeconds is { } dur && dur > 0
@@ -412,29 +458,24 @@ public sealed class AnalyticsPage
             _videoRetentionChart.Set(shares, labels, integer: false, x => _l.Percent(x / 100.0),
                 i => _l.Format("studio.analytics.readout", labels[i], _l.Percent(points[i].Share)),
                 "");
-            retBody.Append(_videoRetentionChart.Area);
-
-            var retTable = Gtk.Grid.New();
-            retTable.SetColumnSpacing(24);
-            retTable.SetRowSpacing(2);
             for (var i = 0; i < points.Count; i++)
             {
-                retTable.Attach(Ui.Label(labels[i]), 0, i, 1, 1);
-                retTable.Attach(Ui.Label(_l.Percent(points[i].Share)), 1, i, 1, 1);
+                _videoRetentionTable.Attach(Ui.Label(labels[i]), 0, i, 1, 1);
+                _videoRetentionTable.Attach(Ui.Label(_l.Percent(points[i].Share)), 1, i, 1, 1);
             }
 
-            retBody.Append(new Disclosure(_l, _l["studio.analytics.table"], retTable).Root);
+            _videoRetentionChart.Area.SetVisible(true);
+            _videoRetentionDisclosure.SetVisible(true);
+            _videoRetentionEmpty.SetVisible(false);
         }
         else
         {
-            retBody.Append(Ui.Label(_l["studio.analytics.retention.notEnough"], dim: true));
+            _videoRetentionChart.Area.SetVisible(false);
+            _videoRetentionDisclosure.SetVisible(false);
+            _videoRetentionEmpty.SetVisible(true);
         }
 
-        _videoBody.Append(Ui.Card(retBody));
-
-        var videoTraffic = Gtk.Box.New(Gtk.Orientation.Vertical, 16);
-        RenderTrafficAndOrigins(videoTraffic, v.Traffic, showTrafficEmpty: true);
-        _videoBody.Append(videoTraffic);
+        RenderTrafficAndOrigins(_videoTrafficHost, v.Traffic, showTrafficEmpty: true);
     }
 
     private static void AddStaticTile(Gtk.Box container, string label, string value, string? note = null)
