@@ -218,10 +218,10 @@ jobs:
             grep -P "^expandable\texpanded\t\Q$n\E$" $f.pressed.atspi.txt
           done
           # Recently deleted is a status pill, as web's: named, and its videos can be restored once it is chosen
-          for t in "deleted-en:Recently deleted:Restore " "deleted-ar:المحذوفة مؤخرًا:استعادة "; do
+          for t in "deleted-en:Recently deleted:Restore" "deleted-ar:المحذوفة مؤخرًا:استعادة"; do
             IFS=: read -r f n r <<< "$t"
             grep -P "^toggle button\t\Q$n\E$" artifacts/studio/$f.atspi.txt
-            grep -P "^button\t\Q$r\E" artifacts/studio/$f.pressed.atspi.txt
+            grep -P "^button\t\Q$r\E$" artifacts/studio/$f.pressed.atspi.txt
           done
           grep -P "^button\tUpload 3 videos$" artifacts/studio/upload-staged-en.atspi.txt
           grep -P "^button\tTranscribe on the server$" artifacts/studio/captions-en-dark.atspi.txt
