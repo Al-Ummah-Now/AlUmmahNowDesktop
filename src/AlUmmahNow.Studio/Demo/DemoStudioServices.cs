@@ -99,8 +99,8 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
             new StudioLiveStream
             {
                 Id = "demo-live-3",
-                ChannelId = "demo-c2",
-                Title = ar ? "لقاء فريق الإعلام الأسبوعي" : "Media team weekly check-in",
+                ChannelId = "demo-c3",
+                Title = ar ? "حلقة الأسبوع المباشرة" : "This week's halaqa, live",
                 Status = StudioLiveStatus.Scheduled,
                 Kind = StudioLiveKind.Live,
                 IsPrivate = true,

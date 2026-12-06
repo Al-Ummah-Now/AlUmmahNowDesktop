@@ -2,6 +2,7 @@ using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Institution;
+using AlUmmahNow.Studio.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -24,6 +25,11 @@ internal sealed class BrandPage
     private readonly InstitutionViewModel _vm;
     private readonly Func<Task<string?>> _pickAsset;
     private readonly StackPanel _channels = new() { Spacing = 8 };
+    private readonly WrapRow _channelActions = new() { Visibility = Visibility.Collapsed };
+    private readonly InfoBar _channelError = Ui.Bar(InfoBarSeverity.Error);
+    private ChannelActionsViewModel? _actions;
+    private Func<XamlRoot?>? _root;
+    private Button? _leave;
     private readonly TextBlock _status = Ui.Text("", dim: true);
     private readonly InfoBar _readOnly = Ui.Bar(InfoBarSeverity.Warning);
     private readonly InfoBar _error = Ui.Bar(InfoBarSeverity.Error);
@@ -60,6 +66,8 @@ internal sealed class BrandPage
         Root.Children.Add(Ui.Heading(l["studio.channels.title"]));
         Root.Children.Add(Ui.Text(l["studio.channels.body"], dim: true));
         Root.Children.Add(_channels);
+        Root.Children.Add(_channelActions);
+        Root.Children.Add(_channelError);
 
         Root.Children.Add(Ui.Heading(l["studio.brand.title"]));
         Root.Children.Add(Ui.Text(l["studio.brand.body"], dim: true));
@@ -181,6 +189,94 @@ internal sealed class BrandPage
         if (_syncing) return;
         _vm.Edit(change);
     }
+
+    /// <summary>
+    /// The web switcher's actions under the channel list: View channel, Create channel, and Leave this channel for a
+    /// channel the person helps run.
+    /// </summary>
+    public void UseChannelActions(ChannelActionsViewModel actions, Func<XamlRoot?> root, string shortLinkHost, Action<string> open)
+    {
+        _actions = actions;
+        _root = root;
+        actions.Confirm = ConfirmKeys.For(root, _l);
+        _channelActions.Children.Add(Ui.Button(_l["studio.switcher.viewChannel"], () =>
+        {
+            if (_vm.Active is { } c && ChannelActionsViewModel.ViewLink(c, shortLinkHost, _l.Language) is { } url) open(url);
+        }, id: "ChannelView"));
+        _channelActions.Children.Add(Ui.Button(_l["studio.switcher.createChannel"], () => _ = CreateAsync(), id: "ChannelCreate"));
+        _leave = Ui.Button(_l["studio.switcher.leave"], () => _ = actions.LeaveAsync(), id: "ChannelLeave");
+        _leave.Foreground = LanternGlass.Res("StudioDangerBrush");
+        _channelActions.Children.Add(_leave);
+        _channelActions.Visibility = Visibility.Visible;
+        actions.PropertyChanged += (_, _) => RenderActions();
+        RenderActions();
+    }
+
+    private void RenderActions()
+    {
+        if (_actions is not { } a || _leave == null) return;
+        _leave.Visibility = a.CanLeave || a.IsLeaving ? Visibility.Visible : Visibility.Collapsed;
+        _leave.IsEnabled = a.CanLeave;
+        Ui.Show(_channelError, a.LeaveErrorKey is { } k ? _l[k] : null);
+    }
+
+    /// <summary>Create channel: its name, as the web's form (POST /api/channels); Studio then opens it.</summary>
+    public async Task CreateAsync()
+    {
+        // One form at a time: a second click while it is open (or creating) does nothing.
+        if (_actions is not { } a || _root?.Invoke() is not { } root || _createOpen) return;
+        _createOpen = true;
+        var name = new TextBox
+        {
+            Header = _l["studio.noChannel.nameLabel"], MaxLength = StudioChannelsClient.MaxNameLength, Text = a.NewName,
+            TextReadingOrder = TextReadingOrder.DetectFromContent, MinWidth = 320,
+        };
+        AutomationProperties.SetAutomationId(name, "ChannelCreateName");
+        var error = Ui.Bar(InfoBarSeverity.Error);
+        var form = new StackPanel { Spacing = 10 };
+        form.Children.Add(name);
+        form.Children.Add(error);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = _l["studio.switcher.createChannel"],
+            Content = form,
+            PrimaryButtonText = _l["studio.noChannel.create"],
+            CloseButtonText = _l["common.cancel"],
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = a.CanCreate,
+            FlowDirection = _l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+        };
+        name.TextChanged += (_, _) =>
+        {
+            a.NewName = name.Text;
+            dialog.IsPrimaryButtonEnabled = a.CanCreate;
+            Ui.Show(error, null);
+        };
+        dialog.PrimaryButtonClick += async (_, e) =>
+        {
+            var deferral = e.GetDeferral();
+            dialog.IsPrimaryButtonEnabled = false;
+            e.Cancel = !await a.CreateAsync();
+            dialog.IsPrimaryButtonEnabled = a.CanCreate;
+            Ui.Show(error, a.CreateError(_l));
+            deferral.Complete();
+        };
+        CreateShown = true;
+        try
+        {
+            await LanternGlass.Dialog(dialog, destructive: false).ShowAsync();
+        }
+        finally
+        {
+            _createOpen = false;
+        }
+    }
+
+    private bool _createOpen;
+
+    /// <summary>The Create channel form was opened (CI frames).</summary>
+    public bool CreateShown { get; private set; }
 
     private void Render()
     {

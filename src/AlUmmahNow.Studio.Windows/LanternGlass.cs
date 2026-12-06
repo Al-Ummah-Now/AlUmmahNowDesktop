@@ -353,8 +353,9 @@ internal static class LanternGlass
                 CheckedDialogs++;
                 // A destructive action does not look as the default one beside it
                 if (destructive && !Differ(Find<Button>(dialog, "PrimaryButton"), button)) UnreadableDialogs++;
-                // What cannot be read is counted: it is not known to be drawn in ours
-                if (!IsHighContrast && (onGold is not SolidColorBrush ours || Presenter(button)?.Foreground is not SolidColorBrush shown || shown.Color != ours.Color)) UnreadableDialogs++;
+                // What cannot be read is counted: it is not known to be drawn in ours. A disabled default button (Create
+                // before a name is typed) is drawn in the framework's disabled colours, as every disabled button is.
+                if (!IsHighContrast && button.IsEnabled && (onGold is not SolidColorBrush ours || Presenter(button)?.Foreground is not SolidColorBrush shown || shown.Color != ours.Color)) UnreadableDialogs++;
             });
         };
         return dialog;

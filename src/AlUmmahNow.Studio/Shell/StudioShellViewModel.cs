@@ -235,7 +235,7 @@ public sealed partial class StudioShellViewModel : ObservableObject
             }
         }
 
-        ChannelChanged?.Invoke(this, EventArgs.Empty);
+        RaiseChannelChanged();
         _ = RefreshFeaturesAsync();
     }
 
@@ -395,11 +395,31 @@ public sealed partial class StudioShellViewModel : ObservableObject
         OnPropertyChanged(nameof(AccountList));
     }
 
+    /// <summary>
+    /// Every subscriber hears of the switch: one that throws (a page that cannot redraw) is logged and the next still runs,
+    /// so the brand kit, channel actions and the pages never stay on the previous channel.
+    /// </summary>
+    private void RaiseChannelChanged()
+    {
+        if (ChannelChanged is not { } handlers) return;
+        foreach (var handler in handlers.GetInvocationList().Cast<EventHandler>())
+        {
+            try
+            {
+                handler(this, EventArgs.Empty);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("a channel switch subscriber failed", ex);
+            }
+        }
+    }
+
     private void SetChannel(StudioChannel? channel)
     {
         if (ReferenceEquals(channel, ActiveChannel)) return;
         ActiveChannel = channel;
-        ChannelChanged?.Invoke(this, EventArgs.Empty);
+        RaiseChannelChanged();
     }
 
     private void SyncAccounts()

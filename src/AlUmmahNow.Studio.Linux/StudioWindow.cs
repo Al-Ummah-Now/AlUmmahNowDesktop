@@ -473,6 +473,52 @@ public sealed class StudioWindow
         _body.AddNamed(_pages, "studio");
     }
 
+    private ChannelActionsViewModel? _channelActions;
+
+    /// <summary>"No channel yet" becomes the web's first-channel form (StudioNoChannel): a name and Create channel.</summary>
+    public void UseChannelActions(ChannelActionsViewModel actions)
+    {
+        _channelActions = actions;
+        if (_body.GetChildByName("nochannel") is { } old) _body.Remove(old);
+        _body.AddNamed(Hero(_l["studio.noChannel.title"], Ui.Label(_l["studio.noChannel.body"], dim: true), FirstChannelForm(actions)), "nochannel");
+        Render();
+    }
+
+    private Gtk.Widget FirstChannelForm(ChannelActionsViewModel a)
+    {
+        var form = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+        form.SetHalign(Gtk.Align.Center);
+        form.SetSizeRequest(320, -1);
+        var name = Gtk.Entry.New();
+        name.SetMaxLength(StudioChannelsClient.MaxNameLength);
+        name.SetText(a.NewName);
+        name.OnChanged += (_, _) => a.NewName = name.GetText();
+        name.OnActivate += (_, _) =>
+        {
+            if (a.CanCreate) _ = a.CreateAsync();
+        };
+        form.Append(Ui.LabelledAbove(_l["studio.noChannel.nameLabel"], name));
+        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        row.SetHalign(Gtk.Align.Center);
+        var create = Ui.Button(_l["studio.noChannel.create"], () => _ = a.CreateAsync(), "suggested-action");
+        row.Append(create);
+        row.Append(Ui.Button(_l["studio.shell.retry"], () => _ = _shell.RetryAsync()));
+        form.Append(row);
+        var error = Ui.Label("", start: false);
+        error.AddCssClass("error");
+        error.SetJustify(Gtk.Justification.Center);
+        form.Append(error);
+        void Sync()
+        {
+            create.SetSensitive(a.CanCreate);
+            if (name.GetText() != a.NewName) name.SetText(a.NewName);
+            Ui.Status(error, a.CreateError(_l));
+        }
+        a.PropertyChanged += (_, _) => Sync();
+        Sync();
+        return form;
+    }
+
     private void Render()
     {
         var state = _shell.State;
