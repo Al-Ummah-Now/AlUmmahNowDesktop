@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media.Imaging;
 
-namespace AlUmmahNow.Studio.Windows;
+namespace AlUmmahNow.Studio.WindowsApp;
 
 /// <summary>
 /// A start on the Live page: the month and time picker of uploads, optional for a stream ("Set a start time") and
