@@ -22,6 +22,7 @@ using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Comments;
 using AlUmmahNow.Studio.Institution;
+using AlUmmahNow.Studio.Playlists;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Engines;
 using AlUmmahNow.Studio.Timeline;
@@ -87,6 +88,7 @@ IStudioDashboardApi dashboardApi;
 IOnDeviceTranscriber transcriber;
 IRenditionsApi renditionsApi;
 IStudioCommentsApi commentsApi;
+IStudioPlaylistsApi playlistsApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
 // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
 var probe = new CoreMediaProbe();
@@ -95,6 +97,7 @@ var modelsDir = DemoHooks.ModelsDir is { Length: > 0 } md ? md : Path.Combine(da
 var realMedia = !demo || DemoHooks.RealMedia;
 #if DEMO_HOOKS
 DemoStudioServices? demoLiveServices = null;
+DemoStudioPlaylists? demoPlaylists = null;
 if (demo)
 {
     accounts = new DemoAccounts(localizer.Language);
@@ -109,6 +112,9 @@ if (demo)
     dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now);
     renditionsApi = demoServices;
     commentsApi = new DemoStudioComments(localizer.Language);
+    var demoTransport = (DemoTransport)transport;
+    demoPlaylists = new DemoStudioPlaylists(demoTransport.ThumbnailFor);
+    playlistsApi = demoPlaylists;
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -123,6 +129,7 @@ else
     var http = new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language);
     var services = new StudioServicesClient(http);
     commentsApi = new StudioCommentsClient(http);
+    playlistsApi = new StudioPlaylistsClient(http);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -272,6 +279,9 @@ app.OnActivate += (_, _) =>
     var commentsVm = new CommentsViewModel(shell, commentsApi);
     var comments = new CommentsPage(localizer, commentsVm, window.Window, environment.ShortLinkHost,
         url => new ShellBrowserLauncher().Open(new Uri(url)), demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    videosVm.PlaylistJobs = playlistsApi;
+    var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api);
+    var playlists = new PlaylistsPage(localizer, playlistsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
     var institutionVm = new InstitutionViewModel(shell, institutionApi);
     var brand = new BrandPage(localizer, institutionVm, window.Window);
     var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
@@ -285,6 +295,7 @@ app.OnActivate += (_, _) =>
     window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], "power-profile-performance-symbolic", analytics.Root);
     window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], "x-office-spreadsheet-symbolic", reports.Root);
     window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], "mail-unread-symbolic", comments.Root);
+    window.AddPage(StudioPages.Playlists, localizer["studio.tab.playlists"], "view-list-bullet-symbolic", playlists.Root);
     window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], "applications-graphics-symbolic", brand.Root);
     window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], "video-x-generic-symbolic", encodePage.Root);
     window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], "edit-cut-symbolic", timeline.Root);
@@ -318,6 +329,8 @@ app.OnActivate += (_, _) =>
 
 #if DEMO_HOOKS
     bool? titleInExport = null;
+    bool? playlistsScene = null;
+    async Task RunPlaylistsSceneAsync() => playlistsScene = await playlists.RunSceneAsync(scene, demoPlaylists);
 
     // Studio screens (E19): the scene's data actually rendered, not only the shell.
     bool SceneOk() => tabName switch
@@ -343,6 +356,7 @@ app.OnActivate += (_, _) =>
             "comments-blocks" => comments.BlocksShown && commentsVm.Blocks?.Count > 0,
             _ => commentsVm.Tab == StudioCommentTab.Inbox,
         }),
+        StudioPages.Playlists => scene.Length == 0 ? playlistsVm.Items.Count > 0 : playlistsScene == true,
         StudioPages.Brand => scene == "brand-team" ? institutionVm.State != null && !institutionVm.CanEdit : institutionVm.State is { CanEdit: true },
         StudioPages.Timeline => scene switch
         {
@@ -422,6 +436,7 @@ app.OnActivate += (_, _) =>
             else if (scene == "channels") window.OpenChannelPicker();
             else if (scene.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(scene);
             else if (scene.StartsWith("comments-", StringComparison.Ordinal)) _ = comments.RunSceneAsync(scene);
+            else if (scene.StartsWith("playlists", StringComparison.Ordinal)) _ = RunPlaylistsSceneAsync();
             else if (scene == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
             else if (scene == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } liveManaged) shell.SelectChannel(liveManaged);

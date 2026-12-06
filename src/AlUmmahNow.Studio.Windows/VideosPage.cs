@@ -41,6 +41,8 @@ internal sealed class VideosPage
     private readonly TextBlock _empty = new TextBlock().Dim(0.8);
     private readonly InfoBar _error = new() { Severity = InfoBarSeverity.Error, IsClosable = true };
     private readonly InfoBar _notice = new() { Severity = InfoBarSeverity.Success, IsClosable = true };
+    private readonly InfoBar _playlistJob = Ui.Bar(InfoBarSeverity.Informational);
+    private AlUmmahNow.Studio.Playlists.PlaylistJobTracker? _watchedJob;
     private readonly Button _more;
     private readonly ProgressRing _loading = new() { Width = 20, Height = 20 };
     private readonly Expander _deletedExpander = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -107,6 +109,9 @@ internal sealed class VideosPage
         Root.Children.Add(top);
         Root.Children.Add(_error);
         Root.Children.Add(_notice);
+        _playlistJob.CloseButtonClick += (_, _) => _vm.DismissPlaylistJob();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(_playlistJob, "VideosPlaylistJob");
+        Root.Children.Add(_playlistJob);
 
         _selectionBar.Children.Add(_selectionLabel);
         var bulk = new Button { Content = l["studio.videos.bulkEdit"] };
@@ -119,7 +124,7 @@ internal sealed class VideosPage
             foreach (var p in _uploads.Playlists)
             {
                 var item = new MenuFlyoutItem { Text = p.TitleFor(_l.Language) };
-                item.Click += (_, _) => _ = _vm.AddSelectedToPlaylistAsync(p.Id);
+                item.Click += (_, _) => _ = _vm.AddSelectedToPlaylistAsync(p.Id, p.TitleFor(_l.Language));
                 _playlistMenu.Items.Add(item);
             }
         };
@@ -159,6 +164,12 @@ internal sealed class VideosPage
                     break;
                 case nameof(VideosViewModel.NoticeKey):
                     Ui.Show(_notice, _vm.NoticeKey is { } n ? _l[n] : null);
+                    break;
+                case nameof(VideosViewModel.PlaylistJob):
+                    if (_watchedJob != null) _watchedJob.PropertyChanged -= OnPlaylistJobChanged;
+                    _watchedJob = _vm.PlaylistJob;
+                    if (_watchedJob != null) _watchedJob.PropertyChanged += OnPlaylistJobChanged;
+                    RenderPlaylistJob();
                     break;
             }
         };
@@ -560,5 +571,33 @@ internal sealed class VideosPage
             AddTags = UploadPlanner.ParseTags(add.Text),
             RemoveTags = UploadPlanner.ParseTags(remove.Text),
         });
+    }
+
+    private void OnPlaylistJobChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => RenderPlaylistJob();
+
+    /// <summary>An add the server queued (over 200 videos): its progress, and Retry when it failed.</summary>
+    private void RenderPlaylistJob()
+    {
+        if (_vm.PlaylistJob is not { } job)
+        {
+            Ui.Show(_playlistJob, null);
+            return;
+        }
+        _playlistJob.Severity = job.IsFailed ? InfoBarSeverity.Error : job.IsDone ? InfoBarSeverity.Success : InfoBarSeverity.Informational;
+        var message = _l.Format(job.StateKey, job.StateArgs);
+        if (job.IsRunning) message = _l.Join(message, _l.Format("studio.playlists.addProgress", job.ProgressArgs));
+        if (job.IsFailed) message = _l.Join(message, _l.Format("studio.playlists.errorRef", job.Job.Id));
+        _playlistJob.IsClosable = !job.IsRunning;
+        if (job.IsFailed || job.ReadFailed)
+        {
+            var retry = Ui.Button(_l["studio.playlists.retry"], () => _ = job.RetryAsync(), id: "VideosPlaylistJobRetry");
+            retry.IsEnabled = !job.IsRetrying;
+            _playlistJob.ActionButton = retry;
+        }
+        else
+        {
+            _playlistJob.ActionButton = null;
+        }
+        Ui.Show(_playlistJob, message);
     }
 }

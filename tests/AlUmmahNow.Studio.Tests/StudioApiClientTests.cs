@@ -131,7 +131,8 @@ public sealed class StudioApiClientTests
         var created = await Api.CreatePlaylistAsync("c1", "New", false);
         Assert.Equal("p2", created.Id);
         await Api.AddToPlaylistAsync("c1", "p2", Enumerable.Range(0, 60).Select(i => "v" + i).ToList());
-        Assert.Equal(2, _t.Calls("post_PlaylistVideosBulkAdd").Count);
+        // One request: over 200 the server queues the rest as a job.
+        Assert.Single(_t.Calls("post_PlaylistVideosBulkAdd"));
     }
 
     [Theory]

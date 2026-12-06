@@ -24,6 +24,9 @@ public sealed class StudioPages
     /// <summary>Comments (web Studio → Comments): for roles that can moderate the channel's comments.</summary>
     public const string Comments = "comments";
 
+    /// <summary>The channel's playlists (web Manage Playlists), for those who can manage them.</summary>
+    public const string Playlists = "playlists";
+
     /// <summary>Channels and brand kit (E19 19.9).</summary>
     public const string Brand = "brand";
     public const string Encode = "encode";
@@ -33,10 +36,11 @@ public sealed class StudioPages
     public const string Settings = "settings";
 
     /// <summary>Navigation order.</summary>
-    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, Captions, Analytics, Reports, Comments, Brand, Encode, Timeline, Settings };
+    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, Captions, Analytics, Reports, Comments, Playlists, Brand, Encode, Timeline, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
+    private string _shown;
 
     public StudioPages(StudioShellViewModel shell, AnalyticsViewModel analytics, string requested = Dashboard)
     {
@@ -44,7 +48,7 @@ public sealed class StudioPages
         _analytics = analytics;
         Wanted = All.Contains(requested) ? requested : Dashboard;
         Current = Resolve(Wanted);
-        _shown = Current + "|" + string.Join(",", All.Where(IsVisible));
+        _shown = Shown();
         _shell.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(StudioShellViewModel.Features)) Update();
@@ -74,6 +78,7 @@ public sealed class StudioPages
         Analytics or Reports => !_analytics.IsHidden,
         // Until a channel is chosen the pages stay as for an owner, so the list does not change while Studio loads
         Comments => _shell.ActiveChannel?.Can("comment.moderate") ?? true,
+        Playlists => _shell.ActiveChannel?.Can("playlist.manage") ?? true,
         _ => true,
     };
 
@@ -90,14 +95,13 @@ public sealed class StudioPages
         Update();
     }
 
-    private string _shown = "";
+    private string Shown() => Current + "|" + string.Join(",", All.Where(IsVisible));
 
+    /// <summary>Raises <see cref="Changed"/> only when a page appeared or disappeared, or <see cref="Current"/> moved.</summary>
     private void Update()
     {
         Current = Resolve(Wanted);
-        // Raised only when a page appears or disappears or Current moves: a channel switch that changes nothing leaves
-        // the navigation alone.
-        var shown = Current + "|" + string.Join(",", All.Where(IsVisible));
+        var shown = Shown();
         if (shown == _shown) return;
         _shown = shown;
         Changed?.Invoke(this, EventArgs.Empty);

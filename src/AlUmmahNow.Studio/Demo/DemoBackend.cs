@@ -249,7 +249,9 @@ public sealed class DemoTransport : IApiTransport
                 var q = r.Query.TryGetValue("q", out var text) ? text : null;
                 var filter = r.Query.TryGetValue("filter", out var f) ? f : "all";
                 var channel = r.Query.TryGetValue("channelId", out var c) ? c : "";
+                var format = r.Query.TryGetValue("format", out var fm) ? fm : null;
                 var rows = _videos.Where(v => (string)v["channelId"]! == channel)
+                    .Where(v => format == null || (format == "short") == (v.TryGetValue("isShort", out var s) && s is true))
                     .Where(v => string.IsNullOrWhiteSpace(q) || Matches(v, q.Trim()))
                     .Where(v => filter == "all" || (filter == "public") == (bool)v["isPublic"]!)
                     .ToList();
@@ -385,6 +387,9 @@ public sealed class DemoTransport : IApiTransport
 
     /// <summary>The picture of the channels and accounts, if they have one.</summary>
     public string? Avatar { get; }
+
+    /// <summary>The demo video's thumbnail (0-based), shared with the demo playlists.</summary>
+    public string? ThumbnailFor(int index) => Thumbnail(index);
 
     private string? Thumbnail(int index)
     {

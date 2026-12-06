@@ -234,6 +234,8 @@ public class DisplayDigitsTests
         ["src/AlUmmahNow.App/I18n/Localizer.cs"] = "the shared display formatter",
         ["src/AlUmmahNow.CoreBridge/Logging/Log.cs"] = "log timestamps",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioApiClient.cs"] = "API query values and ISO dates",
+        ["src/AlUmmahNow.CoreBridge/Studio/StudioPlaylists.cs"] = "API query values",
+        ["src/AlUmmahNow.Studio/Demo/DemoStudioPlaylists.cs"] = "demo paging cursors",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioHttpClient.cs"] = "log message",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioServices.cs"] = "ISO dates on the wire",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioDashboard.cs"] = "API query values and ISO dates on the wire",

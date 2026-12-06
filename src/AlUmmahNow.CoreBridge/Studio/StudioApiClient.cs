@@ -43,6 +43,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             r.Query["filter"] = query.Visibility == StudioVisibilityFilter.Public ? "public" : query.Visibility == StudioVisibilityFilter.Private ? "private" : "all";
             if (!string.IsNullOrWhiteSpace(query.Text)) r.Query["q"] = query.Text!.Trim();
             if (!string.IsNullOrEmpty(query.Cursor)) r.Query["cursor"] = query.Cursor!;
+            if (query.Format is "video" or "short") r.Query["format"] = query.Format;
             using var doc = await SendAsync(r, cancellationToken).ConfigureAwait(false);
             var items = Array(doc.RootElement, "data").Select(ReadVideo).Where(v => v.ChannelId.Length == 0 || v.ChannelId == query.ChannelId).ToList();
             var cursor = Str(doc.RootElement, "cursor");
@@ -287,19 +288,22 @@ namespace AlUmmahNow.CoreBridge.Studio
                 body[field] = fallback;
         }
 
-        public async Task AddToPlaylistAsync(string channelId, string playlistId, IReadOnlyList<string> videoIds, CancellationToken cancellationToken = default)
+        /// <summary>
+        /// One request for up to 1000 videos, as the web sends it; over 200 the server continues the rest as a queued
+        /// job (the result's jobId), never a loop of requests here.
+        /// </summary>
+        public async Task<PlaylistAddResult> AddToPlaylistAsync(string channelId, string playlistId, IReadOnlyList<string> videoIds, CancellationToken cancellationToken = default)
         {
-            for (var i = 0; i < videoIds.Count; i += BulkLimit)
+            if (videoIds.Count > StudioPlaylists.BulkMax) throw new ArgumentOutOfRangeException(nameof(videoIds), "At most 1000 videos per add");
+            var r = new ApiRequest("post_PlaylistVideosBulkAdd")
             {
-                var r = new ApiRequest("post_PlaylistVideosBulkAdd")
-                {
-                    BodyJson = JsonSerializer.Serialize(new Dictionary<string, object> { ["videoIds"] = videoIds.Skip(i).Take(BulkLimit).ToList() }),
-                    IdempotencyKey = Guid.NewGuid().ToString("N"),
-                };
-                r.PathParams["id"] = playlistId;
-                r.Headers["channelId"] = channelId;
-                (await SendAsync(r, cancellationToken).ConfigureAwait(false)).Dispose();
-            }
+                BodyJson = JsonSerializer.Serialize(new Dictionary<string, object> { ["videoIds"] = videoIds.ToList() }),
+                IdempotencyKey = Guid.NewGuid().ToString("N"),
+            };
+            r.PathParams["id"] = playlistId;
+            r.Headers["channelId"] = channelId;
+            using var doc = await SendAsync(r, cancellationToken).ConfigureAwait(false);
+            return PlaylistAddResult.Read(Unwrap(doc.RootElement));
         }
 
         public async Task<ChannelAnalytics> ChannelAnalyticsAsync(string channelId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default)
