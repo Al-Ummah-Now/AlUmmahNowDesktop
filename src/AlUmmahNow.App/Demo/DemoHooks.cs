@@ -21,7 +21,7 @@ namespace AlUmmahNow.App.Demo
 
         public static bool Demo => V("AUN_DEMO") == "1";
         public static string Automation => V("AUN_AUTOMATION") ?? "";
-        public static string Tab => V("AUN_TAB") ?? "uploads";
+        public static string Tab => V("AUN_TAB") ?? "dashboard";
         public static string Scene => V("AUN_SCENE") ?? "";
         public static int ExitAfter => int.TryParse(V("AUN_EXIT_AFTER"), out var s) ? s : 0;
         public static string? Result => V("AUN_RESULT");
@@ -86,7 +86,7 @@ namespace AlUmmahNow.App.Demo
 #else
         public static bool Demo => false;
         public static string Automation => "";
-        public static string Tab => "uploads";
+        public static string Tab => "dashboard";
         public static string Scene => "";
         public static int ExitAfter => 0;
         public static string? Result => null;

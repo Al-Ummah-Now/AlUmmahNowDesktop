@@ -17,6 +17,7 @@ using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Studio.Videos;
 using AlUmmahNow.Studio.Analytics;
+using AlUmmahNow.Studio.Dashboard;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Institution;
@@ -81,6 +82,7 @@ ICaptionsApi captionsApi;
 IInstitutionApi institutionApi;
 IInsightsApi insightsApi;
 IStudioLiveApi liveApi;
+IStudioDashboardApi dashboardApi;
 IOnDeviceTranscriber transcriber;
 IRenditionsApi renditionsApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
@@ -102,6 +104,7 @@ if (demo)
     institutionApi = demoServices;
     insightsApi = demoServices;
     liveApi = demoServices;
+    dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now);
     renditionsApi = demoServices;
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
@@ -114,11 +117,13 @@ else
     transport = new CoreApiTransport(core, environment.VideosApi, userAgent, localizer.Language);
     uploadServiceFor = account => new CoreUploadService(core, environment.VideosApi, userAgent, Path.Combine(stateDir, "uploads"), account);
     var session = new AccountsAuthSession(core);
-    var services = new StudioServicesClient(new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language));
+    var http = new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language);
+    var services = new StudioServicesClient(http);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
     liveApi = services;
+    dashboardApi = new StudioDashboardClient(http);
     renditionsApi = services;
     transcriber = new CoreOnDeviceTranscriber(modelsDir);
 }
@@ -200,10 +205,58 @@ app.OnActivate += (_, _) =>
         },
         language: () => localizer.Language);
     var analyticsVm = new AnalyticsViewModel(shell, api, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    var dashboardVm = new DashboardViewModel(
+        shell,
+        dashboardApi,
+        demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null,
+        showInviteWelcome: demo && scene == "dashboard-invite",
+        onDismissInviteWelcome: () =>
+        {
+            settings.InviteWelcomeDismissed = true;
+            settingsStore.Save(settings);
+        });
     var videos = new VideosPage(localizer, videosVm, uploadsVm, window.Window);
     var analytics = new AnalyticsPage(localizer, analyticsVm);
     // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
     var pages = new StudioPages(shell, analyticsVm, tabName);
+    var browser = new ShellBrowserLauncher();
+    void OpenWebStudio(string subPath)
+    {
+        if (shell.ActiveChannel is not { } ch) return;
+        var host = environment.Name == "prod" ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+        var url = host + "/" + localizer.Language + "/studio/" + Uri.EscapeDataString(ch.Id) + "/" + subPath.TrimStart('/');
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri)) browser.Open(uri);
+    }
+    var dashboard = new DashboardPage(
+        localizer,
+        dashboardVm,
+        window.ShowPage,
+        status =>
+        {
+            window.ShowPage(StudioPages.Videos);
+        },
+        tab =>
+        {
+            OpenWebStudio(string.IsNullOrEmpty(tab) ? "comments" : "comments?tab=" + Uri.EscapeDataString(tab));
+        },
+        kind =>
+        {
+            switch (kind)
+            {
+                case DashboardQuickLinkKind.Upload:
+                    window.ShowPage(StudioPages.Uploads);
+                    break;
+                case DashboardQuickLinkKind.GoLive:
+                    window.ShowPage(StudioPages.Live);
+                    break;
+                case DashboardQuickLinkKind.NewPost:
+                    OpenWebStudio("content/posts/new");
+                    break;
+                case DashboardQuickLinkKind.Customise:
+                    window.ShowPage(StudioPages.Brand);
+                    break;
+            }
+        });
     var encodePage = new EncodePage(localizer, encode);
     var titlePainter = new CairoTitlePainter();
     var editorVm = new EditorViewModel(new CoreEdlEditing(), probe, new GesTimelineRenderer(), painter: titlePainter);
@@ -217,6 +270,7 @@ app.OnActivate += (_, _) =>
     var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     var livePage = new LivePage(localizer, liveVm, window.Window);
     EditorBrand.Attach(institutionVm, editorVm);
+    window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], "go-home-symbolic", dashboard.Root);
     window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "document-send-symbolic", uploads.Root);
     window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], "view-list-symbolic", videos.Root);
     window.AddPage(StudioPages.Live, localizer["studio.tab.live"], "camera-video-symbolic", livePage.Root);
@@ -260,6 +314,7 @@ app.OnActivate += (_, _) =>
     // Studio screens (E19): the scene's data actually rendered, not only the shell.
     bool SceneOk() => tabName switch
     {
+        StudioPages.Dashboard => dashboardVm.HasLoaded && !dashboardVm.IsLoading,
         StudioPages.Live => scene switch
         {
             "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
@@ -365,7 +420,7 @@ app.OnActivate += (_, _) =>
             // The demo's second channel has no videos: the Videos empty state.
             else if (scene == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
             else if (scene is "editor" or "editor-titles") _ = RunEditorSceneAsync();
-            else videos.RunScene(scene);
+            else if (scene is not ("dashboard-welcome" or "dashboard-invite")) videos.RunScene(scene);
             return false;
         });
     }

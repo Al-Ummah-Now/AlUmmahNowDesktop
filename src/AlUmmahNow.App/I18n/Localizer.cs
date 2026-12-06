@@ -105,6 +105,55 @@ namespace AlUmmahNow.App.I18n
             return Figure((fraction * 100).ToString(format, CultureInfo.InvariantCulture) + "%");
         }
 
+        /// <summary>A signed percentage change with <c>signDisplay: exceptZero</c>: 0.12 → "+12%" / "+١٢٪", -0.05 → "-5%" / "-٥٪", 0 → "0%" / "٠٪".</summary>
+        public string SignedPercent(double fraction)
+        {
+            var rounded = (long)Math.Round(fraction * 100);
+            var sign = rounded > 0 ? "+" : rounded < 0 ? "-" : "";
+            return Isolate(sign + Figure(Math.Abs(rounded).ToString("#,0", CultureInfo.InvariantCulture) + "%"));
+        }
+
+        /// <summary>Hours once the largest value reaches two hours (7200 s), minutes below that (web <c>watchTimeUnit</c>).</summary>
+        public static bool WatchTimeUsesHours(double largestSeconds) => largestSeconds >= 2 * 3600;
+
+        /// <summary>Watch time formatted in minutes or hours with a non-breaking space between number and unit.</summary>
+        public string WatchTime(double seconds, bool? useHours = null)
+        {
+            var hours = useHours ?? WatchTimeUsesHours(seconds);
+            var value = Math.Max(0, seconds) / (hours ? 3600.0 : 60.0);
+            return WatchTimeInUnit(value, hours);
+        }
+
+        /// <summary>A value already converted to minutes or hours, with its short localized unit.</summary>
+        public string WatchTimeInUnit(double value, bool hours) =>
+            Format(hours ? "unit.hr" : "unit.min", Decimal(Math.Max(0, value))).Replace(" ", "\u00A0");
+
+        /// <summary>
+        /// A count with its noun ("views", "likes", "comments"), matching web <c>formatCountNoun</c>:
+        /// compact from 1,000 when <paramref name="compact"/> is true, with CLDR Arabic plural agreement.
+        /// </summary>
+        public string CountNoun(long count, string noun, bool compact = true, bool zeroAsNumber = false)
+        {
+            if (count < 0) count = 0;
+            if (count == 0 && zeroAsNumber) return Format(noun + ".other", Number(0)).Replace(" ", "\u00A0");
+            if (count < 1_000 || !compact) return Format(noun + "." + PluralCategory(count), Number(count)).Replace(" ", "\u00A0");
+            var (key, number) = Scaled(count);
+            if (key.EndsWith("_one", StringComparison.Ordinal) || key.EndsWith("_two", StringComparison.Ordinal))
+                return Format(noun + "." + key, number).Replace(" ", "\u00A0");
+            return Format(noun + ".compact", Format("num." + key.Replace("_tamyiz", ""), number)).Replace(" ", "\u00A0");
+        }
+
+        /// <summary>Short relative timestamp for comments: "Just now", "5m ago", "2h ago", "3d ago", or short date.</summary>
+        public string RelativeTime(DateTimeOffset at, DateTimeOffset now)
+        {
+            var diff = now - at;
+            if (diff.TotalSeconds < 60) return this["time.justNow"];
+            if (diff.TotalMinutes < 60) return Format("time.minutesAgo", (int)Math.Floor(diff.TotalMinutes));
+            if (diff.TotalHours < 24) return Format("time.hoursAgo", (int)Math.Floor(diff.TotalHours));
+            if (diff.TotalDays < 30) return Format("time.daysAgo", (int)Math.Floor(diff.TotalDays));
+            return Date(at);
+        }
+
         /// <summary>
         /// Axis labels and other compact numbers without a noun: 950, 1.5K, 3M. Truncated to one decimal, never
         /// rounded up, so 1,999 is "1.9K" and never "2K". Arabic thousands and billions: exactly 1 is the bare scale
@@ -196,6 +245,13 @@ namespace AlUmmahNow.App.I18n
         {
             var at = Local(value);
             return Isolate(Day(at) + (_language == "ar" ? "، " : ", ") + ShortTime(at.Hour, at.Minute));
+        }
+
+        /// <summary>Month, day and short time in local time: "Nov 5, 2:30 PM" / «٥ نوفمبر، ٢:٣٠ م» (web <c>TotalsUpdated</c>).</summary>
+        public string ShortDateTime(DateTimeOffset value)
+        {
+            var at = Local(value);
+            return Isolate(ShortDate(at.Date) + (_language == "ar" ? "، " : ", ") + ShortTime(at.Hour, at.Minute));
         }
 
         public string DateTimeWithZone(DateTimeOffset value)

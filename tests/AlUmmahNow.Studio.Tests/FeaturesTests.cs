@@ -199,13 +199,13 @@ public sealed class FeaturesTests
         var api = new StudioApiClient(_t);
         var shell = Shell(api);
         var pages = new StudioPages(shell, new AnalyticsViewModel(shell, api), StudioPages.Uploads);
-        // Before any answer: hidden, Videos shows instead.
+        // Before any answer: hidden, Dashboard shows instead.
         Assert.False(pages.IsVisible(StudioPages.Uploads));
-        Assert.Equal(StudioPages.Videos, pages.Current);
+        Assert.Equal(StudioPages.Dashboard, pages.Current);
 
         await shell.InitializeAsync();
         Assert.False(pages.IsVisible(StudioPages.Uploads));
-        Assert.Equal(StudioPages.Videos, pages.Current);
+        Assert.Equal(StudioPages.Dashboard, pages.Current);
 
         upload = true;
         var changed = 0;
@@ -219,7 +219,7 @@ public sealed class FeaturesTests
         upload = false;
         await shell.RefreshFeaturesAsync(force: true);
         Assert.False(pages.IsVisible(StudioPages.Uploads));
-        Assert.Equal(StudioPages.Videos, pages.Current);
+        Assert.Equal(StudioPages.Dashboard, pages.Current);
         Assert.True(pages.IsVisible(StudioPages.Videos));
         Assert.True(pages.IsVisible(StudioPages.Encode));
         Assert.True(pages.IsVisible(StudioPages.Timeline));
@@ -255,7 +255,7 @@ public sealed class FeaturesTests
         Assert.Null(analytics.ErrorKey);
         Assert.Null(analytics.Data);
         Assert.False(pages.IsVisible(StudioPages.Analytics));
-        Assert.Equal(StudioPages.Uploads, pages.Current);
+        Assert.Equal(StudioPages.Dashboard, pages.Current);
 
         // On again (another channel, or switched back on): the page returns.
         _t.Responses["get_AnalyticsChannelGet"] = _ => FakeTransport.Json(new { recentMetrics = Array.Empty<object>() });
