@@ -600,12 +600,14 @@ internal sealed class StudioWindow
         AutomationProperties.SetAutomationId(other, "SignIn");
         AutomationProperties.SetName(other, _l["passkey.otherWay"]);
         other.Click += (_, _) => _ = _shell.SignInAsync(SignInMode.Default);
-        // In the card's footer: the other way first, the passkey (primary) at the end.
+        // In the card's footer, in Windows order: the passkey (primary) first, the other way after it, as
+        // ContentDialog places Primary before Close. The root's FlowDirection mirrors this in Arabic, so the
+        // passkey is on the left in English and on the right in Arabic.
         passkey.HorizontalAlignment = HorizontalAlignment.Stretch;
         other.HorizontalAlignment = HorizontalAlignment.Stretch;
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        panel.Children.Add(other);
         panel.Children.Add(passkey);
+        panel.Children.Add(other);
         return panel;
     }
 
