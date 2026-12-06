@@ -26,6 +26,7 @@ public sealed class StudioWindow
     private readonly Gtk.ListBox _nav = Gtk.ListBox.New();
     // Settings sits at the foot of the sidebar.
     private readonly Gtk.ListBox _navFooter = Gtk.ListBox.New();
+    private readonly Gtk.ScrolledWindow _navScroll = Gtk.ScrolledWindow.New();
     // The page's title sits on the page (as on Windows); the header holds the search, as on the web.
     private readonly Gtk.Label _title = Gtk.Label.New("");
     private readonly Gtk.Box _searchBox = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
@@ -57,6 +58,15 @@ public sealed class StudioWindow
         // A minimum size instead of a phone layout: nothing clips or truncates at any size it can take.
         Window.SetSizeRequest(StudioWindowSize.MinWidth, StudioWindowSize.MinHeight);
         var (width, height) = StudioWindowSize.Initial(AlUmmahNow.App.Demo.DemoHooks.WindowSize);
+        // On a display smaller than the minimum (1366x768 at 150% is 911x512 logical pixels) the window fits it, as on
+        // Windows: a larger minimum put the bottom of the sidebar, Settings, off the screen.
+        if (DisplaySize() is { } display)
+        {
+            var (minWidth, minHeight, fitWidth, fitHeight) = StudioWindowSize.Fit(width, height, display.Width, display.Height);
+            Window.SetSizeRequest(minWidth, minHeight);
+            (width, height) = (fitWidth, fitHeight);
+        }
+
         Window.SetDefaultSize(width, height);
         Window.SetTitle(l["studio.name"]);
 
@@ -114,12 +124,14 @@ public sealed class StudioWindow
 
         _nav.SetMarginTop(12);
         _navFooter.SetMarginBottom(12);
-        _nav.SetVexpand(true);
+        // The pages scroll in the room above Settings, which stays at the very bottom, as in web Studio's sidebar. In a
+        // plain box, a window shorter than the list (1366x768 at 150%) pushed Settings off the bottom of the window.
         _nav.SetValign(Gtk.Align.Start);
-        _sidebar.Append(_nav);
-        var spacer = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
-        spacer.SetVexpand(true);
-        _sidebar.Append(spacer);
+        _navScroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
+        _navScroll.SetVexpand(true);
+        _navScroll.SetChild(_nav);
+        _sidebar.Append(_navScroll);
+        _navFooter.SetVexpand(false);
         _sidebar.Append(_navFooter);
 
         // The header: the app's icon and name, the search pill (the web's .ah-search), the window controls.
@@ -277,7 +289,16 @@ public sealed class StudioWindow
         _searchBox.Append(go);
     }
 
-    private void SetRail(bool rail)
+    /// <summary>The first display's size in logical pixels, or null when GDK has none.</summary>
+    private static (int Width, int Height)? DisplaySize()
+    {
+        if (Gdk.Display.GetDefault()?.GetMonitors() is not { } monitors || monitors.GetNItems() == 0) return null;
+        if (monitors.GetObject(0) is not Gdk.Monitor monitor) return null;
+        monitor.GetGeometry(out var area);
+        return area.Width > 0 && area.Height > 0 ? (area.Width, area.Height) : null;
+    }
+
+        private void SetRail(bool rail)
     {
         if (rail == _rail && _sidebar.GetWidth() > 0) return;
         _rail = rail;
@@ -314,6 +335,29 @@ public sealed class StudioWindow
     public bool RailIsCentered => !_rail || (_pageInfo.Values.Any(p => p.Row.GetVisible()) && _pageInfo.Values.Where(p => p.Row.GetVisible()).All(p =>
         p.Label.GetPrevSibling() is { } icon && icon.ComputeBounds(p.Row, out var at) && at.GetWidth() > 0
         && Math.Abs(at.GetX() + (at.GetWidth() / 2) - (p.Row.GetWidth() / 2.0)) <= 1));
+
+    /// <summary>
+    /// CI: what is wrong with the sidebar, or "" — Settings whole at its very bottom, and every page above Settings, in the
+    /// list that scrolls above it, reachable by scrolling (the owner saw Analytics and other pages under Settings, 0.1.7).
+    /// </summary>
+    public string SidebarProblem()
+    {
+        var problems = new List<string>();
+        var height = _sidebar.GetHeight();
+        if (!_navScroll.ComputeBounds(_sidebar, out var list) || !_navFooter.ComputeBounds(_sidebar, out var footer) || height <= 0) return "not laid out";
+        if (footer.GetY() + footer.GetHeight() > height + 0.5) problems.Add($"Settings cut off ({(int)Math.Round(footer.GetY() + footer.GetHeight())} > {height})");
+        if (height - (footer.GetY() + footer.GetHeight()) > 24) problems.Add("Settings not at the bottom");
+        if (list.GetY() + list.GetHeight() > footer.GetY() + 0.5) problems.Add("the pages run under Settings");
+        var scroll = _navScroll.GetVadjustment();
+        foreach (var (name, (_, row, _)) in _pageInfo)
+        {
+            if (name == StudioPages.Settings || !row.GetVisible()) continue;
+            if (row.GetParent() != _nav || !row.ComputeBounds(_nav, out var at)) problems.Add(name + " is not in the page list");
+            else if (scroll != null && at.GetY() + at.GetHeight() > scroll.GetUpper() + 0.5) problems.Add(name + " can't be scrolled to");
+        }
+
+        return string.Join("; ", problems);
+    }
 
     /// <summary>A page's name beside its icon; in the rail the icon is alone, in the middle of its row.</summary>
     private void ShowLabel(Gtk.Label label)

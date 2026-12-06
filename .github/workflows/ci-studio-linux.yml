@@ -101,6 +101,11 @@ jobs:
           AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="Show as a table" run en analytics shell analytics-en artifacts/studio
           AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="المحذوفة مؤخرًا (٣)" run ar videos shell deleted-ar artifacts/studio "" deleted
           AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="Recently deleted (3)" run en videos shell deleted-en artifacts/studio "" deleted
+          # Settings pinned at the bottom of the sidebar, every page above it and reachable by scrolling, on screens the size
+          # of the owner's laptops (1366x768 and 1440x900 at 125% and 150%, less the taskbar) and at the minimum window.
+          for size in 1093x576 911x480 1152x682 960x568 1024x700; do for lang in en ar; do
+            AUN_DEMO_FEATURES_DELAY=2500 AUN_WINDOW_SIZE=$size dbus-run-session -- xvfb-run -a -s "-screen 0 ${size}x24" scripts/studio-scenario.sh $lang analytics shell sidebar-$lang-$size artifacts/studio "" sidebar 2>&1 | tee artifacts/studio/sidebar-$lang-$size.log || true
+          done; done
           run en timeline "" timeline-en artifacts/studio
           run ar timeline "" timeline-ar artifacts/studio
           run ar encode encode:$PWD/source.mp4 encode-ar artifacts/studio
@@ -172,6 +177,7 @@ jobs:
           grep -P "^toggle button\t.*Channel$" artifacts/studio/shell-en.atspi.txt
           # Studio opens at rest, as the web: the header search never takes focus on its own.
           grep -q "searchFocused=False" artifacts/studio/shell-en.log
+          for f in artifacts/studio/sidebar-*.log; do grep -q "sidebar=''.*RESULT PASS" "$f" || { grep AUTOMATION "$f"; echo "sidebar: $f"; exit 1; }; done
           grep -q "searchFocused=False" artifacts/studio/shell-ar.log
           # No text field at all on open, on any page (the Videos page has its own search field).
           for n in shell-en shell-ar videos-en videos-ar live-en-dark live-ar-dark; do grep -q "fieldFocused=False" artifacts/studio/$n.log; done

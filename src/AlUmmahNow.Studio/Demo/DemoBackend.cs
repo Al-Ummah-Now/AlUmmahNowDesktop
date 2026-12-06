@@ -178,10 +178,18 @@ public sealed class DemoTransport : IApiTransport
 
     public Task<string> SendAsync(ApiRequest request, CancellationToken cancellationToken = default)
     {
+        // CI: the features arrive after the window is up, as on production, so the sidebar is rebuilt with the window shown
+        if (request.OperationId == "GET " + FeaturesClient.Route && DemoHooks.FeaturesDelay > 0) return LaterAsync(request, DemoHooks.FeaturesDelay);
         lock (_gate)
         {
             return Task.FromResult(Answer(request));
         }
+    }
+
+    private async Task<string> LaterAsync(ApiRequest request, int delay)
+    {
+        await Task.Delay(delay).ConfigureAwait(false);
+        lock (_gate) return Answer(request);
     }
 
     public Task<IReadOnlyList<Suggestion>> SuggestAsync(string text, string? channelId, int limit, CancellationToken cancellationToken = default)
