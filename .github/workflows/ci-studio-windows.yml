@@ -137,6 +137,22 @@ jobs:
             if (-not (Select-String -Quiet -SimpleMatch "pageOnScreen=uploads" "artifacts/studio/$n.txt")) { throw "$n did not end on Upload" }
             if (-not (Select-String -Quiet "RESULT PASS" "artifacts/studio/$n.txt")) { throw "$n failed" }
           }
+          # The owner saw Analytics and other pages under Settings (0.1.7). Settings pinned at the bottom of the sidebar, every
+          # page above it and reachable, on the owner's laptops (1366x768 and 1440x900 at 125% and 150%, less the taskbar,
+          # in effective pixels) and at the minimum window.
+          # The features arrive late, as on production (the sidebar is rebuilt then; 0.1.7 lost every page after the selected one).
+          $env:AUN_DEMO_FEATURES_DELAY = "2500"
+          foreach ($area in "1093x576","911x480","1152x682","960x568","") { foreach ($lang in "en","ar") {
+            $env:AUN_WORK_AREA = $area
+            $tag = if ($area) { $area } else { "min" }
+            ./scripts/windows-studio-scenario.ps1 $exe $lang analytics shell "sidebar-$lang-$tag" $out "" sidebar
+          } }
+          $env:AUN_WORK_AREA = ""
+          $env:AUN_DEMO_FEATURES_DELAY = ""
+          foreach ($f in Get-ChildItem artifacts/studio/sidebar-*.txt -Exclude *.uia.txt,*.crash.txt,*.hang.txt) {
+            Get-Content $f.FullName
+            if (-not (Select-String -Quiet "sidebar='' .*RESULT PASS" $f.FullName)) { throw "$($f.Name): a page is not above Settings or can't be reached" }
+          }
           # Studio screens (E19): live control room, captions, reports, brand kit and pre-encode in both languages, dark and light.
           $screens = @()
           foreach ($theme in "dark","light") {
@@ -295,6 +311,16 @@ jobs:
               if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
             }
           } }
+          # The sidebar on the owner's laptops (1366x768 at 150% and 125%): the pages scroll above Settings, pinned at the bottom
+          $env:AUN_DEMO_FEATURES_DELAY = "2500"
+          foreach ($lang in "en","ar") { foreach ($theme in "dark","light") { foreach ($area in "911x480","1093x576") {
+            $env:AUN_WORK_AREA = $area
+            $name = "windows-analytics-sidebar-$lang-$theme-$area"
+            ./scripts/windows-studio-shot.ps1 $exe $lang $theme 1280x800 sidebar $name $out analytics
+            if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+          } } }
+          $env:AUN_WORK_AREA = ""
+          $env:AUN_DEMO_FEATURES_DELAY = ""
           foreach ($lang in "en","ar") { foreach ($scene in "search","edit","delete") {
             $name = "windows-videos-$scene-$lang-dark-1440x900"
             ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 $scene $name $out videos

@@ -77,6 +77,21 @@ public sealed class StudioWindowSizeTests
     public void InitialSizeNeverGoesBelowTheMinimum(string? value, int width, int height) =>
         Assert.Equal((width, height), StudioWindowSize.Initial(value));
 
+    /// <summary>The owner's laptops (1366x768 and 1440x900 at 125-150%): the window and its minimum fit the work area.</summary>
+    [Theory]
+    [InlineData("1093x576", 1024, 576)]
+    [InlineData("911x480", 911, 480)]
+    [InlineData("1152x682", 1024, 682)]
+    [InlineData("960x568", 960, 568)]
+    public void TheMinimumFitsAScaledLaptop(string area, int minWidth, int minHeight)
+    {
+        var work = StudioWindowSize.Parse(area)!.Value;
+        var (min, minH, width, height) = StudioWindowSize.Fit(StudioWindowSize.DefaultWidth, StudioWindowSize.DefaultHeight, work.Width, work.Height);
+        Assert.Equal((minWidth, minHeight), (min, minH));
+        Assert.True(width <= work.Width && height <= work.Height);
+        Assert.Null(StudioWindowSize.Parse("0x480"));
+    }
+
     [Theory]
     [InlineData(1024, true)]
     [InlineData(1199, true)]

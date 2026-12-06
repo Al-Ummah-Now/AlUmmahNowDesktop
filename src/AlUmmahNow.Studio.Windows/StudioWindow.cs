@@ -186,7 +186,11 @@ internal sealed class StudioWindow
         var scale = GetDpiForWindow(hwnd) / 96.0;
         var work = DisplayArea.GetFromWindowId(Window.AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         var (initialWidth, initialHeight) = StudioWindowSize.Initial(AlUmmahNow.App.Demo.DemoHooks.WindowSize);
-        var (minWidth, minHeight, width, height) = StudioWindowSize.Fit(initialWidth, initialHeight, work.Width / scale, work.Height / scale);
+        // CI: a scaled laptop's work area (1366x768 at 150% is 911x480 effective pixels) on the runner's 100% display.
+        var (workWidth, workHeight) = StudioWindowSize.Parse(AlUmmahNow.App.Demo.DemoHooks.WorkArea) is { } simulated
+            ? ((double)simulated.Width, (double)simulated.Height)
+            : (work.Width / scale, work.Height / scale);
+        var (minWidth, minHeight, width, height) = StudioWindowSize.Fit(initialWidth, initialHeight, workWidth, workHeight);
         if (Window.AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.PreferredMinimumWidth = (int)Math.Ceiling(minWidth * scale);
@@ -481,6 +485,64 @@ internal sealed class StudioWindow
 
     public string? PageOnScreen => _hosts.FirstOrDefault(h => ReferenceEquals(h.Value, _page.Content)).Key;
 
+    /// <summary>CI: what <see cref="CheckSidebarAsync"/> found wrong with the sidebar, "" when nothing, null before it ran.</summary>
+    public string? SidebarProblem { get; private set; }
+
+    /// <summary>
+    /// CI: Settings is whole at the very bottom of the sidebar, and every page is above it, in the list that scrolls above
+    /// it, and reachable: each is scrolled into view in turn and must then sit inside the list and above Settings (the
+    /// owner saw Analytics and other pages under Settings, 0.1.7).
+    /// </summary>
+    public async Task CheckSidebarAsync()
+    {
+        // After the account's features are in: the sidebar is rebuilt when they arrive
+        for (var i = 0; i < 50 && _studioPages?.IsVisible(StudioPages.Uploads) != true; i++) await Task.Delay(100);
+        await Task.Delay(300);
+        var problems = new List<string>();
+        double Top(FrameworkElement e) => e.TransformToVisual(_sidebar).TransformPoint(new global::Windows.Foundation.Point(0, 0)).Y;
+        var settings = _navFooter.Items.OfType<ListViewItem>().FirstOrDefault();
+        var height = _sidebar.ActualHeight;
+        if (settings is not { ActualHeight: > 0 } || height <= 0)
+        {
+            SidebarProblem = "not laid out";
+            return;
+        }
+
+        var settingsTop = Top(settings);
+        if (settingsTop + settings.ActualHeight > height + 0.5) problems.Add($"Settings cut off ({(int)Math.Round(settingsTop + settings.ActualHeight)} > {(int)Math.Round(height)})");
+        if (height - (settingsTop + settings.ActualHeight) > 40) problems.Add("Settings not at the bottom");
+        var items = _nav.Items.OfType<ListViewItem>().ToList();
+        foreach (var item in items)
+        {
+            _nav.ScrollIntoView(item);
+            await Task.Delay(150);
+            if (item.ActualHeight <= 0)
+            {
+                problems.Add(item.Tag + " has no size");
+                continue;
+            }
+
+            var top = Top(item);
+            var bottom = top + item.ActualHeight;
+            var listTop = Top(_nav);
+            var listBottom = listTop + _nav.ActualHeight;
+            if (top < listTop - 0.5 || bottom > listBottom + 0.5) problems.Add($"{item.Tag} outside the page list ({(int)Math.Round(top)}-{(int)Math.Round(bottom)}, list {(int)Math.Round(listTop)}-{(int)Math.Round(listBottom)})");
+            if (bottom > Top(settings) + 0.5) problems.Add($"{item.Tag} under Settings ({(int)Math.Round(bottom)} > {(int)Math.Round(Top(settings))})");
+        }
+
+        if (items.Count > 0) _nav.ScrollIntoView(items[0]);
+        // Every page the account has is in the list
+        if (_studioPages is { } pages)
+        {
+            foreach (var name in StudioPages.All.Where(n => n != StudioPages.Settings && pages.IsVisible(n)))
+            {
+                if (!items.Any(i => (string)i.Tag == name)) problems.Add(name + " missing");
+            }
+        }
+
+        SidebarProblem = string.Join("; ", problems);
+    }
+
     /// <summary>Signs an account out after the in-app confirmation (Settings).</summary>
     public Task SignOut(StudioAccount account) => SignOutAsync(account);
 
@@ -509,11 +571,23 @@ internal sealed class StudioWindow
         try
         {
             // A page whose feature is off leaves the list entirely (a collapsed item would still reach UI Automation).
+            // The list changes in place: only the pages that left are removed and only those that came back are inserted.
+            // It was cleared and filled again, and putting back the selected page selected it again, which opened it in
+            // the middle of the loop; that threw (0.1.7, a page can't go into a second scroll host) and the loop stopped
+            // there, so when the account's features arrived every page after the selected one was gone from the sidebar.
             var visible = _order.Where(i => i.Tag is not string name || pages.IsVisible(name)).ToList();
-            if (!visible.SequenceEqual(_nav.Items.OfType<ListViewItem>()))
+            foreach (var gone in _nav.Items.OfType<ListViewItem>().Where(i => !visible.Contains(i)).ToList())
             {
-                _nav.Items.Clear();
-                foreach (var item in visible) _nav.Items.Add(item);
+                _nav.Items.Remove(gone);
+                // A page that comes back later comes back unselected
+                gone.IsSelected = false;
+            }
+
+            for (var i = 0; i < visible.Count; i++)
+            {
+                if (i < _nav.Items.Count && ReferenceEquals(_nav.Items[i], visible[i])) continue;
+                visible[i].IsSelected = false;
+                _nav.Items.Insert(i, visible[i]);
             }
 
             var selected = (_nav.SelectedItem ?? _navFooter.SelectedItem) as ListViewItem;

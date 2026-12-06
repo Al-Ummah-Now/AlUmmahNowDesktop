@@ -28,6 +28,9 @@ namespace AlUmmahNow.App.Demo
         public static string? Theme => V("AUN_THEME");
         public static string? Language => V("AUN_LANG");
         public static string? WindowSize => V("AUN_WINDOW_SIZE");
+
+        /// <summary>CI: the display's work area in effective pixels ("WIDTHxHEIGHT"), as a scaled laptop has it (1366x768 at 150%: 911x480).</summary>
+        public static string? WorkArea => V("AUN_WORK_AREA");
         public static bool SimulateUploads => V("AUN_SIMULATE_UPLOADS") == "1";
         public static bool StoreShot => V("AUN_STORE_SHOT") == "1";
         public static string? StageDir => V("AUN_STAGE_DIR");
@@ -37,6 +40,9 @@ namespace AlUmmahNow.App.Demo
         public static string? FeaturesOff => V("AUN_DEMO_FEATURES_OFF");
         /// <summary>CI: <c>owner</c> serves the owner's production shape (a super admin on Unlimited, 73 videos).</summary>
         public static string? DemoChannel => V("AUN_DEMO_CHANNEL");
+
+        /// <summary>CI: GET /api/me/features answers this many milliseconds late, as production does after the window is up.</summary>
+        public static int FeaturesDelay => int.TryParse(V("AUN_DEMO_FEATURES_DELAY"), out var ms) && ms > 0 ? ms : 0;
         public static string? Thumbs => V("AUN_DEMO_THUMBS");
         public static string? Today => V("AUN_DEMO_TODAY");
         public static string? Stream => V("AUN_DEMO_STREAM");
@@ -93,6 +99,7 @@ namespace AlUmmahNow.App.Demo
         public static string? Theme => null;
         public static string? Language => null;
         public static string? WindowSize => null;
+        public static string? WorkArea => null;
         public static bool SimulateUploads => false;
         public static bool StoreShot => false;
         public static string? StageDir => null;
@@ -101,6 +108,7 @@ namespace AlUmmahNow.App.Demo
         public static bool DiagnosticsOn => false;
         public static string? FeaturesOff => null;
         public static string? DemoChannel => null;
+        public static int FeaturesDelay => 0;
         public static string? Thumbs => null;
         public static string? Today => null;
         public static string? Stream => null;

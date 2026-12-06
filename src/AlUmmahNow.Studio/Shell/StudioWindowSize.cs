@@ -29,10 +29,12 @@ public static class StudioWindowSize
     }
 
     /// <summary>CI screenshots: "WIDTHxHEIGHT" (AUN_WINDOW_SIZE), clamped to the minimum; else the default.</summary>
-    public static (int Width, int Height) Initial(string? value)
-    {
-        if (value != null && value.Split('x') is { Length: 2 } wh && int.TryParse(wh[0], out var w) && int.TryParse(wh[1], out var h))
-            return (Math.Max(w, MinWidth), Math.Max(h, MinHeight));
-        return (DefaultWidth, DefaultHeight);
-    }
+    public static (int Width, int Height) Initial(string? value) =>
+        Parse(value) is { } size ? (Math.Max(size.Width, MinWidth), Math.Max(size.Height, MinHeight)) : (DefaultWidth, DefaultHeight);
+
+    /// <summary>"WIDTHxHEIGHT" as two positive numbers, or null.</summary>
+    public static (int Width, int Height)? Parse(string? value) =>
+        value != null && value.Split('x') is { Length: 2 } wh && int.TryParse(wh[0], out var w) && int.TryParse(wh[1], out var h) && w > 0 && h > 0
+            ? (w, h)
+            : null;
 }
