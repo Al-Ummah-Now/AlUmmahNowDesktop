@@ -274,7 +274,7 @@ public sealed class VideoStatusesTests
         Assert.NotNull(vm.Counts);
         var release = new TaskCompletionSource();
         t.Before = r => r.OperationId == "GET /api/channels/{id}/content/summary" ? release.Task : Task.CompletedTask;
-        shell.SelectChannel(shell.Channels.Single(c => c.Id != shell.ActiveChannel!.Id));
+        shell.SelectChannel(shell.Channels.First(c => c.Id != shell.ActiveChannel!.Id));
         Assert.Null(vm.Counts);
         Assert.Null(vm.CountOf(StudioContentStatus.Published));
         release.SetResult();
