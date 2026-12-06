@@ -15,6 +15,9 @@ public sealed class StudioPages
     public const string Uploads = "uploads";
     public const string Videos = "videos";
     public const string Live = "live";
+
+    /// <summary>Move from YouTube (web Content → Move from YouTube): <c>youtubeImport</c> on, and the right to upload.</summary>
+    public const string YoutubeImport = "youtube";
     public const string Captions = "captions";
     public const string Analytics = "analytics";
 
@@ -42,11 +45,11 @@ public sealed class StudioPages
     public const string Settings = "settings";
 
     /// <summary>
-    /// Navigation order: the web's (lib/studio/nav.ts: Dashboard, Content, Analytics, Comments, Playlists, Customisation, …, Settings with its Brand kit),
+    /// Navigation order: the web's (lib/studio/nav.ts: Dashboard, Content (Videos, Live, Move from YouTube, Posts), Analytics, Comments, Playlists, Customisation, …, Settings with its Brand kit),
     /// Upload first after Dashboard as the web rail's Upload button, and the desktop's own tools (Captions, Encode, Editor) before Brand
     /// and Settings.
     /// </summary>
-    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, Posts, Analytics, Reports, Comments, Playlists, Customization, Captions, Encode, Timeline, Brand, Settings };
+    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, YoutubeImport, Posts, Analytics, Reports, Comments, Playlists, Customization, Captions, Encode, Timeline, Brand, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
@@ -91,6 +94,7 @@ public sealed class StudioPages
         Uploads => _shell.Features.IsOn(UserFeatures.Upload) && Can("video.upload"),
         Videos => Can("video.view_private"),
         Live => _shell.Features.IsOn(UserFeatures.Live) && (Can("live.manage") || Can("live.moderate")),
+        YoutubeImport => _shell.Features.IsOn(UserFeatures.YoutubeImport) && Can("video.upload"),
         Posts => Can("post.manage"),
         Captions => Can("video.edit"),
         Analytics or Reports => !_analytics.IsHidden && Can("analytics.view"),

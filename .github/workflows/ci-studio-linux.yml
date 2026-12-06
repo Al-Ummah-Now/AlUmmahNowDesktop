@@ -169,6 +169,14 @@ jobs:
               done
             done
           done
+          # Move from YouTube (AUN-YT-IMPORT): every step of the wizard, the browser wait, the Terms pause and the
+          # finished import, from the demo import API and a real demo Takeout (two zip parts, one broken).
+          for lang in ar en; do
+            for scene in youtube youtube-browser youtube-listing youtube-pick youtube-files youtube-review youtube-import youtube-terms youtube-done youtube-cancel; do
+              s=$scene; [[ $scene == youtube ]] && s=""
+              AUN_THEME=dark run $lang youtube shell $scene-$lang artifacts/studio "" "$s"
+            done
+          done
           # Editor (19.5): the cut timeline in both languages and themes, a real GES export, and a real pre-encode
           # (GStreamer per rung, Core packaging) against the demo server.
           for theme in dark light; do
@@ -188,8 +196,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 224)"
-          test "$pass_count" = 224
+          echo "RESULT PASS count: $pass_count (expected 244)"
+          test "$pass_count" = 244
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -271,6 +279,14 @@ jobs:
           grep -P "^button\tSave chat settings$" artifacts/studio/live-en-dark.atspi.txt
           grep -P "^button\tحفظ إعدادات المحادثة$" artifacts/studio/live-ar-dark.atspi.txt
           grep "Only the channel's owner and admins can create live streams" artifacts/studio/live-team-en-dark.atspi.txt
+          # Move from YouTube: the connect button, the browser wait, the Terms pause and Start import, in both languages
+          grep -P "^button\tConnect YouTube$" artifacts/studio/youtube-en.atspi.txt
+          grep -P "^button\tاربط يوتيوب$" artifacts/studio/youtube-ar.atspi.txt
+          grep -P "^button\tStop waiting$" artifacts/studio/youtube-browser-en.atspi.txt
+          grep -P "^button\tReview the Terms$" artifacts/studio/youtube-terms-en.atspi.txt
+          grep -P "^button\tراجع الشروط$" artifacts/studio/youtube-terms-ar.atspi.txt
+          grep -P "^button\tStart import$" artifacts/studio/youtube-review-en.atspi.txt
+          grep -P "^button\tابدأ النقل$" artifacts/studio/youtube-review-ar.atspi.txt
           grep -P "^check box\tPre-encode renditions on this computer$" artifacts/studio/upload-staged-en.atspi.txt
           gst-discoverer-1.0 source.mp4.out.mp4 | tee artifacts/studio/discover.txt
           grep -qi 'h.264' artifacts/studio/discover.txt
@@ -545,7 +561,14 @@ jobs:
             shot customization design-colour $lang $theme 1440x900; shot customization design-published $lang $theme 1440x900
             shot customization design-restore $lang $theme 1440x900; shot customization design-conflict $lang $theme 1440x900
             shot customization design-upsell $lang $theme 1440x900; shot customization design $lang $theme 1024x820
-            n=$((n+73))
+            # Move from YouTube (AUN-YT-IMPORT): every step, the browser wait, the Terms pause, the finished import and
+            # the cancel question; the pick list and the review in the narrow window too.
+            shot youtube "" $lang $theme 1440x900
+            for scene in youtube-browser youtube-listing youtube-pick youtube-files youtube-review youtube-import youtube-terms youtube-done youtube-cancel; do
+              shot youtube $scene $lang $theme 1440x900
+            done
+            shot youtube youtube-pick $lang $theme 1024x820; shot youtube youtube-review $lang $theme 1024x820
+            n=$((n+85))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

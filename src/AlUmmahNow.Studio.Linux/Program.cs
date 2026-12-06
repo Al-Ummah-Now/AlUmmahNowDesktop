@@ -29,6 +29,7 @@ using AlUmmahNow.Studio.Customization;
 using AlUmmahNow.Studio.Customization.Design;
 using AlUmmahNow.Studio.Engines;
 using AlUmmahNow.Studio.Timeline;
+using AlUmmahNow.Studio.YoutubeImport;
 
 // Settings and logs follow the XDG base directories.
 string XdgDir(string variable, string fallback)
@@ -92,6 +93,8 @@ IStudioDashboardApi dashboardApi;
 IStudioProfileApi profileApi;
 IStudioLayoutApi layoutApi;
 IStudioDesignApi designApi;
+IYoutubeImportApi youtubeApi;
+IImportUploadApi youtubeUploads;
 IOnDeviceTranscriber transcriber;
 IRenditionsApi renditionsApi;
 IStudioCommentsApi commentsApi;
@@ -110,6 +113,7 @@ VideoEditServices editServices;
 DemoStudioServices? demoLiveServices = null;
 DemoStudioPlaylists? demoPlaylists = null;
 DemoStudioDesign? demoDesign = null;
+DemoYoutubeImport? demoYoutube = null;
 if (demo)
 {
     accounts = new DemoAccounts(localizer.Language);
@@ -135,6 +139,9 @@ if (demo)
     postsApi = new DemoStudioPosts(localizer.Language, () => AlUmmahNow.App.Demo.DemoClock.Now);
     sourcesApi = new DemoStudioSources();
     editServices = new VideoEditServices(new DemoVideoEdit((DemoTransport)transport), demoServices, demoServices);
+    demoYoutube = new DemoYoutubeImport(localizer.Language, scene, DemoHooks.Thumbs, DemoClock.Now);
+    youtubeApi = demoYoutube;
+    youtubeUploads = demoYoutube;
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -164,6 +171,8 @@ else
     dashboardApi = new StudioDashboardClient(http);
     renditionsApi = services;
     editServices = new VideoEditServices(services, services, services);
+    youtubeApi = new YoutubeImportClient(http);
+    youtubeUploads = new ImportUploadClient(http);
     transcriber = new CoreOnDeviceTranscriber(modelsDir);
 }
 
@@ -261,10 +270,16 @@ app.OnActivate += (_, _) =>
     // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
     var pages = new StudioPages(shell, analyticsVm, tabName);
     var browser = new ShellBrowserLauncher();
+    var webHost = environment.Name == "prod" ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+    // Demo frames never open the browser (Google's consent, the channel page): the page waits as it would.
+    Action<Uri> openBrowser = demo ? _ => { } : browser.Open;
+    var youtubeVm = new YoutubeImportViewModel(shell, youtubeApi, youtubeUploads, openBrowser, () => localizer.Language, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    if (demo) youtubeVm.ChunkSize = 400_000;
+    var youtubeLinks = new YoutubeImportLinks(webHost, environment.ShortLinkHost, () => localizer.Language, () => shell.ActiveChannel, openBrowser);
     void OpenWebStudio(string subPath)
     {
         if (shell.ActiveChannel is not { } ch) return;
-        var host = environment.Name == "prod" ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+        var host = webHost;
         var url = host + "/" + localizer.Language + "/studio/" + Uri.EscapeDataString(ch.Id) + "/" + subPath.TrimStart('/');
         if (Uri.TryCreate(url, UriKind.Absolute, out var uri)) browser.Open(uri);
     }
@@ -335,7 +350,9 @@ app.OnActivate += (_, _) =>
     window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], "go-home-symbolic", dashboard.Root);
     window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "document-send-symbolic", uploads.Root);
     window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], "view-list-symbolic", videos.Root);
+    var youtubePage = new YoutubeImportPage(localizer, youtubeVm, window.Window, youtubeLinks, () => window.ShowPage(StudioPages.Videos));
     window.AddPage(StudioPages.Live, localizer["studio.tab.live"], "camera-video-symbolic", livePage.Root);
+    window.AddPage(StudioPages.YoutubeImport, localizer["studio.tab.youtube"], "folder-download-symbolic", youtubePage.Root);
     window.AddPage(StudioPages.Posts, localizer["studio.tab.posts"], "mail-message-new-symbolic", posts.Root);
     window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], "power-profile-performance-symbolic", analytics.Root);
     window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], "x-office-spreadsheet-symbolic", reports.Root);
@@ -396,6 +413,7 @@ app.OnActivate += (_, _) =>
                 && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
         },
         StudioPages.Posts => scene.Length == 0 ? postsVm.Items.Count > 0 : postsScene == true,
+        StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, scene.Length == 0 ? "youtube" : scene) && (scene != "youtube-cancel" || youtubePage.CancelAsked),
         StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
         StudioPages.Analytics => scene == "analytics-video" ? analyticsVm.IsViewingVideo && analyticsVm.VideoAnalytics != null && analyticsVm.VideoRetention != null : !analyticsVm.IsLoading,
         StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
@@ -432,6 +450,7 @@ app.OnActivate += (_, _) =>
 #endif
     void SyncLiveActive()
     {
+        youtubeVm.SetActive(pages.Current == StudioPages.YoutubeImport);
         var onLive = pages.Current == StudioPages.Live;
         liveVm.IsTabSelected = onLive;
         liveVm.IsPageActive = onLive && (!window.Window.GetMapped() || window.Window.IsActive);
@@ -525,9 +544,17 @@ app.OnActivate += (_, _) =>
             // The demo's second channel has no videos: the Videos empty state.
             else if (scene == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
             else if (scene is "editor" or "editor-titles") _ = RunEditorSceneAsync();
+            else if (YoutubeImportScenes.Is(scene)) _ = RunYoutubeSceneAsync();
             else if (scene is not ("dashboard-welcome" or "dashboard-invite")) videos.RunScene(scene);
             return false;
         });
+    }
+
+    // Move from YouTube: where the demo import stands, then what the creator does on the page.
+    async Task RunYoutubeSceneAsync()
+    {
+        await YoutubeImportScenes.RunAsync(youtubeVm, demoYoutube!, scene, Path.Combine(Path.GetTempPath(), "aun-demo-takeout-" + localizer.Language));
+        youtubePage.RunScene(scene);
     }
 
     // CI: the editor scene, then (AUN_EXPORT_TO) a real export of the cut timeline through GES. With titles, the
@@ -611,7 +638,7 @@ app.OnActivate += (_, _) =>
             var updateWrong = updateScene?.Wrong(updateViews);
             pass = pass && updateWrong == null;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
-            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} sidebar='{sidebarProblem}' RESULT {(pass ? "PASS" : "FAIL")}");
+            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} ytStep={youtubeVm.Step} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} sidebar='{sidebarProblem}' RESULT {(pass ? "PASS" : "FAIL")}");
             exitCode = pass ? 0 : 3;
             app.Quit();
             return false;
