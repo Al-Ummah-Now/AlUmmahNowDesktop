@@ -368,7 +368,6 @@ public sealed class PostsPage
         private readonly Gtk.Label _scheduleProblem = Ui.Label("");
         private readonly Dictionary<PostKind, Gtk.ToggleButton> _typeButtons = new();
         private readonly Dictionary<string, Gdk.Texture> _textures = new();
-        private PostKind? _shownKind;
         private bool _syncing;
 
         // Per-kind status lines, updated without rebuilding the form
@@ -486,11 +485,8 @@ public sealed class PostsPage
         private void OnChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName is { } name && Rebuild.Contains(name)) BuildContent();
-            else if (e.PropertyName is nameof(PostComposerViewModel.LinkTitle) or nameof(PostComposerViewModel.LinkSiteName) or nameof(PostComposerViewModel.LinkDescription))
-            {
-                // A preview filled empty fields: show them (typing keeps its own text)
-                if (_vm.LinkPreview == LinkPreviewState.Done) BuildContent();
-            }
+            // A preview filled the empty fields: show what it wrote in place, so typing never loses its field.
+            else if (e.PropertyName == nameof(PostComposerViewModel.LinkPreview) && _vm.LinkPreview == LinkPreviewState.Done) ShowLinkFields();
             Status();
         }
 
@@ -604,7 +600,7 @@ public sealed class PostsPage
             Ui.Clear(_content);
             _imagesProblem = _gifProblem = _remaining = _linkState = _slotProblem = null;
             _linkFetch = null;
-            _shownKind = _vm.Kind;
+            _linkFields.Clear();
             if (_vm.IsContentLocked)
             {
                 if (_vm.IsCmsArticle)
@@ -665,6 +661,14 @@ public sealed class PostsPage
                     CardsForm();
                     break;
             }
+        }
+
+        // The link form's fields, brought up to the view model's text once a preview filled them
+        private readonly List<Action> _linkFields = new();
+
+        private void ShowLinkFields()
+        {
+            foreach (var show in _linkFields) show();
         }
 
         private Gtk.Entry Field(string value, Action<string> set, int max, string? placeholder = null, bool? rtl = null)
@@ -900,9 +904,20 @@ public sealed class PostsPage
             _linkState = Ui.Label("", dim: true);
             _content.Append(_linkState);
             _content.Append(Ui.LabelledAbove(_l["studio.posts.linkComment"], Area(_vm.LinkComment, v => _vm.LinkComment = v, StudioPosts.MaxText, 80)));
-            _content.Append(Ui.LabelledAbove(_l["studio.posts.linkTitle"], Field(_vm.LinkTitle, v => _vm.LinkTitle = v, PostComposerViewModel.MaxLinkTitle)));
-            _content.Append(Ui.LabelledAbove(_l["studio.posts.linkSiteName"], Field(_vm.LinkSiteName, v => _vm.LinkSiteName = v, PostComposerViewModel.MaxLinkSiteName)));
-            _content.Append(Ui.LabelledAbove(_l["studio.posts.linkDescription"], Area(_vm.LinkDescription, v => _vm.LinkDescription = v, PostComposerViewModel.MaxLinkDescription, 64)));
+            var title = Field(_vm.LinkTitle, v => _vm.LinkTitle = v, PostComposerViewModel.MaxLinkTitle);
+            var site = Field(_vm.LinkSiteName, v => _vm.LinkSiteName = v, PostComposerViewModel.MaxLinkSiteName);
+            var description = Area(_vm.LinkDescription, v => _vm.LinkDescription = v, PostComposerViewModel.MaxLinkDescription, 64);
+            _linkFields.Add(() => { if (title.GetText() != _vm.LinkTitle) title.SetText(_vm.LinkTitle); });
+            _linkFields.Add(() => { if (site.GetText() != _vm.LinkSiteName) site.SetText(_vm.LinkSiteName); });
+            _linkFields.Add(() =>
+            {
+                var buffer = description.GetBuffer();
+                buffer.GetBounds(out var start, out var end);
+                if (buffer.GetText(start, end, false) != _vm.LinkDescription) buffer.SetText(_vm.LinkDescription, -1);
+            });
+            _content.Append(Ui.LabelledAbove(_l["studio.posts.linkTitle"], title));
+            _content.Append(Ui.LabelledAbove(_l["studio.posts.linkSiteName"], site));
+            _content.Append(Ui.LabelledAbove(_l["studio.posts.linkDescription"], description));
             SlotField(PostImageSlot.LinkImage, _l["studio.posts.cover"], _vm.LinkImage);
         }
 
@@ -1020,6 +1035,11 @@ public sealed class PostsPage
         {
             var dialog = Gtk.FileDialog.New();
             dialog.SetTitle(_l[gif ? "studio.postForm.uploadGif" : multiple ? "studio.postForm.uploadImages" : "studio.posts.uploadImage"]);
+            // Images only (a GIF post: GIFs only)
+            var filter = Gtk.FileFilter.New();
+            filter.SetName(_l[gif ? "studio.postForm.gif" : "studio.postForm.images"]);
+            foreach (var ext in gif ? new[] { ".gif" } : PostComposerViewModel.ImageExtensions) filter.AddSuffix(ext.TrimStart('.'));
+            dialog.SetDefaultFilter(filter);
             var paths = new List<string>();
             try
             {

@@ -85,9 +85,13 @@ public sealed partial class PostsViewModel : ObservableObject
         OnPropertyChanged(nameof(EmptyKey));
     }
 
-    private static bool Matches(StudioPost p, string q) =>
-        new[] { p.Content, p.Poll?.Question, p.Quiz?.Question }
-            .Any(t => t != null && t.IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0);
+    /// <summary>Case, tashkeel and the Arabic letter variants folded (web matchesSearch).</summary>
+    private static bool Matches(StudioPost p, string q)
+    {
+        var needle = AlUmmahNow.Studio.Search.SuggestViewModel.Normalize(q);
+        return new[] { p.Content, p.Poll?.Question, p.Quiz?.Question }
+            .Any(t => t != null && AlUmmahNow.Studio.Search.SuggestViewModel.Normalize(t).Contains(needle, StringComparison.Ordinal));
+    }
 
     public async Task LoadAsync(bool more = false)
     {
@@ -168,11 +172,13 @@ public sealed partial class PostsViewModel : ObservableObject
     public async Task UndoAsync()
     {
         if (ChannelId is not { } channel || _removed is not { } removed || IsUndoing) return;
+        var tab = Tab;
         IsUndoing = true;
         try
         {
             await _api.RestoreAsync(channel, removed.Post.Id);
-            if (_all.All(p => p.Id != removed.Post.Id))
+            // Back in its place only while the list is still that channel's and that tab's (else the next load shows it)
+            if (ChannelId == channel && Tab == tab && removed.Post.State == tab && _all.All(p => p.Id != removed.Post.Id))
             {
                 var list = _all.ToList();
                 list.Insert(Math.Min(removed.Index, list.Count), removed.Post);

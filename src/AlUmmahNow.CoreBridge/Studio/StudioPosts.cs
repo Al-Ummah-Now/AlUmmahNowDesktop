@@ -294,15 +294,23 @@ namespace AlUmmahNow.CoreBridge.Studio
     public sealed class PostFile
     {
         public PostFile(string name, string mimeType, byte[] data)
+            : this(name, mimeType, data, data.LongLength)
+        {
+        }
+
+        /// <param name="size">The file's size; a file over every limit is not read (<paramref name="data"/> empty).</param>
+        public PostFile(string name, string mimeType, byte[] data, long size)
         {
             Name = name;
             MimeType = mimeType;
             Data = data;
+            Size = size;
         }
 
         public string Name { get; }
         public string MimeType { get; }
         public byte[] Data { get; }
+        public long Size { get; }
     }
 
     /// <summary>Content → Posts (web PostsTab, PostForm), with the channelId header.</summary>

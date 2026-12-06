@@ -204,7 +204,11 @@ public sealed partial class PostComposerViewModel : ObservableObject
             ".webp" => "image/webp",
             _ => "application/octet-stream",
         };
-        return new PostFile(Path.GetFileName(path), type, File.ReadAllBytes(path));
+        // A file over every limit is only measured: it is refused as too large without being read into memory.
+        var size = new FileInfo(path).Length;
+        return size > Math.Max(StudioPosts.MaxImageBytes, StudioPosts.MaxGifBytes)
+            ? new PostFile(Path.GetFileName(path), type, Array.Empty<byte>(), size)
+            : new PostFile(Path.GetFileName(path), type, File.ReadAllBytes(path));
     }
 
     public string ChannelId { get; }
@@ -271,7 +275,7 @@ public sealed partial class PostComposerViewModel : ObservableObject
                 problems.Add(new PostProblem("studio.postForm.unsupportedType"));
                 continue;
             }
-            if (file.Data.LongLength > StudioPosts.MaxImageBytes)
+            if (file.Size > StudioPosts.MaxImageBytes)
             {
                 problems.Add(TooLarge(file, gif: false));
                 continue;
@@ -288,7 +292,7 @@ public sealed partial class PostComposerViewModel : ObservableObject
     }
 
     private static PostProblem TooLarge(PostFile file, bool gif) =>
-        new(gif ? "studio.posts.gifTooLarge" : "studio.posts.imageTooLarge", file.Name, new ByteCount(file.Data.LongLength), new ByteCount(gif ? StudioPosts.MaxGifBytes : StudioPosts.MaxImageBytes));
+        new(gif ? "studio.posts.gifTooLarge" : "studio.posts.imageTooLarge", file.Name, new ByteCount(file.Size), new ByteCount(gif ? StudioPosts.MaxGifBytes : StudioPosts.MaxImageBytes));
 
     // GIF
 
@@ -300,7 +304,7 @@ public sealed partial class PostComposerViewModel : ObservableObject
             GifProblem = new PostProblem("studio.postForm.mustBeGif");
             return;
         }
-        if (file.Data.LongLength > StudioPosts.MaxGifBytes)
+        if (file.Size > StudioPosts.MaxGifBytes)
         {
             GifProblem = TooLarge(file, gif: true);
             return;
@@ -452,7 +456,7 @@ public sealed partial class PostComposerViewModel : ObservableObject
     private async Task<(PostMedia? Media, PostProblem? Problem)> UploadOneAsync(PostFile file, string? alt)
     {
         if (!ImageTypes.Contains(file.MimeType)) return (null, new PostProblem("studio.posts.errorUpload"));
-        if (file.Data.LongLength > StudioPosts.MaxImageBytes) return (null, TooLarge(file, gif: false));
+        if (file.Size > StudioPosts.MaxImageBytes) return (null, TooLarge(file, gif: false));
         try
         {
             var uploaded = await _api.UploadImagesAsync(ChannelId, new[] { file });
@@ -486,6 +490,8 @@ public sealed partial class PostComposerViewModel : ObservableObject
     public async Task FetchPreviewAsync(bool force)
     {
         var url = LinkUrl.Trim();
+        // One reading at a time: leaving the field and clicking Get preview fire together
+        if (LinkPreview == LinkPreviewState.Loading) return;
         if (!StudioPosts.IsWebAddress(url) || (!force && url == _lastPreviewed)) return;
         _lastPreviewed = url;
         LinkPreview = LinkPreviewState.Loading;
@@ -496,15 +502,22 @@ public sealed partial class PostComposerViewModel : ObservableObject
         }
         catch (AuthRequiredException)
         {
+            _lastPreviewed = "";
+            LinkPreview = LinkPreviewState.Idle;
             _shell.ReportAuthRequired();
             return;
         }
-        catch (Exception ex) when (ex is StudioApiException or RateLimitedException or OperationCanceledException)
+        catch (Exception ex) when (ex is StudioApiException or RateLimitedException or HttpRequestException or OperationCanceledException)
         {
             Logger.Warn("link preview failed", ex);
             preview = null;
         }
-        if (LinkUrl.Trim() != url) return;
+        if (LinkUrl.Trim() != url)
+        {
+            // The address changed while it was read: that reading is for another page
+            LinkPreview = LinkPreviewState.Idle;
+            return;
+        }
         if (preview == null)
         {
             LinkPreview = LinkPreviewState.Failed;
@@ -620,7 +633,7 @@ public sealed partial class PostComposerViewModel : ObservableObject
                         }
                         uploaded.Caption = image.Caption;
                         uploaded.MimeType = image.File.MimeType;
-                        uploaded.Size = image.File.Data.LongLength;
+                        uploaded.Size = image.File.Size;
                         draft.Images.Add(uploaded);
                     }
                     break;

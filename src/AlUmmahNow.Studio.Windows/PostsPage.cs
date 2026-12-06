@@ -468,10 +468,8 @@ internal sealed class PostsPage
         private void OnChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName is { } name && Rebuild.Contains(name)) BuildContent();
-            else if (e.PropertyName is nameof(PostComposerViewModel.LinkTitle) or nameof(PostComposerViewModel.LinkSiteName) or nameof(PostComposerViewModel.LinkDescription))
-            {
-                if (_vm.LinkPreview == LinkPreviewState.Done) BuildContent();
-            }
+            // A preview filled the empty fields: show what it wrote in place, so typing never loses its field.
+            else if (e.PropertyName == nameof(PostComposerViewModel.LinkPreview) && _vm.LinkPreview == LinkPreviewState.Done) ShowLinkFields();
             Status();
         }
 
@@ -585,6 +583,7 @@ internal sealed class PostsPage
             _content.Children.Clear();
             _imagesProblem = _gifProblem = _remaining = _linkState = _slotProblem = null;
             _linkFetch = null;
+            _linkFields.Clear();
             if (_vm.IsContentLocked)
             {
                 Shown(_contentCard, true);
@@ -644,6 +643,14 @@ internal sealed class PostsPage
                     CardsForm();
                     break;
             }
+        }
+
+        // The link form's fields, brought up to the view model's text once a preview filled them
+        private readonly List<Action> _linkFields = new();
+
+        private void ShowLinkFields()
+        {
+            foreach (var show in _linkFields) show();
         }
 
         private TextBox Field(string header, string value, Action<string> set, int max, string? placeholder = null, bool? rtl = null)
@@ -843,9 +850,15 @@ internal sealed class PostsPage
             _linkState = Ui.Text("", dim: true);
             _content.Children.Add(_linkState);
             _content.Children.Add(Area(_l["studio.posts.linkComment"], _vm.LinkComment, v => _vm.LinkComment = v, StudioPosts.MaxText, 80));
-            _content.Children.Add(Field(_l["studio.posts.linkTitle"], _vm.LinkTitle, v => _vm.LinkTitle = v, PostComposerViewModel.MaxLinkTitle));
-            _content.Children.Add(Field(_l["studio.posts.linkSiteName"], _vm.LinkSiteName, v => _vm.LinkSiteName = v, PostComposerViewModel.MaxLinkSiteName));
-            _content.Children.Add(Area(_l["studio.posts.linkDescription"], _vm.LinkDescription, v => _vm.LinkDescription = v, PostComposerViewModel.MaxLinkDescription, 70));
+            var title = Field(_l["studio.posts.linkTitle"], _vm.LinkTitle, v => _vm.LinkTitle = v, PostComposerViewModel.MaxLinkTitle);
+            var site = Field(_l["studio.posts.linkSiteName"], _vm.LinkSiteName, v => _vm.LinkSiteName = v, PostComposerViewModel.MaxLinkSiteName);
+            var description = Area(_l["studio.posts.linkDescription"], _vm.LinkDescription, v => _vm.LinkDescription = v, PostComposerViewModel.MaxLinkDescription, 70);
+            _linkFields.Add(() => { if (title.Text != _vm.LinkTitle) title.Text = _vm.LinkTitle; });
+            _linkFields.Add(() => { if (site.Text != _vm.LinkSiteName) site.Text = _vm.LinkSiteName; });
+            _linkFields.Add(() => { if (description.Text != _vm.LinkDescription) description.Text = _vm.LinkDescription; });
+            _content.Children.Add(title);
+            _content.Children.Add(site);
+            _content.Children.Add(description);
             SlotField(PostImageSlot.LinkImage, _l["studio.posts.cover"], _vm.LinkImage);
         }
 

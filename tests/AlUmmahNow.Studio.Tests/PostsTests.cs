@@ -381,6 +381,103 @@ public sealed class PostsViewModelTests
     }
 
     [Fact]
+    public async Task APreviewWithoutAPictureFillsTheFieldsAndTypingAfterwardsIsOnlyTyping()
+    {
+        var (vm, _) = await ListAsync();
+        var c = vm.New()!;
+        c.Kind = PostKind.Link;
+        c.LinkUrl = "https://example.org/r";
+        var changes = new List<string?>();
+        c.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        await c.FetchPreviewAsync(force: true);
+        Assert.Null(c.LinkImage);
+        Assert.Equal("Ramadan classes", c.LinkTitle);
+        Assert.Equal("Times and places for this year's classes.", c.LinkDescription);
+        // The pages show the filled fields when Done arrives: it comes after every field was written.
+        Assert.True(changes.LastIndexOf(nameof(PostComposerViewModel.LinkPreview)) > changes.LastIndexOf(nameof(PostComposerViewModel.LinkTitle)));
+        changes.Clear();
+        c.LinkTitle = "Ramadan classes 1448";
+        c.LinkDescription = "";
+        Assert.Equal(LinkPreviewState.Done, c.LinkPreview);
+        Assert.DoesNotContain(nameof(PostComposerViewModel.LinkPreview), changes);
+    }
+
+    /// <summary>A link preview that answers when told to.</summary>
+    private sealed class SlowPreview : IStudioPostsApi
+    {
+        private readonly DemoStudioPosts _demo = new("en", Now);
+        public readonly TaskCompletionSource<LinkPreview?> Answer = new();
+        public int Asked;
+        public Task<StudioPostPage> ListAsync(string channelId, PostState status, int page, int limit = 50, CancellationToken cancellationToken = default) => _demo.ListAsync(channelId, status, page, limit, cancellationToken);
+        public Task<StudioPost> CreateAsync(string channelId, PostDraft draft, CancellationToken cancellationToken = default) => _demo.CreateAsync(channelId, draft, cancellationToken);
+        public Task UpdateAsync(string channelId, string postId, PostDraft changes, CancellationToken cancellationToken = default) => _demo.UpdateAsync(channelId, postId, changes, cancellationToken);
+        public Task DeleteAsync(string channelId, string postId, CancellationToken cancellationToken = default) => _demo.DeleteAsync(channelId, postId, cancellationToken);
+        public Task RestoreAsync(string channelId, string postId, CancellationToken cancellationToken = default) => _demo.RestoreAsync(channelId, postId, cancellationToken);
+        public Task<IReadOnlyList<PostImage>> UploadImagesAsync(string channelId, IReadOnlyList<PostFile> files, CancellationToken cancellationToken = default) => _demo.UploadImagesAsync(channelId, files, cancellationToken);
+        public Task<PostGif> UploadGifAsync(string channelId, PostFile file, CancellationToken cancellationToken = default) => _demo.UploadGifAsync(channelId, file, cancellationToken);
+        public Task<LinkPreview?> LinkPreviewAsync(string channelId, string url, CancellationToken cancellationToken = default)
+        {
+            Asked++;
+            return Answer.Task;
+        }
+    }
+
+    [Fact]
+    public async Task OneReadingAtATimeAndAChangedAddressDropsTheAnswer()
+    {
+        var (shell, _, _) = await ScreensSetup.ShellAsync("owner");
+        var api = new SlowPreview();
+        var c = new PostsViewModel(shell, api, Now, () => "en").New()!;
+        c.Kind = PostKind.Link;
+        c.LinkUrl = "https://example.org/r";
+        var first = c.FetchPreviewAsync(force: false);
+        var second = c.FetchPreviewAsync(force: true);
+        Assert.Equal(1, api.Asked);
+        Assert.False(c.CanFetchPreview);
+        c.LinkUrl = "https://example.org/other";
+        api.Answer.SetResult(new LinkPreview { Url = "https://example.org/r", Title = "Old page" });
+        await Task.WhenAll(first, second);
+        Assert.Equal(LinkPreviewState.Idle, c.LinkPreview);
+        Assert.Equal("", c.LinkTitle);
+        Assert.True(c.CanFetchPreview);
+    }
+
+    [Fact]
+    public async Task SearchFoldsTashkeelAndLetterForms()
+    {
+        var (shell, _, _) = await ScreensSetup.ShellAsync("owner");
+        var vm = new PostsViewModel(shell, new DemoStudioPosts("ar", Now), Now, () => "ar");
+        await vm.LoadAsync();
+        vm.Search = "سورة الكهف";
+        var plain = vm.Items.Select(p => p.Id).ToList();
+        Assert.Contains("post-1", plain);
+        vm.Search = "سُورَه الكَهْف";
+        Assert.Equal(plain, vm.Items.Select(p => p.Id));
+        vm.Search = "إقرؤوا";
+        Assert.Equal("post-1", Assert.Single(vm.Items).Id);
+        vm.Search = "JUMU'AH";
+        Assert.Empty(vm.Items);
+    }
+
+    [Fact]
+    public void AFileOverEveryLimitIsMeasuredNotRead()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "aun-big-" + Guid.NewGuid().ToString("N") + ".png");
+        using (var f = File.Create(path)) f.SetLength(StudioPosts.MaxGifBytes + 1);
+        try
+        {
+            var file = PostComposerViewModel.FileAt(path);
+            Assert.Empty(file.Data);
+            Assert.Equal(StudioPosts.MaxGifBytes + 1, file.Size);
+            Assert.Equal("image/png", file.MimeType);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task ALockedPostChangesOnlyItsCaptionAndSettings()
     {
         var (vm, demo) = await ListAsync();
