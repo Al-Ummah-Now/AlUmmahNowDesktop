@@ -306,8 +306,11 @@ namespace AlUmmahNow.CoreBridge.Studio
         /// <summary>No answer from the server (offline, DNS, reset); worth retrying.</summary>
         public bool IsNetwork { get; private set; }
 
-        public static StudioApiException FromServer(string message, int status, string? code, IReadOnlyList<string>? missing = null, string? reason = null, int? segment = null, Exception? inner = null) =>
-            new StudioApiException(message, status, inner) { Code = code, Missing = missing ?? Array.Empty<string>(), Reason = reason, Segment = segment };
+        /// <summary><c>maxChannels</c> of a 403 <c>channel_limit</c>: how many channels the tier allows.</summary>
+        public int? MaxChannels { get; private set; }
+
+        public static StudioApiException FromServer(string message, int status, string? code, IReadOnlyList<string>? missing = null, string? reason = null, int? segment = null, Exception? inner = null, int? maxChannels = null) =>
+            new StudioApiException(message, status, inner) { Code = code, Missing = missing ?? Array.Empty<string>(), Reason = reason, Segment = segment, MaxChannels = maxChannels };
 
         /// <summary>404 <c>feature_off</c>: the feature is off, unconfigured or outside the tier. Hide the entry point; say nothing.</summary>
         public bool IsFeatureOff => Status == 404 && Code == "feature_off";

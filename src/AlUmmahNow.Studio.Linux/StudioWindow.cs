@@ -512,7 +512,7 @@ public sealed class StudioWindow
         {
             create.SetSensitive(a.CanCreate);
             if (name.GetText() != a.NewName) name.SetText(a.NewName);
-            Ui.Status(error, a.CreateErrorKey is { } k ? _l[k] : null);
+            Ui.Status(error, a.CreateError(_l));
         }
         a.PropertyChanged += (_, _) => Sync();
         Sync();

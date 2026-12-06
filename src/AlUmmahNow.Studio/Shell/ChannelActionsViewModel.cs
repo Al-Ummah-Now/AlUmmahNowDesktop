@@ -19,8 +19,15 @@ public sealed partial class ChannelActionsViewModel : ObservableObject
     [ObservableProperty] private bool _isCreating;
     [ObservableProperty] private bool _isLeaving;
 
-    /// <summary>Why creating failed: studio.channelActions.termsRequired, .nameTaken or .createFailed.</summary>
+    /// <summary>Why creating failed: studio.channelActions.termsRequired, .channelLimit, .nameTaken or .createFailed.</summary>
     [ObservableProperty] private string? _createErrorKey;
+
+    /// <summary>The tier's channel limit, the {0} of studio.channelActions.channelLimit.</summary>
+    [ObservableProperty] private int? _createErrorMax;
+
+    /// <summary>Why creating failed, as text.</summary>
+    public string? CreateError(AlUmmahNow.App.I18n.Localizer l) =>
+        CreateErrorKey is not { } key ? null : CreateErrorMax is { } max ? l.Format(key, max) : l[key];
 
     /// <summary>studio.switcher.leaveFailed when leaving failed.</summary>
     [ObservableProperty] private string? _leaveErrorKey;
@@ -64,6 +71,7 @@ public sealed partial class ChannelActionsViewModel : ObservableObject
         if (!CanCreate) return false;
         IsCreating = true;
         CreateErrorKey = null;
+        CreateErrorMax = null;
         try
         {
             var id = await _api.CreateChannelAsync(NewName.Trim());
@@ -80,7 +88,9 @@ public sealed partial class ChannelActionsViewModel : ObservableObject
         catch (StudioApiException ex)
         {
             Logger.Warn("channel was not created", ex);
+            CreateErrorMax = ex.Code == "channel_limit" ? ex.MaxChannels : null;
             CreateErrorKey = ex.Code == "terms_required" ? "studio.channelActions.termsRequired"
+                : ex.Code == "channel_limit" ? (ex.MaxChannels == null ? "studio.channelActions.channelLimitReached" : "studio.channelActions.channelLimit")
                 : ex.Status == 409 ? "studio.channelActions.nameTaken"
                 : "studio.channelActions.createFailed";
             return false;

@@ -638,7 +638,7 @@ internal sealed class StudioWindow
         {
             create.IsEnabled = a.CanCreate;
             if (name.Text != a.NewName) name.Text = a.NewName;
-            error.Text = a.CreateErrorKey is { } k ? _l[k] : "";
+            error.Text = a.CreateError(_l) ?? "";
             error.Visibility = a.CreateErrorKey != null ? Visibility.Visible : Visibility.Collapsed;
         }
         a.PropertyChanged += (_, _) => Sync();

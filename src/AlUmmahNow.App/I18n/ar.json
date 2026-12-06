@@ -1550,6 +1550,8 @@
   "studio.noChannel.nameLabel": "اسم القناة",
   "studio.noChannel.create": "إنشاء قناة",
   "studio.channelActions.termsRequired": "يُرجى مراجعة شروط الاستخدام وإرشادات المجتمع والموافقة عليها قبل المتابعة.",
+  "studio.channelActions.channelLimit": "يمكنك امتلاك {0} قنوات كحد أقصى",
+  "studio.channelActions.channelLimitReached": "بلغت الحد الأقصى لعدد القنوات التي يمكنك امتلاكها.",
   "studio.channelActions.nameTaken": "لديك قناة بهذا الاسم بالفعل.",
   "studio.channelActions.createFailed": "فشل في الإنشاء. يرجى المحاولة مرة أخرى."
 }

@@ -811,7 +811,7 @@ public sealed partial class App : Application
                     && (scene != "cardhover" || analytics.PickedIsHovered)
                     && (scene != "avatar" || look.AvatarPictures >= 3)
                     && look.Mirrored == 0 && look.Unreadable == 0
-                    && (automation != "shell" || updateViews.IsForced || look.Avatars > 0) && (demo || look.Pictures > 0)
+                    && (automation != "shell" || updateViews.IsForced || act == "nochannel" || look.Avatars > 0) && (demo || look.Pictures > 0)
                     && (string.IsNullOrEmpty(DemoHooks.Thumbs) || pages.Current is not (StudioPages.Videos or StudioPages.Analytics) || look.Pictures > 0)
                     && (!scene.StartsWith("highcontrast", StringComparison.Ordinal) || (LanternGlass.IsHighContrast && looked > 0))
                     && uploads.ScheduleIs(act)

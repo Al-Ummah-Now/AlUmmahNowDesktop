@@ -47,7 +47,7 @@ public static class ConfirmKeys
     public static Func<string, object[], Task<bool>> For(Func<XamlRoot?> root, AlUmmahNow.App.I18n.Localizer l) => async (key, args) =>
     {
         if (root() is not { } r) return false;
-        var shown = args.Select(a => a is string s && s.StartsWith("studio.", StringComparison.Ordinal) ? (object)l[s] : a).ToArray();
-        return await Confirm.AskAsync(r, l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, l.Format(key + ".heading", shown), l.Format(key, shown), l[key + ".ok"], l["common.cancel"]);
+        var text = AlUmmahNow.Studio.Shell.ConfirmText.Of(l, key, args);
+        return await Confirm.AskAsync(r, l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, text.Heading, text.Body, text.Ok, text.Cancel);
     };
 }

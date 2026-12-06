@@ -169,6 +169,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             string? code = null;
             string? reason = null;
             int? segment = null;
+            int? maxChannels = null;
             var missing = new List<string>();
             try
             {
@@ -186,6 +187,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                     }
                     if (root.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String) reason = r.GetString();
                     if (root.TryGetProperty("segment", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var si)) segment = si;
+                    if (root.TryGetProperty("maxChannels", out var mc) && mc.ValueKind == JsonValueKind.Number && mc.TryGetInt32(out var mci)) maxChannels = mci;
                     if (root.TryGetProperty("missing", out var m) && m.ValueKind == JsonValueKind.Array)
                     {
                         missing.AddRange(m.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString() ?? "").Where(x => x.Length > 0));
@@ -198,7 +200,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             }
 
             var message = what + " failed: HTTP " + status.ToString(CultureInfo.InvariantCulture) + (code == null ? "" : " " + code);
-            return StudioApiException.FromServer(message, status, code, missing, reason, segment);
+            return StudioApiException.FromServer(message, status, code, missing, reason, segment, maxChannels: maxChannels);
         }
 
         internal static RateLimitedException RateLimited(TimeSpan? headerDelta, byte[] body)

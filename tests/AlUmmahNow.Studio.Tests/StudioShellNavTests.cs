@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Studio.Demo;
@@ -119,6 +120,39 @@ public sealed class StudioShellNavTests : IDisposable
         Assert.False(await vm.CreateAsync());
         Assert.Equal(key, vm.CreateErrorKey);
         Assert.Equal("Halaqa", vm.NewName);
+    }
+
+    [Theory]
+    [InlineData("en", 3, "You can own up to 3 channels")]
+    [InlineData("ar", 3, "يمكنك امتلاك ٣ قنوات كحد أقصى")]
+    [InlineData("en", null, "You have reached the number of channels you can own.")]
+    public async Task CreateSaysTheChannelLimit(string language, int? max, string expected)
+    {
+        var (shell, _) = await ShellAsync();
+        var vm = new ChannelActionsViewModel(shell, new FailingChannels(StudioApiException.FromServer("no", 403, "channel_limit", maxChannels: max))) { NewName = "Halaqa" };
+        Assert.False(await vm.CreateAsync());
+        Assert.Equal(expected, vm.CreateError(new Localizer(language)));
+    }
+
+    [Fact]
+    public async Task TheServersChannelLimitIsRead()
+    {
+        _server.Routes["POST /v1/api/channels"] = _ => FakeHttpServer.Answer.Json(403, """{"error":"Channel limit reached","code":"channel_limit","maxChannels":2}""");
+        var ex = await Assert.ThrowsAsync<StudioApiException>(() => new StudioChannelsClient(_http).CreateChannelAsync("Halaqa"));
+        Assert.Equal("channel_limit", ex.Code);
+        Assert.Equal(2, ex.MaxChannels);
+    }
+
+    [Theory]
+    [InlineData("en", "Leave Masjid Media Team?")]
+    [InlineData("ar", "مغادرة Masjid Media Team؟")]
+    public void TheConfirmHeadingTakesTheArguments(string language, string heading)
+    {
+        var text = ConfirmText.Of(new Localizer(language), "studio.switcher.leaveConfirm", new object[] { "Masjid Media Team" });
+        Assert.Equal(heading, text.Heading);
+        Assert.DoesNotContain("{0}", text.Heading);
+        Assert.DoesNotContain("{0}", text.Body);
+        Assert.Equal(new Localizer(language)["studio.switcher.leaveConfirm.ok"], text.Ok);
     }
 
     [Fact]

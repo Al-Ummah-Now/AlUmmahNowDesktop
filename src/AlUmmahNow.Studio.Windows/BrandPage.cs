@@ -223,7 +223,9 @@ internal sealed class BrandPage
     /// <summary>Create channel: its name, as the web's form (POST /api/channels); Studio then opens it.</summary>
     public async Task CreateAsync()
     {
-        if (_actions is not { } a || _root?.Invoke() is not { } root) return;
+        // One form at a time: a second click while it is open (or creating) does nothing.
+        if (_actions is not { } a || _root?.Invoke() is not { } root || _createOpen) return;
+        _createOpen = true;
         var name = new TextBox
         {
             Header = _l["studio.noChannel.nameLabel"], MaxLength = StudioChannelsClient.MaxNameLength, Text = a.NewName,
@@ -254,13 +256,24 @@ internal sealed class BrandPage
         dialog.PrimaryButtonClick += async (_, e) =>
         {
             var deferral = e.GetDeferral();
+            dialog.IsPrimaryButtonEnabled = false;
             e.Cancel = !await a.CreateAsync();
-            Ui.Show(error, a.CreateErrorKey is { } k ? _l[k] : null);
+            dialog.IsPrimaryButtonEnabled = a.CanCreate;
+            Ui.Show(error, a.CreateError(_l));
             deferral.Complete();
         };
         CreateShown = true;
-        await LanternGlass.Dialog(dialog, destructive: false).ShowAsync();
+        try
+        {
+            await LanternGlass.Dialog(dialog, destructive: false).ShowAsync();
+        }
+        finally
+        {
+            _createOpen = false;
+        }
     }
+
+    private bool _createOpen;
 
     /// <summary>The Create channel form was opened (CI frames).</summary>
     public bool CreateShown { get; private set; }

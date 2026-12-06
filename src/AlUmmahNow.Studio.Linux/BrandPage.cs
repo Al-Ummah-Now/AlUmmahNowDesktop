@@ -220,11 +220,13 @@ public sealed class BrandPage
     public Task CreateAsync()
     {
         var done = new TaskCompletionSource<bool>();
-        if (_actions is not { } a)
+        // One form at a time: a second click while it is open (or creating) does nothing.
+        if (_actions is not { } a || _createOpen)
         {
             done.SetResult(false);
             return done.Task;
         }
+        _createOpen = true;
         var form = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         form.SetSizeRequest(340, -1);
         var name = Gtk.Entry.New();
@@ -253,7 +255,7 @@ public sealed class BrandPage
         {
             if (r.Response != "create")
             {
-                done.TrySetResult(false);
+                Finish(false);
                 return;
             }
             _ = CreateFromDialogAsync();
@@ -263,16 +265,23 @@ public sealed class BrandPage
             var created = await a.CreateAsync();
             if (!created)
             {
-                Ui.Status(error, a.CreateErrorKey is { } k ? _l[k] : null);
+                Ui.Status(error, a.CreateError(_l));
                 dialog.Present(_window);
                 return;
             }
-            done.TrySetResult(true);
+            Finish(true);
+        }
+        void Finish(bool created)
+        {
+            _createOpen = false;
+            done.TrySetResult(created);
         }
         dialog.Present(_window);
         CreateShown = true;
         return done.Task;
     }
+
+    private bool _createOpen;
 
     /// <summary>The Create channel form was opened (CI frames).</summary>
     public bool CreateShown { get; private set; }
