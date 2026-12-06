@@ -53,7 +53,7 @@ public sealed class StudioPages
         {
             if (e.PropertyName == nameof(StudioShellViewModel.Features)) Update();
         };
-        // Role-based pages (Dashboard, Comments) follow the active channel
+        // Role-based pages (Dashboard, Analytics, Comments, Playlists) follow the active channel
         _shell.ChannelChanged += (_, _) => Update();
         _analytics.PropertyChanged += (_, e) =>
         {
@@ -75,7 +75,7 @@ public sealed class StudioPages
         Dashboard => Can("video.view_private") || Can("comment.moderate"),
         Uploads => _shell.Features.IsOn(UserFeatures.Upload),
         Live => _shell.Features.IsOn(UserFeatures.Live),
-        Analytics or Reports => !_analytics.IsHidden,
+        Analytics or Reports => !_analytics.IsHidden && (_shell.ActiveChannel?.Can("analytics.view") ?? true),
         // Until a channel is chosen the pages stay as for an owner, so the list does not change while Studio loads
         Comments => _shell.ActiveChannel?.Can("comment.moderate") ?? true,
         Playlists => _shell.ActiveChannel?.Can("playlist.manage") ?? true,

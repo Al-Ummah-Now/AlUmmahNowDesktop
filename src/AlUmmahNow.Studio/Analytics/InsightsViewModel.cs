@@ -8,13 +8,16 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace AlUmmahNow.Studio.Analytics;
 
 /// <summary>
-/// Deep analytics (E19 19.6) for the active channel or one of its videos: lifetime summary, daily metrics over a
-/// chosen range, per-video numbers and the retention curve, with CSV exports.
+/// Deep analytics and CSV reports (E19 19.6) for the active channel or any of its videos (paged past 50):
+/// lifetime summary, daily metrics over a chosen range, per-video numbers and the retention curve, with CSV exports.
+/// Strictly per-channel: switching channels immediately clears prior channel data.
 /// </summary>
 public sealed partial class InsightsViewModel : ObservableObject
 {
     public static readonly IReadOnlyList<int> Ranges = new[] { 7, 28, 90, 365 };
     private const int TopVideos = 10;
+    private const int VideoPageLimit = 50;
+    private const int MaxVideoPages = 40;
     private static readonly Logger Logger = Log.For("insights");
 
     private readonly StudioShellViewModel _shell;
@@ -47,10 +50,12 @@ public sealed partial class InsightsViewModel : ObservableObject
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _shell.ChannelChanged += (_, _) =>
         {
-            VideoId = null;
+            ClearChannelState();
             _ = LoadAsync();
         };
     }
+
+    public StudioChannel? ActiveChannel => _shell.ActiveChannel;
 
     partial void OnDaysChanged(int value) => _ = LoadAsync();
 
@@ -75,14 +80,46 @@ public sealed partial class InsightsViewModel : ObservableObject
 
     partial void OnVideoStatsChanged(IReadOnlyList<VideoStats> value) => OnPropertyChanged(nameof(SelectedVideo));
 
+    private void ClearChannelState()
+    {
+        Interlocked.Increment(ref _generation);
+        VideoId = null;
+        Videos = Array.Empty<StudioVideo>();
+        Summary = null;
+        Daily = Array.Empty<DailyMetric>();
+        VideoStats = Array.Empty<VideoStats>();
+        Retention = null;
+        ErrorKey = null;
+        IsLoading = false;
+        OnPropertyChanged(nameof(ActiveChannel));
+    }
+
+    /// <summary>Loads all pages of videos for the active channel so the video picker is not capped at 50 videos.</summary>
+    private async Task<IReadOnlyList<StudioVideo>> ListAllChannelVideosAsync(string channelId)
+    {
+        var all = new List<StudioVideo>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        string? cursor = null;
+        for (var pageIndex = 0; pageIndex < MaxVideoPages; pageIndex++)
+        {
+            var page = await _api.ListVideosAsync(new StudioVideoQuery { ChannelId = channelId, Limit = VideoPageLimit, Cursor = cursor });
+            foreach (var v in page.Items)
+            {
+                if (seen.Add(v.Id)) all.Add(v);
+            }
+
+            if (string.IsNullOrEmpty(page.Cursor) || page.Items.Count == 0) break;
+            cursor = page.Cursor;
+        }
+
+        return all;
+    }
+
     public async Task LoadAsync()
     {
         if (_shell.ActiveChannel is not { } channel)
         {
-            Summary = null;
-            Daily = Array.Empty<DailyMetric>();
-            VideoStats = Array.Empty<VideoStats>();
-            Retention = null;
+            ClearChannelState();
             return;
         }
 
@@ -106,13 +143,13 @@ public sealed partial class InsightsViewModel : ObservableObject
             {
                 var summary = _insights.SummaryAsync(channel.Id, from, to);
                 var daily = _insights.DailyAsync(channel.Id, from, to);
-                var videos = _api.ListVideosAsync(new StudioVideoQuery { ChannelId = channel.Id, Limit = 50 });
+                var videos = ListAllChannelVideosAsync(channel.Id);
                 var top = _api.ChannelAnalyticsAsync(channel.Id, from, to);
                 await Task.WhenAll(summary, daily, videos, top);
                 if (gen != _generation) return;
                 Summary = summary.Result;
                 Daily = daily.Result;
-                Videos = videos.Result.Items;
+                Videos = videos.Result;
                 Retention = null;
                 var ids = top.Result.TopVideos.Select(v => v.Id).Take(TopVideos).ToList();
                 var stats = await Task.WhenAll(ids.Select(id => _insights.VideoAsync(id, from, to)));

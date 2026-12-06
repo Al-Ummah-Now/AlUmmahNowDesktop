@@ -154,6 +154,16 @@ namespace AlUmmahNow.App.I18n
             return Date(at);
         }
 
+        /// <summary>A country code in the UI language ("EG" → "Egypt" / «مصر»); unknown codes as given.</summary>
+        public string CountryName(string code)
+        {
+            if (string.IsNullOrEmpty(code) || code.Length != 2) return code ?? "";
+            var upper = code.ToUpperInvariant();
+            var key = "country." + upper;
+            var name = this[key];
+            return name == key ? upper : name;
+        }
+
         /// <summary>
         /// Axis labels and other compact numbers without a noun: 950, 1.5K, 3M. Truncated to one decimal, never
         /// rounded up, so 1,999 is "1.9K" and never "2K". Arabic thousands and billions: exactly 1 is the bare scale
