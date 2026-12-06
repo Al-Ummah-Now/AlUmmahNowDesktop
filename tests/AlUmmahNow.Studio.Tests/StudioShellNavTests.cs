@@ -89,6 +89,19 @@ public sealed class StudioShellNavTests : IDisposable
     }
 
     [Fact]
+    public async Task ASubscriberThatThrowsDoesNotStopTheChannelSwitchReachingTheOthers()
+    {
+        var (shell, pages) = await ShellAsync();
+        // Windows (#148 brand-team): the pages' redraw threw, and the brand kit and channel actions stayed on the owner's channel.
+        pages.Changed += (_, _) => throw new InvalidOperationException("Element is already the child of another element");
+        var heard = 0;
+        shell.ChannelChanged += (_, _) => heard++;
+        shell.SelectChannel(shell.Channels.Single(c => c.Id == "c2"));
+        Assert.Equal(1, heard);
+        Assert.Equal("c2", shell.ActiveChannel?.Id);
+    }
+
+    [Fact]
     public async Task CreateSendsTheNameAndReadsTheNewId()
     {
         _server.Routes["POST /v1/api/channels"] = _ => FakeHttpServer.Answer.Json(200, """{"success":true,"result":{"channel":{"id":"c-new","name":"Halaqa"}}}""");
@@ -125,6 +138,10 @@ public sealed class StudioShellNavTests : IDisposable
     [Theory]
     [InlineData("en", 3, "You can own up to 3 channels")]
     [InlineData("ar", 3, "يمكنك امتلاك ٣ قنوات كحد أقصى")]
+    [InlineData("ar", 1, "يمكنك امتلاك قناة واحدة كحد أقصى")]
+    [InlineData("ar", 2, "يمكنك امتلاك قناتين كحد أقصى")]
+    [InlineData("ar", 25, "يمكنك امتلاك ٢٥ قناة كحد أقصى")]
+    [InlineData("en", 1, "You can own up to 1 channel")]
     [InlineData("en", null, "You have reached the number of channels you can own.")]
     public async Task CreateSaysTheChannelLimit(string language, int? max, string expected)
     {

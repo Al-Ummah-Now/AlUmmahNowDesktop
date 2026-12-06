@@ -1550,7 +1550,12 @@
   "studio.noChannel.nameLabel": "اسم القناة",
   "studio.noChannel.create": "إنشاء قناة",
   "studio.channelActions.termsRequired": "يُرجى مراجعة شروط الاستخدام وإرشادات المجتمع والموافقة عليها قبل المتابعة.",
-  "studio.channelActions.channelLimit": "يمكنك امتلاك {0} قنوات كحد أقصى",
+  "studio.channelActions.channelLimit.zero": "لا يمكنك امتلاك قنوات",
+  "studio.channelActions.channelLimit.one": "يمكنك امتلاك قناة واحدة كحد أقصى",
+  "studio.channelActions.channelLimit.two": "يمكنك امتلاك قناتين كحد أقصى",
+  "studio.channelActions.channelLimit.few": "يمكنك امتلاك {0} قنوات كحد أقصى",
+  "studio.channelActions.channelLimit.many": "يمكنك امتلاك {0} قناة كحد أقصى",
+  "studio.channelActions.channelLimit.other": "يمكنك امتلاك {0} قناة كحد أقصى",
   "studio.channelActions.channelLimitReached": "بلغت الحد الأقصى لعدد القنوات التي يمكنك امتلاكها.",
   "studio.channelActions.nameTaken": "لديك قناة بهذا الاسم بالفعل.",
   "studio.channelActions.createFailed": "فشل في الإنشاء. يرجى المحاولة مرة أخرى."

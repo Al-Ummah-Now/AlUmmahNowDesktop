@@ -95,6 +95,8 @@ public sealed class DemoTransport : IApiTransport
             "Friday khutbah: patience", "Hadith of the week: intentions", "Stories of the prophets: Yunus", "Q&A: prayer while traveling",
         };
 
+    private readonly bool _noChannels;
+
     /// <param name="featuresOff">
     /// Features answered as off (CI and screenshots: <c>AUN_DEMO_FEATURES_OFF=upload,analytics</c>): a
     /// <see cref="UserFeatures"/> key is false in GET /api/me/features; <c>analytics</c> answers 404 <c>feature_off</c>.
@@ -111,8 +113,6 @@ public sealed class DemoTransport : IApiTransport
     /// <param name="withDeleted">Review frames: the channel has deleted videos, two to restore and one queued for good.</param>
     /// <param name="withAvatars">Review frames: the channels and accounts have a picture, the first title card.</param>
     /// <param name="owner">CI: the owner's production shape (<see cref="DemoOwnerChannel"/>): a super admin on Unlimited, 73 videos.</param>
-    private readonly bool _noChannels;
-
     public DemoTransport(IEnumerable<string>? featuresOff = null, string? thumbnailFolder = null, string language = "ar", DateTime? today = null, bool withDeleted = false, bool withAvatars = false, bool owner = false, bool noChannels = false)
     {
         _noChannels = noChannels;

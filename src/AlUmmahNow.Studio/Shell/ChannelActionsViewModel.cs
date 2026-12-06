@@ -27,7 +27,7 @@ public sealed partial class ChannelActionsViewModel : ObservableObject
 
     /// <summary>Why creating failed, as text.</summary>
     public string? CreateError(AlUmmahNow.App.I18n.Localizer l) =>
-        CreateErrorKey is not { } key ? null : CreateErrorMax is { } max ? l.Format(key, max) : l[key];
+        CreateErrorKey is not { } key ? null : CreateErrorMax is { } max ? l.Plural(key, max) : l[key];
 
     /// <summary>studio.switcher.leaveFailed when leaving failed.</summary>
     [ObservableProperty] private string? _leaveErrorKey;

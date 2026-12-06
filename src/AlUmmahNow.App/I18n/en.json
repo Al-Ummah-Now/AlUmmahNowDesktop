@@ -1550,7 +1550,12 @@
   "studio.noChannel.nameLabel": "Channel name",
   "studio.noChannel.create": "Create channel",
   "studio.channelActions.termsRequired": "Please review and accept the Terms of Service and Community Guidelines before continuing.",
-  "studio.channelActions.channelLimit": "You can own up to {0} channels",
+  "studio.channelActions.channelLimit.zero": "You can own up to {0} channels",
+  "studio.channelActions.channelLimit.one": "You can own up to {0} channel",
+  "studio.channelActions.channelLimit.two": "You can own up to {0} channels",
+  "studio.channelActions.channelLimit.few": "You can own up to {0} channels",
+  "studio.channelActions.channelLimit.many": "You can own up to {0} channels",
+  "studio.channelActions.channelLimit.other": "You can own up to {0} channels",
   "studio.channelActions.channelLimitReached": "You have reached the number of channels you can own.",
   "studio.channelActions.nameTaken": "You already have a channel with this name.",
   "studio.channelActions.createFailed": "Failed to create. Please try again."

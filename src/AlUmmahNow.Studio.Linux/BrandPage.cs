@@ -262,10 +262,21 @@ public sealed class BrandPage
         };
         async Task CreateFromDialogAsync()
         {
-            var created = await a.CreateAsync();
+            bool created;
+            string? failed = null;
+            try
+            {
+                created = await a.CreateAsync();
+            }
+            catch (Exception)
+            {
+                // Anything the view model did not turn into a reason: the form stays open with the general one.
+                created = false;
+                failed = _l["studio.channelActions.createFailed"];
+            }
             if (!created)
             {
-                Ui.Status(error, a.CreateError(_l));
+                Ui.Status(error, failed ?? a.CreateError(_l));
                 dialog.Present(_window);
                 return;
             }
