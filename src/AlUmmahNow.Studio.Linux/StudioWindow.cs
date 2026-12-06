@@ -298,7 +298,7 @@ public sealed class StudioWindow
         return area.Width > 0 && area.Height > 0 ? (area.Width, area.Height) : null;
     }
 
-        private void SetRail(bool rail)
+    private void SetRail(bool rail)
     {
         if (rail == _rail && _sidebar.GetWidth() > 0) return;
         _rail = rail;

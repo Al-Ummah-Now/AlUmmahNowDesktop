@@ -149,8 +149,12 @@ jobs:
           } }
           $env:AUN_WORK_AREA = ""
           $env:AUN_DEMO_FEATURES_DELAY = ""
-          foreach ($f in Get-ChildItem artifacts/studio/sidebar-*.txt -Exclude *.uia.txt,*.crash.txt,*.hang.txt) {
+          $sidebarFiles = @(Get-ChildItem artifacts/studio/sidebar-*.txt | Where-Object { $_.Name -notmatch '\.(uia|crash|hang)\.txt$' })
+          if ($sidebarFiles.Count -ne 10) { throw "Expected 10 sidebar result files, got $($sidebarFiles.Count)" }
+          foreach ($f in $sidebarFiles) {
             Get-Content $f.FullName
+            if (Test-Path "$($f.FullName).crash.txt") { Get-Content "$($f.FullName).crash.txt" | Select-Object -First 20; throw "$($f.Name) crashed" }
+            if (Test-Path "$($f.FullName).hang.txt") { throw "$($f.Name) did not exit" }
             if (-not (Select-String -Quiet "sidebar='' .*RESULT PASS" $f.FullName)) { throw "$($f.Name): a page is not above Settings or can't be reached" }
           }
           # Studio screens (E19): live control room, captions, reports, brand kit and pre-encode in both languages, dark and light.
