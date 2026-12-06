@@ -36,6 +36,7 @@ public sealed class StudioSocialTests : IDisposable
             },
         });
         _transport.Responses["get_AnalyticsChannelGet"] = _ => FakeTransport.Json(new { recentMetrics = Array.Empty<object>() });
+        _transport.Responses["GET " + FeaturesClient.Route] = _ => FakeTransport.Json(new { version = 1, features = new Dictionary<string, bool> { [UserFeatures.SocialAutopost] = true } });
         _accounts.Saved.Add(new StudioAccount("u1", "noor@example.org", "Noor", null, null, false));
         _accounts.ActiveId = "u1";
     }
@@ -250,7 +251,7 @@ public sealed class StudioSocialTests : IDisposable
 
     private async Task<(StudioShellViewModel Shell, SocialViewModel Vm, Scripted Api)> CreateAsync(string language = "en", Func<string, object[], Task<bool>>? confirm = null, Gate? gate = null)
     {
-        var shell = new StudioShellViewModel(_accounts, new StudioApiClient(_transport));
+        var shell = new StudioShellViewModel(_accounts, new StudioApiClient(_transport), new FeaturesClient(_transport));
         var api = new Scripted(new DemoStudioSocial(language, () => Now));
         var vm = new SocialViewModel(shell, api, gate != null ? gate.WaitAsync : (_, _) => Task.CompletedTask)
         {
@@ -300,8 +301,14 @@ public sealed class StudioSocialTests : IDisposable
         var off = new DemoTransport(DemoTransport.FeaturesOff("socialAutopost"), language: "en");
         var offShell = new StudioShellViewModel(new DemoAccounts("en"), new StudioApiClient(off), new FeaturesClient(off));
         var offPages = new StudioPages(offShell, new AnalyticsViewModel(offShell, new StudioApiClient(off)), StudioPages.Social);
+        var offApi = new Scripted(new DemoStudioSocial("en", () => Now));
+        var offVm = new SocialViewModel(offShell, offApi);
         await offShell.InitializeAsync();
+        await offVm.LoadAsync();
         Assert.False(offPages.IsVisible(StudioPages.Social));
+        Assert.False(offVm.IsAvailable);
+        Assert.Empty(offVm.Accounts);
+        Assert.Empty(offVm.Available);
 
         var (shellVm, vm, _) = await CreateAsync();
         shellVm.SelectChannel(shellVm.Channels.First(c => c.Id == "c2"));

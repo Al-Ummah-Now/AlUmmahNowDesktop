@@ -186,7 +186,6 @@ public sealed class SocialPage
             nameof(SocialViewModel.Accounts) => Part.Accounts | Part.Templates,
             nameof(SocialViewModel.Available) or nameof(SocialViewModel.AskingFor) or nameof(SocialViewModel.TelegramCode)
                 or nameof(SocialViewModel.WaitingFor) or nameof(SocialViewModel.AccountsNotice) => Part.Accounts,
-            nameof(SocialViewModel.CanContinue) => Part.Accounts,
             nameof(SocialViewModel.DraftVersion) or nameof(SocialViewModel.Templates) or nameof(SocialViewModel.Preview) or nameof(SocialViewModel.TemplatesNotice) => Part.Templates,
             nameof(SocialViewModel.Deliveries) or nameof(SocialViewModel.DeliveriesNotice) => Part.Deliveries,
             nameof(SocialViewModel.Feeds) or nameof(SocialViewModel.FeedLanguage) => Part.Feeds,

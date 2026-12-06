@@ -105,7 +105,13 @@ public sealed partial class SocialViewModel : ObservableObject
         _api = api;
         _delay = delay ?? ((t, ct) => Task.Delay(t, ct));
         _shell.ChannelChanged += (_, _) => OnChannelChanged();
+        _shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StudioShellViewModel.Features)) OnFeaturesChanged();
+        };
     }
+
+    private string? _loadedChannelId;
 
     /// <summary>Asks before Disconnect, New secret and Remove by i18n key ("&lt;key&gt;.heading", "&lt;key&gt;", "&lt;key&gt;.ok").</summary>
     public Func<string, object[], Task<bool>> Confirm { get; set; } = (_, _) => Task.FromResult(false);
@@ -121,7 +127,7 @@ public sealed partial class SocialViewModel : ObservableObject
     public StudioChannel? ActiveChannel => _shell.ActiveChannel;
 
     /// <summary>The nav item: owners and channel admins (<c>channel.edit</c>), while <c>socialAutopost</c> is on.</summary>
-    public bool IsAvailable => _shell.ActiveChannel?.Can("channel.edit") == true;
+    public bool IsAvailable => _shell.Features.IsOn(UserFeatures.SocialAutopost) && _shell.ActiveChannel?.Can("channel.edit") == true;
 
     public bool HasNetworks => Available.Count > 0;
 
@@ -169,8 +175,10 @@ public sealed partial class SocialViewModel : ObservableObject
 
     private static string? Code(Exception e) => e is StudioApiException api ? api.Code : null;
 
-    private void OnChannelChanged()
+    private void ResetState()
     {
+        Interlocked.Increment(ref _loadGeneration);
+        _loadedChannelId = null;
         StopWatching();
         Accounts = Array.Empty<SocialAccount>();
         Templates = Array.Empty<SocialTemplate>();
@@ -181,13 +189,38 @@ public sealed partial class SocialViewModel : ObservableObject
         _drafts.Clear();
         _previewPicks.Clear();
         AskingFor = null;
+        AskedValue = "";
+        Busy = null;
+        IsLoading = false;
+        LoadFailed = false;
         IsAddingWebhook = false;
+        WebhookUrl = "";
+        WebhookEvents = SocialRules.WebhookEvents.ToList();
         Secret = null;
         SecretFor = null;
         ClearNotices();
+    }
+
+    private void OnChannelChanged()
+    {
+        ResetState();
         OnPropertyChanged(nameof(ActiveChannel));
         OnPropertyChanged(nameof(IsAvailable));
         if (IsAvailable) _ = LoadAsync();
+    }
+
+    private void OnFeaturesChanged()
+    {
+        OnPropertyChanged(nameof(IsAvailable));
+        if (!IsAvailable)
+        {
+            ResetState();
+            return;
+        }
+        if (_shell.ActiveChannel is { } channel && _loadedChannelId != channel.Id && !IsLoading)
+        {
+            _ = LoadAsync();
+        }
     }
 
     private void ClearNotices()
@@ -226,6 +259,7 @@ public sealed partial class SocialViewModel : ObservableObject
         {
             var o = await _api.OverviewAsync(channel.Id);
             if (gen != _loadGeneration) return;
+            _loadedChannelId = channel.Id;
             Apply(o);
         }
         catch (Exception e)
@@ -415,14 +449,19 @@ public sealed partial class SocialViewModel : ObservableObject
 
     private async Task ConnectedAsync(string channelId, string network)
     {
+        var gen = _loadGeneration;
         try
         {
-            Accounts = (await _api.OverviewAsync(channelId)).Accounts;
+            var accounts = (await _api.OverviewAsync(channelId)).Accounts;
+            if (gen != _loadGeneration) return;
+            Accounts = accounts;
         }
         catch (Exception e)
         {
+            if (gen != _loadGeneration) return;
             Logger.Warn("Social overview failed", e);
         }
+        if (gen != _loadGeneration) return;
         StopWatching();
         AccountsNotice = new SocialNotice("studio.social.accounts.connected", false, "studio.social.networks." + network);
     }
@@ -446,6 +485,7 @@ public sealed partial class SocialViewModel : ObservableObject
     private async Task SaveAccountAsync(SocialAccount account, string? language, IReadOnlyList<SocialRule>? rules, SocialAccount? shown)
     {
         if (_shell.ActiveChannel is not { } channel) return;
+        var gen = _loadGeneration;
         var before = Accounts;
         Busy = account.Id;
         AccountsNotice = null;
@@ -453,17 +493,19 @@ public sealed partial class SocialViewModel : ObservableObject
         try
         {
             var saved = await _api.UpdateAccountAsync(channel.Id, account.Id, language, rules);
+            if (gen != _loadGeneration) return;
             Accounts = Replace(Accounts, saved);
             AccountsNotice = new SocialNotice("studio.social.accounts.saved", false);
         }
         catch (Exception e)
         {
+            if (gen != _loadGeneration) return;
             if (shown != null) Accounts = before;
             AccountsNotice = new SocialNotice(ErrorKey(Code(e)), true);
         }
         finally
         {
-            Busy = null;
+            if (gen == _loadGeneration) Busy = null;
         }
     }
 
@@ -592,11 +634,13 @@ public sealed partial class SocialViewModel : ObservableObject
     public async Task RetryAsync(SocialDelivery item, bool asLink)
     {
         if (_shell.ActiveChannel is not { } channel) return;
+        var gen = _loadGeneration;
         Busy = item.Id;
         DeliveriesNotice = null;
         try
         {
             await _api.RetryAsync(channel.Id, item.Id, asLink ? "link" : null);
+            if (gen != _loadGeneration) return;
             Deliveries = Deliveries.Select(d =>
             {
                 if (d.Id != item.Id) return d;
@@ -610,11 +654,12 @@ public sealed partial class SocialViewModel : ObservableObject
         }
         catch (Exception)
         {
+            if (gen != _loadGeneration) return;
             DeliveriesNotice = new SocialNotice("studio.social.errors.generic", true);
         }
         finally
         {
-            Busy = null;
+            if (gen == _loadGeneration) Busy = null;
         }
     }
 
@@ -667,11 +712,13 @@ public sealed partial class SocialViewModel : ObservableObject
             WebhookFieldError = WebhookErrorKey("events_required");
             return;
         }
+        var gen = _loadGeneration;
         WebhookFieldError = null;
         Busy = "create";
         try
         {
             var created = await _api.CreateWebhookAsync(channel.Id, WebhookUrl.Trim(), WebhookEvents);
+            if (gen != _loadGeneration) return;
             Webhooks = Webhooks.Concat(new[] { created.Webhook }).ToList();
             SecretFor = created.Webhook.Id;
             Secret = created.Secret;
@@ -680,11 +727,12 @@ public sealed partial class SocialViewModel : ObservableObject
         }
         catch (Exception e)
         {
+            if (gen != _loadGeneration) return;
             WebhookFieldError = WebhookErrorKey(Code(e));
         }
         finally
         {
-            Busy = null;
+            if (gen == _loadGeneration) Busy = null;
         }
     }
 
@@ -730,20 +778,25 @@ public sealed partial class SocialViewModel : ObservableObject
     public async Task RotateSecretAsync(SocialWebhook hook)
     {
         if (_shell.ActiveChannel is not { } channel) return;
+        var gen = _loadGeneration;
         if (!await Confirm("studio.social.webhooks.rotateConfirm", Array.Empty<object>())) return;
+        if (gen != _loadGeneration) return;
         Busy = hook.Id;
         try
         {
-            Secret = await _api.RotateSecretAsync(channel.Id, hook.Id);
+            var secret = await _api.RotateSecretAsync(channel.Id, hook.Id);
+            if (gen != _loadGeneration) return;
+            Secret = secret;
             SecretFor = hook.Id;
         }
         catch (Exception e)
         {
+            if (gen != _loadGeneration) return;
             WebhooksNotice = new SocialNotice(WebhookErrorKey(Code(e)), true);
         }
         finally
         {
-            Busy = null;
+            if (gen == _loadGeneration) Busy = null;
         }
     }
 
