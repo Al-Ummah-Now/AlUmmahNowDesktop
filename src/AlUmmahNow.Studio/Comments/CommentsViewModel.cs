@@ -204,6 +204,9 @@ public sealed partial class CommentsViewModel : ObservableObject
         if (more) IsLoadingMore = true;
         else
         {
+            Items = Array.Empty<StudioComment>();
+            Selected = Array.Empty<string>();
+            NextCursor = null;
             IsLoading = true;
             LoadFailed = false;
         }
