@@ -21,6 +21,7 @@ using AlUmmahNow.Studio.Dashboard;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Comments;
+using AlUmmahNow.Studio.Social;
 using AlUmmahNow.Studio.Institution;
 using AlUmmahNow.Studio.Playlists;
 using AlUmmahNow.Studio.Live;
@@ -102,6 +103,7 @@ IStudioPlaylistsApi playlistsApi;
 IStudioChannelsApi channelsApi;
 IStudioPostsApi postsApi;
 IStudioSourcesApi sourcesApi;
+IStudioSocialApi socialApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
 // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
 var probe = new CoreMediaProbe();
@@ -142,6 +144,7 @@ if (demo)
     demoYoutube = new DemoYoutubeImport(localizer.Language, scene, DemoHooks.Thumbs, DemoClock.Now);
     youtubeApi = demoYoutube;
     youtubeUploads = demoYoutube;
+    socialApi = new DemoStudioSocial(localizer.Language);
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -163,6 +166,7 @@ else
     profileApi = new StudioProfileClient(http);
     layoutApi = new StudioLayoutClient(http);
     designApi = new StudioDesignClient(http, new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
+    socialApi = new StudioSocialClient(http);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -327,6 +331,20 @@ app.OnActivate += (_, _) =>
     videosVm.PlaylistJobs = playlistsApi;
     var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api);
     var playlists = new PlaylistsPage(localizer, playlistsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
+    var socialVm = new SocialViewModel(shell, socialApi)
+    {
+        // A network's sign-in page, a profile or a posted item; the demo never opens anything
+        OpenUrl = url =>
+        {
+            if (!demo && Uri.TryCreate(url, UriKind.Absolute, out var uri)) browser.Open(uri);
+        },
+    };
+    var social = new SocialPage(localizer, socialVm, window.Window, lang =>
+    {
+        // Never a production page from a demo or QA build
+        var host = environment.Name == "prod" && !demo ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+        if (!demo) browser.Open(new Uri(host + "/" + lang + "/help/social"));
+    }, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     var institutionVm = new InstitutionViewModel(shell, institutionApi);
     var brand = new BrandPage(localizer, institutionVm, window.Window);
     var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
@@ -373,6 +391,7 @@ app.OnActivate += (_, _) =>
     window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], "mail-unread-symbolic", comments.Root);
     window.AddPage(StudioPages.Playlists, localizer["studio.tab.playlists"], "view-list-bullet-symbolic", playlists.Root);
     window.AddPage(StudioPages.Customization, localizer["studio.tab.customization"], "applications-graphics-symbolic", customization.Root);
+    window.AddPage(StudioPages.Social, localizer["studio.tab.social"], "emblem-shared-symbolic", social.Root);
     window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "media-view-subtitles-symbolic", captions.Root);
     window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], "video-x-generic-symbolic", encodePage.Root);
     window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], "edit-cut-symbolic", timeline.Root);
@@ -452,6 +471,7 @@ app.OnActivate += (_, _) =>
             _ => institutionVm.State is { CanEdit: true },
         },
         StudioPages.Customization => scene.Length == 0 ? profileVm.Load == ProfileLoad.Ready && profileVm.Draft != null : profileScene == true,
+        StudioPages.Social => social.IsSettled && SocialScenes.Ok(socialVm, scene),
         StudioPages.Timeline => scene switch
         {
             "editor" => editorVm.Clips.Count >= 3,
@@ -534,6 +554,18 @@ app.OnActivate += (_, _) =>
             else if (scene.StartsWith("playlists", StringComparison.Ordinal)) _ = RunPlaylistsSceneAsync();
             else if (scene == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) _ = analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
             else if (scene.StartsWith("posts", StringComparison.Ordinal)) _ = RunPostsSceneAsync();
+            else if (SocialScenes.Is(scene))
+            {
+                _ = RunSocialSceneAsync();
+                async Task RunSocialSceneAsync()
+                {
+                    // The page has its accounts first, as a person would see it before they act
+                    for (var i = 0; i < 100 && (socialVm.IsLoading || socialVm.Accounts.Count == 0); i++) await Task.Delay(100);
+                    await SocialScenes.RunAsync(socialVm, scene, localizer.Language);
+                    await Task.Delay(400);
+                    social.ScrollTo(SocialScenes.Section(scene));
+                }
+            }
             else if (scene == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
             else if (tabName == StudioPages.Customization) _ = RunProfileSceneAsync();
             else if (scene == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);

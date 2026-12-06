@@ -184,6 +184,13 @@ jobs:
               AUN_THEME=dark run $lang live shell $scene-$lang artifacts/studio "" $scene
             done
           done
+          # Social (E19 §12): accounts, a Telegram code, a browser connection, the Post text cut for X, recent posts and a new webhook.
+          for lang in ar en; do
+            run $lang social shell social-$lang artifacts/studio
+            for scene in social-telegram social-browser social-templates social-deliveries social-webhooks; do
+              run $lang social shell $scene-$lang artifacts/studio "" $scene
+            done
+          done
           # Editor (19.5): the cut timeline in both languages and themes, a real GES export, and a real pre-encode
           # (GStreamer per rung, Core packaging) against the demo server.
           for theme in dark light; do
@@ -203,8 +210,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 250)"
-          test "$pass_count" = 250
+          echo "RESULT PASS count: $pass_count (expected 262)"
+          test "$pass_count" = 262
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -260,6 +267,21 @@ jobs:
           done
           grep -P "^button\tUpload 3 videos$" artifacts/studio/upload-staged-en.atspi.txt
           grep -P "^button\tTranscribe on the server$" artifacts/studio/captions-en-dark.atspi.txt
+          # Social: every section's own controls are named for screen readers in both languages.
+          grep -P "^button\tNew secret$" artifacts/studio/social-en.atspi.txt
+          grep -P "^button\tسرّ جديد$" artifacts/studio/social-ar.atspi.txt
+          grep -P "^button\tCopy code$" artifacts/studio/social-telegram-en.atspi.txt
+          grep -P "^button\tنسخ الرمز$" artifacts/studio/social-telegram-ar.atspi.txt
+          grep -q "AUN-7K2Q9" artifacts/studio/social-telegram-en.atspi.txt
+          grep -P "^button\tOpen the page again$" artifacts/studio/social-browser-en.atspi.txt
+          grep -P "^button\tفتح الصفحة مرة أخرى$" artifacts/studio/social-browser-ar.atspi.txt
+          grep -P "^button\tSave text$" artifacts/studio/social-templates-en.atspi.txt
+          grep -P "^button\tحفظ النص$" artifacts/studio/social-templates-ar.atspi.txt
+          grep -P "^button\tPost as a link instead$" artifacts/studio/social-deliveries-en.atspi.txt
+          grep -P "^button\tالنشر رابطًا بدلًا من ذلك$" artifacts/studio/social-deliveries-ar.atspi.txt
+          grep -P "^button\tTry again$" artifacts/studio/social-deliveries-en.atspi.txt
+          grep -P "^button\tCopy secret$" artifacts/studio/social-webhooks-en.atspi.txt
+          grep -P "^button\tنسخ السرّ$" artifacts/studio/social-webhooks-ar.atspi.txt
           grep -P "^button\tSave and publish$" artifacts/studio/captions-editor-en-dark.atspi.txt
           grep -P "^button\tحفظ ونشر$" artifacts/studio/captions-editor-ar-dark.atspi.txt
           grep -P "^button\tExport CSV$" artifacts/studio/reports-video-en-dark.atspi.txt
@@ -553,6 +575,10 @@ jobs:
             shot playlists playlists-picker $lang $theme 1440x900; shot playlists playlists-job $lang $theme 1440x900; shot playlists "" $lang $theme 1024x820
             # Channel actions (web switcher): Create channel, Leave this channel, and the first channel when there is none.
             shot brand channel-create $lang $theme 1440x900; shot brand channel-leave $lang $theme 1440x900; shot brand nochannel $lang $theme 1440x900
+            # Social: accounts, a Telegram code, a browser connection, the Post text cut for X, recent posts, a new webhook.
+            shot social "" $lang $theme 1440x900; shot social social-telegram $lang $theme 1440x900; shot social social-browser $lang $theme 1440x900
+            shot social social-templates $lang $theme 1440x900; shot social social-deliveries $lang $theme 1440x900; shot social social-webhooks $lang $theme 1440x900
+            shot social "" $lang $theme 1024x820
             shot uploads preencode $lang $theme 1440x900
             # Content → Posts: the list, Scheduled, New post, a poll, two images, an article's Edit, a locked Edit, Delete with Undo.
             shot posts "" $lang $theme 1440x900; shot posts posts-scheduled $lang $theme 1440x900; shot posts posts-new $lang $theme 1440x900; shot posts posts-poll $lang $theme 1440x900; shot posts posts-image $lang $theme 1440x900; shot posts posts-edit $lang $theme 1440x900; shot posts posts-locked $lang $theme 1440x900; shot posts posts-deleted $lang $theme 1440x900
@@ -587,7 +613,7 @@ jobs:
             shot youtube youtube-pick $lang $theme 1024x820; shot youtube youtube-review $lang $theme 1024x820
             # Live planning (wiki E17): a planned stream, the premiere form and a premiere's own page.
             shot live live-plan $lang $theme 1440x900; shot live live-premiere $lang $theme 1440x900; shot live live-premiere-manage $lang $theme 1440x900
-            n=$((n+88))
+            n=$((n+95))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

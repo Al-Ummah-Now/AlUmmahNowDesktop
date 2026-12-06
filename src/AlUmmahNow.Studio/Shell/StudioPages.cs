@@ -36,6 +36,9 @@ public sealed class StudioPages
     /// <summary>The channel's Customization (web Customization → Profile), for those with channel.edit.</summary>
     public const string Customization = "customization";
 
+    /// <summary>Social (web Studio → Social): auto-post, feeds and webhooks, for owners and channel admins while socialAutopost is on.</summary>
+    public const string Social = "social";
+
     /// <summary>Channels and brand kit (E19 19.9).</summary>
     public const string Brand = "brand";
     public const string Encode = "encode";
@@ -45,11 +48,11 @@ public sealed class StudioPages
     public const string Settings = "settings";
 
     /// <summary>
-    /// Navigation order: the web's (lib/studio/nav.ts: Dashboard, Content (Videos, Live, Move from YouTube, Posts), Analytics, Comments, Playlists, Customisation, …, Settings with its Brand kit),
+    /// Navigation order: the web's (lib/studio/nav.ts: Dashboard, Content (Videos, Live, Move from YouTube, Posts), Analytics, Comments, Playlists, Customisation, Social, …, Settings with its Brand kit),
     /// Upload first after Dashboard as the web rail's Upload button, and the desktop's own tools (Captions, Encode, Editor) before Brand
     /// and Settings.
     /// </summary>
-    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, YoutubeImport, Posts, Analytics, Reports, Comments, Playlists, Customization, Captions, Encode, Timeline, Brand, Settings };
+    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, YoutubeImport, Posts, Analytics, Reports, Comments, Playlists, Customization, Social, Captions, Encode, Timeline, Brand, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
@@ -101,6 +104,7 @@ public sealed class StudioPages
         Comments => Can("comment.moderate"),
         Playlists => Can("playlist.manage"),
         Customization => Can("channel.edit"),
+        Social => _shell.Features.IsOn(UserFeatures.SocialAutopost) && Can("channel.edit"),
         _ => true,
     };
 
