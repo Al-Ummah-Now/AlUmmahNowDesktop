@@ -64,6 +64,9 @@ public enum LinkPreviewState { Idle, Loading, Done, Failed }
 /// <summary>Which single image a post's field holds: an article's cover or a link's image.</summary>
 public enum PostImageSlot { ArticleCover, LinkImage }
 
+/// <summary>The fields Find a source writes into (web TextPostForm, ArticlePostForm).</summary>
+public enum PostSourceField { Text, ArticleBody }
+
 /// <summary>
 /// The web's PostForm: New post (a type, its content, then Settings: schedule, language, visibility, allow comments)
 /// or a post's Edit page. Image, poll, quiz and GIF posts (and a CMS article) keep their content once published: only
@@ -87,6 +90,7 @@ public sealed partial class PostComposerViewModel : ObservableObject
     private static readonly Logger Logger = Log.For("studio-posts");
     private readonly StudioShellViewModel _shell;
     private readonly IStudioPostsApi _api;
+    private readonly IStudioSourcesApi? _sources;
     private readonly Func<DateTimeOffset> _now;
     private int _optionSeq = 2;
     private int _cardSeq;
@@ -129,11 +133,14 @@ public sealed partial class PostComposerViewModel : ObservableObject
     [ObservableProperty] private PostImageSlot? _uploadingSlot;
     [ObservableProperty] private PostImageSlot? _slotProblemOf;
     [ObservableProperty] private PostProblem? _slotProblem;
+    /// <summary>Find a source shows (web QafSourcePicker): source search is on for this channel.</summary>
+    [ObservableProperty] private bool _sourcesEnabled;
 
-    public PostComposerViewModel(StudioShellViewModel shell, IStudioPostsApi api, string channelId, StudioPost? post, Func<DateTimeOffset> now, string language = "en")
+    public PostComposerViewModel(StudioShellViewModel shell, IStudioPostsApi api, string channelId, StudioPost? post, Func<DateTimeOffset> now, string language = "en", IStudioSourcesApi? sources = null)
     {
         _shell = shell;
         _api = api;
+        _sources = sources;
         _now = now;
         ChannelId = channelId;
         Post = post;
@@ -533,6 +540,43 @@ public sealed partial class PostComposerViewModel : ObservableObject
     // Checking, publishing and saving
 
     /// <summary>What is missing or wrong (web validatePost), or null.</summary>
+    /// <summary>Asks once whether source search is on for the channel (the web asks when the form opens).</summary>
+    public async Task CheckSourcesAsync()
+    {
+        if (_sources == null) return;
+        try
+        {
+            SourcesEnabled = await _sources.IsEnabledAsync(ChannelId);
+        }
+        catch (Exception ex) when (ex is AuthRequiredException or RateLimitedException or HttpRequestException or OperationCanceledException)
+        {
+            Logger.Warn("could not ask whether source search is on", ex);
+            SourcesEnabled = false;
+        }
+    }
+
+    /// <summary>
+    /// Find a source for the text post or the article body: the topic is the selected text, else the draft. The passage
+    /// goes after the draft as a quotation with its citation, when it fits.
+    /// </summary>
+    public SourcePickerViewModel? FindSources(PostSourceField field, string selected = "")
+    {
+        if (_sources == null || !SourcesEnabled) return null;
+        var value = field == PostSourceField.ArticleBody ? ArticleBody : Text;
+        var max = field == PostSourceField.ArticleBody ? MaxArticleBody : StudioPosts.MaxText;
+        var topic = selected.Trim().Length > 0 ? selected : value;
+        return new SourcePickerViewModel(_sources, ChannelId, Locale, topic, passage =>
+        {
+            var current = field == PostSourceField.ArticleBody ? ArticleBody : Text;
+            var quote = StudioSources.WriteQuote(passage.Text, SourcePickerViewModel.Citation(passage, new AlUmmahNow.App.I18n.Localizer(Locale)), passage.Url);
+            var candidate = current.TrimEnd().Length > 0 ? current.TrimEnd() + "\n\n" + quote : quote;
+            if (candidate.Length > max) return false;
+            if (field == PostSourceField.ArticleBody) ArticleBody = candidate;
+            else Text = candidate;
+            return true;
+        });
+    }
+
     public PostProblem? Validate()
     {
         switch (Kind)

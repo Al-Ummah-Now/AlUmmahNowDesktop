@@ -360,6 +360,9 @@ namespace AlUmmahNow.App.I18n
         /// <summary>A reference such as a Quran range (18:1-10) in the interface's digits.</summary>
         public string InDigits(string invariant) => _language == "ar" ? Digits(invariant) : invariant;
 
+        /// <summary>A whole number as a book writes it, never grouped: a page or a Hijri year.</summary>
+        public string Plain(long value) => InDigits(value.ToString(CultureInfo.InvariantCulture));
+
         public string CueTime(string invariant) => _language == "ar" ? Digits(invariant).Replace('.', '\u066B') : invariant;
 
         /// <summary>A timecode (player position, frame time), same shape as <see cref="Duration"/>.</summary>

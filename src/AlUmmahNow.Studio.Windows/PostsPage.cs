@@ -147,7 +147,7 @@ internal sealed class PostsPage
         _host.Children.Clear();
         if (_vm.Composer is { } composer)
         {
-            _composerView = new ComposerView(_l, composer, () => _vm.CloseComposer(), _pick);
+            _composerView = new ComposerView(_l, composer, () => _vm.CloseComposer(), _pick, _open);
             _host.Children.Add(_composerView.Root);
         }
         else
@@ -306,6 +306,15 @@ internal sealed class PostsPage
                 if (_vm.Items.ElementAtOrDefault(1) is not { } second) return false;
                 await _vm.DeleteAsync(second);
                 return _vm.CanUndo;
+            case "posts-sources":
+            {
+                // Find a source on a text draft: the passages found, the first with its context.
+                if (_vm.New() is not { } c) return false;
+                c.Kind = PostKind.Text;
+                c.Text = _l.Language == "ar" ? "الصبر عند المصيبة" : "Patience in hardship";
+                _composerView?.Refresh();
+                return _composerView != null && await _composerView.OpenSourcesAsync();
+            }
             case "posts-new":
                 return _vm.New() is { Kind: null };
             case "posts-poll":
@@ -345,6 +354,7 @@ internal sealed class PostsPage
         private readonly Localizer _l;
         private readonly PostComposerViewModel _vm;
         private readonly Func<bool, bool, Task<IReadOnlyList<string>>> _pick;
+        private readonly Action<string> _open;
         private readonly StackPanel _typeSection = new() { Spacing = 10 };
         private readonly TextBlock _typeError = Ui.Text("");
         private readonly StackPanel _content = new() { Spacing = 10 };
@@ -365,11 +375,12 @@ internal sealed class PostsPage
         private Button? _linkFetch;
         private TextBlock? _slotProblem;
 
-        public ComposerView(Localizer l, PostComposerViewModel vm, Action back, Func<bool, bool, Task<IReadOnlyList<string>>> pick)
+        public ComposerView(Localizer l, PostComposerViewModel vm, Action back, Func<bool, bool, Task<IReadOnlyList<string>>> pick, Action<string> open)
         {
             _l = l;
             _vm = vm;
             _pick = pick;
+            _open = open;
             var page = new StackPanel { Spacing = 14, Padding = new Thickness(20) };
             Root = new ScrollViewer { Content = page };
 
@@ -463,6 +474,7 @@ internal sealed class PostsPage
         {
             nameof(PostComposerViewModel.Kind), nameof(PostComposerViewModel.Gif), nameof(PostComposerViewModel.ArticleCover),
             nameof(PostComposerViewModel.LinkImage), nameof(PostComposerViewModel.UploadingSlot), nameof(PostComposerViewModel.CorrectOptionId),
+            nameof(PostComposerViewModel.SourcesEnabled),
         };
 
         private void OnChanged(object? sender, PropertyChangedEventArgs e)
@@ -606,7 +618,9 @@ internal sealed class PostsPage
             switch (kind)
             {
                 case PostKind.Text:
-                    _content.Children.Add(Area(_l["studio.postForm.content"], _vm.Text, v => _vm.Text = v, StudioPosts.MaxText, 260, _l["studio.postForm.contentPlaceholder"]));
+                    var textArea = Area(_l["studio.postForm.content"], _vm.Text, v => _vm.Text = v, StudioPosts.MaxText, 260, _l["studio.postForm.contentPlaceholder"]);
+                    _content.Children.Add(textArea);
+                    FindSources(PostSourceField.Text, textArea);
                     _remaining = Ui.Text("", dim: true);
                     _content.Children.Add(_remaining);
                     break;
@@ -635,6 +649,7 @@ internal sealed class PostsPage
                     var body = Area(_l["studio.posts.articleBody"] + " *", _vm.ArticleBody, v => _vm.ArticleBody = v, PostComposerViewModel.MaxArticleBody, 320);
                     body.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas");
                     _content.Children.Add(body);
+                    FindSources(PostSourceField.ArticleBody, body);
                     break;
                 case PostKind.Link:
                     LinkForm();
@@ -652,6 +667,41 @@ internal sealed class PostsPage
         {
             foreach (var show in _linkFields) show();
         }
+
+        /// <summary>Find a source (when source search is on): the selected text, else the draft, is the topic.</summary>
+        private void FindSources(PostSourceField field, TextBox area)
+        {
+            if (!_vm.SourcesEnabled) return;
+            var button = Ui.Button(_l["studio.sources.find"], () => _ = OpenSources(field, area.SelectedText), id: "PostFindSource");
+            button.Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 6,
+                Children = { new FontIcon { Glyph = "\uE82D", FontSize = 14 }, new TextBlock { Text = _l["studio.sources.find"] } },
+            };
+            AutomationProperties.SetName(button, _l["studio.sources.find"]);
+            _content.Children.Add(button);
+        }
+
+        private Task OpenSources(PostSourceField field, string selected)
+        {
+            if (_vm.FindSources(field, selected) is not { } picker || Root.XamlRoot is not { } root) return Task.CompletedTask;
+            picker.Inserted += (_, _) => BuildContent();
+            return new SourcesDialog(_l, picker, _open, root).ShowAsync();
+        }
+
+#if DEMO_HOOKS
+        /// <summary>Review scene posts-sources: Find a source opened on the draft and searched.</summary>
+        internal async Task<bool> OpenSourcesAsync()
+        {
+            for (var i = 0; i < 200 && (!_vm.SourcesEnabled || Root.XamlRoot == null); i++) await Task.Delay(25);
+            if (_vm.FindSources(PostSourceField.Text) is not { } picker || Root.XamlRoot is not { } root) return false;
+            picker.Inserted += (_, _) => BuildContent();
+            _ = new SourcesDialog(_l, picker, _open, root).ShowAsync();
+            await picker.SearchAsync();
+            if (picker.Results.FirstOrDefault() is { } first) await picker.ToggleContextAsync(first);
+            return picker.Results.Count > 0;
+        }
+#endif
 
         private TextBox Field(string header, string value, Action<string> set, int max, string? placeholder = null, bool? rtl = null)
         {

@@ -152,6 +152,7 @@ public sealed partial class App : Application
         IStudioPlaylistsApi playlistsApi;
         IStudioChannelsApi channelsApi;
         IStudioPostsApi postsApi;
+        IStudioSourcesApi sourcesApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -181,6 +182,7 @@ public sealed partial class App : Application
             playlistsApi = demoPlaylists;
             channelsApi = new DemoStudioChannels();
             postsApi = new DemoStudioPosts(localizer.Language, () => AlUmmahNow.App.Demo.DemoClock.Now);
+            sourcesApi = new DemoStudioSources();
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -199,6 +201,7 @@ public sealed partial class App : Application
             playlistsApi = new StudioPlaylistsClient(http);
             channelsApi = new StudioChannelsClient(http);
             postsApi = new StudioPostsClient(http);
+            sourcesApi = new StudioSourcesClient(http);
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
@@ -378,7 +381,7 @@ public sealed partial class App : Application
         var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         var livePage = new LivePage(localizer, liveVm, () => window.Window.Content?.XamlRoot, PickFolderAsync,
             suggested => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggested), localizer["studio.live.obs.fileType"], ".json"));
-        var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language);
+        var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
         // New post: images (several) or a GIF, chosen with the system picker
         async Task<IReadOnlyList<string>> PickPostImagesAsync(bool several, bool gif)
         {
