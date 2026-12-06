@@ -65,7 +65,7 @@ internal sealed class CropDialog
             var mask = new GeometryGroup { FillRule = FillRule.EvenOdd };
             mask.Children.Add(new RectangleGeometry { Rect = new global::Windows.Foundation.Rect(0, 0, fw, fh) });
             mask.Children.Add(new EllipseGeometry { Center = new global::Windows.Foundation.Point(fw / 2.0, fh / 2.0), RadiusX = fw / 2.0, RadiusY = fh / 2.0 });
-            _frame.Children.Add(new Path { Data = mask, Fill = LanternGlass.Brush(global::Windows.UI.Color.FromArgb(0x80, 0, 0, 0), HighContrastRole.None), IsHitTestVisible = false });
+            _frame.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = mask, Fill = LanternGlass.Brush(global::Windows.UI.Color.FromArgb(0x80, 0, 0, 0), HighContrastRole.None), IsHitTestVisible = false });
             _frame.Children.Add(new Ellipse { Width = fw - 2, Height = fh - 2, Stroke = LanternGlass.Brush(global::Windows.UI.Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF), HighContrastRole.Text), StrokeThickness = 2, Margin = new Thickness(1), IsHitTestVisible = false });
         }
 
@@ -183,10 +183,11 @@ internal sealed class CropDialog
             var (w, h) = (decoder.OrientedPixelWidth, decoder.OrientedPixelHeight);
             if (w == 0 || h == 0) return null;
             var ratio = Math.Min(1.0, (double)PreviewMax / Math.Max(w, h));
+            // ScaledWidth/ScaledHeight are in the file's own pixels, before its EXIF rotation
             var transform = new BitmapTransform
             {
-                ScaledWidth = Math.Max(1, (uint)Math.Round(w * ratio)),
-                ScaledHeight = Math.Max(1, (uint)Math.Round(h * ratio)),
+                ScaledWidth = Math.Max(1, (uint)Math.Round(decoder.PixelWidth * ratio)),
+                ScaledHeight = Math.Max(1, (uint)Math.Round(decoder.PixelHeight * ratio)),
                 InterpolationMode = BitmapInterpolationMode.Fant,
             };
             var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, transform,
@@ -268,10 +269,12 @@ internal sealed class CropDialog
         var scaledH = Math.Max(h, (uint)Math.Round(vm.ImageHeight * k));
         var x = (uint)Math.Clamp(Math.Round(rect.X * k), 0, scaledW - w);
         var y = (uint)Math.Clamp(Math.Round(rect.Y * k), 0, scaledH - h);
+        // ScaledWidth/ScaledHeight are in the file's own pixels (before its EXIF rotation); Bounds are in the rotated picture's
+        var turned = decoder.PixelWidth != decoder.OrientedPixelWidth;
         var transform = new BitmapTransform
         {
-            ScaledWidth = scaledW,
-            ScaledHeight = scaledH,
+            ScaledWidth = turned ? scaledH : scaledW,
+            ScaledHeight = turned ? scaledW : scaledH,
             Bounds = new BitmapBounds { X = x, Y = y, Width = w, Height = h },
             InterpolationMode = BitmapInterpolationMode.Fant,
         };

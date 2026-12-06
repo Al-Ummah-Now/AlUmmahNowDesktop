@@ -384,7 +384,8 @@ public sealed partial class ProfileViewModel : ObservableObject
                 try
                 {
                     var updated = await _api.UploadImageAsync(channel.Id, kind, data, name);
-                    SetSavedImage(kind, kind == ChannelImageKind.Avatar ? updated.AvatarUrl ?? "" : updated.CoverUrl ?? "");
+                    // Another channel opened meanwhile: its draft stays as it is
+                    if (_loadedFor == channel.Id) SetSavedImage(kind, kind == ChannelImageKind.Avatar ? updated.AvatarUrl ?? "" : updated.CoverUrl ?? "");
                     _ = _shell.RefreshChannelsAsync();
                 }
                 catch (AuthRequiredException)
@@ -420,7 +421,7 @@ public sealed partial class ProfileViewModel : ObservableObject
         try
         {
             await _api.UpdateAsync(channel.Id, kind == ChannelImageKind.Avatar ? new ChannelProfileUpdate { AvatarUrl = "" } : new ChannelProfileUpdate { CoverUrl = "" });
-            SetSavedImage(kind, "");
+            if (_loadedFor == channel.Id) SetSavedImage(kind, "");
             _ = _shell.RefreshChannelsAsync();
         }
         catch (AuthRequiredException)

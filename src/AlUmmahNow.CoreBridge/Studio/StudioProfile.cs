@@ -287,7 +287,8 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public async Task<ChannelTranslationSettings> SetViewerTitlesAsync(string channelId, bool on, CancellationToken cancellationToken = default)
         {
-            using var doc = await _http.SendJsonAsync(HttpMethod.Put, Channel(channelId) + "/translation-settings", channelId, on ? "{\"viewerTitles\":true}" : "{\"viewerTitles\":false}", null, cancellationToken).ConfigureAwait(false);
+            // The web sends no channelId header on these three writes: the server lets admins make them only without it (memberMayActAs)
+            using var doc = await _http.SendJsonAsync(HttpMethod.Put, Channel(channelId) + "/translation-settings", null, on ? "{\"viewerTitles\":true}" : "{\"viewerTitles\":false}", null, cancellationToken).ConfigureAwait(false);
             return Settings(J.Data(doc.RootElement));
         }
 
@@ -317,14 +318,14 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public async Task<IReadOnlyList<ChannelQuranEdition>> SetQuranEditionAsync(string channelId, string language, long id, CancellationToken cancellationToken = default)
         {
-            using var doc = await _http.SendJsonAsync(HttpMethod.Put, Channel(channelId) + "/quran-translations/" + StudioHttpClient.Segment(language), channelId,
+            using var doc = await _http.SendJsonAsync(HttpMethod.Put, Channel(channelId) + "/quran-translations/" + StudioHttpClient.Segment(language), null,
                 "{\"id\":" + id.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}", null, cancellationToken).ConfigureAwait(false);
             return Editions(doc.RootElement);
         }
 
         public async Task<IReadOnlyList<ChannelQuranEdition>> ResetQuranEditionAsync(string channelId, string language, CancellationToken cancellationToken = default)
         {
-            using var doc = await _http.SendJsonAsync(HttpMethod.Delete, Channel(channelId) + "/quran-translations/" + StudioHttpClient.Segment(language), channelId, null, null, cancellationToken).ConfigureAwait(false);
+            using var doc = await _http.SendJsonAsync(HttpMethod.Delete, Channel(channelId) + "/quran-translations/" + StudioHttpClient.Segment(language), null, null, null, cancellationToken).ConfigureAwait(false);
             return Editions(doc.RootElement);
         }
 

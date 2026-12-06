@@ -623,8 +623,10 @@ public sealed class CustomizationPage
         GdkPixbuf.Pixbuf? source;
         try
         {
-            source = GdkPixbuf.Pixbuf.NewFromFile(path);
-            source = source?.ApplyEmbeddedOrientation() ?? source;
+            var raw = GdkPixbuf.Pixbuf.NewFromFile(path);
+            source = raw?.ApplyEmbeddedOrientation() ?? raw;
+            // The unrotated copy is not needed once turned
+            if (raw != null && !ReferenceEquals(raw, source)) raw.Dispose();
         }
         catch (GLib.GException)
         {

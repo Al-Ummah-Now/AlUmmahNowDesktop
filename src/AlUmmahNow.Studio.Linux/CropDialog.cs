@@ -100,7 +100,13 @@ public sealed class CropDialog
         toolbar.AddTopBar(Adw.HeaderBar.New());
         toolbar.SetContent(page);
         _dialog.SetChild(toolbar);
-        _dialog.OnClosed += (_, _) => _done.TrySetResult(null);
+        _dialog.OnClosed += (_, _) =>
+        {
+            _done.TrySetResult(null);
+            // The pictures are large: let them go with the dialog
+            if (!ReferenceEquals(_preview, _source)) _preview.Dispose();
+            _source.Dispose();
+        };
         Vm.PropertyChanged += (_, _) =>
         {
             _syncing = true;

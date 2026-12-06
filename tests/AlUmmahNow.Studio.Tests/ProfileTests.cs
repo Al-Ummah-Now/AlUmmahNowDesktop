@@ -142,6 +142,11 @@ public sealed class ProfileClientTests : IDisposable
         Assert.Equal("{\"viewerTitles\":false}", _server.Calls("PUT /v1/api/channels/c1/translation-settings")[0].Text);
         Assert.Equal("{\"id\":85}", _server.Calls("PUT /v1/api/channels/c1/quran-translations/en")[0].Text);
         Assert.Equal("language=en", _server.Calls("GET /v1/api/quran/translations")[0].Query.TrimStart('?'));
+        // As on the web, the three writes go without the channelId header (an admin's would be refused with it)
+        Assert.False(_server.Calls("PUT /v1/api/channels/c1/translation-settings")[0].Headers.ContainsKey("channelId"));
+        Assert.False(_server.Calls("PUT /v1/api/channels/c1/quran-translations/en")[0].Headers.ContainsKey("channelId"));
+        Assert.False(_server.Calls("DELETE /v1/api/channels/c1/quran-translations/en")[0].Headers.ContainsKey("channelId"));
+        Assert.Equal("c1", _server.Calls("GET /v1/api/channels/c1/translation-settings")[0].Headers["channelId"]);
     }
 }
 

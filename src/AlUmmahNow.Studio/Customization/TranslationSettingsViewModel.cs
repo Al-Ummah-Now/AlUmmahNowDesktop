@@ -102,6 +102,7 @@ public sealed partial class QuranEditionRow : ObservableObject
         }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException or HttpRequestException or AuthRequiredException)
         {
+            if (ex is AuthRequiredException) _owner.ReportAuthRequired();
             Logger.Warn("quran edition not saved", ex);
             NoteIsError = true;
             NoteKey = "studio.translation.failed";
@@ -164,6 +165,9 @@ public sealed partial class TranslationSettingsViewModel : ObservableObject
     internal IStudioProfileApi Api { get; }
 
     internal string? ChannelId => _shell.ActiveChannel?.Id;
+
+    /// <summary>The session ended: the shell asks to sign in again.</summary>
+    internal void ReportAuthRequired() => _shell.ReportAuthRequired();
 
     public bool TitlesOn => _shell.Features.IsOn(UserFeatures.ViewerTranslatedTitles);
 
@@ -233,6 +237,7 @@ public sealed partial class TranslationSettingsViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException or HttpRequestException or AuthRequiredException)
         {
+            if (ex is AuthRequiredException) ReportAuthRequired();
             Logger.Warn("viewer titles not saved", ex);
             TitleNoteIsError = true;
             TitleNoteKey = "studio.translation.failed";
