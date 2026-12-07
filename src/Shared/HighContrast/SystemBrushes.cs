@@ -62,6 +62,21 @@ internal static class SystemBrushes
         return brush;
     }
 
+    private static readonly Dictionary<Color, SolidColorBrush> Grays = new();
+
+    /// <summary>
+    /// What cannot be used now (a disabled button's glyph): <paramref name="color"/>, and in high contrast the system's
+    /// GrayText, live as high contrast comes and goes. Never dimmed with opacity, which high contrast does not allow.
+    /// </summary>
+    public static SolidColorBrush Disabled(Color color)
+    {
+        if (Grays.TryGetValue(color, out var known)) return known;
+        var brush = new SolidColorBrush(color);
+        Grays[color] = brush;
+        Follow(high => brush.Color = high ? Settings.UIElementColor(UIElementType.GrayText) : color);
+        return brush;
+    }
+
     /// <summary>A gradient from the top to the bottom, or from the start over the middle to the end.</summary>
     public static LinearGradientBrush Gradient(Color first, Color middle, Color last, bool down, HighContrastRole role)
     {
