@@ -321,6 +321,9 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
     public Task<byte[]> AssetDataAsync(string assetId, string? channelId, CancellationToken cancellationToken = default) =>
         Task.FromResult(assetId == "asset-logo" ? LogoBytes() : Array.Empty<byte>());
 
+    /// <summary>The demo channel's logo, for other demo pages (the Site page's logo).</summary>
+    public static byte[] DemoLogo() => LogoBytes();
+
     /// <summary>The demo channel's logo: the site's lantern mark (Demo/demo-logo.png).</summary>
     public static byte[] LogoBytes()
     {

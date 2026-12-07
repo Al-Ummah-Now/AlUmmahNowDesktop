@@ -115,7 +115,56 @@ namespace AlUmmahNow.CoreBridge.Studio
         public Task<byte[]> GetBytesAsync(string path, string? channelId = null, CancellationToken cancellationToken = default) =>
             SendAsync(HttpMethod.Get, path, channelId, null, null, null, BytesTimeout, cancellationToken);
 
-        private async Task<byte[]> SendAsync(HttpMethod method, string path, string? channelId, IReadOnlyDictionary<string, string>? query, byte[]? body, string? contentType, TimeSpan timeout, CancellationToken cancellationToken, Func<HttpContent>? makeContent = null)
+        /// <summary>
+        /// Sends JSON guarded by an ETag (<c>If-Match: "etag"</c>): the server answers 412 when someone else saved first,
+        /// so a concurrent edit is reported, never lost.
+        /// </summary>
+        public async Task<JsonDocument> SendJsonIfMatchAsync(HttpMethod method, string path, string? channelId, string bodyJson, string etag, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrEmpty(etag) || etag.IndexOfAny(new[] { '"', '\r', '\n', '\0' }) >= 0) throw new ArgumentException("Not an ETag.", nameof(etag));
+            var headers = new Dictionary<string, string> { ["If-Match"] = "\"" + etag + "\"" };
+            var bytes = await SendAsync(method, path, channelId, null, Encoding.UTF8.GetBytes(bodyJson), "application/json", JsonTimeout, cancellationToken, headers: headers).ConfigureAwait(false);
+            return Parse(bytes, method + " " + path);
+        }
+
+        /// <summary>Sends one file as <c>multipart/form-data</c> under <paramref name="field"/> and returns the parsed answer.</summary>
+        public async Task<JsonDocument> SendFileAsync(string path, string field, string fileName, string fileType, byte[] file, string? channelId = null, CancellationToken cancellationToken = default)
+        {
+            var boundary = "aun" + Guid.NewGuid().ToString("N");
+            var body = MultipartBody(boundary, field, fileName, fileType, file);
+            var bytes = await SendAsync(HttpMethod.Post, path, channelId, null, body, "multipart/form-data; boundary=" + boundary, BytesTimeout, cancellationToken).ConfigureAwait(false);
+            return Parse(bytes, "POST " + path);
+        }
+
+        /// <summary>One file part: the name and type are kept to safe ASCII, so nothing in them can break the form.</summary>
+        internal static byte[] MultipartBody(string boundary, string field, string fileName, string fileType, byte[] file)
+        {
+            static string Safe(string value, string fallback)
+            {
+                var sb = new StringBuilder();
+                foreach (var ch in value ?? "")
+                {
+                    if (ch >= 0x20 && ch < 0x7f && ch != '"' && ch != '\\') sb.Append(ch);
+                    else if (ch > 0x7f) sb.Append('_');
+                }
+                var safe = sb.ToString().Trim();
+                return safe.Length == 0 ? fallback : safe;
+            }
+
+            var head = "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"" + Safe(field, "file") + "\"; filename=\"" + Safe(fileName, "file") + "\"\r\n"
+                + "Content-Type: " + Safe(fileType, "application/octet-stream") + "\r\n\r\n";
+            var tail = "\r\n--" + boundary + "--\r\n";
+            using var stream = new MemoryStream();
+            var h = Encoding.ASCII.GetBytes(head);
+            stream.Write(h, 0, h.Length);
+            stream.Write(file, 0, file.Length);
+            var t = Encoding.ASCII.GetBytes(tail);
+            stream.Write(t, 0, t.Length);
+            return stream.ToArray();
+        }
+
+        private async Task<byte[]> SendAsync(HttpMethod method, string path, string? channelId, IReadOnlyDictionary<string, string>? query, byte[]? body, string? contentType, TimeSpan timeout, CancellationToken cancellationToken, Func<HttpContent>? makeContent = null, IReadOnlyDictionary<string, string>? headers = null)
         {
             var what = method + " " + path;
             for (var attempt = 0; ; attempt++)
@@ -125,6 +174,10 @@ namespace AlUmmahNow.CoreBridge.Studio
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                 if (!string.IsNullOrEmpty(channelId)) request.Headers.TryAddWithoutValidation("channelId", channelId);
+                if (headers != null)
+                {
+                    foreach (var header in headers) request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
                 if (makeContent != null)
                 {
                     request.Content = makeContent();

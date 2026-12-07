@@ -22,6 +22,7 @@ using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Comments;
 using AlUmmahNow.Studio.Social;
+using AlUmmahNow.Studio.Site;
 using AlUmmahNow.Studio.Institution;
 using AlUmmahNow.Studio.Playlists;
 using AlUmmahNow.Studio.Live;
@@ -104,6 +105,7 @@ IStudioChannelsApi channelsApi;
 IStudioPostsApi postsApi;
 IStudioSourcesApi sourcesApi;
 IStudioSocialApi socialApi;
+IStudioSiteApi siteApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
 // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
 var probe = new CoreMediaProbe();
@@ -145,6 +147,7 @@ if (demo)
     youtubeApi = demoYoutube;
     youtubeUploads = demoYoutube;
     socialApi = new DemoStudioSocial(localizer.Language);
+    siteApi = new DemoStudioSite(localizer.Language);
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -167,6 +170,7 @@ else
     layoutApi = new StudioLayoutClient(http);
     designApi = new StudioDesignClient(http, new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
     socialApi = new StudioSocialClient(http);
+    siteApi = new StudioSiteClient(http);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -345,6 +349,19 @@ app.OnActivate += (_, _) =>
         var host = environment.Name == "prod" && !demo ? "https://alummahnow.com" : "https://qa.alummahnow.com";
         if (!demo) browser.Open(new Uri(host + "/" + lang + "/help/social"));
     }, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    var siteVm = new SiteViewModel(shell, siteApi, environment.Name)
+    {
+        // The preview and the live site open in the browser (no web views); a demo opens nothing.
+        OpenUrl = url =>
+        {
+            if (!demo) new ShellBrowserLauncher().Open(new Uri(url));
+        },
+    };
+#if DEMO_HOOKS
+    if (demo) siteVm.LoadImage = (url, _) => Task.FromResult(DemoStudioSite.ImageBytes(url));
+#endif
+    var site = new StudioSitePage(localizer, siteVm, window.Window, () => window.ShowPage(StudioPages.Brand));
+    pages.Watch(siteVm);
     var institutionVm = new InstitutionViewModel(shell, institutionApi);
     var brand = new BrandPage(localizer, institutionVm, window.Window);
     var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
@@ -378,7 +395,7 @@ app.OnActivate += (_, _) =>
     var channelActions = new ChannelActionsViewModel(shell, channelsApi);
     window.UseChannelActions(channelActions);
     brand.UseChannelActions(channelActions, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
-    // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, desktop tools, Brand, Settings.
+    // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, Site, desktop tools, Brand, Settings.
     window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], "go-home-symbolic", dashboard.Root);
     window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "document-send-symbolic", uploads.Root);
     window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], "view-list-symbolic", videos.Root);
@@ -392,6 +409,7 @@ app.OnActivate += (_, _) =>
     window.AddPage(StudioPages.Playlists, localizer["studio.tab.playlists"], "view-list-bullet-symbolic", playlists.Root);
     window.AddPage(StudioPages.Customization, localizer["studio.tab.customization"], "applications-graphics-symbolic", customization.Root);
     window.AddPage(StudioPages.Social, localizer["studio.tab.social"], "emblem-shared-symbolic", social.Root);
+    window.AddPage(StudioPages.Site, localizer["studio.tab.site"], "web-browser-symbolic", site.Root);
     window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "media-view-subtitles-symbolic", captions.Root);
     window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], "video-x-generic-symbolic", encodePage.Root);
     window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], "edit-cut-symbolic", timeline.Root);
@@ -461,6 +479,7 @@ app.OnActivate += (_, _) =>
             "comments-blocks" => comments.BlocksShown && commentsVm.Blocks?.Count > 0,
             _ => commentsVm.Tab == StudioCommentTab.Inbox,
         }),
+        StudioPages.Site => site.IsSettled && SiteScenes.Ok(siteVm, scene),
         StudioPages.Playlists => scene.Length == 0 ? playlistsVm.Items.Count > 0 : playlistsScene == true,
         StudioPages.Brand => scene switch
         {
@@ -491,6 +510,9 @@ app.OnActivate += (_, _) =>
         liveVm.IsPageActive = onLive && (!window.Window.GetMapped() || window.Window.IsActive);
     }
     pages.Changed += (_, _) => SyncLiveActive();
+    // Pending domains are checked again only while Site is on screen.
+    pages.Changed += (_, _) => siteVm.IsShown = pages.Current == StudioPages.Site;
+    siteVm.IsShown = pages.Current == StudioPages.Site;
     window.Window.Present();
     SyncLiveActive();
     // Features are re-read when Studio comes back to the foreground (at most once a minute).
@@ -591,6 +613,18 @@ app.OnActivate += (_, _) =>
             else if (scene == "active") AlUmmahNow.Studio.Demo.DemoEncodeBackend.Seed(encode, Path.GetTempPath());
             // The demo's second channel has no videos: the Videos empty state.
             else if (scene == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
+            else if (SiteScenes.Is(scene))
+            {
+                _ = RunSiteSceneAsync();
+                async Task RunSiteSceneAsync()
+                {
+                    // The site, its pages and (Domains) its own domains are read first
+                    for (var i = 0; i < 100 && (siteVm.IsLoading || !siteVm.HasSite || !siteVm.PagesLoaded || (scene == "site-domains" && siteVm.Domains == null)); i++) await Task.Delay(100);
+                    await SiteScenes.RunAsync(siteVm, scene, localizer.Language);
+                    await Task.Delay(400);
+                    if (SiteScenes.Section(scene) is { } section) site.ScrollTo(section);
+                }
+            }
             else if (scene is "editor" or "editor-titles") _ = RunEditorSceneAsync();
             else if (YoutubeImportScenes.Is(scene)) _ = RunYoutubeSceneAsync();
             else if (scene is not ("dashboard-welcome" or "dashboard-invite")) videos.RunScene(scene);
