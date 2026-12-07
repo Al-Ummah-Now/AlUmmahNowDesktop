@@ -29,6 +29,7 @@ using AlUmmahNow.Studio.Social;
 using AlUmmahNow.Studio.Site;
 using AlUmmahNow.Studio.Institution;
 using AlUmmahNow.Studio.Playlists;
+using AlUmmahNow.Studio.Settings;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Posts;
 using AlUmmahNow.Studio.Engines;
@@ -166,6 +167,7 @@ public sealed partial class App : Application
         IStudioDesignApi designApi;
         IStudioSocialApi socialApi;
         IStudioSiteApi siteApi;
+        IStudioChannelSettingsApi channelSettingsApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -207,6 +209,7 @@ public sealed partial class App : Application
             youtubeUploads = demoYoutube;
             socialApi = new AlUmmahNow.Studio.Demo.DemoStudioSocial(localizer.Language);
             siteApi = new AlUmmahNow.Studio.Demo.DemoStudioSite(localizer.Language);
+            channelSettingsApi = new DemoStudioChannelSettings(localizer.Language);
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -232,6 +235,7 @@ public sealed partial class App : Application
             designApi = new StudioDesignClient(http, new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
             socialApi = new StudioSocialClient(http);
             siteApi = new StudioSiteClient(http);
+            channelSettingsApi = new StudioChannelSettingsClient(http);
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
@@ -455,7 +459,9 @@ public sealed partial class App : Application
         pages.Watch(siteVm);
         var institutionVm = new InstitutionViewModel(shell, institutionApi);
         var brand = new BrandPage(localizer, institutionVm, () => window.Window.Content?.XamlRoot,
-            () => PickFileAsync(new[] { ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mp3", ".m4a", ".wav" }));
+            () => PickFileAsync(new[] { ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mp3", ".m4a", ".wav" }),
+            asset => PickSaveAsAsync(Path.GetFileNameWithoutExtension(asset.FileName), localizer["studio.assets.kind." + asset.Kind.ToString().ToLowerInvariant()],
+                asset.Extension.Length > 0 ? asset.Extension : ".bin"));
         var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         liveVm.FindVideos = async (channelId, text) =>
             (await api.ListVideosAsync(new StudioVideoQuery { ChannelId = channelId, Text = text, Visibility = StudioVisibilityFilter.Private, Limit = 30 })).Items;
@@ -488,7 +494,12 @@ public sealed partial class App : Application
         var channelActions = new ChannelActionsViewModel(shell, channelsApi);
         window.UseChannelActions(channelActions);
         brand.UseChannelActions(channelActions, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
-        // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, Customization, Social, Site, desktop tools, Brand, Settings.
+        // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, Customization, Social, Site, desktop tools, General, Permissions, Brand, Settings.
+        var uploadDefaultsVm = new UploadDefaultsViewModel(shell, channelSettingsApi);
+        var generalVm = new GeneralViewModel(shell, channelSettingsApi, uploadDefaultsVm);
+        var teamVm = new TeamViewModel(shell, channelSettingsApi);
+        var general = new StudioGeneralPage(localizer, generalVm, () => window.Window.Content?.XamlRoot, () => window.ShowPage(StudioPages.Permissions));
+        var permissions = new StudioPermissionsPage(localizer, teamVm, () => window.Window.Content?.XamlRoot, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         var profileVm = new ProfileViewModel(shell, profileApi, environment.ShortLinkHost, () => localizer.Language);
         var layoutVm = new LayoutViewModel(shell, layoutApi, environment.ShortLinkHost, () => localizer.Language);
         var layoutView = new LayoutView(localizer, layoutVm, () => window.Window.Content?.XamlRoot, url => new ShellBrowserLauncher().Open(new Uri(url)));
@@ -514,6 +525,8 @@ public sealed partial class App : Application
         window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], Symbol.ClosedCaption, captions.Root);
         window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], Symbol.Video, encodePage.Root);
         window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], Symbol.Edit, timeline.Root);
+        window.AddPage(StudioPages.General, localizer["studio.tab.general"], Symbol.Manage, general.Root);
+        window.AddPage(StudioPages.Permissions, localizer["studio.tab.permissions"], Symbol.Contact, permissions.Root);
         window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], Symbol.People, brand.Root);
         // The check for a new version: none in a demo, or in a build that is no release.
         bool IsBusy() => uploadsVm.IsWorking || encode.IsBusy;
@@ -567,6 +580,8 @@ public sealed partial class App : Application
             }),
             StudioPages.Site => AlUmmahNow.Studio.Demo.SiteScenes.Ok(siteVm, scene),
             StudioPages.Playlists => scene.Length == 0 ? playlistsVm.Items.Count > 0 : playlistsScene == true,
+            StudioPages.General => SettingsScenes.GeneralOk(generalVm, scene.Length == 0 ? null : scene),
+            StudioPages.Permissions => SettingsScenes.PermissionsOk(teamVm, scene.Length == 0 ? null : scene),
             StudioPages.Brand => scene switch
             {
                 "brand-team" => institutionVm.State != null && !institutionVm.CanEdit,
@@ -723,6 +738,8 @@ public sealed partial class App : Application
                 _ when LivePlanScenes.Is(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
                 "editor-titles" => institutionVm.State != null,
                 _ when YoutubeImportScenes.Is(act) => youtubeVm.Load == AlUmmahNow.Studio.YoutubeImport.ImportLoad.Ready && youtubePage.Root.IsLoaded,
+                _ when SettingsScenes.Is(act) => !generalVm.IsLoading && !teamVm.IsLoading && (SettingsScenes.PageOf(act) != StudioPages.General || uploadDefaultsVm.Loaded)
+                    && window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0 },
                 "searchfocus" => window.CanFocusSearch,
                 "pageswitch" => pages.IsVisible(StudioPages.Uploads) && window.PageOnScreen == StudioPages.Uploads,
                 // Once the account's features are in (CI sends them late, as production does: the sidebar is rebuilt then)
@@ -758,6 +775,11 @@ public sealed partial class App : Application
                     await AlUmmahNow.Studio.Demo.SiteScenes.RunAsync(siteVm, act, localizer.Language);
                     await Task.Delay(400);
                     if (AlUmmahNow.Studio.Demo.SiteScenes.Section(act) is { } section) site.ScrollTo(section);
+                }
+                else if (SettingsScenes.Is(act))
+                {
+                    await SettingsScenes.RunAsync(generalVm, teamVm, act);
+                    if (SettingsScenes.Section(act) is { } section) general.ScrollTo(section);
                 }
                 else if (act == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) await analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
                 else if (act.StartsWith("posts", StringComparison.Ordinal)) await RunPostsSceneAsync(act);
@@ -1026,6 +1048,8 @@ public sealed partial class App : Application
                             StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, act.Length == 0 ? "youtube" : act) && (act != "youtube-cancel" || window.HasPopup),
                             StudioPages.Social => social.IsSettled,
                             StudioPages.Site => site.IsSettled,
+                            StudioPages.General => general.IsSettled,
+                            StudioPages.Permissions => permissions.IsSettled,
                             StudioPages.Brand => !institutionVm.IsLoading && (institutionVm.Kit.Logo == null || institutionVm.LogoData != null),
                             StudioPages.Customization => profileVm.Load == ProfileLoad.Ready && !profileVm.IsSaving && !profileVm.UploadingAvatar && !profileVm.UploadingCover
                                 && ((!act.StartsWith("profile-", StringComparison.Ordinal) && !act.StartsWith("layout-", StringComparison.Ordinal) && !act.StartsWith("design", StringComparison.Ordinal)) || profileScene != null)

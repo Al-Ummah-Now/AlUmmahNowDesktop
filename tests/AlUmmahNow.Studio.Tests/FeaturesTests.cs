@@ -330,7 +330,7 @@ public sealed class FeaturesTests
     {
         var on = await new FeaturesClient(new DemoTransport()).MyFeaturesAsync("demo-c1");
         Assert.True(on.IsOn(UserFeatures.Upload));
-        Assert.Equal(20, on.On.Count);
+        Assert.Equal(21, on.On.Count);
 
         var demo = new DemoTransport(DemoTransport.FeaturesOff(" upload , analytics"));
         var off = await new FeaturesClient(demo).MyFeaturesAsync("demo-c1");

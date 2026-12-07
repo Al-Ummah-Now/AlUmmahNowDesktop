@@ -78,6 +78,12 @@ namespace AlUmmahNow.CoreBridge.Studio
         /// <param name="confirmSignInAgain">Asks in-app before the browser opens for that sign-in; false cancels.</param>
         Task<SavedPasskey> AddPasskeyAsync(Func<CancellationToken, Task<bool>>? confirmSignInAgain = null, CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Signs the active account in again in the browser (a fresh sign-in, for actions the server only takes after a
+        /// recent one, such as moving a channel). False when it was cancelled or another account signed in.
+        /// </summary>
+        Task<bool> SignInAgainAsync(CancellationToken cancellationToken = default);
+
         void Switch(string userId);
 
         /// <summary>Removes the account from this device and revokes its refresh token on the server.</summary>

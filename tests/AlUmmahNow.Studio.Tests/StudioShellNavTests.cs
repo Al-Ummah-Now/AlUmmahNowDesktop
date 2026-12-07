@@ -54,7 +54,7 @@ public sealed class StudioShellNavTests : IDisposable
     [Fact]
     public void NavFollowsTheWebOrderWithTheDesktopToolsBeforeBrandAndSettings()
     {
-        Assert.Equal(new[] { "dashboard", "uploads", "videos", "live", "youtube", "posts", "analytics", "reports", "comments", "playlists", "customization", "social", "site", "captions", "encode", "timeline", "brand", "settings" }, StudioPages.All);
+        Assert.Equal(new[] { "dashboard", "uploads", "videos", "live", "youtube", "posts", "analytics", "reports", "comments", "playlists", "customization", "social", "site", "captions", "encode", "timeline", "general", "permissions", "brand", "settings" }, StudioPages.All);
     }
 
     [Fact]

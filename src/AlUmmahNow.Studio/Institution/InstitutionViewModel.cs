@@ -267,5 +267,25 @@ public sealed partial class InstitutionViewModel : ObservableObject
         }
     }
 
+    /// <summary>Download (web shared files): the file's bytes saved at <paramref name="path"/>.</summary>
+    public async Task<bool> DownloadAssetAsync(StudioAsset asset, string path)
+    {
+        ErrorKey = null;
+        NoticeKey = null;
+        try
+        {
+            var bytes = await _api.AssetDataAsync(asset.Id, ChannelHeader);
+            await File.WriteAllBytesAsync(path, bytes);
+            NoticeKey = "studio.assets.downloaded";
+            return true;
+        }
+        catch (Exception ex) when (ex is StudioApiException or IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException)
+        {
+            Logger.Warn("asset not downloaded", ex);
+            ErrorKey = "studio.assets.downloadFailed";
+            return false;
+        }
+    }
+
     public string? AssetName(string? id) => id == null ? null : Library?.Assets.FirstOrDefault(a => a.Id == id)?.Name;
 }

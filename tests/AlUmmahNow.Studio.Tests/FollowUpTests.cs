@@ -161,7 +161,7 @@ public sealed class FollowUpTests
         await analytics.LoadAsync();
         await videos.LoadAsync();
         Assert.Equal(StudioPages.Dashboard, pages.Current);
-        Assert.Equal(new[] { StudioPages.Dashboard, StudioPages.Videos, StudioPages.Live, StudioPages.YoutubeImport, StudioPages.Posts, StudioPages.Comments, StudioPages.Playlists, StudioPages.Customization, StudioPages.Social, StudioPages.Captions, StudioPages.Encode, StudioPages.Timeline, StudioPages.Brand, StudioPages.Settings }, StudioPages.All.Where(pages.IsVisible));
+        Assert.Equal(new[] { StudioPages.Dashboard, StudioPages.Videos, StudioPages.Live, StudioPages.YoutubeImport, StudioPages.Posts, StudioPages.Comments, StudioPages.Playlists, StudioPages.Customization, StudioPages.Social, StudioPages.Captions, StudioPages.Encode, StudioPages.Timeline, StudioPages.General, StudioPages.Permissions, StudioPages.Brand, StudioPages.Settings }, StudioPages.All.Where(pages.IsVisible));
         Assert.NotEmpty(videos.Items);
         Assert.False(videos.IsLoading);
         Assert.False(analytics.IsLoading);

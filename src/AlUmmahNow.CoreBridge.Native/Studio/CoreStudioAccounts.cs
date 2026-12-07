@@ -142,6 +142,9 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
         return saved;
     }
 
+    public Task<bool> SignInAgainAsync(CancellationToken cancellationToken = default) =>
+        Active?.UserId is { } userId ? ReSignInAsync(userId, cancellationToken) : Task.FromResult(false);
+
     /// <summary>A fresh browser sign-in of the same account (step-up). False when cancelled or another account signed in.</summary>
     private async Task<bool> ReSignInAsync(string userId, CancellationToken cancellationToken)
     {

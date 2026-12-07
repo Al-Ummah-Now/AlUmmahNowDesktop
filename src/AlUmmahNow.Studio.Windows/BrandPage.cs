@@ -24,6 +24,7 @@ internal sealed class BrandPage
     private readonly Localizer _l;
     private readonly InstitutionViewModel _vm;
     private readonly Func<Task<string?>> _pickAsset;
+    private readonly Func<StudioAsset, Task<string?>> _pickSave;
     private readonly StackPanel _channels = new() { Spacing = 8 };
     private readonly WrapRow _channelActions = new() { Visibility = Visibility.Collapsed };
     private readonly InfoBar _channelError = Ui.Bar(InfoBarSeverity.Error);
@@ -55,11 +56,12 @@ internal sealed class BrandPage
     private IReadOnlyList<string?> _outroIds = Array.Empty<string?>();
     private bool _syncing;
 
-    public BrandPage(Localizer l, InstitutionViewModel vm, Func<XamlRoot?> root, Func<Task<string?>> pickAsset)
+    public BrandPage(Localizer l, InstitutionViewModel vm, Func<XamlRoot?> root, Func<Task<string?>> pickAsset, Func<StudioAsset, Task<string?>> pickSave)
     {
         _l = l;
         _vm = vm;
         _pickAsset = pickAsset;
+        _pickSave = pickSave;
         _vm.Confirm = ConfirmKeys.For(root, l);
         Root = new StackPanel { Spacing = 12, Padding = new Thickness(20) };
 
@@ -379,6 +381,7 @@ internal sealed class BrandPage
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var kind = _l["studio.assets.kind." + a.Kind.ToString().ToLowerInvariant()];
                 var icon = new SymbolIcon(a.Kind switch { StudioAssetKind.Video => Symbol.Video, StudioAssetKind.Audio => Symbol.Audio, _ => Symbol.Pictures });
                 AutomationProperties.SetName(icon, kind);
@@ -394,11 +397,15 @@ internal sealed class BrandPage
                 size.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetColumn(size, 3);
                 row.Children.Add(size);
+                var file = a;
+                var download = Ui.Button(_l["studio.assets.download"], () => _ = DownloadAsync(file), name: _l.Format("studio.assets.downloadName", a.Name), id: "AssetDownload-" + a.Id);
+                Grid.SetColumn(download, 4);
+                row.Children.Add(download);
                 if (_vm.CanEdit)
                 {
                     var asset = a;
                     var delete = Ui.Button(_l["studio.assets.delete"], () => _ = _vm.DeleteAssetAsync(asset), name: _l.Format("studio.assets.deleteName", a.Name));
-                    Grid.SetColumn(delete, 4);
+                    Grid.SetColumn(delete, 5);
                     row.Children.Add(delete);
                 }
 
@@ -547,6 +554,11 @@ internal sealed class BrandPage
                 }
             }
         }
+    }
+
+    private async Task DownloadAsync(StudioAsset asset)
+    {
+        if (await _pickSave(asset) is { } path) await _vm.DownloadAssetAsync(asset, path);
     }
 
     private async Task PickAssetAsync()
