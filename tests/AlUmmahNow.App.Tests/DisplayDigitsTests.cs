@@ -233,6 +233,7 @@ public class DisplayDigitsTests
     {
         ["src/AlUmmahNow.App/I18n/Localizer.cs"] = "the shared display formatter",
         ["src/AlUmmahNow.CoreBridge/Logging/Log.cs"] = "log timestamps",
+        ["src/AlUmmahNow.CoreBridge/Studio/StudioSources.cs"] = "Markdown character entities of a quotation (as the web writes them)",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioPosts.cs"] = "the posts API's wire format (dates, page and limit)",
         ["src/AlUmmahNow.Studio/Demo/DemoStudioPosts.cs"] = "demo post ids",
         ["src/AlUmmahNow.Studio/Posts/PostComposerViewModel.cs"] = "option and card ids sent to the server",

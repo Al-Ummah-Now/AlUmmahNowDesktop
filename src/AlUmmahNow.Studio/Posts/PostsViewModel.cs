@@ -18,6 +18,7 @@ public sealed partial class PostsViewModel : ObservableObject
     private readonly IStudioPostsApi _api;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<string> _language;
+    private readonly IStudioSourcesApi? _sources;
     private IReadOnlyList<StudioPost> _all = Array.Empty<StudioPost>();
     private int _page = 1;
     private int _generation;
@@ -38,12 +39,13 @@ public sealed partial class PostsViewModel : ObservableObject
     [ObservableProperty] private string? _busyId;
     [ObservableProperty] private PostComposerViewModel? _composer;
 
-    public PostsViewModel(StudioShellViewModel shell, IStudioPostsApi api, Func<DateTimeOffset>? now = null, Func<string>? language = null)
+    public PostsViewModel(StudioShellViewModel shell, IStudioPostsApi api, Func<DateTimeOffset>? now = null, Func<string>? language = null, IStudioSourcesApi? sources = null)
     {
         _shell = shell;
         _api = api;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _language = language ?? (() => "en");
+        _sources = sources;
         _shell.ChannelChanged += (_, _) =>
         {
             Composer = null;
@@ -244,7 +246,7 @@ public sealed partial class PostsViewModel : ObservableObject
     public PostComposerViewModel? New()
     {
         if (ChannelId is not { } channel) return null;
-        var composer = new PostComposerViewModel(_shell, _api, channel, null, _now, _language());
+        var composer = new PostComposerViewModel(_shell, _api, channel, null, _now, _language(), _sources);
         Hook(composer);
         return composer;
     }
@@ -253,13 +255,14 @@ public sealed partial class PostsViewModel : ObservableObject
     public PostComposerViewModel? Edit(StudioPost post)
     {
         if (ChannelId is not { } channel) return null;
-        var composer = new PostComposerViewModel(_shell, _api, channel, post, _now, _language());
+        var composer = new PostComposerViewModel(_shell, _api, channel, post, _now, _language(), _sources);
         Hook(composer);
         return composer;
     }
 
     private void Hook(PostComposerViewModel composer)
     {
+        _ = composer.CheckSourcesAsync();
         composer.Done += (_, _) =>
         {
             Composer = null;

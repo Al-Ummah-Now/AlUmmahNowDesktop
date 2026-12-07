@@ -154,7 +154,7 @@ public sealed class PostsPage
         Ui.Clear(_composerHost);
         if (_vm.Composer is { } composer)
         {
-            _composerView = new ComposerView(_l, composer, () => _vm.CloseComposer(), _window);
+            _composerView = new ComposerView(_l, composer, () => _vm.CloseComposer(), _window, _open);
             _composerHost.Append(_composerView.Root);
             _stack.SetVisibleChildName("composer");
         }
@@ -306,6 +306,15 @@ public sealed class PostsPage
                 if (_vm.Items.ElementAtOrDefault(1) is not { } second) return false;
                 await _vm.DeleteAsync(second);
                 return _vm.CanUndo;
+            case "posts-sources":
+            {
+                // Find a source on a text draft: the passages found, the first with its context.
+                if (_vm.New() is not { } c) return false;
+                c.Kind = PostKind.Text;
+                c.Text = _l.Language == "ar" ? "الصبر عند المصيبة" : "Patience in hardship";
+                _composerView?.Refresh();
+                return _composerView != null && await _composerView.OpenSourcesAsync();
+            }
             case "posts-new":
                 return _vm.New() is { Kind: null };
             case "posts-poll":
@@ -356,6 +365,7 @@ public sealed class PostsPage
         private readonly Localizer _l;
         private readonly PostComposerViewModel _vm;
         private readonly Gtk.Window _window;
+        private readonly Action<string> _open;
         private readonly Gtk.Box _typeSection = Ui.Card(12);
         private readonly Gtk.FlowBox _types = Gtk.FlowBox.New();
         private readonly Gtk.Label _typeError = Ui.Label("");
@@ -378,11 +388,12 @@ public sealed class PostsPage
         private Gtk.Button? _linkFetch;
         private Gtk.Label? _slotProblem;
 
-        public ComposerView(Localizer l, PostComposerViewModel vm, Action back, Gtk.Window window)
+        public ComposerView(Localizer l, PostComposerViewModel vm, Action back, Gtk.Window window, Action<string> open)
         {
             _l = l;
             _vm = vm;
             _window = window;
+            _open = open;
             var scroll = Gtk.ScrolledWindow.New();
             scroll.SetVexpand(true);
             var page = Ui.Page(14);
@@ -508,6 +519,8 @@ public sealed class PostsPage
             {
                 _syncing = false;
             }
+            // Source search answering later only shows the button: the fields being typed in stay
+            _findSource?.SetVisible(_vm.SourcesEnabled);
             _primary.SetLabel(_vm.IsBusy && !_vm.IsEditing ? _l["studio.posts.uploading"] : _l[_vm.PrimaryKey]);
             _primary.SetSensitive(!_vm.IsBusy);
             _publishNow.SetSensitive(!_vm.IsBusy);
@@ -600,6 +613,7 @@ public sealed class PostsPage
             Ui.Clear(_content);
             _imagesProblem = _gifProblem = _remaining = _linkState = _slotProblem = null;
             _linkFetch = null;
+            _findSource = null;
             _linkFields.Clear();
             if (_vm.IsContentLocked)
             {
@@ -622,7 +636,9 @@ public sealed class PostsPage
             switch (kind)
             {
                 case PostKind.Text:
-                    _content.Append(Ui.LabelledAbove(_l["studio.postForm.content"], Area(_vm.Text, v => _vm.Text = v, StudioPosts.MaxText, 240, _l["studio.postForm.contentPlaceholder"])));
+                    var textArea = Area(_vm.Text, v => _vm.Text = v, StudioPosts.MaxText, 240, _l["studio.postForm.contentPlaceholder"]);
+                    FindSources(PostSourceField.Text, textArea);
+                    _content.Append(Ui.LabelledAbove(_l["studio.postForm.content"], textArea));
                     _remaining = Ui.Label("", dim: true);
                     _content.Append(_remaining);
                     break;
@@ -652,6 +668,7 @@ public sealed class PostsPage
                     _content.Append(Ui.Label(_l["studio.posts.articleBodyHint"], dim: true));
                     var bodyArea = Area(_vm.ArticleBody, v => _vm.ArticleBody = v, PostComposerViewModel.MaxArticleBody, 320);
                     bodyArea.AddCssClass("monospace");
+                    FindSources(PostSourceField.ArticleBody, bodyArea);
                     _content.Append(bodyArea);
                     break;
                 case PostKind.Link:
@@ -681,6 +698,40 @@ public sealed class PostsPage
             entry.OnChanged += (_, _) => set(entry.GetText());
             return entry;
         }
+
+        private Gtk.Button? _findSource;
+
+        /// <summary>Find a source (shown while source search is on): the selected text, else the draft, is the topic.</summary>
+        private void FindSources(PostSourceField field, Gtk.TextView area)
+        {
+            var button = Ui.Button(_l["studio.sources.find"], () =>
+            {
+                var buffer = area.GetBuffer();
+                var selected = buffer.GetSelectionBounds(out var start, out var end) ? buffer.GetText(start, end, false) : "";
+                if (_vm.FindSources(field, selected) is not { } picker) return;
+                picker.Inserted += (_, _) => BuildContent();
+                new SourcesDialog(_l, picker, _open).Present(_window);
+            });
+            button.SetHalign(Gtk.Align.Start);
+            button.SetName("PostFindSource");
+            button.SetVisible(_vm.SourcesEnabled);
+            _findSource = button;
+            _content.Append(button);
+        }
+
+#if DEMO_HOOKS
+        /// <summary>Review scene posts-sources: Find a source opened on the draft and searched.</summary>
+        internal async Task<bool> OpenSourcesAsync()
+        {
+            for (var i = 0; i < 200 && !_vm.SourcesEnabled; i++) await Task.Delay(25);
+            if (_vm.FindSources(PostSourceField.Text) is not { } picker) return false;
+            picker.Inserted += (_, _) => BuildContent();
+            new SourcesDialog(_l, picker, _open).Present(_window);
+            await picker.SearchAsync();
+            if (picker.Results.FirstOrDefault() is { } first) await picker.ToggleContextAsync(first);
+            return picker.Results.Count > 0;
+        }
+#endif
 
         private Gtk.TextView Area(string value, Action<string> set, int max, int height, string? placeholder = null)
         {

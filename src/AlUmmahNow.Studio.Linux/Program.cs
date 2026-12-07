@@ -93,6 +93,7 @@ IStudioCommentsApi commentsApi;
 IStudioPlaylistsApi playlistsApi;
 IStudioChannelsApi channelsApi;
 IStudioPostsApi postsApi;
+IStudioSourcesApi sourcesApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
 // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
 var probe = new CoreMediaProbe();
@@ -122,6 +123,7 @@ if (demo)
     playlistsApi = demoPlaylists;
     channelsApi = new DemoStudioChannels();
     postsApi = new DemoStudioPosts(localizer.Language, () => AlUmmahNow.App.Demo.DemoClock.Now);
+    sourcesApi = new DemoStudioSources();
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -139,6 +141,7 @@ else
     playlistsApi = new StudioPlaylistsClient(http);
     channelsApi = new StudioChannelsClient(http);
     postsApi = new StudioPostsClient(http);
+    sourcesApi = new StudioSourcesClient(http);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -296,7 +299,7 @@ app.OnActivate += (_, _) =>
     var brand = new BrandPage(localizer, institutionVm, window.Window);
     var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     var livePage = new LivePage(localizer, liveVm, window.Window);
-    var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language);
+    var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
     var posts = new PostsPage(localizer, postsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
     EditorBrand.Attach(institutionVm, editorVm);
     var channelActions = new ChannelActionsViewModel(shell, channelsApi);
