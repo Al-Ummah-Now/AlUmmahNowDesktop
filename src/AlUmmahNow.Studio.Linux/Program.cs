@@ -325,7 +325,7 @@ app.OnActivate += (_, _) =>
                     break;
             }
         });
-    var encodePage = new EncodePage(localizer, encode);
+    var encodePage = new EncodePage(localizer, encode, window.Window);
     var titlePainter = new CairoTitlePainter();
     var editorVm = new EditorViewModel(new CoreEdlEditing(), probe, new GesTimelineRenderer(), painter: titlePainter);
     var timeline = new TimelinePage(localizer, editorVm, uploadsVm, window.Window, titlePainter);

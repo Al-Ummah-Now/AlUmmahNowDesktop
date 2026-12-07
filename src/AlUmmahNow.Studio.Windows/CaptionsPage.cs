@@ -32,6 +32,8 @@ internal sealed class CaptionsPage
     private readonly Button _cancelDevice;
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1 };
     private readonly TextBlock _progressText = Ui.Text("", dim: true);
+    private readonly StackPanel _installedSection = new() { Spacing = 6 };
+    private readonly StackPanel _installedModels = new() { Spacing = 6 };
     private IReadOnlyList<string> _videoIds = Array.Empty<string>();
     private IReadOnlyList<string> _modelIds = Array.Empty<string>();
     private bool _syncing;
@@ -102,6 +104,9 @@ internal sealed class CaptionsPage
         AutomationProperties.SetName(_progress, l["studio.captions.device.title"]);
         _device.Children.Add(_progress);
         _device.Children.Add(_progressText);
+        _installedSection.Children.Add(Ui.Text(l["studio.captions.device.downloaded"], dim: true));
+        _installedSection.Children.Add(_installedModels);
+        _device.Children.Add(_installedSection);
         Grid.SetColumn(_device, 1);
         cards.Children.Add(_device);
         _list.Children.Add(cards);
@@ -181,6 +186,28 @@ internal sealed class CaptionsPage
             OnDeviceStage.Waiting => _l["studio.captions.device.waiting"],
             _ => "",
         };
+
+        _installedModels.Children.Clear();
+        var installed = _vm.Models.Where(m => m.Installed).ToList();
+        _installedSection.Visibility = installed.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var model in installed)
+        {
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var label = Ui.Text(_l.Join(model.Id, Size(model.SizeBytes)), dim: true);
+            label.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(label);
+            var modelId = model.Id;
+            var removeName = _l.Format("studio.captions.device.removeModel", modelId);
+            var remove = Ui.Button(_l["studio.captions.device.remove"], () => _ = _vm.DeleteModelAsync(modelId), name: removeName, id: "CaptionsRemoveModel-" + modelId);
+            remove.IsEnabled = !busy;
+            remove.VerticalAlignment = VerticalAlignment.Center;
+            ToolTipService.SetToolTip(remove, removeName);
+            Grid.SetColumn(remove, 1);
+            row.Children.Add(remove);
+            _installedModels.Children.Add(row);
+        }
 
         _jobs.Children.Clear();
         if (_vm.Jobs.Count == 0) _jobs.Children.Add(Ui.Text(_l["studio.captions.noJobs"], dim: true));

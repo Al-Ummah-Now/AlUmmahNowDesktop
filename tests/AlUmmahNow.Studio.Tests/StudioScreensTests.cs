@@ -328,10 +328,165 @@ public sealed class CaptionsViewModelTests
         await ScreensSetup.Until(() => s.Count("drafts") > before);
     }
 
+    [Fact]
+    public async Task LoadsAllPagesPastFirst50VideosAndDeduplicates()
+    {
+        var (shell, api, t) = await ScreensSetup.ShellAsync();
+        var s = new ScriptedServices();
+        var all = Enumerable.Range(1, 117).Select(i => new { id = $"vid-{i}", title = $"Video {i}", channelId = "c1", isPublic = true }).ToList();
+        t.Responses["get_VideosList"] = req =>
+        {
+            var cursor = req.Query.TryGetValue("cursor", out var c) ? c : null;
+            return cursor switch
+            {
+                null => FakeTransport.Json(new { data = all.Take(50).ToArray(), cursor = "50" }),
+                // Repeat vid-50 at the boundary to verify deduplication
+                "50" => FakeTransport.Json(new { data = all.Skip(49).Take(51).ToArray(), cursor = "100" }),
+                "100" => FakeTransport.Json(new { data = all.Skip(100).ToArray(), cursor = "" }),
+                _ => FakeTransport.Json(new { data = Array.Empty<object>(), cursor = "" }),
+            };
+        };
+
+        var vm = new CaptionsViewModel(shell, api, s, null) { Pause = (_, _) => Task.CompletedTask };
+        await vm.LoadVideosAsync();
+        Assert.Equal(117, vm.Videos.Count);
+        Assert.Equal("vid-1", vm.Videos[0].Id);
+        Assert.Equal("vid-117", vm.Videos[^1].Id);
+        Assert.Equal("vid-1", vm.Video!.Id);
+        Assert.Equal(3, t.Calls("get_VideosList").Count);
+    }
+
+    [Fact]
+    public async Task SwitchingChannelMidVideoLoadDropsStaleResults()
+    {
+        var accounts = new FakeAccounts();
+        accounts.Saved.Add(new StudioAccount("u1", null, "A", null, null, false));
+        accounts.ActiveId = "u1";
+        var c1Page1Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var c1Page1Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var c1PagesRequested = 0;
+
+        var transport = new AsyncTransport(async req =>
+        {
+            if (req.OperationId == "get_ChannelAccessList")
+            {
+                return FakeTransport.Json(new
+                {
+                    data = new[]
+                    {
+                        new { id = "c1", userId = "u1", name = "Channel One", isMain = true, role = "owner", capabilities = Array.Empty<string>() },
+                        new { id = "c2", userId = "u1", name = "Channel Two", isMain = false, role = "owner", capabilities = Array.Empty<string>() },
+                    },
+                });
+            }
+
+            if (req.OperationId == "get_VideosList")
+            {
+                var channel = req.Query["channelId"];
+                var cursor = req.Query.TryGetValue("cursor", out var c) ? c : null;
+                if (channel == "c1")
+                {
+                    Interlocked.Increment(ref c1PagesRequested);
+                    if (cursor == null)
+                    {
+                        c1Page1Started.TrySetResult();
+                        await c1Page1Release.Task;
+                        return FakeTransport.Json(new { data = new[] { new { id = "c1-v1", title = "Old", channelId = "c1", isPublic = true } }, cursor = "page2" });
+                    }
+
+                    return FakeTransport.Json(new { data = new[] { new { id = "c1-v2", title = "Old 2", channelId = "c1", isPublic = true } }, cursor = "" });
+                }
+
+                return FakeTransport.Json(new { data = new[] { new { id = "c2-v1", title = "New", channelId = "c2", isPublic = true } }, cursor = "" });
+            }
+
+            return "{}";
+        });
+
+        var api = new StudioApiClient(transport);
+        var shell = new StudioShellViewModel(accounts, api);
+        await shell.InitializeAsync();
+        var s = new ScriptedServices();
+        var vm = new CaptionsViewModel(shell, api, s, null) { Pause = (_, _) => Task.CompletedTask };
+
+        var firstLoad = vm.LoadVideosAsync();
+        await c1Page1Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Switch channel while c1 page 1 is still in flight
+        shell.SelectChannel(shell.Channels.Single(c => c.Id == "c2"));
+        await ScreensSetup.Until(() => vm.Videos.Count == 1 && vm.Videos[0].Id == "c2-v1");
+
+        // Now complete c1 page 1: its result must be dropped and page 2 must never be requested
+        c1Page1Release.SetResult();
+        await firstLoad;
+
+        Assert.Single(vm.Videos);
+        Assert.Equal("c2-v1", vm.Videos[0].Id);
+        Assert.Equal("c2-v1", vm.Video!.Id);
+        Assert.Equal(1, c1PagesRequested);
+    }
+
+    [Fact]
+    public async Task DeleteModelAsyncConfirmsDeletesAndRespectsBusyState()
+    {
+        var transcriber = new FakeTranscriber();
+        var (vm, _) = await CreateAsync(transcriber);
+        vm.RefreshModels();
+        Assert.True(vm.Models.Single(m => m.Id == "base").Installed);
+
+        // Declining confirmation leaves the model installed
+        var asked = new List<(string Key, object[] Args)>();
+        vm.Confirm = (key, args) =>
+        {
+            asked.Add((key, args));
+            return Task.FromResult(false);
+        };
+        await vm.DeleteModelAsync("base");
+        Assert.Single(asked);
+        Assert.Equal("studio.captions.device.removeConfirm", asked[0].Key);
+        Assert.Equal(new object[] { "base" }, asked[0].Args);
+        Assert.True(vm.Models.Single(m => m.Id == "base").Installed);
+
+        // While on-device transcription is busy, deletion is ignored
+        vm.Stage = OnDeviceStage.Transcribing;
+        vm.Confirm = (_, _) => Task.FromResult(true);
+        await vm.DeleteModelAsync("base");
+        Assert.True(vm.Models.Single(m => m.Id == "base").Installed);
+        vm.DeleteModel("base");
+        Assert.True(vm.Models.Single(m => m.Id == "base").Installed);
+
+        // Once idle and confirmed, the model is removed and notice is shown
+        vm.Stage = OnDeviceStage.Idle;
+        await vm.DeleteModelAsync("base");
+        Assert.False(vm.Models.Single(m => m.Id == "base").Installed);
+        Assert.Equal("studio.captions.device.removed", vm.NoticeKey);
+        Assert.Null(vm.ErrorKey);
+
+        // Deleting a model when the transcriber throws sets ErrorKey
+        await transcriber.DownloadAsync("large", new Progress<double>(), CancellationToken.None);
+        vm.RefreshModels();
+        transcriber.FailDelete = true;
+        await vm.DeleteModelAsync("large");
+        Assert.Equal("studio.captions.device.removeFailed", vm.ErrorKey);
+    }
+
+    private sealed class AsyncTransport : IApiTransport
+    {
+        private readonly Func<ApiRequest, Task<string>> _send;
+
+        public AsyncTransport(Func<ApiRequest, Task<string>> send) => _send = send;
+
+        public Task<string> SendAsync(ApiRequest request, CancellationToken cancellationToken = default) => _send(request);
+
+        public Task<IReadOnlyList<Suggestion>> SuggestAsync(string text, string? channelId, int limit, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Suggestion>>(Array.Empty<Suggestion>());
+    }
+
     private sealed class FakeTranscriber : IOnDeviceTranscriber
     {
         private readonly HashSet<string> _installed = new() { "base" };
         public readonly List<string> Downloaded = new();
+        public bool FailDelete;
         public IReadOnlyList<TranscriptSegment> Segments = new[] { new TranscriptSegment(0, 1500, "Hello"), new TranscriptSegment(1500, 3000, "everyone") };
 
         public bool IsAvailable => true;
@@ -346,7 +501,11 @@ public sealed class CaptionsViewModelTests
             return Task.CompletedTask;
         }
 
-        public void DeleteModel(string id) => _installed.Remove(id);
+        public void DeleteModel(string id)
+        {
+            if (FailDelete) throw new IOException("locked");
+            _installed.Remove(id);
+        }
 
         public Task<IReadOnlyList<TranscriptSegment>> TranscribeAsync(string model, string mediaPath, string? language, IProgress<double> progress, CancellationToken cancellationToken)
         {

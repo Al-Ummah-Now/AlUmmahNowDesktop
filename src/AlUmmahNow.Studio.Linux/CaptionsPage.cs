@@ -25,6 +25,8 @@ public sealed class CaptionsPage
     private readonly Gtk.Button _transcribe;
     private readonly Gtk.Button _cancelDevice;
     private readonly Gtk.ProgressBar _progress = Gtk.ProgressBar.New();
+    private readonly Gtk.Box _installedSection = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+    private readonly Gtk.Box _installedModels = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
     private readonly Gtk.Box _editorHost = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
     private IReadOnlyList<string> _videoIds = Array.Empty<string>();
     private IReadOnlyList<string> _modelIds = Array.Empty<string>();
@@ -95,6 +97,9 @@ public sealed class CaptionsPage
         _device.Append(deviceActions);
         _progress.SetShowText(true);
         _device.Append(_progress);
+        _installedSection.Append(Ui.Label(l["studio.captions.device.downloaded"], dim: true));
+        _installedSection.Append(_installedModels);
+        _device.Append(_installedSection);
         page.Append(_device);
 
         page.Append(Ui.Heading(l["studio.captions.jobs"]));
@@ -178,6 +183,25 @@ public sealed class CaptionsPage
             OnDeviceStage.Waiting => _l["studio.captions.device.waiting"],
             _ => "",
         });
+
+        Ui.Clear(_installedModels);
+        var installed = _vm.Models.Where(m => m.Installed).ToList();
+        _installedSection.SetVisible(installed.Count > 0);
+        foreach (var model in installed)
+        {
+            var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+            var label = Ui.Label(_l.Join(model.Id, Size(model.SizeBytes)), dim: true);
+            label.SetHexpand(true);
+            label.SetValign(Gtk.Align.Center);
+            row.Append(label);
+            var modelId = model.Id;
+            var removeName = _l.Format("studio.captions.device.removeModel", modelId);
+            var remove = Ui.Named(Ui.Button(_l["studio.captions.device.remove"], () => _ = _vm.DeleteModelAsync(modelId), "flat"), removeName);
+            remove.SetSensitive(!busy);
+            remove.SetValign(Gtk.Align.Center);
+            row.Append(remove);
+            _installedModels.Append(row);
+        }
 
         Ui.Clear(_jobs);
         if (_vm.Jobs.Count == 0) _jobs.Append(Ui.Label(_l["studio.captions.noJobs"], dim: true));

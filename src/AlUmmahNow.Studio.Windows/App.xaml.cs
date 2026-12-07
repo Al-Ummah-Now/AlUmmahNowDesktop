@@ -415,7 +415,8 @@ public sealed partial class App : Application
                         break;
                 }
             });
-        var encodePage = new EncodePage(localizer, encode);
+        var encodeExtensions = UploadPlanner.VideoExtensions.Concat(new[] { ".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg" });
+        var encodePage = new EncodePage(localizer, encode, () => PickFileAsync(encodeExtensions));
         var titlePainter = new GdiTitlePainter();
         var editorVm = new EditorViewModel(new CoreEdlEditing(), probe, new MediaCompositionRenderer(), painter: titlePainter);
         var timeline = new TimelinePage(localizer, editorVm, uploadsVm, PickFilesAsync, () => PickFileAsync(new[] { EditorTime.ProjectExtension, ".json" }), PickSaveAsAsync, titlePainter);
