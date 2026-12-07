@@ -1,3 +1,4 @@
+using System.Globalization;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -37,6 +38,7 @@ internal sealed class TimelinePage
     private readonly WaveformCache _waves = new(new TranscoderAudioPeaks());
     private readonly Localizer _l;
     private readonly EditorViewModel _vm;
+    private readonly ServerProjectViewModel? _server;
     private readonly UploadsViewModel _uploads;
     private readonly Func<Task<IReadOnlyList<string>>> _pickVideos;
     private readonly Func<Task<string?>> _pickProject;
@@ -49,6 +51,8 @@ internal sealed class TimelinePage
     private readonly Image _overlay = new() { Stretch = Stretch.Uniform };
     private readonly TextBox _arabic;
     private readonly TextBox _english;
+    private readonly TextBox _cutStart;
+    private readonly TextBox _cutEnd;
     private readonly ComboBox _kind;
     private readonly GdiTitlePainter _painter;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _frameTimer;
@@ -73,12 +77,43 @@ internal sealed class TimelinePage
     private string? _dragged;
     private bool _rendering;
 
-    public TimelinePage(Localizer l, EditorViewModel vm, UploadsViewModel uploads, Func<Task<IReadOnlyList<string>>> pickVideos, Func<Task<string?>> pickProject, Func<string, string, string, Task<string?>> pickSave, GdiTitlePainter painter)
+    // Server Studio Projects (§4b) controls — created once so inputs and focus are never rebuilt on updates.
+    private readonly StackPanel _serverCard = new() { Spacing = 10 };
+    private FrameworkElement? _serverCardFrame;
+    private readonly ComboBox _serverVideoCombo = new() { MinWidth = 280 };
+    private readonly TextBlock _serverActiveLabel = Ui.Text("", dim: true);
+    private readonly StackPanel _captionReviewBanner = new() { Orientation = Orientation.Horizontal, Spacing = 10, Visibility = Visibility.Collapsed };
+    private readonly StackPanel _conflictRow = new() { Orientation = Orientation.Horizontal, Spacing = 10, Visibility = Visibility.Collapsed };
+    private readonly InfoBar _serverErrorNotice = Ui.Bar(InfoBarSeverity.Error);
+    private readonly InfoBar _serverInfoNotice = Ui.Bar(InfoBarSeverity.Success);
+    private readonly StackPanel _appendRow = new() { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
+    private readonly ComboBox _appendVideoCombo = new() { MinWidth = 280 };
+    private readonly InfoBar _appendError = Ui.Bar(InfoBarSeverity.Error);
+    private readonly StackPanel _serverExportBox = new() { Spacing = 8, Visibility = Visibility.Collapsed };
+    private readonly StackPanel _serverExportStatusRow = Ui.Row();
+    private readonly StackPanel _serverExportActions = Ui.Row();
+    private readonly StackPanel _serverPublishActions = Ui.Row();
+    private readonly StackPanel _serverPublishRow = Ui.Row();
+    private string _videoIdsKey = "";
+    private string _appendIdsKey = "";
+
+    public TimelinePage(
+        Localizer l,
+        EditorViewModel vm,
+        UploadsViewModel uploads,
+        Func<Task<IReadOnlyList<string>>> pickVideos,
+        Func<Task<string?>> pickProject,
+        Func<string, string, string, Task<string?>> pickSave,
+        GdiTitlePainter painter,
+        ServerProjectViewModel? server = null,
+        Func<XamlRoot?>? root = null)
     {
         _l = l;
         _vm = vm;
+        _server = server;
         _uploads = uploads;
         _painter = painter;
+        if (_server != null && root != null) _server.Confirm = ConfirmKeys.For(root, _l);
         _frameTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
         _frameTimer.Interval = TimeSpan.FromMilliseconds(150);
         _frameTimer.IsRepeating = false;
@@ -113,6 +148,27 @@ internal sealed class TimelinePage
         tools.Children.Add(Add("earlier", Ui.Button(l["studio.editor.moveEarlier"], () => _vm.MoveBy(-1))));
         tools.Children.Add(Add("later", Ui.Button(l["studio.editor.moveLater"], () => _vm.MoveBy(1))));
         tools.Children.Add(Add("delete", Ui.Button(l["studio.editor.delete"], () => _vm.Delete())));
+
+        // Cut range row (matches web StudioTimeline.tsx — works on both local and server timelines).
+        _cutStart = new TextBox { Header = l["studio.editor.cutStart"], PlaceholderText = "0.0", Width = 140, FlowDirection = FlowDirection.LeftToRight };
+        _cutEnd = new TextBox { Header = l["studio.editor.cutEnd"], PlaceholderText = "5.0", Width = 140, FlowDirection = FlowDirection.LeftToRight };
+        _cutStart.KeyDown += OnCutKey;
+        _cutEnd.KeyDown += OnCutKey;
+        var cutButton = Add("cutRange", Ui.Button(l["studio.editor.cutRange"], SubmitCutRange, id: "EditorCutRange"));
+        cutButton.VerticalAlignment = VerticalAlignment.Bottom;
+        var cutRow = Ui.Row();
+        cutRow.Children.Add(_cutStart);
+        cutRow.Children.Add(_cutEnd);
+        cutRow.Children.Add(cutButton);
+
+        if (_server != null)
+        {
+            _appendVideoCombo.Header = l["studio.editor.server.appendSource"];
+            var appendBtn = Add("appendChannel", Ui.Button(l["studio.editor.server.appendClip"], () => _ = AppendChannelVideoAsync(), id: "EditorAppendChannel"));
+            appendBtn.VerticalAlignment = VerticalAlignment.Bottom;
+            _appendRow.Children.Add(_appendVideoCombo);
+            _appendRow.Children.Add(appendBtn);
+        }
 
         _position = Ui.Text("", dim: true);
 
@@ -238,6 +294,13 @@ internal sealed class TimelinePage
         var body = new StackPanel { Spacing = 12 };
         body.Children.Add(project);
         body.Children.Add(tools);
+        body.Children.Add(cutRow);
+        if (_server != null)
+        {
+            body.Children.Add(_appendRow);
+            body.Children.Add(_appendError);
+        }
+
         body.Children.Add(_position);
         body.Children.Add(_error);
         body.Children.Add(_exportRow);
@@ -247,6 +310,13 @@ internal sealed class TimelinePage
         body.Children.Add(_empty);
         body.Children.Add(Ui.Text(l["studio.editor.hint"], dim: true));
         var page = new StackPanel { Spacing = 18, Padding = new Thickness(24, 16, 24, 24) };
+        if (_server != null)
+        {
+            BuildServerPanel();
+            _serverCardFrame = LanternGlass.Card(_serverCard);
+            page.Children.Add(_serverCardFrame);
+        }
+
         page.Children.Add(LanternGlass.Card(body));
         page.Children.Add(LanternGlass.Card(lists));
         Root = new ScrollViewer { Content = page };
@@ -259,17 +329,80 @@ internal sealed class TimelinePage
         page.KeyboardAccelerators.Add(redo);
 
         _vm.PropertyChanged += (_, _) => Render();
+        if (_server != null) _server.PropertyChanged += (_, _) => Render();
         Render();
     }
 
     public ScrollViewer Root { get; }
 
-    /// <summary>CI: whether preview frame decoding, clip waveforms, and title overlay rendering have settled.</summary>
+    /// <summary>CI: whether preview frame decoding, clip waveforms, server project loading, and title overlay rendering have settled.</summary>
     public bool IsSceneSettled =>
         !_vm.IsBusy
         && !_vm.IsExporting
-        && (_vm.Clips.Count == 0 || (!_frameBusy && _frameKey == _frameWanted && _vm.Clips.All(c => _waves.TryGet(c.Path, out _))))
+        && !(_server?.IsLoadingProject ?? false)
+        && !(_server?.IsLoadingVideos ?? false)
+        && (_vm.Clips.Count == 0
+            || _vm.IsServerProject
+            || (!_frameBusy && _frameKey == _frameWanted && _vm.Clips.All(c => !EdlProject.IsLocalMediaPath(c.Path) || _waves.TryGet(c.Path, out _))))
         && (_vm.TitlesOnScreen.Count == 0 || _overlay.Source != null);
+
+    private void BuildServerPanel()
+    {
+        var head = new Grid { ColumnSpacing = 8 };
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var heading = CardTitle(_l["studio.editor.server.heading"]);
+        heading.VerticalAlignment = VerticalAlignment.Center;
+        head.Children.Add(heading);
+        var headButtons = Ui.Row();
+        headButtons.Children.Add(Add("serverLocal", Ui.Button(_l["studio.editor.server.localProject"], () => _server?.CloseServerProject(), id: "EditorServerLocal")));
+        headButtons.Children.Add(Add("serverSave", Ui.Button(_l["studio.editor.server.save"], () => _ = _server!.SaveProjectAsync(), id: "EditorServerSave")));
+        headButtons.Children.Add(Add("serverExport", Ui.Button(_l["studio.editor.server.export"], () => _ = _server!.StartExportAsync(), accent: true, id: "EditorServerExport")));
+        Grid.SetColumn(headButtons, 1);
+        head.Children.Add(headButtons);
+        _serverCard.Children.Add(head);
+
+        _serverVideoCombo.Header = _l["studio.editor.server.pickVideo"];
+        var openBtn = Add("serverOpen", Ui.Button(_l["studio.editor.server.openVideo"], () => _ = OpenSelectedServerVideoAsync(), id: "EditorServerOpen"));
+        openBtn.VerticalAlignment = VerticalAlignment.Bottom;
+        var picker = Ui.Row();
+        picker.Children.Add(_serverVideoCombo);
+        picker.Children.Add(openBtn);
+        _serverCard.Children.Add(picker);
+
+        Ui.Status(_serverActiveLabel, null);
+        _serverCard.Children.Add(_serverActiveLabel);
+
+        // Caption timing review banner + Dismiss button.
+        var reviewText = Ui.Text(_l["studio.editor.server.reviewCaptions"]);
+        reviewText.VerticalAlignment = VerticalAlignment.Center;
+        _captionReviewBanner.Children.Add(reviewText);
+        _captionReviewBanner.Children.Add(Add("dismissCaptionReview", Ui.Button(_l["studio.editor.server.dismissCaptionReview"], () => _ = _server!.DismissCaptionReviewAsync(), id: "EditorDismissCaptionReview")));
+        _serverCard.Children.Add(_captionReviewBanner);
+
+        // Revision conflict notice + Reload latest button.
+        var conflictText = Ui.Text(_l["studio.editor.server.conflict"]);
+        conflictText.Foreground = LanternGlass.Res("StudioDangerBrush");
+        conflictText.VerticalAlignment = VerticalAlignment.Center;
+        _conflictRow.Children.Add(conflictText);
+        _conflictRow.Children.Add(Add("serverReload", Ui.Button(_l["studio.editor.server.reload"], () => _ = _server!.ReloadProjectAsync(), id: "EditorServerReload")));
+        _serverCard.Children.Add(_conflictRow);
+
+        _serverCard.Children.Add(_serverErrorNotice);
+        _serverCard.Children.Add(_serverInfoNotice);
+
+        // Server MP4 export & publish status + actions (two compact rows so nothing clips at 1024px).
+        _serverExportBox.Children.Add(_serverExportStatusRow);
+        _serverExportActions.Children.Add(Add("serverRetryExport", Ui.Button(_l["studio.editor.server.retry"], () => _ = _server!.RetryExportAsync(), id: "EditorServerRetry")));
+        _serverExportActions.Children.Add(Add("serverDownload", Ui.Button(_l["studio.editor.server.download"], () => _ = DownloadServerExportAsync(), id: "EditorServerDownload")));
+        _serverPublishActions.Children.Add(Add("serverReplace", Ui.Button(_l["studio.editor.server.replace"], () => _ = _server!.PublishAsync(StudioPublishMode.Replace), id: "EditorServerReplace")));
+        _serverPublishActions.Children.Add(Add("serverSaveDraft", Ui.Button(_l["studio.editor.server.saveDraft"], () => _ = _server!.PublishAsync(StudioPublishMode.Draft), id: "EditorServerSaveDraft")));
+        _serverPublishActions.Children.Add(Add("serverRestore", Ui.Button(_l["studio.editor.server.restore"], () => _ = _server!.PublishAsync(StudioPublishMode.Revert), id: "EditorServerRestore")));
+        _serverExportBox.Children.Add(_serverExportActions);
+        _serverExportBox.Children.Add(_serverPublishActions);
+        _serverExportBox.Children.Add(_serverPublishRow);
+        _serverCard.Children.Add(_serverExportBox);
+    }
 
     /// <summary>An icon and a name for each lane, level with it, as in the first Timeline picture.</summary>
     private StackPanel LaneNames()
@@ -358,7 +491,9 @@ internal sealed class TimelinePage
         try
         {
             var clips = _vm.Clips;
-            var busy = _vm.IsBusy || _vm.IsExporting;
+            var serverBusy = _server?.IsBusy == true;
+            var busy = _vm.IsBusy || _vm.IsExporting || serverBusy;
+            var serverMode = _server?.IsServerMode == true;
             _buttons["split"].IsEnabled = !busy && _vm.CanSplit;
             _buttons["trimStart"].IsEnabled = !busy && _vm.CanTrimStart;
             _buttons["trimEnd"].IsEnabled = !busy && _vm.CanTrimEnd;
@@ -366,14 +501,16 @@ internal sealed class TimelinePage
             var index = _vm.Target is { } t ? clips.ToList().FindIndex(c => c.ClipId == t.ClipId) : -1;
             _buttons["earlier"].IsEnabled = !busy && index > 0;
             _buttons["later"].IsEnabled = !busy && index >= 0 && index < clips.Count - 1;
-            _buttons["delete"].IsEnabled = !busy && _vm.Target != null;
+            _buttons["delete"].IsEnabled = !busy && _vm.CanDelete;
             _buttons["undo"].IsEnabled = !busy && _vm.CanUndo;
             _buttons["redo"].IsEnabled = !busy && _vm.CanRedo;
+            _buttons["cutRange"].IsEnabled = !busy && clips.Count > 0;
             _buttons["export"].IsEnabled = _vm.CanExport;
-            _buttons["save"].IsEnabled = !busy && clips.Count > 0;
-            _buttons["add"].IsEnabled = !busy;
+            _buttons["save"].IsEnabled = !busy && !serverMode && clips.Count > 0;
+            _buttons["add"].IsEnabled = !busy && !serverMode;
             _buttons["open"].IsEnabled = !busy;
-            _buttons["new"].IsEnabled = !busy && (clips.Count > 0 || _vm.CanUndo);
+            _buttons["new"].IsEnabled = !busy && (clips.Count > 0 || _vm.CanUndo || serverMode);
+            RenderServer();
             var title = _vm.SelectedTitle;
             _buttons["addTitle"].Visibility = title == null ? Visibility.Visible : Visibility.Collapsed;
             _buttons["addTitle"].IsEnabled = !busy && _vm.CanAddTitle;
@@ -431,6 +568,204 @@ internal sealed class TimelinePage
         RequestFrame();
     }
 
+    private void RenderServer()
+    {
+        if (_server == null || _serverCardFrame == null) return;
+        var canEdit = _server.CanEdit;
+        _serverCardFrame.Visibility = canEdit ? Visibility.Visible : Visibility.Collapsed;
+        if (!canEdit)
+        {
+            _appendRow.Visibility = Visibility.Collapsed;
+            Ui.Show(_appendError, null);
+            return;
+        }
+
+        var videos = _server.ChannelVideos;
+        var videoKey = string.Join("|", videos.Select(v => v.Id + ":" + _server.VideoTitle(v)));
+        if (videoKey != _videoIdsKey)
+        {
+            _videoIdsKey = videoKey;
+            _serverVideoCombo.ItemsSource = videos.Select(_server.VideoTitle).ToList();
+            if (videos.Count > 0 && _serverVideoCombo.SelectedIndex < 0) _serverVideoCombo.SelectedIndex = 0;
+        }
+
+        if (_server.ActiveVideo is { } active)
+        {
+            var idx = videos.ToList().FindIndex(v => v.Id == active.Id);
+            if (idx >= 0 && _serverVideoCombo.SelectedIndex != idx) _serverVideoCombo.SelectedIndex = idx;
+        }
+
+        var mode = _server.IsServerMode;
+        _buttons["serverOpen"].IsEnabled = !_server.IsBusy && videos.Count > 0;
+        _buttons["serverLocal"].Visibility = mode ? Visibility.Visible : Visibility.Collapsed;
+        _buttons["serverLocal"].IsEnabled = !_server.IsBusy;
+        _buttons["serverSave"].Visibility = mode ? Visibility.Visible : Visibility.Collapsed;
+        _buttons["serverSave"].IsEnabled = _server.CanSave;
+        _buttons["serverExport"].Visibility = mode ? Visibility.Visible : Visibility.Collapsed;
+        _buttons["serverExport"].IsEnabled = _server.CanStartExport;
+
+        Ui.Status(_serverActiveLabel, mode && _server.ActiveVideo != null
+            ? _l.Format("studio.editor.server.editing", Localizer.Isolate(_server.VideoTitle(_server.ActiveVideo)))
+            : null);
+
+        _captionReviewBanner.Visibility = _server.CaptionTimingReview && mode ? Visibility.Visible : Visibility.Collapsed;
+        _buttons["dismissCaptionReview"].IsEnabled = _server.CanDismissCaptionReview;
+
+        _conflictRow.Visibility = _server.HasConflict && mode ? Visibility.Visible : Visibility.Collapsed;
+        _buttons["serverReload"].IsEnabled = !_server.IsBusy;
+
+        if (_server.Notice is { } notice && !(_server.HasConflict && notice.Key == "studio.editor.server.conflict"))
+        {
+            Ui.Show(_serverErrorNotice, notice.IsError ? notice.Text(_l) : null);
+            Ui.Show(_serverInfoNotice, notice.IsError ? null : notice.Text(_l));
+        }
+        else
+        {
+            Ui.Show(_serverErrorNotice, null);
+            Ui.Show(_serverInfoNotice, null);
+        }
+
+        // Append channel video controls
+        var appendable = _server.AppendableVideos;
+        var appendKey = string.Join("|", appendable.Select(v => v.Id + ":" + _server.VideoTitle(v)));
+        if (appendKey != _appendIdsKey)
+        {
+            _appendIdsKey = appendKey;
+            _appendVideoCombo.ItemsSource = appendable.Select(_server.VideoTitle).ToList();
+            if (appendable.Count > 0 && _appendVideoCombo.SelectedIndex < 0) _appendVideoCombo.SelectedIndex = 0;
+        }
+
+        _appendRow.Visibility = mode && appendable.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _buttons["appendChannel"].IsEnabled = mode && !_server.IsBusy && appendable.Count > 0;
+        Ui.Show(_appendError, _server.AppendErrorKey is { } aKey ? _l[aKey] : null);
+
+        // Server export & publication section
+        var showExportSection = mode && (_server.Export != null || _server.Publication != null || !string.IsNullOrEmpty(_server.ActiveExportId));
+        _serverExportBox.Visibility = showExportSection ? Visibility.Visible : Visibility.Collapsed;
+        _serverExportStatusRow.Children.Clear();
+        if (_server.Export is { } export)
+        {
+            if (export.Status == StudioExportStatus.Queued)
+            {
+                if (!AlUmmahNow.App.Demo.DemoHooks.Demo) _serverExportStatusRow.Children.Add(new ProgressRing { Width = 18, Height = 18, IsActive = true });
+                _serverExportStatusRow.Children.Add(Ui.Text(_l["studio.editor.server.exporting"]));
+            }
+            else if (export.Status == StudioExportStatus.Failed)
+            {
+                var failedText = string.IsNullOrEmpty(export.FailureReason)
+                    ? _l["studio.editor.server.exportFailed"]
+                    : _l.Format("studio.editor.server.exportFailedReason", export.FailureReason!);
+                var lbl = Ui.Text(failedText);
+                lbl.Foreground = LanternGlass.Res("StudioDangerBrush");
+                _serverExportStatusRow.Children.Add(lbl);
+            }
+            else
+            {
+                _serverExportStatusRow.Children.Add(Ui.Text(_l["studio.editor.server.exportReady"]));
+            }
+        }
+
+        var isFailed = _server.Export?.Status == StudioExportStatus.Failed;
+        var isReady = _server.Export?.Status == StudioExportStatus.Ready;
+        _buttons["serverRetryExport"].Visibility = isFailed ? Visibility.Visible : Visibility.Collapsed;
+        _buttons["serverRetryExport"].IsEnabled = _server.CanStartExport;
+        _buttons["serverDownload"].Visibility = isReady ? Visibility.Visible : Visibility.Collapsed;
+        _buttons["serverDownload"].IsEnabled = _server.CanDownloadExport;
+        _buttons["serverReplace"].Visibility = isReady && _server.CanPublish ? Visibility.Visible : Visibility.Collapsed;
+        _buttons["serverReplace"].IsEnabled = _server.CanReplaceMedia;
+        _buttons["serverSaveDraft"].Visibility = isReady && _server.CanPublish ? Visibility.Visible : Visibility.Collapsed;
+        _buttons["serverSaveDraft"].IsEnabled = _server.CanSaveAsNew;
+        _buttons["serverRestore"].Visibility = _server.CanPublish && !string.IsNullOrEmpty(_server.ActiveExportId) ? Visibility.Visible : Visibility.Collapsed;
+        _buttons["serverRestore"].IsEnabled = _server.CanRestoreOriginal;
+        _serverExportActions.Visibility = isFailed || isReady ? Visibility.Visible : Visibility.Collapsed;
+        _serverPublishActions.Visibility = _server.CanPublish && (isReady || !string.IsNullOrEmpty(_server.ActiveExportId)) ? Visibility.Visible : Visibility.Collapsed;
+
+        _serverPublishRow.Children.Clear();
+        if (_server.Publication is { } pub)
+        {
+            if (pub.Status == StudioPublicationStatus.Processing)
+            {
+                if (!AlUmmahNow.App.Demo.DemoHooks.Demo) _serverPublishRow.Children.Add(new ProgressRing { Width = 18, Height = 18, IsActive = true });
+                _serverPublishRow.Children.Add(Ui.Text(_l["studio.editor.server.processing"]));
+            }
+            else if (pub.Status == StudioPublicationStatus.Failed)
+            {
+                var lbl = Ui.Text(_l["studio.editor.server.failed"]);
+                lbl.Foreground = LanternGlass.Res("StudioDangerBrush");
+                _serverPublishRow.Children.Add(lbl);
+            }
+            else
+            {
+                _serverPublishRow.Children.Add(Ui.Text(_l["studio.editor.server.published"]));
+                if (_server.PublishedDraftVideoId != null && _server.OpenDraftVideo != null)
+                {
+                    _serverPublishRow.Children.Add(Ui.Button(_l["studio.editor.server.draftLink"], _server.OpenPublishedDraft));
+                }
+            }
+        }
+    }
+
+    private void OnCutKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != global::Windows.System.VirtualKey.Enter) return;
+        SubmitCutRange();
+        e.Handled = true;
+    }
+
+    private void SubmitCutRange()
+    {
+        if (!TryParseSeconds(_cutStart.Text, out var startMs) || !TryParseSeconds(_cutEnd.Text, out var endMs))
+        {
+            _vm.CutRange(-1, -1);
+            return;
+        }
+
+        if (_vm.CutRange(startMs, endMs))
+        {
+            _cutStart.Text = "";
+            _cutEnd.Text = "";
+        }
+    }
+
+    private static bool TryParseSeconds(string? text, out long ms)
+    {
+        ms = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (!double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || !double.IsFinite(seconds))
+        {
+            return false;
+        }
+
+        ms = (long)Math.Round(seconds * 1000.0);
+        return true;
+    }
+
+    private async Task OpenSelectedServerVideoAsync()
+    {
+        if (_server == null) return;
+        var index = _serverVideoCombo.SelectedIndex;
+        if (index < 0 || index >= _server.ChannelVideos.Count) return;
+        await _server.OpenVideoAsync(_server.ChannelVideos[index]);
+    }
+
+    private async Task AppendChannelVideoAsync()
+    {
+        if (_server == null) return;
+        var list = _server.AppendableVideos;
+        var index = _appendVideoCombo.SelectedIndex;
+        if (index < 0 || index >= list.Count) return;
+        await _server.AppendChannelVideoAsync(list[index]);
+    }
+
+    private async Task DownloadServerExportAsync()
+    {
+        if (_server?.ActiveVideo is not { } video || !_server.CanDownloadExport) return;
+        if (await _pickSave(StudioProjectsRules.SuggestedDownloadName(video.Id), "MP4", ".mp4") is { } path)
+        {
+            await _server.DownloadExportAsync(path);
+        }
+    }
+
     /// <summary>The titles at the playhead, drawn by the export's painter onto a transparent picture over the frame.</summary>
     private async Task DrawOverlayAsync()
     {
@@ -459,7 +794,7 @@ internal sealed class TimelinePage
     /// <summary>Asks MediaComposition for the picture at the playhead, at most one at a time; the newest request wins.</summary>
     private void RequestFrame()
     {
-        if (_vm.Clips.Count == 0)
+        if (_vm.Clips.Count == 0 || _vm.IsServerProject || _vm.Clips.Any(c => !EdlProject.IsLocalMediaPath(c.Path)))
         {
             _frame.Source = null;
             _frameKey = null;
@@ -621,6 +956,7 @@ internal sealed class TimelinePage
     /// <summary>The clip's part of its file's waveform: a bar every 4 px, as tall as the loudest sound under it.</summary>
     private void Wave(FlatClip c, double left, double w, Lane lane, Brush brush)
     {
+        if (!EdlProject.IsLocalMediaPath(c.Path)) return;
         if (!_waves.TryGet(c.Path, out var peaks) || peaks == null) return;
         const double inset = 6;
         var heights = Waveform.Columns(peaks, c.InMs, c.OutMs, (int)Math.Max(0, (w - (2 * inset)) / 4));

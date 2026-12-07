@@ -108,6 +108,7 @@ IStudioSourcesApi sourcesApi;
 IStudioSocialApi socialApi;
 IStudioSiteApi siteApi;
 IStudioChannelSettingsApi channelSettingsApi;
+IStudioProjectsApi projectsApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
 // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
 var probe = new CoreMediaProbe();
@@ -151,6 +152,7 @@ if (demo)
     socialApi = new DemoStudioSocial(localizer.Language);
     siteApi = new DemoStudioSite(localizer.Language);
     channelSettingsApi = new DemoStudioChannelSettings(localizer.Language);
+    projectsApi = new DemoStudioProjects(localizer.Language);
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -175,6 +177,7 @@ else
     socialApi = new StudioSocialClient(http);
     siteApi = new StudioSiteClient(http);
     channelSettingsApi = new StudioChannelSettingsClient(http);
+    projectsApi = new StudioProjectsClient(http);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -328,7 +331,21 @@ app.OnActivate += (_, _) =>
     var encodePage = new EncodePage(localizer, encode, window.Window);
     var titlePainter = new CairoTitlePainter();
     var editorVm = new EditorViewModel(new CoreEdlEditing(), probe, new GesTimelineRenderer(), painter: titlePainter);
-    var timeline = new TimelinePage(localizer, editorVm, uploadsVm, window.Window, titlePainter);
+    var serverProjectVm = new ServerProjectViewModel(shell, api, projectsApi, editorVm, language: () => localizer.Language)
+    {
+        OpenDraftVideo = id =>
+        {
+            if (shell.ActiveChannel is not { } ch) return;
+            window.ShowPage(StudioPages.Videos);
+            _ = videos.EditAsync(api, ch.Id, id);
+        },
+    };
+    videos.OpenTimeline = video =>
+    {
+        window.ShowPage(StudioPages.Timeline);
+        _ = serverProjectVm.OpenVideoAsync(video);
+    };
+    var timeline = new TimelinePage(localizer, editorVm, uploadsVm, window.Window, titlePainter, serverProjectVm);
     var captionsVm = new CaptionsViewModel(shell, api, captionsApi, transcriber);
     var captions = new CaptionsPage(localizer, captionsVm, window.Window);
     var insightsVm = new InsightsViewModel(shell, api, insightsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
@@ -510,6 +527,7 @@ app.OnActivate += (_, _) =>
             // Titles: both titles placed, in the brand kit's look with its logo, and (export) drawn into the video.
             "editor-titles" => editorVm.Clips.Count >= 3 && editorVm.Titles.Count == EditorScenes.Titles.Count && editorVm.BrandLogo != null
                 && editorVm.TitlesOnScreen.Count == 1 && (automation != "export" || titleInExport == true),
+            var s when ServerProjectScenes.Is(s) => ServerProjectScenes.Ok(serverProjectVm, editorVm, s),
             _ => true,
         },
         _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
@@ -550,6 +568,7 @@ app.OnActivate += (_, _) =>
     app.OnShutdown += (_, _) =>
     {
         closing.Cancel();
+        serverProjectVm.Dispose();
         liveVm.ClearCopiedSecret();
         uploadsVm.Dispose();
     };
@@ -640,6 +659,7 @@ app.OnActivate += (_, _) =>
                 }
             }
             else if (scene is "editor" or "editor-titles") _ = RunEditorSceneAsync();
+            else if (ServerProjectScenes.Is(scene)) _ = ServerProjectScenes.RunAsync(serverProjectVm, scene);
             else if (YoutubeImportScenes.Is(scene)) _ = RunYoutubeSceneAsync();
             else if (scene is not ("dashboard-welcome" or "dashboard-invite")) videos.RunScene(scene);
             return false;

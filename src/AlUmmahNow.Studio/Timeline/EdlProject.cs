@@ -114,8 +114,8 @@ public static class EdlProject
         return doc.RootElement.TryGetProperty("sources", out var s) && s.ValueKind == JsonValueKind.Array ? s.GetArrayLength() : 0;
     }
 
-    /// <summary>The source's file name, for clip labels.</summary>
-    public static IReadOnlyDictionary<string, string> SourceNames(string json)
+    /// <summary>The source's display name (a server video title override, else file name), for clip labels.</summary>
+    public static IReadOnlyDictionary<string, string> SourceNames(string json, IReadOnlyDictionary<string, string>? overrides = null)
     {
         using var doc = JsonDocument.Parse(json);
         var names = new Dictionary<string, string>();
@@ -123,11 +123,110 @@ public static class EdlProject
         {
             foreach (var src in s.EnumerateArray())
             {
-                if (src.TryGetProperty("id", out var id) && src.TryGetProperty("path", out var p)) names[id.GetString() ?? ""] = Path.GetFileNameWithoutExtension(p.GetString() ?? "");
+                if (src.TryGetProperty("id", out var idEl) && src.TryGetProperty("path", out var pEl))
+                {
+                    var id = idEl.GetString() ?? "";
+                    var path = pEl.GetString() ?? "";
+                    if (overrides != null && overrides.TryGetValue(id, out var custom) && !string.IsNullOrWhiteSpace(custom))
+                    {
+                        names[id] = custom;
+                    }
+                    else if (overrides != null && StudioProjectsRules.SourceVideoId(path) is { } vid && overrides.TryGetValue(vid, out var byVideo) && !string.IsNullOrWhiteSpace(byVideo))
+                    {
+                        names[id] = byVideo;
+                    }
+                    else if (StudioProjectsRules.SourceVideoId(path) is { } serverVideoId)
+                    {
+                        names[id] = serverVideoId;
+                    }
+                    else
+                    {
+                        names[id] = Path.GetFileNameWithoutExtension(path);
+                    }
+                }
             }
         }
 
         return names;
+    }
+
+    /// <summary>True when a source path references a server video (<c>aun:video:&lt;id&gt;</c>).</summary>
+    public static bool IsServerSource(string? path) => StudioProjectsRules.SourceVideoId(path) != null;
+
+    /// <summary>
+    /// Replaces an existing source with the same id or appends <paramref name="sourceJson"/> to <c>sources</c>,
+    /// keeping <c>sources[0]</c> and <c>settings</c> untouched (web <c>StudioTimeline.tsx</c>).
+    /// </summary>
+    public static string UpsertSourceJson(string projectJson, string sourceJson)
+    {
+        var project = Parse(projectJson);
+        var source = Parse(sourceJson);
+        var id = source["id"]?.GetValue<string>();
+        if (string.IsNullOrEmpty(id)) throw new JsonException("Source has no id");
+        var sources = project["sources"] as JsonArray ?? new JsonArray();
+        project["sources"] = sources;
+        for (var i = 0; i < sources.Count; i++)
+        {
+            if (sources[i]?["id"]?.GetValue<string>() == id)
+            {
+                sources[i] = source;
+                return project.ToJsonString();
+            }
+        }
+
+        sources.Add(source);
+        return project.ToJsonString();
+    }
+
+    /// <summary>Reads the project's primary source (<c>sources[0]</c>): id, durationMs, and raw JSON.</summary>
+    public static (string Id, long DurationMs, string Json)? PrimarySource(string projectJson)
+    {
+        using var doc = JsonDocument.Parse(projectJson);
+        if (!doc.RootElement.TryGetProperty("sources", out var sources) || sources.ValueKind != JsonValueKind.Array || sources.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        var first = sources[0];
+        var id = first.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String ? idEl.GetString() : null;
+        var duration = first.TryGetProperty("durationMs", out var durEl) && durEl.TryGetInt64(out var d) ? d : 0;
+        if (string.IsNullOrEmpty(id) || duration <= 0) return null;
+        return (id!, duration, first.GetRawText());
+    }
+
+    /// <summary>
+    /// Drops secondary sources no clip references while keeping <c>sources[0]</c>, matching shared-types
+    /// <c>pruneStudioTimelineSources</c>.
+    /// </summary>
+    public static string PruneUnusedSources(string projectJson)
+    {
+        var project = Parse(projectJson);
+        if (project["sources"] is not JsonArray sources || sources.Count <= 1) return projectJson;
+        var referenced = new HashSet<string>(StringComparer.Ordinal);
+        if (project["tracks"] is JsonArray tracks)
+        {
+            foreach (var track in tracks.OfType<JsonObject>())
+            {
+                if (track["clips"] is not JsonArray clips) continue;
+                foreach (var clip in clips.OfType<JsonObject>())
+                {
+                    if (clip["sourceId"]?.GetValue<string>() is { Length: > 0 } sid) referenced.Add(sid);
+                }
+            }
+        }
+
+        var changed = false;
+        for (var i = sources.Count - 1; i >= 1; i--)
+        {
+            var sid = sources[i]?["id"]?.GetValue<string>();
+            if (sid == null || !referenced.Contains(sid))
+            {
+                sources.RemoveAt(i);
+                changed = true;
+            }
+        }
+
+        return changed ? project.ToJsonString() : projectJson;
     }
 
     /// <summary>

@@ -91,6 +91,9 @@ internal sealed class VideosPage
     /// <summary>"Upload again": the window opens the Upload page.</summary>
     public Action? OpenUpload { get; set; }
 
+    /// <summary>"Edit video timeline" from Video Edit: switches to Timeline and loads the video's server project.</summary>
+    public Action<StudioVideo>? OpenTimeline { get; set; }
+
     /// <summary>The title-bar search: show this text in the search box and search for it.</summary>
     public void SearchFor(string text)
     {
@@ -883,7 +886,7 @@ internal sealed class VideosPage
     {
         CloseEditor();
         _editVm = editVm;
-        var page = Editor = new VideoEditPage(_l, editVm, _root, pickFile);
+        var page = Editor = new VideoEditPage(_l, editVm, _root, pickFile) { OpenTimeline = OpenTimeline };
         editVm.Saved += (_, _) => _ = _vm.EditSavedAsync(editVm.VideoId);
         editVm.UploadAgainRequested += (_, _) => OpenUpload?.Invoke();
         page.Closed += (_, _) => CloseEditor();
