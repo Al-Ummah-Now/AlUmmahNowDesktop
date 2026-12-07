@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Enumeration;
 using System.Text;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Upload;
@@ -27,9 +28,10 @@ public sealed record ReuploadMatch(StudioVideo Video, string FilePath, long File
 /// <summary>What a scanned folder holds for the channel's videos that need uploading again.</summary>
 public sealed class ReuploadScanResult
 {
-    public ReuploadScanResult(string folder, IReadOnlyList<ReuploadMatch> matched, IReadOnlyList<ReuploadMatch> ambiguous, IReadOnlyList<StudioVideo> unmatched, int scannedFileCount)
+    public ReuploadScanResult(string folder, IReadOnlyList<ReuploadMatch> matched, IReadOnlyList<ReuploadMatch> ambiguous, IReadOnlyList<StudioVideo> unmatched, int scannedFileCount, string channelId = "")
     {
         Folder = folder;
+        ChannelId = channelId;
         Matched = matched;
         Ambiguous = ambiguous;
         Unmatched = unmatched;
@@ -37,6 +39,9 @@ public sealed class ReuploadScanResult
     }
 
     public string Folder { get; }
+
+    /// <summary>The channel whose videos were looked for: the files are queued on it only.</summary>
+    public string ChannelId { get; }
 
     /// <summary>One file for one video, and that file for no other video.</summary>
     public IReadOnlyList<ReuploadMatch> Matched { get; }
@@ -70,7 +75,14 @@ public static class ReuploadFolderScanner
         v.FailureKind == "upload" && v.FailureRecovery == "upload_again"
         && (v.StudioStatus ?? StudioContentStatus.Failed) == StudioContentStatus.Failed;
 
-    /// <summary>The folder's video files, its subfolders' too; a folder that cannot be read is passed over.</summary>
+    /// <summary>How deep subfolders are read.</summary>
+    public const int MaxDepth = 32;
+
+    /// <summary>
+    /// The folder's video files, its subfolders' too. A folder that cannot be read is passed over, and so are hidden
+    /// (dot) folders such as <c>.git</c> or <c>.Trash-1000</c>, and folder links (junctions, symbolic links), which can
+    /// lead back up the tree. A linked file (a cloud placeholder) is still a file.
+    /// </summary>
     public static IReadOnlyList<string> VideoFilesIn(string folder)
     {
         if (!Directory.Exists(folder)) return Array.Empty<string>();
@@ -80,14 +92,17 @@ public static class ReuploadFolderScanner
             IgnoreInaccessible = true,
             AttributesToSkip = FileAttributes.System,
             ReturnSpecialDirectories = false,
+            MaxRecursionDepth = MaxDepth,
+        };
+        var entries = new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(), options)
+        {
+            ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory && !e.FileName.StartsWith(".") && UploadPlanner.IsVideo(e.FileName.ToString()),
+            ShouldRecursePredicate = (ref FileSystemEntry e) => EntersFolder(e.FileName, e.Attributes),
         };
         var files = new List<string>();
         try
         {
-            foreach (var path in Directory.EnumerateFiles(folder, "*", options))
-            {
-                if (UploadPlanner.IsVideo(path) && !Path.GetFileName(path).StartsWith('.')) files.Add(path);
-            }
+            files.AddRange(entries);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -98,15 +113,19 @@ public static class ReuploadFolderScanner
         return files;
     }
 
+    /// <summary>Whether a subfolder is read: not hidden (dot), not a link to another folder.</summary>
+    public static bool EntersFolder(ReadOnlySpan<char> name, FileAttributes attributes) =>
+        !name.StartsWith(".") && (attributes & FileAttributes.ReparsePoint) == 0;
+
     /// <summary>Scans <paramref name="folder"/> for <paramref name="videos"/> (those that do not need uploading again are left out).</summary>
-    public static ReuploadScanResult Scan(string folder, IEnumerable<StudioVideo> videos)
+    public static ReuploadScanResult Scan(string folder, IEnumerable<StudioVideo> videos, string channelId = "")
     {
         var files = VideoFilesIn(folder).Select(p => (Path: p, Size: SizeOf(p))).Where(f => f.Size > 0).ToList();
-        return Match(folder, files, videos);
+        return Match(folder, files, videos, channelId);
     }
 
     /// <summary>The pairing on its own, for files already listed with their sizes.</summary>
-    public static ReuploadScanResult Match(string folder, IReadOnlyList<(string Path, long Size)> files, IEnumerable<StudioVideo> videos)
+    public static ReuploadScanResult Match(string folder, IReadOnlyList<(string Path, long Size)> files, IEnumerable<StudioVideo> videos, string channelId = "")
     {
         var wanted = videos.Where(NeedsUploadAgain).GroupBy(v => v.Id).Select(g => g.First()).ToList();
         var stems = files.Select(f => Normalize(Path.GetFileNameWithoutExtension(f.Path))).ToList();
@@ -180,7 +199,7 @@ public static class ReuploadFolderScanner
             else ambiguous.Add(match);
         }
 
-        return new ReuploadScanResult(folder, matched, ambiguous, unmatched, files.Count);
+        return new ReuploadScanResult(folder, matched, ambiguous, unmatched, files.Count, channelId);
     }
 
     /// <summary>

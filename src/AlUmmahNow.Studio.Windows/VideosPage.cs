@@ -595,7 +595,7 @@ internal sealed class VideosPage
         var body = new StackPanel { Spacing = 8, MinWidth = 420 };
         body.Children.Add(new TextBlock
         {
-            Text = _l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.Isolate(folder)),
+            Text = _l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.IsolateLtr(folder)),
             TextWrapping = TextWrapping.Wrap,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         });
@@ -666,7 +666,7 @@ internal sealed class VideosPage
 
         Sync();
         if (await LanternGlass.Dialog(dialog, destructive: false).ShowAsync() != ContentDialogResult.Primary) return;
-        var queued = _uploads.QueueReuploads(review.Checked);
+        var queued = _uploads.QueueReuploads(review.Checked, review.Result.ChannelId);
         if (queued == 0) return;
         _vm.Notify(new NoticePart("studio.videos.reupload.queued", queued));
         OpenUpload?.Invoke();

@@ -1,5 +1,6 @@
 using System.Globalization;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Encode;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Studio.Videos;
@@ -62,6 +63,28 @@ public sealed class ReuploadFolderScanTests : IDisposable
         Assert.Equal(new[] { "a.mp4", "b.MKV", "c.mov" }, files.OrderBy(f => f, StringComparer.Ordinal));
         Assert.Empty(ReuploadFolderScanner.VideoFilesIn(Path.Combine(_dir, "missing")));
     }
+
+    [Fact]
+    public void PassesOverHiddenFoldersAndFolderLinks()
+    {
+        File("a.mp4");
+        File(".git/objects/b.mp4");
+        File(".Trash-1000/files/c.mp4");
+        File("sub/d.mp4");
+        // A link back up the tree (a junction on Windows) must not be followed, or the scan never ends
+        Directory.CreateSymbolicLink(Path.Combine(_dir, "sub", "loop"), _dir);
+        Directory.CreateSymbolicLink(Path.Combine(_dir, "elsewhere"), Path.Combine(_dir, "sub"));
+        var files = ReuploadFolderScanner.VideoFilesIn(_dir);
+        Assert.Equal(new[] { Path.Combine(_dir, "a.mp4"), Path.Combine(_dir, "sub", "d.mp4") }, files.OrderBy(f => f, StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("videos", FileAttributes.Directory, true)]
+    [InlineData(".git", FileAttributes.Directory, false)]
+    [InlineData(".Trash-1000", FileAttributes.Directory | FileAttributes.Hidden, false)]
+    [InlineData("junction", FileAttributes.Directory | FileAttributes.ReparsePoint, false)]
+    public void EntersOnlyRealVisibleFolders(string name, FileAttributes attributes, bool entered) =>
+        Assert.Equal(entered, ReuploadFolderScanner.EntersFolder(name, attributes));
 
     [Fact]
     public void MatchesByTitleInEitherLanguageAndByTheOriginalFilename()
@@ -290,6 +313,8 @@ public sealed class ReuploadFolderScanTests : IDisposable
         Assert.Equal(new[] { "v2", "v59" }, review!.Result.Matched.Select(m => m.Video.Id).OrderBy(i => i, StringComparer.Ordinal));
         Assert.Equal(48 - 2, review.Result.Unmatched.Count);
         Assert.Equal(48, review.Result.VideoCount);
+        Assert.Equal("c1", review.Result.ChannelId);
+        Assert.All(review.Result.Matched, m => Assert.Equal("c1", m.Video.ChannelId));
         Assert.Equal(3, review.Result.ScannedFileCount);
     }
 
@@ -311,6 +336,9 @@ public sealed class ReuploadFolderScanTests : IDisposable
     private sealed class Uploads : IUploadService
     {
         public readonly List<UploadSpec> Specs = new();
+
+        /// <summary>The server has the video at once (for the pre-encode).</summary>
+        public bool Started;
         public readonly Dictionary<string, UploadSnapshot> Items = new();
 
         public Uploads(string account) => AccountId = account;
@@ -323,7 +351,9 @@ public sealed class ReuploadFolderScanTests : IDisposable
         {
             Specs.Add(spec);
             var id = "up" + Specs.Count.ToString(CultureInfo.InvariantCulture);
-            Items[id] = new UploadSnapshot(id, spec.FilePath, spec.Title, UploadPhase.Queued, 0, 100, null, null);
+            Items[id] = Started
+                ? new UploadSnapshot(id, spec.FilePath, spec.Title, UploadPhase.Uploading, 0, 100, "vid-" + id, null)
+                : new UploadSnapshot(id, spec.FilePath, spec.Title, UploadPhase.Queued, 0, 100, null, null);
             return id;
         }
 
@@ -403,6 +433,65 @@ public sealed class ReuploadFolderScanTests : IDisposable
         // A file already in the queue is not queued twice
         Assert.Equal(0, uploads.QueueReuploads(new[] { new ReuploadMatch(plain, a, 10, ReuploadMatchReason.Title) }));
         Assert.Equal(3, service.Specs.Count);
+        uploads.Dispose();
+    }
+
+    [Fact]
+    public async Task QueuesOnlyOnTheChannelThatWasScanned()
+    {
+        var (_, shell, api) = Channel();
+        await shell.InitializeAsync();
+        Uploads? service = null;
+        var state = Directory.CreateDirectory(Path.Combine(_dir, "state")).FullName;
+        var uploads = new UploadsViewModel(shell, api, a => service = new Uploads(a), state);
+        var mine = Failed("v1", "Mine");
+        mine.ChannelId = "c1";
+        var other = Failed("v2", "Other");
+        other.ChannelId = "c2";
+        var unknown = Failed("v3", "Unknown channel");
+
+        // Scanned on another channel than the active one: nothing
+        Assert.Equal(0, uploads.QueueReuploads(new[] { new ReuploadMatch(mine, File("a.mp4"), 10, ReuploadMatchReason.Title) }, "c2"));
+        Assert.Empty(service!.Specs);
+
+        // Another channel's video is left out; one with no channel named is the active channel's
+        Assert.Equal(2, uploads.QueueReuploads(new[]
+        {
+            new ReuploadMatch(other, File("b.mp4"), 10, ReuploadMatchReason.Title),
+            new ReuploadMatch(mine, File("a.mp4"), 10, ReuploadMatchReason.Title),
+            new ReuploadMatch(unknown, File("c.mp4"), 10, ReuploadMatchReason.Title),
+        }, "c1"));
+        Assert.Equal(new[] { "v1", "v3" }, service.Specs.Select(s => s.ReuploadVideoId));
+        Assert.All(service.Specs, s => Assert.Equal("c1", s.ChannelId));
+        uploads.Dispose();
+    }
+
+    [Fact]
+    public async Task PreEncodesWhenItIsOn()
+    {
+        var (_, shell, api) = Channel();
+        await shell.InitializeAsync();
+        Uploads? service = null;
+        var state = Directory.CreateDirectory(Path.Combine(_dir, "state")).FullName;
+        var uploads = new UploadsViewModel(shell, api, a => service = new Uploads(a) { Started = true }, state);
+        var media = new AlUmmahNow.Studio.Demo.DemoRenditionPackaging();
+        var work = Directory.CreateDirectory(Path.Combine(_dir, "work")).FullName;
+        uploads.PreEncoder = new PreEncodeCoordinator(() => new LocalRenditionJob(media, media, media, new AlUmmahNow.Studio.Demo.DemoStudioServices())
+        {
+            ConfigureUploader = u =>
+            {
+                u.Read = _ => new byte[8];
+                u.Pause = (_, _) => Task.CompletedTask;
+            },
+        }, work);
+
+        uploads.QueueReuploads(new[] { new ReuploadMatch(Failed("v1", "Off"), File("a.mp4"), 10, ReuploadMatchReason.Title) });
+        Assert.Null(uploads.PreEncoder.StatusOf("up1"));
+
+        uploads.PreEncode = true;
+        uploads.QueueReuploads(new[] { new ReuploadMatch(Failed("v2", "On"), File("b.mp4"), 10, ReuploadMatchReason.Title) });
+        Assert.NotNull(uploads.PreEncoder.StatusOf("up2"));
+        Assert.Null(uploads.PreEncoder.StatusOf("up1"));
         uploads.Dispose();
     }
 
