@@ -30,6 +30,7 @@ public sealed partial class EditorViewModel : ObservableObject
     private readonly ITitlePainter? _painter;
     private readonly Func<DateTimeOffset> _now;
     private readonly SnapshotHistory<string> _history;
+    private readonly Dictionary<string, string> _sourceTitles = new(StringComparer.Ordinal);
     private string _saved;
     private CancellationTokenSource? _export;
     private int _nextId;
@@ -44,6 +45,7 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] private double _exportProgress;
     [ObservableProperty] private string? _exportedPath;
     [ObservableProperty] private string? _selectedTitleId;
+    [ObservableProperty] private bool _isServerProject;
 
     /// <summary>The account's saved brand kit: new titles take its colours, and drawing takes its template and logo.</summary>
     [ObservableProperty] private BrandKit _brand = new();
@@ -71,7 +73,14 @@ public sealed partial class EditorViewModel : ObservableObject
 
     public bool IsDirty => _history.Current != _saved;
 
-    public IReadOnlyList<FlatClip> Clips => Timeline.Tracks.FirstOrDefault(t => t.Id == EdlProject.VideoTrack)?.Clips ?? Array.Empty<FlatClip>();
+    private FlatTrack? VideoTrack =>
+        Timeline.Tracks.FirstOrDefault(t => t.Kind == "video")
+        ?? Timeline.Tracks.FirstOrDefault(t => t.Id == EdlProject.VideoTrack);
+
+    /// <summary>The active video track's id ("v1" on local projects, "video" on server projects).</summary>
+    public string VideoTrackId => VideoTrack?.Id ?? EdlProject.VideoTrack;
+
+    public IReadOnlyList<FlatClip> Clips => VideoTrack?.Clips ?? Array.Empty<FlatClip>();
 
     public FlatClip? Selected => Clips.FirstOrDefault(c => c.ClipId == SelectedClipId);
 
@@ -103,7 +112,17 @@ public sealed partial class EditorViewModel : ObservableObject
 
     public bool CanJoin => Target is { } c && Next(c) is { } n && n.SourceId == c.SourceId && n.TimelineStartMs == End(c) && n.InMs == c.OutMs;
 
-    public bool CanExport => Clips.Count > 0 && !IsExporting;
+    /// <summary>Server projects must keep at least one video clip (web <c>StudioTimeline.tsx</c>).</summary>
+    public bool CanDelete => Target != null && (!IsServerProject || Clips.Count > 1);
+
+    /// <summary>True when a cut range covers every clip on the timeline (leaving zero video clips).</summary>
+    public bool CoversAllClips(long startMs, long endMs) =>
+        Clips.Count > 0 && Clips.All(c => startMs <= c.TimelineStartMs && endMs >= End(c));
+
+    public bool CanCutRange(long startMs, long endMs) =>
+        Clips.Count > 0 && startMs >= 0 && endMs > startMs && endMs <= Timeline.DurationMs && !CoversAllClips(startMs, endMs);
+
+    public bool CanExport => !IsServerProject && Clips.Count > 0 && !IsExporting;
 
     public FlatClip? ClipAt(long ms) => Clips.FirstOrDefault(c => ms >= c.TimelineStartMs && ms < End(c));
 
@@ -139,7 +158,7 @@ public sealed partial class EditorViewModel : ObservableObject
 
                 var sourceId = NewId("s", project);
                 var withSource = EdlProject.AddSource(project, sourceId, Path.GetFullPath(path), info);
-                var next = TryApply(withSource, EdlOp.Append(EdlProject.VideoTrack, NewId("c", withSource), sourceId, 0, info.DurationMs!.Value));
+                var next = TryApply(withSource, EdlOp.Append(VideoTrackId, NewId("c", withSource), sourceId, 0, info.DurationMs!.Value));
                 if (next == null) continue;
                 project = next;
                 added++;
@@ -182,10 +201,27 @@ public sealed partial class EditorViewModel : ObservableObject
     /// </summary>
     public bool Delete()
     {
-        if (Target is not { } c) return false;
+        if (!CanDelete || Target is not { } c) return false;
         var op = Titles.Count > 0 ? EdlOp.RippleDeleteRange(c.TimelineStartMs, End(c)) : EdlOp.RippleDeleteClip(c.ClipId);
         var ok = Edit(op, select: null);
         if (ok) PlayheadMs = Math.Min(PlayheadMs, Timeline.DurationMs);
+        return ok;
+    }
+
+    /// <summary>
+    /// Cuts [<paramref name="startMs"/>, <paramref name="endMs"/>) from every unlocked track and closes the gap
+    /// (<c>rippleDeleteRange</c>, matching web <c>StudioTimeline.tsx</c>). Participates in Undo/Redo.
+    /// </summary>
+    public bool CutRange(long startMs, long endMs)
+    {
+        if (!CanCutRange(startMs, endMs))
+        {
+            Fail("studio.editor.error.cutRange", null);
+            return false;
+        }
+
+        var ok = Edit(EdlOp.RippleDeleteRange(startMs, endMs), select: null);
+        if (ok) PlayheadMs = Math.Clamp(startMs, 0, Timeline.DurationMs);
         return ok;
     }
 
@@ -200,7 +236,7 @@ public sealed partial class EditorViewModel : ObservableObject
     public bool MoveTo(long startMs)
     {
         if (Target is not { } c) return false;
-        return Edit(EdlOp.Move(c.ClipId, EdlProject.VideoTrack, Math.Max(0, startMs)), select: c.ClipId);
+        return Edit(EdlOp.Move(c.ClipId, VideoTrackId, Math.Max(0, startMs)), select: c.ClipId);
     }
 
     /// <summary>Swaps the target clip with its neighbour, keeping the timeline gapless (keyboard "move earlier/later").</summary>
@@ -214,10 +250,11 @@ public sealed partial class EditorViewModel : ObservableObject
         var other = clips[j];
         var (first, second) = direction < 0 ? (c, other) : (other, c);
         var start = Math.Min(c.TimelineStartMs, other.TimelineStartMs);
+        var trackId = VideoTrackId;
         // Park the later clip past the end, then place both: two Core moves, one undo step.
-        var parked = TryApply(Project, EdlOp.Move(second.ClipId, EdlProject.VideoTrack, Timeline.DurationMs + 1));
-        var placed = parked == null ? null : TryApply(parked, EdlOp.Move(first.ClipId, EdlProject.VideoTrack, start));
-        var done = placed == null ? null : TryApply(placed, EdlOp.Move(second.ClipId, EdlProject.VideoTrack, start + first.TimelineDurationMs));
+        var parked = TryApply(Project, EdlOp.Move(second.ClipId, trackId, Timeline.DurationMs + 1));
+        var placed = parked == null ? null : TryApply(parked, EdlOp.Move(first.ClipId, trackId, start));
+        var done = placed == null ? null : TryApply(placed, EdlOp.Move(second.ClipId, trackId, start + first.TimelineDurationMs));
         if (done == null) return false;
         Commit(done);
         SelectedClipId = c.ClipId;
@@ -328,18 +365,104 @@ public sealed partial class EditorViewModel : ObservableObject
         SelectedClipId = ClipAt(PlayheadMs)?.ClipId;
     }
 
-    /// <summary>Starts a new, empty project.</summary>
+    /// <summary>Starts a new, empty local project.</summary>
     public void New()
     {
+        _sourceTitles.Clear();
+        IsServerProject = false;
         _saved = EdlProject.New("project-" + _now().ToUnixTimeMilliseconds(), "", _now());
         _history.Reset(_saved);
         SelectedClipId = null;
         SelectedTitleId = null;
         PlayheadMs = 0;
         ExportedPath = null;
+        ErrorKey = null;
     }
 
-    /// <summary>Opens a saved project (older schemas are upgraded by Core).</summary>
+    /// <summary>
+    /// Loads a server Core EDL v1 project (<c>aun:video:*</c> sources) into the editor. Validates via Core EDL without
+    /// requiring local file paths; local <see cref="OpenAsync"/> continues to enforce <see cref="EdlProject.IsLocalMediaPath"/>.
+    /// </summary>
+    public bool LoadServerProject(string projectJson, IReadOnlyDictionary<string, string>? sourceTitles = null)
+    {
+        try
+        {
+            var loaded = _edl.Load(projectJson);
+            _edl.Flatten(loaded);
+            _sourceTitles.Clear();
+            if (sourceTitles != null)
+            {
+                foreach (var pair in sourceTitles) _sourceTitles[pair.Key] = pair.Value;
+            }
+
+            IsServerProject = true;
+            _saved = loaded;
+            _history.Reset(loaded);
+            SelectedClipId = null;
+            SelectedTitleId = null;
+            PlayheadMs = 0;
+            ExportedPath = null;
+            ErrorKey = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is EdlEditException || ex is JsonException)
+        {
+            Logger.Warn("server project load failed", ex);
+            Fail("studio.editor.server.failed", null);
+            return false;
+        }
+    }
+
+    /// <summary>Records a saved server project JSON as the clean baseline without discarding undo history.</summary>
+    public void MarkServerSaved(string projectJson)
+    {
+        var loaded = _edl.Load(projectJson);
+        _history.Amend(loaded);
+        _saved = loaded;
+        OnPropertyChanged(nameof(IsDirty));
+    }
+
+    /// <summary>Updates human-readable display names for server video sources (keyed by source id or video id).</summary>
+    public void SetSourceTitle(string key, string title)
+    {
+        if (string.IsNullOrEmpty(key) || string.IsNullOrWhiteSpace(title)) return;
+        _sourceTitles[key] = title;
+        SourceNames = EdlProject.SourceNames(Project, _sourceTitles);
+        OnPropertyChanged(nameof(SourceNames));
+    }
+
+    /// <summary>
+    /// Appends a resolved channel video source onto the end of the video track, matching web <c>StudioTimeline.tsx</c>.
+    /// Participates in Undo/Redo.
+    /// </summary>
+    public bool AppendServerSource(string sourceJson, string sourceId, long durationMs, string? title = null)
+    {
+        if (!IsServerProject || durationMs <= 0) return false;
+        var priorDuration = Timeline.DurationMs;
+        string withSource;
+        try
+        {
+            withSource = EdlProject.UpsertSourceJson(Project, sourceJson);
+        }
+        catch (JsonException)
+        {
+            Fail("studio.editor.server.sourceFailed", null);
+            return false;
+        }
+
+        var clipId = NewId("c", withSource);
+        var next = TryApply(withSource, EdlOp.Append(VideoTrackId, clipId, sourceId, 0, durationMs));
+        if (next == null) return false;
+        if (!string.IsNullOrWhiteSpace(title)) _sourceTitles[sourceId] = title!;
+        Commit(next);
+        SelectedTitleId = null;
+        SelectedClipId = clipId;
+        PlayheadMs = Math.Clamp(priorDuration, 0, Timeline.DurationMs);
+        ErrorKey = null;
+        return true;
+    }
+
+    /// <summary>Opens a saved local project (older schemas are upgraded by Core).</summary>
     public async Task<bool> OpenAsync(string path)
     {
         try
@@ -353,6 +476,8 @@ public sealed partial class EditorViewModel : ObservableObject
                 return false;
             }
 
+            _sourceTitles.Clear();
+            IsServerProject = false;
             _saved = json;
             _history.Reset(json);
             SelectedClipId = null;
@@ -470,6 +595,12 @@ public sealed partial class EditorViewModel : ObservableObject
 
     partial void OnIsExportingChanged(bool value) => OnPropertyChanged(nameof(CanExport));
 
+    partial void OnIsServerProjectChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanExport));
+        OnPropertyChanged(nameof(CanDelete));
+    }
+
     private bool Edit(string op, string? select)
     {
         var next = TryApply(Project, op);
@@ -512,7 +643,7 @@ public sealed partial class EditorViewModel : ObservableObject
         try
         {
             Timeline = _edl.Flatten(Project);
-            SourceNames = EdlProject.SourceNames(Project);
+            SourceNames = EdlProject.SourceNames(Project, _sourceTitles);
         }
         catch (EdlEditException ex)
         {
@@ -541,6 +672,7 @@ public sealed partial class EditorViewModel : ObservableObject
         OnPropertyChanged(nameof(CanTrimStart));
         OnPropertyChanged(nameof(CanTrimEnd));
         OnPropertyChanged(nameof(CanJoin));
+        OnPropertyChanged(nameof(CanDelete));
         OnPropertyChanged(nameof(SelectedTitle));
         OnPropertyChanged(nameof(TitlesOnScreen));
         OnPropertyChanged(nameof(CanAddTitle));

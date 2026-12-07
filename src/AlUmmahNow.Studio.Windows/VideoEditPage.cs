@@ -46,6 +46,9 @@ internal sealed class VideoEditPage
     /// <summary>Back was pressed with nothing unsaved in the way, or Save finished: the list comes back.</summary>
     public event EventHandler? Closed;
 
+    /// <summary>"Edit video timeline": opens this video in the server timeline editor (web <c>StudioVideoEditor.tsx</c>).</summary>
+    public Action<StudioVideo>? OpenTimeline { get; set; }
+
     public VideoEditPage(Localizer l, VideoEditViewModel vm, Func<XamlRoot?> root, Func<IEnumerable<string>, Task<string?>> pickFile)
     {
         _l = l;
@@ -133,6 +136,12 @@ internal sealed class VideoEditPage
         if (await _vm.SaveAsync()) Closed?.Invoke(this, EventArgs.Empty);
     }
 
+    private async Task OpenTimelineAsync()
+    {
+        if (OpenTimeline == null || _vm.IsSaving || !await _vm.CanLeaveAsync()) return;
+        OpenTimeline(_vm.Listed);
+    }
+
     // ---- Redrawing -----------------------------------------------------------------------------------------------------
 
     private static readonly HashSet<string> RedrawOn = new()
@@ -216,6 +225,13 @@ internal sealed class VideoEditPage
         var heading = new TextBlock { Text = _l["studio.edit.heading"], Style = (Style)Application.Current.Resources["TitleTextBlockStyle"] };
         AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
         _body.Children.Add(heading);
+        if (OpenTimeline != null && _vm.Data is { } data && !data.IsLive && (string.IsNullOrEmpty(data.UploadStatus) || data.UploadStatus == "ready"))
+        {
+            var actions = Ui.Row();
+            actions.Children.Add(Ui.Button(_l["studio.editor.server.openFromEdit"], () => _ = OpenTimelineAsync(), id: "VideoEditOpenTimeline"));
+            _body.Children.Add(actions);
+        }
+
         _body.Children.Add(Main(Processing));
         _body.Children.Add(Titles());
         _body.Children.Add(Main(Thumbnail));

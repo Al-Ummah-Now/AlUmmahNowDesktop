@@ -209,6 +209,8 @@ jobs:
               AUN_THEME=$theme run $lang timeline "" editor-$lang-$theme artifacts/studio "" editor
               # Titles (19.5 + 19.9): a bilingual lower third in the demo brand kit's look and a centred title.
               AUN_THEME=$theme run $lang timeline "" editor-titles-$lang-$theme artifacts/studio "" editor-titles
+              # Server Studio Projects (§4b): loaded channel video with caption review notice and ready server export.
+              AUN_THEME=$theme run $lang timeline "" editor-server-$lang-$theme artifacts/studio "" editor-server
             done
           done
           # Settings scenes (§14): Move channel filled in and sent, a template open in the editor, Delete channel half typed,
@@ -227,8 +229,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 294)"
-          test "$pass_count" = 294
+          echo "RESULT PASS count: $pass_count (expected 298)"
+          test "$pass_count" = 298
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -248,6 +250,19 @@ jobs:
           grep -P "^button\tSplit at playhead$" artifacts/studio/editor-en-dark.atspi.txt
           grep -P "^button\tقسّم عند المؤشر$" artifacts/studio/editor-ar-dark.atspi.txt
           grep -q "opening" artifacts/studio/editor-en-dark.atspi.txt
+          # Server Studio Projects (§4b): video picker, caption timing review banner, cut range, append, export download & publish controls.
+          grep -P "^button\tSave to server$" artifacts/studio/editor-server-en-dark.atspi.txt
+          grep -P "^button\tحفظ على الخادم$" artifacts/studio/editor-server-ar-dark.atspi.txt
+          grep -P "^button\tDownload MP4$" artifacts/studio/editor-server-en-dark.atspi.txt
+          grep -P "^button\tتنزيل المرئي المصدّر$" artifacts/studio/editor-server-ar-dark.atspi.txt
+          grep -P "^button\tDismiss caption notice$" artifacts/studio/editor-server-en-dark.atspi.txt
+          grep -P "^button\tإخفاء تنبيه التسميات التوضيحية$" artifacts/studio/editor-server-ar-dark.atspi.txt
+          grep -P "^button\tCut range$" artifacts/studio/editor-server-en-dark.atspi.txt
+          grep -P "^button\tقص النطاق$" artifacts/studio/editor-server-ar-dark.atspi.txt
+          grep -P "^button\tAppend clip$" artifacts/studio/editor-server-en-dark.atspi.txt
+          grep -P "^button\tإلحاق مقطع$" artifacts/studio/editor-server-ar-dark.atspi.txt
+          grep -P "^button\tRestore original media$" artifacts/studio/editor-server-en-dark.atspi.txt
+          grep -P "^button\tاستعادة الملف الأصلي$" artifacts/studio/editor-server-ar-dark.atspi.txt
           gst-discoverer-1.0 edited.mp4 | tee artifacts/studio/edited-discover.txt
           grep -qi 'h.264' artifacts/studio/edited-discover.txt
           gst-discoverer-1.0 titled.mp4 | tee artifacts/studio/titled-discover.txt
@@ -671,6 +686,8 @@ jobs:
             shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700
             # Titles (19.5 + 19.9): a bilingual lower third in the brand kit's look and a centred title.
             shot timeline editor-titles $lang $theme 1440x900; shot timeline editor-titles $lang $theme 1024x700
+            # Server Studio Projects (§4b): loaded channel video with caption timing review banner and completed export.
+            shot timeline editor-server $lang $theme 1440x900
             # Customization → Profile (§11): as saved, edited, with problems, saved, and the picture and banner crops.
             shot customization "" $lang $theme 1440x900; shot customization profile-edit $lang $theme 1440x900
             shot customization profile-errors $lang $theme 1440x900; shot customization profile-saved $lang $theme 1440x900
@@ -700,7 +717,7 @@ jobs:
             shot general "" $lang $theme 1440x900; shot general general-move $lang $theme 1440x900; shot general general-offer $lang $theme 1440x900
             shot general general-template $lang $theme 1440x900; shot general general-delete $lang $theme 1440x900; shot general "" $lang $theme 1024x820
             shot permissions "" $lang $theme 1440x900; shot permissions permissions-activity $lang $theme 1440x900; shot permissions permissions-invite $lang $theme 1440x900
-            n=$((n+111))
+            n=$((n+112))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
@@ -30,6 +31,7 @@ public sealed class TimelinePage
     private readonly WaveformCache _waves = new(new GstAudioPeaks());
     private readonly Localizer _l;
     private readonly EditorViewModel _vm;
+    private readonly ServerProjectViewModel? _server;
     private readonly UploadsViewModel _uploads;
     private readonly Gtk.Window _window;
     private readonly Gtk.DrawingArea _area = Gtk.DrawingArea.New();
@@ -39,6 +41,8 @@ public sealed class TimelinePage
     private readonly Gtk.DrawingArea _preview = Gtk.DrawingArea.New();
     private readonly Gtk.Entry _arabic = Gtk.Entry.New();
     private readonly Gtk.Entry _english = Gtk.Entry.New();
+    private readonly Gtk.Entry _cutStart = Gtk.Entry.New();
+    private readonly Gtk.Entry _cutEnd = Gtk.Entry.New();
     private readonly Gtk.DropDown _kind;
     private readonly CairoTitlePainter _painter;
     private readonly string _frameFile = Path.Combine(Path.GetTempPath(), "aun-editor-frame-" + Environment.ProcessId + ".png");
@@ -58,13 +62,34 @@ public sealed class TimelinePage
     private readonly Dictionary<string, Gtk.Button> _buttons = new();
     private bool _rendering;
 
-    public TimelinePage(Localizer l, EditorViewModel vm, UploadsViewModel uploads, Gtk.Window window, CairoTitlePainter painter)
+    // Server Studio Projects (§4b) controls — created once so inputs and focus are never torn down on updates.
+    private readonly Gtk.Box _serverCard = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+    private Gtk.Box? _serverCardFrame;
+    private readonly Gtk.DropDown _serverVideoDropDown = Gtk.DropDown.NewFromStrings(Array.Empty<string>());
+    private readonly Gtk.Label _serverActiveLabel = Ui.Label("", dim: true);
+    private readonly Gtk.Box _captionReviewBanner = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+    private readonly Gtk.Box _conflictRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+    private readonly Gtk.Label _conflictLabel = Ui.Label("");
+    private readonly Gtk.Label _serverNotice = Ui.Label("");
+    private readonly Gtk.Box _appendRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    private readonly Gtk.DropDown _appendVideoDropDown = Gtk.DropDown.NewFromStrings(Array.Empty<string>());
+    private readonly Gtk.Label _appendError = Ui.Label("");
+    private readonly Gtk.Box _serverExportBox = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+    private readonly Gtk.Box _serverExportStatusRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    private readonly Gtk.FlowBox _serverExportActions = Gtk.FlowBox.New();
+    private readonly Gtk.Box _serverPublishRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    private string _videoIdsKey = "";
+    private string _appendIdsKey = "";
+
+    public TimelinePage(Localizer l, EditorViewModel vm, UploadsViewModel uploads, Gtk.Window window, CairoTitlePainter painter, ServerProjectViewModel? server = null)
     {
         _l = l;
         _vm = vm;
+        _server = server;
         _uploads = uploads;
         _window = window;
         _painter = painter;
+        if (_server != null) _server.Confirm = ConfirmKeys.For(_window, _l);
         _kind = Gtk.DropDown.NewFromStrings(new[] { l["studio.editor.titleKind.title"], l["studio.editor.titleKind.lowerThird"] });
         // The page scrolls itself, as the other Studio pages do.
         var page = Gtk.Box.New(Gtk.Orientation.Vertical, 18);
@@ -75,6 +100,14 @@ public sealed class TimelinePage
         Root = Gtk.ScrolledWindow.New();
         Root.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         Root.SetChild(page);
+
+        if (_server != null)
+        {
+            BuildServerPanel();
+            _serverCardFrame = Ui.Card(_serverCard);
+            page.Append(_serverCardFrame);
+        }
+
         var body = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
 
         var project = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -105,6 +138,35 @@ public sealed class TimelinePage
         tools.Append(Add("undo", Ui.Button(l["studio.editor.undo"], _vm.Undo)));
         tools.Append(Add("redo", Ui.Button(l["studio.editor.redo"], _vm.Redo)));
         body.Append(tools);
+
+        // Cut range row (matches web StudioTimeline.tsx — works on both local and server timelines).
+        var cutRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        cutRow.SetValign(Gtk.Align.Center);
+        _cutStart.SetDirection(Gtk.TextDirection.Ltr);
+        _cutStart.SetWidthChars(8);
+        _cutStart.SetPlaceholderText("0.0");
+        _cutEnd.SetDirection(Gtk.TextDirection.Ltr);
+        _cutEnd.SetWidthChars(8);
+        _cutEnd.SetPlaceholderText("5.0");
+        _cutStart.OnActivate += (_, _) => SubmitCutRange();
+        _cutEnd.OnActivate += (_, _) => SubmitCutRange();
+        cutRow.Append(Ui.Labelled(l["studio.editor.cutStart"], _cutStart));
+        cutRow.Append(Ui.Labelled(l["studio.editor.cutEnd"], _cutEnd));
+        cutRow.Append(Add("cutRange", Ui.Button(l["studio.editor.cutRange"], SubmitCutRange)));
+        body.Append(cutRow);
+
+        // Append a channel video into a server project timeline.
+        if (_server != null)
+        {
+            _appendVideoDropDown.SetHexpand(true);
+            _appendRow.Append(Ui.Labelled(l["studio.editor.server.appendSource"], _appendVideoDropDown));
+            _appendRow.Append(Add("appendChannel", Ui.Button(l["studio.editor.server.appendClip"], () => _ = AppendChannelVideoAsync())));
+            _appendRow.SetVisible(false);
+            body.Append(_appendRow);
+            _appendError.AddCssClass("error");
+            Ui.Status(_appendError, null);
+            body.Append(_appendError);
+        }
 
         _position = Ui.Label("", dim: true);
         _position.AddCssClass("timecode");
@@ -335,10 +397,83 @@ public sealed class TimelinePage
         page.Append(listsCard);
 
         _vm.PropertyChanged += OnChanged;
+        if (_server != null) _server.PropertyChanged += OnChanged;
         Render();
     }
 
     public Gtk.ScrolledWindow Root { get; }
+
+    private void BuildServerPanel()
+    {
+        var head = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        var heading = Ui.CardTitle(_l["studio.editor.server.heading"]);
+        heading.SetHexpand(true);
+        head.Append(heading);
+        head.Append(Add("serverLocal", Ui.Button(_l["studio.editor.server.localProject"], () => _server?.CloseServerProject())));
+        head.Append(Add("serverSave", Ui.Button(_l["studio.editor.server.save"], () => _ = _server!.SaveProjectAsync())));
+        head.Append(Add("serverExport", Ui.Button(_l["studio.editor.server.export"], () => _ = _server!.StartExportAsync(), "suggested-action")));
+        _serverCard.Append(head);
+
+        var picker = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        _serverVideoDropDown.SetHexpand(true);
+        picker.Append(Ui.Labelled(_l["studio.editor.server.pickVideo"], _serverVideoDropDown));
+        picker.Append(Add("serverOpen", Ui.Button(_l["studio.editor.server.openVideo"], () => _ = OpenSelectedServerVideoAsync())));
+        _serverCard.Append(picker);
+
+        Ui.Status(_serverActiveLabel, null);
+        _serverCard.Append(_serverActiveLabel);
+
+        // Caption timing review notice + Dismiss button.
+        var reviewText = Ui.Label(_l["studio.editor.server.reviewCaptions"]);
+        reviewText.SetHexpand(true);
+        _captionReviewBanner.Append(reviewText);
+        _captionReviewBanner.Append(Add("dismissCaptionReview", Ui.Button(_l["studio.editor.server.dismissCaptionReview"], () => _ = _server!.DismissCaptionReviewAsync())));
+        _captionReviewBanner.SetVisible(false);
+        _serverCard.Append(_captionReviewBanner);
+
+        // Revision conflict notice + Reload latest button.
+        _conflictLabel.AddCssClass("error");
+        _conflictLabel.SetHexpand(true);
+        _conflictLabel.SetText(_l["studio.editor.server.conflict"]);
+        _conflictRow.Append(_conflictLabel);
+        _conflictRow.Append(Add("serverReload", Ui.Button(_l["studio.editor.server.reload"], () => _ = _server!.ReloadProjectAsync())));
+        _conflictRow.SetVisible(false);
+        _serverCard.Append(_conflictRow);
+
+        Ui.Status(_serverNotice, null);
+        _serverCard.Append(_serverNotice);
+
+        // Server MP4 export & publish status + actions (FlowBox wraps cleanly at 1024px).
+        _serverExportBox.Append(_serverExportStatusRow);
+        _serverExportActions.SetSelectionMode(Gtk.SelectionMode.None);
+        _serverExportActions.SetColumnSpacing(8);
+        _serverExportActions.SetRowSpacing(8);
+        _serverExportActions.SetMaxChildrenPerLine(8);
+        _serverExportActions.SetHomogeneous(false);
+        _serverExportActions.Append(Add("serverRetryExport", Ui.Button(_l["studio.editor.server.retry"], () => _ = _server!.RetryExportAsync())));
+        _serverExportActions.Append(Add("serverDownload", Ui.Button(_l["studio.editor.server.download"], () => _ = DownloadServerExportAsync())));
+        _serverExportActions.Append(Add("serverReplace", Ui.Button(_l["studio.editor.server.replace"], () => _ = _server!.PublishAsync(StudioPublishMode.Replace))));
+        _serverExportActions.Append(Add("serverSaveDraft", Ui.Button(_l["studio.editor.server.saveDraft"], () => _ = _server!.PublishAsync(StudioPublishMode.Draft))));
+        _serverExportActions.Append(Add("serverRestore", Ui.Button(_l["studio.editor.server.restore"], () => _ = _server!.PublishAsync(StudioPublishMode.Revert))));
+        _serverExportBox.Append(_serverExportActions);
+        _serverExportBox.Append(_serverPublishRow);
+        _serverExportBox.SetVisible(false);
+        _serverCard.Append(_serverExportBox);
+    }
+
+    private static Gtk.Widget WaitingIcon()
+    {
+        if (AlUmmahNow.App.Demo.DemoHooks.Demo)
+        {
+            var icon = Gtk.Image.NewFromIconName("process-working-symbolic");
+            icon.SetPixelSize(16);
+            return icon;
+        }
+
+        var spin = Gtk.Spinner.New();
+        spin.SetSpinning(true);
+        return spin;
+    }
 
     /// <summary>An icon and a name for each lane, level with it, as in the first Timeline picture.</summary>
     private Gtk.Box LaneNames()
@@ -413,7 +548,9 @@ public sealed class TimelinePage
         try
         {
             var clips = _vm.Clips;
-            var busy = _vm.IsBusy || _vm.IsExporting;
+            var serverBusy = _server?.IsBusy == true;
+            var busy = _vm.IsBusy || _vm.IsExporting || serverBusy;
+            var serverMode = _server?.IsServerMode == true;
             _buttons["split"].SetSensitive(!busy && _vm.CanSplit);
             _buttons["trimStart"].SetSensitive(!busy && _vm.CanTrimStart);
             _buttons["trimEnd"].SetSensitive(!busy && _vm.CanTrimEnd);
@@ -421,14 +558,16 @@ public sealed class TimelinePage
             var index = _vm.Target is { } t ? clips.ToList().FindIndex(c => c.ClipId == t.ClipId) : -1;
             _buttons["earlier"].SetSensitive(!busy && index > 0);
             _buttons["later"].SetSensitive(!busy && index >= 0 && index < clips.Count - 1);
-            _buttons["delete"].SetSensitive(!busy && _vm.Target != null);
+            _buttons["delete"].SetSensitive(!busy && _vm.CanDelete);
             _buttons["undo"].SetSensitive(!busy && _vm.CanUndo);
             _buttons["redo"].SetSensitive(!busy && _vm.CanRedo);
+            _buttons["cutRange"].SetSensitive(!busy && clips.Count > 0);
             _buttons["export"].SetSensitive(_vm.CanExport);
-            _buttons["save"].SetSensitive(!busy && clips.Count > 0);
-            _buttons["add"].SetSensitive(!busy);
+            _buttons["save"].SetSensitive(!busy && !serverMode && clips.Count > 0);
+            _buttons["add"].SetSensitive(!busy && !serverMode);
             _buttons["open"].SetSensitive(!busy);
-            _buttons["new"].SetSensitive(!busy && (clips.Count > 0 || _vm.CanUndo));
+            _buttons["new"].SetSensitive(!busy && (clips.Count > 0 || _vm.CanUndo || serverMode));
+            RenderServer();
             var title = _vm.SelectedTitle;
             _buttons["addTitle"].SetVisible(title == null);
             _buttons["addTitle"].SetSensitive(!busy && _vm.CanAddTitle);
@@ -494,6 +633,202 @@ public sealed class TimelinePage
         RequestFrame();
     }
 
+    private void RenderServer()
+    {
+        if (_server == null || _serverCardFrame == null) return;
+        var canEdit = _server.CanEdit;
+        _serverCardFrame.SetVisible(canEdit);
+        if (!canEdit)
+        {
+            _appendRow.SetVisible(false);
+            Ui.Status(_appendError, null);
+            return;
+        }
+
+        var videos = _server.ChannelVideos;
+        var videoKey = string.Join("|", videos.Select(v => v.Id + ":" + _server.VideoTitle(v)));
+        if (videoKey != _videoIdsKey)
+        {
+            _videoIdsKey = videoKey;
+            _serverVideoDropDown.SetModel(Gtk.StringList.New(videos.Select(_server.VideoTitle).ToArray()));
+        }
+
+        if (_server.ActiveVideo is { } active)
+        {
+            var idx = videos.ToList().FindIndex(v => v.Id == active.Id);
+            if (idx >= 0 && _serverVideoDropDown.GetSelected() != (uint)idx) _serverVideoDropDown.SetSelected((uint)idx);
+        }
+
+        var mode = _server.IsServerMode;
+        _buttons["serverOpen"].SetSensitive(!_server.IsBusy && videos.Count > 0);
+        _buttons["serverLocal"].SetVisible(mode);
+        _buttons["serverLocal"].SetSensitive(!_server.IsBusy);
+        _buttons["serverSave"].SetVisible(mode);
+        _buttons["serverSave"].SetSensitive(_server.CanSave);
+        _buttons["serverExport"].SetVisible(mode);
+        _buttons["serverExport"].SetSensitive(_server.CanStartExport);
+
+        Ui.Status(_serverActiveLabel, mode && _server.ActiveVideo != null
+            ? _l.Format("studio.editor.server.editing", Localizer.Isolate(_server.VideoTitle(_server.ActiveVideo)))
+            : null);
+
+        _captionReviewBanner.SetVisible(_server.CaptionTimingReview && mode);
+        _buttons["dismissCaptionReview"].SetSensitive(_server.CanDismissCaptionReview);
+
+        _conflictRow.SetVisible(_server.HasConflict && mode);
+        _buttons["serverReload"].SetSensitive(!_server.IsBusy);
+
+        if (_server.Notice is { } notice && !(_server.HasConflict && notice.Key == "studio.editor.server.conflict"))
+        {
+            if (notice.IsError) _serverNotice.AddCssClass("error");
+            else _serverNotice.RemoveCssClass("error");
+            Ui.Status(_serverNotice, notice.Text(_l));
+        }
+        else
+        {
+            _serverNotice.RemoveCssClass("error");
+            Ui.Status(_serverNotice, null);
+        }
+
+        // Append channel video controls
+        var appendable = _server.AppendableVideos;
+        var appendKey = string.Join("|", appendable.Select(v => v.Id + ":" + _server.VideoTitle(v)));
+        if (appendKey != _appendIdsKey)
+        {
+            _appendIdsKey = appendKey;
+            _appendVideoDropDown.SetModel(Gtk.StringList.New(appendable.Select(_server.VideoTitle).ToArray()));
+        }
+
+        _appendRow.SetVisible(mode && appendable.Count > 0);
+        _buttons["appendChannel"].SetSensitive(mode && !_server.IsBusy && appendable.Count > 0);
+        Ui.Status(_appendError, _server.AppendErrorKey is { } aKey ? _l[aKey] : null);
+
+        // Server export & publication section
+        var showExportSection = mode && (_server.Export != null || _server.Publication != null || !string.IsNullOrEmpty(_server.ActiveExportId));
+        _serverExportBox.SetVisible(showExportSection);
+        Ui.Clear(_serverExportStatusRow);
+        if (_server.Export is { } export)
+        {
+            if (export.Status == StudioExportStatus.Queued)
+            {
+                _serverExportStatusRow.Append(WaitingIcon());
+                _serverExportStatusRow.Append(Ui.Label(_l["studio.editor.server.exporting"]));
+            }
+            else if (export.Status == StudioExportStatus.Failed)
+            {
+                var failedText = string.IsNullOrEmpty(export.FailureReason)
+                    ? _l["studio.editor.server.exportFailed"]
+                    : _l.Format("studio.editor.server.exportFailedReason", export.FailureReason!);
+                var lbl = Ui.Label(failedText);
+                lbl.AddCssClass("error");
+                _serverExportStatusRow.Append(lbl);
+            }
+            else
+            {
+                _serverExportStatusRow.Append(Ui.Label(_l["studio.editor.server.exportReady"]));
+            }
+        }
+
+        var isFailed = _server.Export?.Status == StudioExportStatus.Failed;
+        var isReady = _server.Export?.Status == StudioExportStatus.Ready;
+        _buttons["serverRetryExport"].SetVisible(isFailed);
+        _buttons["serverRetryExport"].SetSensitive(_server.CanStartExport);
+        _buttons["serverDownload"].SetVisible(isReady);
+        _buttons["serverDownload"].SetSensitive(_server.CanDownloadExport);
+        _buttons["serverReplace"].SetVisible(isReady && _server.CanPublish);
+        _buttons["serverReplace"].SetSensitive(_server.CanReplaceMedia);
+        _buttons["serverSaveDraft"].SetVisible(isReady && _server.CanPublish);
+        _buttons["serverSaveDraft"].SetSensitive(_server.CanSaveAsNew);
+        _buttons["serverRestore"].SetVisible(_server.CanPublish && !string.IsNullOrEmpty(_server.ActiveExportId));
+        _buttons["serverRestore"].SetSensitive(_server.CanRestoreOriginal);
+
+        Ui.Clear(_serverPublishRow);
+        if (_server.Publication is { } pub)
+        {
+            if (pub.Status == StudioPublicationStatus.Processing)
+            {
+                _serverPublishRow.Append(WaitingIcon());
+                _serverPublishRow.Append(Ui.Label(_l["studio.editor.server.processing"]));
+            }
+            else if (pub.Status == StudioPublicationStatus.Failed)
+            {
+                var lbl = Ui.Label(_l["studio.editor.server.failed"]);
+                lbl.AddCssClass("error");
+                _serverPublishRow.Append(lbl);
+            }
+            else
+            {
+                _serverPublishRow.Append(Ui.Label(_l["studio.editor.server.published"]));
+                if (_server.PublishedDraftVideoId != null && _server.OpenDraftVideo != null)
+                {
+                    _serverPublishRow.Append(Ui.Button(_l["studio.editor.server.draftLink"], _server.OpenPublishedDraft));
+                }
+            }
+        }
+    }
+
+    private void SubmitCutRange()
+    {
+        if (!TryParseSeconds(_cutStart.GetText(), out var startMs) || !TryParseSeconds(_cutEnd.GetText(), out var endMs))
+        {
+            _vm.CutRange(-1, -1);
+            return;
+        }
+
+        if (_vm.CutRange(startMs, endMs))
+        {
+            _cutStart.SetText("");
+            _cutEnd.SetText("");
+        }
+    }
+
+    private static bool TryParseSeconds(string? text, out long ms)
+    {
+        ms = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (!double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || !double.IsFinite(seconds))
+        {
+            return false;
+        }
+
+        ms = (long)Math.Round(seconds * 1000.0);
+        return true;
+    }
+
+    private async Task OpenSelectedServerVideoAsync()
+    {
+        if (_server == null) return;
+        var index = (int)_serverVideoDropDown.GetSelected();
+        if (index < 0 || index >= _server.ChannelVideos.Count) return;
+        await _server.OpenVideoAsync(_server.ChannelVideos[index]);
+    }
+
+    private async Task AppendChannelVideoAsync()
+    {
+        if (_server == null) return;
+        var list = _server.AppendableVideos;
+        var index = (int)_appendVideoDropDown.GetSelected();
+        if (index < 0 || index >= list.Count) return;
+        await _server.AppendChannelVideoAsync(list[index]);
+    }
+
+    private async Task DownloadServerExportAsync()
+    {
+        if (_server?.ActiveVideo is not { } video || !_server.CanDownloadExport) return;
+        try
+        {
+            var dialog = Gtk.FileDialog.New();
+            dialog.SetTitle(_l["studio.editor.server.download"]);
+            dialog.SetInitialName(StudioProjectsRules.SuggestedDownloadName(video.Id) + ".mp4");
+            var file = await dialog.SaveAsync(_window);
+            if (file?.GetPath() is { } path) await _server.DownloadExportAsync(path);
+        }
+        catch (GLib.GException)
+        {
+            // dismissed
+        }
+    }
+
     private TitleKind Kind() => _kind.GetSelected() == 0 ? TitleKind.Title : TitleKind.LowerThird;
 
     private void SubmitTitle()
@@ -505,7 +840,7 @@ public sealed class TimelinePage
     /// <summary>Asks GES for the picture at the playhead, at most one at a time; the newest request wins.</summary>
     private void RequestFrame()
     {
-        if (_vm.Clips.Count == 0)
+        if (_vm.Clips.Count == 0 || _vm.IsServerProject || _vm.Clips.Any(c => !EdlProject.IsLocalMediaPath(c.Path)))
         {
             _frame = null;
             _frameKey = null;
@@ -703,6 +1038,7 @@ public sealed class TimelinePage
     /// <summary>The clip's part of its file's waveform: a bar every 4 px, as tall as the loudest sound under it.</summary>
     private void Wave(Cairo.Context cr, FlatClip c, double left, double w, Lane lane)
     {
+        if (!EdlProject.IsLocalMediaPath(c.Path)) return;
         if (!_waves.TryGet(c.Path, out var peaks) || peaks == null) return;
         const double inset = 6;
         var bars = Waveform.Columns(peaks, c.InMs, c.OutMs, (int)Math.Max(0, (w - (2 * inset)) / 4));

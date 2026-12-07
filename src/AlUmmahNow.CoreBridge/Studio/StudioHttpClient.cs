@@ -116,6 +116,87 @@ namespace AlUmmahNow.CoreBridge.Studio
             SendAsync(HttpMethod.Get, path, channelId, null, null, null, BytesTimeout, cancellationToken);
 
         /// <summary>
+        /// Streams a binary answer (a server MP4 export) from a first-party relative path into <paramref name="destination"/>.
+        /// Never follows redirects and never sends the bearer token to another origin; retries once on 401.
+        /// </summary>
+        public async Task DownloadAsync(string path, Stream destination, string? channelId = null, IReadOnlyDictionary<string, string>? query = null, CancellationToken cancellationToken = default)
+        {
+            if (destination == null) throw new ArgumentNullException(nameof(destination));
+            var what = "GET " + path;
+            for (var attempt = 0; ; attempt++)
+            {
+                var token = await _token(cancellationToken).ConfigureAwait(false);
+                using var request = new HttpRequestMessage(HttpMethod.Get, Url(path, query));
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                if (!string.IsNullOrEmpty(channelId)) request.Headers.TryAddWithoutValidation("channelId", channelId);
+
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(BytesTimeout);
+                HttpResponseMessage response;
+                try
+                {
+                    response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (OperationCanceledException ex)
+                {
+                    throw StudioApiException.Network(what + " timed out", ex);
+                }
+                catch (HttpRequestException ex)
+                {
+                    throw StudioApiException.Network(what + ": network unavailable", ex);
+                }
+
+                using (response)
+                {
+                    var status = (int)response.StatusCode;
+                    if (status >= 200 && status < 300)
+                    {
+                        if (response.Content == null) return;
+                        using var body = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                        try
+                        {
+                            await body.CopyToAsync(destination, 81920, timeoutCts.Token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+                        catch (OperationCanceledException ex)
+                        {
+                            throw StudioApiException.Network(what + " timed out", ex);
+                        }
+                        catch (HttpRequestException ex)
+                        {
+                            throw StudioApiException.Network(what + ": network unavailable", ex);
+                        }
+
+                        return;
+                    }
+
+                    var bytes = response.Content == null ? new byte[0] : await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                    if (status == 401)
+                    {
+                        if (attempt == 0) continue;
+                        throw new AuthRequiredException(what + ": sign in again");
+                    }
+
+                    if (status == 429)
+                    {
+                        var retryHeader = response.Headers.RetryAfter?.Delta
+                            ?? (response.Headers.RetryAfter?.Date is DateTimeOffset retryAt ? retryAt - DateTimeOffset.UtcNow : (TimeSpan?)null);
+                        throw RateLimited(retryHeader, bytes);
+                    }
+
+                    throw Error(what, status, bytes);
+                }
+            }
+        }
+
+        /// <summary>
         /// Sends JSON guarded by an ETag (<c>If-Match: "etag"</c>): the server answers 412 when someone else saved first,
         /// so a concurrent edit is reported, never lost.
         /// </summary>

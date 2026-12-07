@@ -33,6 +33,9 @@ public sealed class VideoEditPage
     /// <summary>Back was pressed and nothing unsaved is in the way, or Save finished: the list comes back.</summary>
     public event EventHandler? Closed;
 
+    /// <summary>"Edit video timeline": opens this video in the server timeline editor (web <c>StudioVideoEditor.tsx</c>).</summary>
+    public Action<StudioVideo>? OpenTimeline { get; set; }
+
     public VideoEditPage(Localizer l, VideoEditViewModel vm, Gtk.Window window)
     {
         _l = l;
@@ -97,6 +100,12 @@ public sealed class VideoEditPage
     private async Task SaveAsync()
     {
         if (await _vm.SaveAsync()) Closed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task OpenTimelineAsync()
+    {
+        if (OpenTimeline == null || _vm.IsSaving || !await _vm.CanLeaveAsync()) return;
+        OpenTimeline(_vm.Listed);
     }
 
     // ---- Redrawing -----------------------------------------------------------------------------------------------------
@@ -184,6 +193,13 @@ public sealed class VideoEditPage
         _built = true;
         Ui.Status(_status, null);
         _body.Append(Heading(_l["studio.edit.heading"]));
+        if (OpenTimeline != null && _vm.Data is { } data && !data.IsLive && (string.IsNullOrEmpty(data.UploadStatus) || data.UploadStatus == "ready"))
+        {
+            var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+            actions.Append(Ui.Button(_l["studio.editor.server.openFromEdit"], () => _ = OpenTimelineAsync()));
+            _body.Append(actions);
+        }
+
         _body.Append(Main(Processing));
         _body.Append(Titles());
         _body.Append(Main(Thumbnail));

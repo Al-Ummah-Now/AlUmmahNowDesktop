@@ -168,6 +168,7 @@ public sealed partial class App : Application
         IStudioSocialApi socialApi;
         IStudioSiteApi siteApi;
         IStudioChannelSettingsApi channelSettingsApi;
+        IStudioProjectsApi projectsApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -210,6 +211,7 @@ public sealed partial class App : Application
             socialApi = new AlUmmahNow.Studio.Demo.DemoStudioSocial(localizer.Language);
             siteApi = new AlUmmahNow.Studio.Demo.DemoStudioSite(localizer.Language);
             channelSettingsApi = new DemoStudioChannelSettings(localizer.Language);
+            projectsApi = new DemoStudioProjects(localizer.Language);
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -236,6 +238,7 @@ public sealed partial class App : Application
             socialApi = new StudioSocialClient(http);
             siteApi = new StudioSiteClient(http);
             channelSettingsApi = new StudioChannelSettingsClient(http);
+            projectsApi = new StudioProjectsClient(http);
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
@@ -419,7 +422,21 @@ public sealed partial class App : Application
         var encodePage = new EncodePage(localizer, encode, () => PickFileAsync(encodeExtensions));
         var titlePainter = new GdiTitlePainter();
         var editorVm = new EditorViewModel(new CoreEdlEditing(), probe, new MediaCompositionRenderer(), painter: titlePainter);
-        var timeline = new TimelinePage(localizer, editorVm, uploadsVm, PickFilesAsync, () => PickFileAsync(new[] { EditorTime.ProjectExtension, ".json" }), PickSaveAsAsync, titlePainter);
+        var serverProjectVm = new ServerProjectViewModel(shell, api, projectsApi, editorVm, language: () => localizer.Language)
+        {
+            OpenDraftVideo = id =>
+            {
+                if (shell.ActiveChannel is not { } ch) return;
+                window.ShowPage(StudioPages.Videos);
+                _ = videos.EditAsync(api, ch.Id, id);
+            },
+        };
+        videos.OpenTimeline = video =>
+        {
+            window.ShowPage(StudioPages.Timeline);
+            _ = serverProjectVm.OpenVideoAsync(video);
+        };
+        var timeline = new TimelinePage(localizer, editorVm, uploadsVm, PickFilesAsync, () => PickFileAsync(new[] { EditorTime.ProjectExtension, ".json" }), PickSaveAsAsync, titlePainter, serverProjectVm, () => window.Window.Content?.XamlRoot);
         var captionsVm = new CaptionsViewModel(shell, api, captionsApi, transcriber);
         var captions = new CaptionsPage(localizer, captionsVm, () => window.Window.Content?.XamlRoot, () => PickFileAsync(UploadPlanner.VideoExtensions));
         var insightsVm = new InsightsViewModel(shell, api, insightsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
@@ -600,6 +617,7 @@ public sealed partial class App : Application
                 // Titles: both titles placed, in the brand kit's look with its logo, and (export) drawn into the video.
                 "editor-titles" => editorVm.Clips.Count >= 3 && editorVm.Titles.Count == EditorScenes.Titles.Count && editorVm.BrandLogo != null
                     && editorVm.TitlesOnScreen.Count == 1 && (automation != "export" || titleInExport == true),
+                var s when ServerProjectScenes.Is(s) => ServerProjectScenes.Ok(serverProjectVm, editorVm, s),
                 _ => true,
             },
             _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
@@ -653,7 +671,7 @@ public sealed partial class App : Application
 
         var closing = new CancellationTokenSource();
         _ = updates.RunAsync(closing.Token);
-        WindowsEnd.Attach(window.Window, updates, new Action[] { closing.Cancel, () => _refresh?.Stop(), liveVm.ClearCopiedSecret },
+        WindowsEnd.Attach(window.Window, updates, new Action[] { closing.Cancel, () => _refresh?.Stop(), serverProjectVm.Dispose, liveVm.ClearCopiedSecret },
             // Uploads (and the details of finished ones), encodes, and bounded secret cleanup, at once and within the end's limit
             stop => Task.WhenAll(uploadsVm.StopAsync(stop), encode.StopAsync(stop), ClearSecretBoundedAsync(liveVm, stop)), allowRestart: updateScene == null);
 
@@ -738,6 +756,7 @@ public sealed partial class App : Application
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                 _ when LivePlanScenes.Is(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
                 "editor-titles" => institutionVm.State != null,
+                _ when ServerProjectScenes.Is(act) => !serverProjectVm.IsLoadingVideos && serverProjectVm.ChannelVideos.Count > 0,
                 _ when YoutubeImportScenes.Is(act) => youtubeVm.Load == AlUmmahNow.Studio.YoutubeImport.ImportLoad.Ready && youtubePage.Root.IsLoaded,
                 _ when SettingsScenes.Is(act) => !generalVm.IsLoading && !teamVm.IsLoading && (SettingsScenes.PageOf(act) != StudioPages.General || uploadDefaultsVm.Loaded)
                     && window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0 },
@@ -768,6 +787,7 @@ public sealed partial class App : Application
                 // The demo's second channel has no videos: the Videos empty state.
                 else if (act == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
                 else if (act is "editor" or "editor-titles") await RunEditorSceneAsync();
+                else if (ServerProjectScenes.Is(act)) await ServerProjectScenes.RunAsync(serverProjectVm, act);
                 else if (act.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(act);
                 else if (act.StartsWith("comments-", StringComparison.Ordinal)) await comments.RunSceneAsync(act);
                 else if (act.StartsWith("playlists", StringComparison.Ordinal)) playlistsScene = await playlists.RunSceneAsync(act, demoPlaylists);

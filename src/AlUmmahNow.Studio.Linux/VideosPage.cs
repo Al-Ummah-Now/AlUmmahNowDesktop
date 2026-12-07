@@ -64,6 +64,9 @@ public sealed class VideosPage
 
     /// <summary>"Upload again": the window opens the Upload page.</summary>
     public Action? OpenUpload { get; set; }
+
+    /// <summary>"Edit video timeline" from Video Edit: switches to Timeline and loads the video's server project.</summary>
+    public Action<StudioVideo>? OpenTimeline { get; set; }
     private bool _renderingPills;
     private bool _syncingSearch;
     private Gtk.Box? _deletedCard;
@@ -885,7 +888,7 @@ public sealed class VideosPage
     {
         CloseEditor();
         _editVm = editVm;
-        var page = Editor = new VideoEditPage(_l, editVm, _window);
+        var page = Editor = new VideoEditPage(_l, editVm, _window) { OpenTimeline = OpenTimeline };
         editVm.Saved += (_, _) => _ = _vm.EditSavedAsync(editVm.VideoId);
         editVm.UploadAgainRequested += (_, _) => OpenUpload?.Invoke();
         page.Closed += (_, _) => CloseEditor();
