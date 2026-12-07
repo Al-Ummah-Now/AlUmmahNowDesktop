@@ -239,7 +239,8 @@ app.OnActivate += (_, _) =>
             settings.InviteWelcomeDismissed = true;
             settingsStore.Save(settings);
         });
-    var videos = new VideosPage(localizer, videosVm, uploadsVm, window.Window);
+    videosVm.ShortLinkHost = environment.ShortLinkHost;
+    var videos = new VideosPage(localizer, videosVm, uploadsVm, window.Window) { OpenUpload = () => window.ShowPage(StudioPages.Uploads) };
     var analytics = new AnalyticsPage(localizer, analyticsVm);
     // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
     var pages = new StudioPages(shell, analyticsVm, tabName);

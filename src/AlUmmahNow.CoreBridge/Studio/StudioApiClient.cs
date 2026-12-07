@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace AlUmmahNow.CoreBridge.Studio
 {
     /// <summary>Maps <see cref="IStudioApi"/> onto api-videos operations and their JSON.</summary>
-    public sealed class StudioApiClient : IStudioApi
+    public sealed partial class StudioApiClient : IStudioApi
     {
         /// <summary>The server's limit for one bulk call.</summary>
         public const int BulkLimit = 50;
@@ -65,6 +65,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             if (!string.IsNullOrEmpty(query.Category)) r.Query["category"] = query.Category!;
             if (!string.IsNullOrEmpty(query.Language)) r.Query["language"] = query.Language!;
             if (!string.IsNullOrWhiteSpace(query.Text)) r.Query["q"] = query.Text!.Trim();
+            if (query.HasTitleSuggestion) r.Query["hasTitleSuggestion"] = "true";
             if (!string.IsNullOrEmpty(query.Cursor)) r.Query["cursor"] = query.Cursor!;
             using var doc = await SendAsync(r, cancellationToken).ConfigureAwait(false);
             var result = Unwrap(doc.RootElement);
@@ -438,6 +439,15 @@ namespace AlUmmahNow.CoreBridge.Studio
                 ScheduledFor = DateTimeOffsetOrNull(Str(v, "scheduledPublishDate")),
                 IsShort = Bool(v, "isShort"),
                 StudioStatus = StudioContent.Parse(Str(v, "studioStatus")),
+                IsUnlisted = Bool(v, "isUnlisted") || Str(v, "visibility") == "unlisted",
+                OriginalFilename = Str(v, "originalFilename"),
+                FailureKind = Str(v, "failureKind"),
+                FailureReason = v.TryGetProperty("processingFailure", out var pf) ? Str(pf, "reason") : null,
+                FailureRecovery = v.TryGetProperty("processingFailure", out var pr) ? Str(pr, "recovery") : null,
+                CaptionTitleReady = Bool(v, "captionTitleReady"),
+                AppealUsed = v.TryGetProperty("review", out var review) && Bool(review, "appealUsed"),
+                PremiereHeld = v.TryGetProperty("premiere", out var premiere) && premiere.ValueKind == JsonValueKind.Object,
+                CommentSettings = Str(v, "commentSettings"),
             };
         }
 
