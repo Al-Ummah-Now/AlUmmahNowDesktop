@@ -55,6 +55,7 @@ internal sealed class VideosPage
     private readonly ToggleButton _hasSuggestion = new();
     private readonly Button _selectSuggestions;
     private readonly Button _reprocessAll;
+    private readonly Button _scanReupload;
     // Lantern Glass: a grid of thumbnail cards (Edit and Delete in each card's footer).
     private readonly ItemsRepeater _list = new()
     {
@@ -90,6 +91,9 @@ internal sealed class VideosPage
 
     /// <summary>"Upload again": the window opens the Upload page.</summary>
     public Action? OpenUpload { get; set; }
+
+    /// <summary>The window's folder picker ("Scan folder to upload again").</summary>
+    public Func<Task<string?>>? PickFolder { get; set; }
 
     /// <summary>"Edit video timeline" from Video Edit: switches to Timeline and loads the video's server project.</summary>
     public Action<StudioVideo>? OpenTimeline { get; set; }
@@ -215,6 +219,9 @@ internal sealed class VideosPage
         _reprocessAll = Ui.Button(l["studio.videos.reprocess.processAll"], () => _ = ReprocessAllAsync(), id: "ReprocessAll");
         _reprocessAll.Visibility = Visibility.Collapsed;
         more.Children.Add(_reprocessAll);
+        _scanReupload = Ui.Button(l["studio.videos.reupload.scan"], () => _ = ScanForReuploadAsync(), id: "ScanReupload");
+        _scanReupload.Visibility = Visibility.Collapsed;
+        more.Children.Add(_scanReupload);
         Root.Children.Add(more);
         Root.Children.Add(_error);
         Root.Children.Add(_notice);
@@ -294,7 +301,11 @@ internal sealed class VideosPage
                 case nameof(VideosViewModel.Items): RenderList(); break;
                 case nameof(VideosViewModel.Selected): RenderSelection(); break;
                 case nameof(VideosViewModel.SelectingAll): RenderSelection(); break;
-                case nameof(VideosViewModel.Reprocessing): RenderReprocess(); break;
+                case nameof(VideosViewModel.Reprocessing):
+                case nameof(VideosViewModel.CanScanForReupload):
+                case nameof(VideosViewModel.ScanningFolder):
+                    RenderReprocess();
+                    break;
                 case nameof(VideosViewModel.TitleSuggestionFilter): _hasSuggestion.IsChecked = _vm.TitleSuggestionFilter; break;
                 case nameof(VideosViewModel.IsLoading):
                     _loading.IsActive = _vm.IsLoading;
@@ -562,6 +573,103 @@ internal sealed class VideosPage
     {
         _reprocessAll.Visibility = Shown(_vm.CanReprocessAll);
         _reprocessAll.IsEnabled = !_vm.Reprocessing;
+        _scanReupload.Visibility = Shown(_vm.CanScanForReupload && PickFolder != null);
+        _scanReupload.IsEnabled = !_vm.ScanningFolder;
+        _scanReupload.Content = _vm.ScanningFolder ? _l["studio.videos.reupload.scanning"] : _l["studio.videos.reupload.scan"];
+    }
+
+    /// <summary>
+    /// "Scan folder to upload again": a folder, the files found in it for the failed videos that need uploading again,
+    /// a review, then the checked files go to Uploads with their videos' details.
+    /// </summary>
+    private async Task ScanForReuploadAsync()
+    {
+        if (PickFolder == null || await PickFolder() is not { Length: > 0 } folder) return;
+        if (await _vm.ScanFolderAsync(folder) is not { } review || _root() is not { } root) return;
+        if (review.Result.VideoCount == 0)
+        {
+            _vm.Notify(new NoticePart("studio.videos.reupload.nothingToFind"));
+            return;
+        }
+
+        var body = new StackPanel { Spacing = 8, MinWidth = 420 };
+        body.Children.Add(new TextBlock
+        {
+            Text = _l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.Isolate(folder)),
+            TextWrapping = TextWrapping.Wrap,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        });
+        body.Children.Add(new TextBlock { Text = _l.Format("studio.videos.reupload.scanned", review.Result.ScannedFileCount), TextWrapping = TextWrapping.Wrap }.Dim(0.8));
+        if (review.FoundCount == 0) body.Children.Add(new TextBlock { Text = _l["studio.videos.reupload.none"], TextWrapping = TextWrapping.Wrap });
+
+        var boxes = new List<(CheckBox Box, ReuploadMatch Match)>();
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            FlowDirection = _direction,
+            Title = _l["studio.videos.reupload.title"],
+            Content = new ScrollViewer { Content = body, MaxHeight = 520 },
+            CloseButtonText = _l["common.cancel"],
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        var syncing = false;
+        void Sync()
+        {
+            syncing = true;
+            foreach (var (box, match) in boxes) box.IsChecked = review.IsChecked(match);
+            syncing = false;
+            dialog.PrimaryButtonText = _l.Format("studio.videos.reupload.upload", review.CheckedCount);
+            dialog.IsPrimaryButtonEnabled = review.CheckedCount > 0;
+        }
+
+        void Section(string heading, IReadOnlyList<ReuploadMatch> rows)
+        {
+            if (rows.Count == 0) return;
+            body.Children.Add(new TextBlock { Text = heading, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            foreach (var match in rows)
+            {
+                var text = new StackPanel { Spacing = 2 };
+                text.Children.Add(new TextBlock { Text = match.Video.TitleFor(_l.Language), TextWrapping = TextWrapping.Wrap });
+                text.Children.Add(new TextBlock
+                {
+                    Text = _l.Format("studio.videos.reupload.file", Localizer.Isolate(Path.GetFileName(match.FilePath)),
+                        _l.Format("unit.mb", ReuploadReview.Megabytes(match.FileSize)), _l[ReuploadReview.ReasonKey(match.Reason)]),
+                    TextWrapping = TextWrapping.Wrap,
+                }.Dim(0.8));
+                var box = new CheckBox { Content = text };
+                AutomationProperties.SetName(box, match.Video.TitleFor(_l.Language) + ", " + Path.GetFileName(match.FilePath));
+                ToolTipService.SetToolTip(box, match.FilePath);
+                box.Click += (_, _) =>
+                {
+                    if (syncing) return;
+                    review.SetChecked(match, box.IsChecked == true);
+                    Sync();
+                };
+                boxes.Add((box, match));
+                body.Children.Add(box);
+            }
+        }
+
+        Section(_l["studio.videos.reupload.found"], review.Result.Matched);
+        Section(_l["studio.videos.reupload.unsure"], review.Result.Ambiguous);
+        if (review.Result.Unmatched.Count > 0)
+        {
+            body.Children.Add(new TextBlock
+            {
+                Text = _l.Format("studio.videos.reupload.missing", review.Result.Unmatched.Count),
+                Margin = new Thickness(0, 8, 0, 0),
+                TextWrapping = TextWrapping.Wrap,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            });
+            foreach (var v in review.Result.Unmatched) body.Children.Add(new TextBlock { Text = v.TitleFor(_l.Language), TextWrapping = TextWrapping.Wrap }.Dim(0.8));
+        }
+
+        Sync();
+        if (await LanternGlass.Dialog(dialog, destructive: false).ShowAsync() != ContentDialogResult.Primary) return;
+        var queued = _uploads.QueueReuploads(review.Checked);
+        if (queued == 0) return;
+        _vm.Notify(new NoticePart("studio.videos.reupload.queued", queued));
+        OpenUpload?.Invoke();
     }
 
     /// <summary>No card cuts its Edit and Delete (CI's scenarios ask): the grid gives every card one height.</summary>

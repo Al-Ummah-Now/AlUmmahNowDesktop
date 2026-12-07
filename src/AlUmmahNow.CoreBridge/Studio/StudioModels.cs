@@ -80,6 +80,12 @@ namespace AlUmmahNow.CoreBridge.Studio
         /// <summary>The uploaded file's name, when the API keeps it (the bulk rename's {filename}).</summary>
         public string? OriginalFilename { get; set; }
 
+        /// <summary>The uploaded file's size in bytes, when the API keeps it (matches a file to upload again).</summary>
+        public long? FileSize { get; set; }
+
+        /// <summary>Descriptions per language, e.g. <c>en</c> and <c>ar</c>.</summary>
+        public IReadOnlyDictionary<string, string> DescriptionLocalized { get; set; } = new Dictionary<string, string>();
+
         /// <summary>Failed list only: "upload" or "publish" (web's failureKind).</summary>
         public string? FailureKind { get; set; }
 
