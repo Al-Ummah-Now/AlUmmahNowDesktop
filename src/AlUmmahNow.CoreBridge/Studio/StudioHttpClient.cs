@@ -219,6 +219,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             DateTimeOffset? resetsAt = null;
             string? language = null;
             int? max = null;
+            string? field = null;
             var missing = new List<string>();
             try
             {
@@ -242,6 +243,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                     var details = root.TryGetProperty("details", out var dt) && dt.ValueKind == JsonValueKind.Object ? dt : root;
                     language = J.Str(details, "language") ?? J.Str(root, "language");
                     max = J.NumOrNull(details, "max") is double mx ? (int?)(int)mx : J.NumOrNull(root, "max") is double rmx ? (int?)(int)rmx : null;
+                    if (root.TryGetProperty("field", out var f) && f.ValueKind == JsonValueKind.String) field = f.GetString();
                     if (root.TryGetProperty("missing", out var m) && m.ValueKind == JsonValueKind.Array)
                     {
                         missing.AddRange(m.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString() ?? "").Where(x => x.Length > 0));
@@ -254,7 +256,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             }
 
             var message = what + " failed: HTTP " + status.ToString(CultureInfo.InvariantCulture) + (code == null ? "" : " " + code);
-            var error = StudioApiException.FromServer(message, status, code, missing, reason, segment, maxChannels: maxChannels);
+            var error = StudioApiException.FromServer(message, status, code, missing, reason, segment, maxChannels: maxChannels, field: field);
             error.ResetsAt = resetsAt;
             error.Language = language;
             error.Max = max;

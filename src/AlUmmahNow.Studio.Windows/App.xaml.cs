@@ -24,6 +24,7 @@ using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Comments;
 using AlUmmahNow.Studio.Customization;
+using AlUmmahNow.Studio.Customization.Design;
 using AlUmmahNow.Studio.Institution;
 using AlUmmahNow.Studio.Playlists;
 using AlUmmahNow.Studio.Live;
@@ -157,6 +158,7 @@ public sealed partial class App : Application
         VideoEditServices editServices;
         IStudioProfileApi profileApi;
         IStudioLayoutApi layoutApi;
+        IStudioDesignApi designApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -166,6 +168,7 @@ public sealed partial class App : Application
         #if DEMO_HOOKS
         DemoStudioServices? demoLiveServices = null;
         DemoStudioPlaylists? demoPlaylists = null;
+        DemoStudioDesign? demoDesign = null;
         if (demo)
         {
             var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar", owner: DemoHooks.DemoChannel == "owner", noChannels: scene == "nochannel");
@@ -190,6 +193,7 @@ public sealed partial class App : Application
             editServices = new VideoEditServices(new DemoVideoEdit(canned), demoServices, demoServices);
             profileApi = new DemoStudioProfile(localizer.Language, DemoHooks.Thumbs);
             layoutApi = new DemoStudioLayout(localizer.Language, DemoHooks.Thumbs);
+            designApi = demoDesign = new DemoStudioDesign(localizer.Language);
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -211,6 +215,8 @@ public sealed partial class App : Application
             sourcesApi = new StudioSourcesClient(http);
             profileApi = new StudioProfileClient(http);
             layoutApi = new StudioLayoutClient(http);
+            // A channel's installed theme is read from its own host, without the account's token
+            designApi = new StudioDesignClient(http, new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
@@ -412,7 +418,11 @@ public sealed partial class App : Application
         var profileVm = new ProfileViewModel(shell, profileApi, environment.ShortLinkHost, () => localizer.Language);
         var layoutVm = new LayoutViewModel(shell, layoutApi, environment.ShortLinkHost, () => localizer.Language);
         var layoutView = new LayoutView(localizer, layoutVm, () => window.Window.Content?.XamlRoot, url => new ShellBrowserLauncher().Open(new Uri(url)));
-        var customization = new CustomizationPage(localizer, profileVm, layoutView, () => window.Window.Content?.XamlRoot,
+        // Review frames keep the published note (Undo publish) until they are taken
+        var designVm = new DesignViewModel(shell, designApi, layoutApi, institutionApi, localizer, environment.Site,
+            demo ? (Func<TimeSpan, CancellationToken, Task>)((t, ct) => t == DesignViewModel.PublishedNoteTime ? Task.Delay(Timeout.Infinite, ct) : Task.Delay(t, ct)) : null);
+        var designView = new DesignView(localizer, designVm, () => window.Window.Content?.XamlRoot, url => new ShellBrowserLauncher().Open(new Uri(url)));
+        var customization = new CustomizationPage(localizer, profileVm, layoutView, designView, () => window.Window.Content?.XamlRoot,
             url => new ShellBrowserLauncher().Open(new Uri(url)), () => PickFileAsync(new[] { ".jpg", ".jpeg", ".png", ".webp" }));
         window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], Symbol.Home, dashboard.Root);
         window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], Symbol.Upload, uploads.Root);
@@ -628,6 +638,7 @@ public sealed partial class App : Application
                 "sidebar" => shell.State == ShellState.Ready && pages.IsVisible(StudioPages.Uploads) && window.Window.Content is FrameworkElement { IsLoaded: true, ActualHeight: > 0 },
                 _ when act.StartsWith("profile-", StringComparison.Ordinal) => profileVm.Load == ProfileLoad.Ready && customization.Root.IsLoaded,
                 _ when act.StartsWith("layout-", StringComparison.Ordinal) => customization.Root.IsLoaded,
+                _ when act == "design" || act.StartsWith("design-", StringComparison.Ordinal) => customization.Root.IsLoaded,
                 _ => window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0 },
             };
 
@@ -684,7 +695,7 @@ public sealed partial class App : Application
 
                     pageSwitchesWanted = before + order.Count * 4;
                 }
-                else if (act.StartsWith("profile-", StringComparison.Ordinal) || act.StartsWith("layout-", StringComparison.Ordinal)) profileScene = await customization.RunSceneAsync(act, DemoHooks.Thumbs);
+                else if (act.StartsWith("profile-", StringComparison.Ordinal) || act.StartsWith("layout-", StringComparison.Ordinal) || act == "design" || act.StartsWith("design-", StringComparison.Ordinal)) profileScene = await customization.RunSceneAsync(act, DemoHooks.Thumbs, demoDesign);
                 else if (act == "preencode")
                 {
                     uploadsVm.Start();
@@ -904,8 +915,9 @@ public sealed partial class App : Application
                             StudioPages.Comments => comments.IsSettled && (act != "comments-blocks" || window.HasPopup),
                             StudioPages.Brand => !institutionVm.IsLoading && (institutionVm.Kit.Logo == null || institutionVm.LogoData != null),
                             StudioPages.Customization => profileVm.Load == ProfileLoad.Ready && !profileVm.IsSaving && !profileVm.UploadingAvatar && !profileVm.UploadingCover
-                                && ((!act.StartsWith("profile-", StringComparison.Ordinal) && !act.StartsWith("layout-", StringComparison.Ordinal)) || profileScene != null)
-                                && (!act.StartsWith("layout-", StringComparison.Ordinal) || (!layoutVm.Sections.IsPublishing && !layoutVm.Tabs.IsSaving)),
+                                && ((!act.StartsWith("profile-", StringComparison.Ordinal) && !act.StartsWith("layout-", StringComparison.Ordinal) && !act.StartsWith("design", StringComparison.Ordinal)) || profileScene != null)
+                                && (!act.StartsWith("layout-", StringComparison.Ordinal) || (!layoutVm.Sections.IsPublishing && !layoutVm.Tabs.IsSaving))
+                                && (!act.StartsWith("design", StringComparison.Ordinal) || (!designVm.IsPublishing && !designVm.PendingSave)),
                             StudioPages.Timeline => timeline.IsSceneSettled,
                             StudioPages.Encode => encodePage.IsSettled
                                 && (act != "active" || (encode.Jobs.Count >= 2

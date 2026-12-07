@@ -141,13 +141,7 @@ public static class SectionRules
         var id = new Regex("^[A-Za-z0-9_-]{4,64}$", RegexOptions.CultureInvariant);
         if (id.IsMatch(text)) return text;
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return null;
-        // The first value of each name, as URLSearchParams.get reads it (a repeated name is not an error)
-        var query = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var pair in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2)).Where(p => p.Length == 2))
-        {
-            query.TryAdd(Uri.UnescapeDataString(pair[0].Replace('+', ' ')), Uri.UnescapeDataString(pair[1].Replace('+', ' ')));
-        }
-
+        var query = Query(uri.Query);
         var fromQuery = query.TryGetValue("vid", out var vid) && vid.Length > 0 ? vid : query.TryGetValue("v", out var v) ? v : null;
         if (fromQuery != null && id.IsMatch(fromQuery)) return fromQuery;
 
@@ -155,5 +149,27 @@ public static class SectionRules
         var marker = Array.FindIndex(parts, p => p is "video" or "shorts" or "watch");
         var candidate = marker >= 0 && marker + 1 < parts.Length ? Uri.UnescapeDataString(parts[marker + 1]) : null;
         return candidate != null && id.IsMatch(candidate) ? candidate : null;
+    }
+
+    /// <summary>
+    /// A URL's query, the first value of each name, as URLSearchParams.get reads it: a repeated name is not an error,
+    /// "+" is a space, and a name without "=" has an empty value.
+    /// </summary>
+    public static Dictionary<string, string> Query(string query)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2)))
+        {
+            try
+            {
+                map.TryAdd(Uri.UnescapeDataString(pair[0].Replace('+', ' ')), pair.Length == 2 ? Uri.UnescapeDataString(pair[1].Replace('+', ' ')) : "");
+            }
+            catch (UriFormatException)
+            {
+                // A malformed escape: that pair is skipped
+            }
+        }
+
+        return map;
     }
 }
