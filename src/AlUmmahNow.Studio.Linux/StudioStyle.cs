@@ -120,6 +120,9 @@ headerbar.night .subtitle, headerbar.night .dim-label {{ color: {h.Icon.Css}; op
 headerbar.night button, headerbar.night windowcontrols button {{ color: {h.Icon.Css}; background-color: transparent; background-image: none; box-shadow: none; }}
 headerbar.night button:hover, headerbar.night windowcontrols button:hover {{ color: {h.Text.Css}; background-color: {h.Hover.Css}; }}
 headerbar.night button:active, headerbar.night button:checked, headerbar.night windowcontrols button:active {{ color: {h.ActiveText.Css}; background-color: {h.ActiveBackground.Css}; }}
+/* Back and Forward: square icon buttons, dimmed while there is no page to go to (high contrast keeps the shape). */
+headerbar.night .history button {{ min-width: 32px; min-height: 32px; padding: 0; border-radius: 6px; }}
+headerbar.night .history button:disabled {{ color: {h.Icon.Css}; background-color: transparent; opacity: 0.4; }}
 headerbar.night .header-search {{
   min-height: {h40}px;
   border-radius: {radius}px;
