@@ -514,6 +514,114 @@ public sealed class StudioChannelSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task ATeamChangeThatFinishesAfterAChannelSwitchChangesNothing()
+    {
+        var s = await CreateAsync();
+        var slowInvite = new TaskCompletionSource();
+        s.Api.Hold = () => slowInvite.Task;
+        s.Team.InviteWho = "@nooracademy";
+        var invite = s.Team.InviteAsync();
+        Assert.Equal("invite", s.Team.Busy);
+
+        s.Shell.SelectChannel(s.Shell.Channels.Single(c => c.Id == "c2"));
+        await ScreensSetup.Until(() => s.Team.Team != null && !s.Team.IsLoading);
+        var second = s.Team.Team!;
+        Assert.Null(s.Team.Busy);
+
+        // A role change on the new channel is under way when the old invitation comes back
+        var slowRole = new TaskCompletionSource();
+        s.Api.Hold = () => slowRole.Task;
+        var member = second.Members.First(m => s.Team.CanManageMember(m));
+        var role = s.Team.Grantable.First(r => r != member.Role);
+        var change = s.Team.ChangeRoleAsync(member, role);
+        Assert.Equal(member.UserId, s.Team.Busy);
+
+        slowInvite.SetResult();
+        await invite;
+        Assert.Same(second, s.Team.Team);
+        Assert.Null(s.Team.Notice);
+        Assert.Equal(member.UserId, s.Team.Busy);
+
+        slowRole.SetResult();
+        await change;
+        Assert.Null(s.Team.Busy);
+        Assert.Equal("studio.team.roleSaved", s.Team.Notice!.Key);
+    }
+
+    [Fact]
+    public async Task ARoleChangeOrRemovalFromTheChannelLeftBehindChangesNothing()
+    {
+        foreach (var removal in new[] { false, true })
+        {
+            var s = await CreateAsync();
+            s.Team.Confirm = (_, _) => Task.FromResult(true);
+            var slow = new TaskCompletionSource();
+            s.Api.Hold = () => slow.Task;
+            var yusuf = s.Team.Team!.Members.Single(m => m.Role == ChannelRole.Editor);
+            var pending = removal ? s.Team.RemoveAsync(yusuf, new Localizer("en")) : s.Team.ChangeRoleAsync(yusuf, ChannelRole.Moderator);
+            Assert.Equal(yusuf.UserId, s.Team.Busy);
+
+            s.Shell.SelectChannel(s.Shell.Channels.Single(c => c.Id == "c2"));
+            await ScreensSetup.Until(() => s.Team.Team != null && !s.Team.IsLoading);
+            var second = s.Team.Team!;
+            slow.SetResult();
+            await pending;
+            Assert.Same(second, s.Team.Team);
+            Assert.Null(s.Team.Notice);
+            Assert.Null(s.Team.Busy);
+        }
+    }
+
+    [Fact]
+    public async Task SuggestionsForTheChannelLeftBehindNeverReachTheNewOne()
+    {
+        var s = await CreateAsync();
+        var slow = new TaskCompletionSource();
+        s.Api.Hold = () => slow.Task;
+        var typed = s.Team.TypedAsync("@noor");
+        s.Shell.SelectChannel(s.Shell.Channels.Single(c => c.Id == "c2"));
+        slow.SetResult();
+        await typed;
+        Assert.Empty(s.Team.People);
+        Assert.Equal("", s.Team.InviteWho);
+    }
+
+    [Fact]
+    public async Task SendStaysBusyThroughTheSignInAndStopsWhenTheChannelChanges()
+    {
+        var s = await CreateAsync();
+        await s.General.OpenMoveAsync();
+        await ScreensSetup.Until(() => s.General.ReceiversLoaded);
+        s.General.ChooseReceiver(s.General.Receivers.Single());
+        s.General.MoveTyped = "alnoor";
+        s.Api.ReauthOnce = true;
+        var answer = new TaskCompletionSource<bool>();
+        s.General.Confirm = (_, _) => answer.Task;
+        var send = s.General.SendOfferAsync();
+        Assert.Equal("send", s.General.MoveBusy);
+        Assert.False(s.General.CanSendOffer);
+
+        s.Shell.SelectChannel(s.Shell.Channels.Single(c => c.Id == "c2"));
+        answer.SetResult(true);
+        await send;
+        Assert.Equal(0, s.Accounts.SignInsAgain);
+        Assert.Equal(1, s.Api.OfferAttempts);
+        Assert.Empty(s.Api.Offers);
+        Assert.Null(s.General.MoveNotice);
+        Assert.Null(s.General.MoveBusy);
+    }
+
+    [Fact]
+    public void AnAssetNamedDotOrDotDotSavesUnderItsId()
+    {
+        foreach (var name in new[] { ".", "..", " .. " })
+        {
+            var asset = new StudioAsset { Id = "a1", Name = name, ContentType = "image/png" };
+            Assert.Equal("a1.png", asset.FileName);
+        }
+    }
+
+    [Fact]
     public async Task UploadDefaultsCreateEditDefaultAndDelete()
     {
         var s = await CreateAsync();
@@ -598,11 +706,43 @@ internal sealed class ScriptedSettings : IStudioChannelSettingsApi
         return _demo.TeamAsync(channelId, cancellationToken);
     }
 
-    public Task<TeamState> InviteAsync(string channelId, string who, ChannelRole role, CancellationToken cancellationToken = default) => _demo.InviteAsync(channelId, who, role, cancellationToken);
-    public Task<IReadOnlyList<TeamPerson>> PeopleAsync(string channelId, string query, CancellationToken cancellationToken = default) => _demo.PeopleAsync(channelId, query, cancellationToken);
-    public Task<TeamState> CancelInviteAsync(string channelId, string inviteId, CancellationToken cancellationToken = default) => _demo.CancelInviteAsync(channelId, inviteId, cancellationToken);
-    public Task<TeamState> ChangeRoleAsync(string channelId, string userId, ChannelRole role, CancellationToken cancellationToken = default) => _demo.ChangeRoleAsync(channelId, userId, role, cancellationToken);
-    public Task RemoveMemberAsync(string channelId, string userId, CancellationToken cancellationToken = default) => _demo.RemoveMemberAsync(channelId, userId, cancellationToken);
+    /// <summary>When set, team changes and suggestions wait for it first (a slow server).</summary>
+    public Func<Task>? Hold;
+
+    private async Task Wait()
+    {
+        if (Hold is { } hold) await hold();
+    }
+
+    public async Task<TeamState> InviteAsync(string channelId, string who, ChannelRole role, CancellationToken cancellationToken = default)
+    {
+        await Wait();
+        return await _demo.InviteAsync(channelId, who, role, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<TeamPerson>> PeopleAsync(string channelId, string query, CancellationToken cancellationToken = default)
+    {
+        await Wait();
+        return await _demo.PeopleAsync(channelId, query, cancellationToken);
+    }
+
+    public async Task<TeamState> CancelInviteAsync(string channelId, string inviteId, CancellationToken cancellationToken = default)
+    {
+        await Wait();
+        return await _demo.CancelInviteAsync(channelId, inviteId, cancellationToken);
+    }
+
+    public async Task<TeamState> ChangeRoleAsync(string channelId, string userId, ChannelRole role, CancellationToken cancellationToken = default)
+    {
+        await Wait();
+        return await _demo.ChangeRoleAsync(channelId, userId, role, cancellationToken);
+    }
+
+    public async Task RemoveMemberAsync(string channelId, string userId, CancellationToken cancellationToken = default)
+    {
+        await Wait();
+        await _demo.RemoveMemberAsync(channelId, userId, cancellationToken);
+    }
     public Task<TeamActivityPage> ActivityAsync(string channelId, string? cursor, CancellationToken cancellationToken = default) => _demo.ActivityAsync(channelId, cursor, cancellationToken);
     public Task<CreatorLimits> CreatorAsync(CancellationToken cancellationToken = default) => _demo.CreatorAsync(cancellationToken);
     public Task<MoveState> MoveStateAsync(string channelId, CancellationToken cancellationToken = default) => _demo.MoveStateAsync(channelId, cancellationToken);

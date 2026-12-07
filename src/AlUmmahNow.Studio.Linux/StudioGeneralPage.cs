@@ -47,6 +47,7 @@ public sealed class StudioGeneralPage
     private readonly Gtk.Box _danger = Ui.Card(12);
     private Gtk.Button? _send;
     private Gtk.Button? _confirmDelete;
+    private Gtk.Label? _deleteFailed;
     private Gtk.Label? _editorError;
     private Gtk.Button? _editorSave;
     private Gtk.Widget? _insertInto;
@@ -127,6 +128,10 @@ public sealed class StudioGeneralPage
             case nameof(GeneralViewModel.DeleteConfirmed):
                 _confirmDelete?.SetSensitive(_vm.CanConfirmDelete);
                 return;
+            case nameof(GeneralViewModel.DeleteFailed):
+                // Typing again hides the error in place: rebuilding the card would take the focus from the field
+                _deleteFailed?.SetVisible(_vm.DeleteFailed);
+                return;
         }
 
         Queue(e.PropertyName switch
@@ -137,7 +142,7 @@ public sealed class StudioGeneralPage
                 or nameof(GeneralViewModel.MoveNotYours) or nameof(GeneralViewModel.Receiver) or nameof(GeneralViewModel.MoveNotice)
                 or nameof(GeneralViewModel.MoveBusy) => Part.Move | Part.Ownership,
             nameof(GeneralViewModel.Receivers) or nameof(GeneralViewModel.ReceiversLoaded) or nameof(GeneralViewModel.NoAdmins) => Part.Receivers,
-            nameof(GeneralViewModel.DeleteOpen) or nameof(GeneralViewModel.Deleting) or nameof(GeneralViewModel.DeleteFailed) or nameof(GeneralViewModel.CanDelete)
+            nameof(GeneralViewModel.DeleteOpen) or nameof(GeneralViewModel.Deleting) or nameof(GeneralViewModel.CanDelete)
                 or nameof(GeneralViewModel.OtherChannels) or nameof(GeneralViewModel.DeleteName) or nameof(GeneralViewModel.NewMainId) => Part.Danger,
             nameof(GeneralViewModel.Notice) => Part.Notice,
             nameof(GeneralViewModel.IsAvailable) or nameof(GeneralViewModel.Handle) => Part.All,
@@ -723,6 +728,7 @@ public sealed class StudioGeneralPage
     {
         Ui.Clear(_danger);
         _confirmDelete = null;
+        _deleteFailed = null;
         _danger.SetVisible(_vm.CanDelete);
         if (!_vm.CanDelete) return;
         var title = Ui.CardTitle(_l["studio.general.danger"]);
@@ -760,12 +766,10 @@ public sealed class StudioGeneralPage
         typed.SetSensitive(!_vm.Deleting);
         typed.OnActivate += (_, _) => _ = _vm.DeleteAsync();
         _danger.Append(Field(_l.Format("studio.general.delete.confirmLabel", name), typed));
-        if (_vm.DeleteFailed)
-        {
-            var failed = Ui.Label(_l["studio.general.delete.failed"]);
-            failed.AddCssClass("error");
-            _danger.Append(failed);
-        }
+        _deleteFailed = Ui.Label(_l["studio.general.delete.failed"]);
+        _deleteFailed.AddCssClass("error");
+        _deleteFailed.SetVisible(_vm.DeleteFailed);
+        _danger.Append(_deleteFailed);
 
         var bar = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         bar.SetHalign(Gtk.Align.End);

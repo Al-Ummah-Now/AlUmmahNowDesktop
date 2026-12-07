@@ -182,7 +182,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                 };
                 var invalid = System.IO.Path.GetInvalidFileNameChars();
                 var name = new string(Name.Select(c => Array.IndexOf(invalid, c) >= 0 || c == '/' || c == '\\' ? '_' : c).ToArray()).Trim();
-                if (name.Length == 0) name = Id;
+                if (name.Length == 0 || name is "." or "..") name = Id;
                 return extension.Length > 0 && !name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? name + extension : name;
             }
         }

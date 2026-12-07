@@ -53,6 +53,7 @@ internal sealed class StudioGeneralPage
     private readonly FrameworkElement _dangerCard;
     private Button? _send;
     private Button? _confirmDelete;
+    private TextBlock? _deleteFailed;
     private TextBlock? _editorError;
     private Button? _editorSave;
     private TextBox? _insertInto;
@@ -133,6 +134,10 @@ internal sealed class StudioGeneralPage
             case nameof(GeneralViewModel.DeleteConfirmed):
                 if (_confirmDelete != null) _confirmDelete.IsEnabled = _vm.CanConfirmDelete;
                 return;
+            case nameof(GeneralViewModel.DeleteFailed):
+                // Typing again hides the error in place: rebuilding the card would take the focus from the field
+                if (_deleteFailed != null) _deleteFailed.Visibility = _vm.DeleteFailed ? Visibility.Visible : Visibility.Collapsed;
+                return;
         }
 
         Queue(e.PropertyName switch
@@ -143,7 +148,7 @@ internal sealed class StudioGeneralPage
                 or nameof(GeneralViewModel.MoveNotYours) or nameof(GeneralViewModel.Receiver) or nameof(GeneralViewModel.MoveNotice)
                 or nameof(GeneralViewModel.MoveBusy) => Part.Move | Part.Ownership,
             nameof(GeneralViewModel.Receivers) or nameof(GeneralViewModel.ReceiversLoaded) or nameof(GeneralViewModel.NoAdmins) => Part.Receivers,
-            nameof(GeneralViewModel.DeleteOpen) or nameof(GeneralViewModel.Deleting) or nameof(GeneralViewModel.DeleteFailed) or nameof(GeneralViewModel.CanDelete)
+            nameof(GeneralViewModel.DeleteOpen) or nameof(GeneralViewModel.Deleting) or nameof(GeneralViewModel.CanDelete)
                 or nameof(GeneralViewModel.OtherChannels) or nameof(GeneralViewModel.DeleteName) or nameof(GeneralViewModel.NewMainId) => Part.Danger,
             nameof(GeneralViewModel.Notice) => Part.Notice,
             nameof(GeneralViewModel.IsAvailable) or nameof(GeneralViewModel.Handle) => Part.All,
@@ -700,6 +705,7 @@ internal sealed class StudioGeneralPage
     {
         _danger.Children.Clear();
         _confirmDelete = null;
+        _deleteFailed = null;
         _dangerCard.Visibility = _vm.CanDelete ? Visibility.Visible : Visibility.Collapsed;
         if (!_vm.CanDelete) return;
         var title = new TextBlock
@@ -739,8 +745,17 @@ internal sealed class StudioGeneralPage
 
         var typed = Entry(_vm.DeleteTyped, text => _vm.DeleteTyped = text, max: 200, id: "DeleteTyped");
         typed.IsEnabled = !_vm.Deleting;
+        typed.KeyDown += (_, e) =>
+        {
+            // Enter deletes once the name is typed (as on Linux and the web's dialog)
+            if (e.Key != global::Windows.System.VirtualKey.Enter || !_vm.CanConfirmDelete) return;
+            e.Handled = true;
+            _ = _vm.DeleteAsync();
+        };
         _danger.Children.Add(Field(_l.Format("studio.general.delete.confirmLabel", name), typed));
-        if (_vm.DeleteFailed) _danger.Children.Add(Error(_l["studio.general.delete.failed"]));
+        _deleteFailed = Error(_l["studio.general.delete.failed"]);
+        _deleteFailed.Visibility = _vm.DeleteFailed ? Visibility.Visible : Visibility.Collapsed;
+        _danger.Children.Add(_deleteFailed);
 
         var bar = Ui.Row(8);
         bar.HorizontalAlignment = HorizontalAlignment.Right;

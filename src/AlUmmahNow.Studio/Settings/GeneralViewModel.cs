@@ -26,6 +26,10 @@ public sealed partial class GeneralViewModel : ObservableObject
     private readonly StudioShellViewModel _shell;
     private readonly IStudioChannelSettingsApi _api;
     private int _generation;
+
+    /// <summary>Bumped on a channel change only (a reload keeps it): a move offer or withdrawal that finishes after it
+    /// belongs to the channel left behind and changes nothing.</summary>
+    private int _channelGeneration;
     private CancellationTokenSource? _search;
 
     [ObservableProperty] private bool _isLoading;
@@ -177,12 +181,14 @@ public sealed partial class GeneralViewModel : ObservableObject
     private void OnChannelChanged(bool keepNotice)
     {
         Interlocked.Increment(ref _generation);
+        Interlocked.Increment(ref _channelGeneration);
         if (!keepNotice) Notice = null;
         OwnerName = null;
         Limits = null;
         LimitsFailed = false;
         MoveOpen = false;
         Move = null;
+        MoveLoading = false;
         MoveLoadErrorKey = null;
         MoveNotYours = false;
         MoveNotice = null;
@@ -351,6 +357,7 @@ public sealed partial class GeneralViewModel : ObservableObject
     public async Task SendOfferAsync()
     {
         if (!CanSendOffer || Channel is not { } channel || Receiver is not { } receiver) return;
+        var gen = _channelGeneration;
         MoveBusy = "send";
         MoveNotice = null;
         try
@@ -363,17 +370,21 @@ public sealed partial class GeneralViewModel : ObservableObject
             catch (StudioApiException ex) when (ex.Code == "reauth_required")
             {
                 Logger.Info("move channel wants a recent sign-in");
-                MoveBusy = null;
-                if (!await Confirm("studio.move.signIn", Array.Empty<object>()) || !await _shell.SignInAgainAsync())
+                // Send stays busy while the browser sign-in is open, so a second click cannot start another one
+                var asked = await Confirm("studio.move.signIn", Array.Empty<object>());
+                if (gen != _channelGeneration) return;
+                var again = asked && await _shell.SignInAgainAsync();
+                if (gen != _channelGeneration) return;
+                if (!again)
                 {
                     MoveNotice = new SettingsNotice("studio.move.error.reauth_required", true);
                     return;
                 }
 
-                MoveBusy = "send";
                 await _api.OfferMoveAsync(channel.Id, receiver.UserId, confirm, KeepContactEmail);
             }
 
+            if (gen != _channelGeneration) return;
             ResetMoveForm();
             MoveNotice = new SettingsNotice("studio.move.sent", false);
             await LoadMoveAsync();
@@ -381,12 +392,13 @@ public sealed partial class GeneralViewModel : ObservableObject
         catch (Exception ex) when (Failure(ex))
         {
             Logger.Warn("move offer was not sent", ex);
+            if (gen != _channelGeneration) return;
             if (ex is StudioApiException { Code: "move_not_owner" or "channel_not_found" }) MoveNotYours = true;
             else MoveNotice = MoveError(ex);
         }
         finally
         {
-            MoveBusy = null;
+            if (gen == _channelGeneration) MoveBusy = null;
         }
     }
 
@@ -394,25 +406,26 @@ public sealed partial class GeneralViewModel : ObservableObject
     public async Task WithdrawAsync()
     {
         if (MoveBusy != null || Move?.Offer is not { } offer || offer.Status == "accepting") return;
-        if (!await Confirm("studio.move.withdrawConfirm", Array.Empty<object>())) return;
+        var gen = _channelGeneration;
+        if (!await Confirm("studio.move.withdrawConfirm", Array.Empty<object>()) || gen != _channelGeneration || MoveBusy != null) return;
         MoveBusy = "withdraw";
         MoveNotice = null;
         try
         {
             await _api.WithdrawMoveAsync(offer.Id);
-            MoveNotice = new SettingsNotice("studio.move.withdrawn", false);
+            if (gen == _channelGeneration) MoveNotice = new SettingsNotice("studio.move.withdrawn", false);
         }
         catch (Exception ex) when (Failure(ex))
         {
             Logger.Warn("move offer was not withdrawn", ex);
-            MoveNotice = MoveError(ex);
+            if (gen == _channelGeneration) MoveNotice = MoveError(ex);
         }
         finally
         {
-            MoveBusy = null;
+            if (gen == _channelGeneration) MoveBusy = null;
         }
 
-        await LoadMoveAsync();
+        if (gen == _channelGeneration) await LoadMoveAsync();
     }
 
     public void OpenDelete()

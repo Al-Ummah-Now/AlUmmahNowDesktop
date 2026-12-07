@@ -30,6 +30,10 @@ public sealed partial class TeamViewModel : ObservableObject
     private readonly IStudioChannelSettingsApi _api;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private int _generation;
+
+    /// <summary>Bumped on a channel change only (a reload keeps it): invitations, roles, removals and suggestions
+    /// that finish after it belong to the channel left behind and change nothing.</summary>
+    private int _channelGeneration;
     private CancellationTokenSource? _suggest;
 
     [ObservableProperty] private TeamState? _team;
@@ -136,6 +140,9 @@ public sealed partial class TeamViewModel : ObservableObject
     private void OnChannelChanged()
     {
         Interlocked.Increment(ref _generation);
+        Interlocked.Increment(ref _channelGeneration);
+        _suggest?.Cancel();
+        _suggest = null;
         Team = null;
         LoadErrorKey = null;
         Notice = null;
@@ -217,6 +224,7 @@ public sealed partial class TeamViewModel : ObservableObject
         InviteWho = (text ?? "").Replace(" ", "").Replace("\t", "");
         _suggest?.Cancel();
         var cts = _suggest = new CancellationTokenSource();
+        var gen = _channelGeneration;
         var query = InviteWho;
         if (query.TrimStart('@').Length < 2 || ChannelSettingsRules.InviteTarget(query).Email != null || Channel is not { } channel)
         {
@@ -228,7 +236,7 @@ public sealed partial class TeamViewModel : ObservableObject
         {
             await _delay(SuggestDelay, cts.Token);
             var people = await _api.PeopleAsync(channel.Id, query, cts.Token);
-            if (!cts.IsCancellationRequested) People = people;
+            if (!cts.IsCancellationRequested && gen == _channelGeneration) People = people;
         }
         catch (OperationCanceledException)
         {
@@ -237,7 +245,7 @@ public sealed partial class TeamViewModel : ObservableObject
         {
             // Suggestions are a help only: the address can still be typed in full
             Logger.Warn("people suggestions did not load", ex);
-            if (!cts.IsCancellationRequested) People = Array.Empty<TeamPerson>();
+            if (!cts.IsCancellationRequested && gen == _channelGeneration) People = Array.Empty<TeamPerson>();
         }
     }
 
@@ -252,67 +260,79 @@ public sealed partial class TeamViewModel : ObservableObject
     public async Task InviteAsync()
     {
         if (!CanInvite || Channel is not { } channel) return;
+        var gen = _channelGeneration;
         Busy = "invite";
         Notice = null;
         People = Array.Empty<TeamPerson>();
         try
         {
-            Team = await _api.InviteAsync(channel.Id, InviteWho, InviteRole);
+            var team = await _api.InviteAsync(channel.Id, InviteWho, InviteRole);
+            if (gen != _channelGeneration) return;
+            Team = team;
             Notice = new SettingsNotice("studio.team.invited", false);
             InviteWho = "";
         }
         catch (Exception ex) when (Failure(ex))
         {
             Logger.Warn("invitation was not sent", ex);
+            if (gen != _channelGeneration) return;
             Notice = ErrorNotice(ex);
         }
         finally
         {
-            Busy = null;
+            if (gen == _channelGeneration) Busy = null;
         }
     }
 
     public async Task CancelInviteAsync(TeamInvite invite)
     {
         if (Busy != null || Channel is not { } channel || !CanCancel(invite)) return;
+        var gen = _channelGeneration;
         Busy = invite.Id;
         Notice = null;
         try
         {
-            Team = await _api.CancelInviteAsync(channel.Id, invite.Id);
+            var team = await _api.CancelInviteAsync(channel.Id, invite.Id);
+            if (gen != _channelGeneration) return;
+            Team = team;
             Notice = new SettingsNotice("studio.team.inviteCancelled", false);
         }
         catch (Exception ex) when (Failure(ex))
         {
             Logger.Warn("invitation was not cancelled", ex);
+            if (gen != _channelGeneration) return;
             Notice = ErrorNotice(ex);
         }
         finally
         {
-            Busy = null;
+            if (gen == _channelGeneration) Busy = null;
         }
     }
 
     public async Task ChangeRoleAsync(TeamMember member, ChannelRole role)
     {
         if (Busy != null || role == member.Role || Channel is not { } channel || !CanManageMember(member) || !Grantable.Contains(role)) return;
+        var gen = _channelGeneration;
         Busy = member.UserId;
         Notice = null;
         try
         {
-            Team = await _api.ChangeRoleAsync(channel.Id, member.UserId, role);
+            var team = await _api.ChangeRoleAsync(channel.Id, member.UserId, role);
+            if (gen != _channelGeneration) return;
+            Team = team;
             Notice = new SettingsNotice("studio.team.roleSaved", false);
         }
         catch (Exception ex) when (Failure(ex))
         {
             Logger.Warn("role was not changed", ex);
+            if (gen != _channelGeneration) return;
             Notice = ErrorNotice(ex);
             // The list shows the role the server still has
             OnPropertyChanged(nameof(Team));
         }
         finally
         {
-            Busy = null;
+            if (gen == _channelGeneration) Busy = null;
         }
     }
 
@@ -320,12 +340,14 @@ public sealed partial class TeamViewModel : ObservableObject
     public async Task RemoveAsync(TeamMember member, Localizer l)
     {
         if (Busy != null || Channel is not { } channel || !CanManageMember(member)) return;
-        if (!await Confirm("studio.team.removeConfirm", new object[] { NameOf(l, member) })) return;
+        var gen = _channelGeneration;
+        if (!await Confirm("studio.team.removeConfirm", new object[] { NameOf(l, member) }) || gen != _channelGeneration || Busy != null) return;
         Busy = member.UserId;
         Notice = null;
         try
         {
             await _api.RemoveMemberAsync(channel.Id, member.UserId);
+            if (gen != _channelGeneration) return;
             if (Team is { } team)
             {
                 Team = new TeamState { Members = team.Members.Where(m => m.UserId != member.UserId).ToList(), Invites = team.Invites, MaxMembers = team.MaxMembers };
@@ -336,11 +358,12 @@ public sealed partial class TeamViewModel : ObservableObject
         catch (Exception ex) when (Failure(ex))
         {
             Logger.Warn("member was not removed", ex);
+            if (gen != _channelGeneration) return;
             Notice = ErrorNotice(ex);
         }
         finally
         {
-            Busy = null;
+            if (gen == _channelGeneration) Busy = null;
         }
     }
 
@@ -348,23 +371,26 @@ public sealed partial class TeamViewModel : ObservableObject
     public async Task LeaveAsync()
     {
         if (Busy != null || IsOwner || Channel is not { } channel || _shell.ActiveAccount is not { } account) return;
-        if (!await Confirm("studio.team.leaveConfirm", Array.Empty<object>())) return;
+        var gen = _channelGeneration;
+        if (!await Confirm("studio.team.leaveConfirm", Array.Empty<object>()) || gen != _channelGeneration || Busy != null) return;
         Busy = "leave";
         Notice = null;
         try
         {
             await _api.RemoveMemberAsync(channel.Id, account.UserId);
-            Busy = null;
+            // The channel list is read again even after a switch: the person is no longer in the channel they left
+            if (gen == _channelGeneration) Busy = null;
             await _shell.RetryAsync();
         }
         catch (Exception ex) when (Failure(ex))
         {
             Logger.Warn("leaving the channel failed", ex);
+            if (gen != _channelGeneration) return;
             Notice = ErrorNotice(ex);
         }
         finally
         {
-            Busy = null;
+            if (gen == _channelGeneration) Busy = null;
         }
     }
 
