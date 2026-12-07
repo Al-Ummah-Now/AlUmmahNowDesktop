@@ -10,7 +10,7 @@ permissions:
 jobs:
   studio-linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -131,6 +131,16 @@ jobs:
               AUN_THEME=$theme run $lang brand shell brand-$lang-$theme artifacts/studio
               AUN_THEME=$theme run $lang brand shell brand-team-$lang-$theme artifacts/studio "" brand-team
               AUN_THEME=$theme AUN_STAGE_DIR=$PWD/staged run $lang uploads shell preencode-$lang-$theme artifacts/studio "" preencode
+              # Content → Posts (web PostsTab, PostForm): the list, Scheduled, New post (type tiles, a poll, two images),
+              # an article's Edit, a poll's locked Edit (caption and settings only) and Delete with Undo.
+              AUN_THEME=$theme run $lang posts shell posts-$lang-$theme artifacts/studio
+              AUN_THEME=$theme run $lang posts shell posts-scheduled-$lang-$theme artifacts/studio "" posts-scheduled
+              AUN_THEME=$theme run $lang posts shell posts-new-$lang-$theme artifacts/studio "" posts-new
+              AUN_THEME=$theme run $lang posts shell posts-poll-$lang-$theme artifacts/studio "" posts-poll
+              AUN_THEME=$theme run $lang posts shell posts-image-$lang-$theme artifacts/studio "" posts-image
+              AUN_THEME=$theme run $lang posts shell posts-edit-$lang-$theme artifacts/studio "" posts-edit
+              AUN_THEME=$theme run $lang posts shell posts-locked-$lang-$theme artifacts/studio "" posts-locked
+              AUN_THEME=$theme run $lang posts shell posts-deleted-$lang-$theme artifacts/studio "" posts-deleted
             done
           done
           # Editor (19.5): the cut timeline in both languages and themes, a real GES export, and a real pre-encode
@@ -152,8 +162,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 106)"
-          test "$pass_count" = 106
+          echo "RESULT PASS count: $pass_count (expected 138)"
+          test "$pass_count" = 138
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -243,7 +253,7 @@ jobs:
   # (#130). Each half takes about 25 minutes; 45 leaves room for a slow runner.
   review-shots:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -379,7 +389,7 @@ jobs:
   # near its time limit: en/ar, Light/Dark, 1440x900 and the narrow window.
   review-shots-studio:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -465,12 +475,15 @@ jobs:
             # Channel actions (web switcher): Create channel, Leave this channel, and the first channel when there is none.
             shot brand channel-create $lang $theme 1440x900; shot brand channel-leave $lang $theme 1440x900; shot brand nochannel $lang $theme 1440x900
             shot uploads preencode $lang $theme 1440x900
+            # Content → Posts: the list, Scheduled, New post, a poll, two images, an article's Edit, a locked Edit, Delete with Undo.
+            shot posts "" $lang $theme 1440x900; shot posts posts-scheduled $lang $theme 1440x900; shot posts posts-new $lang $theme 1440x900; shot posts posts-poll $lang $theme 1440x900; shot posts posts-image $lang $theme 1440x900; shot posts posts-edit $lang $theme 1440x900; shot posts posts-locked $lang $theme 1440x900; shot posts posts-deleted $lang $theme 1440x900
+            shot posts "" $lang $theme 1024x820; shot posts posts-new $lang $theme 1024x820
             shot captions captions-editor $lang $theme 1024x820; shot reports "" $lang $theme 1024x820; shot brand "" $lang $theme 1024x820
             # The editor (19.5): a cut timeline of two clips.
             shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700
             # Titles (19.5 + 19.9): a bilingual lower third in the brand kit's look and a centred title.
             shot timeline editor-titles $lang $theme 1440x900; shot timeline editor-titles $lang $theme 1024x700
-            n=$((n+39))
+            n=$((n+49))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n
@@ -483,7 +496,7 @@ jobs:
   # The update bar, the screen of an unsupported version and Settings → Updates, in both languages and modes.
   updates:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

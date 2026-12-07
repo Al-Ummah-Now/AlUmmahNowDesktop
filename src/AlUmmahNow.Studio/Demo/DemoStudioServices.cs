@@ -307,7 +307,7 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
         Task.FromResult(assetId == "asset-logo" ? LogoBytes() : Array.Empty<byte>());
 
     /// <summary>The demo channel's logo: the site's lantern mark (Demo/demo-logo.png).</summary>
-    private static byte[] LogoBytes()
+    public static byte[] LogoBytes()
     {
         using var stream = typeof(DemoStudioServices).Assembly.GetManifestResourceStream("AlUmmahNow.Studio.Demo.demo-logo.png");
         if (stream == null) return Array.Empty<byte>();

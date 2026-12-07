@@ -22,10 +22,17 @@ public sealed class SchedulePick
     private readonly TimeZoneInfo _zone;
     private DateTime _local;
 
-    public SchedulePick(Localizer localizer, DateTimeOffset value, Func<DateTimeOffset> now, TimeZoneInfo? zone = null)
+    private readonly TimeSpan _lead;
+    private readonly string? _tooSoonKey;
+
+    /// <param name="lead">How soon the earliest time is (<see cref="Lead"/> unless given: a post's is 5 minutes).</param>
+    /// <param name="tooSoonKey">The text for a time that is too soon, when not the upload's.</param>
+    public SchedulePick(Localizer localizer, DateTimeOffset value, Func<DateTimeOffset> now, TimeZoneInfo? zone = null, TimeSpan? lead = null, string? tooSoonKey = null)
     {
         _l = localizer;
         _now = now;
+        _lead = lead ?? Lead;
+        _tooSoonKey = tooSoonKey;
         _zone = zone ?? TimeZoneInfo.Local;
         _local = Real(TimeZoneInfo.ConvertTime(value, _zone).DateTime);
         Month = new DateTime(_local.Year, _local.Month, 1);
@@ -55,7 +62,10 @@ public sealed class SchedulePick
     }
 
     /// <summary>Too soon, or past: no upload starts with it.</summary>
-    public bool IsTooSoon => IsSoon(Value, _now());
+    public bool IsTooSoon => Value < _now() + _lead;
+
+    /// <summary>What the picker says when the time is too soon.</summary>
+    public string TooSoonText => _tooSoonKey is { } key ? _l[key] : _l.Format("studio.upload.scheduleTooSoon", (int)_lead.TotalMinutes);
 
     public static bool IsSoon(DateTimeOffset value, DateTimeOffset now) => value < now + Lead;
 
@@ -82,7 +92,7 @@ public sealed class SchedulePick
     }
 
     /// <summary>The first day that has a time which is not too soon.</summary>
-    private DateTime FirstDay => TimeZoneInfo.ConvertTime(_now() + Lead, _zone).Date;
+    private DateTime FirstDay => TimeZoneInfo.ConvertTime(_now() + _lead, _zone).Date;
 
     /// <summary>The month is opened: the one of the time that is picked, or where a day can be picked.</summary>
     public void Open()

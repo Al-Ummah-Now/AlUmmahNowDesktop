@@ -233,6 +233,9 @@ public class DisplayDigitsTests
     {
         ["src/AlUmmahNow.App/I18n/Localizer.cs"] = "the shared display formatter",
         ["src/AlUmmahNow.CoreBridge/Logging/Log.cs"] = "log timestamps",
+        ["src/AlUmmahNow.CoreBridge/Studio/StudioPosts.cs"] = "the posts API's wire format (dates, page and limit)",
+        ["src/AlUmmahNow.Studio/Demo/DemoStudioPosts.cs"] = "demo post ids",
+        ["src/AlUmmahNow.Studio/Posts/PostComposerViewModel.cs"] = "option and card ids sent to the server",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioApiClient.cs"] = "API query values and ISO dates",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioPlaylists.cs"] = "API query values",
         ["src/AlUmmahNow.Studio/Demo/DemoStudioPlaylists.cs"] = "demo paging cursors",

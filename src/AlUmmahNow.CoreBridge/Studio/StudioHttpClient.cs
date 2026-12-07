@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -69,6 +70,18 @@ namespace AlUmmahNow.CoreBridge.Studio
             return Parse(bytes, method + " " + path);
         }
 
+        /// <summary>
+        /// Sends multipart/form-data (community post images and GIFs): text fields, then the files, each under its
+        /// form field name. Returns the parsed answer.
+        /// </summary>
+        public async Task<JsonDocument> SendFormAsync(string path, IReadOnlyList<StudioFormFile> files, IReadOnlyDictionary<string, string>? fields = null, string? channelId = null, CancellationToken cancellationToken = default)
+        {
+            var boundary = "aun-" + Guid.NewGuid().ToString("N");
+            var body = StudioFormFile.Encode(boundary, files, fields);
+            var bytes = await SendAsync(HttpMethod.Post, path, channelId, null, body, "multipart/form-data; boundary=" + boundary, BytesTimeout, cancellationToken).ConfigureAwait(false);
+            return Parse(bytes, "POST " + path);
+        }
+
         /// <summary>Returns the raw answer (an asset's file).</summary>
         public Task<byte[]> GetBytesAsync(string path, string? channelId = null, CancellationToken cancellationToken = default) =>
             SendAsync(HttpMethod.Get, path, channelId, null, null, null, BytesTimeout, cancellationToken);
@@ -86,7 +99,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                 if (body != null)
                 {
                     var content = new ByteArrayContent(body);
-                    content.Headers.ContentType = new MediaTypeHeaderValue(contentType ?? "application/octet-stream");
+                    content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType ?? "application/octet-stream");
                     content.Headers.ContentLength = body.Length;
                     request.Content = content;
                 }
@@ -245,6 +258,65 @@ namespace AlUmmahNow.CoreBridge.Studio
         public void Dispose()
         {
             if (_ownsHttp) _http.Dispose();
+        }
+    }
+
+    /// <summary>One file of a multipart/form-data request.</summary>
+    public sealed class StudioFormFile
+    {
+        public StudioFormFile(string field, string fileName, string contentType, byte[] data)
+        {
+            Field = field;
+            FileName = fileName;
+            ContentType = contentType;
+            Data = data ?? throw new ArgumentNullException(nameof(data));
+        }
+
+        public string Field { get; }
+        public string FileName { get; }
+        public string ContentType { get; }
+        public byte[] Data { get; }
+
+        /// <summary>The request body: fields, then files, each part ended by CRLF and the closing boundary.</summary>
+        public static byte[] Encode(string boundary, IReadOnlyList<StudioFormFile> files, IReadOnlyDictionary<string, string>? fields)
+        {
+            using var stream = new MemoryStream();
+            void Write(string text)
+            {
+                var b = Encoding.UTF8.GetBytes(text);
+                stream.Write(b, 0, b.Length);
+            }
+
+            if (fields != null)
+            {
+                foreach (var kv in fields)
+                {
+                    Write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + Quote(kv.Key) + "\"\r\n\r\n" + kv.Value + "\r\n");
+                }
+            }
+
+            foreach (var f in files)
+            {
+                Write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + Quote(f.Field) + "\"; filename=\"" + Quote(f.FileName) + "\"\r\n");
+                Write("Content-Type: " + Quote(f.ContentType) + "\r\n\r\n");
+                stream.Write(f.Data, 0, f.Data.Length);
+                Write("\r\n");
+            }
+
+            Write("--" + boundary + "--\r\n");
+            return stream.ToArray();
+        }
+
+        /// <summary>A header value without quotes or line breaks (a file name is the person's own).</summary>
+        private static string Quote(string value)
+        {
+            var sb = new StringBuilder(value.Length);
+            foreach (var c in value)
+            {
+                if (c == '"' || c == '\\' || c == '\r' || c == '\n' || char.IsControl(c)) sb.Append('_');
+                else sb.Append(c);
+            }
+            return sb.ToString();
         }
     }
 }
