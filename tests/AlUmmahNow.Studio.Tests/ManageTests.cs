@@ -231,6 +231,32 @@ public sealed class VideosViewModelTests : IDisposable
         Assert.False(await vm.SaveAsync("v1", new VideoChanges { Title = "x" }));
         Assert.Equal("studio.videos.notAllowed", vm.ErrorKey);
     }
+
+    [Fact]
+    public async Task OpenStatusFiltersDirectlyAndClearsExtraFilters()
+    {
+        var vm = await CreateAsync();
+        vm.ShowDeleted();
+        vm.Visibility = StudioVisibilityFilter.Private;
+        vm.Query = "old";
+        var callsBefore = _t.Calls(ContentRoute).Count;
+
+        vm.OpenStatus("failed");
+        for (var i = 0; i < 20 && _t.Calls(ContentRoute).Count == callsBefore; i++) await Task.Delay(10);
+
+        Assert.Equal(StudioContentStatus.Failed, vm.Status);
+        Assert.False(vm.ShowingDeleted);
+        Assert.False(vm.IsFiltered);
+        Assert.Equal("", vm.Query);
+        Assert.Equal(StudioVisibilityFilter.All, vm.Visibility);
+        Assert.Equal("failed", _t.Calls(ContentRoute).Last().Query["status"]);
+        // Batched into one reload instead of one per cleared filter
+        Assert.Equal(callsBefore + 1, _t.Calls(ContentRoute).Count);
+
+        // Unknown/null status leaves current filter intact
+        vm.OpenStatus("not-a-status");
+        Assert.Equal(StudioContentStatus.Failed, vm.Status);
+    }
 }
 
 public sealed class AnalyticsViewModelTests

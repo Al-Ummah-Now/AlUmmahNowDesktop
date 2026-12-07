@@ -312,6 +312,7 @@ app.OnActivate += (_, _) =>
         window.ShowPage,
         status =>
         {
+            videosVm.OpenStatus(status);
             window.ShowPage(StudioPages.Videos);
         },
         tab =>
