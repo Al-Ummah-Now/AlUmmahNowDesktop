@@ -61,6 +61,7 @@ public sealed class VideosPage
     private readonly Gtk.ToggleButton _hasSuggestion = Gtk.ToggleButton.New();
     private readonly Gtk.Button _selectSuggestions;
     private readonly Gtk.Button _reprocessAll;
+    private readonly Gtk.Button _scanReupload;
 
     /// <summary>"Upload again": the window opens the Upload page.</summary>
     public Action? OpenUpload { get; set; }
@@ -173,6 +174,10 @@ public sealed class VideosPage
         _reprocessAll.SetHalign(Gtk.Align.Start);
         _reprocessAll.SetVisible(false);
         page.Append(_reprocessAll);
+        _scanReupload = Ui.Button(l["studio.videos.reupload.scan"], () => _ = ScanForReuploadAsync());
+        _scanReupload.SetHalign(Gtk.Align.Start);
+        _scanReupload.SetVisible(false);
+        page.Append(_scanReupload);
 
         _suggestions.AddCssClass("boxed-list");
         _suggestions.SetVisible(false);
@@ -313,7 +318,11 @@ public sealed class VideosPage
                 case nameof(VideosViewModel.Items): RenderList(); break;
                 case nameof(VideosViewModel.Selected): RenderSelection(); break;
                 case nameof(VideosViewModel.SelectingAll): RenderSelection(); break;
-                case nameof(VideosViewModel.Reprocessing): RenderReprocess(); break;
+                case nameof(VideosViewModel.Reprocessing):
+                case nameof(VideosViewModel.CanScanForReupload):
+                case nameof(VideosViewModel.ScanningFolder):
+                    RenderReprocess();
+                    break;
                 case nameof(VideosViewModel.TitleSuggestionFilter): _hasSuggestion.SetActive(_vm.TitleSuggestionFilter); break;
                 case nameof(VideosViewModel.IsLoading):
                     RenderLoading();
@@ -611,6 +620,9 @@ public sealed class VideosPage
     {
         _reprocessAll.SetVisible(_vm.CanReprocessAll);
         _reprocessAll.SetSensitive(!_vm.Reprocessing);
+        _scanReupload.SetVisible(_vm.CanScanForReupload);
+        _scanReupload.SetSensitive(!_vm.ScanningFolder);
+        _scanReupload.SetLabel(_vm.ScanningFolder ? _l["studio.videos.reupload.scanning"] : _l["studio.videos.reupload.scan"]);
     }
 
     /// <summary>Where a check button's label starts, from its own start edge.</summary>
@@ -984,6 +996,133 @@ public sealed class VideosPage
         form.Append(Ui.Label(_l.Format("studio.videos.bulkSchedule.timezone", zone), dim: true));
         if (!await Ask(_l["studio.videos.bulkSchedule.title"], form, _l["studio.videos.bulkSchedule.submit"])) return;
         await _vm.BulkScheduleAsync(pick.Value, minutes.GetValueAsInt(), zone);
+    }
+
+    /// <summary>
+    /// "Scan folder to upload again": a folder, the files found in it for the failed videos that need uploading again,
+    /// a review, then the checked files go to Uploads with their videos' details.
+    /// </summary>
+    private async Task ScanForReuploadAsync()
+    {
+        string? folder;
+        try
+        {
+            var picker = Gtk.FileDialog.New();
+            picker.SetTitle(_l["studio.videos.reupload.pickFolder"]);
+            folder = (await picker.SelectFolderAsync(_window))?.GetPath();
+        }
+        catch (GLib.GException)
+        {
+            // dismissed
+            return;
+        }
+
+        if (string.IsNullOrEmpty(folder) || await _vm.ScanFolderAsync(folder) is not { } review) return;
+        if (review.Result.VideoCount == 0)
+        {
+            _vm.Notify(new NoticePart("studio.videos.reupload.nothingToFind"));
+            return;
+        }
+
+        var body = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        var summary = Ui.Label(_l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.Isolate(folder)));
+        summary.SetWrap(true);
+        summary.AddCssClass("heading");
+        body.Append(summary);
+        var scanned = Ui.Label(_l.Format("studio.videos.reupload.scanned", review.Result.ScannedFileCount), dim: true);
+        scanned.SetWrap(true);
+        body.Append(scanned);
+        if (review.FoundCount == 0)
+        {
+            var none = Ui.Label(_l["studio.videos.reupload.none"]);
+            none.SetWrap(true);
+            body.Append(none);
+        }
+
+        var dialog = Adw.AlertDialog.New(_l["studio.videos.reupload.title"], null);
+        var boxes = new List<(Gtk.CheckButton Box, ReuploadMatch Match)>();
+        var syncing = false;
+        void Sync()
+        {
+            syncing = true;
+            foreach (var (box, match) in boxes) box.SetActive(review.IsChecked(match));
+            syncing = false;
+            dialog.SetResponseLabel("ok", _l.Format("studio.videos.reupload.upload", review.CheckedCount));
+            dialog.SetResponseEnabled("ok", review.CheckedCount > 0);
+        }
+
+        void Heading(string text)
+        {
+            var label = Ui.Label(text);
+            label.SetWrap(true);
+            label.AddCssClass("heading");
+            label.SetMarginTop(8);
+            body.Append(label);
+        }
+
+        void Section(string heading, IReadOnlyList<ReuploadMatch> rows)
+        {
+            if (rows.Count == 0) return;
+            Heading(heading);
+            foreach (var match in rows)
+            {
+                var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+                var title = Ui.Label(match.Video.TitleFor(_l.Language));
+                title.SetWrap(true);
+                text.Append(title);
+                var file = Ui.Label(_l.Format("studio.videos.reupload.file", Localizer.Isolate(System.IO.Path.GetFileName(match.FilePath)),
+                    _l.Format("unit.mb", ReuploadReview.Megabytes(match.FileSize)), _l[ReuploadReview.ReasonKey(match.Reason)]), dim: true);
+                file.SetWrap(true);
+                text.Append(file);
+                var box = Gtk.CheckButton.New();
+                box.SetChild(text);
+                Ui.Named(box, match.Video.TitleFor(_l.Language) + ", " + System.IO.Path.GetFileName(match.FilePath));
+                box.SetTooltipText(match.FilePath);
+                box.OnToggled += (_, _) =>
+                {
+                    if (syncing) return;
+                    review.SetChecked(match, box.GetActive());
+                    Sync();
+                };
+                boxes.Add((box, match));
+                body.Append(box);
+            }
+        }
+
+        Section(_l["studio.videos.reupload.found"], review.Result.Matched);
+        Section(_l["studio.videos.reupload.unsure"], review.Result.Ambiguous);
+        if (review.Result.Unmatched.Count > 0)
+        {
+            Heading(_l.Format("studio.videos.reupload.missing", review.Result.Unmatched.Count));
+            foreach (var v in review.Result.Unmatched)
+            {
+                var missing = Ui.Label(v.TitleFor(_l.Language), dim: true);
+                missing.SetWrap(true);
+                body.Append(missing);
+            }
+        }
+
+        var scroll = Gtk.ScrolledWindow.New();
+        scroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
+        scroll.SetPropagateNaturalHeight(true);
+        scroll.SetMaxContentHeight(480);
+        scroll.SetMinContentWidth(420);
+        scroll.SetChild(body);
+        dialog.SetExtraChild(scroll);
+        dialog.AddResponse("cancel", _l["common.cancel"]);
+        dialog.AddResponse("ok", _l.Format("studio.videos.reupload.upload", review.CheckedCount));
+        dialog.SetResponseAppearance("ok", Adw.ResponseAppearance.Suggested);
+        dialog.SetDefaultResponse("ok");
+        dialog.SetCloseResponse("cancel");
+        Sync();
+        var done = new TaskCompletionSource<bool>();
+        dialog.OnResponse += (_, a) => done.TrySetResult(a.Response == "ok");
+        dialog.Present(_window);
+        if (!await done.Task) return;
+        var queued = _uploads.QueueReuploads(review.Checked);
+        if (queued == 0) return;
+        _vm.Notify(new NoticePart("studio.videos.reupload.queued", queued));
+        OpenUpload?.Invoke();
     }
 
     private async Task ReprocessAllAsync()

@@ -139,6 +139,7 @@ public sealed partial class VideosViewModel : ObservableObject
 
     partial void OnStatusChanged(StudioContentStatus value)
     {
+        OnPropertyChanged(nameof(CanScanForReupload));
         if (!_clearing) _ = LoadAsync();
     }
 

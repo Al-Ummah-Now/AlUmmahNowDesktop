@@ -443,6 +443,8 @@ namespace AlUmmahNow.CoreBridge.Studio
                 StudioStatus = StudioContent.Parse(Str(v, "studioStatus")),
                 IsUnlisted = Bool(v, "isUnlisted") || Str(v, "visibility") == "unlisted",
                 OriginalFilename = Str(v, "originalFilename"),
+                FileSize = v.TryGetProperty("fileSize", out var fs) && fs.ValueKind == JsonValueKind.Number && fs.TryGetInt64(out var size) && size > 0 ? size : (long?)null,
+                DescriptionLocalized = ReadLocalized(v, "descriptionLocalized"),
                 FailureKind = Str(v, "failureKind"),
                 FailureReason = v.TryGetProperty("processingFailure", out var pf) ? Str(pf, "reason") : null,
                 FailureRecovery = v.TryGetProperty("processingFailure", out var pr) ? Str(pr, "recovery") : null,

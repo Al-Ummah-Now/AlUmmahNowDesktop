@@ -372,7 +372,7 @@ public sealed partial class App : Application
             });
         videosVm.ShortLinkHost = environment.ShortLinkHost;
         videosVm.EditServices = editServices;
-        var videos = new VideosPage(localizer, videosVm, uploadsVm, () => window.Window.Content?.XamlRoot) { OpenUpload = () => window.ShowPage(StudioPages.Uploads), PickFile = PickFileAsync };
+        var videos = new VideosPage(localizer, videosVm, uploadsVm, () => window.Window.Content?.XamlRoot) { OpenUpload = () => window.ShowPage(StudioPages.Uploads), PickFile = PickFileAsync, PickFolder = PickFolderAsync };
         var analytics = new AnalyticsPage(localizer, analyticsVm);
         // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
         var pages = new StudioPages(shell, analyticsVm, tabName);
