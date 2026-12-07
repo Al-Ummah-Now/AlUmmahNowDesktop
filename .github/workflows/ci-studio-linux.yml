@@ -149,6 +149,16 @@ jobs:
               AUN_THEME=$theme run $lang posts shell posts-sources-$lang-$theme artifacts/studio "" posts-sources
             done
           done
+          # Customization → Profile (web parity §11): the profile as saved, edited (handle available, a link added), with
+          # problems (handle taken, email and link invalid), saved in the other language, and the picture and banner crops.
+          for theme in dark light; do
+            for lang in ar en; do
+              AUN_THEME=$theme AUN_DEMO_THUMBS=$PWD/tests/fixtures/studio-thumbs run $lang customization shell profile-$lang-$theme artifacts/studio
+              for scene in profile-edit profile-errors profile-saved profile-crop profile-cover; do
+                AUN_THEME=$theme AUN_DEMO_THUMBS=$PWD/tests/fixtures/studio-thumbs run $lang customization shell $scene-$lang-$theme artifacts/studio "" $scene
+              done
+            done
+          done
           # Editor (19.5): the cut timeline in both languages and themes, a real GES export, and a real pre-encode
           # (GStreamer per rung, Core packaging) against the demo server.
           for theme in dark light; do
@@ -168,8 +178,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 144)"
-          test "$pass_count" = 144
+          echo "RESULT PASS count: $pass_count (expected 168)"
+          test "$pass_count" = 168
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -407,10 +417,14 @@ jobs:
           delete-merged: true
 
   # Owner-review frames of the Studio screens (E19 and the editor) beside the Lantern Glass ones, so neither job runs
-  # near its time limit: en/ar, Light/Dark, 1440x900 and the narrow window.
+  # near its time limit: en and ar in parallel (a matrix), Light/Dark, 1440x900 and the narrow window.
   review-shots-studio:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, ar]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -431,6 +445,7 @@ jobs:
           GSK_RENDERER: cairo
           LIBGL_ALWAYS_SOFTWARE: "1"
           AUN_STORE_SHOT: "1"
+          LANG_SHOTS: ${{ matrix.lang }}
         run: |
           mkdir -p artifacts/review
           shot() { # <tab> <scene> <lang> <theme> <WIDTHxHEIGHT>
@@ -476,7 +491,7 @@ jobs:
           clip $cards/card-1.ar.jpg 8 "editor/حديث الأسبوع، الرفق في دقيقة.mp4" 11
           export AUN_EDITOR_FILES="$PWD/editor/Khutbah highlights, gratitude.mp4|$PWD/editor/حديث الأسبوع، الرفق في دقيقة.mp4"
           n=0
-          for lang in en ar; do for theme in dark light; do
+          for lang in $LANG_SHOTS; do for theme in dark light; do
             export AUN_STAGE_DIR=$PWD/staged-$lang
             # Studio screens (E19): captions and the cue editor, reports, channels and brand kit; Upload with the
             # pre-encode option (files staged) and pre-encoding (uploads running).
@@ -505,15 +520,33 @@ jobs:
             shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700
             # Titles (19.5 + 19.9): a bilingual lower third in the brand kit's look and a centred title.
             shot timeline editor-titles $lang $theme 1440x900; shot timeline editor-titles $lang $theme 1024x700
-            n=$((n+50))
+            # Customization → Profile (§11): as saved, edited, with problems, saved, and the picture and banner crops.
+            shot customization "" $lang $theme 1440x900; shot customization profile-edit $lang $theme 1440x900
+            shot customization profile-errors $lang $theme 1440x900; shot customization profile-saved $lang $theme 1440x900
+            shot customization profile-crop $lang $theme 1440x900; shot customization profile-cover $lang $theme 1440x900
+            shot customization "" $lang $theme 1024x820
+            n=$((n+57))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: studio-linux-review-studio
+          name: studio-linux-review-studio-lang-${{ matrix.lang }}
           path: artifacts/review/*.png
+
+  # Both languages' Studio-screen frames in one artifact, under the name it always had (the halves have their own prefix).
+  review-shots-studio-frames:
+    needs: review-shots-studio
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/upload-artifact/merge@v4
+        with:
+          name: studio-linux-review-studio
+          pattern: studio-linux-review-studio-lang-*
+          delete-merged: true
 
   # The update bar, the screen of an unsupported version and Settings → Updates, in both languages and modes.
   updates:

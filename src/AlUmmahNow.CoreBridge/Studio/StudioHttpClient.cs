@@ -102,6 +102,15 @@ namespace AlUmmahNow.CoreBridge.Studio
             return Parse(bytes, method + " " + path);
         }
 
+        /// <summary>multipart/form-data with another method (the channel picture and banner are PUT).</summary>
+        public async Task<JsonDocument> SendFormAsync(HttpMethod method, string path, IReadOnlyList<StudioFormFile> files, string? channelId = null, CancellationToken cancellationToken = default)
+        {
+            var boundary = "aun-" + Guid.NewGuid().ToString("N");
+            var body = StudioFormFile.Encode(boundary, files, null);
+            var bytes = await SendAsync(method, path, channelId, null, body, "multipart/form-data; boundary=" + boundary, BytesTimeout, cancellationToken).ConfigureAwait(false);
+            return Parse(bytes, method + " " + path);
+        }
+
         /// <summary>Returns the raw answer (an asset's file).</summary>
         public Task<byte[]> GetBytesAsync(string path, string? channelId = null, CancellationToken cancellationToken = default) =>
             SendAsync(HttpMethod.Get, path, channelId, null, null, null, BytesTimeout, cancellationToken);

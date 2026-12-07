@@ -23,6 +23,7 @@ using AlUmmahNow.Studio.Dashboard;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Comments;
+using AlUmmahNow.Studio.Customization;
 using AlUmmahNow.Studio.Institution;
 using AlUmmahNow.Studio.Playlists;
 using AlUmmahNow.Studio.Live;
@@ -154,6 +155,7 @@ public sealed partial class App : Application
         IStudioPostsApi postsApi;
         IStudioSourcesApi sourcesApi;
         VideoEditServices editServices;
+        IStudioProfileApi profileApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -185,6 +187,7 @@ public sealed partial class App : Application
             postsApi = new DemoStudioPosts(localizer.Language, () => AlUmmahNow.App.Demo.DemoClock.Now);
             sourcesApi = new DemoStudioSources();
             editServices = new VideoEditServices(new DemoVideoEdit(canned), demoServices, demoServices);
+            profileApi = new DemoStudioProfile(localizer.Language, DemoHooks.Thumbs);
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -204,6 +207,7 @@ public sealed partial class App : Application
             channelsApi = new StudioChannelsClient(http);
             postsApi = new StudioPostsClient(http);
             sourcesApi = new StudioSourcesClient(http);
+            profileApi = new StudioProfileClient(http);
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
@@ -402,6 +406,9 @@ public sealed partial class App : Application
         window.UseChannelActions(channelActions);
         brand.UseChannelActions(channelActions, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
         // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, desktop tools, Brand, Settings.
+        var profileVm = new ProfileViewModel(shell, profileApi, environment.ShortLinkHost, () => localizer.Language);
+        var customization = new CustomizationPage(localizer, profileVm, () => window.Window.Content?.XamlRoot,
+            url => new ShellBrowserLauncher().Open(new Uri(url)), () => PickFileAsync(new[] { ".jpg", ".jpeg", ".png", ".webp" }));
         window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], Symbol.Home, dashboard.Root);
         window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], Symbol.Upload, uploads.Root);
         window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], Symbol.List, videos.Root);
@@ -411,6 +418,7 @@ public sealed partial class App : Application
         window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], Symbol.ViewAll, reports.Root);
         window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], Symbol.Comment, comments.Root);
         window.AddPage(StudioPages.Playlists, localizer["studio.tab.playlists"], Symbol.List, playlists.Root);
+        window.AddPage(StudioPages.Customization, localizer["studio.tab.customization"], Symbol.Contact, customization.Root);
         window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], Symbol.ClosedCaption, captions.Root);
         window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], Symbol.Video, encodePage.Root);
         window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], Symbol.Edit, timeline.Root);
@@ -436,6 +444,7 @@ public sealed partial class App : Application
         bool? playlistsScene = null;
         bool? postsScene = null;
         async Task RunPostsSceneAsync(string act) => postsScene = await posts.RunSceneAsync(act);
+        bool? profileScene = null;
 
         // Studio screens (E19): the scene's data actually rendered, not only the shell.
         bool SceneOk() => tabName switch
@@ -472,6 +481,7 @@ public sealed partial class App : Application
                 "nochannel" => shell.State == ShellState.NoChannel,
                 _ => institutionVm.State is { CanEdit: true },
             },
+            StudioPages.Customization => scene.Length == 0 ? profileVm.Load == ProfileLoad.Ready && profileVm.Draft != null : profileScene == true,
             StudioPages.Timeline => scene switch
             {
                 "editor" => editorVm.Clips.Count >= 3,
@@ -611,6 +621,7 @@ public sealed partial class App : Application
                 "pageswitch" => pages.IsVisible(StudioPages.Uploads) && window.PageOnScreen == StudioPages.Uploads,
                 // Once the account's features are in (CI sends them late, as production does: the sidebar is rebuilt then)
                 "sidebar" => shell.State == ShellState.Ready && pages.IsVisible(StudioPages.Uploads) && window.Window.Content is FrameworkElement { IsLoaded: true, ActualHeight: > 0 },
+                _ when act.StartsWith("profile-", StringComparison.Ordinal) => profileVm.Load == ProfileLoad.Ready && customization.Root.IsLoaded,
                 _ => window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0 },
             };
 
@@ -667,6 +678,7 @@ public sealed partial class App : Application
 
                     pageSwitchesWanted = before + order.Count * 4;
                 }
+                else if (act.StartsWith("profile-", StringComparison.Ordinal)) profileScene = await customization.RunSceneAsync(act, DemoHooks.Thumbs);
                 else if (act == "preencode")
                 {
                     uploadsVm.Start();
@@ -885,6 +897,8 @@ public sealed partial class App : Application
                             StudioPages.Live => !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                             StudioPages.Comments => comments.IsSettled && (act != "comments-blocks" || window.HasPopup),
                             StudioPages.Brand => !institutionVm.IsLoading && (institutionVm.Kit.Logo == null || institutionVm.LogoData != null),
+                            StudioPages.Customization => profileVm.Load == ProfileLoad.Ready && !profileVm.IsSaving && !profileVm.UploadingAvatar && !profileVm.UploadingCover
+                                && (!act.StartsWith("profile-", StringComparison.Ordinal) || profileScene != null),
                             StudioPages.Timeline => timeline.IsSceneSettled,
                             StudioPages.Encode => encodePage.IsSettled
                                 && (act != "active" || (encode.Jobs.Count >= 2

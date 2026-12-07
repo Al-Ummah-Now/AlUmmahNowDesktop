@@ -25,6 +25,7 @@ using AlUmmahNow.Studio.Institution;
 using AlUmmahNow.Studio.Playlists;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Posts;
+using AlUmmahNow.Studio.Customization;
 using AlUmmahNow.Studio.Engines;
 using AlUmmahNow.Studio.Timeline;
 
@@ -87,6 +88,7 @@ IInsightsApi insightsApi;
 IStudioAnalyticsApi analyticsApi;
 IStudioLiveApi liveApi;
 IStudioDashboardApi dashboardApi;
+IStudioProfileApi profileApi;
 IOnDeviceTranscriber transcriber;
 IRenditionsApi renditionsApi;
 IStudioCommentsApi commentsApi;
@@ -117,6 +119,7 @@ if (demo)
     analyticsApi = new DemoStudioAnalytics(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), localizer.Language, DemoClock.Today, DemoHooks.Thumbs);
     liveApi = demoServices;
     dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now);
+    profileApi = new DemoStudioProfile(localizer.Language, DemoHooks.Thumbs);
     renditionsApi = demoServices;
     commentsApi = new DemoStudioComments(localizer.Language);
     var demoTransport = (DemoTransport)transport;
@@ -144,6 +147,7 @@ else
     channelsApi = new StudioChannelsClient(http);
     postsApi = new StudioPostsClient(http);
     sourcesApi = new StudioSourcesClient(http);
+    profileApi = new StudioProfileClient(http);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -306,6 +310,8 @@ app.OnActivate += (_, _) =>
     var livePage = new LivePage(localizer, liveVm, window.Window);
     var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
     var posts = new PostsPage(localizer, postsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
+    var profileVm = new ProfileViewModel(shell, profileApi, environment.ShortLinkHost, () => localizer.Language);
+    var customization = new CustomizationPage(localizer, profileVm, window.Window, url => new ShellBrowserLauncher().Open(new Uri(url)));
     EditorBrand.Attach(institutionVm, editorVm);
     var channelActions = new ChannelActionsViewModel(shell, channelsApi);
     window.UseChannelActions(channelActions);
@@ -320,6 +326,7 @@ app.OnActivate += (_, _) =>
     window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], "x-office-spreadsheet-symbolic", reports.Root);
     window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], "mail-unread-symbolic", comments.Root);
     window.AddPage(StudioPages.Playlists, localizer["studio.tab.playlists"], "view-list-bullet-symbolic", playlists.Root);
+    window.AddPage(StudioPages.Customization, localizer["studio.tab.customization"], "applications-graphics-symbolic", customization.Root);
     window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "media-view-subtitles-symbolic", captions.Root);
     window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], "video-x-generic-symbolic", encodePage.Root);
     window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], "edit-cut-symbolic", timeline.Root);
@@ -358,6 +365,8 @@ app.OnActivate += (_, _) =>
     async Task RunPlaylistsSceneAsync() => playlistsScene = await playlists.RunSceneAsync(scene, demoPlaylists);
     bool? postsScene = null;
     async Task RunPostsSceneAsync() => postsScene = await posts.RunSceneAsync(scene);
+    bool? profileScene = null;
+    async Task RunProfileSceneAsync() => profileScene = await customization.RunSceneAsync(scene, DemoHooks.Thumbs);
 
     // Studio screens (E19): the scene's data actually rendered, not only the shell.
     bool SceneOk() => tabName switch
@@ -394,6 +403,7 @@ app.OnActivate += (_, _) =>
             "nochannel" => shell.State == ShellState.NoChannel,
             _ => institutionVm.State is { CanEdit: true },
         },
+        StudioPages.Customization => scene.Length == 0 ? profileVm.Load == ProfileLoad.Ready && profileVm.Draft != null : profileScene == true,
         StudioPages.Timeline => scene switch
         {
             "editor" => editorVm.Clips.Count >= 3,
@@ -476,6 +486,7 @@ app.OnActivate += (_, _) =>
             else if (scene == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) _ = analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
             else if (scene.StartsWith("posts", StringComparison.Ordinal)) _ = RunPostsSceneAsync();
             else if (scene == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
+            else if (tabName == StudioPages.Customization) _ = RunProfileSceneAsync();
             else if (scene == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
             else if (scene == "channel-create") _ = brand.CreateAsync();
             else if (scene == "channel-leave" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } helped)
