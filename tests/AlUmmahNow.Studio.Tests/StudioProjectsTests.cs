@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Demo;
 using AlUmmahNow.Studio.Engines;
@@ -207,6 +208,24 @@ public sealed class StudioProjectsTests : IDisposable
         Assert.False(vm.HasConflict);
         Assert.Equal("rev-remote", vm.Revision);
         Assert.False(editor.IsDirty);
+    }
+
+    [Fact]
+    public async Task SaveAuthRequiredMovesShellToReauth()
+    {
+        var (shell, api) = await MakeShellAsync();
+        var editor = MakeEditor();
+        var fakeProjects = new FakeProjectsApi();
+        fakeProjects.SetProject("v1", new StudioProjectState(SampleProjectJson, "rev-1"));
+        using var vm = new ServerProjectViewModel(shell, api, fakeProjects, editor, InstantDelay);
+
+        Assert.True(await vm.OpenVideoByIdAsync("v1", "Intro"));
+        Assert.True(editor.CutRange(5_000, 10_000));
+        fakeProjects.SaveError = new AuthRequiredException("401");
+
+        Assert.False(await vm.SaveProjectAsync());
+        Assert.Equal(ShellState.NeedsReauth, shell.State);
+        Assert.False(vm.HasConflict);
     }
 
     [Fact]
@@ -684,6 +703,7 @@ public sealed class StudioProjectsTests : IDisposable
         public Func<string, string, string, StudioPublishMode, CancellationToken, Task<StudioPublication>>? OnGetPublication { get; set; }
         public byte[] DownloadBytes { get; } = Encoding.ASCII.GetBytes("MP4-SERVER-EXPORT");
         public bool FailDownload { get; set; }
+        public Exception? SaveError { get; set; }
         public int SaveCalls { get; private set; }
         public int SourceCalls { get; private set; }
         public int PublishCalls { get; private set; }
@@ -699,6 +719,7 @@ public sealed class StudioProjectsTests : IDisposable
         public Task<StudioProjectState> SaveProjectAsync(string channelId, string videoId, string? revision, string projectJson, CancellationToken cancellationToken = default)
         {
             SaveCalls++;
+            if (SaveError is not null) throw SaveError;
             if (!_projects.TryGetValue(videoId, out var current)) throw StudioApiException.FromServer("Not found", 404, "video_not_found");
             if (current.Revision != revision) throw StudioApiException.FromServer("Conflict", 409, "project_changed");
             var next = new StudioProjectState(projectJson, "rev-" + SaveCalls, current.CaptionTimingReview, current.ActiveExportId);

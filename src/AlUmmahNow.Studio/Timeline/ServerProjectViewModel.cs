@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
@@ -174,6 +175,10 @@ public sealed partial class ServerProjectViewModel : ObservableObject, IDisposab
                 foreach (var v in eligible) _editor.SetSourceTitle(v.Id, VideoTitle(v));
             }
         }
+        catch (AuthRequiredException)
+        {
+            _shell.ReportAuthRequired();
+        }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException or OperationCanceledException)
         {
             if (gen != _videosGeneration) return;
@@ -319,6 +324,11 @@ public sealed partial class ServerProjectViewModel : ObservableObject, IDisposab
         {
             return false;
         }
+        catch (AuthRequiredException)
+        {
+            _shell.ReportAuthRequired();
+            return false;
+        }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             if (gen != _generation) return false;
@@ -368,6 +378,11 @@ public sealed partial class ServerProjectViewModel : ObservableObject, IDisposab
             if (gen != _generation) return false;
             HasConflict = true;
             Notice = new ServerProjectNotice("studio.editor.server.conflict", true);
+            return false;
+        }
+        catch (AuthRequiredException)
+        {
+            _shell.ReportAuthRequired();
             return false;
         }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
@@ -426,6 +441,11 @@ public sealed partial class ServerProjectViewModel : ObservableObject, IDisposab
             var ok = _editor.AppendServerSource(resolved.SourceJson, resolved.SourceId, resolved.DurationMs, title);
             if (!ok) AppendErrorKey = "studio.editor.server.sourceFailed";
             return ok;
+        }
+        catch (AuthRequiredException)
+        {
+            _shell.ReportAuthRequired();
+            return false;
         }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
@@ -494,6 +514,11 @@ public sealed partial class ServerProjectViewModel : ObservableObject, IDisposab
             Notice = new ServerProjectNotice("studio.editor.server.conflict", true);
             return false;
         }
+        catch (AuthRequiredException)
+        {
+            _shell.ReportAuthRequired();
+            return false;
+        }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             if (gen != _generation) return false;
@@ -552,6 +577,12 @@ public sealed partial class ServerProjectViewModel : ObservableObject, IDisposab
             TryDelete(tempPath);
             return false;
         }
+        catch (AuthRequiredException)
+        {
+            TryDelete(tempPath);
+            _shell.ReportAuthRequired();
+            return false;
+        }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException or IOException or UnauthorizedAccessException)
         {
             TryDelete(tempPath);
@@ -608,6 +639,11 @@ public sealed partial class ServerProjectViewModel : ObservableObject, IDisposab
             ApplyPublication(channel.Id, video.Id, exportId!, mode, state, gen);
             return true;
         }
+        catch (AuthRequiredException)
+        {
+            _shell.ReportAuthRequired();
+            return false;
+        }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             if (gen != _generation) return false;
@@ -643,6 +679,11 @@ public sealed partial class ServerProjectViewModel : ObservableObject, IDisposab
             if (_disposed || gen != _generation) return false;
             CaptionTimingReview = false;
             return true;
+        }
+        catch (AuthRequiredException)
+        {
+            _shell.ReportAuthRequired();
+            return false;
         }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
