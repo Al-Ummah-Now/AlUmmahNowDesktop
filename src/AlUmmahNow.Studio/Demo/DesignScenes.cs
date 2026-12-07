@@ -11,7 +11,7 @@ public static class DesignScenes
 
     /// <summary>
     /// design (the draft and its preview), design-block (the hero's fields open), design-colour (Nahas with a yellow
-    /// that is adjusted for readability, dark only), design-published (Undo publish offered), design-restore (Restore
+    /// that is adjusted for readability, light only), design-published (Undo publish offered), design-restore (Restore
     /// asks first), design-conflict (another window changed the draft).
     /// </summary>
     public static async Task<bool> RunAsync(DesignViewModel vm, DemoStudioDesign demo, string scene)
@@ -23,7 +23,7 @@ public static class DesignScenes
                 return vm.OpenEntry == HeroId;
             case "design-colour":
                 vm.SetTheme("nahas@1.0.0");
-                vm.SetModes("dark");
+                vm.SetModes("light");
                 vm.SetAccent("#ffcc00");
                 return vm.Preview is { } p && p.Modes.Count == 1 && p.Modes[0].Clamped;
             case "design-published":
