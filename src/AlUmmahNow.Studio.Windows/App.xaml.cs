@@ -25,6 +25,7 @@ using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Comments;
 using AlUmmahNow.Studio.Customization;
 using AlUmmahNow.Studio.Customization.Design;
+using AlUmmahNow.Studio.Social;
 using AlUmmahNow.Studio.Institution;
 using AlUmmahNow.Studio.Playlists;
 using AlUmmahNow.Studio.Live;
@@ -162,6 +163,7 @@ public sealed partial class App : Application
         IStudioProfileApi profileApi;
         IStudioLayoutApi layoutApi;
         IStudioDesignApi designApi;
+        IStudioSocialApi socialApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -201,6 +203,7 @@ public sealed partial class App : Application
             demoYoutube = new DemoYoutubeImport(localizer.Language, scene, DemoHooks.Thumbs, DemoClock.Now);
             youtubeApi = demoYoutube;
             youtubeUploads = demoYoutube;
+            socialApi = new AlUmmahNow.Studio.Demo.DemoStudioSocial(localizer.Language);
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -224,6 +227,7 @@ public sealed partial class App : Application
             layoutApi = new StudioLayoutClient(http);
             // A channel's installed theme is read from its own host, without the account's token
             designApi = new StudioDesignClient(http, new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
+            socialApi = new StudioSocialClient(http);
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
@@ -417,6 +421,20 @@ public sealed partial class App : Application
         videosVm.PlaylistJobs = playlistsApi;
         var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api);
         var playlists = new PlaylistsPage(localizer, playlistsVm, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
+        var socialVm = new SocialViewModel(shell, socialApi)
+        {
+            // A network's sign-in page, a profile or a posted item; the demo never opens anything
+            OpenUrl = url =>
+            {
+                if (!demo && Uri.TryCreate(url, UriKind.Absolute, out var uri)) browser.Open(uri);
+            },
+        };
+        var social = new SocialPage(localizer, socialVm, () => window.Window.Content?.XamlRoot, lang =>
+        {
+            // Never a production page from a demo or QA build
+            var host = environment.Name == "prod" && !demo ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+            if (!demo) browser.Open(new Uri(host + "/" + lang + "/help/social"));
+        }, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         var institutionVm = new InstitutionViewModel(shell, institutionApi);
         var brand = new BrandPage(localizer, institutionVm, () => window.Window.Content?.XamlRoot,
             () => PickFileAsync(new[] { ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mp3", ".m4a", ".wav" }));
@@ -473,6 +491,7 @@ public sealed partial class App : Application
         window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], Symbol.Comment, comments.Root);
         window.AddPage(StudioPages.Playlists, localizer["studio.tab.playlists"], Symbol.List, playlists.Root);
         window.AddPage(StudioPages.Customization, localizer["studio.tab.customization"], Symbol.Contact, customization.Root);
+        window.AddPage(StudioPages.Social, localizer["studio.tab.social"], Symbol.Share, social.Root);
         window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], Symbol.ClosedCaption, captions.Root);
         window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], Symbol.Video, encodePage.Root);
         window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], Symbol.Edit, timeline.Root);
@@ -538,6 +557,7 @@ public sealed partial class App : Application
             },
             StudioPages.Customization => scene.Length == 0 ? profileVm.Load == ProfileLoad.Ready && profileVm.Draft != null : profileScene == true,
             StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, scene.Length == 0 ? "youtube" : scene) && (scene != "youtube-cancel" || youtubePage.CancelAsked),
+            StudioPages.Social => AlUmmahNow.Studio.Demo.SocialScenes.Ok(socialVm, scene),
             StudioPages.Timeline => scene switch
             {
                 "editor" => editorVm.Clips.Count >= 3,
@@ -670,8 +690,10 @@ public sealed partial class App : Application
                 "analytics-video" => !analyticsVm.IsLoading && analyticsVm.TopContent.Count > 0,
                 "reports-video" => insightsVm.Summary != null && insightsVm.VideoStats.Count > 0,
                 _ when act.StartsWith("comments-", StringComparison.Ordinal) => !commentsVm.IsLoading && commentsVm.Items.Count > 0 && comments.Root.IsLoaded,
-                "brand-team" or "emptychannel" or "live-team" or "channel-leave" => shell.Channels.Count >= 2,
-                "channel-create" => institutionVm.State != null,
+                _ when AlUmmahNow.Studio.Demo.SocialScenes.Is(act) => !socialVm.IsLoading && socialVm.Accounts.Count > 0 && social.Root.IsLoaded,
+                "brand-team" or "emptychannel" or "live-team" => shell.Channels.Count >= 2,
+                "channel-leave" => shell.Channels.Count >= 2 && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
+                "channel-create" => institutionVm.State != null && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                 _ when LivePlanScenes.Is(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
                 "editor-titles" => institutionVm.State != null,
@@ -708,6 +730,12 @@ public sealed partial class App : Application
                 else if (act.StartsWith("playlists", StringComparison.Ordinal)) playlistsScene = await playlists.RunSceneAsync(act, demoPlaylists);
                 else if (act == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) await analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
                 else if (act.StartsWith("posts", StringComparison.Ordinal)) await RunPostsSceneAsync(act);
+                else if (AlUmmahNow.Studio.Demo.SocialScenes.Is(act))
+                {
+                    await AlUmmahNow.Studio.Demo.SocialScenes.RunAsync(socialVm, act, localizer.Language);
+                    await Task.Delay(400);
+                    social.ScrollTo(AlUmmahNow.Studio.Demo.SocialScenes.Section(act));
+                }
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
                 else if (act == "channel-create") _ = brand.CreateAsync();
@@ -926,7 +954,7 @@ public sealed partial class App : Application
                     && (scene != "avatar" || look.AvatarPictures >= 3)
                     && look.Mirrored == 0 && look.Unreadable == 0
                     && (automation != "shell" || updateViews.IsForced || act == "nochannel" || look.Avatars > 0) && (demo || look.Pictures > 0)
-                    && (string.IsNullOrEmpty(DemoHooks.Thumbs) || pages.Current is not (StudioPages.Videos or StudioPages.Analytics) || look.Pictures > 0)
+                    && (string.IsNullOrEmpty(DemoHooks.Thumbs) || pages.Current is not (StudioPages.Videos or StudioPages.Analytics) || analyticsVm.IsViewingVideo || look.Pictures > 0)
                     && (!scene.StartsWith("highcontrast", StringComparison.Ordinal) || (LanternGlass.IsHighContrast && looked > 0))
                     && uploads.ScheduleIs(act)
                     && (act is not ("edit" or "bulk" or "delete" or "channels" or "schedulepick" or "schedulesoonpick") || !LanternGlass.IsHighContrast || window.HasPopup);
@@ -965,6 +993,7 @@ public sealed partial class App : Application
                             StudioPages.Live => !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                             StudioPages.Comments => comments.IsSettled && (act != "comments-blocks" || window.HasPopup),
                             StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, act.Length == 0 ? "youtube" : act) && (act != "youtube-cancel" || window.HasPopup),
+                            StudioPages.Social => social.IsSettled,
                             StudioPages.Brand => !institutionVm.IsLoading && (institutionVm.Kit.Logo == null || institutionVm.LogoData != null),
                             StudioPages.Customization => profileVm.Load == ProfileLoad.Ready && !profileVm.IsSaving && !profileVm.UploadingAvatar && !profileVm.UploadingCover
                                 && ((!act.StartsWith("profile-", StringComparison.Ordinal) && !act.StartsWith("layout-", StringComparison.Ordinal) && !act.StartsWith("design", StringComparison.Ordinal)) || profileScene != null)

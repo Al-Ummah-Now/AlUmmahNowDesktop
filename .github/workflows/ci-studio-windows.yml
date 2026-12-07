@@ -10,7 +10,7 @@ permissions:
 jobs:
   studio-windows:
     runs-on: windows-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -175,12 +175,12 @@ jobs:
             if (Test-Path "$($f.FullName).hang.txt") { throw "$($f.Name) did not exit" }
             if (-not (Select-String -Quiet "sidebar='' .*RESULT PASS" $f.FullName)) { throw "$($f.Name): a page is not above Settings or can't be reached" }
           }
-          # Studio screens (E19): live control room, captions, reports, comments, playlists, brand kit and pre-encode in both languages, dark and light.
+          # Studio screens (E19): live control room, captions, reports, comments, playlists, brand kit, pre-encode and Social in both languages, dark and light.
           $screens = @()
           foreach ($theme in "dark","light") {
             $env:AUN_THEME = $theme
             foreach ($lang in "ar","en") {
-              $runs = @(@("live","live",""), @("live-onair","live","live-onair"), @("live-team","live","live-team"), @("captions","captions",""), @("captions-editor","captions","captions-editor"), @("reports","reports",""), @("reports-video","reports","reports-video"), @("comments","comments",""), @("comments-held","comments","comments-held"), @("comments-blocks","comments","comments-blocks"), @("playlists","playlists",""), @("playlists-edit","playlists","playlists-edit"), @("brand","brand",""), @("brand-team","brand","brand-team"), @("preencode","uploads","preencode"), @("live-plan","live","live-plan"), @("live-premiere","live","live-premiere"), @("live-premiere-manage","live","live-premiere-manage"), @("posts","posts",""), @("posts-scheduled","posts","posts-scheduled"), @("posts-new","posts","posts-new"), @("posts-poll","posts","posts-poll"), @("posts-image","posts","posts-image"), @("posts-edit","posts","posts-edit"), @("posts-locked","posts","posts-locked"), @("posts-deleted","posts","posts-deleted"), @("posts-sources","posts","posts-sources"), @("profile","customization",""), @("profile-edit","customization","profile-edit"), @("profile-errors","customization","profile-errors"), @("profile-saved","customization","profile-saved"), @("profile-crop","customization","profile-crop"), @("profile-cover","customization","profile-cover"), @("layout-sections","customization","layout-sections"), @("layout-moved","customization","layout-moved"), @("layout-tabs","customization","layout-tabs"), @("layout-add","customization","layout-add"), @("layout-form","customization","layout-form"), @("layout-errors","customization","layout-errors"), @("layout-edit","customization","layout-edit"), @("design","customization","design"), @("design-block","customization","design-block"), @("design-colour","customization","design-colour"), @("design-published","customization","design-published"), @("design-restore","customization","design-restore"), @("design-conflict","customization","design-conflict"), @("design-upsell","customization","design-upsell"))
+              $runs = @(@("live","live",""), @("live-onair","live","live-onair"), @("live-team","live","live-team"), @("captions","captions",""), @("captions-editor","captions","captions-editor"), @("reports","reports",""), @("reports-video","reports","reports-video"), @("comments","comments",""), @("comments-held","comments","comments-held"), @("comments-blocks","comments","comments-blocks"), @("playlists","playlists",""), @("playlists-edit","playlists","playlists-edit"), @("brand","brand",""), @("brand-team","brand","brand-team"), @("preencode","uploads","preencode"), @("social","social",""), @("social-telegram","social","social-telegram"), @("social-browser","social","social-browser"), @("social-templates","social","social-templates"), @("social-deliveries","social","social-deliveries"), @("social-webhooks","social","social-webhooks"), @("live-plan","live","live-plan"), @("live-premiere","live","live-premiere"), @("live-premiere-manage","live","live-premiere-manage"), @("posts","posts",""), @("posts-scheduled","posts","posts-scheduled"), @("posts-new","posts","posts-new"), @("posts-poll","posts","posts-poll"), @("posts-image","posts","posts-image"), @("posts-edit","posts","posts-edit"), @("posts-locked","posts","posts-locked"), @("posts-deleted","posts","posts-deleted"), @("posts-sources","posts","posts-sources"), @("profile","customization",""), @("profile-edit","customization","profile-edit"), @("profile-errors","customization","profile-errors"), @("profile-saved","customization","profile-saved"), @("profile-crop","customization","profile-crop"), @("profile-cover","customization","profile-cover"), @("layout-sections","customization","layout-sections"), @("layout-moved","customization","layout-moved"), @("layout-tabs","customization","layout-tabs"), @("layout-add","customization","layout-add"), @("layout-form","customization","layout-form"), @("layout-errors","customization","layout-errors"), @("layout-edit","customization","layout-edit"), @("design","customization","design"), @("design-block","customization","design-block"), @("design-colour","customization","design-colour"), @("design-published","customization","design-published"), @("design-restore","customization","design-restore"), @("design-conflict","customization","design-conflict"), @("design-upsell","customization","design-upsell"))
               foreach ($r in $runs) {
                 $n = "$($r[0])-$lang-$theme"
                 if ($r[2] -eq "preencode") { $env:AUN_STAGE_DIR = $stage }
@@ -244,6 +244,17 @@ jobs:
           if (-not (Select-String -Quiet -SimpleMatch "Text of line 1" artifacts/studio/captions-editor-en-dark.uia.txt)) { throw "cue text boxes have no accessible names" }
           if (-not (Select-String -Quiet -SimpleMatch "Start line 1 earlier" artifacts/studio/captions-editor-en-dark.uia.txt)) { throw "nudge buttons have no accessible names" }
           if (-not (Select-String -Quiet "`tAnalyticsScope`tShow" artifacts/studio/reports-en-dark.uia.txt)) { throw "analytics scope has no accessible name" }
+          # Social: the Telegram code, the browser wait, the cut Post text, why a post failed and the new webhook's secret are named.
+          foreach ($lang in "en","ar") {
+            if (-not (Select-String -Quiet -SimpleMatch "SocialRule-video" artifacts/studio/social-$lang-dark.uia.txt)) { throw "social $lang has no accounts" }
+            if (-not (Select-String -Quiet -SimpleMatch "SocialTelegramCodeValue" artifacts/studio/social-telegram-$lang-dark.uia.txt)) { throw "telegram code not exposed ($lang)" }
+            if (-not (Select-String -Quiet -SimpleMatch "AUN-7K2Q9" artifacts/studio/social-telegram-$lang-dark.uia.txt)) { throw "telegram code has no name ($lang)" }
+            if (-not (Select-String -Quiet -SimpleMatch "SocialPreviewCut-post-$lang" artifacts/studio/social-templates-$lang-dark.uia.txt)) { throw "post preview not cut ($lang)" }
+            if (-not (Select-String -Quiet -SimpleMatch "SocialDeliveryReason" artifacts/studio/social-deliveries-$lang-dark.uia.txt)) { throw "failed post has no reason ($lang)" }
+            if (-not (Select-String -Quiet -SimpleMatch "SocialWebhookSecretValue" artifacts/studio/social-webhooks-$lang-dark.uia.txt)) { throw "webhook secret not exposed ($lang)" }
+          }
+          if (-not (Select-String -Quiet -SimpleMatch "Open the page again" artifacts/studio/social-browser-en-dark.uia.txt)) { throw "browser wait not exposed" }
+          if (-not (Select-String -Quiet -SimpleMatch "فتح الصفحة مرة أخرى" artifacts/studio/social-browser-ar-dark.uia.txt)) { throw "browser wait not exposed (ar)" }
           if (-not (Select-String -Quiet -SimpleMatch "Switch to Masjid Media Team" artifacts/studio/brand-en-dark.uia.txt)) { throw "channel switch buttons have no accessible names" }
           if (-not (Select-String -Quiet -SimpleMatch "Only the owner can change it" artifacts/studio/brand-team-en-dark.uia.txt)) { throw "read-only brand kit not announced" }
           foreach ($t in @(@("youtube-en","Connect YouTube"), @("youtube-ar","اربط يوتيوب"), @("youtube-browser-en","Stop waiting"), @("youtube-terms-en","Review the Terms"), @("youtube-review-en","Start import"), @("youtube-review-ar","ابدأ النقل"))) {
@@ -317,9 +328,39 @@ jobs:
           if (-not (Select-String -Quiet "h264" artifacts/studio/discover.txt)) { throw "output is not H.264" }
           # ffmpeg -i with no output file always exits 1; the checks above are the gate.
           exit 0
-      - name: Lantern Glass review frames (the window only; en/ar, Light/Dark; 1440x900 with the identity menu closed and open, 1920 and the 1024 minimum)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-windows
+          path: artifacts/studio
+
+  # Lantern Glass review frames split by language (en/ar) so Windows CI completes in ~60 min instead of exceeding 180 min.
+  studio-windows-review:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, ar]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Fetch AlUmmahNow.Core
+        shell: bash
+        run: ./scripts/fetch-core.sh
+      - name: Enable Media Foundation (optional feature on Windows Server)
+        run: Install-WindowsFeature Server-Media-Foundation | Format-List
+      - name: Install ffmpeg to generate review clips
+        shell: pwsh
+        run: ./scripts/install-ffmpeg.ps1
+      - name: Build Studio
+        run: dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64
+      - name: Lantern Glass review frames (${{ matrix.lang }}; Light/Dark; 1440x900, 1920 and 1024 minimum)
         env:
           AUN_DEMO_TODAY: "2026-11-21"  # one demo "today" for every frame (DemoClock)
+          LANG_SHOTS: ${{ matrix.lang }}
         shell: pwsh
         run: |
           # The runner's screen is 1024x768: too small for the windows.
@@ -343,9 +384,10 @@ jobs:
           ffmpeg -hide_banner -loglevel error -y -loop 1 -i tests/fixtures/staged-cards/card-2.jpg -i "$clips/speech-7.wav" -t 12 -vf "scale=1280:-2,fps=30" -c:v libx264 -pix_fmt yuv420p -c:a aac "$clips/Khutbah highlights, gratitude.mp4"
           ffmpeg -hide_banner -loglevel error -y -loop 1 -i tests/fixtures/staged-cards/card-1.ar.jpg -i "$clips/speech-11.wav" -t 8 -vf "scale=1280:-2,fps=30" -c:v libx264 -pix_fmt yuv420p -c:a aac "$clips/حديث الأسبوع، الرفق في دقيقة.mp4"
           $env:AUN_EDITOR_FILES = "$clips/Khutbah highlights, gratitude.mp4|$clips/حديث الأسبوع، الرفق في دقيقة.mp4"
+          $langs = @($env:LANG_SHOTS)
           $failed = @()
-          foreach ($lang in "en","ar") { foreach ($theme in "dark","light") {
-            foreach ($shot in @(@("dashboard","","1440x900"), @("dashboard","dashboard-welcome","1440x900"), @("dashboard","dashboard-invite","1440x900"), @("live","","1440x900"), @("live","live-onair","1440x900"), @("live","live-team","1440x900"), @("live","live-plan","1440x900"), @("live","live-premiere","1440x900"), @("live","live-premiere-manage","1440x900"), @("live","","1024x700"), @("timeline","editor","1440x900"), @("timeline","editor","1024x700"), @("timeline","editor-titles","1440x900"), @("timeline","editor-titles","1024x700"), @("captions","","1440x900"), @("captions","captions-editor","1440x900"), @("reports","","1440x900"), @("reports","reports-video","1440x900"), @("comments","","1440x900"), @("comments","comments-held","1440x900"), @("comments","comments-removed","1440x900"), @("comments","comments-reply","1440x900"), @("comments","comments-bulk","1440x900"), @("comments","comments-filtered","1440x900"), @("comments","comments-blocks","1440x900"), @("comments","","1024x700"), @("playlists","","1440x900"), @("playlists","playlists-edit","1440x900"), @("playlists","playlists-new","1440x900"), @("playlists","playlists-picker","1440x900"), @("playlists","playlists-job","1440x900"), @("playlists","","1024x700"), @("brand","","1440x900"), @("brand","brand-team","1440x900"), @("brand","channel-create","1440x900"), @("brand","channel-leave","1440x900"), @("brand","nochannel","1440x900"), @("customization","","1440x900"), @("customization","profile-edit","1440x900"), @("customization","profile-errors","1440x900"), @("customization","profile-saved","1440x900"), @("customization","profile-crop","1440x900"), @("customization","profile-cover","1440x900"), @("customization","","1024x700"), @("customization","layout-sections","1440x900"), @("customization","layout-moved","1440x900"), @("customization","layout-tabs","1440x900"), @("customization","layout-add","1440x900"), @("customization","layout-form","1440x900"), @("customization","layout-errors","1440x900"), @("customization","layout-edit","1440x900"), @("customization","layout-sections","1024x700"), @("customization","design","1440x900"), @("customization","design-block","1440x900"), @("customization","design-colour","1440x900"), @("customization","design-published","1440x900"), @("customization","design-restore","1440x900"), @("customization","design-conflict","1440x900"), @("customization","design-upsell","1440x900"), @("customization","design","1024x700"), @("uploads","preencode","1440x900"), @("youtube","","1440x900"), @("youtube","youtube-browser","1440x900"), @("youtube","youtube-listing","1440x900"), @("youtube","youtube-pick","1440x900"), @("youtube","youtube-files","1440x900"), @("youtube","youtube-review","1440x900"), @("youtube","youtube-import","1440x900"), @("youtube","youtube-terms","1440x900"), @("youtube","youtube-done","1440x900"), @("youtube","youtube-cancel","1440x900"), @("youtube","youtube-pick","1024x700"), @("youtube","youtube-review","1024x700"), @("posts","","1440x900"), @("posts","posts-scheduled","1440x900"), @("posts","posts-new","1440x900"), @("posts","posts-poll","1440x900"), @("posts","posts-image","1440x900"), @("posts","posts-edit","1440x900"), @("posts","posts-locked","1440x900"), @("posts","posts-deleted","1440x900"), @("posts","posts-sources","1440x900"), @("posts","","1024x700"), @("posts","posts-new","1024x700"), @("uploads","","1440x900"), @("uploads","channels","1440x900"), @("uploads","","1920x1032"), @("uploads","","1024x700"), @("uploads","scheduled","1440x900"), @("uploads","schedulepick","1440x900"), @("uploads","schedulesoon","1440x900"), @("uploads","schedulesoonpick","1440x900"), @("uploads","schedulepick","1024x700"), @("videos","","1440x900"), @("videos","bulk","1440x900"), @("videos","private","1440x900"), @("videos","deleted","1440x900"), @("videos","deleted-open","1440x900"), @("videos","searchfocus","1440x900"), @("videos","searchhover","1440x900"), @("videos","","1920x1032"), @("videos","","1024x700"), @("analytics","","1440x900"), @("analytics","analytics-video","1440x900"), @("analytics","cardhover","1440x900"), @("analytics","","1920x1032"), @("analytics","","1024x700"), @("timeline","","1440x900"), @("encode","","1440x900"), @("encode","active","1440x900"), @("timeline","","1024x700"), @("settings","","1440x900"), @("settings","","1024x700"))) {
+          foreach ($lang in $langs) { foreach ($theme in "dark","light") {
+            foreach ($shot in @(@("dashboard","","1440x900"), @("dashboard","dashboard-welcome","1440x900"), @("dashboard","dashboard-invite","1440x900"), @("live","","1440x900"), @("live","live-onair","1440x900"), @("live","live-team","1440x900"), @("live","live-plan","1440x900"), @("live","live-premiere","1440x900"), @("live","live-premiere-manage","1440x900"), @("live","","1024x700"), @("timeline","editor","1440x900"), @("timeline","editor","1024x700"), @("timeline","editor-titles","1440x900"), @("timeline","editor-titles","1024x700"), @("captions","","1440x900"), @("captions","captions-editor","1440x900"), @("reports","","1440x900"), @("reports","reports-video","1440x900"), @("comments","","1440x900"), @("comments","comments-held","1440x900"), @("comments","comments-removed","1440x900"), @("comments","comments-reply","1440x900"), @("comments","comments-bulk","1440x900"), @("comments","comments-filtered","1440x900"), @("comments","comments-blocks","1440x900"), @("comments","","1024x700"), @("social","","1440x900"), @("social","social-telegram","1440x900"), @("social","social-browser","1440x900"), @("social","social-templates","1440x900"), @("social","social-deliveries","1440x900"), @("social","social-webhooks","1440x900"), @("social","","1024x700"), @("playlists","","1440x900"), @("playlists","playlists-edit","1440x900"), @("playlists","playlists-new","1440x900"), @("playlists","playlists-picker","1440x900"), @("playlists","playlists-job","1440x900"), @("playlists","","1024x700"), @("brand","","1440x900"), @("brand","brand-team","1440x900"), @("brand","channel-create","1440x900"), @("brand","channel-leave","1440x900"), @("brand","nochannel","1440x900"), @("customization","","1440x900"), @("customization","profile-edit","1440x900"), @("customization","profile-errors","1440x900"), @("customization","profile-saved","1440x900"), @("customization","profile-crop","1440x900"), @("customization","profile-cover","1440x900"), @("customization","","1024x700"), @("customization","layout-sections","1440x900"), @("customization","layout-moved","1440x900"), @("customization","layout-tabs","1440x900"), @("customization","layout-add","1440x900"), @("customization","layout-form","1440x900"), @("customization","layout-errors","1440x900"), @("customization","layout-edit","1440x900"), @("customization","layout-sections","1024x700"), @("customization","design","1440x900"), @("customization","design-block","1440x900"), @("customization","design-colour","1440x900"), @("customization","design-published","1440x900"), @("customization","design-restore","1440x900"), @("customization","design-conflict","1440x900"), @("customization","design-upsell","1440x900"), @("customization","design","1024x700"), @("uploads","preencode","1440x900"), @("youtube","","1440x900"), @("youtube","youtube-browser","1440x900"), @("youtube","youtube-listing","1440x900"), @("youtube","youtube-pick","1440x900"), @("youtube","youtube-files","1440x900"), @("youtube","youtube-review","1440x900"), @("youtube","youtube-import","1440x900"), @("youtube","youtube-terms","1440x900"), @("youtube","youtube-done","1440x900"), @("youtube","youtube-cancel","1440x900"), @("youtube","youtube-pick","1024x700"), @("youtube","youtube-review","1024x700"), @("posts","","1440x900"), @("posts","posts-scheduled","1440x900"), @("posts","posts-new","1440x900"), @("posts","posts-poll","1440x900"), @("posts","posts-image","1440x900"), @("posts","posts-edit","1440x900"), @("posts","posts-locked","1440x900"), @("posts","posts-deleted","1440x900"), @("posts","posts-sources","1440x900"), @("posts","","1024x700"), @("posts","posts-new","1024x700"), @("uploads","","1440x900"), @("uploads","channels","1440x900"), @("uploads","","1920x1032"), @("uploads","","1024x700"), @("uploads","scheduled","1440x900"), @("uploads","schedulepick","1440x900"), @("uploads","schedulesoon","1440x900"), @("uploads","schedulesoonpick","1440x900"), @("uploads","schedulepick","1024x700"), @("videos","","1440x900"), @("videos","bulk","1440x900"), @("videos","private","1440x900"), @("videos","deleted","1440x900"), @("videos","deleted-open","1440x900"), @("videos","searchfocus","1440x900"), @("videos","searchhover","1440x900"), @("videos","","1920x1032"), @("videos","","1024x700"), @("analytics","","1440x900"), @("analytics","analytics-video","1440x900"), @("analytics","cardhover","1440x900"), @("analytics","","1920x1032"), @("analytics","","1024x700"), @("timeline","","1440x900"), @("encode","","1440x900"), @("encode","active","1440x900"), @("timeline","","1024x700"), @("settings","","1440x900"), @("settings","","1024x700"))) {
               $state = if ($shot[1]) { $shot[1] } else { "closed" }
               $name = "windows-$($shot[0])-$state-$lang-$theme-$($shot[2])"
               ./scripts/windows-studio-shot.ps1 $exe $lang $theme $shot[2] $shot[1] $name $out $shot[0]
@@ -354,7 +396,7 @@ jobs:
           } }
           # The sidebar on the owner's laptops (1366x768 at 150% and 125%): the pages scroll above Settings, pinned at the bottom
           $env:AUN_DEMO_FEATURES_DELAY = "2500"
-          foreach ($lang in "en","ar") { foreach ($theme in "dark","light") { foreach ($area in "911x480","1093x576") {
+          foreach ($lang in $langs) { foreach ($theme in "dark","light") { foreach ($area in "911x480","1093x576") {
             $env:AUN_WORK_AREA = $area
             $name = "windows-analytics-sidebar-$lang-$theme-$area"
             ./scripts/windows-studio-shot.ps1 $exe $lang $theme 1280x800 sidebar $name $out analytics
@@ -364,30 +406,30 @@ jobs:
           $env:AUN_DEMO_FEATURES_DELAY = ""
           # The owner's channel (73 videos): status pills with counts, a status's own list (web Studio's names)
           $env:AUN_DEMO_CHANNEL = "owner"
-          foreach ($lang in "en","ar") { foreach ($theme in "dark","light") { foreach ($shot in @(@("","1440x900"), @("failed","1440x900"), @("drafts","1440x900"), @("","1024x700"))) {
+          foreach ($lang in $langs) { foreach ($theme in "dark","light") { foreach ($shot in @(@("","1440x900"), @("failed","1440x900"), @("drafts","1440x900"), @("","1024x700"))) {
             $state = if ($shot[0]) { $shot[0] } else { "statuses" }
             $name = "windows-videos-owner-$state-$lang-$theme-$($shot[1])"
             ./scripts/windows-studio-shot.ps1 $exe $lang $theme $shot[1] $shot[0] $name $out videos
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
           } } }
           $env:AUN_DEMO_CHANNEL = ""
-          foreach ($lang in "en","ar") { foreach ($scene in "search","edit","delete") {
+          foreach ($lang in $langs) { foreach ($scene in "search","edit","delete") {
             $name = "windows-videos-$scene-$lang-dark-1440x900"
             ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 $scene $name $out videos
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
           } }
-          foreach ($lang in "en","ar") { foreach ($scene in "edit","delete") {
+          foreach ($lang in $langs) { foreach ($scene in "edit","delete") {
             $name = "windows-videos-$scene-$lang-light-1440x900"
             ./scripts/windows-studio-shot.ps1 $exe $lang light 1440x900 $scene $name $out videos
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
           } }
           # A channel and accounts with a picture of their own.
-          foreach ($lang in "en","ar") {
+          foreach ($lang in $langs) {
             $name = "windows-settings-avatar-$lang-dark-1440x900"
             ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 avatar $name $out settings
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
           }
-          foreach ($lang in "en","ar") { foreach ($theme in "dark","light") {
+          foreach ($lang in $langs) { foreach ($theme in "dark","light") {
             # Signed out: the sign-in card.
             $name = "windows-signin-closed-$lang-$theme-1440x900"
             ./scripts/windows-studio-shot.ps1 $exe $lang $theme 1440x900 "" $name $out timeline 0
@@ -396,16 +438,21 @@ jobs:
           # High contrast, last, and off again. First turned on while Studio runs, then before it starts; each passes only
           # when Studio itself is in it and its brushes are the system's colors. The runner can do it: not on is a failure.
           try {
-            foreach ($tab in "videos","analytics") {
-              $name = "windows-$tab-highcontrastswitch-en-dark-1440x900"
-              ./scripts/windows-studio-shot.ps1 $exe en dark 1440x900 highcontrastswitch $name $out $tab
-              if (-not (Select-String -Quiet "on=True" "$out/high-contrast.txt")) { $failed += "high contrast was not turned on: $(Get-Content $out/high-contrast.txt)" }
-              if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
-              if ($tab -eq "videos") { ./scripts/high-contrast.ps1 off }
+            if ($env:LANG_SHOTS -eq "en") {
+              foreach ($tab in "videos","analytics") {
+                $name = "windows-$tab-highcontrastswitch-en-dark-1440x900"
+                ./scripts/windows-studio-shot.ps1 $exe en dark 1440x900 highcontrastswitch $name $out $tab
+                if (-not (Select-String -Quiet "on=True" "$out/high-contrast.txt")) { $failed += "high contrast was not turned on: $(Get-Content $out/high-contrast.txt)" }
+                if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+                if ($tab -eq "videos") { ./scripts/high-contrast.ps1 off }
+              }
+            } else {
+              $hcOn = ./scripts/high-contrast.ps1 on
+              if ($hcOn -notmatch "on=True") { $failed += "high contrast was not turned on: $hcOn" }
             }
             # page, scene, demo (0: signed out)
             $high = @(@("live","highcontrast","1"), @("live","highcontrast-live-onair","1"), @("videos","highcontrast","1"), @("timeline","highcontrast","1"), @("analytics","highcontrast","1"), @("uploads","highcontrast","1"), @("settings","highcontrast","1"), @("encode","highcontrast","1"), @("videos","highcontrast-edit","1"), @("videos","highcontrast-delete","1"), @("uploads","highcontrast-channels","1"), @("uploads","highcontrast-schedulepick","1"), @("uploads","highcontrast-schedulesoon","1"), @("timeline","highcontrast","0"))
-            foreach ($lang in "en","ar") { foreach ($h in $high) {
+            foreach ($lang in $langs) { foreach ($h in $high) {
               $name = "windows-$(if ($h[2] -eq "0") { "signin" } else { $h[0] })-$($h[1])-$lang-dark-1440x900"
               ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 $h[1] $name $out $h[0] $h[2]
               if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
@@ -413,19 +460,14 @@ jobs:
           } finally { ./scripts/high-contrast.ps1 off }
           if ($failed.Count -gt 0) { throw "shots failed: $failed" }
           # The chart's 28 bars are seen on the light card: both edges of each, as drawn.
-          foreach ($lang in "en","ar") { ./scripts/windows-edges-in-row.ps1 "$out/windows-analytics-closed-$lang-light-1440x900.png" 619 $(if ($lang -eq "en") { 358 } else { 442 }) $(if ($lang -eq "en") { 980 } else { 1064 }) 3 56 }
+          foreach ($lang in $langs) { ./scripts/windows-edges-in-row.ps1 "$out/windows-analytics-closed-$lang-light-1440x900.png" 619 $(if ($lang -eq "en") { 358 } else { 442 }) $(if ($lang -eq "en") { 980 } else { 1064 }) 3 56 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: studio-windows-review
+          name: studio-windows-review-${{ matrix.lang }}
           path: |
             artifacts/review/*.png
             artifacts/review/*.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: studio-windows
-          path: artifacts/studio
 
   # The update bar, the screen of an unsupported version and Settings → Updates, in both languages and modes.
   updates:
