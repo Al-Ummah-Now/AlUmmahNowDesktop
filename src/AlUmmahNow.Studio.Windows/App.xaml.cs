@@ -405,6 +405,7 @@ public sealed partial class App : Application
             window.ShowPage,
             status =>
             {
+                videosVm.OpenStatus(status);
                 window.ShowPage(StudioPages.Videos);
             },
             tab =>

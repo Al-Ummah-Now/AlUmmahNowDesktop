@@ -137,7 +137,10 @@ public sealed partial class VideosViewModel : ObservableObject
 
     partial void OnTitleSuggestionFilterChanged(bool value) => FiltersChanged();
 
-    partial void OnStatusChanged(StudioContentStatus value) => _ = LoadAsync();
+    partial void OnStatusChanged(StudioContentStatus value)
+    {
+        if (!_clearing) _ = LoadAsync();
+    }
 
     // The page shows "Load more" (and loads the next page as you scroll) from the cursor: HasMore follows it.
     partial void OnCursorChanged(string? value) => OnPropertyChanged(nameof(HasMore));
@@ -153,6 +156,39 @@ public sealed partial class VideosViewModel : ObservableObject
     {
         ShowingDeleted = false;
         Status = status;
+    }
+
+    /// <summary>
+    /// Opens the Videos view filtered directly to <paramref name="wireStatus"/> (for example clicking
+    /// "Failed" or "Processing" on the Dashboard). Clears extra search/filter state and exits Recently deleted
+    /// so the target status list is shown immediately in one load.
+    /// </summary>
+    public void OpenStatus(string? wireStatus)
+    {
+        var parsed = StudioContent.Parse(wireStatus)
+            ?? (string.Equals(wireStatus, "draft", StringComparison.Ordinal) ? StudioContentStatus.Drafts : null);
+        if (parsed is not { } target) return;
+
+        _clearing = true;
+        try
+        {
+            ShowingDeleted = false;
+            Query = "";
+            Search.Text = "";
+            Visibility = StudioVisibilityFilter.All;
+            Type = StudioTypeFilter.All;
+            Duration = StudioDurationFilter.All;
+            CategoryFilter = null;
+            LanguageFilter = null;
+            TitleSuggestionFilter = false;
+            Status = target;
+        }
+        finally
+        {
+            _clearing = false;
+        }
+
+        _ = LoadAsync();
     }
 
     /// <summary>The Recently deleted pill.</summary>
