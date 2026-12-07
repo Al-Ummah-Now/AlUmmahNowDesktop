@@ -268,6 +268,7 @@ public class DisplayDigitsTests
         ["src/AlUmmahNow.Studio.Linux/GesTimelineRenderer.cs"] = "GStreamer caps",
         ["src/AlUmmahNow.Studio/Engines/CsvWriter.cs"] = "CSV export",
         ["src/AlUmmahNow.Studio/Upload/UploadPlanner.cs"] = "video titles people edit and the server stores",
+        ["src/AlUmmahNow.Studio/Upload/UploadTemplateFill.cs"] = "upload template variables filled into titles the server stores, as the web fills them ({{date}}, {{hijri_year}} …)",
         ["src/AlUmmahNow.Studio/Videos/BulkRename.cs"] = "bulk-renamed video titles the server stores (web's {n} and {date}, digits as the creator chose)",
         ["src/AlUmmahNow.Studio/Customization/Design/ThemeEngine.cs"] = "theme colour codes (#rrggbb), as the web's theme packages write them",
         ["src/AlUmmahNow.Studio/Customization/Design/PageBlocks.cs"] = "layout entry ids (s-1, s-2 …) as the API stores them",

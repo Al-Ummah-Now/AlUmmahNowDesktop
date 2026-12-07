@@ -113,6 +113,8 @@ namespace AlUmmahNow.CoreBridge.Studio
             if (changes.Category != null) body["category"] = changes.Category.Length == 0 ? null : changes.Category;
             if (changes.Language != null) body["language"] = changes.Language;
             if (changes.Tags != null) body["tags"] = Tags(changes.Tags);
+            if (changes.Format != null) body["format"] = changes.Format;
+            if (changes.CommentSettings != null) body["commentSettings"] = changes.CommentSettings;
             var r = new ApiRequest("put_VideoUpdate") { BodyJson = JsonSerializer.Serialize(body) };
             r.PathParams["id"] = videoId;
             r.Headers["channelId"] = channelId;

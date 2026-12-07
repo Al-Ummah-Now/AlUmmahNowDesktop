@@ -1,6 +1,9 @@
 using System.Globalization;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
+#if DEMO_HOOKS
+using AlUmmahNow.Studio.Demo;
+#endif
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
 
@@ -37,7 +40,10 @@ public sealed class UploadPage
     private readonly Gtk.Box _scheduleRow = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
     private readonly Gtk.CheckButton _recursive;
     private readonly Dictionary<string, QueueRow> _rows = new();
+    private readonly Dictionary<string, StagedRow> _stagedRows = new(StringComparer.Ordinal);
     private IReadOnlyList<PlannedUpload>? _renderedStaged;
+    // The form shows values the view-model set (a template, the AI's category): its own handlers stay quiet meanwhile
+    private bool _syncing;
 
     public UploadPage(Localizer l, UploadsViewModel vm, StudioShellViewModel shell, Gtk.Window window, Action<string?> rememberWatchFolder)
     {
@@ -169,6 +175,21 @@ public sealed class UploadPage
                     _error.SetVisible(_vm.ErrorKey != null);
                     break;
                 case nameof(UploadsViewModel.WatchFolder): RenderWatching(); break;
+                case nameof(UploadsViewModel.Templates):
+                case nameof(UploadsViewModel.TemplateId):
+                case nameof(UploadsViewModel.TemplateInputs):
+                case nameof(UploadsViewModel.TemplatesFailed):
+                    RenderTemplates();
+                    break;
+                case nameof(UploadsViewModel.DefaultsVersion): SyncDefaults(); break;
+                case nameof(UploadsViewModel.CategorySuggestion):
+                case nameof(UploadsViewModel.CategorySuggesting):
+                case nameof(UploadsViewModel.CategoryAiApplied):
+                    RenderCategoryNote();
+                    break;
+                case nameof(UploadsViewModel.ThumbnailsVersion):
+                    foreach (var row in _stagedRows.Values) row.RenderThumbnail();
+                    break;
             }
         };
         _shell.ChannelChanged += (_, _) => RenderStaged();
@@ -176,6 +197,9 @@ public sealed class UploadPage
         RenderQueue();
         RenderPlaylists();
         RenderWatching();
+        RenderTemplates();
+        RenderCategoryNote();
+        _ = _vm.LoadTemplatesAsync();
     }
 
     public Gtk.ScrolledWindow Root { get; }
@@ -203,6 +227,42 @@ public sealed class UploadPage
             return false;
         });
     }
+
+#if DEMO_HOOKS
+    /// <summary>CI screenshots of the form's parity (§15): a file's details, a template's inputs and its values, the options.</summary>
+    public static bool IsUploadScene(string scene) => UploadScenes.Is(scene);
+
+    public async Task RunUploadSceneAsync(string scene)
+    {
+        await UploadScenes.RunAsync(_vm, scene, _l.Language);
+        switch (scene)
+        {
+            case UploadScenes.Details when _stagedRows.Values.FirstOrDefault() is { } first:
+                first.Details.Open();
+                first.TitleAr.SetText(UploadScenes.ArabicTitle);
+                first.DescriptionEn.GetBuffer().SetText(UploadScenes.EnglishDescription, -1);
+                break;
+            case UploadScenes.Template when _templateEntries != null:
+                foreach (var (key, value) in UploadScenes.Inputs(_l.Language))
+                {
+                    if (_templateEntries.TryGetValue(key, out var entry)) entry.SetText(value);
+                }
+
+                break;
+            case UploadScenes.Options:
+                // The options are low in the form: bring them into view
+                _comments?.GrabFocus();
+                break;
+        }
+    }
+
+    public bool UploadSceneOk(string scene) => UploadScenes.Ok(_vm, scene) && scene switch
+    {
+        UploadScenes.Template => _templateEntries is { Count: > 0 } e && e.Values.All(x => x.GetText().Length > 0),
+        UploadScenes.Details => _stagedRows.Values.FirstOrDefault() is { } first && first.TitleAr.GetText().Length > 0,
+        _ => true,
+    };
+#endif
 
     /// <summary>CI's scenarios: what the field shows is what the scene is of.</summary>
     public bool ScheduleIs(string scene) => scene switch
@@ -256,58 +316,104 @@ public sealed class UploadPage
             row++;
         }
 
-        var title = Gtk.Entry.New();
-        title.SetText(D.TitlePattern);
-        title.OnChanged += (_, _) =>
+        // The account's upload defaults (web TemplateSelector): the default one fills the form when they load
+        _template = Gtk.DropDown.NewFromStrings(new[] { _l["studio.upload.templateNone"] });
+        _template.OnNotify += (_, e) =>
         {
-            D.TitlePattern = title.GetText();
+            if (e.Pspec.GetName() != "selected" || _syncing) return;
+            var i = (int)_template.GetSelected();
+            _vm.SelectTemplate(i <= 0 || i > _vm.Templates.Count ? null : _vm.Templates[i - 1].Id);
+        };
+        var templateBox = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+        templateBox.Append(_template);
+        _templateNote.AddCssClass("caption");
+        templateBox.Append(_templateNote);
+        templateBox.Append(_templateInputs);
+        Add(_l["studio.upload.template"], templateBox, mnemonicTarget: _template);
+
+        _title.SetText(D.TitlePattern);
+        _title.OnChanged += (_, _) =>
+        {
+            if (_syncing) return;
+            D.TitlePattern = _title.GetText();
             _vm.ApplyDefaults();
         };
-        Add(_l["studio.upload.titlePattern"], title, TitlePatternHint(_l));
+        Add(_l["studio.upload.titlePattern"], _title, TitlePatternHint(_l));
 
-        var description = Gtk.TextView.New();
-        description.SetWrapMode(Gtk.WrapMode.WordChar);
-        description.SetSizeRequest(-1, 72);
-        description.GetBuffer().OnChanged += (b, _) =>
+        // The Arabic title, right to left whatever the interface's direction
+        _titleAr.SetText(D.TitlePatternAr);
+        Ui.SetTextDirection(_titleAr, rtl: true);
+        _titleAr.OnChanged += (_, _) =>
         {
-            b.GetBounds(out var start, out var end);
-            D.Description = b.GetText(start, end, false);
+            if (_syncing) return;
+            D.TitlePatternAr = _titleAr.GetText();
             _vm.ApplyDefaults();
         };
-        var frame = Gtk.Frame.New(null);
-        frame.SetChild(description);
-        Add(_l["studio.upload.description"], frame, mnemonicTarget: description);
+        Add(_l["studio.upload.titlePatternAr"], _titleAr, _l["studio.upload.titlePatternArHint"]);
 
-        var categories = new[] { (string?)null }.Concat(StudioCatalog.Categories).ToList();
-        var category = Gtk.DropDown.NewFromStrings(categories.Select(c => c == null ? _l["studio.upload.none"] : _l["studio.category." + c]).ToArray());
-        category.OnNotify += (_, e) =>
+        Add(_l["studio.upload.description"], TextField(_description, rtl: null, text => D.Description = text), mnemonicTarget: _description);
+        Add(_l["studio.upload.descriptionAr"], TextField(_descriptionAr, rtl: true, text => D.DescriptionAr = text), mnemonicTarget: _descriptionAr);
+
+        _category = Gtk.DropDown.NewFromStrings(_categories.Select(c => c == null ? _l["studio.upload.none"] : _l["studio.category." + c]).ToArray());
+        _category.OnNotify += (_, e) =>
+        {
+            if (e.Pspec.GetName() != "selected" || _syncing) return;
+            _vm.PickCategory(_categories[(int)_category.GetSelected()]);
+        };
+        var categoryBox = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+        categoryBox.Append(_category);
+        categoryBox.Append(_categoryNote);
+        Add(_l["studio.upload.category"], categoryBox, mnemonicTarget: _category);
+
+        _language = Gtk.DropDown.NewFromStrings(_languages.Select(c => c == null ? _l["studio.upload.none"] : _l["studio.language." + c]).ToArray());
+        _language.OnNotify += (_, e) =>
+        {
+            if (e.Pspec.GetName() != "selected" || _syncing) return;
+            D.Language = _languages[(int)_language.GetSelected()];
+            _vm.ApplyDefaults();
+        };
+        Add(_l["studio.upload.language"], _language);
+
+        // Short or video (web VideoFormatChoice): Auto lets the server decide from length and shape
+        var format = Gtk.DropDown.NewFromStrings(Formats_.Select(f => _l["studio.edit.format." + UploadWire.Format(f)]).ToArray());
+        format.OnNotify += (_, e) =>
         {
             if (e.Pspec.GetName() != "selected") return;
-            D.Category = categories[(int)category.GetSelected()];
+            D.Format = Formats_[(int)format.GetSelected()];
             _vm.ApplyDefaults();
         };
-        Add(_l["studio.upload.category"], category);
+        _format = format;
+        Add(_l["studio.edit.format.label"], format);
 
-        var languages = new[] { (string?)null }.Concat(StudioCatalog.Languages).ToList();
-        var language = Gtk.DropDown.NewFromStrings(languages.Select(c => c == null ? _l["studio.upload.none"] : _l["studio.language." + c]).ToArray());
-        language.OnNotify += (_, e) =>
-        {
-            if (e.Pspec.GetName() != "selected") return;
-            D.Language = languages[(int)language.GetSelected()];
-            _vm.ApplyDefaults();
-        };
-        Add(_l["studio.upload.language"], language);
-
-        var visibilities = new[] { UploadVisibility.Private, UploadVisibility.Public, UploadVisibility.Scheduled };
-        var visibility = _visibility = Gtk.DropDown.NewFromStrings(visibilities.Select(v => _l["studio.upload.visibility." + v.ToString().ToLowerInvariant()]).ToArray());
+        // Scheduled keeps its place (the CI scenes pick it third); Unlisted and Save as draft follow
+        var visibility = _visibility = Gtk.DropDown.NewFromStrings(Visibilities.Select(v => _l["studio.upload.visibility." + v.ToString().ToLowerInvariant()]).ToArray());
         visibility.OnNotify += (_, e) =>
         {
             if (e.Pspec.GetName() != "selected") return;
-            D.Visibility = visibilities[(int)visibility.GetSelected()];
-            _scheduleRow.SetVisible(D.Visibility == UploadVisibility.Scheduled);
+            if (!_syncing)
+            {
+                D.Visibility = Visibilities[(int)visibility.GetSelected()];
+                _vm.ApplyDefaults();
+            }
+
+            RenderVisibility();
+        };
+        var visibilityBox = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        visibilityBox.Append(visibility);
+        _visibilityHint.AddCssClass("caption");
+        _visibilityHint.SetWrap(true);
+        visibilityBox.Append(_visibilityHint);
+        Add(_l["studio.upload.visibility"], visibilityBox, mnemonicTarget: visibility);
+
+        // Comments (web BatchSetValuesPanel): the channel's own setting unless one is chosen
+        var comments = _comments = Gtk.DropDown.NewFromStrings(CommentChoices.Select(c => c == null ? _l["studio.upload.comments.default"] : _l["studio.edit.comments." + UploadWire.Comments(c.Value)]).ToArray());
+        comments.OnNotify += (_, e) =>
+        {
+            if (e.Pspec.GetName() != "selected") return;
+            D.Comments = CommentChoices[(int)comments.GetSelected()];
             _vm.ApplyDefaults();
         };
-        Add(_l["studio.upload.visibility"], visibility);
+        Add(_l["studio.edit.comments.label"], comments);
 
         D.TimeZone = Formats.LocalTimeZone();
         D.ScheduleStart ??= SchedulePick.TomorrowMorning(_vm.Now);
@@ -380,14 +486,206 @@ public sealed class UploadPage
         playlistBox.Append(createRow);
         Add(_l["studio.upload.playlists"], playlistBox);
 
-        var tags = Gtk.Entry.New();
-        tags.OnChanged += (_, _) =>
+        _tags.OnChanged += (_, _) =>
         {
-            D.Tags = UploadPlanner.ParseTags(tags.GetText());
+            if (_syncing) return;
+            D.Tags = UploadPlanner.ParseTags(_tags.GetText());
             _vm.ApplyDefaults();
         };
-        Add(_l["studio.upload.tags"], tags);
+        Add(_l["studio.upload.tags"], _tags);
         return grid;
+    }
+
+    private static readonly UploadVisibility[] Visibilities =
+        { UploadVisibility.Private, UploadVisibility.Public, UploadVisibility.Scheduled, UploadVisibility.Unlisted, UploadVisibility.Draft };
+
+    private static readonly UploadFormat[] Formats_ = { UploadFormat.Auto, UploadFormat.Short, UploadFormat.Video };
+
+    private static readonly UploadComments?[] CommentChoices = { null, UploadComments.On, UploadComments.Held, UploadComments.Off };
+
+    private readonly List<string?> _categories = new[] { (string?)null }.Concat(StudioCatalog.Categories).ToList();
+    private readonly List<string?> _languages = new[] { (string?)null }.Concat(StudioCatalog.Languages).ToList();
+    private Gtk.DropDown _template = null!;
+    private readonly Gtk.Label _templateNote = Ui.Label("", dim: true);
+    private readonly Gtk.Box _templateInputs = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+    private readonly Gtk.Entry _title = Gtk.Entry.New();
+    private readonly Gtk.Entry _titleAr = Gtk.Entry.New();
+    private readonly Gtk.TextView _description = Gtk.TextView.New();
+    private readonly Gtk.TextView _descriptionAr = Gtk.TextView.New();
+    private Gtk.DropDown _category = null!;
+    private readonly Gtk.Box _categoryNote = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+    private Gtk.DropDown _language = null!;
+    private Gtk.DropDown? _format;
+    private Gtk.DropDown? _comments;
+    private readonly Gtk.Label _visibilityHint = Ui.Label("", dim: true);
+    private readonly Gtk.Entry _tags = Gtk.Entry.New();
+
+    /// <summary>A framed text box whose text goes to <paramref name="set"/>; <paramref name="rtl"/> fixes its direction.</summary>
+    private Gtk.Frame TextField(Gtk.TextView view, bool? rtl, Action<string> set)
+    {
+        view.SetWrapMode(Gtk.WrapMode.WordChar);
+        view.SetSizeRequest(-1, 72);
+        if (rtl is bool r) Ui.SetTextDirection(view, r);
+        view.GetBuffer().OnChanged += (b, _) =>
+        {
+            if (_syncing) return;
+            b.GetBounds(out var start, out var end);
+            set(b.GetText(start, end, false));
+            _vm.ApplyDefaults();
+        };
+        var frame = Gtk.Frame.New(null);
+        frame.SetChild(view);
+        return frame;
+    }
+
+    private void RenderVisibility()
+    {
+        var v = D.Visibility;
+        _scheduleRow.SetVisible(v == UploadVisibility.Scheduled);
+        var hint = v switch
+        {
+            UploadVisibility.Unlisted => _l["studio.upload.visibilityHint.unlisted"],
+            UploadVisibility.Draft => _l["studio.upload.visibilityHint.draft"],
+            UploadVisibility.Scheduled => _l["studio.upload.visibilityHint.scheduled"],
+            _ => "",
+        };
+        _visibilityHint.SetText(hint);
+        _visibilityHint.SetVisible(hint.Length > 0);
+    }
+
+    /// <summary>The template picker: None, then the account's templates; a template with input variables asks for them.</summary>
+    private void RenderTemplates()
+    {
+        _syncing = true;
+        try
+        {
+            var names = new[] { _l["studio.upload.templateNone"] }
+                .Concat(_vm.Templates.Select(t => t.IsDefault ? _l.Format("studio.upload.templateDefault", t.NameIn(_l.Language)) : t.NameIn(_l.Language))).ToArray();
+            _template.SetModel(Gtk.StringList.New(names));
+            var index = _vm.TemplateId is { } id ? _vm.Templates.ToList().FindIndex(t => t.Id == id) + 1 : 0;
+            _template.SetSelected((uint)Math.Max(0, index));
+        }
+        finally
+        {
+            _syncing = false;
+        }
+
+        var note = _vm.TemplatesFailed ? _l["studio.upload.templatesFailed"]
+            : _vm.TemplateId != null && _vm.TemplateInputs.Count == 0 ? _l["studio.upload.templateApplied"] : "";
+        _templateNote.SetText(note);
+        _templateNote.SetVisible(note.Length > 0);
+        Ui.Clear(_templateInputs);
+        _templateInputs.SetVisible(_vm.TemplateInputs.Count > 0);
+        if (_vm.TemplateInputs.Count == 0) return;
+        _templateInputs.Append(Ui.Label(_l["studio.upload.templateInputs"]));
+        var entries = new Dictionary<string, Gtk.Entry>();
+        foreach (var variable in _vm.TemplateInputs)
+        {
+            var entry = Gtk.Entry.New();
+            entry.SetPlaceholderText(_l["studio.uploadDefaults.variable." + variable.Key + ".example"]);
+            entries[variable.Key] = entry;
+            _templateInputs.Append(Ui.LabelledAbove(_l["studio.uploadDefaults.variable." + variable.Key], entry));
+        }
+
+        var apply = Ui.Button(_l["studio.upload.templateApply"], () => _vm.ApplyTemplate(entries.ToDictionary(e => e.Key, e => e.Value.GetText())), "suggested-action");
+        apply.SetHalign(Gtk.Align.Start);
+        _templateInputs.Append(apply);
+#if DEMO_HOOKS
+        _templateEntries = entries;
+#endif
+    }
+
+#if DEMO_HOOKS
+    private Dictionary<string, Gtk.Entry>? _templateEntries;
+#endif
+
+    /// <summary>Shows the defaults again after the view-model changed them (a template, the AI's category).</summary>
+    private void SyncDefaults()
+    {
+        _syncing = true;
+        try
+        {
+            if (_title.GetText() != D.TitlePattern) _title.SetText(D.TitlePattern);
+            if (_titleAr.GetText() != D.TitlePatternAr) _titleAr.SetText(D.TitlePatternAr);
+            SetText(_description, D.Description);
+            SetText(_descriptionAr, D.DescriptionAr);
+            _category.SetSelected((uint)Math.Max(0, _categories.IndexOf(D.Category)));
+            _language.SetSelected((uint)Math.Max(0, _languages.IndexOf(D.Language)));
+            _visibility?.SetSelected((uint)Array.IndexOf(Visibilities, D.Visibility));
+            _format?.SetSelected((uint)Array.IndexOf(Formats_, D.Format));
+            _comments?.SetSelected((uint)Array.IndexOf(CommentChoices, D.Comments));
+            var tags = string.Join(_l.IsRtl ? "، " : ", ", D.Tags);
+            if (UploadPlanner.ParseTags(_tags.GetText()).SequenceEqual(D.Tags) == false) _tags.SetText(tags);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+
+        RenderVisibility();
+        RenderCategoryNote();
+    }
+
+    private static void SetText(Gtk.TextView view, string text)
+    {
+        var buffer = view.GetBuffer();
+        buffer.GetBounds(out var s, out var e);
+        if (buffer.GetText(s, e, false) != text) buffer.SetText(text, -1);
+    }
+
+    /// <summary>
+    /// Under the category (web CategorySelector): the AI is asking, its choice with how sure it is, or the options it
+    /// offers when it is not sure.
+    /// </summary>
+    private void RenderCategoryNote()
+    {
+        Ui.Clear(_categoryNote);
+        if (!_vm.AiCategoryOn)
+        {
+            _categoryNote.SetVisible(false);
+            return;
+        }
+
+        if (_vm.CategorySuggesting && D.Category == null)
+        {
+            _categoryNote.Append(Ui.Label(_l["studio.edit.category.suggesting"], dim: true));
+        }
+        else if (_vm.SuggestionPercent is int percent)
+        {
+            _categoryNote.Append(Ui.Label(_l.Join(_l["studio.edit.category.suggestedByAi"], _l.Format("studio.edit.category.confidence", percent)), dim: true));
+        }
+        else if (D.Category == null && _vm.CategorySuggestion is { LowConfidence: true } && _vm.SuggestionOptions.Count > 0)
+        {
+            _categoryNote.Append(Ui.Label(_l["studio.edit.category.notSure"], dim: true));
+            var options = Gtk.FlowBox.New();
+            options.SetSelectionMode(Gtk.SelectionMode.None);
+            options.SetColumnSpacing(6);
+            options.SetRowSpacing(6);
+            foreach (var option in _vm.SuggestionOptions)
+            {
+                var category = option.Category;
+                var use = Ui.Button(_l["studio.category." + category], () => _vm.PickCategory(category));
+                use.SetTooltipText(_l.Format("studio.upload.category.use", _l["studio.category." + category]));
+                options.Append(use);
+            }
+
+            _categoryNote.Append(options);
+        }
+
+        _categoryNote.SetVisible(_categoryNote.GetFirstChild() != null);
+        foreach (var label in Labels(_categoryNote))
+        {
+            label.AddCssClass("caption");
+            label.SetWrap(true);
+        }
+    }
+
+    private static IEnumerable<Gtk.Label> Labels(Gtk.Box box)
+    {
+        for (var child = box.GetFirstChild(); child != null; child = child.GetNextSibling())
+        {
+            if (child is Gtk.Label label) yield return label;
+        }
     }
 
     private void RenderPlaylists()
@@ -425,17 +723,48 @@ public sealed class UploadPage
         if (ReferenceEquals(staged, _renderedStaged)) return;
         _renderedStaged = staged;
         Ui.Clear(_staged);
+        _stagedRows.Clear();
         foreach (var plan in staged)
         {
+            var row = new StagedRow(this, plan);
+            _stagedRows[plan.FilePath] = row;
+            _staged.Append(row.Root);
+        }
+    }
+
+    /// <summary>
+    /// One staged file: its English title, its size and when it publishes, and under Details its Arabic title, both
+    /// descriptions and its thumbnail (web batch row and ThumbnailUploadSection). What is typed here is the file's own.
+    /// </summary>
+    private sealed class StagedRow
+    {
+        private readonly UploadPage _page;
+        private readonly string _path;
+        private readonly string _file;
+        private readonly Gtk.Box _frames = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+        private readonly Gtk.Label _thumbnailState = Ui.Label("", dim: true);
+        private readonly Gtk.Label _framesNote = Ui.Label("", dim: true);
+        private readonly Gtk.Label _thumbnailProblem = Ui.Label("");
+        private readonly Dictionary<int, Gtk.ToggleButton> _frameButtons = new();
+        private bool _framesShown;
+
+        public StagedRow(UploadPage page, PlannedUpload plan)
+        {
+            _page = page;
+            _path = plan.FilePath;
+            _file = Path.GetFileName(plan.FilePath);
+            var l = page._l;
+            var vm = page._vm;
+            Root = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
             var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
-            var file = Path.GetFileName(plan.FilePath);
             var title = Gtk.Entry.New();
             title.SetText(plan.Title);
             title.SetHexpand(true);
-            Ui.Named(title, _l.Format("studio.upload.titleFor", file));
-            title.OnChanged += (_, _) => _vm.RenameStaged(plan.FilePath, title.GetText());
-            var meta = Ui.Label(_l.JoinFileName(file, _l.Bytes(plan.Size, 2),
-                plan.PublishAt is { } at ? _l.Format("studio.upload.publishesAt", _l.DateTime(at)) : null), dim: true);
+            title.SetPlaceholderText(l["studio.upload.titleEn"]);
+            Ui.Named(title, l.Format("studio.upload.titleFor", _file));
+            title.OnChanged += (_, _) => vm.EditStaged(_path, StagedField.TitleEn, title.GetText());
+            var meta = Ui.Label(l.JoinFileName(_file, l.Bytes(plan.Size, 2),
+                plan.PublishAt is { } at ? l.Format("studio.upload.publishesAt", l.DateTime(at)) : null), dim: true);
             meta.AddCssClass("caption");
             var text = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
             text.SetHexpand(true);
@@ -444,13 +773,162 @@ public sealed class UploadPage
             var remove = Gtk.Button.NewFromIconName("window-close-symbolic");
             remove.SetValign(Gtk.Align.Center);
             remove.AddCssClass("flat");
-            Ui.Named(remove, _l.Format("studio.upload.removeStaged", file));
-            remove.OnClicked += (_, _) => _vm.RemoveStaged(plan.FilePath);
+            Ui.Named(remove, l.Format("studio.upload.removeStaged", _file));
+            remove.OnClicked += (_, _) => vm.RemoveStaged(_path);
             // The file's own first frame, so each staged video is recognisable at a glance.
             row.Append(Ui.LocalPoster(plan.FilePath, 96, 54));
             row.Append(text);
             row.Append(remove);
-            _staged.Append(row);
+            Root.Append(row);
+
+            // Details: the Arabic title, both descriptions and the thumbnail
+            var details = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+            var titleAr = Gtk.Entry.New();
+            titleAr.SetText(plan.TitleAr);
+            Ui.SetTextDirection(titleAr, rtl: true);
+            Ui.Named(titleAr, l.Format("studio.upload.titleArFor", _file));
+            titleAr.OnChanged += (_, _) => vm.EditStaged(_path, StagedField.TitleAr, titleAr.GetText());
+            details.Append(Ui.LabelledAbove(l["studio.upload.titlePatternAr"], titleAr));
+            details.Append(Ui.LabelledAbove(l["studio.upload.descriptionEn"], Description(plan.Description, rtl: false, StagedField.DescriptionEn, out _descriptionEn)));
+            details.Append(Ui.LabelledAbove(l["studio.upload.descriptionAr"], Description(plan.DescriptionAr, rtl: true, StagedField.DescriptionAr, out _)));
+            TitleAr = titleAr;
+
+            var thumbnail = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+            thumbnail.Append(Ui.Heading(l["studio.edit.thumbnail.title"]));
+            thumbnail.Append(Ui.Label(l["studio.upload.thumbnail.frames"], dim: true));
+            _framesNote.AddCssClass("caption");
+            _framesNote.SetVisible(false);
+            thumbnail.Append(_framesNote);
+            foreach (var position in ThumbnailRules.FramePositions)
+            {
+                var button = Gtk.ToggleButton.New();
+                button.SetSizeRequest(112, 63);
+                button.SetChild(Ui.FileTile(104, 58));
+                var name = l.Format("studio.upload.thumbnail.useFrame", l.Percent(position / 100.0));
+                // No label inside: the button is named by what it does
+                Ui.Say(button, name);
+                button.SetTooltipText(l.Format("studio.upload.thumbnail.frameAt", l.Percent(position / 100.0)));
+                var percent = position;
+                button.OnClicked += (_, _) => _ = vm.PickFrameAsync(_path, percent);
+                _frameButtons[position] = button;
+                _frames.Append(button);
+            }
+
+            var frames = Gtk.ScrolledWindow.New();
+            frames.SetPolicy(Gtk.PolicyType.Automatic, Gtk.PolicyType.Never);
+            frames.SetChild(_frames);
+            thumbnail.Append(frames);
+            var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+            actions.Append(Ui.Button(l["studio.upload.thumbnail.choose"], () => _ = PickImageAsync()));
+            actions.Append(Ui.Button(l["studio.upload.thumbnail.clear"], () => vm.ClearThumbnail(_path), "flat"));
+            thumbnail.Append(actions);
+            thumbnail.Append(Ui.Label(l["studio.upload.thumbnail.requirements"], dim: true));
+            _thumbnailState.SetWrap(true);
+            thumbnail.Append(_thumbnailState);
+            _thumbnailProblem.AddCssClass("error");
+            _thumbnailProblem.SetWrap(true);
+            thumbnail.Append(_thumbnailProblem);
+            details.Append(thumbnail);
+
+            Details = new Disclosure(l, l["studio.upload.details"], details);
+            Details.Root.SetTooltipText(l.Format("studio.upload.detailsFor", _file));
+            Details.Opened += ShowFrames;
+            Details.Root.SetMarginStart(96);
+            Root.Append(Details.Root);
+            RenderThumbnail();
+        }
+
+        public Gtk.Box Root { get; }
+        public Disclosure Details { get; }
+        public Gtk.Entry TitleAr { get; }
+        private readonly Gtk.TextView _descriptionEn;
+        public Gtk.TextView DescriptionEn => _descriptionEn;
+
+        private Gtk.Frame Description(string text, bool rtl, StagedField field, out Gtk.TextView view)
+        {
+            var v = view = Gtk.TextView.New();
+            v.SetWrapMode(Gtk.WrapMode.WordChar);
+            v.SetSizeRequest(-1, 56);
+            v.GetBuffer().SetText(text, -1);
+            Ui.SetTextDirection(v, rtl);
+            v.GetBuffer().OnChanged += (b, _) =>
+            {
+                b.GetBounds(out var s, out var e);
+                _page._vm.EditStaged(_path, field, b.GetText(s, e, false));
+            };
+            var frame = Gtk.Frame.New(null);
+            frame.SetChild(v);
+            return frame;
+        }
+
+        /// <summary>The frames are read when Details first opens (each one decodes the file).</summary>
+        private void ShowFrames()
+        {
+            if (_framesShown) return;
+            _framesShown = true;
+            _ = ShowFramesAsync();
+        }
+
+        private async Task ShowFramesAsync()
+        {
+            _framesNote.SetText(_page._l["studio.upload.thumbnail.reading"]);
+            _framesNote.SetVisible(true);
+            await Task.WhenAll(_frameButtons.Select(b => ShowFrameAsync(b.Key, b.Value)));
+            _framesNote.SetVisible(false);
+        }
+
+        private async Task ShowFrameAsync(int position, Gtk.ToggleButton button)
+        {
+            var bytes = await _page._vm.FrameOf(_path, position);
+            if (bytes == null) return;
+            try
+            {
+                var picture = Gtk.Picture.NewForPaintable(Gdk.Texture.NewFromBytes(GLib.Bytes.New(bytes)));
+                picture.SetContentFit(Gtk.ContentFit.Cover);
+                picture.SetCanShrink(true);
+                picture.SetSizeRequest(104, 58);
+                button.SetChild(picture);
+            }
+            catch (GLib.GException)
+            {
+                // The tile stays.
+            }
+        }
+
+        public void RenderThumbnail()
+        {
+            var l = _page._l;
+            var chosen = _page._vm.StagedFile(_path)?.Thumbnail;
+            foreach (var (position, button) in _frameButtons)
+            {
+                var on = chosen is { Kind: ThumbnailKind.Frame } f && f.Position == position;
+                if (button.GetActive() != on) button.SetActive(on);
+            }
+
+            _thumbnailState.SetText(chosen switch
+            {
+                { Kind: ThumbnailKind.Frame } f => l.Format("studio.upload.thumbnail.selectedFrame", l.Percent(f.Position / 100.0)),
+                { } c => l.Format("studio.upload.thumbnail.selectedImage", Localizer.Isolate(c.FileName)),
+                _ => l["studio.upload.thumbnail.none"],
+            });
+            var problem = _page._vm.ThumbnailProblemOf(_path);
+            _thumbnailProblem.SetText(problem is { } k ? l[k] : "");
+            _thumbnailProblem.SetVisible(problem != null);
+        }
+
+        private async Task PickImageAsync()
+        {
+            try
+            {
+                var dialog = Gtk.FileDialog.New();
+                dialog.SetTitle(_page._l["studio.upload.thumbnail.pick"]);
+                var file = await dialog.OpenAsync(_page._window);
+                if (file?.GetPath() is { } image) await _page._vm.PickImageFileAsync(_path, image);
+            }
+            catch (GLib.GException)
+            {
+                // dismissed
+            }
         }
     }
 

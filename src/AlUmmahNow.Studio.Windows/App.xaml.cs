@@ -276,7 +276,15 @@ public sealed partial class App : Application
                 settingsStore.Save(settings);
             });
         _uploads = new UploadsViewModel(shell, api, uploadServiceFor, Path.Combine(dataRoot, demo ? "demo" : "studio"),
-            demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null) { PreEncoder = preEncoder };
+            demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
+        {
+            PreEncoder = preEncoder,
+            // The form's thumbnails, templates and AI category (web videoUpload parity)
+            Thumbnails = editServices.Edit,
+            Frames = new MediaFrameGrabber(),
+            TemplatesApi = channelSettingsApi,
+            FormApi = editServices.Edit as IUploadFormApi,
+        };
         var uploadsVm = _uploads;
         // Review frames, scene "active": a demo queue with one finished and one running job.
 #if DEMO_HOOKS
@@ -335,7 +343,10 @@ public sealed partial class App : Application
             return file?.Path;
         }
 
-        var uploads = new UploadPage(localizer, uploadsVm, shell, () => window.Window.Content?.XamlRoot, PickFilesAsync, PickFolderAsync, path =>
+        // A thumbnail of the uploader's own (the view-model checks its type, size and shape)
+        Task<string?> PickImageAsync() => PickFileAsync(new[] { ".jpg", ".jpeg", ".png", ".webp" });
+
+        var uploads = new UploadPage(localizer, uploadsVm, shell, () => window.Window.Content?.XamlRoot, PickFilesAsync, PickFolderAsync, PickImageAsync, path =>
         {
             settings.WatchFolder = path;
             settingsStore.Save(settings);
@@ -620,6 +631,7 @@ public sealed partial class App : Application
                 var s when ServerProjectScenes.Is(s) => ServerProjectScenes.Ok(serverProjectVm, editorVm, s),
                 _ => true,
             },
+            StudioPages.Uploads when UploadPage.IsUploadScene(scene) => uploads.UploadSceneOk(scene),
             _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
         };
 #endif
@@ -755,6 +767,7 @@ public sealed partial class App : Application
                 "channel-create" => institutionVm.State != null && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                 _ when LivePlanScenes.Is(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
+                _ when UploadPage.IsUploadScene(act) => uploadsVm.Staged.Count > 0 && uploads.Root.IsLoaded,
                 "editor-titles" => institutionVm.State != null,
                 _ when ServerProjectScenes.Is(act) => !serverProjectVm.IsLoadingVideos && serverProjectVm.ChannelVideos.Count > 0,
                 _ when YoutubeImportScenes.Is(act) => youtubeVm.Load == AlUmmahNow.Studio.YoutubeImport.ImportLoad.Ready && youtubePage.Root.IsLoaded,
@@ -843,6 +856,7 @@ public sealed partial class App : Application
                     pageSwitchesWanted = before + order.Count * 4;
                 }
                 else if (act.StartsWith("profile-", StringComparison.Ordinal) || act.StartsWith("layout-", StringComparison.Ordinal) || act == "design" || act.StartsWith("design-", StringComparison.Ordinal)) profileScene = await customization.RunSceneAsync(act, DemoHooks.Thumbs, demoDesign);
+                else if (UploadPage.IsUploadScene(act)) await uploads.RunUploadSceneAsync(act);
                 else if (act == "preencode")
                 {
                     uploadsVm.Start();

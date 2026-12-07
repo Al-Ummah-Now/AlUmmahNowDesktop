@@ -7,11 +7,26 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.Upload;
 
-/// <summary>What to do once an upload has created its video: things the start of an upload can't set.</summary>
+/// <summary>
+/// What to do once an upload has created its video: things the start of an upload can't set (the engine's initiate sends
+/// titles, descriptions, tags, category and visibility). Each part is cleared once it is done, so a retry repeats none.
+/// </summary>
 public sealed class FinishStep
 {
     public string ChannelId { get; set; } = "";
     public string? Language { get; set; }
+
+    /// <summary><c>short</c> or <c>video</c> (PUT <c>format</c>); null leaves it to the server.</summary>
+    public string? Format { get; set; }
+
+    /// <summary><c>on</c>, <c>held</c> or <c>off</c> (PUT <c>commentSettings</c>); null leaves the channel's own.</summary>
+    public string? CommentSettings { get; set; }
+
+    /// <summary>The thumbnail's bytes, kept in the Studio's own folder until the video has them.</summary>
+    public string? ThumbnailFile { get; set; }
+
+    public string? ThumbnailName { get; set; }
+    public string? ThumbnailType { get; set; }
     public List<string> PlaylistIds { get; set; } = new();
     public DateTimeOffset? PublishAt { get; set; }
     public string TimeZone { get; set; } = "UTC";
@@ -76,7 +91,11 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
                 ApplyDefaults();
             }
         };
-        _shell.ChannelChanged += (_, _) => _ = LoadPlaylistsAsync();
+        _shell.ChannelChanged += (_, _) =>
+        {
+            ResetForm();
+            _ = LoadPlaylistsAsync();
+        };
         SwitchAccount();
     }
 
@@ -89,7 +108,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
     public bool BulkScheduleOn => _shell.Features.IsOn(UserFeatures.BulkSchedule);
 
-    public bool CanStart => Staged.Count > 0 && _service != null && _shell.ActiveChannel != null && !ScheduleIsTooSoon;
+    public bool CanStart => Staged.Count > 0 && _service != null && _shell.ActiveChannel != null && !ScheduleIsTooSoon && Staged.All(p => p.PrimaryTitle.Length > 0);
 
     /// <summary>The first video's time has no room for the upload: nothing starts until another is chosen.</summary>
     public bool ScheduleIsTooSoon => Defaults.Visibility == UploadVisibility.Scheduled && Defaults.ScheduleStart is { } at && SchedulePick.IsSoon(at, _now());
@@ -143,9 +162,17 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
     public void AddFolder(string folder, bool recursive) => AddFiles(UploadPlanner.VideosIn(folder, recursive));
 
-    public void RemoveStaged(string path) => Replan(Staged.Select(s => s.FilePath).Where(p => p != path).ToList());
+    public void RemoveStaged(string path)
+    {
+        _edits.Remove(path);
+        Replan(Staged.Select(s => s.FilePath).Where(p => p != path).ToList());
+    }
 
-    public void ClearStaged() => Replan(new List<string>());
+    public void ClearStaged()
+    {
+        _edits.Clear();
+        Replan(new List<string>());
+    }
 
     /// <summary>Re-applies the defaults after the user changed them.</summary>
     public void ApplyDefaults() => Replan(Staged.Select(s => s.FilePath).ToList());
@@ -153,10 +180,8 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     /// <summary>Lets the user change one staged title after the pattern filled it.</summary>
     public void RenameStaged(string path, string title)
     {
-        var p = Staged.FirstOrDefault(s => s.FilePath == path);
-        if (p == null || string.IsNullOrWhiteSpace(title)) return;
-        p.Title = TitlePatterns.Truncate(title.Trim(), TitlePatterns.MaxTitleLength);
-        OnPropertyChanged(nameof(Staged));
+        if (string.IsNullOrWhiteSpace(title)) return;
+        EditStaged(path, StagedField.TitleEn, title);
     }
 
     /// <summary>Queues every staged file on the active channel. Returns how many were queued.</summary>
@@ -179,24 +204,9 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         {
             try
             {
-                var id = service.Enqueue(new UploadSpec
-                {
-                    FilePath = plan.FilePath,
-                    Title = plan.Title,
-                    Description = string.IsNullOrWhiteSpace(plan.Description) ? null : plan.Description,
-                    ChannelId = channel.Id,
-                    // Scheduled videos stay private until the scheduler publishes them.
-                    IsPublic = plan.IsPublic && plan.PublishAt == null,
-                    Tags = plan.Tags,
-                    Category = plan.Category,
-                    Priority = 0,
-                });
+                var id = service.Enqueue(SpecFor(plan, channel.Id));
                 if (PreEncode && PreEncoder != null) PreEncoder.Want(id, plan.FilePath, channel.Id);
-                if (plan.Language != null || plan.PlaylistIds.Count > 0 || plan.PublishAt != null)
-                {
-                    _steps.Add(id, new FinishStep { ChannelId = channel.Id, Language = plan.Language, PlaylistIds = plan.PlaylistIds.ToList(), PublishAt = plan.PublishAt, TimeZone = plan.TimeZone });
-                }
-
+                if (FinishFor(plan, channel.Id, id) is { } step) _steps.Add(id, step);
                 queued++;
             }
             catch (StudioApiException ex)
@@ -208,6 +218,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
         _steps.Save();
         Logger.Info($"queued {queued} of {Staged.Count} files");
+        _edits.Clear();
         Staged = Array.Empty<PlannedUpload>();
         OnPropertyChanged(nameof(CanStart));
         Interlocked.Exchange(ref _dirty, 1);
@@ -383,8 +394,21 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     {
         try
         {
-            if (step.Language != null) await _api.UpdateVideoAsync(step.ChannelId, videoId, new VideoChanges { Language = step.Language }).ConfigureAwait(false);
-            foreach (var playlist in step.PlaylistIds) await _api.AddToPlaylistAsync(step.ChannelId, playlist, new[] { videoId }).ConfigureAwait(false);
+            if (step.Language != null || step.Format != null || step.CommentSettings != null)
+            {
+                await _api.UpdateVideoAsync(step.ChannelId, videoId, new VideoChanges { Language = step.Language, Format = step.Format, CommentSettings = step.CommentSettings }).ConfigureAwait(false);
+                step.Language = step.Format = step.CommentSettings = null;
+                steps.Save();
+            }
+
+            if (step.ThumbnailFile != null) await SendThumbnailAsync(steps, step, videoId).ConfigureAwait(false);
+            foreach (var playlist in step.PlaylistIds.ToList())
+            {
+                await _api.AddToPlaylistAsync(step.ChannelId, playlist, new[] { videoId }).ConfigureAwait(false);
+                step.PlaylistIds.Remove(playlist);
+                steps.Save();
+            }
+
             if (step.PublishAt is { } at) await _api.ScheduleAsync(step.ChannelId, videoId, at, step.TimeZone).ConfigureAwait(false);
             steps.Remove(uploadId);
             Logger.Info("finished an upload's details");
@@ -425,8 +449,15 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
     private void Replan(List<string> files)
     {
-        Staged = UploadPlanner.Plan(files, Defaults, _now(), BulkScheduleOn);
+        var plans = UploadPlanner.Plan(files, Defaults, _now(), BulkScheduleOn);
+        foreach (var plan in plans)
+        {
+            if (_edits.TryGetValue(plan.FilePath, out var edit)) edit.ApplyTo(plan);
+        }
+
+        Staged = plans;
         OnPropertyChanged(nameof(CanStart));
+        AskCategorySoon();
     }
 
     private void ScanWatchFolder()
@@ -464,6 +495,13 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         _service = null;
         _steps = new FinishSteps(null);
         Items = Array.Empty<UploadSnapshot>();
+        // Upload defaults are the account's own
+        ResetForm();
+        _templatesAsked = false;
+        Templates = Array.Empty<UploadTemplate>();
+        TemplateId = null;
+        TemplateInputs = Array.Empty<TemplateVariable>();
+        _ = LoadTemplatesAsync();
         if (account == null) return;
         try
         {

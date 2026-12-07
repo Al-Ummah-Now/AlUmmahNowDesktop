@@ -91,6 +91,13 @@ jobs:
           mkdir -p staged && truncate -s 1500000 "staged/درس 1.mp4" "staged/درس 2.mp4" "staged/lesson 10.mp4"
           AUN_STAGE_DIR=$PWD/staged run ar uploads shell upload-staged-ar artifacts/studio
           AUN_STAGE_DIR=$PWD/staged run en uploads shell upload-staged-en artifacts/studio
+          # Upload parity with web Studio (§15): a file's details with a frame of it as its thumbnail, a template's inputs
+          # and then its values, and the options (the AI's category, Upload as Short, Save as draft, comments held).
+          # Real, decodable files, so the frames are read from them.
+          mkdir -p staged-real && cp source.mp4 "staged-real/Friday khutbah, gratitude.mp4" && cp source.mp4 "staged-real/خطبة الجمعة، الشكر.mp4"
+          for lang in en ar; do for scene in upload-details upload-template upload-template-applied upload-options; do
+            AUN_STAGE_DIR=$PWD/staged-real run $lang uploads shell $scene-$lang artifacts/studio "" $scene
+          done; done
           run ar videos shell videos-ar artifacts/studio
           run en videos shell videos-en artifacts/studio
           run ar videos shell search-ar artifacts/studio "" search
@@ -229,8 +236,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 298)"
-          test "$pass_count" = 298
+          echo "RESULT PASS count: $pass_count (expected 306)"
+          test "$pass_count" = 306
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -298,6 +305,30 @@ jobs:
             grep -P "^button\t\Q$r\E$" artifacts/studio/$f.pressed.atspi.txt
           done
           grep -P "^button\tUpload 3 videos$" artifacts/studio/upload-staged-en.atspi.txt
+          # Upload parity (§15). A GTK button is named by its own label, so the button's text and the row's label are
+          # checked apart.
+          for scene in upload-details upload-template upload-template-applied upload-options; do for lang in en ar; do
+            grep -q "scene=$scene sceneOk=True .*RESULT PASS" artifacts/studio/$scene-$lang.log || { grep AUTOMATION artifacts/studio/$scene-$lang.log; exit 1; }
+          done; done
+          grep -P "^button\tUpload image…$" artifacts/studio/upload-details-en.atspi.txt
+          grep -P "^button\tClear selection$" artifacts/studio/upload-details-en.atspi.txt
+          grep -P "^toggle button\tUse the frame at 25%$" artifacts/studio/upload-details-en.atspi.txt
+          grep -P "\tSelected: the frame at 25%$" artifacts/studio/upload-details-en.atspi.txt
+          grep -P "\tThumbnail$" artifacts/studio/upload-details-en.atspi.txt
+          grep -P "\tTitle in Arabic$" artifacts/studio/upload-details-en.atspi.txt
+          grep -P "^button\tرفع صورة…$" artifacts/studio/upload-details-ar.atspi.txt
+          grep -P "\tالصورة المصغرة$" artifacts/studio/upload-details-ar.atspi.txt
+          grep -P "^button\tApply template$" artifacts/studio/upload-template-en.atspi.txt
+          grep -P "\tThis template needs a few values\.$" artifacts/studio/upload-template-en.atspi.txt
+          grep -P "\tSurah name or number$" artifacts/studio/upload-template-en.atspi.txt
+          grep -P "^button\tتطبيق القالب$" artifacts/studio/upload-template-ar.atspi.txt
+          grep -P "\tاسم السورة أو رقمها$" artifacts/studio/upload-template-ar.atspi.txt
+          grep -P "\tTemplate applied to the values below\.$" artifacts/studio/upload-template-applied-en.atspi.txt
+          grep -P "\tطُبِّق القالب على القيم أدناه\.$" artifacts/studio/upload-template-applied-ar.atspi.txt
+          grep -P "\tSaved without publishing\. A draft stays private until you publish it\.$" artifacts/studio/upload-options-en.atspi.txt
+          grep -P "\tComments$" artifacts/studio/upload-options-en.atspi.txt
+          grep -P "\tيُحفظ دون نشر\. تبقى المسودة خاصة حتى تنشرها\.$" artifacts/studio/upload-options-ar.atspi.txt
+          grep -P "\tالتعليقات$" artifacts/studio/upload-options-ar.atspi.txt
           grep -P "^button\tTranscribe on the server$" artifacts/studio/captions-en-dark.atspi.txt
           # Captions (§16): installed whisper model row and its Remove button in both languages.
           grep -P "^label\t.*base-q5_1" artifacts/studio/captions-en-dark.atspi.txt
@@ -677,6 +708,9 @@ jobs:
             shot site site-pages $lang $theme 1440x900; shot site site-domains $lang $theme 1440x900; shot site site-page $lang $theme 1440x900
             shot site "" $lang $theme 1024x820
             shot uploads preencode $lang $theme 1440x900
+            # Upload parity (§15): a file's details and thumbnail, a template's inputs and its values, and the options.
+            shot uploads upload-details $lang $theme 1440x900; shot uploads upload-template $lang $theme 1440x900
+            shot uploads upload-template-applied $lang $theme 1440x900; shot uploads upload-options $lang $theme 1440x900
             # Content → Posts: the list, Scheduled, New post, a poll, two images, an article's Edit, a locked Edit, Delete with Undo.
             shot posts "" $lang $theme 1440x900; shot posts posts-scheduled $lang $theme 1440x900; shot posts posts-new $lang $theme 1440x900; shot posts posts-poll $lang $theme 1440x900; shot posts posts-image $lang $theme 1440x900; shot posts posts-edit $lang $theme 1440x900; shot posts posts-locked $lang $theme 1440x900; shot posts posts-deleted $lang $theme 1440x900
             shot posts "" $lang $theme 1024x820; shot posts posts-new $lang $theme 1024x820
@@ -717,7 +751,7 @@ jobs:
             shot general "" $lang $theme 1440x900; shot general general-move $lang $theme 1440x900; shot general general-offer $lang $theme 1440x900
             shot general general-template $lang $theme 1440x900; shot general general-delete $lang $theme 1440x900; shot general "" $lang $theme 1024x820
             shot permissions "" $lang $theme 1440x900; shot permissions permissions-activity $lang $theme 1440x900; shot permissions permissions-invite $lang $theme 1440x900
-            n=$((n+112))
+            n=$((n+116))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n
