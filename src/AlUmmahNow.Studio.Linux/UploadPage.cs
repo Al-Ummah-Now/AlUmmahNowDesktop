@@ -36,6 +36,7 @@ public sealed class UploadPage
     private readonly Gtk.Box _playlists = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
     private SchedulePick? _pick;
     private SchedulePicker? _picker;
+    private readonly Gtk.Grid _page;
     private readonly Gtk.SpinButton _scheduleEvery = Gtk.SpinButton.NewWithRange(0, 24 * 30, 1);
     private readonly Gtk.Box _scheduleRow = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
     private readonly Gtk.CheckButton _recursive;
@@ -56,7 +57,7 @@ public sealed class UploadPage
         Root.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         // Seven equal columns, four for the files and three for "Set for all": the split is the same in every language
         // (a box would size each side by its text).
-        var page = Gtk.Grid.New();
+        var page = _page = Gtk.Grid.New();
         page.SetColumnHomogeneous(true);
         page.SetColumnSpacing(20);
         page.SetMarginStart(24);
@@ -220,7 +221,14 @@ public sealed class UploadPage
             _pick.Hour = 0;
         }
 
-        // Not before the row that the month opens from has its place
+        // Bring the schedule fields into view (the §15 fields above push them below a 720–900 px frame);
+        // open the month picker only after the row has its place inside the viewport.
+        GLib.Functions.TimeoutAdd(0, 200, () =>
+        {
+            if (Root.GetVadjustment() is { } v && _scheduleRow.ComputeBounds(_page, out var at))
+                v.SetValue(Math.Min(Math.Max(0, at.GetY() - 120), Math.Max(0, v.GetUpper() - v.GetPageSize())));
+            return false;
+        });
         if (scene.EndsWith("pick", StringComparison.Ordinal)) GLib.Functions.TimeoutAdd(0, 500, () =>
         {
             _picker?.Open();

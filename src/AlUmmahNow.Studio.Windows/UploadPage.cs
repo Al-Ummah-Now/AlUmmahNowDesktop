@@ -242,8 +242,13 @@ internal sealed class UploadPage
             _pick.Hour = 0;
         }
 
-        // Not before the row that the month opens from has its place
-        if (scene.EndsWith("pick", StringComparison.Ordinal)) _scheduleRow.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _picker?.Open());
+        // Bring the schedule fields into view (the §15 fields above push them below a 700–900 px frame),
+        // then open the month picker once the row has its place.
+        _scheduleRow.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _scheduleRow.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            if (scene.EndsWith("pick", StringComparison.Ordinal)) _picker?.Open();
+        });
     }
 
 #if DEMO_HOOKS
