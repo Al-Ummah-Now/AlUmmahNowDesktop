@@ -9,10 +9,14 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace AlUmmahNow.Studio.WindowsApp;
 
-/// <summary>Manage videos: search, filter, edit one or many, delete to Recently deleted, restore.</summary>
+/// <summary>
+/// Manage videos as in web Studio: a pill per status with its count (and Recently deleted), search, web's filters and
+/// sort, every page as you scroll, edit one or many, delete to Recently deleted, restore.
+/// </summary>
 internal sealed class VideosPage
 {
     private readonly Localizer _l;
@@ -45,10 +49,20 @@ internal sealed class VideosPage
     private AlUmmahNow.Studio.Playlists.PlaylistJobTracker? _watchedJob;
     private readonly Button _more;
     private readonly ProgressRing _loading = new() { Width = 20, Height = 20 };
-    private readonly Expander _deletedExpander = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly StackPanel _deleted = new() { Spacing = 6 };
+    private readonly TextBlock _deletedEmpty = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.8);
     private readonly CheckBox _all;
-    private readonly ComboBox _filter;
+    private readonly StackPanel _pills = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    private readonly List<(ToggleButton Pill, StudioContentStatus? Status)> _pillButtons = new();
+    private readonly Grid _filters = new() { ColumnSpacing = 10, RowSpacing = 10 };
+    private readonly ComboBox _visibility;
+    private readonly ComboBox _type;
+    private readonly ComboBox _duration;
+    private readonly ComboBox _category;
+    private readonly ComboBox _language;
+    private readonly ComboBox _sort;
+    private readonly Button _clear;
+    private ScrollViewer? _scroller;
     private readonly List<(FrameworkElement Card, FrameworkElement Footer)> _cards = new();
     private FrameworkElement? _deletedCard;
 
@@ -98,15 +112,72 @@ internal sealed class VideosPage
                 _vm.Search.Submit(e.QueryText);
             }
         };
-        var filters = new[] { StudioVisibilityFilter.All, StudioVisibilityFilter.Public, StudioVisibilityFilter.Private };
-        var filter = _filter = new ComboBox { Header = l["studio.videos.filter"], ItemsSource = filters.Select(f => l["studio.videos.filter." + f.ToString().ToLowerInvariant()]).ToList(), SelectedIndex = 0, MinWidth = 160 };
-        filter.SelectionChanged += (_, _) => _vm.Visibility = filters[Math.Max(0, filter.SelectedIndex)];
         var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        _search.VerticalAlignment = VerticalAlignment.Bottom;
+        _search.VerticalAlignment = VerticalAlignment.Center;
         top.Children.Add(_search);
-        top.Children.Add(filter);
         top.Children.Add(_loading);
         Root.Children.Add(top);
+
+        // A pill per status with its count, as web Studio's, then Recently deleted. They scroll sideways when the
+        // window is narrow.
+        AutomationProperties.SetName(_pills, l["studio.videos.statusLabel"]);
+        foreach (var status in StudioContent.Statuses) AddPill(status);
+        AddPill(null);
+        Root.Children.Add(new ScrollViewer
+        {
+            Content = _pills,
+            HorizontalScrollMode = ScrollMode.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Padding = new Thickness(0, 0, 0, 6),
+        });
+
+        // Web's filters and sort, with web's names: "Visibility: All" until one is chosen
+        var visibilities = new[] { StudioVisibilityFilter.All, StudioVisibilityFilter.Public, StudioVisibilityFilter.Private };
+        _visibility = Filter("visibility", new[] { l.Format("studio.videos.filters.any", l["studio.videos.filters.visibility"]), l["studio.videos.filters.public"], l["studio.videos.filters.private"] },
+            i => _vm.Visibility = visibilities[i]);
+        var types = new[] { StudioTypeFilter.All, StudioTypeFilter.Videos, StudioTypeFilter.Shorts };
+        _type = Filter("type", new[] { l.Format("studio.videos.filters.any", l["studio.videos.filters.type"]), l["studio.videos.filters.videos"], l["studio.videos.filters.shorts"] },
+            i => _vm.Type = types[i]);
+        var durations = new[] { StudioDurationFilter.All, StudioDurationFilter.Short, StudioDurationFilter.Medium, StudioDurationFilter.Long };
+        _duration = Filter("duration", new[]
+            {
+                l.Format("studio.videos.filters.any", l["studio.videos.filters.duration"]),
+                l.Format("studio.videos.filters.short", StudioContent.MediumMinutes),
+                l.Format("studio.videos.filters.medium", StudioContent.MediumMinutes, StudioContent.LongMinutes),
+                l.Format("studio.videos.filters.long", StudioContent.LongMinutes),
+            },
+            i => _vm.Duration = durations[i]);
+        var categories = new[] { (string?)null }.Concat(StudioCatalog.Categories).ToList();
+        _category = Filter("category", categories.Select(c => c == null ? l.Format("studio.videos.filters.any", l["studio.videos.filters.category"]) : l["studio.category." + c]).ToList(),
+            i => _vm.CategoryFilter = categories[i]);
+        var languages = new[] { (string?)null }.Concat(StudioCatalog.Languages).ToList();
+        _language = Filter("language", languages.Select(c => c == null ? l.Format("studio.videos.filters.any", l["studio.videos.filters.language"]) : l["studio.language." + c]).ToList(),
+            i => _vm.LanguageFilter = languages[i]);
+        var sorts = new[] { StudioSort.Newest, StudioSort.Oldest, StudioSort.Views, StudioSort.Title };
+        _sort = Filter("sort", sorts.Select(o => l["studio.videos.filters." + o.ToString().ToLowerInvariant()]).ToList(), i => _vm.Sort = sorts[i]);
+        _clear = new Button { Content = l["studio.videos.filters.clear"], Visibility = Visibility.Collapsed };
+        _clear.Click += (_, _) =>
+        {
+            _vm.ClearFilters();
+            foreach (var box in new[] { _visibility, _type, _duration, _category, _language }) box.SelectedIndex = 0;
+            _search.Text = "";
+        };
+        for (var c = 0; c < 3; c++) _filters.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _filters.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _filters.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var boxes = new[] { _visibility, _type, _duration, _category, _language, _sort };
+        for (var i = 0; i < boxes.Length; i++)
+        {
+            Grid.SetColumn(boxes[i], i % 3);
+            Grid.SetRow(boxes[i], i / 3);
+            _filters.Children.Add(boxes[i]);
+        }
+
+        AutomationProperties.SetName(_filters, l["studio.videos.filters.label"]);
+        Root.Children.Add(_filters);
+        Root.Children.Add(_clear);
         Root.Children.Add(_error);
         Root.Children.Add(_notice);
         _playlistJob.CloseButtonClick += (_, _) => _vm.DismissPlaylistJob();
@@ -145,10 +216,27 @@ internal sealed class VideosPage
         _more = new Button { Content = l["studio.videos.loadMore"], HorizontalAlignment = HorizontalAlignment.Center };
         _more.Click += (_, _) => _ = _vm.LoadMoreAsync();
         Root.Children.Add(_more);
-        _deletedExpander.Content = _deleted;
-        _deletedExpander.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _deletedCard = LanternGlass.Card(_deletedExpander);
+        // Recently deleted, in place of the list while its pill is chosen (web's "trash" tab)
+        var deletedBody = new StackPanel { Spacing = 10 };
+        deletedBody.Children.Add(new TextBlock { Text = l["studio.videos.statuses.deleted"], FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        deletedBody.Children.Add(new TextBlock { Text = l.Format("studio.videos.deletedIntro", VideosViewModel.RestoreDays), TextWrapping = TextWrapping.Wrap }.Dim(0.8));
+        deletedBody.Children.Add(_deletedEmpty);
+        deletedBody.Children.Add(_deleted);
+        _deletedCard = LanternGlass.Card(deletedBody);
         Root.Children.Add(_deletedCard);
+
+        // The next page as you near the end, as web Studio's list (Load more stays for keyboards and errors). The scroll
+        // host is the window's, made once per page, so it is found once the page is in the tree.
+        Root.Loaded += (_, _) =>
+        {
+            if (_scroller != null) return;
+            DependencyObject? parent = Root;
+            while (parent is not (null or ScrollViewer)) parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(parent);
+            if (parent is not ScrollViewer scroller) return;
+            _scroller = scroller;
+            scroller.ViewChanged += (_, _) => LoadMoreIfNear();
+            LoadMoreIfNear();
+        };
 
         _vm.PropertyChanged += (_, e) =>
         {
@@ -156,9 +244,24 @@ internal sealed class VideosPage
             {
                 case nameof(VideosViewModel.Items): RenderList(); break;
                 case nameof(VideosViewModel.Selected): RenderSelection(); break;
-                case nameof(VideosViewModel.IsLoading): _loading.IsActive = _vm.IsLoading; break;
+                case nameof(VideosViewModel.IsLoading):
+                    _loading.IsActive = _vm.IsLoading;
+                    // A short list (or a tall window) leaves nothing to scroll: fill the window
+                    if (!_vm.IsLoading) Root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, LoadMoreIfNear);
+                    break;
+                case nameof(VideosViewModel.HasMore): _more.Visibility = _vm.HasMore && !_vm.ShowingDeleted ? Visibility.Visible : Visibility.Collapsed; break;
                 case nameof(VideosViewModel.ShowEmpty): RenderEmpty(); break;
                 case nameof(VideosViewModel.Deleted): RenderDeleted(); break;
+                case nameof(VideosViewModel.Counts):
+                case nameof(VideosViewModel.Status):
+                case nameof(VideosViewModel.CanSeeDeleted):
+                    RenderPills();
+                    break;
+                case nameof(VideosViewModel.ShowingDeleted):
+                    RenderPills();
+                    RenderMode();
+                    break;
+                case nameof(VideosViewModel.IsFiltered): _clear.Visibility = _vm.IsFiltered ? Visibility.Visible : Visibility.Collapsed; break;
                 case nameof(VideosViewModel.ErrorKey):
                     Ui.Show(_error, _vm.ErrorKey is { } k ? _l[k] : null);
                     break;
@@ -181,9 +284,79 @@ internal sealed class VideosPage
         RenderList();
         RenderSelection();
         RenderDeleted();
+        RenderPills();
+        RenderMode();
     }
 
     public StackPanel Root { get; }
+
+    private void AddPill(StudioContentStatus? status)
+    {
+        var pill = new ToggleButton { CornerRadius = new CornerRadius(18), MinHeight = 36, Padding = new Thickness(14, 4, 14, 4) };
+        AutomationProperties.SetAutomationId(pill, "Status_" + (status is { } s ? StudioContent.Wire(s) : "deleted"));
+        pill.Click += (_, _) =>
+        {
+            if (status is { } chosen) _vm.ShowStatus(chosen);
+            else _vm.ShowDeleted();
+            RenderPills();
+        };
+        _pillButtons.Add((pill, status));
+        _pills.Children.Add(pill);
+    }
+
+    /// <summary>"Published (64)": web's name and the count from the summary (Arabic digits, never grouped); the chosen one is gold.</summary>
+    private void RenderPills()
+    {
+        foreach (var (pill, status) in _pillButtons)
+        {
+            if (status is { } s)
+            {
+                var name = _l["studio.videos.statuses." + StudioContent.Wire(s)];
+                pill.Content = _vm.CountOf(s) is { } n ? _l.Format("studio.videos.statusCount", name, n) : name;
+                pill.IsChecked = !_vm.ShowingDeleted && _vm.Status == s;
+            }
+            else
+            {
+                pill.Content = _l["studio.videos.statuses.deleted"];
+                pill.IsChecked = _vm.ShowingDeleted;
+                pill.Visibility = _vm.CanSeeDeleted ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            AutomationProperties.SetName(pill, (string)pill.Content);
+        }
+    }
+
+    /// <summary>The list and its filters, or Recently deleted.</summary>
+    private void RenderMode()
+    {
+        var list = _vm.ShowingDeleted ? Visibility.Collapsed : Visibility.Visible;
+        _filters.Visibility = list;
+        _clear.Visibility = !_vm.ShowingDeleted && _vm.IsFiltered ? Visibility.Visible : Visibility.Collapsed;
+        _list.Visibility = list;
+        _all.Visibility = list;
+        if (_deletedCard != null) _deletedCard.Visibility = _vm.ShowingDeleted ? Visibility.Visible : Visibility.Collapsed;
+        RenderEmpty();
+        RenderSelection();
+        _more.Visibility = _vm.HasMore && !_vm.ShowingDeleted ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private ComboBox Filter(string name, IReadOnlyList<string> options, Action<int> chosen)
+    {
+        var box = new ComboBox { ItemsSource = options.ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(box, _l["studio.videos.filters." + name]);
+        AutomationProperties.SetAutomationId(box, "Filter_" + name);
+        box.SelectionChanged += (_, _) => chosen(Math.Max(0, box.SelectedIndex));
+        return box;
+    }
+
+    private void LoadMoreIfNear()
+    {
+        if (_scroller is not { } scroller || !_vm.HasMore || _vm.IsLoading || _vm.ShowingDeleted || _vm.ErrorKey != null || !Root.IsLoaded) return;
+        if (scroller.ScrollableHeight - scroller.VerticalOffset <= Math.Max(600, scroller.ViewportHeight)) _ = _vm.LoadMoreAsync();
+    }
+
+    /// <summary>CI: every video of the chosen status is in the list (all pages loaded) and as many as its pill counts.</summary>
+    public bool ListIsWhole => !_vm.HasMore && !_vm.IsLoading && _vm.CountOf(_vm.Status) is { } n && _vm.Items.Count == n;
 
     private sealed class SuggestionItem
     {
@@ -241,7 +414,8 @@ internal sealed class VideosPage
             case "search":
             {
                 // A query that visibly narrows the list (the Seerah video only), in the page's language.
-                var q = _l.Language == "ar" ? "السيرة" : "Seerah";
+                // (Published: the Seerah video is still processing, on the Processing pill.)
+                var q = _l.Language == "ar" ? "حديث" : "Hadith";
                 _search.Text = q;
                 _vm.Search.Submit(q);
                 break;
@@ -261,36 +435,46 @@ internal sealed class VideosPage
                 break;
             case "private":
                 // Its first card has one line of details and its second two, at some widths
-                _filter.SelectedIndex = 2;
+                _visibility.SelectedIndex = 2;
                 break;
             case "deleted":
             case "deleted-open":
-                _deletedExpander.IsExpanded = scene == "deleted-open";
-                // Scroll to the end of the page as soon as the expander layout settles.
-                var scrollTries = 0;
+                _vm.ShowDeleted();
+                break;
+            case "processing":
+            case "failed":
+            case "scheduled":
+            case "drafts":
+                _vm.ShowStatus(StudioContent.Parse(scene)!.Value);
+                break;
+            case "allvideos":
+            {
+                // As someone scrolling to the end, again and again, until the last page is in
+                var tries = 0;
                 _sceneTimer = _list.DispatcherQueue.CreateTimer();
-                _sceneTimer.Interval = TimeSpan.FromMilliseconds(150);
+                _sceneTimer.Interval = TimeSpan.FromMilliseconds(200);
                 _sceneTimer.IsRepeating = true;
                 _sceneTimer.Tick += (_, _) =>
                 {
-                    scrollTries++;
-                    _deletedCard?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false });
-                    if (DeletedIsShown || scrollTries >= 25) _sceneTimer.Stop();
+                    tries++;
+                    _scroller?.ChangeView(null, _scroller.ScrollableHeight, null, true);
+                    if (ListIsWhole || tries >= 100) _sceneTimer.Stop();
                 };
                 _sceneTimer.Start();
                 break;
+            }
         }
     }
 
-    /// <summary>CI: the page is scrolled to the whole of the deleted videos' card.</summary>
+    /// <summary>CI: Recently deleted is chosen and the whole of its card is on screen.</summary>
     public bool DeletedIsShown
     {
         get
         {
-            if (_deletedCard is not { Visibility: Visibility.Visible, ActualHeight: > 0 } card) return false;
+            if (!_vm.ShowingDeleted || _deletedCard is not { Visibility: Visibility.Visible, ActualHeight: > 0 } card) return false;
             DependencyObject? parent = card;
             while (parent is not (null or ScrollViewer)) parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(parent);
-            if (parent is not ScrollViewer scroll || (scroll.ScrollableHeight > 0 && scroll.VerticalOffset <= 0)) return false;
+            if (parent is not ScrollViewer scroll) return false;
             var top = card.TransformToVisual(scroll).TransformPoint(new global::Windows.Foundation.Point(0, 0)).Y;
             return top >= 0 && top + card.ActualHeight <= scroll.ViewportHeight + 1;
         }
@@ -299,7 +483,7 @@ internal sealed class VideosPage
     private void RenderSelection()
     {
         var n = _vm.Selected.Count;
-        _selectionBar.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _selectionBar.Visibility = n > 0 && !_vm.ShowingDeleted ? Visibility.Visible : Visibility.Collapsed;
         _selectionLabel.Text = _l.Format("studio.videos.selected", n);
     }
 
@@ -331,7 +515,7 @@ internal sealed class VideosPage
         _list.ItemsSource = _vm.Items.Select(Card).ToList();
 
         RenderEmpty();
-        _more.Visibility = _vm.HasMore ? Visibility.Visible : Visibility.Collapsed;
+        _more.Visibility = _vm.HasMore && !_vm.ShowingDeleted ? Visibility.Visible : Visibility.Collapsed;
         RenderSelection();
     }
 
@@ -355,11 +539,15 @@ internal sealed class VideosPage
             thumb.Children.Add(LanternGlass.Picture(new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(url) { DecodePixelWidth = 520 }, new CornerRadius(13, 13, 0, 0)));
         }
 
-        var busy = v.Status is StudioVideoStatus.Processing or StudioVideoStatus.Failed or StudioVideoStatus.Uploading;
-        var pillText = busy ? _l["studio.videos.status." + v.Status.ToString().ToLowerInvariant()] : _l["studio.upload.visibility." + (v.IsPublic ? "public" : "private")];
-        var pillColor = v.Status == StudioVideoStatus.Failed ? global::Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x9C, 0x94)
-            : busy ? global::Windows.UI.Color.FromArgb(0xFF, 0xFB, 0xC6, 0x61)
-            : v.IsPublic ? global::Windows.UI.Color.FromArgb(0xFF, 0x4A, 0xDE, 0x80) : global::Windows.UI.Color.FromArgb(0xFF, 0xD6, 0xDF, 0xE2);
+        var (pillKey, tone) = VideoBadge.Of(v);
+        var pillText = _l[pillKey];
+        var pillColor = tone switch
+        {
+            VideoBadge.Tone.Bad => global::Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x9C, 0x94),
+            VideoBadge.Tone.Busy => global::Windows.UI.Color.FromArgb(0xFF, 0xFB, 0xC6, 0x61),
+            VideoBadge.Tone.Public => global::Windows.UI.Color.FromArgb(0xFF, 0x4A, 0xDE, 0x80),
+            _ => global::Windows.UI.Color.FromArgb(0xFF, 0xD6, 0xDF, 0xE2),
+        };
         thumb.Children.Add(Chip(pillText, pillColor, HorizontalAlignment.Right, VerticalAlignment.Top));
         if (v.DurationSeconds is { } d && d > 0) thumb.Children.Add(Chip(_l.Duration(d), LanternGlass.OnNight, HorizontalAlignment.Right, VerticalAlignment.Bottom, 4));
 
@@ -373,7 +561,10 @@ internal sealed class VideosPage
         var meta = new TextBlock
         {
             // Wraps to a second line rather than cutting the category ("Islamic hist…").
-            Text = _l.JoinWrapped(_l.Views(v.Views), v.CreatedAt is { } at ? _l.Date(at) : null, v.Category is { } c ? _l["studio.category." + c] : null),
+            // A scheduled video shows when it publishes, as web's Scheduled list does
+            Text = _l.JoinWrapped(_l.Views(v.Views),
+                v.StudioStatus == StudioContentStatus.Scheduled && v.ScheduledFor is { } publishAt ? _l.Format("studio.videos.scheduledFor", _l.Date(publishAt)) : v.CreatedAt is { } at ? _l.Date(at) : null,
+                v.Category is { } c ? _l["studio.category." + c] : null),
             Foreground = LanternGlass.Res("StudioMutedBrush"),
             FontSize = 12.5,
         };
@@ -437,8 +628,8 @@ internal sealed class VideosPage
 
     private void RenderEmpty()
     {
-        _empty.Visibility = _vm.ShowEmpty ? Visibility.Visible : Visibility.Collapsed;
-        _empty.Text = _vm.Query.Length > 0 ? _l.Format("studio.videos.noResults", _vm.Query) : _l["studio.videos.empty"];
+        _empty.Visibility = _vm.ShowEmpty && !_vm.ShowingDeleted ? Visibility.Visible : Visibility.Collapsed;
+        _empty.Text = _vm.OnlySearched ? _l.Format("studio.videos.noResults", _vm.Query) : _l[_vm.EmptyKey];
     }
 
     private string Meta(StudioVideo v)
@@ -454,9 +645,8 @@ internal sealed class VideosPage
     private void RenderDeleted()
     {
         _deleted.Children.Clear();
-        _deletedExpander.Header = _l.Format("studio.videos.deletedTitle", _vm.Deleted.Count);
-        _deletedExpander.Visibility = _vm.Deleted.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (_deletedCard != null) _deletedCard.Visibility = _deletedExpander.Visibility;
+        _deletedEmpty.Text = _l.Format("studio.videos.empty.deleted", VideosViewModel.RestoreDays);
+        _deletedEmpty.Visibility = _vm.Deleted.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var d in _vm.Deleted)
         {
             var row = new Grid { ColumnSpacing = 8 };

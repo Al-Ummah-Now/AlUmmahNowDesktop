@@ -489,7 +489,7 @@ app.OnActivate += (_, _) =>
             else if (scene == "preencode") uploadsVm.Start();
             else if (scene == "signout") window.AskSignOut();
             else if (scene == "searchfocus") window.FocusSearch();
-            else if (scene is "scheduled" or "schedulepick" or "schedulesoon" or "schedulesoonpick") uploads.RunScene(scene);
+            else if (scene is "schedulepick" or "schedulesoon" or "schedulesoonpick" || (scene == "scheduled" && pages.Current == StudioPages.Uploads)) uploads.RunScene(scene);
             else if (scene == "active") AlUmmahNow.Studio.Demo.DemoEncodeBackend.Seed(encode, Path.GetTempPath());
             // The demo's second channel has no videos: the Videos empty state.
             else if (scene == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
@@ -569,7 +569,9 @@ app.OnActivate += (_, _) =>
                 : automation == "preencode" ? preEncoded == RenditionOutcomeKind.Ready
                 : uploadsDone || tabName != "uploads";
             // The screen of an unsupported version is in place of the sidebar
-            pass = pass && uploads.ScheduleIs(scene) && (updateViews.IsForced || scene == "nochannel" || window.RailIsCentered) && (scene != "searchfocus" || window.SearchHasFocus) && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown);
+            pass = pass && uploads.ScheduleIs(scene) && (updateViews.IsForced || scene == "nochannel" || window.RailIsCentered) && (scene != "searchfocus" || window.SearchHasFocus) && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown)
+                // Every page of the list as you scroll (0.1.7 stopped at 30 of the owner's 73), as many as its pill counts
+                && (scene != "allvideos" || videos.ListIsWhole);
             // Settings pinned at the bottom of the sidebar, every page above it and reachable (0.1.7: pages under Settings)
             var sidebarProblem = window.SidebarProblem();
             pass = pass && (scene != "sidebar" || sidebarProblem.Length == 0);
@@ -578,7 +580,7 @@ app.OnActivate += (_, _) =>
             var updateWrong = updateScene?.Wrong(updateViews);
             pass = pass && updateWrong == null;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
-            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} sidebar='{sidebarProblem}' RESULT {(pass ? "PASS" : "FAIL")}");
+            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} sidebar='{sidebarProblem}' RESULT {(pass ? "PASS" : "FAIL")}");
             exitCode = pass ? 0 : 3;
             app.Quit();
             return false;

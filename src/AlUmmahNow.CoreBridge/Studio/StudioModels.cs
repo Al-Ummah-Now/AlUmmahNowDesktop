@@ -70,6 +70,9 @@ namespace AlUmmahNow.CoreBridge.Studio
         public DateTimeOffset? CreatedAt { get; set; }
         public DateTimeOffset? ScheduledFor { get; set; }
         public bool IsShort { get; set; }
+
+        /// <summary>Where the Videos list shows it (the API's studioStatus); null when the answer has none.</summary>
+        public StudioContentStatus? StudioStatus { get; set; }
     }
 
     public sealed class StudioVideoPage

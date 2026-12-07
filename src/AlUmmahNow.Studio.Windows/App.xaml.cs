@@ -591,6 +591,9 @@ public sealed partial class App : Application
             bool ReadyToRunScene() => (!demo || shell.State == ShellState.Ready) && act switch
             {
                 "edit" or "bulk" or "delete" or "search" or "private" or "deleted" or "deleted-open" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videos.Root.IsLoaded,
+                // The owner's channel (73 videos): the status pills and their counts are in
+                "allvideos" or "processing" or "failed" or "drafts" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
+                "scheduled" when pages.Current == StudioPages.Videos => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
                 "captions" or "captions-editor" => captionsVm.Drafts != null,
                 "analytics-video" => !analyticsVm.IsLoading && analyticsVm.TopContent.Count > 0,
                 "reports-video" => insightsVm.Summary != null && insightsVm.VideoStats.Count > 0,
@@ -614,7 +617,7 @@ public sealed partial class App : Application
                 else if (act == "searchfocus") window.FocusSearch();
                 else if (act == "sidebar") await window.CheckSidebarAsync();
                 else if (act == "addpasskey") _ = window.AddPasskeyAsync();
-                else if (act is "scheduled" or "schedulepick" or "schedulesoon" or "schedulesoonpick") uploads.RunScene(act);
+                else if (act is "schedulepick" or "schedulesoon" or "schedulesoonpick" || (act == "scheduled" && pages.Current == StudioPages.Uploads)) uploads.RunScene(act);
                 else if (act == "active")
                 {
                     AlUmmahNow.Studio.Demo.DemoEncodeBackend.Seed(encode, Path.GetTempPath());
@@ -827,6 +830,9 @@ public sealed partial class App : Application
                     && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown)
                     // Settings pinned at the bottom of the sidebar, every page above it and reachable (0.1.7: pages under Settings)
                     && (act != "sidebar" || window.SidebarProblem == "")
+                    // Every page of the list as you scroll (0.1.7 stopped at 30 of the owner's 73), as many as its pill counts
+                    && (act != "allvideos" || videos.ListIsWhole)
+                    && (pages.Current != StudioPages.Videos || act is not ("processing" or "failed" or "scheduled" or "drafts") || (videosVm.Status == StudioContent.Parse(act) && videosVm.Items.Count == videosVm.CountOf(videosVm.Status) && videosVm.Items.All(v => v.StudioStatus == videosVm.Status)))
                     && (scene != "searchfocus" || window.SearchHasFocus)
                     && (act != "pageswitch" || (pageSwitchesWanted > 0 && window.PageSwitches >= pageSwitchesWanted && window.PageOnScreen == StudioPages.Uploads))
                     && (scene != "searchhover" || window.SearchIsHovered)
@@ -868,6 +874,8 @@ public sealed partial class App : Application
                             StudioPages.Videos => !videosVm.IsLoading
                                 && (act == "emptychannel" || videosVm.Items.Count > 0)
                                 && (act != "search" || videosVm.Items.Count == 1)
+                                && (act != "allvideos" || videos.ListIsWhole)
+                                && (act is not ("processing" or "failed" or "scheduled" or "drafts") || videosVm.Status == StudioContent.Parse(act))
                                 && (act != "private" || videosVm.Items.All(v => !v.IsPublic)),
                             StudioPages.Live => !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                             StudioPages.Comments => comments.IsSettled && (act != "comments-blocks" || window.HasPopup),
@@ -914,7 +922,7 @@ public sealed partial class App : Application
                 var updateLine = updateScene == null ? "" : $" update={updateScene.Name}:{updateWrong ?? "ok"}";
                 var shotLine = captureShot ? $" settled={settled} timedOut={timedOut} readyMs={Environment.TickCount64 - (placedAt ?? launchedAt)}" : "";
                 var captureLine = captureUpdate ? $" pid={Environment.ProcessId} hwnd={hwnd.ToInt64()} lang={localizer.Language} updatesScrolled={triedUpdateScroll}" : "";
-                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} sidebar='{window.SidebarProblem}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
+                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} sidebar='{window.SidebarProblem}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
                 if (captureHold)
                 {
                     // Publish the completed validation before letting the capture script release the window.
