@@ -378,7 +378,7 @@ public sealed class UploadPage
         var format = Gtk.DropDown.NewFromStrings(Formats_.Select(f => _l["studio.edit.format." + UploadWire.Format(f)]).ToArray());
         format.OnNotify += (_, e) =>
         {
-            if (e.Pspec.GetName() != "selected") return;
+            if (e.Pspec.GetName() != "selected" || _syncing) return;
             D.Format = Formats_[(int)format.GetSelected()];
             _vm.ApplyDefaults();
         };
@@ -409,7 +409,7 @@ public sealed class UploadPage
         var comments = _comments = Gtk.DropDown.NewFromStrings(CommentChoices.Select(c => c == null ? _l["studio.upload.comments.default"] : _l["studio.edit.comments." + UploadWire.Comments(c.Value)]).ToArray());
         comments.OnNotify += (_, e) =>
         {
-            if (e.Pspec.GetName() != "selected") return;
+            if (e.Pspec.GetName() != "selected" || _syncing) return;
             D.Comments = CommentChoices[(int)comments.GetSelected()];
             _vm.ApplyDefaults();
         };
@@ -611,9 +611,9 @@ public sealed class UploadPage
             SetText(_descriptionAr, D.DescriptionAr);
             _category.SetSelected((uint)Math.Max(0, _categories.IndexOf(D.Category)));
             _language.SetSelected((uint)Math.Max(0, _languages.IndexOf(D.Language)));
-            _visibility?.SetSelected((uint)Array.IndexOf(Visibilities, D.Visibility));
-            _format?.SetSelected((uint)Array.IndexOf(Formats_, D.Format));
-            _comments?.SetSelected((uint)Array.IndexOf(CommentChoices, D.Comments));
+            _visibility?.SetSelected((uint)Math.Max(0, Array.IndexOf(Visibilities, D.Visibility)));
+            _format?.SetSelected((uint)Math.Max(0, Array.IndexOf(Formats_, D.Format)));
+            _comments?.SetSelected((uint)Math.Max(0, Array.IndexOf(CommentChoices, D.Comments)));
             var tags = string.Join(_l.IsRtl ? "، " : ", ", D.Tags);
             if (UploadPlanner.ParseTags(_tags.GetText()).SequenceEqual(D.Tags) == false) _tags.SetText(tags);
         }

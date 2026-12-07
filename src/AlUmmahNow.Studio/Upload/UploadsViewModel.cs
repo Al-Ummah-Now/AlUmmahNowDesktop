@@ -165,12 +165,14 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     public void RemoveStaged(string path)
     {
         _edits.Remove(path);
+        _thumbnailProblems.Remove(path);
         Replan(Staged.Select(s => s.FilePath).Where(p => p != path).ToList());
     }
 
     public void ClearStaged()
     {
         _edits.Clear();
+        _thumbnailProblems.Clear();
         Replan(new List<string>());
     }
 
@@ -219,6 +221,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         _steps.Save();
         Logger.Info($"queued {queued} of {Staged.Count} files");
         _edits.Clear();
+        _thumbnailProblems.Clear();
         Staged = Array.Empty<PlannedUpload>();
         OnPropertyChanged(nameof(CanStart));
         Interlocked.Exchange(ref _dirty, 1);
@@ -497,6 +500,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         Items = Array.Empty<UploadSnapshot>();
         // Upload defaults are the account's own
         ResetForm();
+        _templatesGeneration++;
         _templatesAsked = false;
         Templates = Array.Empty<UploadTemplate>();
         TemplateId = null;

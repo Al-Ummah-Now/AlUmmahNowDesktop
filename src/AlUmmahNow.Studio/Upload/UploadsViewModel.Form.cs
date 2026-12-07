@@ -45,6 +45,7 @@ public sealed partial class UploadsViewModel
     private CancellationTokenSource? _suggesting;
     private string? _suggestedText;
     private bool _templatesAsked;
+    private int _templatesGeneration;
 
     /// <summary>Sends a staged file's thumbnail to its video (the Studio's video editor route).</summary>
     public IVideoEditApi? Thumbnails { get; set; }
@@ -353,20 +354,24 @@ public sealed partial class UploadsViewModel
     {
         if (_templatesAsked || TemplatesApi is not { } api) return;
         _templatesAsked = true;
+        var generation = _templatesGeneration;
         try
         {
             var list = await api.TemplatesAsync();
+            if (generation != _templatesGeneration) return;
             TemplatesFailed = false;
             Templates = list.Templates;
             if (list.DefaultId is { } id && TemplateId == null && list.Templates.Any(t => t.Id == id)) SelectTemplate(id);
         }
         catch (AuthRequiredException)
         {
+            if (generation != _templatesGeneration) return;
             _templatesAsked = false;
             _shell.ReportAuthRequired();
         }
         catch (StudioApiException ex)
         {
+            if (generation != _templatesGeneration) return;
             _templatesAsked = false;
             TemplatesFailed = true;
             Logger.Warn("upload defaults did not load", ex);
