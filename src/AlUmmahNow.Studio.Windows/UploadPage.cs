@@ -243,11 +243,12 @@ internal sealed class UploadPage
         }
 
         // Bring the schedule fields into view (the §15 fields above push them below a 700–900 px frame),
-        // then open the month picker once the row has its place.
+        // then open the month picker on the next tick once the scroll has settled.
+        var pick = scene.EndsWith("pick", StringComparison.Ordinal);
         _scheduleRow.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            _scheduleRow.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
-            if (scene.EndsWith("pick", StringComparison.Ordinal)) _picker?.Open();
+            _scheduleRow.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = pick ? 0.85 : 0.7, AnimationDesired = false });
+            if (pick) _scheduleRow.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _picker?.Open());
         });
     }
 

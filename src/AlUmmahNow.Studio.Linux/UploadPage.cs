@@ -221,15 +221,22 @@ public sealed class UploadPage
             _pick.Hour = 0;
         }
 
-        // Bring the schedule fields into view (the §15 fields above push them below a 720–900 px frame);
-        // open the month picker only after the row has its place inside the viewport.
+        // Bring the schedule fields into view (the §15 fields above push them below a 700–900 px frame):
+        // for *pick scenes, place the row near the bottom of the viewport so the ~470 px month popover
+        // has clear room to open upward even in 1024x700 and with the schedulesoon error banner.
+        var pick = scene.EndsWith("pick", StringComparison.Ordinal);
         GLib.Functions.TimeoutAdd(0, 200, () =>
         {
             if (Root.GetVadjustment() is { } v && _scheduleRow.ComputeBounds(_page, out var at))
-                v.SetValue(Math.Min(Math.Max(0, at.GetY() - 120), Math.Max(0, v.GetUpper() - v.GetPageSize())));
+            {
+                var roomBelow = pick ? 120.0 : 240.0;
+                var target = at.GetY() - Math.Max(0, v.GetPageSize() - roomBelow);
+                v.SetValue(Math.Min(Math.Max(0, target), Math.Max(0, v.GetUpper() - v.GetPageSize())));
+            }
+
             return false;
         });
-        if (scene.EndsWith("pick", StringComparison.Ordinal)) GLib.Functions.TimeoutAdd(0, 500, () =>
+        if (pick) GLib.Functions.TimeoutAdd(0, 500, () =>
         {
             _picker?.Open();
             return false;
