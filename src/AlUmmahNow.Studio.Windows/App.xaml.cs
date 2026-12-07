@@ -954,7 +954,7 @@ public sealed partial class App : Application
                     && (scene != "avatar" || look.AvatarPictures >= 3)
                     && look.Mirrored == 0 && look.Unreadable == 0
                     && (automation != "shell" || updateViews.IsForced || act == "nochannel" || look.Avatars > 0) && (demo || look.Pictures > 0)
-                    && (string.IsNullOrEmpty(DemoHooks.Thumbs) || pages.Current is not (StudioPages.Videos or StudioPages.Analytics) || look.Pictures > 0)
+                    && (string.IsNullOrEmpty(DemoHooks.Thumbs) || pages.Current is not (StudioPages.Videos or StudioPages.Analytics) || analyticsVm.IsViewingVideo || look.Pictures > 0)
                     && (!scene.StartsWith("highcontrast", StringComparison.Ordinal) || (LanternGlass.IsHighContrast && looked > 0))
                     && uploads.ScheduleIs(act)
                     && (act is not ("edit" or "bulk" or "delete" or "channels" or "schedulepick" or "schedulesoonpick") || !LanternGlass.IsHighContrast || window.HasPopup);
