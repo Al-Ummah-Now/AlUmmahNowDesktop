@@ -180,6 +180,79 @@ namespace AlUmmahNow.CoreBridge.Studio
             }
         }
 
+        /// <summary>
+        /// A resumable-upload (TUS) request through the api-videos proxy: its own headers, an optional body, and the
+        /// answer's status and headers whatever the status (the caller decides). One fresh token on 401.
+        /// <paramref name="path"/> may be an absolute address on the API's own host (a TUS Location).
+        /// </summary>
+        public async Task<TusAnswer> SendTusAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string> headers, byte[]? body = null, CancellationToken cancellationToken = default)
+        {
+            var what = method + " tus";
+            for (var attempt = 0; ; attempt++)
+            {
+                var token = await _token(cancellationToken).ConfigureAwait(false);
+                using var request = new HttpRequestMessage(method, TusUrl(path));
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                request.Headers.TryAddWithoutValidation("Tus-Resumable", "1.0.0");
+                foreach (var h in headers) request.Headers.TryAddWithoutValidation(h.Key, h.Value);
+                if (body != null)
+                {
+                    var content = new ByteArrayContent(body);
+                    content.Headers.ContentType = new MediaTypeHeaderValue("application/offset+octet-stream");
+                    content.Headers.ContentLength = body.Length;
+                    request.Content = content;
+                }
+                else if (method != HttpMethod.Get && method != HttpMethod.Head)
+                {
+                    request.Content = new ByteArrayContent(new byte[0]);
+                }
+
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(BytesTimeout);
+                HttpResponseMessage response;
+                try
+                {
+                    response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, timeoutCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (OperationCanceledException ex)
+                {
+                    throw StudioApiException.Network(what + " timed out", ex);
+                }
+                catch (HttpRequestException ex)
+                {
+                    throw StudioApiException.Network(what + ": network unavailable", ex);
+                }
+
+                using (response)
+                {
+                    var status = (int)response.StatusCode;
+                    if (status == 401 && attempt == 0) continue;
+                    if (status == 401) throw new AuthRequiredException(what + ": sign in again");
+                    var answer = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var h in response.Headers) answer[h.Key] = string.Join(",", h.Value);
+                    if (response.Content != null) foreach (var h in response.Content.Headers) answer[h.Key] = string.Join(",", h.Value);
+                    if (response.Headers.Location is { } location) answer["Location"] = location.IsAbsoluteUri ? location.AbsoluteUri : new Uri(TusUrl(path), location).AbsoluteUri;
+                    return new TusAnswer(status, answer);
+                }
+            }
+        }
+
+        /// <summary>A TUS address: a path on the API, or an absolute one on its host (never another).</summary>
+        private Uri TusUrl(string path)
+        {
+            if (Uri.TryCreate(path, UriKind.Absolute, out var absolute) && (absolute.Scheme == Uri.UriSchemeHttps || absolute.Scheme == Uri.UriSchemeHttp))
+            {
+                if (!SameOrigin(_base, absolute)) throw new ArgumentException("TUS address is not on the API's host.", nameof(path));
+                return absolute;
+            }
+
+            return Url(path, null);
+        }
+
         private Uri Url(string path, IReadOnlyDictionary<string, string>? query)
         {
             if (string.IsNullOrEmpty(path) || path.Contains("://") || path.StartsWith("//", StringComparison.Ordinal) || path.IndexOfAny(new[] { '\\', '\r', '\n', '\0' }) >= 0)
@@ -370,5 +443,21 @@ namespace AlUmmahNow.CoreBridge.Studio
             }
             return sb.ToString();
         }
+    }
+
+    /// <summary>A TUS request's answer: its status and headers.</summary>
+    public sealed class TusAnswer
+    {
+        public TusAnswer(int status, IReadOnlyDictionary<string, string> headers)
+        {
+            Status = status;
+            Headers = headers;
+        }
+
+        public int Status { get; }
+
+        public IReadOnlyDictionary<string, string> Headers { get; }
+
+        public long? Offset => Headers.TryGetValue("Upload-Offset", out var v) && long.TryParse(v, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var o) ? o : (long?)null;
     }
 }
