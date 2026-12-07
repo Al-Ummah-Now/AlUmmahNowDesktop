@@ -82,11 +82,31 @@ namespace AlUmmahNow.CoreBridge.Studio
             return Parse(bytes, "POST " + path);
         }
 
+        /// <summary>
+        /// Sends a <c>multipart/form-data</c> body: text fields, then one file under <paramref name="fileField"/>
+        /// (a thumbnail, a captions file), and returns the parsed answer.
+        /// </summary>
+        public async Task<JsonDocument> SendMultipartAsync(HttpMethod method, string path, IReadOnlyList<KeyValuePair<string, string>> fields, string fileField, string fileName, string fileContentType, byte[] file, string? channelId = null, CancellationToken cancellationToken = default)
+        {
+            HttpContent Build()
+            {
+                var form = new MultipartFormDataContent();
+                foreach (var f in fields) form.Add(new StringContent(f.Value, Encoding.UTF8), f.Key);
+                var part = new ByteArrayContent(file);
+                part.Headers.ContentType = new MediaTypeHeaderValue(fileContentType);
+                form.Add(part, fileField, fileName);
+                return form;
+            }
+
+            var bytes = await SendAsync(method, path, channelId, null, null, null, BytesTimeout, cancellationToken, Build).ConfigureAwait(false);
+            return Parse(bytes, method + " " + path);
+        }
+
         /// <summary>Returns the raw answer (an asset's file).</summary>
         public Task<byte[]> GetBytesAsync(string path, string? channelId = null, CancellationToken cancellationToken = default) =>
             SendAsync(HttpMethod.Get, path, channelId, null, null, null, BytesTimeout, cancellationToken);
 
-        private async Task<byte[]> SendAsync(HttpMethod method, string path, string? channelId, IReadOnlyDictionary<string, string>? query, byte[]? body, string? contentType, TimeSpan timeout, CancellationToken cancellationToken)
+        private async Task<byte[]> SendAsync(HttpMethod method, string path, string? channelId, IReadOnlyDictionary<string, string>? query, byte[]? body, string? contentType, TimeSpan timeout, CancellationToken cancellationToken, Func<HttpContent>? makeContent = null)
         {
             var what = method + " " + path;
             for (var attempt = 0; ; attempt++)
@@ -96,7 +116,11 @@ namespace AlUmmahNow.CoreBridge.Studio
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                 if (!string.IsNullOrEmpty(channelId)) request.Headers.TryAddWithoutValidation("channelId", channelId);
-                if (body != null)
+                if (makeContent != null)
+                {
+                    request.Content = makeContent();
+                }
+                else if (body != null)
                 {
                     var content = new ByteArrayContent(body);
                     content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType ?? "application/octet-stream");
@@ -183,6 +207,9 @@ namespace AlUmmahNow.CoreBridge.Studio
             string? reason = null;
             int? segment = null;
             int? maxChannels = null;
+            DateTimeOffset? resetsAt = null;
+            string? language = null;
+            int? max = null;
             var missing = new List<string>();
             try
             {
@@ -201,6 +228,11 @@ namespace AlUmmahNow.CoreBridge.Studio
                     if (root.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String) reason = r.GetString();
                     if (root.TryGetProperty("segment", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var si)) segment = si;
                     if (root.TryGetProperty("maxChannels", out var mc) && mc.ValueKind == JsonValueKind.Number && mc.TryGetInt32(out var mci)) maxChannels = mci;
+                    resetsAt = J.Date(root, "resetsAt");
+                    // Details of a refusal: at the top or under "details" (language_not_offered, language_cap)
+                    var details = root.TryGetProperty("details", out var dt) && dt.ValueKind == JsonValueKind.Object ? dt : root;
+                    language = J.Str(details, "language") ?? J.Str(root, "language");
+                    max = J.NumOrNull(details, "max") is double mx ? (int?)(int)mx : J.NumOrNull(root, "max") is double rmx ? (int?)(int)rmx : null;
                     if (root.TryGetProperty("missing", out var m) && m.ValueKind == JsonValueKind.Array)
                     {
                         missing.AddRange(m.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString() ?? "").Where(x => x.Length > 0));
@@ -213,13 +245,18 @@ namespace AlUmmahNow.CoreBridge.Studio
             }
 
             var message = what + " failed: HTTP " + status.ToString(CultureInfo.InvariantCulture) + (code == null ? "" : " " + code);
-            return StudioApiException.FromServer(message, status, code, missing, reason, segment, maxChannels: maxChannels);
+            var error = StudioApiException.FromServer(message, status, code, missing, reason, segment, maxChannels: maxChannels);
+            error.ResetsAt = resetsAt;
+            error.Language = language;
+            error.Max = max;
+            return error;
         }
 
         internal static RateLimitedException RateLimited(TimeSpan? headerDelta, byte[] body)
         {
             string? code = null;
             double? bodySeconds = null;
+            DateTimeOffset? resetsAt = null;
             if (body.Length > 0)
             {
                 try
@@ -229,9 +266,11 @@ namespace AlUmmahNow.CoreBridge.Studio
                     if (root.ValueKind == JsonValueKind.Object)
                     {
                         if (root.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String) code = c.GetString();
-                        // Qaf's limits answer { "error": "week" | "user_week" | "minute", "retryAfter" } with no "code" (as Error())
+                        // Qaf's limits ({ "error": "week" | "user_week" | "minute", "retryAfter" }) and Translate's fair-use refusal
+                        // ({"error":"fair_use_limit","resetsAt":…}) name themselves in "error", with no "code" (as Error())
                         if (code == null && root.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String) code = e.GetString();
                         if (root.TryGetProperty("retryAfter", out var ra) && ra.ValueKind == JsonValueKind.Number) bodySeconds = ra.GetDouble();
+                        resetsAt = J.Date(root, "resetsAt");
                     }
                 }
                 catch (JsonException)
@@ -242,7 +281,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             var after = (headerDelta is TimeSpan hd && hd > TimeSpan.Zero)
                 ? hd
                 : (bodySeconds is double s && s > 0 ? TimeSpan.FromSeconds(s) : TimeSpan.FromSeconds(5));
-            return new RateLimitedException(after, code);
+            return new RateLimitedException(after, code) { ResetsAt = resetsAt };
         }
 
         private static JsonDocument Parse(byte[] body, string what)

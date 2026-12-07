@@ -472,6 +472,9 @@ namespace AlUmmahNow.CoreBridge.Studio
                 Description = Str(p, "description") ?? "",
                 TitleLocalized = ReadLocalized(p, "titleLocalized"),
                 DescriptionLocalized = ReadLocalized(p, "descriptionLocalized"),
+                VideoIds = Array(p, "videos")
+                    .Select(v => v.ValueKind == JsonValueKind.String ? v.GetString() : v.ValueKind == JsonValueKind.Object ? Str(v, "id") ?? Str(v, "videoId") : null)
+                    .Where(id => !string.IsNullOrEmpty(id)).Select(id => id!).ToList(),
             };
         }
 

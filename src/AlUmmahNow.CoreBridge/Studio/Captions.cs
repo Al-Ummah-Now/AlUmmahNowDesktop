@@ -183,7 +183,7 @@ namespace AlUmmahNow.CoreBridge.Studio
         public IReadOnlyList<CaptionCue> Cues { get; }
     }
 
-    public enum CaptionJobStatus { Queued, WaitingBudget, Extracting, Transcribing, Postprocessing, Ready, Failed, Cancelled }
+    public enum CaptionJobStatus { Queued, WaitingBudget, Extracting, Transcribing, Postprocessing, Ready, Failed, Cancelled, Translating }
 
     /// <summary>A server transcription (<c>POST|GET …/captions/jobs</c>).</summary>
     public sealed class CaptionJob
@@ -197,6 +197,15 @@ namespace AlUmmahNow.CoreBridge.Studio
         public double? MinutesCharged { get; set; }
         public string? Error { get; set; }
         public DateTimeOffset? CreatedAt { get; set; }
+
+        /// <summary><c>transcribe</c> or <c>translate</c>.</summary>
+        public string Kind { get; set; } = "transcribe";
+
+        /// <summary>A translation's source draft language.</summary>
+        public string? SourceLanguage { get; set; }
+
+        /// <summary>The minutes were not charged (so none come back).</summary>
+        public bool Waived { get; set; }
 
         public bool IsActive => Status != CaptionJobStatus.Ready && Status != CaptionJobStatus.Failed && Status != CaptionJobStatus.Cancelled;
 
@@ -222,6 +231,15 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         /// <summary>What transcribing this video costs; null while its length is unknown.</summary>
         public double? MinutesNeeded { get; set; }
+
+        /// <summary>The languages captions can be translated into, in the admin's order; null from an older API.</summary>
+        public IReadOnlyList<string>? TranslationLanguages { get; set; }
+
+        /// <summary>How many translation languages one video may have; null from an older API.</summary>
+        public int? MaxTranslationLanguages { get; set; }
+
+        /// <summary>The translation languages the video already has.</summary>
+        public IReadOnlyList<string> ExistingTranslations { get; set; } = Array.Empty<string>();
 
         public bool HasNoPlan => Via == "none" && !Unlimited;
 
@@ -429,6 +447,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                     "extracting" => CaptionJobStatus.Extracting,
                     "transcribing" => CaptionJobStatus.Transcribing,
                     "postprocessing" => CaptionJobStatus.Postprocessing,
+                    "translating" => CaptionJobStatus.Translating,
                     "ready" => CaptionJobStatus.Ready,
                     "cancelled" => CaptionJobStatus.Cancelled,
                     _ => CaptionJobStatus.Failed,
@@ -439,6 +458,9 @@ namespace AlUmmahNow.CoreBridge.Studio
                 MinutesCharged = J.NumOrNull(j, "minutesCharged"),
                 Error = J.Str(j, "error"),
                 CreatedAt = J.Date(j, "createdAt"),
+                Kind = J.Str(j, "kind") ?? "transcribe",
+                SourceLanguage = J.Str(j, "sourceLanguage"),
+                Waived = J.Bool(j, "waived"),
             };
         }
 
@@ -458,6 +480,11 @@ namespace AlUmmahNow.CoreBridge.Studio
                 Warning = J.Bool(u, "warning"),
                 ResetsAt = J.Date(u, "resetsAt"),
                 MinutesNeeded = J.NumOrNull(data, "minutesNeeded"),
+                TranslationLanguages = data.TryGetProperty("translation", out var tr) && tr.ValueKind == JsonValueKind.Object && tr.TryGetProperty("languages", out var tl) && tl.ValueKind == JsonValueKind.Array
+                    ? tl.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString() ?? "").ToList()
+                    : null,
+                MaxTranslationLanguages = tr.ValueKind == JsonValueKind.Object && J.NumOrNull(tr, "maxLanguages") is double max ? (int?)(int)max : null,
+                ExistingTranslations = J.Array(tr, "existing").Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString() ?? "").ToList(),
             };
         }
 

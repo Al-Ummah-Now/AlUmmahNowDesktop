@@ -205,6 +205,9 @@ namespace AlUmmahNow.CoreBridge.Studio
         public IReadOnlyDictionary<string, string> TitleLocalized { get; set; } = new Dictionary<string, string>();
         public IReadOnlyDictionary<string, string> DescriptionLocalized { get; set; } = new Dictionary<string, string>();
 
+        /// <summary>The ids of the videos in it, when the list carries them (the editor's playlist ticks).</summary>
+        public IReadOnlyList<string> VideoIds { get; set; } = Array.Empty<string>();
+
         public string TitleFor(string language) => TextFor(Title, TitleLocalized, language);
         public string DescriptionFor(string language) => TextFor(Description, DescriptionLocalized, language);
 
@@ -312,6 +315,9 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         /// <summary>Optional server refusal code on 429 (e.g. <c>live_chat_slow_mode</c>, <c>live_chat_duplicate</c>).</summary>
         public string? Code { get; }
+
+        /// <summary>When a daily allowance comes back (the Translate button's <c>fair_use_limit</c>).</summary>
+        public DateTimeOffset? ResetsAt { get; set; }
     }
 
     /// <summary>A Studio API call failed. <see cref="Status"/> is the HTTP status when there was one.</summary>
@@ -331,6 +337,15 @@ namespace AlUmmahNow.CoreBridge.Studio
         public string? Reason { get; private set; }
 
         public int? Segment { get; private set; }
+
+        /// <summary>When a daily allowance comes back (<c>fair_use_limit</c>).</summary>
+        public DateTimeOffset? ResetsAt { get; set; }
+
+        /// <summary>The language a refusal is about (<c>language_not_offered</c>, <c>draft_exists</c>).</summary>
+        public string? Language { get; set; }
+
+        /// <summary>The limit a refusal names (<c>language_cap</c>).</summary>
+        public int? Max { get; set; }
 
         /// <summary>No answer from the server (offline, DNS, reset); worth retrying.</summary>
         public bool IsNetwork { get; private set; }

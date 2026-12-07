@@ -153,6 +153,7 @@ public sealed partial class App : Application
         IStudioChannelsApi channelsApi;
         IStudioPostsApi postsApi;
         IStudioSourcesApi sourcesApi;
+        VideoEditServices editServices;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -183,6 +184,7 @@ public sealed partial class App : Application
             channelsApi = new DemoStudioChannels();
             postsApi = new DemoStudioPosts(localizer.Language, () => AlUmmahNow.App.Demo.DemoClock.Now);
             sourcesApi = new DemoStudioSources();
+            editServices = new VideoEditServices(new DemoVideoEdit(canned), demoServices, demoServices);
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -209,6 +211,7 @@ public sealed partial class App : Application
             liveApi = services;
             dashboardApi = new StudioDashboardClient(http);
             renditionsApi = services;
+            editServices = new VideoEditServices(services, services, services);
             transcriber = new CoreOnDeviceTranscriber(modelsDir);
         }
 
@@ -320,7 +323,8 @@ public sealed partial class App : Application
                 settingsStore.Save(settings);
             });
         videosVm.ShortLinkHost = environment.ShortLinkHost;
-        var videos = new VideosPage(localizer, videosVm, uploadsVm, () => window.Window.Content?.XamlRoot) { OpenUpload = () => window.ShowPage(StudioPages.Uploads) };
+        videosVm.EditServices = editServices;
+        var videos = new VideosPage(localizer, videosVm, uploadsVm, () => window.Window.Content?.XamlRoot) { OpenUpload = () => window.ShowPage(StudioPages.Uploads), PickFile = PickFileAsync };
         var analytics = new AnalyticsPage(localizer, analyticsVm);
         // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
         var pages = new StudioPages(shell, analyticsVm, tabName);

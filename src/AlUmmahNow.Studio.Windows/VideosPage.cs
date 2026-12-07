@@ -400,7 +400,7 @@ internal sealed class VideosPage
 
     private void LoadMoreIfNear()
     {
-        if (_scroller is not { } scroller || !_vm.HasMore || _vm.IsLoading || _vm.ShowingDeleted || _vm.ErrorKey != null || !Root.IsLoaded) return;
+        if (Editor != null || _scroller is not { } scroller || !_vm.HasMore || _vm.IsLoading || _vm.ShowingDeleted || _vm.ErrorKey != null || !Root.IsLoaded) return;
         if (scroller.ScrollableHeight - scroller.VerticalOffset <= Math.Max(600, scroller.ViewportHeight)) _ = _vm.LoadMoreAsync();
     }
 
@@ -471,6 +471,8 @@ internal sealed class VideosPage
             }
             case "edit" when _vm.Items.Count > 0:
                 _ = EditAsync(_vm.Items[0]);
+                // The full editor: change a title, then Back asks whether to discard it.
+                Editor?.RunEditScene();
                 break;
             case "bulk":
                 _vm.SelectAll(true);
@@ -843,7 +845,54 @@ internal sealed class VideosPage
         return await LanternGlass.Dialog(dialog, destructive: false).ShowAsync() == ContentDialogResult.Primary;
     }
 
+    /// <summary>The full editor while it is open (web Studio's edit page), in place of the list.</summary>
+    public VideoEditPage? Editor { get; private set; }
+
+    /// <summary>Asks for one file with one of these extensions (the editor's thumbnail, caption and chapter files).</summary>
+    public Func<IEnumerable<string>, Task<string?>>? PickFile { get; set; }
+
+    private VideoEditViewModel? _editVm;
+    private List<UIElement>? _listChildren;
+
+    /// <summary>Edit opens the full editor when its services are there, else the quick dialog.</summary>
     private async Task EditAsync(StudioVideo v)
+    {
+        if (PickFile != null && _vm.CreateEdit(v) is { } editVm)
+        {
+            OpenEditor(editVm, PickFile);
+            return;
+        }
+
+        await QuickEditAsync(v);
+    }
+
+    private void OpenEditor(VideoEditViewModel editVm, Func<IEnumerable<string>, Task<string?>> pickFile)
+    {
+        CloseEditor();
+        _editVm = editVm;
+        var page = Editor = new VideoEditPage(_l, editVm, _root, pickFile);
+        editVm.Saved += (_, _) => _ = _vm.EditSavedAsync(editVm.VideoId);
+        editVm.UploadAgainRequested += (_, _) => OpenUpload?.Invoke();
+        page.Closed += (_, _) => CloseEditor();
+        _listChildren = Root.Children.ToList();
+        Root.Children.Clear();
+        Root.Children.Add(page.Root);
+        _scroller?.ChangeView(null, 0, null, disableAnimation: true);
+        _ = editVm.LoadAsync();
+    }
+
+    private void CloseEditor()
+    {
+        if (Editor == null) return;
+        _editVm?.Dispose();
+        _editVm = null;
+        Editor = null;
+        Root.Children.Clear();
+        foreach (var child in _listChildren ?? new List<UIElement>()) Root.Children.Add(child);
+        _listChildren = null;
+    }
+
+    private async Task QuickEditAsync(StudioVideo v)
     {
         var edit = new VideoEdit(v);
         var form = new StackPanel { Spacing = 10, MinWidth = 440 };
