@@ -90,8 +90,9 @@ public sealed partial class SiteViewModel : ObservableObject
         {
             if (e.PropertyName != nameof(StudioShellViewModel.Features)) return;
             OnPropertyChanged(nameof(ShowsDomains));
+            if (!ShowsDomains) StopPolling();
             // The features can arrive after the site: Domains is read once they say it is on
-            if (HasSite && ShowsDomains && Domains == null) _ = LoadDomainsAsync();
+            else if (HasSite && Domains == null) _ = LoadDomainsAsync();
         };
     }
 
@@ -230,6 +231,7 @@ public sealed partial class SiteViewModel : ObservableObject
     {
         StopPolling();
         Interlocked.Increment(ref _loadGeneration);
+        IsLoading = false;
         Site = null;
         Draft = new SiteDraft();
         _savedKey = Draft.Key();
