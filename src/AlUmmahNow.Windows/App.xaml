@@ -8,6 +8,8 @@
         <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
         <!-- The Fawanees accent is added at start-up from the registry's colours (ViewerTheme.cs). -->
       </ResourceDictionary.MergedDictionaries>
+      <!-- Classic Segoe UI avoids Segoe UI Variable missing-glyph boxes on Arabic-Indic digits in TextBox. -->
+      <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI</FontFamily>
     </ResourceDictionary>
   </Application.Resources>
 </Application>
