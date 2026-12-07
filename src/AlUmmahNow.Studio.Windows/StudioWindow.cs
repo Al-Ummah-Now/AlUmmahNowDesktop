@@ -52,6 +52,9 @@ internal sealed class StudioWindow
     private bool _readySettled;
     private bool _keepSearchFocus;
     private readonly Grid _titleBar = new() { Height = 48 };
+    // Back and Forward beside the app's name (owner 2026-12-07); they follow StudioPages.History.
+    private Button _back = null!;
+    private Button _forward = null!;
     private readonly List<ListViewItem> _order = new();
     private StudioPages? _studioPages;
     private bool _syncingPages;
@@ -169,6 +172,14 @@ internal sealed class StudioWindow
             var slash = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = key };
             slash.Invoked += (_, e) => e.Handled = !Typing() && FocusSearch();
             root.KeyboardAccelerators.Add(slash);
+        }
+
+        // Alt+Left and Alt+Right: Back and Forward, as in a browser (the keys do not swap in Arabic, as in Edge).
+        foreach (var (key, forward) in new[] { (global::Windows.System.VirtualKey.Left, false), (global::Windows.System.VirtualKey.Right, true) })
+        {
+            var go = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = key, Modifiers = global::Windows.System.VirtualKeyModifiers.Menu };
+            go.Invoked += (_, e) => e.Handled = forward ? GoForward() : GoBack();
+            root.KeyboardAccelerators.Add(go);
         }
 
         Window.ExtendsContentIntoTitleBar = true;
@@ -308,14 +319,81 @@ internal sealed class StudioWindow
         icon.Source = bitmap;
         app.Children.Add(icon);
         app.Children.Add(new TextBlock { Text = _l["studio.name"], Foreground = LanternGlass.Brush(LanternGlass.C(_header.Text), HighContrastRole.Text), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
+        var history = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        _back = HistoryButton("\uE72B", _l["studio.nav.back"], _l["studio.nav.back.tip"], "NavBackButton", "Alt+Left", () => GoBack());
+        _forward = HistoryButton("\uE72A", _l["studio.nav.forward"], _l["studio.nav.forward.tip"], "NavForwardButton", "Alt+Right", () => GoForward());
+        history.Children.Add(_back);
+        history.Children.Add(_forward);
+        app.Children.Add(history);
         row.Children.Add(app);
         Grid.SetColumn(_search, 1);
         row.Children.Add(_search);
         _titleBar.Children.Add(row);
-        // The search box takes clicks; the rest of the band drags the window.
+        // The search box and Back and Forward take clicks; the rest of the band drags the window.
         _search.SizeChanged += (_, _) => UpdatePassthrough();
+        history.SizeChanged += (_, _) => UpdatePassthrough();
         _titleBar.SizeChanged += (_, _) => UpdatePassthrough();
+        RenderHistory();
     }
+
+    /// <summary>
+    /// Back or Forward on the night band: a 36 px square button in the header's icon colour, nav-hover on hover and
+    /// nav-active on press, as the caption buttons beside it; dimmed while there is no page to go to. The arrow turns
+    /// with the reading direction (in Arabic Back points right).
+    /// </summary>
+    private Button HistoryButton(string glyph, string name, string tip, string id, string keys, Action click)
+    {
+        var h = _header;
+        var clear = new SolidColorBrush(Colors.Transparent);
+        var icon = LanternGlass.Brush(LanternGlass.C(h.Icon), HighContrastRole.Text);
+        var button = new Button
+        {
+            Width = 36,
+            Height = 32,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(6),
+            Background = clear,
+            BorderThickness = new Thickness(0),
+            Foreground = icon,
+            IsEnabled = false,
+            Content = new FontIcon { Glyph = glyph, FontSize = 14, MirroredWhenRightToLeft = true },
+        };
+        button.Resources["ButtonBackgroundPointerOver"] = LanternGlass.Brush(LanternGlass.C(h.Hover), HighContrastRole.Highlight);
+        button.Resources["ButtonBackgroundPressed"] = LanternGlass.Brush(LanternGlass.C(h.ActiveBackground), HighContrastRole.Highlight);
+        button.Resources["ButtonBackgroundDisabled"] = clear;
+        button.Resources["ButtonForegroundPointerOver"] = LanternGlass.Brush(LanternGlass.C(h.Text), HighContrastRole.HighlightText);
+        button.Resources["ButtonForegroundPressed"] = LanternGlass.Brush(LanternGlass.C(h.ActiveText), HighContrastRole.HighlightText);
+        button.Resources["ButtonForegroundDisabled"] = icon;
+        button.Resources["ButtonBorderBrushPointerOver"] = clear;
+        button.Resources["ButtonBorderBrushPressed"] = clear;
+        button.Resources["ButtonBorderBrushDisabled"] = clear;
+        AutomationProperties.SetName(button, name);
+        AutomationProperties.SetAutomationId(button, id);
+        AutomationProperties.SetAcceleratorKey(button, keys);
+        ToolTipService.SetToolTip(button, tip);
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    /// <summary>Back and Forward are enabled while there is a page to go to; dimmed (in high contrast too) when not.</summary>
+    private void RenderHistory()
+    {
+        if (_back == null) return;
+        foreach (var (button, can) in new[] { (_back, _studioPages?.CanGoBack == true), (_forward, _studioPages?.CanGoForward == true) })
+        {
+            button.IsEnabled = can;
+            button.Opacity = can ? 1 : 0.4;
+        }
+    }
+
+    /// <summary>Back (the header button, Alt+Left, a CI scene): the previous page shown. False when there is none.</summary>
+    public bool GoBack() => _studioPages?.GoBack() == true;
+
+    /// <summary>Forward (the header button, Alt+Right, a CI scene): the next page shown. False when there is none.</summary>
+    public bool GoForward() => _studioPages?.GoForward() == true;
+
+    /// <summary>CI: whether Back and Forward are enabled.</summary>
+    public (bool Back, bool Forward) HistoryEnabled => (_back.IsEnabled, _forward.IsEnabled);
 
     /// <summary>
     /// The web header's search field (<c>.ah-search</c>), shape and colour: a 40 px pill with a 1 px
@@ -421,15 +499,21 @@ internal sealed class StudioWindow
     private void UpdatePassthrough()
     {
         if (_search.XamlRoot is not { } root || _search.ActualWidth <= 0) return;
-        var bounds = _search.TransformToVisual(null).TransformBounds(new global::Windows.Foundation.Rect(0, 0, _search.ActualWidth, _search.ActualHeight));
-        // Under a RightToLeft root, XAML x runs from the window's right edge, but non-client regions are in
-        // client pixels from the left: mirror it, or in Arabic the passthrough sits 132 px off the search box
-        // (a dead strip beside it, and the box's far end drags the window instead of taking clicks).
-        var x = bounds.X;
-        if (_direction == FlowDirection.RightToLeft && root.Content is FrameworkElement content) x = content.ActualWidth - bounds.X - bounds.Width;
-        var s = root.RasterizationScale;
-        var rect = new global::Windows.Graphics.RectInt32((int)Math.Round(x * s), (int)Math.Round(bounds.Y * s), (int)Math.Round(bounds.Width * s), (int)Math.Round(bounds.Height * s));
-        InputNonClientPointerSource.GetForWindowId(Window.AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, new[] { rect });
+        var rects = new List<global::Windows.Graphics.RectInt32>();
+        foreach (var element in new FrameworkElement[] { _search, _back, _forward })
+        {
+            if (element is not { ActualWidth: > 0 } || element.XamlRoot == null) continue;
+            var bounds = element.TransformToVisual(null).TransformBounds(new global::Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
+            // Under a RightToLeft root, XAML x runs from the window's right edge, but non-client regions are in
+            // client pixels from the left: mirror it, or in Arabic the passthrough sits 132 px off the search box
+            // (a dead strip beside it, and the box's far end drags the window instead of taking clicks).
+            var x = bounds.X;
+            if (_direction == FlowDirection.RightToLeft && root.Content is FrameworkElement content) x = content.ActualWidth - bounds.X - bounds.Width;
+            var s = root.RasterizationScale;
+            rects.Add(new global::Windows.Graphics.RectInt32((int)Math.Round(x * s), (int)Math.Round(bounds.Y * s), (int)Math.Round(bounds.Width * s), (int)Math.Round(bounds.Height * s)));
+        }
+
+        InputNonClientPointerSource.GetForWindowId(Window.AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
     }
 
     private void SetRail(bool rail)
@@ -568,6 +652,7 @@ internal sealed class StudioWindow
     private void ApplyPages()
     {
         if (_studioPages is not { } pages) return;
+        RenderHistory();
         _syncingPages = true;
         try
         {

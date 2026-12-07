@@ -49,6 +49,9 @@ public sealed class StudioWindow
     private readonly Gtk.Box _root = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
     private readonly Gtk.Box _columns = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
     private UpdateViews? _updates;
+    // Back and Forward beside the app's name (owner 2026-12-07); they follow StudioPages.History.
+    private readonly Gtk.Button _back = Gtk.Button.NewFromIconName("go-previous-symbolic");
+    private readonly Gtk.Button _forward = Gtk.Button.NewFromIconName("go-next-symbolic");
 
     public StudioWindow(Adw.Application app, Localizer l, StudioShellViewModel shell, string? banner)
     {
@@ -138,6 +141,7 @@ public sealed class StudioWindow
         var header = Adw.HeaderBar.New();
         header.AddCssClass("night");
         header.PackStart(brand);
+        header.PackStart(HistoryButtons());
         BuildSearch(l["studio.videos.search"]);
         header.SetTitleWidget(_searchBox);
         var content = Adw.ToolbarView.New();
@@ -189,6 +193,9 @@ public sealed class StudioWindow
         var shortcuts = Gtk.ShortcutController.New();
         shortcuts.SetScope(Gtk.ShortcutScope.Managed);
         shortcuts.AddShortcut(Gtk.Shortcut.New(Gtk.ShortcutTrigger.ParseString("<Control>k|slash|KP_Divide"), Gtk.CallbackAction.New((_, _) => FocusSearch())));
+        // Alt+Left and Alt+Right: Back and Forward, as in a browser (the keys do not swap in Arabic, as in GNOME Web).
+        shortcuts.AddShortcut(Gtk.Shortcut.New(Gtk.ShortcutTrigger.ParseString("<Alt>Left|<Alt>KP_Left"), Gtk.CallbackAction.New((_, _) => GoBack())));
+        shortcuts.AddShortcut(Gtk.Shortcut.New(Gtk.ShortcutTrigger.ParseString("<Alt>Right|<Alt>KP_Right"), Gtk.CallbackAction.New((_, _) => GoForward())));
         Window.AddController(shortcuts);
         // The window opens at rest, as the web does (GTK would focus the first field, the search).
         Window.OnShow += (_, _) => GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_LOW, () =>
@@ -237,6 +244,51 @@ public sealed class StudioWindow
         if (_nav.GetSelectedRow() is { } row) row.GrabFocus();
         else Window.SetFocus(null);
     }
+
+    /// <summary>
+    /// Back and Forward, linked, after the app's name: the night header's flat icon buttons, insensitive (dimmed) while
+    /// there is no page to go to. go-previous and go-next turn with the reading direction (in Arabic Back points right).
+    /// </summary>
+    private Gtk.Box HistoryButtons()
+    {
+        var box = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        box.AddCssClass("linked");
+        box.AddCssClass("history");
+        box.SetValign(Gtk.Align.Center);
+        box.SetMarginStart(6);
+        foreach (var (button, name, tip, go) in new[]
+        {
+            (_back, _l["studio.nav.back"], _l["studio.nav.back.tip"], (Func<bool>)GoBack),
+            (_forward, _l["studio.nav.forward"], _l["studio.nav.forward.tip"], (Func<bool>)GoForward),
+        })
+        {
+            button.SetTooltipText(tip);
+            Ui.Say(button, name);
+            button.SetSensitive(false);
+            button.OnClicked += (_, _) => go();
+            box.Append(button);
+        }
+
+        _back.SetName("NavBackButton");
+        _forward.SetName("NavForwardButton");
+        return box;
+    }
+
+    /// <summary>Back and Forward are sensitive while there is a page to go to.</summary>
+    private void RenderHistory()
+    {
+        _back.SetSensitive(_studioPages?.CanGoBack == true);
+        _forward.SetSensitive(_studioPages?.CanGoForward == true);
+    }
+
+    /// <summary>Back (the header button, Alt+Left, a CI scene): the previous page shown. False when there is none.</summary>
+    public bool GoBack() => _studioPages?.GoBack() == true;
+
+    /// <summary>Forward (the header button, Alt+Right, a CI scene): the next page shown. False when there is none.</summary>
+    public bool GoForward() => _studioPages?.GoForward() == true;
+
+    /// <summary>CI: whether Back and Forward are sensitive.</summary>
+    public (bool Back, bool Forward) HistoryEnabled => (_back.GetSensitive(), _forward.GetSensitive());
 
     /// <summary>The header search takes the keyboard (Control+K, "/", and a CI scene).</summary>
     public bool FocusSearch() => _searchBox.GetVisible() && _searchText != null && _searchText.GrabFocus();
@@ -388,6 +440,7 @@ public sealed class StudioWindow
     private void ApplyPages()
     {
         if (_studioPages is not { } pages) return;
+        RenderHistory();
         _syncingPages = true;
         try
         {

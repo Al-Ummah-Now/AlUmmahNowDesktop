@@ -73,6 +73,7 @@ public sealed class StudioPages
         _shell = shell;
         _analytics = analytics;
         Wanted = All.Contains(requested) ? requested : Dashboard;
+        History = new PageHistory(Wanted);
         Current = Resolve(Wanted);
         _shown = Shown();
         _shell.PropertyChanged += (_, e) =>
@@ -139,15 +140,45 @@ public sealed class StudioPages
     /// <summary><paramref name="requested"/> when it is visible, else the first visible page (Settings is always there).</summary>
     public string Resolve(string requested) => IsVisible(requested) ? requested : All.First(IsVisible);
 
-    /// <summary>The person (or automation) opened <paramref name="page"/>.</summary>
+    /// <summary>The person (or automation) opened <paramref name="page"/>: it joins <see cref="History"/>.</summary>
     public void Select(string page)
     {
         if (!All.Contains(page)) return;
+        // While the page asked for is hidden another stood in for it: Back returns to the one the person saw.
+        if (Current != Wanted) History.Visit(Current);
         Wanted = page;
+        History.Visit(page);
         Update();
     }
 
-    private string Shown() => Current + "|" + string.Join(",", All.Where(IsVisible));
+    /// <summary>The pages visited, for the header's Back and Forward.</summary>
+    public PageHistory History { get; }
+
+    /// <summary>Whether Back has a page to open: an earlier one that is shown now and is not the one on screen.</summary>
+    public bool CanGoBack => History.BackTarget(IsVisible, Current) != null;
+
+    /// <summary>Whether Forward has a page to open: a later one that is shown now and is not the one on screen.</summary>
+    public bool CanGoForward => History.ForwardTarget(IsVisible, Current) != null;
+
+    /// <summary>
+    /// Back (the header button, Alt+Left): the previous page that is shown now. It moves <see cref="Current"/> and raises
+    /// <see cref="Changed"/>, which the windows follow; nothing is added to <see cref="History"/>. False when there is none.
+    /// </summary>
+    public bool GoBack() => Go(History.Back(IsVisible, Current));
+
+    /// <summary>Forward (the header button, Alt+Right): the next page that is shown now, as <see cref="GoBack"/>.</summary>
+    public bool GoForward() => Go(History.Forward(IsVisible, Current));
+
+    private bool Go(string? page)
+    {
+        if (page == null) return false;
+        Wanted = page;
+        Update();
+        return true;
+    }
+
+    // Back and Forward are part of what the windows show: a move in the history redraws their buttons too.
+    private string Shown() => Current + "|" + string.Join(",", All.Where(IsVisible)) + "|" + CanGoBack + "," + CanGoForward;
 
     /// <summary>Raises <see cref="Changed"/> only when a page appeared or disappeared, or <see cref="Current"/> moved.</summary>
     private void Update()
