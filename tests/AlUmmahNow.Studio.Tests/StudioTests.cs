@@ -188,6 +188,122 @@ public class EncodeTests
     }
 
     [Fact]
+    public void IsPaused_reflects_pause_and_resume_and_notifies_on_changes()
+    {
+        var q = new EncodeQueue(new Backend());
+        var changes = 0;
+        q.Changed += (_, _) => changes++;
+
+        Assert.False(q.IsPaused);
+        q.Pause();
+        Assert.True(q.IsPaused);
+        Assert.Equal(1, changes);
+
+        // Idempotent Pause does not raise duplicate notifications
+        q.Pause();
+        Assert.Equal(1, changes);
+
+        q.Resume();
+        Assert.False(q.IsPaused);
+        Assert.Equal(2, changes);
+
+        // Idempotent Resume does not raise duplicate notifications
+        q.Resume();
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public async Task Cancel_on_queued_job_marks_canceled_and_skips_it()
+    {
+        var b = new Backend { Gate = new TaskCompletionSource() };
+        var q = new EncodeQueue(b);
+        var running = q.Add(new EncodeRequest("one.mp4", "one.encoded.mp4", EncodePreset.Lecture));
+        var queued = q.Add(new EncodeRequest("two.mp4", "two.encoded.mp4", EncodePreset.Conference));
+        var third = q.Add(new EncodeRequest("three.mp4", "three.encoded.mp4", EncodePreset.RecitationAudio));
+
+        await b.HasBegun.Task;
+        Assert.Equal(EncodeStatus.Queued, queued.Status);
+
+        var changes = 0;
+        q.Changed += (_, _) => changes++;
+        Assert.True(q.Cancel(queued));
+        Assert.Equal(EncodeStatus.Canceled, queued.Status);
+        Assert.True(changes >= 1);
+        // Canceling an already-canceled job is a no-op
+        Assert.False(q.Cancel(queued));
+
+        b.Gate.SetResult();
+        await q.WhenIdleAsync();
+        Assert.Equal(EncodeStatus.Completed, running.Status);
+        Assert.Equal(EncodeStatus.Canceled, queued.Status);
+        Assert.Equal(EncodeStatus.Completed, third.Status);
+        // Only running and third ran (hw once each)
+        Assert.Equal(2, b.Tried.Count);
+    }
+
+    [Fact]
+    public async Task Cancel_on_running_job_cancels_without_fallback_and_returns_false_when_finished()
+    {
+        var b = new Backend { Gate = new TaskCompletionSource() };
+        var q = new EncodeQueue(b);
+        var job = q.Add(R);
+        await b.HasBegun.Task;
+
+        Assert.True(q.Cancel(job));
+        await q.WhenIdleAsync();
+        Assert.Equal(EncodeStatus.Canceled, job.Status);
+        Assert.Single(b.Tried);
+        Assert.False(q.Cancel(job));
+    }
+
+    [Fact]
+    public void DefaultOutputPath_uses_safe_sibling_names_and_avoids_collisions()
+    {
+        var dir = Path.Combine("media", "talks");
+        var src = Path.Combine(dir, "friday.khutbah.mov");
+
+        Assert.Equal(
+            Path.Combine(dir, "friday.khutbah.encoded.mp4"),
+            EncodeQueue.DefaultOutputPath(src, EncodePreset.Lecture, _ => false));
+
+        Assert.Equal(
+            Path.Combine(dir, "friday.khutbah.encoded.m4a"),
+            EncodeQueue.DefaultOutputPath(src, EncodePreset.RecitationAudio, _ => false));
+
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            Path.Combine(dir, "friday.khutbah.encoded.mp4"),
+            Path.Combine(dir, "friday.khutbah.encoded-2.mp4"),
+        };
+        Assert.Equal(
+            Path.Combine(dir, "friday.khutbah.encoded-3.mp4"),
+            EncodeQueue.DefaultOutputPath(src, EncodePreset.Conference, existing.Contains));
+
+        // Audio collisions increment -2, -3 as well
+        var existingAudio = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            Path.Combine(dir, "recitation.encoded.m4a"),
+        };
+        Assert.Equal(
+            Path.Combine(dir, "recitation.encoded-2.m4a"),
+            EncodeQueue.DefaultOutputPath(Path.Combine(dir, "recitation.wav"), EncodePreset.RecitationAudio, existingAudio.Contains));
+    }
+
+    [Fact]
+    public void NextOutputPath_avoids_colliding_with_already_queued_jobs()
+    {
+        var q = new EncodeQueue(new Backend());
+        q.Pause();
+        var src = Path.Combine("clips", "lesson.mov");
+        var first = q.NextOutputPath(src, EncodePreset.Lecture, _ => false);
+        Assert.Equal(Path.Combine("clips", "lesson.encoded.mp4"), first);
+        q.Add(new EncodeRequest(src, first, EncodePreset.Lecture));
+
+        var second = q.NextOutputPath(src, EncodePreset.Lecture, _ => false);
+        Assert.Equal(Path.Combine("clips", "lesson.encoded-2.mp4"), second);
+    }
+
+    [Fact]
     public void Pipeline_uses_the_chosen_encoder_and_quotes_paths()
     {
         var req = new EncodeRequest("/tmp/my clip.mov", "/tmp/out.mp4", EncodePreset.Lecture);

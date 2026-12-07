@@ -16,6 +16,8 @@ public sealed partial class CaptionsViewModel : ObservableObject
     /// <summary>Languages a new draft can be made in.</summary>
     public static readonly IReadOnlyList<string> Languages = new[] { "ar", "en" };
 
+    private const int VideoPageLimit = 50;
+    private const int MaxVideoPages = 40;
     private static readonly Logger Logger = Log.For("captions");
 
     private readonly StudioShellViewModel _shell;
@@ -23,6 +25,7 @@ public sealed partial class CaptionsViewModel : ObservableObject
     private readonly ICaptionsApi _captions;
     private CancellationTokenSource? _onDevice;
     private int _generation;
+    private int _videosGeneration;
 
     [ObservableProperty] private IReadOnlyList<StudioVideo> _videos = Array.Empty<StudioVideo>();
     [ObservableProperty] private StudioVideo? _video;
@@ -45,7 +48,11 @@ public sealed partial class CaptionsViewModel : ObservableObject
         _api = api;
         _captions = captions;
         Transcriber = transcriber;
-        _shell.ChannelChanged += (_, _) => _ = LoadVideosAsync();
+        _shell.ChannelChanged += (_, _) =>
+        {
+            ClearChannelState();
+            _ = LoadVideosAsync();
+        };
     }
 
     public IOnDeviceTranscriber? Transcriber { get; }
@@ -64,8 +71,47 @@ public sealed partial class CaptionsViewModel : ObservableObject
 
     private string? ChannelId => _shell.ActiveChannel?.Id;
 
+    private void ClearChannelState()
+    {
+        Interlocked.Increment(ref _videosGeneration);
+        Interlocked.Increment(ref _generation);
+        Editor = null;
+        Videos = Array.Empty<StudioVideo>();
+        Video = null;
+        Drafts = null;
+        Jobs = Array.Empty<CaptionJob>();
+        Minutes = null;
+        ErrorKey = null;
+        NoticeKey = null;
+        IsLoading = false;
+    }
+
+    /// <summary>Loads all pages of videos for the active channel so the video picker is not capped at 50 videos.</summary>
+    private async Task<IReadOnlyList<StudioVideo>?> ListAllChannelVideosAsync(string channelId, int gen)
+    {
+        var all = new List<StudioVideo>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        string? cursor = null;
+        for (var pageIndex = 0; pageIndex < MaxVideoPages; pageIndex++)
+        {
+            if (gen != _videosGeneration) return null;
+            var page = await _api.ListVideosAsync(new StudioVideoQuery { ChannelId = channelId, Limit = VideoPageLimit, Cursor = cursor });
+            if (gen != _videosGeneration) return null;
+            foreach (var v in page.Items)
+            {
+                if (seen.Add(v.Id)) all.Add(v);
+            }
+
+            if (string.IsNullOrEmpty(page.Cursor) || page.Items.Count == 0) break;
+            cursor = page.Cursor;
+        }
+
+        return gen == _videosGeneration ? all : null;
+    }
+
     public async Task LoadVideosAsync()
     {
+        var gen = Interlocked.Increment(ref _videosGeneration);
         Editor = null;
         if (ChannelId is not { } channel)
         {
@@ -74,21 +120,23 @@ public sealed partial class CaptionsViewModel : ObservableObject
             return;
         }
 
+        ErrorKey = null;
         try
         {
-            var page = await _api.ListVideosAsync(new StudioVideoQuery { ChannelId = channel, Limit = 50 });
-            Videos = page.Items;
+            var loaded = await ListAllChannelVideosAsync(channel, gen);
+            if (loaded == null || gen != _videosGeneration || ChannelId != channel) return;
+            Videos = loaded;
             if (Video == null || Videos.All(v => v.Id != Video.Id)) Video = Videos.FirstOrDefault();
             else await LoadAsync();
         }
         catch (AuthRequiredException)
         {
-            _shell.ReportAuthRequired();
+            if (gen == _videosGeneration) _shell.ReportAuthRequired();
         }
         catch (StudioApiException ex)
         {
             Logger.Warn("videos did not load", ex);
-            ErrorKey = "studio.captions.failed";
+            if (gen == _videosGeneration) ErrorKey = "studio.captions.failed";
         }
     }
 
@@ -103,6 +151,8 @@ public sealed partial class CaptionsViewModel : ObservableObject
     {
         if (Video is not { } video)
         {
+            Interlocked.Increment(ref _generation);
+            IsLoading = false;
             Drafts = null;
             Jobs = Array.Empty<CaptionJob>();
             Minutes = null;
@@ -302,6 +352,7 @@ public sealed partial class CaptionsViewModel : ObservableObject
 
     public void DeleteModel(string id)
     {
+        if (IsBusyOnDevice) return;
         try
         {
             Transcriber?.DeleteModel(id);
@@ -310,6 +361,27 @@ public sealed partial class CaptionsViewModel : ObservableObject
         catch (Exception ex)
         {
             Logger.Warn("model not deleted", ex);
+        }
+    }
+
+    /// <summary>Asks to confirm, then deletes a downloaded on-device model to free disk space.</summary>
+    public async Task DeleteModelAsync(string id)
+    {
+        if (!OnDeviceAvailable || IsBusyOnDevice) return;
+        if (Models.FirstOrDefault(m => m.Id == id) is not { Installed: true }) return;
+        if (!await Confirm("studio.captions.device.removeConfirm", new object[] { id })) return;
+        if (IsBusyOnDevice) return;
+        ErrorKey = null;
+        try
+        {
+            Transcriber!.DeleteModel(id);
+            RefreshModels();
+            NoticeKey = "studio.captions.device.removed";
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn("model not deleted", ex);
+            ErrorKey = "studio.captions.device.removeFailed";
         }
     }
 

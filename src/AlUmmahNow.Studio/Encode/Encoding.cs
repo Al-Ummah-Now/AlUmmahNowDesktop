@@ -51,8 +51,9 @@ public sealed class EncodeJob
 public sealed class EncodeQueue
 {
     private readonly IEncodeBackend _backend;
-    private readonly Queue<EncodeJob> _pending = new();
+    private readonly LinkedList<EncodeJob> _pending = new();
     private readonly object _gate = new();
+    private EncodeJob? _currentJob;
     private CancellationTokenSource? _current;
     private Task _running = Task.CompletedTask;
     private bool _pumping;
@@ -80,7 +81,65 @@ public sealed class EncodeQueue
         }
     }
 
+    /// <summary>True when queued jobs are held until <see cref="Resume"/> is called.</summary>
+    public bool IsPaused
+    {
+        get
+        {
+            lock (_gate) return _paused;
+        }
+    }
+
     public List<EncodeJob> Jobs { get; } = new();
+
+    /// <summary>Thread-safe snapshot of the current job list for UI rendering.</summary>
+    public IReadOnlyList<EncodeJob> Snapshot()
+    {
+        lock (_gate) return Jobs.ToList();
+    }
+
+    /// <summary>
+    /// Derives a safe, non-overwriting sibling output path next to <paramref name="sourcePath"/>
+    /// (e.g. <c>foo.encoded.mp4</c>, or <c>foo.encoded.m4a</c> for audio-only presets), incrementing
+    /// <c>-2</c>, <c>-3</c>, … while the path already exists.
+    /// </summary>
+    public static string DefaultOutputPath(string sourcePath, EncodePreset preset, Func<string, bool>? exists = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
+        ArgumentNullException.ThrowIfNull(preset);
+        exists ??= File.Exists;
+        var dir = Path.GetDirectoryName(sourcePath) ?? "";
+        var stem = Path.GetFileNameWithoutExtension(sourcePath);
+        if (string.IsNullOrWhiteSpace(stem)) stem = "output";
+        var ext = preset.AudioOnly ? ".m4a" : ".mp4";
+
+        bool Collides(string candidate) =>
+            string.Equals(candidate, sourcePath, StringComparison.OrdinalIgnoreCase) || exists(candidate);
+
+        var first = Path.Combine(dir, stem + ".encoded" + ext);
+        if (!Collides(first)) return first;
+
+        for (var n = 2; ; n++)
+        {
+            var next = Path.Combine(dir, $"{stem}.encoded-{n.ToString(CultureInfo.InvariantCulture)}{ext}");
+            if (!Collides(next)) return next;
+        }
+    }
+
+    /// <summary>
+    /// Derives a sibling output path that collides neither with files on disk nor with any job already in this queue.
+    /// </summary>
+    public string NextOutputPath(string sourcePath, EncodePreset preset, Func<string, bool>? fileExists = null)
+    {
+        var checkDisk = fileExists ?? File.Exists;
+        HashSet<string> queuedOutputs;
+        lock (_gate)
+        {
+            queuedOutputs = new HashSet<string>(Jobs.Select(j => j.Request.Output), StringComparer.OrdinalIgnoreCase);
+        }
+
+        return DefaultOutputPath(sourcePath, preset, p => checkDisk(p) || queuedOutputs.Contains(p));
+    }
 
     public EncodeJob Add(EncodeRequest request)
     {
@@ -88,7 +147,7 @@ public sealed class EncodeQueue
         lock (_gate)
         {
             Jobs.Add(job);
-            _pending.Enqueue(job);
+            _pending.AddLast(job);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -99,13 +158,68 @@ public sealed class EncodeQueue
     /// <summary>Holds queued jobs. The running job finishes.</summary>
     public void Pause()
     {
-        lock (_gate) _paused = true;
+        bool changed;
+        lock (_gate)
+        {
+            changed = !_paused;
+            _paused = true;
+        }
+
+        if (changed) Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public void Resume()
     {
-        lock (_gate) _paused = false;
+        bool changed;
+        lock (_gate)
+        {
+            changed = _paused;
+            _paused = false;
+        }
+
+        if (changed) Changed?.Invoke(this, EventArgs.Empty);
         Pump();
+    }
+
+    /// <summary>
+    /// Cancels <paramref name="job"/>: if it is queued, marks it <see cref="EncodeStatus.Canceled"/> and removes it
+    /// from the pending queue; if it is currently running, cancels its run. Returns false for already-finished jobs.
+    /// </summary>
+    public bool Cancel(EncodeJob job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        CancellationTokenSource? cancelCurrent = null;
+        var changed = false;
+        lock (_gate)
+        {
+            if (ReferenceEquals(_currentJob, job) && job.Status == EncodeStatus.Running)
+            {
+                cancelCurrent = _current;
+            }
+            else if (_pending.Remove(job))
+            {
+                job.Status = EncodeStatus.Canceled;
+                job.Remaining = null;
+                changed = true;
+            }
+        }
+
+        if (cancelCurrent != null)
+        {
+            try
+            {
+                cancelCurrent.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // It has just ended
+            }
+
+            return true;
+        }
+
+        if (changed) Changed?.Invoke(this, EventArgs.Empty);
+        return changed;
     }
 
     public void CancelCurrent()
@@ -172,8 +286,10 @@ public sealed class EncodeQueue
         job = null;
         cancel = null;
         if (_paused || _pending.Count == 0) return false;
-        job = _pending.Dequeue();
+        job = _pending.First!.Value;
+        _pending.RemoveFirst();
         job.Status = EncodeStatus.Running;
+        _currentJob = job;
         cancel = _current = new CancellationTokenSource();
         return true;
     }
@@ -199,6 +315,7 @@ public sealed class EncodeQueue
             lock (_gate)
             {
                 _current = null;
+                _currentJob = null;
                 if (!TakeNext(out next, out nextCancel)) _pumping = false;
             }
 

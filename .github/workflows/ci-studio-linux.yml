@@ -284,6 +284,14 @@ jobs:
           done
           grep -P "^button\tUpload 3 videos$" artifacts/studio/upload-staged-en.atspi.txt
           grep -P "^button\tTranscribe on the server$" artifacts/studio/captions-en-dark.atspi.txt
+          # Captions (§16): installed whisper model row and its Remove button in both languages.
+          grep -P "^label\t.*base-q5_1" artifacts/studio/captions-en-dark.atspi.txt
+          grep -P "^button\tRemove$" artifacts/studio/captions-en-dark.atspi.txt
+          grep -P "^label\t.*base-q5_1" artifacts/studio/captions-ar-dark.atspi.txt
+          grep -P "^button\tإزالة$" artifacts/studio/captions-ar-dark.atspi.txt
+          # Encode (§16): Add file button on the Encode page in both languages.
+          grep -P "^button\tAdd file…$" artifacts/studio/encode-en.atspi.txt
+          grep -P "^button\tإضافة ملف…$" artifacts/studio/encode-ar.atspi.txt
           # Social: every section's own controls are named for screen readers in both languages.
           grep -P "^button\tNew secret$" artifacts/studio/social-en.atspi.txt
           grep -P "^button\tسرّ جديد$" artifacts/studio/social-ar.atspi.txt
@@ -502,9 +510,13 @@ jobs:
           if [ "$LANG_SHOTS" = en ]; then
           # The time the first video publishes at and the days of its month are named, in the language and its digits.
           for t in "First video publishes" "Sunday, November 22, 2026" "Previous month" "combo box	Hour" "combo box	Minute" "combo box	AM or PM"; do grep -F "$t" artifacts/review/linux-uploads-schedulepick-en-light-1440x900.atspi.txt; done
+          # Encode (§16): Add file, Pause and Cancel controls on an active encode queue.
+          for t in "button	Add file…" "button	Pause" "button	Cancel"; do grep -P "^$t$" artifacts/review/linux-encode-active-en-dark-1440x900.atspi.txt; done
           fi
           if [ "$LANG_SHOTS" = ar ]; then
           for t in "يُنشر أول مرئي في" "الأحد، ٢٢ نوفمبر ٢٠٢٦" "الشهر السابق" "combo box	الساعة" "combo box	الدقيقة" "combo box	صباحًا أو مساءً"; do grep -F "$t" artifacts/review/linux-uploads-schedulepick-ar-light-1440x900.atspi.txt; done
+          # Encode (§16): Add file, Pause and Cancel controls on an active encode queue.
+          for t in "button	إضافة ملف…" "button	إيقاف مؤقت" "button	إلغاء"; do grep -P "^$t$" artifacts/review/linux-encode-active-ar-dark-1440x900.atspi.txt; done
           fi
           if [ "$LANG_SHOTS" = en ]; then
           # Days in US order, as on the web.
