@@ -52,6 +52,7 @@ public sealed class StudioWindow
     // Back and Forward beside the app's name (owner 2026-12-07); they follow StudioPages.History.
     private readonly Gtk.Button _back = Gtk.Button.NewFromIconName("go-previous-symbolic");
     private readonly Gtk.Button _forward = Gtk.Button.NewFromIconName("go-next-symbolic");
+    private readonly Gtk.Box _history = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
 
     public StudioWindow(Adw.Application app, Localizer l, StudioShellViewModel shell, string? banner)
     {
@@ -251,7 +252,7 @@ public sealed class StudioWindow
     /// </summary>
     private Gtk.Box HistoryButtons()
     {
-        var box = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        var box = _history;
         box.AddCssClass("linked");
         box.AddCssClass("history");
         box.SetValign(Gtk.Align.Center);
@@ -587,7 +588,9 @@ public sealed class StudioWindow
         });
         var ready = state == ShellState.Ready;
         _sidebar.SetVisible(ready);
+        // Back and Forward come and go with the search: not on the sign-in, loading or error screens, or a forced update.
         _searchBox.SetVisible(ready && _updates?.IsForced != true);
+        _history.SetVisible(_searchBox.GetVisible());
         if (ready && !_readySettled)
         {
             // The signed-in Studio replaces the sign-in state: settle once its widgets exist.

@@ -55,6 +55,7 @@ internal sealed class StudioWindow
     // Back and Forward beside the app's name (owner 2026-12-07); they follow StudioPages.History.
     private Button _back = null!;
     private Button _forward = null!;
+    private readonly StackPanel _history = new() { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
     private readonly List<ListViewItem> _order = new();
     private StudioPages? _studioPages;
     private bool _syncingPages;
@@ -319,7 +320,7 @@ internal sealed class StudioWindow
         icon.Source = bitmap;
         app.Children.Add(icon);
         app.Children.Add(new TextBlock { Text = _l["studio.name"], Foreground = LanternGlass.Brush(LanternGlass.C(_header.Text), HighContrastRole.Text), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
-        var history = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        var history = _history;
         _back = HistoryButton("\uE72B", _l["studio.nav.back"], _l["studio.nav.back.tip"], "NavBackButton", "Alt+Left", () => GoBack());
         _forward = HistoryButton("\uE72A", _l["studio.nav.forward"], _l["studio.nav.forward.tip"], "NavForwardButton", "Alt+Right", () => GoForward());
         history.Children.Add(_back);
@@ -338,8 +339,9 @@ internal sealed class StudioWindow
 
     /// <summary>
     /// Back or Forward on the night band: a 36 px square button in the header's icon colour, nav-hover on hover and
-    /// nav-active on press, as the caption buttons beside it; dimmed while there is no page to go to. The arrow turns
-    /// with the reading direction (in Arabic Back points right).
+    /// nav-active on press, as the caption buttons beside it; greyed while there is no page to go to. The arrow turns
+    /// with the reading direction (in Arabic Back points right). Disabled, the arrow is the icon colour at 40 % alpha,
+    /// and the system's GrayText in high contrast: no opacity, which high contrast does not allow.
     /// </summary>
     private Button HistoryButton(string glyph, string name, string tip, string id, string keys, Action click)
     {
@@ -363,7 +365,7 @@ internal sealed class StudioWindow
         button.Resources["ButtonBackgroundDisabled"] = clear;
         button.Resources["ButtonForegroundPointerOver"] = LanternGlass.Brush(LanternGlass.C(h.Text), HighContrastRole.HighlightText);
         button.Resources["ButtonForegroundPressed"] = LanternGlass.Brush(LanternGlass.C(h.ActiveText), HighContrastRole.HighlightText);
-        button.Resources["ButtonForegroundDisabled"] = icon;
+        button.Resources["ButtonForegroundDisabled"] = SystemBrushes.Disabled(LanternGlass.C(h.Icon.WithAlpha(0.4)));
         button.Resources["ButtonBorderBrushPointerOver"] = clear;
         button.Resources["ButtonBorderBrushPressed"] = clear;
         button.Resources["ButtonBorderBrushDisabled"] = clear;
@@ -375,15 +377,12 @@ internal sealed class StudioWindow
         return button;
     }
 
-    /// <summary>Back and Forward are enabled while there is a page to go to; dimmed (in high contrast too) when not.</summary>
+    /// <summary>Back and Forward are enabled while there is a page to go to; greyed (GrayText in high contrast) when not.</summary>
     private void RenderHistory()
     {
         if (_back == null) return;
-        foreach (var (button, can) in new[] { (_back, _studioPages?.CanGoBack == true), (_forward, _studioPages?.CanGoForward == true) })
-        {
-            button.IsEnabled = can;
-            button.Opacity = can ? 1 : 0.4;
-        }
+        _back.IsEnabled = _studioPages?.CanGoBack == true;
+        _forward.IsEnabled = _studioPages?.CanGoForward == true;
     }
 
     /// <summary>Back (the header button, Alt+Left, a CI scene): the previous page shown. False when there is none.</summary>
@@ -498,9 +497,11 @@ internal sealed class StudioWindow
 
     private void UpdatePassthrough()
     {
-        if (_search.XamlRoot is not { } root || _search.ActualWidth <= 0) return;
+        if (_titleBar.XamlRoot is not { } root) return;
         var rects = new List<global::Windows.Graphics.RectInt32>();
-        foreach (var element in new FrameworkElement[] { _search, _back, _forward })
+        // Only what is shown takes clicks: on the sign-in screen the search, Back and Forward are hidden and the band drags.
+        var shown = _search.Visibility == Visibility.Visible ? new FrameworkElement[] { _search, _back, _forward } : Array.Empty<FrameworkElement>();
+        foreach (var element in shown)
         {
             if (element is not { ActualWidth: > 0 } || element.XamlRoot == null) continue;
             var bounds = element.TransformToVisual(null).TransformBounds(new global::Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
@@ -762,7 +763,9 @@ internal sealed class StudioWindow
             ShellState.NeedsReauth => Status(_l["studio.shell.reauthTitle"], _l.Format("studio.shell.reauthBody", Localizer.Isolate(_shell.ActiveAccountName ?? "")), SignInActions()),
             _ => _studio,
         });
-        _search.Visibility = _shell.State == ShellState.Ready && _updates?.IsForced != true ? Visibility.Visible : Visibility.Collapsed;
+        // Back and Forward come and go with the search: not on the sign-in, loading or error screens, or a forced update.
+        _search.Visibility = _history.Visibility = _shell.State == ShellState.Ready && _updates?.IsForced != true ? Visibility.Visible : Visibility.Collapsed;
+        UpdatePassthrough();
         if (_shell.State == ShellState.Ready && !_readySettled)
         {
             // The signed-in Studio replaces the sign-in state: settle once its controls exist.
