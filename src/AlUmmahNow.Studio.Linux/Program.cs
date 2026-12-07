@@ -242,7 +242,15 @@ app.OnActivate += (_, _) =>
                 settingsStore.Save(settings);
             });
     var uploadsVm = new UploadsViewModel(shell, api, uploadServiceFor, Path.Combine(stateDir, demo ? "demo" : "studio"),
-        demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null) { PreEncoder = preEncoder };
+        demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
+    {
+        PreEncoder = preEncoder,
+        // The form's thumbnails, templates and AI category (web videoUpload parity)
+        Thumbnails = editServices.Edit,
+        Frames = new GstFrameGrabber(),
+        TemplatesApi = channelSettingsApi,
+        FormApi = editServices.Edit as IUploadFormApi,
+    };
     var padCss = Gtk.CssProvider.New();
     padCss.LoadFromString(".aun-pad { padding: 12px 14px; }");
     Gtk.StyleContext.AddProviderForDisplay(Gdk.Display.GetDefault()!, padCss, 600);
@@ -530,6 +538,7 @@ app.OnActivate += (_, _) =>
             var s when ServerProjectScenes.Is(s) => ServerProjectScenes.Ok(serverProjectVm, editorVm, s),
             _ => true,
         },
+        StudioPages.Uploads when UploadPage.IsUploadScene(scene) => uploads.UploadSceneOk(scene),
         _ => scene != "preencode" || uploadsVm.Items.Any(i => preEncoder?.StatusOf(i.Id) != null),
     };
 #endif
@@ -640,6 +649,7 @@ app.OnActivate += (_, _) =>
             }
             // The uploads card fits under the drop zone, so the page stays at the top: the frame shows the whole page head.
             else if (scene == "preencode") uploadsVm.Start();
+            else if (UploadPage.IsUploadScene(scene)) _ = uploads.RunUploadSceneAsync(scene);
             else if (scene == "signout") window.AskSignOut();
             else if (scene == "searchfocus") window.FocusSearch();
             else if (scene is "schedulepick" or "schedulesoon" or "schedulesoonpick" || (scene == "scheduled" && pages.Current == StudioPages.Uploads)) uploads.RunScene(scene);

@@ -18,6 +18,21 @@ namespace AlUmmahNow.CoreBridge.Studio
         public IReadOnlyList<string> Tags { get; set; } = Array.Empty<string>();
         public string? Category { get; set; }
 
+        /// <summary>Initiate's <c>titleLocalized</c>: <c>en</c> and <c>ar</c> titles (an empty one is left out).</summary>
+        public IReadOnlyDictionary<string, string> TitleLocalized { get; set; } = new Dictionary<string, string>();
+
+        /// <summary>Initiate's <c>descriptionLocalized</c>.</summary>
+        public IReadOnlyDictionary<string, string> DescriptionLocalized { get; set; } = new Dictionary<string, string>();
+
+        /// <summary>
+        /// Initiate's <c>visibility</c>: <c>public</c>, <c>unlisted</c> or <c>private</c> (it wins over <see cref="IsPublic"/>);
+        /// null sends <see cref="IsPublic"/> alone.
+        /// </summary>
+        public string? Visibility { get; set; }
+
+        /// <summary>Initiate's <c>isDraft</c> ("Save as draft"): saved without publishing; a draft is always private.</summary>
+        public bool IsDraft { get; set; }
+
         /// <summary>Higher uploads first.</summary>
         public int Priority { get; set; }
     }

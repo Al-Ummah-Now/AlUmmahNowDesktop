@@ -3,13 +3,19 @@ using AlUmmahNow.App.Theme;
 using System.Globalization;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
+#if DEMO_HOOKS
+using AlUmmahNow.Studio.Demo;
+#endif
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Globalization.NumberFormatting;
+using Windows.Storage.Streams;
 using Path = System.IO.Path;
 
 namespace AlUmmahNow.Studio.WindowsApp;
@@ -44,14 +50,19 @@ internal sealed class UploadPage
     private readonly StackPanel _scheduleRow = new() { Spacing = 6, Visibility = Visibility.Collapsed };
     private readonly CheckBox _recursive;
     private readonly Dictionary<string, QueueRow> _rows = new();
+    private readonly Dictionary<string, StagedRow> _stagedRows = new(StringComparer.Ordinal);
+    private readonly Func<Task<string?>> _pickImage;
     private IReadOnlyList<PlannedUpload>? _renderedStaged;
+    // The form shows values the view-model set (a template, the AI's category): its own handlers stay quiet meanwhile
+    private bool _syncing;
 
-    public UploadPage(Localizer l, UploadsViewModel vm, StudioShellViewModel shell, Func<XamlRoot?> root, Func<Task<IReadOnlyList<string>>> pickFiles, Func<Task<string?>> pickFolder, Action<string?> rememberWatchFolder)
+    public UploadPage(Localizer l, UploadsViewModel vm, StudioShellViewModel shell, Func<XamlRoot?> root, Func<Task<IReadOnlyList<string>>> pickFiles, Func<Task<string?>> pickFolder, Func<Task<string?>> pickImage, Action<string?> rememberWatchFolder)
     {
         _l = l;
         _vm = vm;
         _shell = shell;
         _root = root;
+        _pickImage = pickImage;
         _direction = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         // Lantern Glass: files and the queue on the left, "Set for all" on the right; card actions in each footer.
         Root = new Grid { ColumnSpacing = 20, Padding = new Thickness(16, 4, 16, 8) };
@@ -186,6 +197,21 @@ internal sealed class UploadPage
                 case nameof(UploadsViewModel.Playlists): RenderPlaylists(); break;
                 case nameof(UploadsViewModel.ErrorKey): RenderError(); break;
                 case nameof(UploadsViewModel.WatchFolder): RenderWatching(); break;
+                case nameof(UploadsViewModel.Templates):
+                case nameof(UploadsViewModel.TemplateId):
+                case nameof(UploadsViewModel.TemplateInputs):
+                case nameof(UploadsViewModel.TemplatesFailed):
+                    RenderTemplates();
+                    break;
+                case nameof(UploadsViewModel.DefaultsVersion): SyncDefaults(); break;
+                case nameof(UploadsViewModel.CategorySuggestion):
+                case nameof(UploadsViewModel.CategorySuggesting):
+                case nameof(UploadsViewModel.CategoryAiApplied):
+                    RenderCategoryNote();
+                    break;
+                case nameof(UploadsViewModel.ThumbnailsVersion):
+                    foreach (var row in _stagedRows.Values) row.RenderThumbnail();
+                    break;
             }
         };
         _shell.ChannelChanged += (_, _) => RenderStaged();
@@ -194,6 +220,9 @@ internal sealed class UploadPage
         RenderPlaylists();
         RenderWatching();
         RenderError();
+        RenderTemplates();
+        RenderCategoryNote();
+        _ = _vm.LoadTemplatesAsync();
     }
 
     public Grid Root { get; }
@@ -213,9 +242,51 @@ internal sealed class UploadPage
             _pick.Hour = 0;
         }
 
-        // Not before the row that the month opens from has its place
-        if (scene.EndsWith("pick", StringComparison.Ordinal)) _scheduleRow.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _picker?.Open());
+        // Bring the schedule fields into view (the §15 fields above push them below a 700–900 px frame),
+        // then open the month picker on the next tick once the scroll has settled.
+        var pick = scene.EndsWith("pick", StringComparison.Ordinal);
+        _scheduleRow.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _scheduleRow.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = pick ? 0.85 : 0.7, AnimationDesired = false });
+            if (pick) _scheduleRow.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _picker?.Open());
+        });
     }
+
+#if DEMO_HOOKS
+    /// <summary>CI screenshots of the form's parity (§15): a file's details, a template's inputs and its values, the options.</summary>
+    public static bool IsUploadScene(string scene) => UploadScenes.Is(scene);
+
+    public async Task RunUploadSceneAsync(string scene)
+    {
+        await UploadScenes.RunAsync(_vm, scene, _l.Language);
+        switch (scene)
+        {
+            case UploadScenes.Details when _stagedRows.Values.FirstOrDefault() is { } first:
+                first.Details.IsExpanded = true;
+                first.TitleAr.Text = UploadScenes.ArabicTitle;
+                first.DescriptionEn.Text = UploadScenes.EnglishDescription;
+                break;
+            case UploadScenes.Template when _templateEntries != null:
+                foreach (var (key, value) in UploadScenes.Inputs(_l.Language))
+                {
+                    if (_templateEntries.TryGetValue(key, out var entry)) entry.Text = value;
+                }
+
+                break;
+            case UploadScenes.Options:
+                // The options are low in the form: bring them into view
+                _comments?.StartBringIntoView();
+                break;
+        }
+    }
+
+    public bool UploadSceneOk(string scene) => UploadScenes.Ok(_vm, scene) && scene switch
+    {
+        UploadScenes.Template => _templateEntries is { Count: > 0 } e && e.Values.All(x => x.Text.Length > 0),
+        UploadScenes.Details => _stagedRows.Values.FirstOrDefault() is { } first && first.Details.IsExpanded && first.TitleAr.Text.Length > 0,
+        _ => true,
+    };
+#endif
 
     /// <summary>CI's scenarios: what the field shows is what the scene is of.</summary>
     public bool ScheduleIs(string scene) => scene switch
@@ -276,58 +347,118 @@ internal sealed class UploadPage
     {
         var panel = new StackPanel { Spacing = 12 };
 
-        var title = new TextBox { Header = _l["studio.upload.titlePattern"], Text = D.TitlePattern, Description = Hint(TitlePatternHint(_l)) };
-        title.TextChanged += (_, _) =>
+        // The account's upload defaults (web TemplateSelector): the default one fills the form when they load
+        _template = new ComboBox { Header = _l["studio.upload.template"], HorizontalAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetAutomationId(_template, "UploadTemplate");
+        _template.SelectionChanged += (_, _) =>
         {
-            D.TitlePattern = title.Text;
-            _vm.ApplyDefaults();
+            if (_syncing || _template.SelectedIndex < 0) return;
+            var i = _template.SelectedIndex;
+            var id = i <= 0 || i > _vm.Templates.Count ? null : _vm.Templates[i - 1].Id;
+            if (id != _vm.TemplateId) _vm.SelectTemplate(id);
         };
-        panel.Children.Add(title);
+        panel.Children.Add(_template);
+        panel.Children.Add(_templateNote);
+        panel.Children.Add(_templateInputs);
 
-        var description = new TextBox { Header = _l["studio.upload.description"], AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 72 };
-        description.TextChanged += (_, _) =>
+        _title.Header = _l["studio.upload.titlePattern"];
+        _title.Text = D.TitlePattern;
+        _title.Description = Hint(TitlePatternHint(_l));
+        // A TextBox tells of its text later than it changes: a value the form was given is not taken again
+        _title.TextChanged += (_, _) => Take(_title.Text != D.TitlePattern, () => D.TitlePattern = _title.Text);
+        panel.Children.Add(_title);
+
+        // The Arabic title, right to left whatever the interface's direction
+        _titleAr.Header = _l["studio.upload.titlePatternAr"];
+        _titleAr.Text = D.TitlePatternAr;
+        _titleAr.Description = Hint(_l["studio.upload.titlePatternArHint"]);
+        AutomationProperties.SetAutomationId(_titleAr, "TitlePatternAr");
+        _titleAr.TextChanged += (_, _) => Take(_titleAr.Text != D.TitlePatternAr, () => D.TitlePatternAr = _titleAr.Text);
+        panel.Children.Add(_titleAr);
+
+        _description.Header = _l["studio.upload.description"];
+        _description.TextChanged += (_, _) => Take(_description.Text != D.Description, () => D.Description = _description.Text);
+        panel.Children.Add(_description);
+        _descriptionAr.Header = _l["studio.upload.descriptionAr"];
+        _descriptionAr.TextChanged += (_, _) => Take(_descriptionAr.Text != D.DescriptionAr, () => D.DescriptionAr = _descriptionAr.Text);
+        panel.Children.Add(_descriptionAr);
+
+        _category = new ComboBox { Header = _l["studio.upload.category"], ItemsSource = _categories.Select(c => c == null ? _l["studio.upload.none"] : _l["studio.category." + c]).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetAutomationId(_category, "UploadCategory");
+        _category.SelectionChanged += (_, _) =>
         {
-            D.Description = description.Text;
-            _vm.ApplyDefaults();
+            var picked = _categories[Math.Max(0, _category.SelectedIndex)];
+            if (_syncing || picked == D.Category) return;
+            _vm.PickCategory(picked);
         };
-        panel.Children.Add(description);
+        panel.Children.Add(_category);
+        panel.Children.Add(_categoryNote);
 
         var row = new Grid { ColumnSpacing = 10, RowSpacing = 12 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var categories = new[] { (string?)null }.Concat(StudioCatalog.Categories).ToList();
-        var category = new ComboBox { Header = _l["studio.upload.category"], ItemsSource = categories.Select(c => c == null ? _l["studio.upload.none"] : _l["studio.category." + c]).ToList(), SelectedIndex = 0, MinWidth = 200 };
-        category.SelectionChanged += (_, _) =>
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _language = new ComboBox { Header = _l["studio.upload.language"], ItemsSource = _languages.Select(c => c == null ? _l["studio.upload.none"] : _l["studio.language." + c]).ToList(), SelectedIndex = 0 };
+        _language.SelectionChanged += (_, _) =>
         {
-            D.Category = categories[Math.Max(0, category.SelectedIndex)];
+            var picked = _languages[Math.Max(0, _language.SelectedIndex)];
+            if (_syncing || picked == D.Language) return;
+            D.Language = picked;
             _vm.ApplyDefaults();
         };
-        var languages = new[] { (string?)null }.Concat(StudioCatalog.Languages).ToList();
-        var language = new ComboBox { Header = _l["studio.upload.language"], ItemsSource = languages.Select(c => c == null ? _l["studio.upload.none"] : _l["studio.language." + c]).ToList(), SelectedIndex = 0, MinWidth = 160 };
-        language.SelectionChanged += (_, _) =>
+        // Short or video (web VideoFormatChoice): Auto lets the server decide from length and shape
+        var format = _format = new ComboBox { Header = _l["studio.edit.format.label"], ItemsSource = Formats_.Select(f => _l["studio.edit.format." + UploadWire.Format(f)]).ToList(), SelectedIndex = Array.IndexOf(Formats_, D.Format) };
+        AutomationProperties.SetAutomationId(format, "UploadFormat");
+        format.SelectionChanged += (_, _) =>
         {
-            D.Language = languages[Math.Max(0, language.SelectedIndex)];
+            var picked = Formats_[Math.Max(0, format.SelectedIndex)];
+            if (_syncing || picked == D.Format) return;
+            D.Format = picked;
             _vm.ApplyDefaults();
         };
-        var visibilities = new[] { UploadVisibility.Private, UploadVisibility.Public, UploadVisibility.Scheduled };
-        var visibility = _visibility = new ComboBox { Header = _l["studio.upload.visibility"], ItemsSource = visibilities.Select(v => _l["studio.upload.visibility." + v.ToString().ToLowerInvariant()]).ToList(), SelectedIndex = 0, MinWidth = 160 };
+        // Scheduled keeps its place (the CI scenes pick it third); Unlisted and Save as draft follow
+        var visibility = _visibility = new ComboBox { Header = _l["studio.upload.visibility"], ItemsSource = Visibilities.Select(v => _l["studio.upload.visibility." + v.ToString().ToLowerInvariant()]).ToList(), SelectedIndex = Math.Max(0, Array.IndexOf(Visibilities, D.Visibility)) };
+        AutomationProperties.SetAutomationId(visibility, "UploadVisibility");
         visibility.SelectionChanged += (_, _) =>
         {
-            D.Visibility = visibilities[Math.Max(0, visibility.SelectedIndex)];
-            _scheduleRow.Visibility = D.Visibility == UploadVisibility.Scheduled ? Visibility.Visible : Visibility.Collapsed;
+            var picked = Visibilities[Math.Max(0, visibility.SelectedIndex)];
+            if (!_syncing && picked != D.Visibility)
+            {
+                D.Visibility = picked;
+                _vm.ApplyDefaults();
+            }
+
+            RenderVisibility();
+        };
+        // Comments (web BatchSetValuesPanel): the channel's own setting unless one is chosen
+        var comments = _comments = new ComboBox { Header = _l["studio.edit.comments.label"], ItemsSource = CommentChoices.Select(c => c == null ? _l["studio.upload.comments.default"] : _l["studio.edit.comments." + UploadWire.Comments(c.Value)]).ToList(), SelectedIndex = Array.IndexOf(CommentChoices, D.Comments) };
+        AutomationProperties.SetAutomationId(comments, "UploadComments");
+        comments.SelectionChanged += (_, _) =>
+        {
+            var picked = CommentChoices[Math.Max(0, comments.SelectedIndex)];
+            if (_syncing || picked == D.Comments) return;
+            D.Comments = picked;
             _vm.ApplyDefaults();
         };
-        category.HorizontalAlignment = language.HorizontalAlignment = visibility.HorizontalAlignment = HorizontalAlignment.Stretch;
-        category.MinWidth = language.MinWidth = visibility.MinWidth = 0;
-        Grid.SetColumn(language, 1);
+        foreach (var box in new[] { _language, format, visibility, comments })
+        {
+            box.HorizontalAlignment = HorizontalAlignment.Stretch;
+            box.MinWidth = 0;
+        }
+
+        Grid.SetColumn(format, 1);
         Grid.SetRow(visibility, 1);
         Grid.SetColumnSpan(visibility, 2);
-        row.Children.Add(category);
-        row.Children.Add(language);
+        Grid.SetRow(_visibilityHint, 2);
+        Grid.SetColumnSpan(_visibilityHint, 2);
+        row.Children.Add(_language);
+        row.Children.Add(format);
         row.Children.Add(visibility);
+        row.Children.Add(_visibilityHint);
         panel.Children.Add(row);
+        panel.Children.Add(comments);
 
         D.TimeZone = Formats.LocalTimeZone();
         D.ScheduleStart ??= SchedulePick.TomorrowMorning(_vm.Now);
@@ -380,14 +511,161 @@ internal sealed class UploadPage
         panel.Children.Add(arabicPlaylist);
         panel.Children.Add(create);
 
-        var tags = new TextBox { Header = _l["studio.upload.tags"] };
-        tags.TextChanged += (_, _) =>
+        _tags.Header = _l["studio.upload.tags"];
+        _tags.TextChanged += (_, _) =>
         {
-            D.Tags = UploadPlanner.ParseTags(tags.Text);
-            _vm.ApplyDefaults();
+            var tags = UploadPlanner.ParseTags(_tags.Text);
+            Take(!tags.SequenceEqual(D.Tags), () => D.Tags = tags);
         };
-        panel.Children.Add(tags);
+        panel.Children.Add(_tags);
+        SyncDefaults();
         return panel;
+    }
+
+    private static readonly UploadVisibility[] Visibilities =
+        { UploadVisibility.Private, UploadVisibility.Public, UploadVisibility.Scheduled, UploadVisibility.Unlisted, UploadVisibility.Draft };
+
+    private static readonly UploadFormat[] Formats_ = { UploadFormat.Auto, UploadFormat.Short, UploadFormat.Video };
+
+    private static readonly UploadComments?[] CommentChoices = { null, UploadComments.On, UploadComments.Held, UploadComments.Off };
+
+    private readonly List<string?> _categories = new[] { (string?)null }.Concat(StudioCatalog.Categories).ToList();
+    private readonly List<string?> _languages = new[] { (string?)null }.Concat(StudioCatalog.Languages).ToList();
+    private ComboBox _template = null!;
+    private readonly TextBlock _templateNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed }.Dim(0.8);
+    private readonly StackPanel _templateInputs = new() { Spacing = 8, Visibility = Visibility.Collapsed };
+    private readonly TextBox _title = new();
+    private readonly TextBox _titleAr = new() { FlowDirection = FlowDirection.RightToLeft };
+    private readonly TextBox _description = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 72 };
+    private readonly TextBox _descriptionAr = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 72, FlowDirection = FlowDirection.RightToLeft };
+    private ComboBox _category = null!;
+    private readonly StackPanel _categoryNote = new() { Spacing = 6, Visibility = Visibility.Collapsed };
+    private ComboBox _language = null!;
+    private ComboBox? _format;
+    private ComboBox? _comments;
+    private readonly TextBlock _visibilityHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed }.Dim(0.8);
+    private readonly TextBox _tags = new();
+#if DEMO_HOOKS
+    private Dictionary<string, TextBox>? _templateEntries;
+#endif
+
+    /// <summary>A typed change the form does not have yet: kept, and the staged files planned again.</summary>
+    private void Take(bool changed, Action set)
+    {
+        if (_syncing || !changed) return;
+        set();
+        _vm.ApplyDefaults();
+    }
+
+    private void RenderVisibility()
+    {
+        var v = D.Visibility;
+        _scheduleRow.Visibility = v == UploadVisibility.Scheduled ? Visibility.Visible : Visibility.Collapsed;
+        Ui.Status(_visibilityHint, v switch
+        {
+            UploadVisibility.Unlisted => _l["studio.upload.visibilityHint.unlisted"],
+            UploadVisibility.Draft => _l["studio.upload.visibilityHint.draft"],
+            UploadVisibility.Scheduled => _l["studio.upload.visibilityHint.scheduled"],
+            _ => null,
+        });
+    }
+
+    /// <summary>The template picker: None, then the account's templates; a template with input variables asks for them.</summary>
+    private void RenderTemplates()
+    {
+        _syncing = true;
+        try
+        {
+            _template.ItemsSource = new[] { _l["studio.upload.templateNone"] }
+                .Concat(_vm.Templates.Select(t => t.IsDefault ? _l.Format("studio.upload.templateDefault", t.NameIn(_l.Language)) : t.NameIn(_l.Language))).ToList();
+            var index = _vm.TemplateId is { } id ? _vm.Templates.ToList().FindIndex(t => t.Id == id) + 1 : 0;
+            _template.SelectedIndex = Math.Max(0, index);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+
+        Ui.Status(_templateNote, _vm.TemplatesFailed ? _l["studio.upload.templatesFailed"]
+            : _vm.TemplateId != null && _vm.TemplateInputs.Count == 0 ? _l["studio.upload.templateApplied"] : null);
+        _templateInputs.Children.Clear();
+        _templateInputs.Visibility = _vm.TemplateInputs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_vm.TemplateInputs.Count == 0) return;
+        _templateInputs.Children.Add(new TextBlock { Text = _l["studio.upload.templateInputs"], TextWrapping = TextWrapping.Wrap });
+        var entries = new Dictionary<string, TextBox>();
+        foreach (var variable in _vm.TemplateInputs)
+        {
+            var entry = new TextBox { Header = _l["studio.uploadDefaults.variable." + variable.Key], PlaceholderText = _l["studio.uploadDefaults.variable." + variable.Key + ".example"] };
+            AutomationProperties.SetAutomationId(entry, "TemplateInput-" + variable.Key);
+            entries[variable.Key] = entry;
+            _templateInputs.Children.Add(entry);
+        }
+
+        _templateInputs.Children.Add(Ui.Button(_l["studio.upload.templateApply"], () => _vm.ApplyTemplate(entries.ToDictionary(e => e.Key, e => e.Value.Text)), accent: true, id: "ApplyTemplate"));
+#if DEMO_HOOKS
+        _templateEntries = entries;
+#endif
+    }
+
+    /// <summary>Shows the defaults again after the view-model changed them (a template, the AI's category).</summary>
+    private void SyncDefaults()
+    {
+        _syncing = true;
+        try
+        {
+            if (_title.Text != D.TitlePattern) _title.Text = D.TitlePattern;
+            if (_titleAr.Text != D.TitlePatternAr) _titleAr.Text = D.TitlePatternAr;
+            if (_description.Text != D.Description) _description.Text = D.Description;
+            if (_descriptionAr.Text != D.DescriptionAr) _descriptionAr.Text = D.DescriptionAr;
+            _category.SelectedIndex = Math.Max(0, _categories.IndexOf(D.Category));
+            _language.SelectedIndex = Math.Max(0, _languages.IndexOf(D.Language));
+            if (_visibility != null) _visibility.SelectedIndex = Math.Max(0, Array.IndexOf(Visibilities, D.Visibility));
+            if (_format != null) _format.SelectedIndex = Math.Max(0, Array.IndexOf(Formats_, D.Format));
+            if (_comments != null) _comments.SelectedIndex = Math.Max(0, Array.IndexOf(CommentChoices, D.Comments));
+            if (!UploadPlanner.ParseTags(_tags.Text).SequenceEqual(D.Tags)) _tags.Text = string.Join(_l.IsRtl ? "، " : ", ", D.Tags);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+
+        RenderVisibility();
+        RenderCategoryNote();
+    }
+
+    /// <summary>
+    /// Under the category (web CategorySelector): the AI is asking, its choice with how sure it is, or the options it
+    /// offers when it is not sure.
+    /// </summary>
+    private void RenderCategoryNote()
+    {
+        _categoryNote.Children.Clear();
+        if (_vm.AiCategoryOn)
+        {
+            if (_vm.CategorySuggesting && D.Category == null)
+            {
+                _categoryNote.Children.Add(Ui.Text(_l["studio.edit.category.suggesting"], dim: true));
+            }
+            else if (_vm.SuggestionPercent is int percent)
+            {
+                _categoryNote.Children.Add(Ui.Text(_l.Join(_l["studio.edit.category.suggestedByAi"], _l.Format("studio.edit.category.confidence", percent)), dim: true));
+            }
+            else if (D.Category == null && _vm.CategorySuggestion is { LowConfidence: true } && _vm.SuggestionOptions.Count > 0)
+            {
+                _categoryNote.Children.Add(Ui.Text(_l["studio.edit.category.notSure"], dim: true));
+                var options = new WrapRow();
+                foreach (var option in _vm.SuggestionOptions)
+                {
+                    var category = option.Category;
+                    var name = _l["studio.category." + category];
+                    options.Children.Add(Ui.Button(name, () => _vm.PickCategory(category), name: _l.Format("studio.upload.category.use", name)));
+                }
+
+                _categoryNote.Children.Add(options);
+            }
+        }
+
+        _categoryNote.Visibility = _categoryNote.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RenderPlaylists()
@@ -433,20 +711,49 @@ internal sealed class UploadPage
         if (ReferenceEquals(staged, _renderedStaged)) return;
         _renderedStaged = staged;
         _staged.Children.Clear();
+        _stagedRows.Clear();
         foreach (var plan in staged)
         {
+            var row = new StagedRow(this, plan);
+            _stagedRows[plan.FilePath] = row;
+            _staged.Children.Add(row.Root);
+        }
+    }
+
+    /// <summary>
+    /// One staged file: its English title, its size and when it publishes, and under Details its Arabic title, both
+    /// descriptions and its thumbnail (web batch row and ThumbnailUploadSection). What is typed here is the file's own.
+    /// </summary>
+    private sealed class StagedRow
+    {
+        private readonly UploadPage _page;
+        private readonly string _path;
+        private readonly Dictionary<int, ToggleButton> _frameButtons = new();
+        private readonly TextBlock _framesNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed }.Dim(0.8);
+        private readonly TextBlock _thumbnailState = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.8);
+        private readonly TextBlock _thumbnailProblem = new() { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Brush("SystemFillColorCriticalBrush") };
+        private bool _framesShown;
+
+        public StagedRow(UploadPage page, PlannedUpload plan)
+        {
+            _page = page;
+            _path = plan.FilePath;
+            var l = page._l;
+            var vm = page._vm;
             var file = Path.GetFileName(plan.FilePath);
+            Root = new StackPanel { Spacing = 2 };
             var grid = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 6, 0, 6) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var title = new TextBox { Text = plan.Title };
-            AutomationProperties.SetName(title, _l.Format("studio.upload.titleFor", file));
-            title.TextChanged += (_, _) => _vm.RenameStaged(plan.FilePath, title.Text);
+            var title = new TextBox { Text = plan.Title, PlaceholderText = l["studio.upload.titleEn"] };
+            AutomationProperties.SetName(title, l.Format("studio.upload.titleFor", file));
+            // A TextBox tells of its text later: the planned title it was given is not taken as the file's own
+            title.TextChanged += (_, _) => Edit(StagedField.TitleEn, title.Text);
             var meta = new TextBlock
             {
                 TextReadingOrder = TextReadingOrder.UseFlowDirection,
-                Text = _l.JoinFileName(file, _l.Bytes(plan.Size, 2), plan.PublishAt is { } at ? _l.Format("studio.upload.publishesAt", _l.DateTime(at)) : null),
+                Text = l.JoinFileName(file, l.Bytes(plan.Size, 2), plan.PublishAt is { } at ? l.Format("studio.upload.publishesAt", l.DateTime(at)) : null),
                 VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
             }.Dim(0.8);
@@ -455,14 +762,166 @@ internal sealed class UploadPage
             text.Children.Add(meta);
             Grid.SetColumn(text, 1);
             var remove = new Button { Content = new SymbolIcon(Symbol.Cancel), Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(remove, _l.Format("studio.upload.removeStaged", file));
-            ToolTipService.SetToolTip(remove, _l.Format("studio.upload.removeStaged", file));
-            remove.Click += (_, _) => _vm.RemoveStaged(plan.FilePath);
+            AutomationProperties.SetName(remove, l.Format("studio.upload.removeStaged", file));
+            ToolTipService.SetToolTip(remove, l.Format("studio.upload.removeStaged", file));
+            remove.Click += (_, _) => vm.RemoveStaged(_path);
             Grid.SetColumn(remove, 2);
             grid.Children.Add(FileTile(96, 54));
             grid.Children.Add(text);
             grid.Children.Add(remove);
-            _staged.Children.Add(grid);
+            Root.Children.Add(grid);
+
+            // Details: the Arabic title, both descriptions and the thumbnail
+            var details = new StackPanel { Spacing = 10 };
+            TitleAr = new TextBox { Header = l["studio.upload.titlePatternAr"], Text = plan.TitleAr, FlowDirection = FlowDirection.RightToLeft };
+            AutomationProperties.SetName(TitleAr, l.Format("studio.upload.titleArFor", file));
+            AutomationProperties.SetAutomationId(TitleAr, "StagedTitleAr");
+            TitleAr.TextChanged += (_, _) => Edit(StagedField.TitleAr, TitleAr.Text);
+            details.Children.Add(TitleAr);
+            DescriptionEn = Description(l["studio.upload.descriptionEn"], plan.Description, FlowDirection.LeftToRight, StagedField.DescriptionEn);
+            details.Children.Add(DescriptionEn);
+            details.Children.Add(Description(l["studio.upload.descriptionAr"], plan.DescriptionAr, FlowDirection.RightToLeft, StagedField.DescriptionAr));
+
+            var heading = new TextBlock { Text = l["studio.edit.thumbnail.title"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+            AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level3);
+            details.Children.Add(heading);
+            details.Children.Add(Ui.Text(l["studio.upload.thumbnail.frames"], dim: true));
+            details.Children.Add(_framesNote);
+            var frames = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            foreach (var position in ThumbnailRules.FramePositions)
+            {
+                var percent = position;
+                var button = new ToggleButton { Width = 112, Height = 63, Padding = new Thickness(3), Content = FileTile(104, 57) };
+                AutomationProperties.SetName(button, l.Format("studio.upload.thumbnail.useFrame", l.Percent(position / 100.0)));
+                AutomationProperties.SetAutomationId(button, "ThumbnailFrame" + position);
+                ToolTipService.SetToolTip(button, l.Format("studio.upload.thumbnail.frameAt", l.Percent(position / 100.0)));
+                button.Click += (_, _) => _ = vm.PickFrameAsync(_path, percent);
+                _frameButtons[position] = button;
+                frames.Children.Add(button);
+            }
+
+            details.Children.Add(new ScrollViewer
+            {
+                Content = frames,
+                HorizontalScrollMode = ScrollMode.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollMode = ScrollMode.Disabled,
+            });
+            var actions = new WrapRow();
+            actions.Children.Add(Ui.Button(l["studio.upload.thumbnail.choose"], () => _ = PickImageAsync(), id: "ThumbnailImage"));
+            actions.Children.Add(Ui.Button(l["studio.upload.thumbnail.clear"], () => vm.ClearThumbnail(_path), id: "ThumbnailClear"));
+            details.Children.Add(actions);
+            details.Children.Add(Ui.Text(l["studio.upload.thumbnail.requirements"], dim: true));
+            details.Children.Add(_thumbnailState);
+            details.Children.Add(_thumbnailProblem);
+
+            Details = new Expander
+            {
+                Header = l["studio.upload.details"],
+                Content = details,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Margin = new Thickness(108, 0, 0, 6),
+            };
+            AutomationProperties.SetName(Details, l.Format("studio.upload.detailsFor", file));
+            AutomationProperties.SetAutomationId(Details, "StagedDetails");
+            Details.Expanding += (_, _) => ShowFrames();
+            Root.Children.Add(Details);
+            RenderThumbnail();
+        }
+
+        public StackPanel Root { get; }
+        public Expander Details { get; }
+        public TextBox TitleAr { get; }
+        public TextBox DescriptionEn { get; }
+
+        private TextBox Description(string header, string text, FlowDirection direction, StagedField field)
+        {
+            var box = new TextBox { Header = header, Text = text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 56, FlowDirection = direction };
+            box.TextChanged += (_, _) => Edit(field, box.Text);
+            return box;
+        }
+
+        private void Edit(StagedField field, string text)
+        {
+            var plan = _page._vm.StagedFile(_path);
+            var now = field switch
+            {
+                StagedField.TitleEn => plan?.Title,
+                StagedField.TitleAr => plan?.TitleAr,
+                StagedField.DescriptionEn => plan?.Description,
+                _ => plan?.DescriptionAr,
+            };
+            if (plan != null && text != now) _page._vm.EditStaged(_path, field, text);
+        }
+
+        /// <summary>The frames are read when Details first opens (each one decodes the file).</summary>
+        private void ShowFrames()
+        {
+            if (_framesShown) return;
+            _framesShown = true;
+            _ = ShowFramesAsync();
+        }
+
+        private async Task ShowFramesAsync()
+        {
+            Ui.Status(_framesNote, _page._l["studio.upload.thumbnail.reading"]);
+            await Task.WhenAll(_frameButtons.Select(b => ShowFrameAsync(b.Key, b.Value)));
+            Ui.Status(_framesNote, null);
+        }
+
+        private async Task ShowFrameAsync(int position, ToggleButton button)
+        {
+            var bytes = await _page._vm.FrameOf(_path, position);
+            if (bytes == null) return;
+            try
+            {
+                var image = new BitmapImage { DecodePixelWidth = 208 };
+                using var stream = new InMemoryRandomAccessStream();
+                using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+                {
+                    writer.WriteBytes(bytes);
+                    await writer.StoreAsync();
+                    await writer.FlushAsync();
+                    writer.DetachStream();
+                }
+
+                stream.Seek(0);
+                await image.SetSourceAsync(stream);
+                var picture = LanternGlass.Picture(image, new CornerRadius(6));
+                picture.Width = 104;
+                picture.Height = 57;
+                button.Content = picture;
+            }
+            catch (Exception)
+            {
+                // Not a picture this computer can show: the tile stays.
+            }
+        }
+
+        public void RenderThumbnail()
+        {
+            var l = _page._l;
+            var chosen = _page._vm.StagedFile(_path)?.Thumbnail;
+            foreach (var (position, button) in _frameButtons)
+            {
+                var on = chosen is { Kind: ThumbnailKind.Frame } f && f.Position == position;
+                if (button.IsChecked != on) button.IsChecked = on;
+            }
+
+            _thumbnailState.Text = chosen switch
+            {
+                { Kind: ThumbnailKind.Frame } f => l.Format("studio.upload.thumbnail.selectedFrame", l.Percent(f.Position / 100.0)),
+                { } c => l.Format("studio.upload.thumbnail.selectedImage", Localizer.Isolate(c.FileName)),
+                _ => l["studio.upload.thumbnail.none"],
+            };
+            Ui.Status(_thumbnailProblem, _page._vm.ThumbnailProblemOf(_path) is { } k ? l[k] : null);
+        }
+
+        private async Task PickImageAsync()
+        {
+            if (await _page._pickImage() is { } image) await _page._vm.PickImageFileAsync(_path, image);
         }
     }
 

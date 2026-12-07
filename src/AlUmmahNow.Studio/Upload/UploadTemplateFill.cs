@@ -1,0 +1,102 @@
+using System.Globalization;
+using AlUmmahNow.CoreBridge.Studio;
+
+namespace AlUmmahNow.Studio.Upload;
+
+/// <summary>What the person types for a template's input variables, and who and when the upload is.</summary>
+public sealed class TemplateContext
+{
+    public string ChannelName { get; init; } = "";
+    public string UploaderName { get; init; } = "";
+
+    /// <summary>{{episode}}, {{surah}} … as typed, by the variable's key (episode, season, series_name, part, surah, ayah, juz).</summary>
+    public IReadOnlyDictionary<string, string> Inputs { get; init; } = new Dictionary<string, string>();
+}
+
+/// <summary>A template with its variables filled in (web ProcessedMetadata).</summary>
+public sealed class TemplateValues
+{
+    public string TitleEn { get; init; } = "";
+    public string TitleAr { get; init; } = "";
+    public string DescriptionEn { get; init; } = "";
+    public string DescriptionAr { get; init; } = "";
+    public IReadOnlyList<string> Tags { get; init; } = Array.Empty<string>();
+    public string? Category { get; init; }
+    public UploadVisibility? Visibility { get; init; }
+    public string? Language { get; init; }
+}
+
+/// <summary>
+/// The web's template variables (lib/upload/template-variables.ts processTemplateVariables), filled the same way: English
+/// values with 0–9 (the template text is the creator's own), the same simple Hijri approximation, and plain text
+/// replacement (a value with <c>$1</c> or <c>$$</c> goes in as typed).
+/// </summary>
+public static class UploadTemplateFill
+{
+    private static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
+
+    private static readonly string[] HijriMonths =
+    {
+        "Muharram", "Safar", "Rabi al-Awwal", "Rabi al-Thani", "Jumada al-Awwal", "Jumada al-Thani",
+        "Rajab", "Shaban", "Ramadan", "Shawwal", "Dhul-Qadah", "Dhul-Hijjah",
+    };
+
+    /// <summary>The input variables the template uses (web requiresUserInput), in the variables' order.</summary>
+    public static IReadOnlyList<TemplateVariable> InputsOf(UploadTemplate template)
+    {
+        var text = string.Join(" ", template.TitleEn, template.TitleAr, template.DescriptionEn, template.DescriptionAr);
+        return TemplateVariable.All.Where(v => v.RequiresInput && text.Contains(v.Token, StringComparison.Ordinal)).ToList();
+    }
+
+    public static TemplateValues Apply(UploadTemplate template, TemplateContext context, DateTime now)
+    {
+        string Input(string key) => context.Inputs.TryGetValue(key, out var v) ? v.Trim() : "";
+        var hijriYear = now.Year - 579;
+        var date = now.ToString("M/d/yyyy", En);
+        var variables = new (string Token, string Value)[]
+        {
+            ("{{date}}", date),
+            // Browsers put a narrow no-break space before AM/PM (ICU 72+)
+            ("{{time}}", now.ToString("h:mm:ss\u202Ftt", En)),
+            ("{{datetime}}", now.ToString("M/d/yy, h:mm:ss\u202Ftt", En)),
+            ("{{year}}", now.Year.ToString(CultureInfo.InvariantCulture)),
+            ("{{month}}", now.Month.ToString("00", CultureInfo.InvariantCulture)),
+            ("{{day}}", now.Day.ToString("00", CultureInfo.InvariantCulture)),
+            ("{{weekday}}", now.ToString("dddd", En)),
+            ("{{hijri_date}}", $"{now.Day.ToString(CultureInfo.InvariantCulture)}/{now.Month.ToString(CultureInfo.InvariantCulture)}/{hijriYear.ToString(CultureInfo.InvariantCulture)}"),
+            ("{{hijri_year}}", hijriYear.ToString(CultureInfo.InvariantCulture)),
+            ("{{hijri_month}}", HijriMonths[now.Month - 1]),
+            ("{{islamic_month}}", HijriMonths[now.Month - 1]),
+            ("{{episode}}", Input("episode")),
+            ("{{season}}", Input("season")),
+            ("{{series_name}}", Input("series_name")),
+            ("{{part}}", Input("part")),
+            ("{{surah}}", Input("surah")),
+            ("{{ayah}}", Input("ayah")),
+            ("{{juz}}", Input("juz")),
+            ("{{channel_name}}", context.ChannelName),
+            ("{{uploader_name}}", context.UploaderName),
+            ("{{video_title}}", ""),
+            ("{{video_duration}}", ""),
+            ("{{upload_date}}", date),
+        };
+
+        string Fill(string text)
+        {
+            foreach (var (token, value) in variables) text = text.Replace(token, value, StringComparison.Ordinal);
+            return text;
+        }
+
+        return new TemplateValues
+        {
+            TitleEn = Fill(template.TitleEn),
+            TitleAr = Fill(template.TitleAr),
+            DescriptionEn = Fill(template.DescriptionEn),
+            DescriptionAr = Fill(template.DescriptionAr),
+            Tags = template.Tags.ToList(),
+            Category = template.Category,
+            Visibility = UploadWire.FromTemplate(template.Visibility),
+            Language = template.Language,
+        };
+    }
+}

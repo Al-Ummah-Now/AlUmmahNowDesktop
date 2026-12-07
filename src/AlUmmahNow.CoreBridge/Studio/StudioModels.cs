@@ -142,7 +142,14 @@ namespace AlUmmahNow.CoreBridge.Studio
         /// <summary>Replaces the tags.</summary>
         public IReadOnlyList<string>? Tags { get; set; }
 
-        public bool IsEmpty => Title == null && Description == null && IsPublic == null && Category == null && Language == null && Tags == null;
+        /// <summary><c>short</c>, <c>video</c> or <c>auto</c> (the server decides from length and shape).</summary>
+        public string? Format { get; set; }
+
+        /// <summary><c>on</c>, <c>held</c> (held for review) or <c>off</c>.</summary>
+        public string? CommentSettings { get; set; }
+
+        public bool IsEmpty => Title == null && Description == null && IsPublic == null && Category == null && Language == null && Tags == null
+            && Format == null && CommentSettings == null;
     }
 
     /// <summary>Changes applied to many videos at once.</summary>

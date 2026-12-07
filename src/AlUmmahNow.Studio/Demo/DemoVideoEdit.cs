@@ -8,7 +8,7 @@ namespace AlUmmahNow.Studio.Demo;
 /// The video editor's server in demo mode: the demo channel's videos (shared with the list, so a save shows there),
 /// with a schedule, captions files, audio tracks, chapters and a share kit kept in memory. No network.
 /// </summary>
-public sealed class DemoVideoEdit : IVideoEditApi
+public sealed class DemoVideoEdit : IVideoEditApi, IUploadFormApi
 {
     private readonly DemoTransport _videos;
     private readonly object _gate = new();
@@ -157,8 +157,47 @@ public sealed class DemoVideoEdit : IVideoEditApi
             Options = new[] { new CategoryScore("islamic_history", 0.86), new CategoryScore("islamic_lectures", 0.09), new CategoryScore("dawah", 0.05) },
         });
 
+    // A simulated upload's video ("sim-…") is not in the list: its thumbnail is taken as it is
     public Task<string> UploadThumbnailAsync(string channelId, string videoId, string fileName, string contentType, byte[] bytes, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Video(videoId, v => Text(v, "thumbnailUrl")));
+        Task.FromResult(videoId.StartsWith("sim-", StringComparison.Ordinal) ? "https://demo.invalid/thumbnails/" + videoId + ".jpg" : Video(videoId, v => Text(v, "thumbnailUrl")));
+
+    private readonly Dictionary<string, CategorySuggestion> _drafts = new();
+
+    /// <summary>
+    /// The upload form's AI category: first "pending" (the form polls), then the category its text is about: a khutbah, the
+    /// Quran, a hadith, or a low-confidence guess with options.
+    /// </summary>
+    public Task<CategorySuggestion?> SuggestCategoryAsync(string channelId, string draftKey, CategoryFormText text, CancellationToken cancellationToken = default)
+    {
+        var said = (text.TitleEn + " " + text.TitleAr + " " + text.DescriptionEn + " " + text.DescriptionAr + " " + string.Join(" ", text.Tags)).ToLowerInvariant();
+        static CategorySuggestion Done(string category, double confidence, params (string, double)[] others) => new()
+        {
+            Status = "done",
+            Preselect = category,
+            Confidence = confidence,
+            Options = new[] { new CategoryScore(category, confidence) }.Concat(others.Select(o => new CategoryScore(o.Item1, o.Item2))).ToList(),
+        };
+        var answer = said.Contains("khutbah") || said.Contains("خطبة")
+            ? Done("khutbah", 0.91, ("islamic_lectures", 0.06), ("dawah", 0.03))
+            : said.Contains("surah") || said.Contains("quran") || said.Contains("سورة")
+                ? Done("quran_recitation", 0.88, ("quran_tafsir", 0.09), ("islamic_lectures", 0.03))
+                : said.Contains("hadith") || said.Contains("حديث")
+                    ? Done("hadith_studies", 0.84, ("islamic_lectures", 0.1), ("dawah", 0.06))
+                    : new CategorySuggestion
+                    {
+                        Status = "done",
+                        LowConfidence = true,
+                        Confidence = 0.41,
+                        Options = new[] { new CategoryScore("islamic_lectures", 0.41), new CategoryScore("dawah", 0.33), new CategoryScore("islamic_lifestyle", 0.26) },
+                    };
+        lock (_gate) _drafts[draftKey] = answer;
+        return Task.FromResult<CategorySuggestion?>(new CategorySuggestion { Status = "pending" });
+    }
+
+    public Task<CategorySuggestion?> DraftCategoryAsync(string channelId, string draftKey, CancellationToken cancellationToken = default)
+    {
+        lock (_gate) return Task.FromResult(_drafts.GetValueOrDefault(draftKey));
+    }
 
     public Task<VideoScheduleInfo?> ScheduleAsync(string channelId, string videoId, CancellationToken cancellationToken = default) =>
         Task.FromResult(For(videoId).Schedule);

@@ -175,18 +175,23 @@ jobs:
             if (Test-Path "$($f.FullName).hang.txt") { throw "$($f.Name) did not exit" }
             if (-not (Select-String -Quiet "sidebar='' .*RESULT PASS" $f.FullName)) { throw "$($f.Name): a page is not above Settings or can't be reached" }
           }
+          # Upload parity (§15): real, decodable files, so the thumbnail frames are read from them.
+          $parity = (New-Item -ItemType Directory -Force staged-parity).FullName
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=duration=6:size=1280x720:rate=30 -f lavfi -i sine=frequency=440:duration=6 -c:v libx264 -pix_fmt yuv420p -c:a aac "$parity/Friday khutbah, gratitude.mp4"
+          Copy-Item "$parity/Friday khutbah, gratitude.mp4" "$parity/خطبة الجمعة، الشكر.mp4"
           # Studio screens (E19): live control room, captions, reports, comments, playlists, Social, Site, brand kit and pre-encode in both languages, dark and light.
           $screens = @()
           foreach ($theme in "dark","light") {
             $env:AUN_THEME = $theme
             foreach ($lang in "ar","en") {
-              $runs = @(@("live","live",""), @("live-onair","live","live-onair"), @("live-team","live","live-team"), @("captions","captions",""), @("captions-editor","captions","captions-editor"), @("reports","reports",""), @("reports-video","reports","reports-video"), @("comments","comments",""), @("comments-held","comments","comments-held"), @("comments-blocks","comments","comments-blocks"), @("playlists","playlists",""), @("playlists-edit","playlists","playlists-edit"), @("brand","brand",""), @("brand-team","brand","brand-team"), @("preencode","uploads","preencode"), @("general","general",""), @("permissions","permissions",""), @("social","social",""), @("social-telegram","social","social-telegram"), @("social-browser","social","social-browser"), @("social-templates","social","social-templates"), @("social-deliveries","social","social-deliveries"), @("social-webhooks","social","social-webhooks"), @("site","site",""), @("site-menu","site","site-menu"), @("site-seo","site","site-seo"), @("site-pages","site","site-pages"), @("site-domains","site","site-domains"), @("site-page","site","site-page"), @("live-plan","live","live-plan"), @("live-premiere","live","live-premiere"), @("live-premiere-manage","live","live-premiere-manage"), @("posts","posts",""), @("posts-scheduled","posts","posts-scheduled"), @("posts-new","posts","posts-new"), @("posts-poll","posts","posts-poll"), @("posts-image","posts","posts-image"), @("posts-edit","posts","posts-edit"), @("posts-locked","posts","posts-locked"), @("posts-deleted","posts","posts-deleted"), @("posts-sources","posts","posts-sources"), @("profile","customization",""), @("profile-edit","customization","profile-edit"), @("profile-errors","customization","profile-errors"), @("profile-saved","customization","profile-saved"), @("profile-crop","customization","profile-crop"), @("profile-cover","customization","profile-cover"), @("layout-sections","customization","layout-sections"), @("layout-moved","customization","layout-moved"), @("layout-tabs","customization","layout-tabs"), @("layout-add","customization","layout-add"), @("layout-form","customization","layout-form"), @("layout-errors","customization","layout-errors"), @("layout-edit","customization","layout-edit"), @("design","customization","design"), @("design-block","customization","design-block"), @("design-colour","customization","design-colour"), @("design-published","customization","design-published"), @("design-restore","customization","design-restore"), @("design-conflict","customization","design-conflict"), @("design-upsell","customization","design-upsell"))
+              $runs = @(@("live","live",""), @("live-onair","live","live-onair"), @("live-team","live","live-team"), @("captions","captions",""), @("captions-editor","captions","captions-editor"), @("reports","reports",""), @("reports-video","reports","reports-video"), @("comments","comments",""), @("comments-held","comments","comments-held"), @("comments-blocks","comments","comments-blocks"), @("playlists","playlists",""), @("playlists-edit","playlists","playlists-edit"), @("brand","brand",""), @("brand-team","brand","brand-team"), @("preencode","uploads","preencode"), @("general","general",""), @("permissions","permissions",""), @("social","social",""), @("social-telegram","social","social-telegram"), @("social-browser","social","social-browser"), @("social-templates","social","social-templates"), @("social-deliveries","social","social-deliveries"), @("social-webhooks","social","social-webhooks"), @("site","site",""), @("site-menu","site","site-menu"), @("site-seo","site","site-seo"), @("site-pages","site","site-pages"), @("site-domains","site","site-domains"), @("site-page","site","site-page"), @("live-plan","live","live-plan"), @("live-premiere","live","live-premiere"), @("live-premiere-manage","live","live-premiere-manage"), @("posts","posts",""), @("posts-scheduled","posts","posts-scheduled"), @("posts-new","posts","posts-new"), @("posts-poll","posts","posts-poll"), @("posts-image","posts","posts-image"), @("posts-edit","posts","posts-edit"), @("posts-locked","posts","posts-locked"), @("posts-deleted","posts","posts-deleted"), @("posts-sources","posts","posts-sources"), @("profile","customization",""), @("profile-edit","customization","profile-edit"), @("profile-errors","customization","profile-errors"), @("profile-saved","customization","profile-saved"), @("profile-crop","customization","profile-crop"), @("profile-cover","customization","profile-cover"), @("layout-sections","customization","layout-sections"), @("layout-moved","customization","layout-moved"), @("layout-tabs","customization","layout-tabs"), @("layout-add","customization","layout-add"), @("layout-form","customization","layout-form"), @("layout-errors","customization","layout-errors"), @("layout-edit","customization","layout-edit"), @("design","customization","design"), @("design-block","customization","design-block"), @("design-colour","customization","design-colour"), @("design-published","customization","design-published"), @("design-restore","customization","design-restore"), @("design-conflict","customization","design-conflict"), @("design-upsell","customization","design-upsell"), @("upload-details","uploads","upload-details"), @("upload-template","uploads","upload-template"), @("upload-template-applied","uploads","upload-template-applied"), @("upload-options","uploads","upload-options"))
               # Settings scenes (§14), dark only: Move channel filled in and sent, a template in the editor, Delete channel half
               # typed, the team's activity and the invite suggestions.
               if ($theme -eq "dark") { $runs += @(@("general-move","general","general-move"), @("general-offer","general","general-offer"), @("general-template","general","general-template"), @("general-delete","general","general-delete"), @("permissions-activity","permissions","permissions-activity"), @("permissions-invite","permissions","permissions-invite"), @("encode-active","encode","active")) }
               foreach ($r in $runs) {
                 $n = "$($r[0])-$lang-$theme"
                 if ($r[2] -eq "preencode") { $env:AUN_STAGE_DIR = $stage }
+                if ($r[2] -like "upload-*") { $env:AUN_STAGE_DIR = $parity }
                 # Customization → Profile (§11): the banner and picture, and the crops, from the title cards
                 if ($r[1] -eq "customization") { $env:AUN_DEMO_THUMBS = (Resolve-Path tests/fixtures/studio-thumbs).Path }
                 ./scripts/windows-studio-scenario.ps1 $exe $lang $r[1] shell $n $out "" $r[2]
@@ -247,6 +252,23 @@ jobs:
             if (Test-Path "artifacts/studio/$n.txt.hang.txt") { throw "$n did not exit" }
           }
           if (-not (Select-String -Quiet "`tCaptionsServerStart`tTranscribe on the server" artifacts/studio/captions-en-dark.uia.txt)) { throw "captions server button not exposed" }
+          # Upload parity (§15): the scene's own controls, named for screen readers in both languages.
+          foreach ($theme in "dark","light") { foreach ($lang in "en","ar") { foreach ($scene in "upload-details","upload-template","upload-template-applied","upload-options") {
+            if (-not (Select-String -Quiet "scene=$scene sceneOk=True .*RESULT PASS" "artifacts/studio/$scene-$lang-$theme.txt")) { throw "$scene-$lang-$theme is not what the scene is of" }
+          } } }
+          if (-not (Select-String -Quiet "`tThumbnailImage`tUpload image…" artifacts/studio/upload-details-en-dark.uia.txt)) { throw "Upload image not exposed" }
+          if (-not (Select-String -Quiet "`tThumbnailImage`tرفع صورة…" artifacts/studio/upload-details-ar-dark.uia.txt)) { throw "Arabic Upload image not exposed" }
+          if (-not (Select-String -Quiet "`tThumbnailFrame25`tUse the frame at 25%" artifacts/studio/upload-details-en-dark.uia.txt)) { throw "thumbnail frames have no accessible names" }
+          if (-not (Select-String -Quiet -SimpleMatch "Selected: the frame at 25%" artifacts/studio/upload-details-en-dark.uia.txt)) { throw "the chosen frame is not said" }
+          if (-not (Select-String -Quiet -SimpleMatch "`tStagedTitleAr`t" artifacts/studio/upload-details-en-dark.uia.txt)) { throw "a file's Arabic title not exposed" }
+          if (-not (Select-String -Quiet "`tApplyTemplate`tApply template" artifacts/studio/upload-template-en-dark.uia.txt)) { throw "Apply template not exposed" }
+          if (-not (Select-String -Quiet "`tApplyTemplate`tتطبيق القالب" artifacts/studio/upload-template-ar-dark.uia.txt)) { throw "Arabic Apply template not exposed" }
+          if (-not (Select-String -Quiet -SimpleMatch "`tTemplateInput-surah`t" artifacts/studio/upload-template-en-dark.uia.txt)) { throw "template inputs not exposed" }
+          if (-not (Select-String -Quiet -SimpleMatch "Template applied to the values below." artifacts/studio/upload-template-applied-en-dark.uia.txt)) { throw "template not applied" }
+          if (-not (Select-String -Quiet -SimpleMatch "طُبِّق القالب على القيم أدناه." artifacts/studio/upload-template-applied-ar-dark.uia.txt)) { throw "Arabic template not applied" }
+          if (-not (Select-String -Quiet -SimpleMatch "Saved without publishing. A draft stays private until you publish it." artifacts/studio/upload-options-en-dark.uia.txt)) { throw "Save as draft not explained" }
+          if (-not (Select-String -Quiet -SimpleMatch "`tUploadComments`t" artifacts/studio/upload-options-en-dark.uia.txt)) { throw "comments setting not exposed" }
+          if (-not (Select-String -Quiet -SimpleMatch "`tUploadFormat`t" artifacts/studio/upload-options-ar-dark.uia.txt)) { throw "Arabic format setting not exposed" }
           if (-not (Select-String -Quiet -SimpleMatch "Edit the Arabic captions" artifacts/studio/captions-en-dark.uia.txt)) { throw "draft edit buttons have no accessible names" }
           if (-not (Select-String -Quiet -SimpleMatch "`tCaptionsRemoveModel-base-q5_1`tRemove base-q5_1" artifacts/studio/captions-en-dark.uia.txt)) { throw "captions remove model button not exposed" }
           if (-not (Select-String -Quiet -SimpleMatch "`tCaptionsRemoveModel-base-q5_1`tإزالة base-q5_1" artifacts/studio/captions-ar-dark.uia.txt)) { throw "Arabic captions remove model button not exposed" }
@@ -446,6 +468,20 @@ jobs:
               if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
             }
           } }
+          # Upload parity (§15): a file's details and its frame, a template's inputs and its values, and the options, from
+          # real title-card clips named in the frame's language.
+          $parityShots = (New-Item -ItemType Directory -Force review-parity).FullName
+          foreach ($card in @(@("card-2.jpg","en","Khutbah highlights, gratitude.mp4"), @("card-1.jpg","en","Hadith of the week, kindness in one minute.mp4"), @("card-2.ar.jpg","ar","خطبة الجمعة، مقتطفات عن الشكر.mp4"), @("card-1.ar.jpg","ar","حديث الأسبوع، الرفق في دقيقة.mp4"))) {
+            $dir = (New-Item -ItemType Directory -Force "$parityShots/$($card[1])").FullName
+            ffmpeg -hide_banner -loglevel error -y -loop 1 -i "tests/fixtures/staged-cards/$($card[0])" -t 6 -vf "scale=1280:-2,fps=30" -c:v libx264 -pix_fmt yuv420p "$dir/$($card[2])"
+          }
+          foreach ($lang in $langs) { foreach ($theme in "dark","light") { foreach ($scene in "upload-details","upload-template","upload-template-applied","upload-options") {
+            $env:AUN_STAGE_DIR = "$parityShots/$lang"
+            $name = "windows-uploads-$scene-$lang-$theme-1440x900"
+            ./scripts/windows-studio-shot.ps1 $exe $lang $theme 1440x900 $scene $name $out uploads
+            if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+          } } }
+          $env:AUN_STAGE_DIR = $stage
           # The sidebar on the owner's laptops (1366x768 at 150% and 125%): the pages scroll above Settings, pinned at the bottom
           $env:AUN_DEMO_FEATURES_DELAY = "2500"
           foreach ($lang in $langs) { foreach ($theme in "dark","light") { foreach ($area in "911x480","1093x576") {

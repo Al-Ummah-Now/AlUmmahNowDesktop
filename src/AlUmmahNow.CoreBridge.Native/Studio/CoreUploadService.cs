@@ -49,18 +49,38 @@ public sealed class CoreUploadService : IUploadService
 
     public IReadOnlyList<UploadSnapshot> List() => Call(() => _engine.List().Select(ToSnapshot).ToList());
 
-    public string Enqueue(UploadSpec spec) => Call(() => _engine.Enqueue(new CoreUploadRequest(
+    public string Enqueue(UploadSpec spec) => Call(() => _engine.Enqueue(Request(spec)));
+
+    /// <summary>
+    /// The engine's request (initiate's body): titles and descriptions per language, and the visibility, which wins over
+    /// <c>isPublic</c>. A draft starts private: AlUmmahNow.Core 0.4.0-rc.14 has no <c>is_draft</c> yet (AlUmmahNowCore adds it
+    /// to UploadRequest); once the package has it, <see cref="UploadSpec.IsDraft"/> is passed here as it is.
+    /// </summary>
+    internal static CoreUploadRequest Request(UploadSpec spec) => new(
         spec.FilePath,
         spec.Title,
         spec.Description,
         null,
         spec.ChannelId,
-        spec.IsPublic,
+        spec.IsDraft ? false : spec.IsPublic,
         spec.Tags.Count == 0 ? null : string.Join(",", spec.Tags),
         spec.Category,
-        new Dictionary<string, string>(),
-        new Dictionary<string, string>(),
-        spec.Priority)));
+        Localized(spec.TitleLocalized),
+        Localized(spec.DescriptionLocalized),
+        spec.Priority,
+        spec.IsDraft ? Visibility.Private : WireVisibility(spec.Visibility));
+
+    /// <summary>The non-empty languages only (the API keeps what it is sent).</summary>
+    internal static Dictionary<string, string> Localized(IReadOnlyDictionary<string, string> values) =>
+        values.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value.Trim());
+
+    internal static Visibility? WireVisibility(string? visibility) => visibility switch
+    {
+        "public" => Visibility.Public,
+        "unlisted" => Visibility.Unlisted,
+        "private" => Visibility.Private,
+        _ => null,
+    };
 
     public void Pause(string id) => Call(() => _engine.Pause(id));
     public void Resume(string id) => Call(() => _engine.Resume(id));

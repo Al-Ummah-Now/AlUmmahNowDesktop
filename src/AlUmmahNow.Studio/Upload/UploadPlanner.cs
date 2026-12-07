@@ -4,7 +4,53 @@ using System.Text.RegularExpressions;
 
 namespace AlUmmahNow.Studio.Upload;
 
-public enum UploadVisibility { Public, Private, Scheduled }
+/// <summary>
+/// How the videos are published (web upload form): listed, by link only (<c>visibility: unlisted</c>), the owner only, on a
+/// schedule (private until then), or saved without publishing (<c>isDraft</c>, always private). New values go last: the
+/// order is the pickers' and the CI scenes'.
+/// </summary>
+public enum UploadVisibility { Public, Private, Scheduled, Unlisted, Draft }
+
+/// <summary>Upload as a Short or as a video; Auto lets the server decide from length and shape (web VideoFormatChoice).</summary>
+public enum UploadFormat { Auto, Short, Video }
+
+/// <summary>Comments on the new videos (web BatchSetValuesPanel "comments"): on, held for review, or off.</summary>
+public enum UploadComments { On, Held, Off }
+
+/// <summary>The wire values of the upload's choices.</summary>
+public static class UploadWire
+{
+    public static string Format(UploadFormat format) => format switch
+    {
+        UploadFormat.Short => "short",
+        UploadFormat.Video => "video",
+        _ => "auto",
+    };
+
+    public static string Comments(UploadComments comments) => comments switch
+    {
+        UploadComments.Held => "held",
+        UploadComments.Off => "off",
+        _ => "on",
+    };
+
+    /// <summary>Initiate's <c>visibility</c>: a scheduled video and a draft are private until they are published.</summary>
+    public static string Visibility(UploadVisibility visibility) => visibility switch
+    {
+        UploadVisibility.Public => "public",
+        UploadVisibility.Unlisted => "unlisted",
+        _ => "private",
+    };
+
+    /// <summary>A template's <c>visibility</c> (public, private or unlisted) as the picker's choice.</summary>
+    public static UploadVisibility? FromTemplate(string? visibility) => visibility switch
+    {
+        "public" => UploadVisibility.Public,
+        "unlisted" => UploadVisibility.Unlisted,
+        "private" => UploadVisibility.Private,
+        _ => null,
+    };
+}
 
 /// <summary>"Set for all" values applied to every file in a batch.</summary>
 public sealed class UploadDefaults
@@ -12,7 +58,12 @@ public sealed class UploadDefaults
     /// <summary>Tokens: {filename} (name without extension), {n} (1-based, zero-padded), {date} (yyyy-MM-dd).</summary>
     public string TitlePattern { get; set; } = TitlePatterns.Default;
 
+    /// <summary>The Arabic title, with the same tokens; empty leaves the Arabic title empty.</summary>
+    public string TitlePatternAr { get; set; } = "";
+
     public string Description { get; set; } = "";
+
+    public string DescriptionAr { get; set; } = "";
 
     /// <summary>A server category key, or null for none.</summary>
     public string? Category { get; set; }
@@ -21,6 +72,12 @@ public sealed class UploadDefaults
     public string? Language { get; set; }
 
     public UploadVisibility Visibility { get; set; } = UploadVisibility.Private;
+
+    public UploadFormat Format { get; set; } = UploadFormat.Auto;
+
+    /// <summary>Null leaves the channel's own setting.</summary>
+    public UploadComments? Comments { get; set; }
+
     public List<string> PlaylistIds { get; set; } = new();
     public List<string> Tags { get; set; } = new();
 
@@ -39,11 +96,28 @@ public sealed class PlannedUpload
 {
     public string FilePath { get; set; } = "";
     public long Size { get; set; }
+
+    /// <summary>The English title.</summary>
     public string Title { get; set; } = "";
+
+    public string TitleAr { get; set; } = "";
+
+    /// <summary>The English description.</summary>
     public string Description { get; set; } = "";
+
+    public string DescriptionAr { get; set; } = "";
     public string? Category { get; set; }
     public string? Language { get; set; }
     public bool IsPublic { get; set; }
+    public UploadVisibility Visibility { get; set; } = UploadVisibility.Private;
+    public UploadFormat Format { get; set; } = UploadFormat.Auto;
+    public UploadComments? Comments { get; set; }
+
+    /// <summary>A frame of the file or an image of the uploader's; null leaves the server's own.</summary>
+    public UploadThumbnail? Thumbnail { get; set; }
+
+    /// <summary>The title the server keeps as the video's title (web primaryText): English, else Arabic.</summary>
+    public string PrimaryTitle => Title.Trim().Length > 0 ? Title.Trim() : TitleAr.Trim();
     public List<string> Tags { get; set; } = new();
     public List<string> PlaylistIds { get; set; } = new();
     public DateTimeOffset? PublishAt { get; set; }
@@ -140,7 +214,12 @@ public static class UploadPlanner
                 FilePath = f,
                 Size = size,
                 Title = TitlePatterns.Apply(d.TitlePattern, f, i, files.Count, now),
+                TitleAr = string.IsNullOrWhiteSpace(d.TitlePatternAr) ? "" : TitlePatterns.Apply(d.TitlePatternAr, f, i, files.Count, now),
                 Description = d.Description,
+                DescriptionAr = d.DescriptionAr,
+                Visibility = d.Visibility,
+                Format = d.Format,
+                Comments = d.Comments,
                 Category = string.IsNullOrEmpty(d.Category) ? null : d.Category,
                 Language = string.IsNullOrEmpty(d.Language) ? null : d.Language,
                 IsPublic = d.Visibility == UploadVisibility.Public,

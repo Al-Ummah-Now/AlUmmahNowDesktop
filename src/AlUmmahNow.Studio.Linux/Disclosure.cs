@@ -32,6 +32,7 @@ public sealed class Disclosure
             arrow.SetFromIconName(open ? "pan-down-symbolic" : closedIcon);
             reveal.SetRevealChild(open);
             SayExpanded(open);
+            if (open) Opened?.Invoke();
         };
         SetTitle(title);
         SayExpanded(false);
@@ -44,6 +45,9 @@ public sealed class Disclosure
     private Gtk.ToggleButton Toggle { get; } = Gtk.ToggleButton.New();
 
     public void Open() => Toggle.SetActive(true);
+
+    /// <summary>The content was shown (each time it opens): what it shows can be read only then.</summary>
+    public event Action? Opened;
 
     public void SetTitle(string title)
     {
