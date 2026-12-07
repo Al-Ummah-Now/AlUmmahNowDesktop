@@ -375,9 +375,7 @@ public sealed class SocialPage
         codeRow.Append(CopyButton("studio.social.accounts.telegram.copyCode", "studio.social.accounts.telegram.copied", _vm.CopyTelegramCode));
         panel.Append(codeRow);
         var waiting = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var spin = Gtk.Spinner.New();
-        spin.SetSpinning(true);
-        waiting.Append(spin);
+        waiting.Append(WaitingIcon());
         waiting.Append(Muted(_l["studio.social.accounts.telegram.waiting"] + " " + _l.Plural("studio.social.accounts.telegram.expires", SocialRules.TelegramCodeMinutes)));
         panel.Append(waiting);
         var cancel = Ui.Button(_l["studio.social.accounts.cancel"], _vm.CancelConnect);
@@ -392,9 +390,7 @@ public sealed class SocialPage
         panel.Append(Ui.CardTitle(_l["studio.social.accounts.browser.heading"]));
         panel.Append(Ui.Label(_l.Format("studio.social.accounts.browser.body", Network(network))));
         var waiting = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var spin = Gtk.Spinner.New();
-        spin.SetSpinning(true);
-        waiting.Append(spin);
+        waiting.Append(WaitingIcon());
         waiting.Append(Muted(_l.Format("studio.social.accounts.browser.waiting", Network(network))));
         panel.Append(waiting);
         var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -402,6 +398,22 @@ public sealed class SocialPage
         row.Append(Ui.Button(_l["studio.social.accounts.cancel"], _vm.CancelConnect));
         panel.Append(row);
         return panel;
+    }
+
+    private static Gtk.Widget WaitingIcon()
+    {
+        // Under CI's software Cairo full-redraw (GSK_DEBUG=full-redraw), a continuously spinning Gtk.Spinner
+        // repaints this large page at 60Hz and starves GTK's AT-SPI D-Bus replies until the scenario exits.
+        // Render the same symbolic glyph statically in demo frames and spin normally for users.
+        if (AlUmmahNow.App.Demo.DemoHooks.Demo)
+        {
+            var icon = Gtk.Image.NewFromIconName("process-working-symbolic");
+            icon.SetPixelSize(16);
+            return icon;
+        }
+        var spin = Gtk.Spinner.New();
+        spin.SetSpinning(true);
+        return spin;
     }
 
     private Gtk.Widget AccountCard(SocialAccount account)
