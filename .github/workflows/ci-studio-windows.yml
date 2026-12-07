@@ -475,7 +475,7 @@ jobs:
             $dir = (New-Item -ItemType Directory -Force "$parityShots/$($card[1])").FullName
             ffmpeg -hide_banner -loglevel error -y -loop 1 -i "tests/fixtures/staged-cards/$($card[0])" -t 6 -vf "scale=1280:-2,fps=30" -c:v libx264 -pix_fmt yuv420p "$dir/$($card[2])"
           }
-          foreach ($lang in "en","ar") { foreach ($theme in "dark","light") { foreach ($scene in "upload-details","upload-template","upload-template-applied","upload-options") {
+          foreach ($lang in $langs) { foreach ($theme in "dark","light") { foreach ($scene in "upload-details","upload-template","upload-template-applied","upload-options") {
             $env:AUN_STAGE_DIR = "$parityShots/$lang"
             $name = "windows-uploads-$scene-$lang-$theme-1440x900"
             ./scripts/windows-studio-shot.ps1 $exe $lang $theme 1440x900 $scene $name $out uploads

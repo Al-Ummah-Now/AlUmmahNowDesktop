@@ -19,7 +19,7 @@ internal sealed class MediaFrameGrabber : IFrameGrabber
     {
         try
         {
-            var file = await StorageFile.GetFileFromPathAsync(path).AsTask(cancellationToken);
+            var file = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(path)).AsTask(cancellationToken);
             var clip = await MediaClip.CreateFromFileAsync(file).AsTask(cancellationToken);
             var composition = new MediaComposition();
             composition.Clips.Add(clip);
@@ -33,7 +33,7 @@ internal sealed class MediaFrameGrabber : IFrameGrabber
             var decoder = await BitmapDecoder.CreateAsync(frame).AsTask(cancellationToken);
             using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore).AsTask(cancellationToken);
             using var jpeg = new InMemoryRandomAccessStream();
-            var options = new BitmapPropertySet { ["ImageQuality"] = new BitmapTypedValue(0.9, global::Windows.Foundation.PropertyType.Single) };
+            var options = new BitmapPropertySet { ["ImageQuality"] = new BitmapTypedValue(0.9f, global::Windows.Foundation.PropertyType.Single) };
             var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, jpeg, options).AsTask(cancellationToken);
             encoder.SetSoftwareBitmap(bitmap);
             await encoder.FlushAsync().AsTask(cancellationToken);

@@ -372,4 +372,30 @@ public sealed class UploadsViewModelTests : IDisposable
         Assert.Equal(2, _services[0].Specs.Count);
         Assert.Empty(vm.Staged);
     }
+
+    [Fact]
+    public async Task WatchFolderQueuePreservesStagedListAndPerFileEdits()
+    {
+        var (_, vm) = await CreateAsync();
+        var staged = Video("staged.mp4");
+        vm.AddFiles(new[] { staged });
+        var before = vm.Staged;
+        vm.EditStaged(staged, StagedField.TitleAr, "عنوان عربي");
+        vm.EditStaged(staged, StagedField.DescriptionEn, "Per-file description");
+
+        var watchDir = Path.Combine(_dir, "watched");
+        Directory.CreateDirectory(watchDir);
+        File.WriteAllText(Path.Combine(watchDir, "incoming.mp4"), "x");
+        vm.Watch(watchDir);
+        vm.Tick();
+        vm.Tick();
+
+        Assert.Single(_services[0].Specs);
+        Assert.Same(before, vm.Staged);
+        // Re-applying defaults still keeps the staged file's own edits intact.
+        vm.ApplyDefaults();
+        var plan = Assert.Single(vm.Staged);
+        Assert.Equal("عنوان عربي", plan.TitleAr);
+        Assert.Equal("Per-file description", plan.Description);
+    }
 }

@@ -189,20 +189,20 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     /// <summary>Queues every staged file on the active channel. Returns how many were queued.</summary>
     public int Start()
     {
-        if (!ScheduleIsTooSoon) return Queue();
+        if (!ScheduleIsTooSoon) return Queue(Staged, clearStaged: true);
         // The time has come while the page was open
         OnPropertyChanged(nameof(CanStart));
         return 0;
     }
 
-    private int Queue()
+    private int Queue(IReadOnlyList<PlannedUpload> plans, bool clearStaged)
     {
         var service = _service;
         var channel = _shell.ActiveChannel;
-        if (_isStopping || service == null || channel == null || Staged.Count == 0) return 0;
+        if (_isStopping || service == null || channel == null || plans.Count == 0) return 0;
         ErrorKey = null;
         var queued = 0;
-        foreach (var plan in Staged)
+        foreach (var plan in plans)
         {
             try
             {
@@ -219,13 +219,17 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         }
 
         _steps.Save();
-        Logger.Info($"queued {queued} of {Staged.Count} files");
-        _edits.Clear();
-        _thumbnailProblems.Clear();
-        Staged = Array.Empty<PlannedUpload>();
-        OnPropertyChanged(nameof(CanStart));
+        Logger.Info($"queued {queued} of {plans.Count} files");
+        if (clearStaged)
+        {
+            _edits.Clear();
+            _thumbnailProblems.Clear();
+            Staged = Array.Empty<PlannedUpload>();
+            OnPropertyChanged(nameof(CanStart));
+        }
+
         Interlocked.Exchange(ref _dirty, 1);
-        Tick();
+        if (clearStaged) Tick();
         return queued;
     }
 
@@ -468,10 +472,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         if (_watch == null || _service == null || _shell.ActiveChannel == null) return;
         var found = _watch.Scan().Select(f => f.Path).ToList();
         if (found.Count == 0) return;
-        var keep = Staged;
-        Staged = UploadPlanner.Plan(found, Defaults, _now(), BulkScheduleOn, movePast: true);
-        Queue();
-        Staged = keep;
+        Queue(UploadPlanner.Plan(found, Defaults, _now(), BulkScheduleOn, movePast: true), clearStaged: false);
     }
 
     private void Act(Action<IUploadService> action)
