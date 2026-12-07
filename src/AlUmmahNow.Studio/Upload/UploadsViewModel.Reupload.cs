@@ -10,13 +10,20 @@ public sealed partial class UploadsViewModel
     /// <summary>
     /// Queues each file for the video it was found for, with that video's title, description, tags, category,
     /// visibility, language, comment setting and future schedule, so nothing is typed again. A file already in the
-    /// queue (and not failed or cancelled) is not queued twice. Returns how many were queued.
+    /// queue (and not failed or cancelled) is not queued twice. Only videos of the active channel are queued, and only
+    /// while it is <paramref name="channelId"/> (the scanned channel) when one is given. Returns how many were queued.
     /// </summary>
-    public int QueueReuploads(IEnumerable<ReuploadMatch> matches)
+    public int QueueReuploads(IEnumerable<ReuploadMatch> matches, string? channelId = null)
     {
         var service = _service;
         var channel = _shell.ActiveChannel;
         if (_isStopping || service == null || channel == null) return 0;
+        if (!string.IsNullOrEmpty(channelId) && channelId != channel.Id)
+        {
+            Logger.Warn("files to upload again were found for another channel than the active one: none queued");
+            return 0;
+        }
+
         ErrorKey = null;
         var inQueue = new HashSet<string>(Items.Where(i => i.Phase is not (UploadPhase.Failed or UploadPhase.Cancelled)).Select(i => i.FilePath), StringComparer.Ordinal);
         var videos = new HashSet<string>(StringComparer.Ordinal);
@@ -26,10 +33,17 @@ public sealed partial class UploadsViewModel
         {
             asked++;
             // One file per video, and each file once
+            if (match.Video.ChannelId.Length > 0 && match.Video.ChannelId != channel.Id)
+            {
+                Logger.Warn("a file to upload again belongs to another channel's video: not queued");
+                continue;
+            }
+
             if (!videos.Add(match.Video.Id) || !inQueue.Add(match.FilePath)) continue;
             try
             {
                 var id = service.Enqueue(SpecForReupload(match.Video, match.FilePath, channel.Id, _now()));
+                if (PreEncode && PreEncoder != null) PreEncoder.Want(id, match.FilePath, channel.Id);
                 if (FinishForReupload(match.Video, channel.Id, _now()) is { } step) _steps.Add(id, step);
                 queued++;
             }

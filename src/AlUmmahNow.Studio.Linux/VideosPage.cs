@@ -1025,7 +1025,7 @@ public sealed class VideosPage
         }
 
         var body = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
-        var summary = Ui.Label(_l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.Isolate(folder)));
+        var summary = Ui.Label(_l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.IsolateLtr(folder)));
         summary.SetWrap(true);
         summary.AddCssClass("heading");
         body.Append(summary);
@@ -1119,7 +1119,7 @@ public sealed class VideosPage
         dialog.OnResponse += (_, a) => done.TrySetResult(a.Response == "ok");
         dialog.Present(_window);
         if (!await done.Task) return;
-        var queued = _uploads.QueueReuploads(review.Checked);
+        var queued = _uploads.QueueReuploads(review.Checked, review.Result.ChannelId);
         if (queued == 0) return;
         _vm.Notify(new NoticePart("studio.videos.reupload.queued", queued));
         OpenUpload?.Invoke();

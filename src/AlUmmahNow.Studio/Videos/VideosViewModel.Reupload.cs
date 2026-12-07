@@ -43,7 +43,10 @@ public sealed partial class VideosViewModel
             }, cancellationToken).ConfigureAwait(true);
             foreach (var v in result.Items)
             {
-                if (ReuploadFolderScanner.NeedsUploadAgain(v) && seen.Add(v.Id)) found.Add(v);
+                if (!ReuploadFolderScanner.NeedsUploadAgain(v) || !seen.Add(v.Id)) continue;
+                // Whose it is goes with it: a channel switch meanwhile must not queue it on another channel
+                if (v.ChannelId.Length == 0) v.ChannelId = channel.Id;
+                found.Add(v);
             }
 
             cursor = result.Cursor;
@@ -65,9 +68,10 @@ public sealed partial class VideosViewModel
         ErrorKey = null;
         try
         {
+            var channelId = _shell.ActiveChannel?.Id ?? "";
             var videos = await LoadUploadAgainAsync(cancellationToken).ConfigureAwait(true);
             // Reading a large folder tree takes time: off the UI thread
-            var result = await Task.Run(() => ReuploadFolderScanner.Scan(folder, videos), cancellationToken).ConfigureAwait(true);
+            var result = await Task.Run(() => ReuploadFolderScanner.Scan(folder, videos, channelId), cancellationToken).ConfigureAwait(true);
             Logger.Info($"reupload scan: {result.Matched.Count} found, {result.Ambiguous.Count} unsure, {result.Unmatched.Count} missing in {result.ScannedFileCount} files");
             return new ReuploadReview(result);
         }
