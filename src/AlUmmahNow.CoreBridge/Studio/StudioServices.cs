@@ -375,5 +375,25 @@ namespace AlUmmahNow.CoreBridge.Studio
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             return Json(PatchMethod, LiveStreamPath(streamId) + "/chat/settings", channelId, settings.ToJson(), StudioLiveChatSettings.Read, null, cancellationToken);
         }
+
+        public Task<StudioLiveStream> UpdateLiveStreamAsync(string streamId, StudioLiveUpdate update, string? channelId = null, CancellationToken cancellationToken = default)
+        {
+            if (update == null) throw new ArgumentNullException(nameof(update));
+            return Json(PatchMethod, LiveStreamPath(streamId), channelId, update.ToJson(), OneLiveStream, null, cancellationToken);
+        }
+
+        public Task<StudioLiveStream> SchedulePremiereAsync(string videoId, StudioPremiereRequest request, string? channelId = null, CancellationToken cancellationToken = default)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            return Json(HttpMethod.Post, "/api/videos/" + Uri.EscapeDataString(videoId) + "/premiere", channelId, request.ToJson(), OneLiveStream, null, cancellationToken);
+        }
+
+        public Task<StudioLiveStream> SwapPremiereAsync(string streamId, string videoId, string? channelId = null, CancellationToken cancellationToken = default) =>
+            Json(PatchMethod, LiveStreamPath(streamId) + "/premiere", channelId, CaptionJson.Write(w =>
+            {
+                w.WriteStartObject();
+                w.WriteString("videoId", videoId);
+                w.WriteEndObject();
+            }), OneLiveStream, null, cancellationToken);
     }
 }

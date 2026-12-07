@@ -80,6 +80,8 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
                 Description = ar ? "بث أسبوعي للإجابة عن أسئلة المشاهدين." : "Weekly live broadcast answering viewer questions.",
                 Status = StudioLiveStatus.Scheduled,
                 Kind = StudioLiveKind.Live,
+                EventType = "jumuah",
+                ScheduledStartTime = new DateTimeOffset(2026, 11, 27, 17, 0, 0, TimeSpan.Zero),
                 IsPrivate = false,
                 DateCreated = new DateTimeOffset(2026, 11, 21, 16, 0, 0, TimeSpan.Zero),
             },
@@ -95,6 +97,19 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
                 ActualStartTime = new DateTimeOffset(2026, 11, 14, 20, 0, 0, TimeSpan.Zero),
                 ActualEndTime = new DateTimeOffset(2026, 11, 14, 21, 12, 0, TimeSpan.Zero),
                 VodUrl = "https://cdn.alummahnow.example/vod/demo-live-2/index.m3u8",
+            },
+            new StudioLiveStream
+            {
+                Id = "demo-live-4",
+                ChannelId = "demo-c1",
+                Title = ar ? "حلقة التفسير: سورة الكهف" : "Tafsir circle: Surat al-Kahf",
+                Status = StudioLiveStatus.Scheduled,
+                Kind = StudioLiveKind.Premiere,
+                EventType = "halqa",
+                PremiereVideoId = "demo-v6",
+                ReminderCount = 23,
+                DateCreated = new DateTimeOffset(2026, 11, 19, 9, 0, 0, TimeSpan.Zero),
+                ScheduledStartTime = new DateTimeOffset(2026, 11, 28, 18, 30, 0, TimeSpan.Zero),
             },
             new StudioLiveStream
             {
@@ -436,7 +451,10 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
                 Status = StudioLiveStatus.Scheduled,
                 Kind = StudioLiveKind.Live,
                 DateCreated = DateTimeOffset.UtcNow,
+                ScheduledStartTime = request.ScheduledStartTime,
+                EventType = request.EventType,
             };
+            if (request.Chat is { } chat) Apply(stream, chat);
             _liveStreams.Insert(0, stream);
             _liveIngests[id] = MakeDemoIngest("aun_live_" + Guid.NewGuid().ToString("N").Substring(0, 16));
             return Task.FromResult(stream);
@@ -637,12 +655,63 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
         {
             var stream = _liveStreams.FirstOrDefault(s => s.Id == streamId)
                 ?? throw StudioApiException.FromServer("not_found", 404, "not_found");
-            stream.AllowChat = settings.AllowChat;
-            stream.ChatReplay = settings.ChatReplay;
-            stream.SlowModeSeconds = settings.SlowModeSeconds;
-            stream.SubscribersOnly = settings.SubscribersOnly;
-            stream.AiHold = settings.AiHold;
+            Apply(stream, settings);
             return Task.FromResult(settings.Clone());
+        }
+    }
+
+    private static void Apply(StudioLiveStream stream, StudioLiveChatSettings settings)
+    {
+        stream.AllowChat = settings.AllowChat;
+        stream.ChatReplay = settings.ChatReplay;
+        stream.SlowModeSeconds = settings.SlowModeSeconds;
+        stream.SubscribersOnly = settings.SubscribersOnly;
+        stream.AiHold = settings.AiHold;
+    }
+
+    public Task<StudioLiveStream> UpdateLiveStreamAsync(string streamId, StudioLiveUpdate update, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var stream = _liveStreams.FirstOrDefault(s => s.Id == streamId)
+                ?? throw StudioApiException.FromServer("not_found", 404, "not_found");
+            if (update.ScheduledStartTime is { } at) stream.ScheduledStartTime = at;
+            if (update.SetsEventType) stream.EventType = update.EventType;
+            if (update.Cancel) stream.Status = StudioLiveStatus.Cancelled;
+            return Task.FromResult(stream);
+        }
+    }
+
+    public Task<StudioLiveStream> SchedulePremiereAsync(string videoId, StudioPremiereRequest request, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var stream = new StudioLiveStream
+            {
+                Id = "demo-premiere-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                ChannelId = channelId ?? "demo-c1",
+                Title = string.IsNullOrWhiteSpace(request.Title) ? videoId : request.Title!.Trim(),
+                Status = StudioLiveStatus.Scheduled,
+                Kind = StudioLiveKind.Premiere,
+                PremiereVideoId = videoId,
+                EventType = request.EventType,
+                ScheduledStartTime = request.ScheduledStartTime,
+                DateCreated = DateTimeOffset.UtcNow,
+            };
+            if (request.Chat is { } chat) Apply(stream, chat);
+            _liveStreams.Insert(0, stream);
+            return Task.FromResult(stream);
+        }
+    }
+
+    public Task<StudioLiveStream> SwapPremiereAsync(string streamId, string videoId, string? channelId = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var stream = _liveStreams.FirstOrDefault(s => s.Id == streamId)
+                ?? throw StudioApiException.FromServer("not_found", 404, "not_found");
+            stream.PremiereVideoId = videoId;
+            return Task.FromResult(stream);
         }
     }
 }

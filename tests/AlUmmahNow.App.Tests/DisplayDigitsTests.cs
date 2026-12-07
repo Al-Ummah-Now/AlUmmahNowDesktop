@@ -243,6 +243,7 @@ public class DisplayDigitsTests
         ["src/AlUmmahNow.CoreBridge/Studio/StudioHttpClient.cs"] = "log message",
         ["src/AlUmmahNow.CoreBridge/Studio/ImportUploads.cs"] = "TUS upload headers",
         ["src/AlUmmahNow.Studio/YoutubeImport/Takeout.cs"] = "the file fingerprint's hash input",
+        ["src/AlUmmahNow.CoreBridge/Studio/StudioLive.cs"] = "API ISO dates",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioServices.cs"] = "ISO dates on the wire",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioDashboard.cs"] = "API query values and ISO dates on the wire",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioComments.cs"] = "API query values",

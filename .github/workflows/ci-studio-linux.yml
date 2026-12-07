@@ -115,8 +115,8 @@ jobs:
           run ar encode encode:$PWD/source.mp4 encode-ar artifacts/studio
           run en encode encode:$PWD/source.mp4 encode-en artifacts/studio
           # Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live feature_off leave no tab.
-          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat run en uploads shell features-off-en artifacts/studio
-          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat run ar uploads shell features-off-ar artifacts/studio
+          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat,livePremieres run en uploads shell features-off-en artifacts/studio
+          AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat,livePremieres run ar uploads shell features-off-ar artifacts/studio
           # Studio screens (E19): live control room, captions and the cue editor, reports, channels and brand kit, pre-encode; dark and light.
           for theme in dark light; do
             for lang in ar en; do
@@ -177,6 +177,13 @@ jobs:
               AUN_THEME=dark run $lang youtube shell $scene-$lang artifacts/studio "" "$s"
             done
           done
+          # Live planning (wiki E17): a stream with a start, an event tag and chat options; a premiere being scheduled; a
+          # premiere's own page with its reminders, swap, cancel and settings.
+          for lang in ar en; do
+            for scene in live-plan live-premiere live-premiere-manage; do
+              AUN_THEME=dark run $lang live shell $scene-$lang artifacts/studio "" $scene
+            done
+          done
           # Editor (19.5): the cut timeline in both languages and themes, a real GES export, and a real pre-encode
           # (GStreamer per rung, Core packaging) against the demo server.
           for theme in dark light; do
@@ -196,8 +203,8 @@ jobs:
           AUN_EXIT_AFTER=60 AUN_REAL_MEDIA=1 AUN_STAGE_DIR=$PWD/real run en uploads preencode preencode-real-en artifacts/studio "" preencode
           grep -h AUTOMATION artifacts/studio/*.log
           pass_count="$(cat artifacts/studio/*.log | grep -c 'RESULT PASS')"
-          echo "RESULT PASS count: $pass_count (expected 244)"
-          test "$pass_count" = 244
+          echo "RESULT PASS count: $pass_count (expected 250)"
+          test "$pass_count" = 250
           # Upload defaults are constructed at startup, including when another tab is selected.
           if grep -HE 'Gtk-CRITICAL.*gtk_grid_(attach|remove):' artifacts/studio/*.log; then
             exit 1
@@ -287,6 +294,16 @@ jobs:
           grep -P "^button\tراجع الشروط$" artifacts/studio/youtube-terms-ar.atspi.txt
           grep -P "^button\tStart import$" artifacts/studio/youtube-review-en.atspi.txt
           grep -P "^button\tابدأ النقل$" artifacts/studio/youtube-review-ar.atspi.txt
+          # Live planning: the start, the premiere form and a premiere's own page, in both languages
+          grep -P "^check box\tSet a start time" artifacts/studio/live-plan-en.atspi.txt
+          grep -P "^check box\tتحديد وقت البدء" artifacts/studio/live-plan-ar.atspi.txt
+          grep -P "^button\tSchedule premiere$" artifacts/studio/live-premiere-en.atspi.txt
+          grep -P "^button\tجدولة العرض الأول$" artifacts/studio/live-premiere-ar.atspi.txt
+          grep -P "^button\tStart now$" artifacts/studio/live-premiere-manage-en.atspi.txt
+          grep -P "^button\tCancel premiere$" artifacts/studio/live-premiere-manage-en.atspi.txt
+          grep "23 people asked to be reminded" artifacts/studio/live-premiere-manage-en.atspi.txt
+          grep "طلب التذكير ٢٣ شخصًا" artifacts/studio/live-premiere-manage-ar.atspi.txt
+          grep -P "^button\tWatch Tafsir circle: Surat al-Kahf$" artifacts/studio/live-premiere-manage-en.atspi.txt
           grep -P "^check box\tPre-encode renditions on this computer$" artifacts/studio/upload-staged-en.atspi.txt
           gst-discoverer-1.0 source.mp4.out.mp4 | tee artifacts/studio/discover.txt
           grep -qi 'h.264' artifacts/studio/discover.txt
@@ -568,7 +585,9 @@ jobs:
               shot youtube $scene $lang $theme 1440x900
             done
             shot youtube youtube-pick $lang $theme 1024x820; shot youtube youtube-review $lang $theme 1024x820
-            n=$((n+85))
+            # Live planning (wiki E17): a planned stream, the premiere form and a premiere's own page.
+            shot live live-plan $lang $theme 1440x900; shot live live-premiere $lang $theme 1440x900; shot live live-premiere-manage $lang $theme 1440x900
+            n=$((n+88))
           done; done
           grep -h AUTOMATION artifacts/review/*.log
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = $n

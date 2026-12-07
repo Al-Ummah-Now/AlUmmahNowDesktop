@@ -93,7 +93,7 @@ public sealed class StudioPages
         Dashboard => Can("video.view_private") || Can("comment.moderate"),
         Uploads => _shell.Features.IsOn(UserFeatures.Upload) && Can("video.upload"),
         Videos => Can("video.view_private"),
-        Live => _shell.Features.IsOn(UserFeatures.Live) && (Can("live.manage") || Can("live.moderate")),
+        Live => (_shell.Features.IsOn(UserFeatures.Live) || _shell.Features.IsOn(UserFeatures.LivePremieres)) && (Can("live.manage") || Can("live.moderate")),
         YoutubeImport => _shell.Features.IsOn(UserFeatures.YoutubeImport) && Can("video.upload"),
         Posts => Can("post.manage"),
         Captions => Can("video.edit"),

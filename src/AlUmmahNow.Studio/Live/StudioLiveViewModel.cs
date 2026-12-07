@@ -255,7 +255,11 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
     partial void OnNextCursorChanged(string? value) => OnPropertyChanged(nameof(HasMore));
 
-    partial void OnSelectedStreamChanged(StudioLiveStream? value) => NotifyHealthChanged();
+    partial void OnSelectedStreamChanged(StudioLiveStream? value)
+    {
+        NotifyHealthChanged();
+        ResetSettings(value);
+    }
 
     partial void OnStreamStateChanged(StudioLiveState? value) => NotifyHealthChanged();
 
@@ -329,15 +333,17 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         OnPropertyChanged(nameof(CanManage));
         OnPropertyChanged(nameof(IsChannelOwner));
         NotifyHealthChanged();
-        if (_shell.Features.IsOn(UserFeatures.Live) && CurrentScopeKey != null)
+        if (HasLivePage && CurrentScopeKey != null)
         {
             _ = LoadAsync();
         }
     }
 
+    private bool HasLivePage => _shell.Features.IsOn(UserFeatures.Live) || _shell.Features.IsOn(UserFeatures.LivePremieres);
+
     private void OnFeaturesChanged()
     {
-        if (!_shell.Features.IsOn(UserFeatures.Live))
+        if (!HasLivePage)
         {
             ResetState();
             return;
@@ -375,6 +381,17 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         ErrorKey = null;
         IngestErrorKey = null;
         ClearNotice();
+        Interlocked.Increment(ref _planGeneration);
+        ClearPlanDrafts();
+        PremiereCandidates = Array.Empty<StudioVideo>();
+        IsFindingVideos = false;
+        IsSchedulingPremiere = false;
+        PremiereErrorKey = null;
+        IsSavingSettings = false;
+        SettingsNoticeKey = null;
+        IsChangingPremiere = false;
+        IsSwapping = false;
+        PremiereNoticeKey = null;
         Chat.Reset();
     }
 
@@ -917,6 +934,9 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         SlowModeSeconds = source.SlowModeSeconds,
         SubscribersOnly = source.SubscribersOnly,
         AiHold = source.AiHold,
+        EventType = source.EventType,
+        PremiereVideoId = source.PremiereVideoId,
+        ReminderCount = source.ReminderCount,
     };
 
     private void ScheduleNextHealthPoll(int? pollAfterMs)
@@ -943,6 +963,13 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             return;
         }
 
+        var (start, startProblem) = Offers.Schedule ? ReadDraftStart(required: false) : (null, null);
+        if (startProblem != null)
+        {
+            ErrorKey = startProblem;
+            return;
+        }
+
         var scopeKey = CurrentScopeKey;
         var createGen = Interlocked.Increment(ref _createGeneration);
         IsCreating = true;
@@ -950,17 +977,22 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         ClearNotice();
         try
         {
+            var (eventType, chat) = DraftOptions();
             var created = await _api.CreateLiveStreamAsync(new StudioLiveCreateRequest
             {
                 Title = title,
                 Description = (DraftDescription ?? "").Trim(),
                 IsPrivate = DraftIsPrivate,
+                ScheduledStartTime = start,
+                EventType = eventType,
+                Chat = chat,
             }, channel.Id);
             if (createGen != _createGeneration || CurrentScopeKey != scopeKey) return;
 
             DraftTitle = "";
             DraftDescription = "";
             DraftIsPrivate = false;
+            ClearPlanDrafts();
             Streams = new[] { created }.Concat(Streams.Where(s => s.Id != created.Id)).ToList();
             await SelectStreamCoreAsync(created, _loadGeneration);
             if (createGen == _createGeneration && CurrentScopeKey == scopeKey && channel.Role == ChannelRole.Owner)

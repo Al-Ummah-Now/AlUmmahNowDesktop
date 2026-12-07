@@ -856,6 +856,19 @@ public sealed class VideosPage
 
     private VideoEditViewModel? _editVm;
 
+    /// <summary>A video's editor from elsewhere (a premiere's "Open the video").</summary>
+    public async Task EditAsync(StudioApiClient api, string channelId, string videoId)
+    {
+        try
+        {
+            await EditAsync(await api.GetVideoAsync(channelId, videoId));
+        }
+        catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
+        {
+            AlUmmahNow.CoreBridge.Logging.Log.For("videos").Warn("video not opened", ex);
+        }
+    }
+
     /// <summary>Edit opens the full editor when its services are there, else the quick dialog.</summary>
     private async Task EditAsync(StudioVideo v)
     {

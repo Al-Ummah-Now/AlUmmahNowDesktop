@@ -14,7 +14,7 @@ namespace AlUmmahNow.Studio.WindowsApp;
 /// Go live / End stream controls, hidden-by-default stream key and server URL with copy actions, OBS export, and
 /// live chat with moderation and chat settings.
 /// </summary>
-internal sealed class LivePage
+internal sealed partial class LivePage
 {
     private static readonly int[] SlowModes = StudioLiveChatSettings.AllowedSlowModes.ToArray();
     private static readonly string[] AiHolds = StudioLiveChatSettings.AllowedAiHolds.ToArray();
@@ -185,9 +185,13 @@ internal sealed class LivePage
         privateRow.Children.Add(MutedLine(l["studio.live.privateHint"]));
         createBody.Children.Add(privateRow);
 
+        BuildPlanForms(l);
+        createBody.Children.Add(_streamExtras);
         _createButton = Ui.Button(l["studio.live.create"], () => _ = _vm.CreateStreamAsync(), accent: true, id: "LiveCreateStream");
         _createCard = LanternGlass.Card(createBody, _createButton);
+        Root.Children.Add(_kindChoice);
         Root.Children.Add(_createCard);
+        Root.Children.Add(_premiereCard);
 
         // Card 2: Channel's live streams
         var streamsBody = new StackPanel { Spacing = 10 };
@@ -209,6 +213,9 @@ internal sealed class LivePage
         _loadMoreButton = Ui.Button(l["studio.live.loadMore"], () => _ = _vm.LoadMoreAsync(), id: "LiveLoadMore");
         streamsBody.Children.Add(_loadMoreButton);
         Root.Children.Add(LanternGlass.Card(streamsBody));
+        BuildPlanCards(l);
+        Root.Children.Add(_manageCard);
+        Root.Children.Add(_settingsCard);
 
         // Card 3: Stream health & Go live / End stream controls
         var healthBody = new StackPanel { Spacing = 10 };
@@ -618,7 +625,8 @@ internal sealed class LivePage
         Ui.Status(_error, _vm.ErrorKey is { } err ? _l[err] : null);
         Ui.Status(_notice, _vm.FormattedNotice(_l));
 
-        _createCard.Visibility = _vm.CanManage ? Visibility.Visible : Visibility.Collapsed;
+        _createCard.Visibility = _vm.ShowsStreamForm ? Visibility.Visible : Visibility.Collapsed;
+        RenderPlan();
         _syncing = true;
         try
         {
@@ -666,8 +674,8 @@ internal sealed class LivePage
             var statusText = _l["studio.live.status." + StatusKey(stream.Status)];
             var kindText = stream.HasEncoderIngest ? null : _l["studio.live.premiere"];
             var visText = stream.IsPrivate ? _l["studio.live.private"] : null;
-            var createdText = stream.DateCreated is { } dt ? _l.Format("studio.live.created", _l.Date(dt)) : null;
-            text.Children.Add(MutedLine(_l.Join(statusText, kindText, visText, createdText)));
+            var eventText = stream.EventType is { } type ? _l[LivePlan.EventKey(type)] : null;
+            text.Children.Add(MutedLine(_l.Join(statusText, kindText, eventText, visText, StudioLiveViewModel.RowWhen(_l, stream))));
             row.Children.Add(text);
 
             var actions = Ui.Row(8);
@@ -689,6 +697,15 @@ internal sealed class LivePage
                     () => _ = _vm.SelectStreamAsync(target),
                     name: _l.Format("studio.live.selectName", stream.Title),
                     id: "LiveOpen_" + stream.Id));
+            }
+
+            {
+                var target = stream;
+                actions.Children.Add(Ui.Button(
+                    _l["studio.live.watch"],
+                    () => _vm.OpenWatch(target),
+                    name: _l.Format("studio.live.watchName", stream.Title),
+                    id: "LiveWatch_" + stream.Id));
             }
 
             if (_vm.CanManage)

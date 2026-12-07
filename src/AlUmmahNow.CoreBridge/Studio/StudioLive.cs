@@ -85,6 +85,15 @@ namespace AlUmmahNow.CoreBridge.Studio
         public bool SubscribersOnly { get; set; }
         public string? AiHold { get; set; }
 
+        /// <summary>The event tag (<see cref="StudioLiveEvents.Types"/>), or none.</summary>
+        public string? EventType { get; set; }
+
+        /// <summary>A premiere's video.</summary>
+        public string? PremiereVideoId { get; set; }
+
+        /// <summary>People who asked to be reminded when it starts.</summary>
+        public int ReminderCount { get; set; }
+
         /// <summary>Live streams take an encoder signal; premieres play an existing uploaded video.</summary>
         public bool HasEncoderIngest => Kind != StudioLiveKind.Premiere;
 
@@ -121,7 +130,69 @@ namespace AlUmmahNow.CoreBridge.Studio
             SlowModeSeconds = (int)J.Long(e, "slowModeSeconds"),
             SubscribersOnly = J.Bool(e, "subscribersOnly"),
             AiHold = J.Str(e, "aiHold"),
+            EventType = StudioLiveEvents.Parse(J.Str(e, "eventType")),
+            PremiereVideoId = J.Str(e, "premiereVideoId"),
+            ReminderCount = (int)J.Long(e, "reminderCount"),
         };
+    }
+
+    /// <summary>A stream's event tags (shared-types LIVE_EVENT_TYPES); the events calendar uses the same list.</summary>
+    public static class StudioLiveEvents
+    {
+        public static readonly IReadOnlyList<string> Types = new[] { "jumuah", "taraweeh", "conference", "halqa" };
+
+        public static string? Parse(string? value) => value != null && Types.Contains(value) ? value : null;
+    }
+
+    /// <summary>
+    /// A change to one stream or premiere (<c>PATCH /api/live-streams/:id</c>): its start until it starts, its event tag
+    /// (none clears it), or cancelling a premiere. Only what is set is sent.
+    /// </summary>
+    public sealed class StudioLiveUpdate
+    {
+        public DateTimeOffset? ScheduledStartTime { get; set; }
+
+        /// <summary>The event tag is sent (null clears it).</summary>
+        public bool SetsEventType { get; set; }
+
+        public string? EventType { get; set; }
+
+        public bool Cancel { get; set; }
+
+        public bool IsEmpty => ScheduledStartTime == null && !SetsEventType && !Cancel;
+
+        public string ToJson() => CaptionJson.Write(w =>
+        {
+            w.WriteStartObject();
+            if (ScheduledStartTime is { } at) w.WriteString("scheduledStartTime", StudioLiveCreateRequest.Iso(at));
+            if (SetsEventType)
+            {
+                if (StudioLiveEvents.Parse(EventType) is { } type) w.WriteString("eventType", type);
+                else w.WriteNull("eventType");
+            }
+
+            if (Cancel) w.WriteString("status", "cancelled");
+            w.WriteEndObject();
+        });
+    }
+
+    /// <summary>Scheduling an uploaded video as a premiere (<c>POST /api/videos/:id/premiere</c>).</summary>
+    public sealed class StudioPremiereRequest
+    {
+        public string? Title { get; set; }
+        public DateTimeOffset ScheduledStartTime { get; set; }
+        public string? EventType { get; set; }
+        public StudioLiveChatSettings? Chat { get; set; }
+
+        public string ToJson() => CaptionJson.Write(w =>
+        {
+            w.WriteStartObject();
+            var title = (Title ?? "").Trim();
+            if (title.Length > 0) w.WriteString("title", title);
+            w.WriteString("scheduledStartTime", StudioLiveCreateRequest.Iso(ScheduledStartTime));
+            StudioLiveCreateRequest.WriteOptions(w, EventType, Chat);
+            w.WriteEndObject();
+        });
     }
 
     public sealed class StudioLivePage
@@ -152,13 +223,37 @@ namespace AlUmmahNow.CoreBridge.Studio
         public string? Description { get; set; }
         public bool IsPrivate { get; set; }
 
-        internal string ToJson() => CaptionJson.Write(w =>
+        /// <summary>When it is planned to start (reminders and the upcoming list); none starts it whenever.</summary>
+        public DateTimeOffset? ScheduledStartTime { get; set; }
+
+        public string? EventType { get; set; }
+
+        /// <summary>Its chat, when chat is on for the channel.</summary>
+        public StudioLiveChatSettings? Chat { get; set; }
+
+        internal static string Iso(DateTimeOffset at) => at.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
+
+        /// <summary>The event tag and the chat, flat, as the API takes them.</summary>
+        internal static void WriteOptions(Utf8JsonWriter w, string? eventType, StudioLiveChatSettings? chat)
+        {
+            if (StudioLiveEvents.Parse(eventType) is { } type) w.WriteString("eventType", type);
+            if (chat == null) return;
+            w.WriteBoolean("allowChat", chat.AllowChat);
+            w.WriteBoolean("chatReplay", chat.ChatReplay);
+            w.WriteNumber("slowModeSeconds", StudioLiveChatSettings.AllowedSlowModes.Contains(chat.SlowModeSeconds) ? chat.SlowModeSeconds : 0);
+            w.WriteBoolean("subscribersOnly", chat.SubscribersOnly);
+            w.WriteString("aiHold", StudioLiveChatSettings.AllowedAiHolds.Contains(chat.AiHold) ? chat.AiHold : "basic");
+        }
+
+        public string ToJson() => CaptionJson.Write(w =>
         {
             w.WriteStartObject();
             w.WriteString("title", (Title ?? "").Trim());
             var desc = (Description ?? "").Trim();
             if (desc.Length > 0) w.WriteString("description", desc);
             w.WriteBoolean("isPrivate", IsPrivate);
+            if (ScheduledStartTime is { } at) w.WriteString("scheduledStartTime", Iso(at));
+            WriteOptions(w, EventType, Chat);
             w.WriteEndObject();
         });
     }
@@ -486,5 +581,11 @@ namespace AlUmmahNow.CoreBridge.Studio
         Task ModerateLiveChatAsync(string streamId, string messageId, StudioLiveChatAction action, string? channelId = null, CancellationToken cancellationToken = default);
 
         Task<StudioLiveChatSettings> UpdateLiveChatSettingsAsync(string streamId, StudioLiveChatSettings settings, string? channelId = null, CancellationToken cancellationToken = default);
+
+        Task<StudioLiveStream> UpdateLiveStreamAsync(string streamId, StudioLiveUpdate update, string? channelId = null, CancellationToken cancellationToken = default);
+
+        Task<StudioLiveStream> SchedulePremiereAsync(string videoId, StudioPremiereRequest request, string? channelId = null, CancellationToken cancellationToken = default);
+
+        Task<StudioLiveStream> SwapPremiereAsync(string streamId, string videoId, string? channelId = null, CancellationToken cancellationToken = default);
     }
 }
