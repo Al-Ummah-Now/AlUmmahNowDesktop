@@ -8,7 +8,7 @@ namespace AlUmmahNow.CoreBridge.Native.Tests;
 /// <summary>The upload form's choices in the engine's initiate (§15): both languages, Unlisted, and Save as draft.</summary>
 public sealed class UploadRequestTests
 {
-    private static UploadSpec Spec(string? visibility, bool isPublic = false, bool isDraft = false) => new()
+    private static UploadSpec Spec(string? visibility, bool isPublic = false, bool isDraft = false, string? reuploadVideoId = null) => new()
     {
         FilePath = "/v/a.mp4",
         Title = "Patience",
@@ -19,6 +19,7 @@ public sealed class UploadRequestTests
         IsPublic = isPublic,
         Visibility = visibility,
         IsDraft = isDraft,
+        ReuploadVideoId = reuploadVideoId,
         Tags = new[] { "a", "b" },
         Category = "fiqh",
     };
@@ -47,5 +48,20 @@ public sealed class UploadRequestTests
         var r = CoreUploadService.Request(Spec("public", isPublic: true, isDraft: true));
         Assert.Equal(Visibility.Private, r.Visibility);
         Assert.False(r.IsPublic);
+        Assert.True(r.IsDraft);
+        Assert.False(CoreUploadService.Request(Spec("public", isPublic: true)).IsDraft);
+    }
+
+    [Fact]
+    public void UploadAgainGoesIntoTheFailedVideo()
+    {
+        var r = CoreUploadService.Request(Spec("unlisted", reuploadVideoId: "v1"));
+        Assert.Equal("v1", r.ReuploadVideoId);
+        Assert.Equal(Visibility.Unlisted, r.Visibility);
+        Assert.False(r.IsDraft);
+
+        // A new upload starts a new video
+        Assert.Null(CoreUploadService.Request(Spec("public")).ReuploadVideoId);
+        Assert.Null(CoreUploadService.Request(Spec("public", reuploadVideoId: " ")).ReuploadVideoId);
     }
 }

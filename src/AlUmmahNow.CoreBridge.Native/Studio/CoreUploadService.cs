@@ -53,8 +53,9 @@ public sealed class CoreUploadService : IUploadService
 
     /// <summary>
     /// The engine's request (initiate's body): titles and descriptions per language, and the visibility, which wins over
-    /// <c>isPublic</c>. A draft starts private: AlUmmahNow.Core 0.4.0-rc.14 has no <c>is_draft</c> yet (AlUmmahNowCore adds it
-    /// to UploadRequest); once the package has it, <see cref="UploadSpec.IsDraft"/> is passed here as it is.
+    /// <c>isPublic</c>. A draft is sent as <c>isDraft</c> and also starts private, so it never shows before it is published.
+    /// <see cref="UploadSpec.ReuploadVideoId"/> makes the engine take the file into that existing (failed) video through
+    /// <c>/api/videos/upload/resume/{id}</c> instead of creating a new one.
     /// </summary>
     internal static CoreUploadRequest Request(UploadSpec spec) => new(
         spec.FilePath,
@@ -68,7 +69,9 @@ public sealed class CoreUploadService : IUploadService
         Localized(spec.TitleLocalized),
         Localized(spec.DescriptionLocalized),
         spec.Priority,
-        spec.IsDraft ? Visibility.Private : WireVisibility(spec.Visibility));
+        spec.IsDraft ? Visibility.Private : WireVisibility(spec.Visibility),
+        spec.IsDraft,
+        string.IsNullOrWhiteSpace(spec.ReuploadVideoId) ? null : spec.ReuploadVideoId);
 
     /// <summary>The non-empty languages only (the API keeps what it is sent).</summary>
     internal static Dictionary<string, string> Localized(IReadOnlyDictionary<string, string> values) =>

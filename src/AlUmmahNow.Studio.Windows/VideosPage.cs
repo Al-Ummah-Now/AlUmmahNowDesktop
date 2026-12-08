@@ -779,7 +779,7 @@ internal sealed class VideosPage
             footer.Children.Add(again);
         }
 
-        if (actions.Contains(RowAction.RetryUpload)) footer.Children.Add(FooterButton(_l["studio.videos.actions.retryUpload"], "StudioLinkBrush", () => OpenUpload?.Invoke()));
+        if (actions.Contains(RowAction.RetryUpload)) footer.Children.Add(FooterButton(_l["studio.videos.actions.retryUpload"], "StudioLinkBrush", () => _ = UploadAgainAsync(v)));
         if (actions.Contains(RowAction.Edit) || actions.Count == 0)
         {
             var edit = FooterButton(_l["studio.videos.edit"], "StudioLinkBrush", () => _ = EditAsync(v));
@@ -996,7 +996,7 @@ internal sealed class VideosPage
         _editVm = editVm;
         var page = Editor = new VideoEditPage(_l, editVm, _root, pickFile) { OpenTimeline = OpenTimeline };
         editVm.Saved += (_, _) => _ = _vm.EditSavedAsync(editVm.VideoId);
-        editVm.UploadAgainRequested += (_, _) => OpenUpload?.Invoke();
+        editVm.UploadAgainRequested += (_, _) => _ = UploadAgainAsync(editVm.Listed);
         page.Closed += (_, _) => CloseEditor();
         _listChildren = Root.Children.ToList();
         Root.Children.Clear();
@@ -1080,6 +1080,23 @@ internal sealed class VideosPage
         await _vm.BulkScheduleAsync(pick.Value, double.IsNaN(minutes.Value) ? 0 : (int)Math.Round(minutes.Value), zone);
     }
 
+    /// <summary>
+    /// "Upload again" on one failed video: the file picked is uploaded into that same video (not a new one), with its
+    /// details. Without a picker it opens the upload page.
+    /// </summary>
+    private async Task UploadAgainAsync(StudioVideo v)
+    {
+        if (PickFile == null)
+        {
+            OpenUpload?.Invoke();
+            return;
+        }
+
+        if (await PickFile(UploadPlanner.VideoExtensions) is not { Length: > 0 } path) return;
+        if (_uploads.QueueReupload(v, path)) _vm.Notify(new NoticePart("studio.videos.reupload.queued", 1));
+        OpenUpload?.Invoke();
+    }
+
     private async Task ReprocessAllAsync()
     {
         if (_root() is { } root && await Confirm.AskAsync(root, _direction, _l["studio.videos.reprocess.processAll"], _l["studio.videos.reprocess.confirmBody"], _l["studio.videos.reprocess.processAll"], _l["common.cancel"], destructive: false))
@@ -1130,7 +1147,7 @@ internal sealed class VideosPage
             }
 
             case RowAction.ProcessAgain: await _vm.ReprocessAsync(v.Id); break;
-            case RowAction.RetryUpload: OpenUpload?.Invoke(); break;
+            case RowAction.RetryUpload: await UploadAgainAsync(v); break;
             case RowAction.Resubmit: await _vm.ResubmitAsync(v.Id); break;
             case RowAction.Appeal:
             {

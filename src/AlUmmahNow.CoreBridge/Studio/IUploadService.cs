@@ -37,10 +37,9 @@ namespace AlUmmahNow.CoreBridge.Studio
         public int Priority { get; set; }
 
         /// <summary>
-        /// The failed video (<c>upload_again</c>) this file is sent again for. The API takes a file into the same video
-        /// through <c>GET /api/videos/upload/resume/{videoId}</c>; the pinned upload engine (AlUmmahNow.Core 0.4.0-rc.14)
-        /// can only start new videos (AlUmmahNowCore#85), so until its UploadRequest carries this id the upload starts a
-        /// new video with the failed one's details.
+        /// The failed video (<c>upload_again</c>) this file is sent again for: the upload engine takes the file into that
+        /// same video through <c>GET /api/videos/upload/resume/{videoId}</c> instead of creating a new one. Null starts a new
+        /// video.
         /// </summary>
         public string? ReuploadVideoId { get; set; }
     }

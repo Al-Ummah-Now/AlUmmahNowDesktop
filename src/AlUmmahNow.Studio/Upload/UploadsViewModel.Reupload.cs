@@ -61,6 +61,25 @@ public sealed partial class UploadsViewModel
         return queued;
     }
 
+    /// <summary>
+    /// "Upload again" on one failed video: queues <paramref name="filePath"/> into that same video, with its details, as
+    /// the folder scan does. False when it was not queued.
+    /// </summary>
+    public bool QueueReupload(StudioVideo video, string filePath)
+    {
+        long size = 0;
+        try
+        {
+            size = new FileInfo(filePath).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // The engine reports a file it cannot read
+        }
+
+        return QueueReuploads(new[] { new ReuploadMatch(video, filePath, size, ReuploadMatchReason.Filename) }) == 1;
+    }
+
     /// <summary>The upload of <paramref name="filePath"/> for the failed video <paramref name="video"/>, with its details.</summary>
     public static UploadSpec SpecForReupload(StudioVideo video, string filePath, string channelId, DateTimeOffset? now = null)
     {
