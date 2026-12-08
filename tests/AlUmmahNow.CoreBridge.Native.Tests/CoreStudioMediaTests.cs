@@ -37,6 +37,9 @@ public sealed class CoreStudioMediaTests : IDisposable
             Assert.Equal(2, r.GopSeconds);
         });
         Assert.Equal(ladder.Select(r => r.Name).Distinct().Count(), ladder.Count);
+
+        // The server's three rungs (no 480p)
+        Assert.Equal(new[] { "1080p", "360p", "720p" }, new CoreRenditionPackaging().Ladder(1920, 1080, 0).Select(r => r.Name).Order());
     }
 
     [Fact]

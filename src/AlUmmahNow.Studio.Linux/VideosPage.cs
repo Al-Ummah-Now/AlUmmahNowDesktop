@@ -739,7 +739,7 @@ public sealed class VideosPage
             footer.Append(again);
         }
 
-        if (actions.Contains(RowAction.RetryUpload)) footer.Append(Ui.Button(_l["studio.videos.actions.retryUpload"], () => OpenUpload?.Invoke(), "flat"));
+        if (actions.Contains(RowAction.RetryUpload)) footer.Append(Ui.Button(_l["studio.videos.actions.retryUpload"], () => _ = UploadAgainAsync(v), "flat"));
         if (actions.Contains(RowAction.Edit) || actions.Count == 0)
         {
             var edit = Ui.Button(_l["studio.videos.edit"], () => _ = EditAsync(v), "flat");
@@ -902,7 +902,7 @@ public sealed class VideosPage
         _editVm = editVm;
         var page = Editor = new VideoEditPage(_l, editVm, _window) { OpenTimeline = OpenTimeline };
         editVm.Saved += (_, _) => _ = _vm.EditSavedAsync(editVm.VideoId);
-        editVm.UploadAgainRequested += (_, _) => OpenUpload?.Invoke();
+        editVm.UploadAgainRequested += (_, _) => _ = UploadAgainAsync(editVm.Listed);
         page.Closed += (_, _) => CloseEditor();
         _toasts.SetChild(page.Root);
         _ = editVm.LoadAsync();
@@ -1125,6 +1125,26 @@ public sealed class VideosPage
         OpenUpload?.Invoke();
     }
 
+    /// <summary>"Upload again" on one failed video: the file picked is uploaded into that same video (not a new one), with its details.</summary>
+    private async Task UploadAgainAsync(StudioVideo v)
+    {
+        string? path;
+        try
+        {
+            var dialog = Gtk.FileDialog.New();
+            dialog.SetTitle(_l["studio.videos.actions.retryUpload"]);
+            path = (await dialog.OpenAsync(_window))?.GetPath();
+        }
+        catch (GLib.GException)
+        {
+            return; // dismissed
+        }
+
+        if (path is not { Length: > 0 }) return;
+        if (_uploads.QueueReupload(v, path)) _vm.Notify(new NoticePart("studio.videos.reupload.queued", 1));
+        OpenUpload?.Invoke();
+    }
+
     private async Task ReprocessAllAsync()
     {
         if (await Confirm.AskAsync(_window, _l["studio.videos.reprocess.processAll"], _l["studio.videos.reprocess.confirmBody"], _l["studio.videos.reprocess.processAll"], _l["common.cancel"], destructive: false))
@@ -1172,7 +1192,7 @@ public sealed class VideosPage
             }
 
             case RowAction.ProcessAgain: await _vm.ReprocessAsync(v.Id); break;
-            case RowAction.RetryUpload: OpenUpload?.Invoke(); break;
+            case RowAction.RetryUpload: await UploadAgainAsync(v); break;
             case RowAction.Resubmit: await _vm.ResubmitAsync(v.Id); break;
             case RowAction.Appeal:
             {

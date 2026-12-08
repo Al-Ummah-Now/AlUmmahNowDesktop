@@ -467,6 +467,32 @@ public sealed class ReuploadFolderScanTests : IDisposable
     }
 
     [Fact]
+    public async Task UploadAgainOnOneVideoUploadsIntoThatVideo()
+    {
+        var (_, shell, api) = Channel();
+        await shell.InitializeAsync();
+        Uploads? service = null;
+        var state = Directory.CreateDirectory(Path.Combine(_dir, "state")).FullName;
+        var uploads = new UploadsViewModel(shell, api, a => service = new Uploads(a), state);
+        var video = Failed("v7", "Tafsir");
+        video.IsPublic = true;
+        var file = File("picked.mp4");
+
+        Assert.True(uploads.QueueReupload(video, file));
+        var s = Assert.Single(service!.Specs);
+        Assert.Equal(file, s.FilePath);
+        Assert.Equal("v7", s.ReuploadVideoId);
+        Assert.Equal("Tafsir", s.Title);
+        Assert.Equal("public", s.Visibility);
+        Assert.False(s.IsDraft);
+
+        // The same file again while it is queued: not twice
+        Assert.False(uploads.QueueReupload(video, file));
+        Assert.Single(service.Specs);
+        uploads.Dispose();
+    }
+
+    [Fact]
     public async Task PreEncodesWhenItIsOn()
     {
         var (_, shell, api) = Channel();
