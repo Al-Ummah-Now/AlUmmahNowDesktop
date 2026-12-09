@@ -234,6 +234,12 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
 
     internal void Reset() => ClearAll();
 
+    /// <summary>
+    /// A chat or held-messages read is on its way. Its answer sets the next poll and any Retry-After deadline from the
+    /// clock at the time it lands, so tests wait for this before they move the clock.
+    /// </summary>
+    internal bool IsPolling => _activeChatPollCts != null || _activeHeldPollCts != null;
+
     public async Task ReloadAsync()
     {
         if (!IsVisible || _stream == null) return;

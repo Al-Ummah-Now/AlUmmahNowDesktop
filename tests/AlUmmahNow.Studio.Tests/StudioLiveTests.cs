@@ -307,7 +307,7 @@ public sealed class StudioLiveTests : IDisposable
             // Turn live feature on: Live tab appears and StudioLiveViewModel automatically loads streams + ingest
             _liveFeatureOn = true;
             await shell.RefreshFeaturesAsync(force: true);
-            for (var i = 0; i < 50 && (vm.IsLoading || vm.Ingest == null); i++) await Task.Delay(10);
+            await ScreensSetup.Until(() => !vm.IsLoading && vm.Ingest != null);
 
             Assert.True(pages.IsVisible(StudioPages.Live));
             Assert.Equal(StudioPages.Live, pages.Current);
@@ -372,7 +372,7 @@ public sealed class StudioLiveTests : IDisposable
         var shell = CreateShell();
         var vm = new StudioLiveViewModel(shell, _api);
         await shell.InitializeAsync();
-        for (var i = 0; i < 50 && vm.IsLoading; i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => !vm.IsLoading);
 
         Assert.True(vm.CanManage);
         Assert.Null(vm.QuotaLine(new Localizer("en"))); // Unlimited has no quota line
@@ -487,7 +487,7 @@ public sealed class StudioLiveTests : IDisposable
             var shell = CreateShell();
             var vm = new StudioLiveViewModel(shell, _api) { DetectObsProfilesDir = () => obsDir };
             await shell.InitializeAsync();
-            for (var i = 0; i < 50 && vm.Ingest == null; i++) await Task.Delay(10);
+            await ScreensSetup.Until(() => vm.Ingest != null);
 
             var existingService = Path.Combine(temp, "service.json");
             ObsProfileExport.WriteServiceFile(existingService, firstIngest);
@@ -732,7 +732,7 @@ public sealed class StudioLiveTests : IDisposable
                 PickObsServiceSavePath = _ => Task.FromResult<string?>(Path.Combine(sharedDir, "service.json")),
             };
             await shell.InitializeAsync();
-            for (var i = 0; i < 50 && vm.Ingest == null; i++) await Task.Delay(10);
+            await ScreensSetup.Until(() => vm.Ingest != null);
 
             await vm.ExportToObsAsync();
             Assert.Equal("studio.live.obs.failed", vm.ErrorKey);
@@ -790,7 +790,7 @@ public sealed class StudioLiveTests : IDisposable
             var shell = CreateShell();
             var vm = new StudioLiveViewModel(shell, _api, () => clock);
             await shell.InitializeAsync();
-            for (var i = 0; i < 50 && vm.Ingest == null; i++) await Task.Delay(10);
+            await ScreensSetup.Until(() => vm.Ingest != null);
 
             // 1. Secret clipboard expires after SecretClipboardLifetime and clears on scope/tab exit, but not if overwritten by public URL
             string? secretOnClipboard = null;
@@ -864,7 +864,7 @@ public sealed class StudioLiveTests : IDisposable
 
             var saveTask = vm.SaveObsServiceFileAsync();
             shell.SelectChannel(shell.Channels[2]); // Switch to c3 while file picker is open
-            for (var i = 0; i < 50 && vm.IsLoading; i++) await Task.Delay(10);
+            await ScreensSetup.Until(() => !vm.IsLoading);
 
             pickerTcs.SetResult(exportedPath);
             await saveTask;
@@ -910,7 +910,7 @@ public sealed class StudioLiveTests : IDisposable
         var shell = CreateShell();
         var vm = new StudioLiveViewModel(shell, _api, () => clock);
         await shell.InitializeAsync();
-        for (var i = 0; i < 50 && (vm.IsLoading || vm.Ingest == null); i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => !vm.IsLoading && vm.Ingest != null);
 
         Assert.Equal(StudioGoLivePhase.Ready, vm.Phase);
         Assert.Equal("studio.live.health.connection.idle", vm.ConnectionStateKey);
@@ -962,7 +962,7 @@ public sealed class StudioLiveTests : IDisposable
 
         vm.IsPageActive = true;
         vm.Tick();
-        for (var i = 0; i < 50 && vm.Phase != StudioGoLivePhase.Live; i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => vm.Phase == StudioGoLivePhase.Live);
 
         Assert.Equal(1, statePolls);
         Assert.Equal(StudioGoLivePhase.Live, vm.Phase);
@@ -1003,7 +1003,7 @@ public sealed class StudioLiveTests : IDisposable
         };
         clock = clock.AddSeconds(6);
         vm.Tick();
-        for (var i = 0; i < 50 && !vm.IsHealthSettled; i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => vm.IsHealthSettled);
 
         Assert.True(vm.IsHealthSettled);
         Assert.Equal("studio.live.health.recordingReady", vm.RecordingStatusKey);
@@ -1092,7 +1092,7 @@ public sealed class StudioLiveTests : IDisposable
 
         clock = clock.AddSeconds(6);
         vm.Tick();
-        for (var i = 0; i < 50 && vm.SelectedStream?.Id == "s1"; i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => vm.SelectedStream?.Id != "s1");
 
         Assert.Equal(1, stateCallsAfterEnd);
         Assert.Equal("s2", vm.SelectedStream?.Id); // Refreshed selection to remaining stream
@@ -1255,14 +1255,14 @@ public sealed class StudioLiveTests : IDisposable
         var shell = CreateShell();
         var vm = new StudioLiveViewModel(shell, _api, () => clock);
         await shell.InitializeAsync();
-        for (var i = 0; i < 50 && (vm.IsLoading || vm.Ingest == null); i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => !vm.IsLoading && vm.Ingest != null);
         Assert.False(vm.Chat.IsVisible);
         Assert.DoesNotContain(_server.Requests, r => r.Path.Contains("/chat"));
 
         // Enable liveChat: loads messages, pinned banner, and held review queue
         _liveChatFeatureOn = true;
         await shell.RefreshFeaturesAsync(force: true);
-        for (var i = 0; i < 50 && (vm.Chat.Status != StudioLiveChatLoadStatus.Ready || vm.Chat.HeldMessages.Count == 0); i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => vm.Chat.Status == StudioLiveChatLoadStatus.Ready && vm.Chat.HeldMessages.Count > 0 && !vm.Chat.IsPolling);
 
         Assert.True(vm.Chat.IsVisible);
         Assert.Equal(3, vm.Chat.Messages.Count);
@@ -1389,7 +1389,7 @@ public sealed class StudioLiveTests : IDisposable
         var shell = CreateShell();
         var vm = new StudioLiveViewModel(shell, controllable, () => clock);
         await shell.InitializeAsync();
-        for (var i = 0; i < 50 && vm.Chat.Status != StudioLiveChatLoadStatus.Ready; i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => vm.Chat.Status == StudioLiveChatLoadStatus.Ready && !vm.Chat.IsPolling);
 
         Assert.Equal("s1", vm.SelectedStream?.Id);
         Assert.Equal(2, vm.Chat.Messages.Count);
@@ -1464,7 +1464,7 @@ public sealed class StudioLiveTests : IDisposable
         var shell = CreateShell();
         var vm = new StudioLiveViewModel(shell, _api, () => clock);
         await shell.InitializeAsync();
-        for (var i = 0; i < 50 && vm.Chat.Status != StudioLiveChatLoadStatus.Ready; i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => vm.Chat.Status == StudioLiveChatLoadStatus.Ready && !vm.Chat.IsPolling);
         Assert.Equal(50, vm.Chat.Messages.Count);
         Assert.Equal("m001", vm.Chat.Messages[0].Id);
 
@@ -1545,8 +1545,9 @@ public sealed class StudioLiveTests : IDisposable
         var shell = CreateShell();
         var vm = new StudioLiveViewModel(shell, _api, () => clock);
         await shell.InitializeAsync();
-        for (var i = 0; i < 50 && vm.Chat.Status != StudioLiveChatLoadStatus.Ready; i++) await Task.Delay(10);
-        for (var i = 0; i < 20 && heldCalls == 0; i++) await Task.Delay(10);
+        // The first held read's 429 is answered and its 90 s deadline set before the clock moves: the deadline counts
+        // from the moment the answer lands, so a late answer after the clock moved would push it past +91 s.
+        await ScreensSetup.Until(() => vm.Chat.Status == StudioLiveChatLoadStatus.Ready && heldCalls == 1 && !vm.Chat.IsPolling);
         Assert.Equal(1, heldCalls);
 
         // Before the 90s Retry-After deadline (+15s and +45s): explicit RefreshHeldAsync, manual ReloadAsync, and Tick all honor the shared guard!
@@ -1635,7 +1636,7 @@ public sealed class StudioLiveTests : IDisposable
         var shell = CreateShell();
         var vm = new StudioLiveViewModel(shell, controllable, () => clock);
         await shell.InitializeAsync();
-        for (var i = 0; i < 50 && vm.Chat.Status != StudioLiveChatLoadStatus.Ready; i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => vm.Chat.Status == StudioLiveChatLoadStatus.Ready && !vm.Chat.IsPolling);
 
         Assert.Single(vm.Chat.Messages);
         Assert.Equal("m1", vm.Chat.PinnedMessage?.Id);
@@ -1741,7 +1742,7 @@ public sealed class StudioLiveTests : IDisposable
         var shell = CreateShell();
         var vm = new StudioLiveViewModel(shell, controllable, () => clock);
         await shell.InitializeAsync();
-        for (var i = 0; i < 50 && vm.Chat.Status != StudioLiveChatLoadStatus.Ready; i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => vm.Chat.Status == StudioLiveChatLoadStatus.Ready && !vm.Chat.IsPolling);
 
         Assert.Equal(50, vm.Chat.Messages.Count);
         Assert.NotNull(vm.Chat.PinnedMessage);
@@ -1867,7 +1868,7 @@ public sealed class StudioLiveTests : IDisposable
         };
 
         var reconcilePollTask = vm.Chat.RefreshChatAsync();
-        for (var i = 0; i < 30 && capturedReconcileCt == default; i++) await Task.Delay(5);
+        await ScreensSetup.Until(() => capturedReconcileCt != default);
         Assert.False(capturedReconcileCt.IsCancellationRequested);
 
         _server.On("PATCH /v1/api/live-streams/s1/chat/settings", 200, """
@@ -1917,7 +1918,7 @@ public sealed class StudioLiveTests : IDisposable
         var shell = CreateShell();
         var vm = new StudioLiveViewModel(shell, controllable, () => clock);
         await shell.InitializeAsync();
-        for (var i = 0; i < 50 && (vm.Chat.Status != StudioLiveChatLoadStatus.Ready || vm.Chat.HeldMessages.Count == 0); i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => vm.Chat.Status == StudioLiveChatLoadStatus.Ready && vm.Chat.HeldMessages.Count > 0 && !vm.Chat.IsPolling);
 
         // Remove m2 first so UndoMessage is populated for testing UndoRemoveAsync race too
         var m1 = vm.Chat.Messages.First(m => m.Id == "m1");
