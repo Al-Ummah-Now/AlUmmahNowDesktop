@@ -823,7 +823,7 @@ public sealed class UploadPage
                         vm.UploadAnyway(_path, !check.UploadAnyway);
                     }, "flat");
                 again.SetHalign(Gtk.Align.Start);
-                if (!check.UploadAnyway) Ui.Say(again, l.Format("studio.upload.check.againFor", _file));
+                if (!check.UploadAnyway) Ui.SayButton(again, l.Format("studio.upload.check.againFor", _file));
                 _controls["again"] = again;
                 text.Append(again);
                 if (!check.UploadAnyway) title.SetSensitive(false);

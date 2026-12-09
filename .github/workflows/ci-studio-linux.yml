@@ -320,6 +320,8 @@ jobs:
           done; done; done
           grep -P "^button\tUpload 2 videos$" artifacts/studio/upload-already-en-light.atspi.txt
           grep -P "^button\tUpload Patience in hardship.mp4 again$" artifacts/studio/upload-already-en-light.atspi.txt
+          grep -P "^button\tرفع ٢ من المرئيات$" artifacts/studio/upload-already-ar-light.atspi.txt
+          grep -P "^button\tرفع الصبر عند البلاء.mp4 مرة أخرى$" artifacts/studio/upload-already-ar-light.atspi.txt
           grep -P "^button\tUpload image…$" artifacts/studio/upload-details-en.atspi.txt
           grep -P "^button\tClear selection$" artifacts/studio/upload-details-en.atspi.txt
           grep -P "^toggle button\tUse the frame at 25%$" artifacts/studio/upload-details-en.atspi.txt
