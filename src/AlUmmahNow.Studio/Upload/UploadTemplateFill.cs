@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using AlUmmahNow.CoreBridge.Studio;
 
 namespace AlUmmahNow.Studio.Upload;
@@ -29,7 +30,8 @@ public sealed class TemplateValues
 /// <summary>
 /// The web's template variables (lib/upload/template-variables.ts processTemplateVariables), filled the same way: English
 /// values with 0–9 (the template text is the creator's own), the same simple Hijri approximation, and plain text
-/// replacement (a value with <c>$1</c> or <c>$$</c> goes in as typed).
+/// replacement (a value with <c>$1</c> or <c>$$</c> goes in as typed). One difference: a variable with nothing to fill in
+/// (a channel without a name, an input left empty) takes one of the spaces around it with it, so no double space is left.
 /// </summary>
 public static class UploadTemplateFill
 {
@@ -83,7 +85,12 @@ public static class UploadTemplateFill
 
         string Fill(string text)
         {
-            foreach (var (token, value) in variables) text = text.Replace(token, value, StringComparison.Ordinal);
+            foreach (var (token, value) in variables)
+            {
+                if (!text.Contains(token, StringComparison.Ordinal)) continue;
+                text = value.Length > 0 ? text.Replace(token, value, StringComparison.Ordinal) : WithoutGap(text, token);
+            }
+
             return text;
         }
 
@@ -99,4 +106,21 @@ public static class UploadTemplateFill
             Language = template.Language,
         };
     }
+
+    /// <summary>
+    /// Removes an empty variable and the spaces beside it, keeping one between two words: "at {{x}} on" is "at on",
+    /// "by {{x}}." is "by.", "{{x}} - talk" is "- talk".
+    /// </summary>
+    private static string WithoutGap(string text, string token) =>
+        Regex.Replace(text, @"[ \t]*" + Regex.Escape(token) + @"[ \t]*", m =>
+        {
+            var start = m.Index;
+            var end = m.Index + m.Length;
+            var spaced = m.Length > token.Length;
+            var between = start > 0 && !char.IsWhiteSpace(text[start - 1]) && !OpeningMarks.Contains(text[start - 1]) && end < text.Length && !char.IsWhiteSpace(text[end]) && !ClosingMarks.Contains(text[end]);
+            return spaced && between ? " " : "";
+        });
+
+    private const string OpeningMarks = "([{\u00AB";
+    private const string ClosingMarks = ".,;:!?)]}\u00BB\u060C\u061B\u061F";
 }

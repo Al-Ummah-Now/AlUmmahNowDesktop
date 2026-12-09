@@ -98,6 +98,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         _shell.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(StudioShellViewModel.ActiveAccount)) SwitchAccount();
+            if (e.PropertyName == nameof(StudioShellViewModel.ActiveChannel)) RefillTemplateText();
             if (e.PropertyName == nameof(StudioShellViewModel.Features))
             {
                 OnPropertyChanged(nameof(BulkScheduleOn));
@@ -588,6 +589,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         _templatesAsked = false;
         Templates = Array.Empty<UploadTemplate>();
         TemplateId = null;
+        _templateText = null;
         TemplateInputs = Array.Empty<TemplateVariable>();
         _ = LoadTemplatesAsync();
         if (account == null) return;
