@@ -115,8 +115,14 @@ public static class StagedText
             if (playlist != null) parts.Add(l.Format("studio.upload.sidecar.playlist", Localizer.Isolate(PlaylistTitle(l, playlist))));
         }
 
-        // Each tag in its own direction: Latin tags in an Arabic line keep their # in front (and the reverse)
-        if (m.Tags.Count > 0) parts.Add(string.Join(l.Language == "ar" ? "، " : ", ", plan.Tags.Select(t => Localizer.Isolate("#" + t))));
+        if (m.Tags.Count > 0)
+        {
+            // Each tag in its own direction, so its # stays in front ("#patience" in Arabic, «#الصبر» in English). The list
+            // runs in the interface's direction: a first-strong isolate around it would find no letter outside the tags'
+            // own isolates (only commas) and fall back to left to right, putting Arabic tags in reverse order.
+            var tags = string.Join(l.IsRtl ? "، " : ", ", plan.Tags.Select(t => Localizer.Isolate("#" + t)));
+            parts.Add((l.IsRtl ? "\u2067" : "\u2066") + tags + "\u2069");
+        }
         return l.Join(parts);
     }
 
