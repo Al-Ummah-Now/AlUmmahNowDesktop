@@ -183,6 +183,84 @@ public sealed class UploadParityTests : IDisposable
         Assert.Equal(UploadVisibility.Public, vm.Defaults.Visibility);
     }
 
+    [Fact]
+    public void AnEmptyVariableLeavesNoGap()
+    {
+        string Fill(string text) => UploadTemplateFill.Apply(new UploadTemplate { DescriptionEn = text }, new TemplateContext(), new DateTime(2026, 11, 10)).DescriptionEn;
+        Assert.Equal("Recorded at on Tuesday.", Fill("Recorded at {{channel_name}} on {{weekday}}."));
+        Assert.Equal("سُجّلت في يوم Tuesday.", UploadTemplateFill.Apply(new UploadTemplate { DescriptionAr = "سُجّلت في {{channel_name}} يوم {{weekday}}." }, new TemplateContext(), new DateTime(2026, 11, 10)).DescriptionAr);
+        Assert.Equal("A talk by.", Fill("A talk by {{uploader_name}}."));
+        Assert.Equal("- Part 1", Fill("{{channel_name}} - Part 1"));
+        Assert.Equal("Talk - more", Fill("Talk {{channel_name}} - more"));
+        Assert.Equal("Talk -", Fill("Talk - {{channel_name}}"));
+        Assert.Equal("(Talk)", Fill("({{channel_name}} Talk)"));
+        Assert.Equal("Line\nnext", Fill("Line\n{{channel_name}} next"));
+        Assert.Equal("one  two", Fill("one  two"));
+    }
+
+    [Fact]
+    public async Task TheChannelThatArrivesAfterTheTemplateFillsItsName()
+    {
+        // The account comes first and its templates answer at once; the channel list arrives after
+        var api = new StudioApiClient(_t);
+        var shell = new StudioShellViewModel(_accounts, api, new FeaturesClient(_t));
+        var gate = new TaskCompletionSource();
+        _t.Waits = gate.Task;
+        var vm = new UploadsViewModel(shell, api, a => new Uploads(a), _dir, () => new DateTimeOffset(2026, 11, 10, 9, 5, 3, TimeSpan.Zero))
+        {
+            TemplatesApi = new DemoStudioChannelSettings("en"),
+        };
+        var init = shell.InitializeAsync();
+        await ScreensSetup.Until(() => vm.TemplateId == "tpl-1");
+        Assert.Null(shell.ActiveChannel);
+        Assert.Equal("Recorded at on Tuesday.", vm.Defaults.Description);
+        gate.SetResult();
+        await init;
+        await ScreensSetup.Until(() => shell.ActiveChannel != null);
+        Assert.Equal("Recorded at Lanterns on Tuesday.", vm.Defaults.Description);
+        Assert.Equal("سُجّلت في Lanterns يوم Tuesday.", vm.Defaults.DescriptionAr);
+    }
+
+    [Fact]
+    public async Task AnotherChannelRefillsOnlyTheTextLeftAsTheTemplateMadeIt()
+    {
+        _t.Responses["get_ChannelAccessList"] = _ => FakeTransport.Json(new
+        {
+            data = new object[]
+            {
+                new { id = "c1", userId = "u1", name = "Lanterns", isMain = true, role = "owner", capabilities = Array.Empty<string>() },
+                new { id = "c2", userId = "u1", name = " ", handle = "dawah", isMain = false, role = "owner", capabilities = Array.Empty<string>() },
+                new { id = "c3", userId = "u1", name = "", isMain = false, role = "owner", capabilities = Array.Empty<string>() },
+            },
+        });
+        var vm = await CreateAsync(new DemoStudioChannelSettings("en"));
+        await vm.LoadTemplatesAsync();
+        Assert.Equal("Recorded at Lanterns on Tuesday.", vm.Defaults.Description);
+
+        // A channel without a name is known by its handle; one with neither leaves no gap
+        var shell = ShellOf(vm);
+        shell.SelectChannel(shell.Channels.Single(c => c.Id == "c2"));
+        Assert.Equal("Recorded at @dawah on Tuesday.", vm.Defaults.Description);
+        shell.SelectChannel(shell.Channels.Single(c => c.Id == "c3"));
+        Assert.Equal("Recorded at on Tuesday.", vm.Defaults.Description);
+        Assert.Equal("سُجّلت في يوم Tuesday.", vm.Defaults.DescriptionAr);
+
+        // The person's own words stay
+        vm.Defaults.Description = "My own words";
+        vm.ApplyDefaults();
+        shell.SelectChannel(shell.Channels.Single(c => c.Id == "c1"));
+        Assert.Equal("My own words", vm.Defaults.Description);
+        Assert.Equal("سُجّلت في Lanterns يوم Tuesday.", vm.Defaults.DescriptionAr);
+
+        // "None" lets go of the template
+        vm.SelectTemplate(null);
+        shell.SelectChannel(shell.Channels.Single(c => c.Id == "c2"));
+        Assert.Equal("", vm.Defaults.DescriptionAr);
+    }
+
+    private static StudioShellViewModel ShellOf(UploadsViewModel vm) =>
+        (StudioShellViewModel)typeof(UploadsViewModel).GetField("_shell", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(vm)!;
+
     public class FailingTemplates : DispatchProxy
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>

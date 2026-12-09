@@ -50,6 +50,11 @@ public sealed partial class UploadsViewModel
     private bool _templatesAsked;
     private int _templatesGeneration;
 
+    // What the chosen template put in the form, and what was typed for its inputs: a channel that arrives or changes later
+    // refills the text the person has not changed since
+    private (string TitleEn, string TitleAr, string DescriptionEn, string DescriptionAr)? _templateText;
+    private IReadOnlyDictionary<string, string> _templateTyped = new Dictionary<string, string>();
+
     /// <summary>Sends a staged file's thumbnail to its video (the Studio's video editor route).</summary>
     public IVideoEditApi? Thumbnails { get; set; }
 
@@ -498,6 +503,7 @@ public sealed partial class UploadsViewModel
     public void SelectTemplate(string? id)
     {
         TemplateId = id;
+        _templateText = null;
         if (id == null || Templates.FirstOrDefault(t => t.Id == id) is not { } template)
         {
             TemplateId = null;
@@ -524,12 +530,7 @@ public sealed partial class UploadsViewModel
     public void ApplyTemplate(IReadOnlyDictionary<string, string> inputs)
     {
         if (Templates.FirstOrDefault(t => t.Id == TemplateId) is not { } template) return;
-        var values = UploadTemplateFill.Apply(template, new TemplateContext
-        {
-            ChannelName = _shell.ActiveChannel?.Name ?? "",
-            UploaderName = _shell.ActiveAccount?.DisplayName ?? _shell.ActiveAccount?.Email ?? "",
-            Inputs = inputs,
-        }, _now().LocalDateTime);
+        var values = FillTemplate(template, inputs);
         TemplateInputs = Array.Empty<TemplateVariable>();
         var d = Defaults;
         if (values.TitleEn.Trim().Length > 0) d.TitlePattern = values.TitleEn;
@@ -547,7 +548,47 @@ public sealed partial class UploadsViewModel
             CategoryAiApplied = false;
         }
 
+        _templateTyped = new Dictionary<string, string>(inputs);
+        _templateText = (d.TitlePattern, d.TitlePatternAr, d.Description, d.DescriptionAr);
         DefaultsChanged();
+    }
+
+    /// <summary>
+    /// The channel arrived after the template filled the form (it loads after the account), or another channel became
+    /// active: its name goes into the template's text, except where the person has changed that text since.
+    /// </summary>
+    private void RefillTemplateText()
+    {
+        if (_templateText is not { } was || TemplateInputs.Count > 0 || Templates.FirstOrDefault(t => t.Id == TemplateId) is not { } template) return;
+        var values = FillTemplate(template, _templateTyped);
+        var d = Defaults;
+        var changed = false;
+
+        string Refill(string now, string before, string filled, bool usable)
+        {
+            if (now != before || !usable || now == filled) return now;
+            changed = true;
+            return filled;
+        }
+
+        d.TitlePattern = Refill(d.TitlePattern, was.TitleEn, values.TitleEn, values.TitleEn.Trim().Length > 0);
+        d.TitlePatternAr = Refill(d.TitlePatternAr, was.TitleAr, values.TitleAr, values.TitleAr.Trim().Length > 0);
+        d.Description = Refill(d.Description, was.DescriptionEn, values.DescriptionEn, values.DescriptionEn.Length > 0);
+        d.DescriptionAr = Refill(d.DescriptionAr, was.DescriptionAr, values.DescriptionAr, values.DescriptionAr.Length > 0);
+        _templateText = (d.TitlePattern, d.TitlePatternAr, d.Description, d.DescriptionAr);
+        if (changed) DefaultsChanged();
+    }
+
+    private TemplateValues FillTemplate(UploadTemplate template, IReadOnlyDictionary<string, string> inputs)
+    {
+        var channel = _shell.ActiveChannel;
+        return UploadTemplateFill.Apply(template, new TemplateContext
+        {
+            // A channel saved without a name is still known by its handle
+            ChannelName = channel?.Name.Trim() is { Length: > 0 } name ? name : channel?.Handle?.Trim() is { Length: > 0 } handle ? "@" + handle.TrimStart('@') : "",
+            UploaderName = _shell.ActiveAccount?.DisplayName ?? _shell.ActiveAccount?.Email ?? "",
+            Inputs = inputs,
+        }, _now().LocalDateTime);
     }
 
     private void DefaultsChanged()
