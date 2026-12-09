@@ -70,12 +70,12 @@ internal sealed class SettingsPage
             store.Save(settings);
             Changed();
         }));
-        // Upload speed: how many files are fingerprinted, pre-encoded and uploaded at once (the Tools importer's caps).
-        left.Children.Add(SpeedCard(settings, store));
         // Only while the server's switch is on
         _updatesCard = LanternGlass.Card(updates.SectionBody, updates.SectionActions);
         left.Children.Add(_updatesCard);
         updates.UseSection(_updatesCard);
+        // Upload speed, after Updates: the cards above keep their place (the update and diagnostics shots see them unscrolled).
+        left.Children.Add(SpeedCard(settings, store));
 
         var accountsBody = new StackPanel { Spacing = 8 };
         accountsBody.Children.Add(Heading(l[IdentityMenu.AccountsHeadingKey]));
