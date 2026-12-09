@@ -197,6 +197,8 @@ public sealed class CoreRenditionPackaging : IRenditionPackaging
 
     public string AudioRendition { get; } = AunCoreMethods.HlsAudioRendition();
 
+    public int SharedAudioBitrate { get; } = (int)AunCoreMethods.HlsSharedAudioBitrate();
+
     public IReadOnlyList<StagedFile> Files(string root, IReadOnlyList<string> rungs) =>
         AunCoreMethods.RenditionsFiles(root, rungs.ToArray()).Select(ToFile).ToList();
 

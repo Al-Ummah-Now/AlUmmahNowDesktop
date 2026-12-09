@@ -311,16 +311,17 @@ public sealed class RenditionPartsTests
         var api = new PartsApi { FailPartOnce = 2 };
         var files = new[] { new StagedFile("720p/index.m3u8", 10), new StagedFile("720p/stream.mp4", 2500), new StagedFile("audio/index.m3u8", 10), new StagedFile("audio/stream.mp4", 900) };
         var reads = new List<string>();
+        var buffers = new List<byte[]>();
         var progress = new List<RenditionProgress>();
         var uploader = new RenditionUploader(api, "v1", null, "/r", new[] { "720p", "audio" }, files, "t")
         {
             Read = path => new byte[files.First(f => path.EndsWith(f.Path.Replace('/', Path.DirectorySeparatorChar), StringComparison.Ordinal)).Bytes],
-            ReadPart = (path, offset, length) =>
+            ReadPart = (path, offset, buffer) =>
             {
-                reads.Add($"{offset}+{length}");
-                var b = new byte[length];
-                b[0] = (byte)(offset / 1000);
-                return b;
+                reads.Add($"{offset}+{buffer.Length}");
+                buffers.Add(buffer);
+                Array.Clear(buffer);
+                buffer[0] = (byte)(offset / 1000);
             },
             Pause = (_, _) => Task.CompletedTask,
         };
@@ -329,6 +330,9 @@ public sealed class RenditionPartsTests
         Assert.Equal(new[] { "create 720p,audio", "put 720p/index.m3u8", "part 720p/stream.mp4 1 1000 0", "part 720p/stream.mp4 2 1000 1", "part 720p/stream.mp4 3 500 2", "put audio/index.m3u8", "put audio/stream.mp4", "complete" }, api.Log);
         // The failed part is read once and sent again
         Assert.Equal(new[] { "0+1000", "1000+1000", "2000+500" }, reads);
+        // The full parts share one buffer; the shorter last part has its own
+        Assert.Same(buffers[0], buffers[1]);
+        Assert.NotSame(buffers[1], buffers[2]);
         Assert.Equal(1, progress[^1].Fraction);
     }
 }
@@ -438,19 +442,25 @@ public sealed class RenditionEncodingTests
 
     private sealed class FakeProbe : IMediaProbe
     {
+        public bool HasAudio { get; set; } = true;
+
         public Task<MediaSourceInfo> ProbeAsync(string path, CancellationToken cancellationToken) =>
-            Task.FromResult(new MediaSourceInfo { Width = 1280, Height = 720, Fps = 30, HasVideo = true, HasAudio = true });
+            Task.FromResult(new MediaSourceInfo { Width = 1280, Height = 720, Fps = 30, HasVideo = true, HasAudio = HasAudio });
     }
 
     private sealed class FakeEncoder : IRungEncoder
     {
         public List<string> Rungs { get; } = new();
+
+        /// <summary>Each rung as encoded: its name and the sound's rate, 0 without sound</summary>
+        public List<string> Sound { get; } = new();
         public bool Fail { get; set; }
 
         public Task EncodeAsync(string source, string output, HlsRung rung, MediaSourceInfo info, IProgress<double> progress, CancellationToken cancellationToken)
         {
             if (Fail) throw new InvalidOperationException("encoder missing");
             Rungs.Add(rung.Name);
+            Sound.Add($"{rung.Name} {(info.HasAudio ? rung.AudioBitrate : 0)}");
             File.WriteAllBytes(output, new byte[] { 1 });
             progress.Report(1);
             return Task.CompletedTask;
@@ -477,6 +487,8 @@ public sealed class RenditionEncodingTests
         }
 
         public string AudioRendition => "audio";
+
+        public int SharedAudioBitrate { get; set; } = 128_000;
 
         public IReadOnlyList<StagedFile> Files(string root, IReadOnlyList<string> rungs) =>
             rungs.Select(r => new StagedFile(r + "/index.m3u8", new FileInfo(Path.Combine(root, r, "index.m3u8")).Length)).ToList();
@@ -508,11 +520,42 @@ public sealed class RenditionEncodingTests
             // Every rung video only, the sound once from the top rung, as the server's own encode lays them out
             Assert.Equal(new[] { "360p.mp4 360p Video", "720p.mp4 audio Audio", "720p.mp4 720p Video" }, packaging.Packaged);
             Assert.Equal(new[] { "360p/index.m3u8", "720p/index.m3u8", "audio/index.m3u8" }, api.Puts);
+            // The sound is encoded into the top rung only, at the shared rate; the ladder's own rung is left as it was
+            Assert.Equal(new[] { "360p 0", "720p 128000" }, encoder.Sound);
             Assert.False(File.Exists(Path.Combine(dir, "360p.mp4")));
             encoder.Fail = true;
             var failed = await job.RunAsync("/src.mp4", "v1", "c1", dir);
             Assert.Equal(RenditionOutcomeKind.Failed, failed.Kind);
             Assert.Equal("encoder missing", failed.Detail);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task LocalJobTakesTheSharedRateAndASilentSourceHasNoAudioRendition()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "aun-rend-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var encoder = new FakeEncoder();
+            var api = new RecordingApi();
+            var packaging = new FakePackaging { SharedAudioBitrate = 160_000 };
+            Assert.Equal(RenditionOutcomeKind.Ready, (await new LocalRenditionJob(new FakeProbe(), encoder, packaging, api).RunAsync("/src.mp4", "v1", "c1", dir)).Kind);
+            Assert.Equal(new[] { "360p 0", "720p 160000" }, encoder.Sound);
+            Assert.Equal(128_000, R720.AudioBitrate);
+
+            // No sound in the source: no audio rendition, nothing declared or sent for it, every rung encoded silent
+            encoder = new FakeEncoder();
+            api = new RecordingApi();
+            packaging = new FakePackaging();
+            var silent = await new LocalRenditionJob(new FakeProbe { HasAudio = false }, encoder, packaging, api).RunAsync("/src.mp4", "v1", "c1", Path.Combine(dir, "silent"));
+            Assert.Equal(RenditionOutcomeKind.Ready, silent.Kind);
+            Assert.Equal(new[] { "360p.mp4 360p Video", "720p.mp4 720p Video" }, packaging.Packaged);
+            Assert.Equal(new[] { "360p/index.m3u8", "720p/index.m3u8" }, api.Puts);
+            Assert.Equal(new[] { "360p 0", "720p 0" }, encoder.Sound);
         }
         finally
         {

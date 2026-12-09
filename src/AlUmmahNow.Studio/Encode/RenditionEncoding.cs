@@ -110,10 +110,14 @@ public sealed class LocalRenditionJob
                 var mp4 = Path.Combine(workDir, rung.Name + ".mp4");
                 var share = 1.0 / ladder.Count;
                 var at = i * share;
-                await _encoder.EncodeAsync(source, mp4, rung, info, new Progress<double>(p => progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Encoding, rung.Name, at + (p * share)))), cancellationToken).ConfigureAwait(false);
+                // The sound is encoded once, into the top rung at the shared audio's rate, and packaged from it; the other rungs
+                // are sent video only, so they are encoded without it
+                var sound = info.HasAudio && i == ladder.Count - 1;
+                var encodeRung = sound ? WithAudio(rung, _packaging.SharedAudioBitrate) : rung;
+                var encodeInfo = info.HasAudio && !sound ? Silent(info) : info;
+                await _encoder.EncodeAsync(source, mp4, encodeRung, encodeInfo, new Progress<double>(p => progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Encoding, rung.Name, at + (p * share)))), cancellationToken).ConfigureAwait(false);
                 progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Packaging, rung.Name, at + share));
-                // The sound once, from the top rung (each rung's MP4 carries the same sound; the top one at the best rate)
-                if (info.HasAudio && i == ladder.Count - 1)
+                if (sound)
                 {
                     await _packaging.PackageRenditionAsync(mp4, Path.Combine(root, _packaging.AudioRendition), rung.SegmentSeconds, HlsTrack.Audio, cancellationToken).ConfigureAwait(false);
                 }
@@ -141,6 +145,32 @@ public sealed class LocalRenditionJob
             return new RenditionOutcome(RenditionOutcomeKind.Failed, ex.Message);
         }
     }
+
+    private static HlsRung WithAudio(HlsRung r, int bitrate) => new()
+    {
+        Name = r.Name,
+        Width = r.Width,
+        Height = r.Height,
+        Maxrate = r.Maxrate,
+        Bufsize = r.Bufsize,
+        AudioBitrate = bitrate > 0 ? bitrate : r.AudioBitrate,
+        Profile = r.Profile,
+        GopSeconds = r.GopSeconds,
+        SegmentSeconds = r.SegmentSeconds,
+        MaxFps = r.MaxFps,
+    };
+
+    private static MediaSourceInfo Silent(MediaSourceInfo i) => new()
+    {
+        DurationMs = i.DurationMs,
+        Width = i.Width,
+        Height = i.Height,
+        Rotation = i.Rotation,
+        Fps = i.Fps,
+        HasVideo = i.HasVideo,
+        HasAudio = false,
+        VideoCodec = i.VideoCodec,
+    };
 
     private static void TryDelete(string path)
     {

@@ -52,8 +52,11 @@ public sealed class RenditionUploader
     /// <summary>How a file's bytes are read; tests read from memory.</summary>
     public Func<string, byte[]> Read { get; set; } = File.ReadAllBytes;
 
-    /// <summary>How one part of a file is read (path, offset, length): a single-file rendition is far too large to hold.</summary>
-    public Func<string, long, int, byte[]> ReadPart { get; set; } = ReadRange;
+    /// <summary>
+    /// Fills the buffer with a file's bytes from an offset (path, offset, buffer): one part of a single-file rendition, far too large to
+    /// hold whole. The buffer of a full part is the same for every part of a file.
+    /// </summary>
+    public Action<string, long, byte[]> ReadPart { get; set; } = ReadRange;
 
     /// <summary>Waits between retries; tests skip it.</summary>
     public Func<TimeSpan, CancellationToken, Task> Pause { get; set; } = Task.Delay;
@@ -157,22 +160,26 @@ public sealed class RenditionUploader
 
         // Each part partBytes long but the last; a lost file is sent again whole, from its first part
         var size = staging.PartBytes!.Value;
+        // One buffer of partBytes for every full part (each PUT is over before the next part is read into it); the last part is its own
+        byte[]? full = null;
         for (var part = 1; part <= count; part++)
         {
             ct.ThrowIfCancellationRequested();
             var offset = (part - 1) * size;
-            var bytes = ReadPart(path, offset, (int)Math.Min(size, file.Bytes - offset));
+            var length = (int)Math.Min(size, file.Bytes - offset);
+            var bytes = length == size ? (full ??= new byte[length]) : new byte[length];
+            ReadPart(path, offset, bytes);
             var n = part;
             await Retrying(async c => { await _api.PutPartAsync(_videoId, staging.StagingId, file, n, bytes, _channelId, c).ConfigureAwait(false); return true; }, ct).ConfigureAwait(false);
             sent(bytes.Length);
         }
     }
 
-    private static byte[] ReadRange(string path, long offset, int length)
+    private static void ReadRange(string path, long offset, byte[] bytes)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         stream.Seek(offset, SeekOrigin.Begin);
-        var bytes = new byte[length];
+        var length = bytes.Length;
         var read = 0;
         while (read < length)
         {
@@ -181,7 +188,6 @@ public sealed class RenditionUploader
             read += n;
         }
 
-        return bytes;
     }
 
     /// <summary>Retries offline, 5xx and 429 answers with 2 s, 4 s… between attempts. Everything else is final.</summary>
