@@ -126,7 +126,13 @@ public sealed class PreEncodeCoordinator
 
     private void Set(string uploadId, PreEncodeStatus status)
     {
-        lock (_gate) _status[uploadId] = status;
+        lock (_gate)
+        {
+            // A running stage never replaces the outcome, however late its report arrives
+            if (status.IsRunning && _status.TryGetValue(uploadId, out var current) && !current.IsRunning) return;
+            _status[uploadId] = status;
+        }
+
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

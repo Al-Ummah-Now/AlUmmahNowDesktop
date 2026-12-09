@@ -564,6 +564,37 @@ public sealed class RenditionEncodingTests
     }
 
     [Fact]
+    public async Task LocalJobReportsInOrderAndNothingAfterItReturns()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "aun-rend-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var seen = new List<LocalRenditionStage>();
+            var progress = new SyncProgress<LocalRenditionProgress>(p =>
+            {
+                lock (seen) seen.Add(p.Stage);
+            });
+            var outcome = await new LocalRenditionJob(new FakeProbe(), new FakeEncoder(), new FakePackaging(), new RecordingApi()).RunAsync("/src.mp4", "v1", "c1", dir, progress);
+            Assert.Equal(RenditionOutcomeKind.Ready, outcome.Kind);
+
+            // Every report has arrived by the time the job returns, in the order it was made, ending on Done
+            LocalRenditionStage[] atReturn;
+            lock (seen) atReturn = seen.Where((s, i) => i == 0 || seen[i - 1] != s).ToArray();
+            Assert.Equal(new[]
+            {
+                LocalRenditionStage.Probing,
+                LocalRenditionStage.Encoding, LocalRenditionStage.Packaging,
+                LocalRenditionStage.Encoding, LocalRenditionStage.Packaging,
+                LocalRenditionStage.Uploading, LocalRenditionStage.Done,
+            }, atReturn);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
     public void EdlOpsAreTaggedJson()
     {
         Assert.Equal("{\"op\":\"split\",\"clipId\":\"c1\",\"atMs\":1500,\"newId\":\"c2\"}", EdlOp.Split("c1", 1500, "c2"));
