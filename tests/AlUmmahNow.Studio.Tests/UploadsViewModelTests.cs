@@ -20,7 +20,7 @@ public sealed class UploadsViewModelTests : IDisposable
         _accounts.ActiveId = "u1";
     }
 
-    public void Dispose() => Directory.Delete(_dir, true);
+    public void Dispose() => TempFolder.Delete(_dir);
 
     private sealed class FakeUploads : IUploadService
     {

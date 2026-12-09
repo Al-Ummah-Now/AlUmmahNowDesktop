@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using AlUmmahNow.CoreBridge.Studio;
 
 namespace AlUmmahNow.Studio.Upload;
 
@@ -122,6 +123,64 @@ public sealed class PlannedUpload
     public List<string> PlaylistIds { get; set; } = new();
     public DateTimeOffset? PublishAt { get; set; }
     public string TimeZone { get; set; } = "UTC";
+
+    /// <summary>What sits beside the file (captions, chapters, thumbnail, metadata), with the caption languages chosen; null when not scanned.</summary>
+    public VideoSidecars? Sidecars { get; set; }
+
+    /// <summary>Values of the file's metadata that could not be used, and why.</summary>
+    public List<MetadataIssue> Issues { get; set; } = new();
+
+    /// <summary>Whether this file was uploaded before (<see cref="FileCheck"/>); null while it is not checked.</summary>
+    public FileCheck? Check { get; set; }
+
+    /// <summary>The file was uploaded before and is not sent again (unless the person asks).</summary>
+    public bool IsAlreadyUploaded => Check is { State: FileCheckState.Uploaded, UploadAnyway: false };
+}
+
+/// <summary>A metadata value of a file that the upload does not use.</summary>
+public enum MetadataIssueKind
+{
+    /// <summary>The category is not one of the server's.</summary>
+    UnknownCategory,
+
+    /// <summary>The publish date has passed (or is too soon to schedule): the file follows "Set for all".</summary>
+    PublishPassed,
+
+    /// <summary>No playlist of the channel has this id or title.</summary>
+    PlaylistNotFound,
+
+    /// <summary>The language is not one a video can have.</summary>
+    UnknownLanguage,
+
+    /// <summary>The thumbnail beside the file can't be used (its <see cref="MetadataIssue.Detail"/> is the <c>studio.upload.thumbnail.*</c> reason).</summary>
+    ThumbnailRefused,
+}
+
+public sealed record MetadataIssue(MetadataIssueKind Kind, string Detail);
+
+/// <summary>Where a staged file stands against the files this account uploaded before.</summary>
+public enum FileCheckState
+{
+    /// <summary>Its fingerprint is being read, or the server is asked about its video.</summary>
+    Checking,
+
+    /// <summary>Never uploaded from here, or its video is gone.</summary>
+    New,
+
+    /// <summary>Already a video of the channel: not uploaded again.</summary>
+    Uploaded,
+
+    /// <summary>Its earlier upload never finished: it goes on in the same video.</summary>
+    Unfinished,
+
+    /// <summary>It could not be checked (the file could not be read, or the server did not answer): it is uploaded.</summary>
+    Unknown,
+}
+
+public sealed record FileCheck(FileCheckState State, FileFingerprint? Fingerprint = null, string? VideoId = null)
+{
+    /// <summary>The person asked to upload it again all the same.</summary>
+    public bool UploadAnyway { get; init; }
 }
 
 public static class TitlePatterns
@@ -190,7 +249,15 @@ public static class UploadPlanner
     /// scheduled file publishes at the chosen time. One that is too soon is as soon as it may be when
     /// <paramref name="movePast"/> (a watched folder, where nobody chooses another).
     /// </summary>
-    public static IReadOnlyList<PlannedUpload> Plan(IReadOnlyList<string> files, UploadDefaults d, DateTimeOffset now, bool stepSchedule = true, bool movePast = false)
+    public static IReadOnlyList<PlannedUpload> Plan(IReadOnlyList<string> files, UploadDefaults d, DateTimeOffset now, bool stepSchedule = true, bool movePast = false) =>
+        Plan(files, d, now, null, null, stepSchedule, movePast);
+
+    /// <summary>
+    /// <see cref="Plan(IReadOnlyList{string}, UploadDefaults, DateTimeOffset, bool, bool)"/>, then each file's own metadata
+    /// (<paramref name="sidecars"/>: its CSV row, <c>name.info.json</c> and <c>name.json</c>) on top of "Set for all".
+    /// </summary>
+    public static IReadOnlyList<PlannedUpload> Plan(IReadOnlyList<string> files, UploadDefaults d, DateTimeOffset now, IReadOnlyDictionary<string, VideoSidecars>? sidecars,
+        IReadOnlyList<StudioPlaylist>? playlists, bool stepSchedule = true, bool movePast = false)
     {
         var step = stepSchedule ? d.ScheduleInterval : TimeSpan.Zero;
         var plans = new List<PlannedUpload>(files.Count);
@@ -228,9 +295,76 @@ public static class UploadPlanner
                 PublishAt = scheduled ? start + TimeSpan.FromTicks(step.Ticks * i) : null,
                 TimeZone = d.TimeZone,
             });
+            if (sidecars != null && sidecars.TryGetValue(f, out var found)) ApplyMetadata(plans[^1], found, playlists ?? Array.Empty<StudioPlaylist>(), now);
         }
 
         return plans;
+    }
+
+    /// <summary>
+    /// A file's own metadata over "Set for all": each value it gives replaces the batch's. A value the upload can't use is
+    /// left out and noted (<see cref="PlannedUpload.Issues"/>).
+    /// </summary>
+    public static void ApplyMetadata(PlannedUpload plan, VideoSidecars sidecars, IReadOnlyList<StudioPlaylist> playlists, DateTimeOffset now)
+    {
+        plan.Sidecars = sidecars;
+        var m = sidecars.Metadata;
+        if (m.TitleEn is { } titleEn) plan.Title = TitlePatterns.Truncate(titleEn, TitlePatterns.MaxTitleLength);
+        if (m.TitleAr is { } titleAr) plan.TitleAr = TitlePatterns.Truncate(titleAr, TitlePatterns.MaxTitleLength);
+        if (m.DescriptionEn is { } descriptionEn) plan.Description = descriptionEn;
+        if (m.DescriptionAr is { } descriptionAr) plan.DescriptionAr = descriptionAr;
+        if (m.Tags.Count > 0) plan.Tags = ParseTags(string.Join(",", m.Tags));
+        if (m.Category is { } category)
+        {
+            var key = category.Trim().ToLowerInvariant().Replace(' ', '_').Replace('-', '_');
+            if (StudioCatalog.Categories.Contains(key)) plan.Category = key;
+            else plan.Issues.Add(new MetadataIssue(MetadataIssueKind.UnknownCategory, category));
+        }
+
+        if (m.Language is { } language)
+        {
+            // Every code is still the language of a caption named without one; a video takes only the server's
+            if (StudioCatalog.Languages.Contains(language)) plan.Language = language;
+            else plan.Issues.Add(new MetadataIssue(MetadataIssueKind.UnknownLanguage, language));
+        }
+
+        if (UploadWire.FromTemplate(m.Visibility) is { } visibility)
+        {
+            // The file's own visibility, also over a schedule set for all (its own publish date schedules it again below)
+            plan.Visibility = visibility;
+            plan.IsPublic = visibility == UploadVisibility.Public;
+            plan.PublishAt = null;
+        }
+
+        if (m.PublishAt is { } publish && DateTimeOffset.TryParse(publish, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var at))
+        {
+            if (SchedulePick.IsSoon(at, now))
+            {
+                plan.Issues.Add(new MetadataIssue(MetadataIssueKind.PublishPassed, publish));
+            }
+            else
+            {
+                plan.Visibility = UploadVisibility.Scheduled;
+                plan.IsPublic = false;
+                plan.PublishAt = at;
+            }
+        }
+
+        if (m.PlaylistId is { } playlist)
+        {
+            var match = playlists.FirstOrDefault(p => p.Id == playlist)
+                ?? playlists.FirstOrDefault(p => string.Equals(p.Title.Trim(), playlist, StringComparison.OrdinalIgnoreCase)
+                    || p.TitleLocalized.Values.Any(t => string.Equals(t.Trim(), playlist, StringComparison.OrdinalIgnoreCase)));
+            if (match != null)
+            {
+                if (!plan.PlaylistIds.Contains(match.Id)) plan.PlaylistIds.Add(match.Id);
+            }
+            else
+            {
+                plan.Issues.Add(new MetadataIssue(MetadataIssueKind.PlaylistNotFound, playlist));
+            }
+        }
     }
 
     /// <summary>Splits a comma (Latin or Arabic) separated tag field.</summary>

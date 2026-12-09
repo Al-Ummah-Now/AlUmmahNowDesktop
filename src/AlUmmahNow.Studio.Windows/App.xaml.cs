@@ -284,6 +284,8 @@ public sealed partial class App : Application
             Frames = new MediaFrameGrabber(),
             TemplatesApi = channelSettingsApi,
             FormApi = editServices.Edit as IUploadFormApi,
+            // Whether a file was uploaded before: the resume endpoint, as the web asks it
+            UploadCheck = youtubeUploads,
         };
         var uploadsVm = _uploads;
         // Review frames, scene "active": a demo queue with one finished and one running job.
@@ -768,6 +770,7 @@ public sealed partial class App : Application
                 "channel-create" => institutionVm.State != null && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                 _ when LivePlanScenes.Is(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
+                _ when UploadScenes.StagesItsOwn(act) => uploads.Root.IsLoaded,
                 _ when UploadPage.IsUploadScene(act) => uploadsVm.Staged.Count > 0 && uploads.Root.IsLoaded,
                 "editor-titles" => institutionVm.State != null,
                 _ when ServerProjectScenes.Is(act) => !serverProjectVm.IsLoadingVideos && serverProjectVm.ChannelVideos.Count > 0,

@@ -1,0 +1,442 @@
+using System.Reflection;
+using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Shell;
+using AlUmmahNow.Studio.Upload;
+using Xunit;
+
+namespace AlUmmahNow.Studio.Tests;
+
+/// <summary>
+/// The Upload page with the Tools importer's bulk features: sidecars shown and sent once the video exists, caption
+/// languages chosen per file, and files uploaded before left out.
+/// </summary>
+public sealed class UploadSidecarsTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory().FullName;
+    private readonly FakeAccounts _accounts = new();
+    private readonly FakeTransport _t = new();
+    private readonly List<Uploads> _services = new();
+    private readonly Edit _edit = (Edit)(object)DispatchProxy.Create<IVideoEditApi, Edit>();
+    private readonly Resumes _resumes = new();
+
+    public UploadSidecarsTests()
+    {
+        _t.Responses["get_ChannelAccessList"] = _ => FakeTransport.Json(new { data = new[] { new { id = "c1", userId = "u1", name = "C", isMain = true, role = "owner", capabilities = Array.Empty<string>() } } });
+        _accounts.Saved.Add(new StudioAccount("u1", null, "A", null, null, false));
+        _accounts.ActiveId = "u1";
+    }
+
+    public void Dispose() => TempFolder.Delete(_dir);
+
+    private async Task<UploadsViewModel> CreateAsync(string? stateDir = null)
+    {
+        var api = new StudioApiClient(_t);
+        var shell = new StudioShellViewModel(_accounts, api);
+        await shell.InitializeAsync();
+        return new UploadsViewModel(shell, api, a =>
+        {
+            var s = new Uploads(a);
+            _services.Add(s);
+            return s;
+        }, stateDir ?? Path.Combine(_dir, "state"), () => new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero))
+        {
+            Thumbnails = (IVideoEditApi)(object)_edit,
+            UploadCheck = _resumes,
+            Delay = (_, _) => Task.CompletedTask,
+        };
+    }
+
+    private string Write(string name, string text)
+    {
+        var path = Path.Combine(_dir, name);
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    /// <summary>The checks run off the UI thread; their answers come with a tick.</summary>
+    private static async Task CheckedAsync(UploadsViewModel vm)
+    {
+        for (var i = 0; i < 500 && (vm.IsChecking || vm.Staged.Any(p => p.Check == null)); i++)
+        {
+            await Task.Delay(10);
+            vm.Tick();
+        }
+
+        Assert.False(vm.IsChecking);
+    }
+
+    [Fact]
+    public async Task Sidecars_and_metadata_show_on_the_row_before_the_upload()
+    {
+        var talk = Write("talk.mp4", "talk");
+        Write("talk.ar.srt", CaptionLanguageTests.ArabicSrt);
+        Write("talk.json", """{"title":"From the file","tags":["fasting"]}""");
+        var vm = await CreateAsync();
+        vm.Defaults.Tags = new List<string> { "batch" };
+
+        // Nothing uploaded to the channel from here yet: the file is new at once
+        vm.AddFiles(new[] { talk });
+        Assert.False(vm.IsChecking);
+
+        var plan = Assert.Single(vm.Staged);
+        Assert.Equal("From the file", plan.Title);
+        Assert.Equal(new[] { "fasting" }, plan.Tags);
+        Assert.Equal("ar", Assert.Single(plan.Sidecars!.Captions).Language);
+        Assert.Equal(FileCheckState.New, plan.Check!.State);
+        Assert.True(vm.CanStart);
+        // What the person types stays over the file's metadata
+        vm.RenameStaged(talk, "Typed");
+        Assert.Equal("Typed", Assert.Single(vm.Staged).Title);
+    }
+
+    [Fact]
+    public async Task Captions_and_chapters_are_sent_once_the_video_is_processed()
+    {
+        var talk = Write("talk.mp4", "talk");
+        Write("talk.ar.srt", CaptionLanguageTests.ArabicSrt);
+        Write("talk.chapters.txt", "0:00 Intro\n0:30 Fasting\n");
+        var vm = await CreateAsync();
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+        Assert.Equal(1, vm.Start());
+        var service = _services.Single();
+
+        // Still being processed: the captions go, the chapters wait
+        _edit.Duration = 0;
+        service.Finish("up1", "v1");
+        vm.Tick();
+        await vm.WhenDetailsSentAsync();
+        Assert.Equal(new[] { ("c1", "v1", "ar", "talk.ar.srt") }, _edit.Subtitles);
+        Assert.Empty(_edit.Chapters);
+        Assert.NotNull(vm.FinishStepFor("up1")?.Chapters);
+        Assert.Empty(vm.FinishStepFor("up1")!.Captions);
+    }
+
+    [Fact]
+    public async Task Chapters_are_saved_against_the_videos_length()
+    {
+        var talk = Write("talk.mp4", "talk");
+        Write("talk.chapters.txt", "0:00 Intro\n0:30 Fasting\n");
+        var vm = await CreateAsync();
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+        vm.Start();
+        _edit.Duration = 90;
+        _services.Single().Finish("up1", "v1");
+        vm.Tick();
+        await vm.WhenDetailsSentAsync();
+
+        var (video, source, chapters) = Assert.Single(_edit.Chapters);
+        Assert.Equal(("v1", "imported"), (video, source));
+        Assert.Equal(new[] { (0, "Intro"), (30, "Fasting") }, chapters.Select(c => (c.StartTime, c.Title)));
+        Assert.Null(vm.FinishStepFor("up1"));
+    }
+
+    [Fact]
+    public async Task A_refused_caption_is_left_out_and_said_so()
+    {
+        var talk = Write("talk.mp4", "talk");
+        Write("talk.ar.srt", CaptionLanguageTests.ArabicSrt);
+        var vm = await CreateAsync();
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+        vm.Start();
+        _edit.RefuseSubtitles = 422;
+        _services.Single().Finish("up1", "v1");
+        vm.Tick();
+        await vm.WhenDetailsSentAsync();
+        vm.Tick();
+
+        Assert.Equal("studio.upload.sidecar.captionLeftOut", vm.ErrorKey);
+        Assert.Null(vm.FinishStepFor("up1"));
+    }
+
+    [Fact]
+    public async Task A_caption_language_is_chosen_per_file()
+    {
+        var talk = Write("talk.mp4", "talk");
+        var srt = Write("talk.srt", "1\n00:00:01,000 --> 00:00:05,000\nAujourd'hui nous allons parler des règles du jeûne, qui sont nombreuses.\n");
+        var vm = await CreateAsync();
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+        Assert.Equal(new[] { srt }, vm.UnknownCaptionsOf(talk));
+        Assert.Empty(Assert.Single(vm.Staged).Sidecars!.Captions);
+        var version = vm.SidecarsVersion;
+
+        vm.ChooseCaptionLanguage(talk, srt, "en");
+
+        Assert.True(vm.SidecarsVersion > version);
+        Assert.Equal("en", vm.CaptionLanguageOf(talk, srt));
+        var caption = Assert.Single(Assert.Single(vm.Staged).Sidecars!.Captions);
+        Assert.Equal(("en", true), (caption.Language, caption.Chosen));
+        Assert.False(vm.CaptionChoiceIsTaken(talk, srt));
+
+        // Left out again
+        vm.ChooseCaptionLanguage(talk, srt, null);
+        Assert.Empty(Assert.Single(vm.Staged).Sidecars!.Captions);
+        // Only Arabic and English
+        vm.ChooseCaptionLanguage(talk, srt, "fr");
+        Assert.Null(vm.CaptionLanguageOf(talk, srt));
+    }
+
+    [Fact]
+    public async Task A_chosen_language_the_video_has_is_taken()
+    {
+        var talk = Write("talk.mp4", "talk");
+        Write("talk.ar.srt", CaptionLanguageTests.ArabicSrt);
+        var srt = Write("talk.srt", "1\n");
+        var vm = await CreateAsync();
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+
+        vm.ChooseCaptionLanguage(talk, srt, "ar");
+
+        Assert.True(vm.CaptionChoiceIsTaken(talk, srt));
+        Assert.Equal("talk.ar.srt", Path.GetFileName(Assert.Single(Assert.Single(vm.Staged).Sidecars!.Captions).Path));
+    }
+
+    /// <summary>Uploads one file to its end, so the record has it.</summary>
+    private async Task<(UploadsViewModel Vm, string Path)> UploadedOnceAsync()
+    {
+        var talk = Write("talk.mp4", "talk");
+        var vm = await CreateAsync();
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+        Assert.Equal(1, vm.Start());
+        // Nothing was uploaded to the channel before: new at once, fingerprinted once queued
+        await vm.WhenFingerprintedAsync();
+        _services[^1].Finish("up1", "v1");
+        vm.Tick();
+        await vm.WhenDetailsSentAsync();
+        return (vm, talk);
+    }
+
+    [Fact]
+    public async Task A_file_uploaded_before_is_shown_as_such_and_not_uploaded_again()
+    {
+        var (vm, talk) = await UploadedOnceAsync();
+        var other = Write("other.mp4", "other");
+
+        vm.AddFiles(new[] { talk, other });
+        await CheckedAsync(vm);
+
+        Assert.Equal(new[] { "c1/v1" }, _resumes.Asked);
+        Assert.True(vm.StagedFile(talk)!.IsAlreadyUploaded);
+        Assert.Equal((1, 1), (vm.ToUploadCount, vm.AlreadyUploadedCount));
+        Assert.Equal(1, vm.Start());
+        Assert.Equal(new[] { talk, other }, _services.Single().Specs.Select(s => s.FilePath));
+        Assert.Empty(vm.Staged);
+    }
+
+    [Fact]
+    public async Task A_file_is_checked_before_it_can_be_uploaded_once_the_channel_has_uploads()
+    {
+        var (vm, _) = await UploadedOnceAsync();
+        var answer = new TaskCompletionSource<ImportResume>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _resumes.Waits = answer.Task;
+        var talk = Path.Combine(_dir, "talk.mp4");
+
+        vm.AddFiles(new[] { talk, Write("other.mp4", "other") });
+
+        Assert.True(vm.IsChecking);
+        Assert.False(vm.CanStart);
+        Assert.Equal(0, vm.Start());
+        answer.SetResult(new ImportResume { Kind = "completed" });
+        await CheckedAsync(vm);
+        Assert.True(vm.CanStart);
+        Assert.True(vm.StagedFile(talk)!.IsAlreadyUploaded);
+    }
+
+    /// <summary>An upload done before its file was fingerprinted is recorded at a later tick.</summary>
+    [Fact]
+    public async Task An_upload_done_before_its_fingerprint_is_still_recorded()
+    {
+        var talk = Write("talk.mp4", "talk");
+        var vm = await CreateAsync();
+        vm.AddFiles(new[] { talk });
+        vm.Start();
+        _services.Single().Finish("up1", "v1");
+        vm.Tick();
+        await vm.WhenFingerprintedAsync();
+        vm.Tick();
+        await vm.WhenDetailsSentAsync();
+
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+        Assert.True(vm.StagedFile(talk)!.IsAlreadyUploaded);
+    }
+
+    [Fact]
+    public async Task The_record_is_kept_for_the_next_start()
+    {
+        var state = Path.Combine(_dir, "state");
+        var (_, talk) = await UploadedOnceAsync();
+        var again = await CreateAsync(state);
+        again.AddFiles(new[] { talk });
+        await CheckedAsync(again);
+        Assert.True(again.StagedFile(talk)!.IsAlreadyUploaded);
+    }
+
+    [Fact]
+    public async Task A_file_uploaded_before_can_be_uploaded_again()
+    {
+        var (vm, talk) = await UploadedOnceAsync();
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+        Assert.False(vm.CanStart);
+
+        vm.UploadAnyway(talk);
+
+        Assert.False(vm.StagedFile(talk)!.IsAlreadyUploaded);
+        Assert.True(vm.CanStart);
+        Assert.Equal(1, vm.Start());
+        var spec = _services.Single().Specs[^1];
+        Assert.Equal(talk, spec.FilePath);
+        Assert.Null(spec.ReuploadVideoId);
+    }
+
+    [Fact]
+    public async Task An_unfinished_earlier_upload_goes_on_in_its_video()
+    {
+        var (vm, talk) = await UploadedOnceAsync();
+        _resumes.Kind = "grant";
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+
+        Assert.Equal(FileCheckState.Unfinished, vm.StagedFile(talk)!.Check!.State);
+        Assert.False(vm.StagedFile(talk)!.IsAlreadyUploaded);
+        vm.Start();
+        Assert.Equal("v1", _services.Single().Specs[^1].ReuploadVideoId);
+    }
+
+    [Fact]
+    public async Task A_video_gone_from_the_server_makes_its_file_new()
+    {
+        var (vm, talk) = await UploadedOnceAsync();
+        _resumes.Kind = "gone";
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+
+        Assert.Equal(FileCheckState.New, vm.StagedFile(talk)!.Check!.State);
+        Assert.Equal(1, vm.ToUploadCount);
+    }
+
+    [Fact]
+    public async Task A_removed_upload_is_not_recorded()
+    {
+        var talk = Write("talk.mp4", "talk");
+        var vm = await CreateAsync();
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+        vm.Start();
+        vm.Remove("up1");
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+        Assert.Equal(FileCheckState.New, vm.StagedFile(talk)!.Check!.State);
+    }
+
+#if DEMO_HOOKS
+    /// <summary>The CI scenes upload-sidecars and upload-already show what they are of, in both languages.</summary>
+    [Theory]
+    [InlineData("en", "Quran tafsir")]
+    [InlineData("ar", "تفسير القرآن")]
+    public async Task The_demo_scenes_show_what_they_are_of(string language, string playlist)
+    {
+        _t.Responses["get_PlaylistsList"] = _ => FakeTransport.Json(new { data = new[] { new { id = "demo-p1", title = playlist, isPublic = true } } });
+        var vm = await CreateAsync();
+        vm.TemplatesApi = new AlUmmahNow.Studio.Demo.DemoStudioChannelSettings(language);
+        await vm.LoadPlaylistsAsync();
+        await vm.LoadTemplatesAsync();
+
+        await AlUmmahNow.Studio.Demo.UploadScenes.RunAsync(vm, AlUmmahNow.Studio.Demo.UploadScenes.Sidecars, language);
+        Assert.True(AlUmmahNow.Studio.Demo.UploadScenes.Ok(vm, AlUmmahNow.Studio.Demo.UploadScenes.Sidecars));
+        Assert.Contains(vm.Staged, p => p.PlaylistIds.Contains("demo-p1"));
+
+        _resumes.Kind = "completed";
+        await AlUmmahNow.Studio.Demo.UploadScenes.RunAsync(vm, AlUmmahNow.Studio.Demo.UploadScenes.Already, language);
+        Assert.True(AlUmmahNow.Studio.Demo.UploadScenes.Ok(vm, AlUmmahNow.Studio.Demo.UploadScenes.Already));
+        Assert.Equal(new[] { "c1/" + AlUmmahNow.Studio.Demo.UploadScenes.UploadedVideoId }, _resumes.Asked);
+    }
+#endif
+
+    public class Edit : DispatchProxy
+    {
+        public readonly List<(string Channel, string Video, string Language, string Name)> Subtitles = new();
+        public readonly List<(string Video, string Source, IReadOnlyList<VideoChapter> Chapters)> Chapters = new();
+        public double Duration = 60;
+        public int? RefuseSubtitles;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            switch (targetMethod?.Name)
+            {
+                case nameof(IVideoEditApi.UploadSubtitleAsync):
+                    if (RefuseSubtitles is int status) return Task.FromException<SubtitleTrackInfo?>(new StudioApiException("refused", status));
+                    lock (Subtitles) Subtitles.Add(((string)args![0]!, (string)args[1]!, (string)args[2]!, (string)args[4]!));
+                    return Task.FromResult<SubtitleTrackInfo?>(null);
+                case nameof(IVideoEditApi.VideoForEditAsync):
+                    return Task.FromResult(new VideoEditData { Id = (string)args![1]!, DurationSeconds = Duration });
+                case nameof(IVideoEditApi.SaveChaptersAsync):
+                    lock (Chapters) Chapters.Add(((string)args![1]!, (string)args[3]!, (IReadOnlyList<VideoChapter>)args[2]!));
+                    return Task.CompletedTask;
+                default:
+                    throw new NotSupportedException(targetMethod?.Name);
+            }
+        }
+    }
+
+    private sealed class Resumes : IImportUploadApi
+    {
+        public string Kind = "completed";
+        public Task<ImportResume>? Waits;
+        public readonly List<string> Asked = new();
+
+        public Task<ImportResume> ResumeAsync(string channelId, string videoId, CancellationToken cancellationToken = default)
+        {
+            lock (Asked) Asked.Add(channelId + "/" + videoId);
+            return Waits ?? Task.FromResult(new ImportResume { Kind = Kind });
+        }
+
+        public Task<ImportInitiated> InitiateAsync(string channelId, string importId, string itemId, string title, long size, string mimeType, ImportFingerprint fingerprint, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<string> CreateAsync(long size, IReadOnlyDictionary<string, string> metadata, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<long> OffsetAsync(string upload, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<long> PatchAsync(string upload, long offset, byte[] chunk, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task CompleteAsync(string channelId, string videoId, long size, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task ReportFailedAsync(string channelId, string videoId, string reason, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class Uploads : IUploadService
+    {
+        public readonly List<UploadSpec> Specs = new();
+        public readonly Dictionary<string, UploadSnapshot> Items = new();
+
+        public Uploads(string account) => AccountId = account;
+
+        public event EventHandler<string>? Changed;
+        public string AccountId { get; }
+        public IReadOnlyList<UploadSnapshot> List() => Items.Values.ToList();
+
+        public string Enqueue(UploadSpec spec)
+        {
+            Specs.Add(spec);
+            var id = "up" + Specs.Count;
+            Items[id] = new UploadSnapshot(id, spec.FilePath, spec.Title, UploadPhase.Queued, 0, 100, null, null);
+            return id;
+        }
+
+        public void Finish(string id, string videoId)
+        {
+            var i = Items[id];
+            Items[id] = new UploadSnapshot(id, i.FilePath, i.Title, UploadPhase.Done, 100, 100, videoId, null);
+            Changed?.Invoke(this, id);
+        }
+
+        public void Pause(string id) { }
+        public void Resume(string id) { }
+        public void Retry(string id) { }
+        public Task CancelAsync(string id) => Task.CompletedTask;
+        public void Remove(string id) => Items.Remove(id);
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Dispose() { }
+    }
+}

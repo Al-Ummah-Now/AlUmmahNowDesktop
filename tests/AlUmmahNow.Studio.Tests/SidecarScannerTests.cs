@@ -1,0 +1,514 @@
+using System.Text;
+using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Upload;
+using Xunit;
+
+namespace AlUmmahNow.Studio.Tests;
+
+/// <summary>
+/// The Tools importer's sidecars on the Upload page: files named after a video (captions, chapters, a thumbnail,
+/// metadata.csv, name.json and yt-dlp's name.info.json) found as it is added.
+/// </summary>
+public sealed class SidecarScannerTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory().FullName;
+
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private string Write(string name, string text)
+    {
+        var path = Path.Combine(_dir, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+        return path;
+    }
+
+    private string Video(string name) => Write(name, "x");
+
+    private VideoSidecars Scan(string video) => SidecarScanner.Scan(new[] { video })[video];
+
+    [Fact]
+    public void Captions_chapters_and_a_thumbnail_named_after_the_video_are_its_own()
+    {
+        var talk = Video("talk.mp4");
+        Write("talk.ar.srt", CaptionLanguageTests.ArabicSrt);
+        Write("talk.en.vtt", CaptionLanguageTests.EnglishVtt);
+        Write("talk.chapters.txt", "0:00 Intro\n1:00 Fasting\n");
+        File.WriteAllBytes(Path.Combine(_dir, "talk.jpg"), new byte[] { 0xFF, 0xD8, 0xFF });
+        // Another video's files are not this one's
+        Video("talk.part2.mp4");
+        Write("talk.part2.ar.srt", CaptionLanguageTests.ArabicSrt);
+
+        var found = Scan(talk);
+
+        Assert.Equal(new[] { ("ar", "talk.ar.srt"), ("en", "talk.en.vtt") }, found.Captions.Select(c => (c.Language, Path.GetFileName(c.Path))).OrderBy(c => c.Language));
+        Assert.All(found.Captions, c => Assert.False(c.Detected));
+        Assert.Equal("talk.chapters.txt", Path.GetFileName(found.ChaptersPath));
+        Assert.Equal("talk.jpg", Path.GetFileName(found.ThumbnailPath));
+        Assert.Empty(found.Notes);
+        Assert.False(found.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData("talk.thumb.jpg")]
+    [InlineData("talk.cover.png")]
+    [InlineData("talk.thumbnail.webp")]
+    [InlineData(".thumbs/talk.jpg")]
+    public void A_thumbnail_by_any_of_its_names_or_in_the_thumbs_folder(string name)
+    {
+        var talk = Video("talk.mp4");
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_dir, name))!).FullName, Path.GetFileName(name)), new byte[] { 1 });
+
+        Assert.Equal(Path.GetFileName(name), Path.GetFileName(Scan(talk).ThumbnailPath));
+    }
+
+    [Fact]
+    public void A_thumbnail_beside_the_video_comes_before_the_thumbs_folder()
+    {
+        var talk = Video("talk.mp4");
+        Directory.CreateDirectory(Path.Combine(_dir, ".thumbs"));
+        File.WriteAllBytes(Path.Combine(_dir, ".thumbs", "talk.jpg"), new byte[] { 1 });
+        File.WriteAllBytes(Path.Combine(_dir, "talk.cover.jpg"), new byte[] { 1 });
+
+        Assert.Equal(Path.Combine(_dir, "talk.cover.jpg"), Scan(talk).ThumbnailPath);
+    }
+
+    [Fact]
+    public void A_caption_with_a_word_that_is_no_language_is_not_a_caption()
+    {
+        var talk = Video("talk.mp4");
+        Write("talk.backup copy.srt", CaptionLanguageTests.ArabicSrt);
+
+        var found = Scan(talk);
+
+        Assert.Empty(found.Captions);
+        Assert.Empty(found.UnknownCaptions);
+    }
+
+    [Fact]
+    public void Metadata_comes_from_the_csv_then_info_json_then_the_videos_json()
+    {
+        var talk = Video("talk.mp4");
+        Write("metadata.csv", "file,title,title_ar,tags,category,visibility,playlist,language\n" +
+                              "talk.mp4,CSV title,عنوان,\"fiqh, fasting\",lectures,unlisted,Ramadan,ar\n");
+        Write("talk.info.json", """{"title":"yt-dlp title","description":"From YouTube","chapters":[{"start_time":0,"title":"Start"},{"start_time":75,"title":"Main"}]}""");
+        Write("talk.json", """{"title":"JSON title","visibility":"private"}""");
+
+        var found = Scan(talk);
+
+        var m = found.Metadata;
+        Assert.Equal("JSON title", m.TitleEn);
+        Assert.Equal("عنوان", m.TitleAr);
+        Assert.Equal("From YouTube", m.DescriptionEn);
+        Assert.Equal(new[] { "fiqh", "fasting" }, m.Tags);
+        Assert.Equal("lectures", m.Category);
+        Assert.Equal("private", m.Visibility);
+        Assert.Equal("Ramadan", m.PlaylistId);
+        Assert.Equal("ar", m.Language);
+        Assert.Equal(new[] { "metadata.csv", "talk.info.json", "talk.json" }, found.MetadataFiles);
+        Assert.True(found.HasMetadata);
+        Assert.Equal("0:00 Start\n1:15 Main", found.InfoChapters?.ReplaceLineEndings("\n").Trim());
+        Assert.True(found.HasChapters);
+    }
+
+    [Fact]
+    public void The_only_csv_of_a_folder_is_its_metadata_and_a_row_matches_without_the_extension()
+    {
+        var talk = Video("talk.mp4");
+        Write("lessons.csv", "File,Title\ntalk,From the CSV\n");
+
+        Assert.Equal("From the CSV", Scan(talk).Metadata.TitleEn);
+    }
+
+    [Fact]
+    public void An_unreadable_csv_or_json_is_noted_and_the_rest_still_used()
+    {
+        var talk = Video("talk.mp4");
+        Write("metadata.csv", "title\nno file column\n");
+        Write("talk.json", "{ not json");
+        Write("talk.ar.srt", CaptionLanguageTests.ArabicSrt);
+
+        var found = Scan(talk);
+
+        Assert.Contains(found.Notes, n => n.Code == SidecarNoteCode.CsvUnreadable && n.Detail.StartsWith("metadata.csv", StringComparison.Ordinal));
+        Assert.Contains(found.Notes, n => n.Code == SidecarNoteCode.MetadataUnreadable && n.Detail.StartsWith("talk.json", StringComparison.Ordinal));
+        Assert.Single(found.Captions);
+    }
+
+    [Fact]
+    public void A_file_with_nothing_beside_it_has_no_sidecars()
+    {
+        var talk = Video("talk.mp4");
+        var found = Scan(talk);
+        Assert.True(found.IsEmpty);
+        Assert.Equal("talk", found.Metadata.Title);
+    }
+
+    // Caption languages (Tools PR #147)
+
+    [Fact]
+    public void A_caption_named_without_a_language_takes_the_one_its_text_is_in()
+    {
+        var ar = Video("ar.mp4");
+        Write("ar.srt", CaptionLanguageTests.ArabicSrt);
+        var en = Video("en.mp4");
+        Write("en.vtt", CaptionLanguageTests.EnglishVtt);
+
+        var found = SidecarScanner.Scan(new[] { ar, en });
+
+        var arabic = Assert.Single(found[ar].Captions);
+        Assert.Equal(("ar", true), (arabic.Language, arabic.Detected));
+        var english = Assert.Single(found[en].Captions);
+        Assert.Equal(("en", true), (english.Language, english.Detected));
+        Assert.All(found.Values, v => Assert.Empty(v.Notes));
+        Assert.All(found.Values, v => Assert.Empty(v.UnknownCaptions));
+    }
+
+    [Fact]
+    public void The_language_in_the_name_wins_over_the_text()
+    {
+        var talk = Video("talk.mp4");
+        Write("talk.en.srt", CaptionLanguageTests.ArabicSrt);
+
+        var caption = Assert.Single(Scan(talk).Captions);
+
+        Assert.Equal(("en", false), (caption.Language, caption.Detected));
+    }
+
+    [Fact]
+    public void The_language_in_the_metadata_wins_over_the_text()
+    {
+        var talk = Video("talk.mp4");
+        Write("talk.srt", CaptionLanguageTests.ArabicSrt);
+        Write("talk.json", """{"language":"en"}""");
+
+        var caption = Assert.Single(Scan(talk).Captions);
+
+        Assert.Equal(("en", false), (caption.Language, caption.Detected));
+    }
+
+    [Fact]
+    public void A_named_caption_is_used_ahead_of_a_detected_one_of_the_same_language()
+    {
+        var talk = Video("talk.mp4");
+        Write("talk.vtt", CaptionLanguageTests.EnglishVtt);
+        Write("talk.en.vtt", "WEBVTT\n\n00:00.000 --> 00:05.000\nSomething else entirely\n");
+
+        var found = Scan(talk);
+
+        var caption = Assert.Single(found.Captions);
+        Assert.Equal(("talk.en.vtt", false), (Path.GetFileName(caption.Path), caption.Detected));
+        var note = Assert.Single(found.Notes);
+        Assert.Equal((SidecarNoteCode.CaptionLanguageTwice, "talk.vtt", "talk.en.vtt"), (note.Code, note.Detail, note.UsedFile));
+    }
+
+    [Fact]
+    public void A_caption_whose_text_does_not_tell_is_noted_and_left_for_the_person()
+    {
+        var talk = Video("talk.mp4");
+        var path = Write("talk.srt", "1\n00:00:01,000 --> 00:00:05,000\nAujourd'hui nous allons parler des règles du jeûne, qui sont nombreuses.\n");
+
+        var found = Scan(talk);
+
+        Assert.Empty(found.Captions);
+        Assert.Equal(new[] { path }, found.UnknownCaptions);
+        var note = Assert.Single(found.Notes);
+        Assert.Equal((SidecarNoteCode.CaptionLanguageUnknown, "talk.srt"), (note.Code, note.Detail));
+    }
+
+    private VideoSidecars Unknown(params string[] captions)
+    {
+        var talk = Video("talk.mp4");
+        foreach (var caption in captions) Write(caption, "1\n");
+        return Scan(talk);
+    }
+
+    [Fact]
+    public void A_chosen_language_adds_the_file_to_the_captions()
+    {
+        var video = Unknown("talk.srt", "talk.sbv");
+        var srt = Path.Combine(_dir, "talk.srt");
+        var sbv = Path.Combine(_dir, "talk.sbv");
+
+        var chosen = SidecarScanner.WithChoices(video, new[] { (srt, (string?)"ar"), (sbv, (string?)null) });
+
+        var caption = Assert.Single(chosen.Captions);
+        Assert.Equal(("ar", srt, false, true), (caption.Language, caption.Path, caption.Detected, caption.Chosen));
+        Assert.Equal(new[] { sbv }, chosen.UnknownCaptions);
+        Assert.Equal("talk.sbv", Assert.Single(chosen.Notes).Detail);
+        // Nothing chosen: the same video
+        Assert.Same(video, SidecarScanner.WithChoices(video, new[] { (srt, (string?)null), (sbv, (string?)null) }));
+    }
+
+    [Fact]
+    public void A_chosen_language_the_video_already_has_stays_out()
+    {
+        Write("talk.ar.srt", CaptionLanguageTests.ArabicSrt);
+        var video = Unknown("talk.srt", "talk.sbv");
+        var srt = Path.Combine(_dir, "talk.srt");
+        var sbv = Path.Combine(_dir, "talk.sbv");
+        var choices = new[] { (srt, (string?)"en"), (sbv, (string?)"en") };
+
+        Assert.False(CaptionChoices.IsFree(video, choices, srt, "ar"));
+        Assert.True(CaptionChoices.IsFree(video, choices, srt, "en"));
+        // The first file chosen for a language has it
+        Assert.False(CaptionChoices.IsFree(video, choices, sbv, "en"));
+
+        var chosen = SidecarScanner.WithChoices(video, choices);
+        Assert.Equal(new[] { ("ar", "talk.ar.srt"), ("en", "talk.srt") }, chosen.Captions.Select(c => (c.Language, Path.GetFileName(c.Path))));
+        Assert.Equal(new[] { sbv }, chosen.UnknownCaptions);
+    }
+
+    // The file's metadata over "Set for all"
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
+
+    private static StudioPlaylist Playlist(string id, string title, string ar) =>
+        new(id, title, 0, true) { TitleLocalized = new Dictionary<string, string> { ["en"] = title, ["ar"] = ar } };
+
+    private PlannedUpload PlanWith(string json, UploadDefaults? d = null, params StudioPlaylist[] playlists)
+    {
+        var talk = Video("talk.mp4");
+        Write("talk.json", json);
+        d ??= new UploadDefaults { TitlePattern = "{filename}", Description = "For all", Tags = new List<string> { "batch" }, PlaylistIds = new List<string> { "p0" } };
+        return Assert.Single(UploadPlanner.Plan(new[] { talk }, d, Now, SidecarScanner.Scan(new[] { talk }), playlists));
+    }
+
+    [Fact]
+    public void Each_value_the_file_gives_replaces_the_batch_one_and_the_rest_stay()
+    {
+        var plan = PlanWith("""{"title":"Own title","tags":["own"],"playlist":"رمضان","category":"Islamic Lectures"}""", null, Playlist("p1", "Ramadan", "رمضان"));
+
+        Assert.Equal("Own title", plan.Title);
+        Assert.Equal("For all", plan.Description);
+        Assert.Equal(new[] { "own" }, plan.Tags);
+        Assert.Equal(new[] { "p0", "p1" }, plan.PlaylistIds);
+        Assert.Equal("islamic_lectures", plan.Category);
+        Assert.Empty(plan.Issues);
+        Assert.NotNull(plan.Sidecars);
+    }
+
+    [Fact]
+    public void The_files_visibility_and_publish_date_replace_a_schedule_for_all()
+    {
+        var d = new UploadDefaults { TitlePattern = "{filename}", Visibility = UploadVisibility.Scheduled, ScheduleStart = Now.AddDays(1) };
+        var unlisted = PlanWith("""{"visibility":"unlisted"}""", d);
+        Assert.Equal((UploadVisibility.Unlisted, (DateTimeOffset?)null, false), (unlisted.Visibility, unlisted.PublishAt, unlisted.IsPublic));
+
+        File.Delete(Path.Combine(_dir, "talk.json"));
+        var later = PlanWith("""{"visibility":"public","publishAt":"2026-12-20T10:00:00Z"}""");
+        Assert.Equal((UploadVisibility.Scheduled, (DateTimeOffset?)new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero), false), (later.Visibility, later.PublishAt, later.IsPublic));
+    }
+
+    [Fact]
+    public void Values_the_upload_cannot_use_are_left_out_and_noted()
+    {
+        var plan = PlanWith("""{"category":"cooking shows","language":"xx","playlist":"Missing","publishAt":"2026-01-01T00:00:00Z"}""");
+
+        Assert.Null(plan.Category);
+        Assert.Null(plan.Language);
+        Assert.Equal(new[] { "p0" }, plan.PlaylistIds);
+        Assert.Equal(UploadVisibility.Private, plan.Visibility);
+        Assert.Equal(
+            new[] { MetadataIssueKind.UnknownCategory, MetadataIssueKind.UnknownLanguage, MetadataIssueKind.PublishPassed, MetadataIssueKind.PlaylistNotFound },
+            plan.Issues.Select(i => i.Kind));
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    public void The_row_says_what_was_found_and_what_was_left_out(string language)
+    {
+        var l = new AlUmmahNow.App.I18n.Localizer(language);
+        Write("talk.ar.srt", CaptionLanguageTests.ArabicSrt);
+        Write("talk.vtt", CaptionLanguageTests.EnglishVtt);
+        Write("talk.chapters.txt", "0:00 Intro\n");
+        var plan = PlanWith("""{"category":"fiqh","visibility":"unlisted","playlist":"Missing","tags":["a"],"publishAt":"2027-01-02T10:00:00Z"}""");
+        plan.Check = new FileCheck(FileCheckState.Uploaded);
+
+        var lines = StagedText.Lines(l, plan, Array.Empty<StudioPlaylist>());
+
+        Assert.All(lines, line => Assert.DoesNotContain("studio.", line.Text, StringComparison.Ordinal));
+        Assert.Equal(l["studio.upload.check.uploaded"], lines[0].Text);
+        Assert.Contains(lines, x => x.Kind == StagedLineKind.Found && x.Text.Contains("talk.json", StringComparison.Ordinal));
+        Assert.Contains(lines, x => x.Kind == StagedLineKind.Found && x.Text.Contains(l.Format("studio.upload.sidecar.detected", StagedText.Language(l, "en")), StringComparison.Ordinal));
+        Assert.Contains(lines, x => x.Kind == StagedLineKind.Found && x.Text.Contains(l["studio.category.fiqh"], StringComparison.Ordinal));
+        Assert.Contains(lines, x => x.Kind == StagedLineKind.Problem && x.Text == l.Format("studio.upload.sidecar.issue.playlistNotFound", "Missing"));
+        // A date in the frame's own digits
+        var publishes = Assert.Single(lines, x => x.Text.Contains(l.Format("studio.upload.sidecar.publishes", ""), StringComparison.Ordinal)).Text;
+        if (language == "ar") Assert.DoesNotContain("2027", publishes, StringComparison.Ordinal);
+        Assert.Equal(l.Format("studio.upload.start", 3), StagedText.StartLabel(l, 3));
+        Assert.Equal(l["studio.upload.startOne"], StagedText.StartLabel(l, 1));
+        Assert.Equal("zz", StagedText.Language(l, "zz"));
+    }
+
+    [Fact]
+    public void A_long_title_is_cut_to_the_upload_limit()
+    {
+        var plan = PlanWith("{\"title\":\"" + new string('a', 150) + "\"}");
+        Assert.True(plan.Title.Length <= TitlePatterns.MaxTitleLength);
+    }
+}
+
+/// <summary>Caption files named without a language: their text tells Arabic and English apart, and nothing else (Tools PR #147).</summary>
+public sealed class CaptionLanguageTests
+{
+    internal const string ArabicSrt =
+        "1\n00:00:01,000 --> 00:00:04,000\nبسم الله الرحمن الرحيم، الحمد لله رب العالمين\n\n" +
+        "2\n00:00:04,500 --> 00:00:09,000\nنتكلم اليوم عن أحكام الصيام، وهو ركن من أركان الإسلام\n\n" +
+        "3\n00:00:09,500 --> 00:00:14,000\n<i>قال النبي صلى الله عليه وسلم</i>: من صام رمضان إيمانًا واحتسابًا غُفر له ما تقدم من ذنبه\n";
+
+    internal const string EnglishVtt =
+        "WEBVTT\nKind: captions\nLanguage: en\n\n" +
+        "NOTE exported from the editor\n\n" +
+        "intro\n00:00:01.000 --> 00:00:04.000 align:start position:0%\nIn the name of Allah, the Most Merciful.\n\n" +
+        "00:00:04.500 --> 00:00:09.000\n<v Speaker>Today we are going to talk about the rulings of fasting,</v>\n\n" +
+        "00:00:09.500 --> 00:00:14.000\nand why it is one of the pillars that you have to know.\n";
+
+    private const string Urdu =
+        "1\n00:00:01,000 --> 00:00:05,000\nالسلام علیکم، آج ہم روزے کے احکام کے بارے میں بات کریں گے۔\n\n" +
+        "2\n00:00:05,500 --> 00:00:09,000\nروزہ اسلام کا ایک اہم رکن ہے اور نبی ﷺ نے فرمایا۔\n";
+
+    private const string Persian =
+        "1\n00:00:01,000 --> 00:00:05,000\nسلام، امروز درباره احکام روزه صحبت می‌کنیم.\n\n" +
+        "2\n00:00:05,500 --> 00:00:09,000\nروزه یکی از ارکان مهم اسلام است و پیامبر چنین گفت.\n";
+
+    private const string PersianPlain =
+        "1\n00:00:01,000 --> 00:00:05,000\nسلام، امروز درباره احکام روزه صحبت می‌کنیم و این مهم است.\n";
+
+    private const string French =
+        "1\n00:00:01,000 --> 00:00:05,000\nAujourd'hui nous allons parler des règles du jeûne.\n\n" +
+        "2\n00:00:05,500 --> 00:00:09,000\nLe jeûne est un pilier important de l'islam, et le Prophète a dit qu'il est une protection.\n";
+
+    private const string Malay =
+        "1\n00:00:01,000 --> 00:00:05,000\nHari ini kita akan membincangkan hukum puasa.\n\n" +
+        "2\n00:00:05,500 --> 00:00:09,000\nPuasa adalah salah satu rukun Islam yang penting dan Nabi telah bersabda.\n";
+
+    private const string Turkish =
+        "1\n00:00:01,000 --> 00:00:05,000\nBugün oruç hükümlerini konuşacağız.\n\n" +
+        "2\n00:00:05,500 --> 00:00:09,000\nOruç İslam'ın önemli şartlarından biridir ve Peygamber şöyle buyurdu.\n";
+
+    private const string German =
+        "1\n00:00:01,000 --> 00:00:05,000\nHeute sprechen wir über die Regeln des Fastens.\n\n" +
+        "2\n00:00:05,500 --> 00:00:09,000\nDas Fasten ist eine wichtige Säule des Islam, und der Prophet hat gesagt, dass es ein Schutz ist.\n";
+
+    private const string Spanish =
+        "1\n00:00:01,000 --> 00:00:05,000\nHoy vamos a hablar de las reglas del ayuno.\n\n" +
+        "2\n00:00:05,500 --> 00:00:09,000\nEl ayuno es un pilar importante del islam, y el Profeta dijo que es una protección.\n";
+
+    private const string ArabicWithEnglishWords =
+        "1\n00:00:01,000 --> 00:00:05,000\nتابعونا على YouTube وعلى قناة Al Ummah Now\n\n" +
+        "2\n00:00:05,500 --> 00:00:09,000\nنتكلم اليوم عن أحكام الصيام في شهر رمضان المبارك، وعن زكاة الفطر وصلاة العيد\n\n" +
+        "3\n00:00:09,500 --> 00:00:14,000\nوقد قال أهل العلم إن الصيام عبادة عظيمة، فلنحرص عليها\n";
+
+    private const string Mixed =
+        "1\n00:00:01,000 --> 00:00:05,000\nنتكلم اليوم عن أحكام الصيام\n\n" +
+        "2\n00:00:05,500 --> 00:00:09,000\nToday we talk about the rulings of fasting\n";
+
+    [Theory]
+    [InlineData(ArabicSrt, "ar")]
+    [InlineData(EnglishVtt, "en")]
+    [InlineData(ArabicWithEnglishWords, "ar")]
+    [InlineData(Urdu, null)]
+    [InlineData(Persian, null)]
+    [InlineData(PersianPlain, null)]
+    [InlineData(French, null)]
+    [InlineData(Malay, null)]
+    [InlineData(Turkish, null)]
+    [InlineData(German, null)]
+    [InlineData(Spanish, null)]
+    [InlineData(Mixed, null)]
+    [InlineData("1\n00:00:00,000 --> 00:00:01,000\nHello there\n", null)]
+    [InlineData("1\n00:00:00,000 --> 00:00:01,000\nمرحبًا بكم\n", null)]
+    [InlineData("WEBVTT\n", null)]
+    [InlineData("", null)]
+    [InlineData("0:00:01.000,0:00:04.000\nThis is the first of the lessons that we have.\n\n0:00:04.500,0:00:08.000\nAnd it is about the fast.\n", "en")]
+    public void Tells_arabic_and_english_and_nothing_else(string text, string? expected) =>
+        Assert.Equal(expected, CaptionLanguageDetector.DetectText(text));
+
+    [Fact]
+    public void Timings_cue_numbers_names_and_tags_are_not_read()
+    {
+        var spoken = CaptionLanguageDetector.SpokenText(EnglishVtt);
+        Assert.DoesNotContain("WEBVTT", spoken);
+        Assert.DoesNotContain("Kind", spoken);
+        Assert.DoesNotContain("exported", spoken);
+        Assert.DoesNotContain("intro", spoken);
+        Assert.DoesNotContain("-->", spoken);
+        Assert.DoesNotContain("Speaker", spoken);
+        Assert.Contains("Today we are going to talk", spoken);
+        Assert.DoesNotContain("00:00", CaptionLanguageDetector.SpokenText(ArabicSrt));
+    }
+
+    [Fact]
+    public void Numbers_alone_are_not_a_language()
+    {
+        var text = string.Concat(Enumerable.Range(1, 200).Select(i => $"{i}\n00:00:{i % 60:00},000 --> 00:00:{i % 60:00},500\n{i}\n\n"));
+        Assert.Null(CaptionLanguageDetector.DetectText(text));
+    }
+
+    public static TheoryData<string, byte[], string> Encodings() => new()
+    {
+        { "utf-8 with its mark", Bytes(new UTF8Encoding(true), ArabicSrt), "ar" },
+        { "utf-8 without", Bytes(new UTF8Encoding(false), EnglishVtt), "en" },
+        { "utf-16 little-endian with its mark", Bytes(new UnicodeEncoding(false, true), EnglishVtt), "en" },
+        { "utf-16 big-endian with its mark", Bytes(new UnicodeEncoding(true, true), ArabicSrt), "ar" },
+        { "utf-16 little-endian without", Bytes(new UnicodeEncoding(false, false), ArabicSrt), "ar" },
+        { "utf-16 little-endian without, English", Bytes(new UnicodeEncoding(false, false), EnglishVtt), "en" },
+    };
+
+    private static byte[] Bytes(Encoding encoding, string text) => encoding.GetPreamble().Concat(encoding.GetBytes(text)).ToArray();
+
+    [Theory]
+    [MemberData(nameof(Encodings))]
+    public void Reads_utf8_and_utf16_files(string encoding, byte[] bytes, string expected)
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var path = Path.Combine(dir, "talk.srt");
+            File.WriteAllBytes(path, bytes);
+            Assert.True(expected == CaptionLanguageDetector.Detect(path), encoding);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void Reads_only_the_start_of_a_long_file()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var path = Path.Combine(dir, "talk.srt");
+            var english = new StringBuilder();
+            while (Encoding.UTF8.GetByteCount(english.ToString()) < CaptionLanguageDetector.MaxBytes + 1024) english.Append(EnglishVtt[7..]);
+            var arabic = string.Concat(Enumerable.Repeat(ArabicSrt, 2000));
+            File.WriteAllText(path, english + "\n\n" + arabic, new UTF8Encoding(false));
+            Assert.Equal("en", CaptionLanguageDetector.Detect(path));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void A_cut_letter_at_the_64_kb_edge_does_no_harm()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var text = "x" + string.Concat(Enumerable.Repeat("بسم الله الرحمن الرحيم\n", 6000));
+            var path = Path.Combine(dir, "talk.srt");
+            File.WriteAllText(path, text, new UTF8Encoding(false));
+            Assert.Equal("ar", CaptionLanguageDetector.Detect(path));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+}
