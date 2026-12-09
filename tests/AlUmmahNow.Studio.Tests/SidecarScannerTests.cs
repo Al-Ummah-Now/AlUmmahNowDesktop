@@ -335,7 +335,8 @@ public sealed class SidecarScannerTests : IDisposable
         Assert.Contains(lines, x => x.Kind == StagedLineKind.Found && x.Text.Contains(l["studio.category.fiqh"], StringComparison.Ordinal));
         Assert.Contains(lines, x => x.Kind == StagedLineKind.Problem && x.Text == l.Format("studio.upload.sidecar.issue.playlistNotFound", AlUmmahNow.App.I18n.Localizer.Isolate("Missing")));
         // A tag keeps its # on its own side in either direction
-        Assert.Contains(lines, x => x.Text.Contains("\u2068#a\u2069", StringComparison.Ordinal));
+        // and the list runs in the interface's direction
+        Assert.Contains(lines, x => x.Text.Contains((language == "ar" ? "\u2067" : "\u2066") + "\u2068#a\u2069\u2069", StringComparison.Ordinal));
         // A date in the frame's own digits
         var publishes = Assert.Single(lines, x => x.Text.Contains(l.Format("studio.upload.sidecar.publishes", ""), StringComparison.Ordinal)).Text;
         if (language == "ar") Assert.DoesNotContain("2027", publishes, StringComparison.Ordinal);

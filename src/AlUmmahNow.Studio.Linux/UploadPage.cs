@@ -937,7 +937,8 @@ public sealed class UploadPage
                     vm.ChooseCaptionLanguage(_path, caption, choices[(int)dropDown.GetSelected()]);
                 };
                 _controls[key] = dropDown;
-                var line = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+                // The label above its choice, as the form's fields: a long file name wraps across the row, never beside the list
+                var line = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
                 line.Append(label);
                 dropDown.SetHalign(Gtk.Align.Start);
                 line.Append(dropDown);
