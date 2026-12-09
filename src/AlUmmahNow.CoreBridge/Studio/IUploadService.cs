@@ -77,6 +77,16 @@ namespace AlUmmahNow.CoreBridge.Studio
     }
 
     /// <summary>
+    /// A queue whose number of uploads at once can be changed while it runs (Settings → Upload speed). Apart from
+    /// <see cref="IUploadService"/>, so queues that can't need not say so.
+    /// </summary>
+    public interface IUploadParallelism
+    {
+        /// <summary>Uploads at once, 1–5 (the server allows five sessions at a time).</summary>
+        void SetMaxParallel(int uploads);
+    }
+
+    /// <summary>
     /// The resumable upload queue of one account (aun-upload). Uploads survive app restarts: a new
     /// service for the same account and store continues where they stopped. <see cref="Changed"/>
     /// fires on a background thread with the upload id.

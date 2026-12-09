@@ -155,6 +155,8 @@ internal sealed class UploadPage
             if (AlUmmahNow.App.Demo.DemoHooks.Scene == "preencode") preEncode.IsChecked = true;
         }
 
+        if (_vm.TranscribeAvailable) stagedBody.Children.Add(BuildTranscribe());
+
         AutomationProperties.SetAutomationId(_start, "StartUpload");
         _start.Click += (_, _) => _vm.Start();
         actions.Children.Add(_start);
@@ -214,6 +216,7 @@ internal sealed class UploadPage
                     RenderCategoryNote();
                     break;
                 case nameof(UploadsViewModel.SidecarsVersion): RenderStaged(); break;
+                case nameof(UploadsViewModel.TranscribeVersion): RenderQueue(); break;
                 case nameof(UploadsViewModel.ThumbnailsVersion):
                     foreach (var row in _stagedRows.Values) row.RenderThumbnail();
                     break;
@@ -281,6 +284,9 @@ internal sealed class UploadPage
             case UploadScenes.Options:
                 // The options are low in the form: bring them into view
                 _comments?.StartBringIntoView();
+                break;
+            case UploadScenes.Transcribing:
+                ShowQueue();
                 break;
         }
     }
@@ -726,6 +732,86 @@ internal sealed class UploadPage
         _watchRow.Visibility = _stopWatching.Visibility;
     }
 
+    /// <summary>
+    /// The Tools importer's transcription step for the batch: on this computer after each upload, with its speech model
+    /// and spoken language, and the server's translation of the captions (caption minutes).
+    /// </summary>
+    private FrameworkElement BuildTranscribe()
+    {
+        var l = _l;
+        var box = new StackPanel { Spacing = 6 };
+        var on = new CheckBox { Content = l["studio.upload.transcribe.title"], IsChecked = _vm.TranscribeOnDevice };
+        AutomationProperties.SetAutomationId(on, "TranscribeOnDevice");
+        AutomationProperties.SetHelpText(on, l["studio.upload.transcribe.hint"]);
+        box.Children.Add(on);
+        box.Children.Add(new TextBlock { Text = l["studio.upload.transcribe.hint"], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(28, 0, 0, 0) }.Dim(0.8));
+
+        var options = new StackPanel { Spacing = 8, Margin = new Thickness(28, 0, 0, 0) };
+        var models = _vm.TranscribeModels();
+        var model = new ComboBox
+        {
+            Header = l["studio.captions.device.model"].Replace("_", "", StringComparison.Ordinal),
+            MinWidth = 280,
+            ItemsSource = models.Select(m => l.Format(m.Installed ? "studio.captions.device.installed" : "studio.captions.device.download",
+                Localizer.Isolate(m.Id), Localizer.Isolate(l.Bytes(m.SizeBytes)))).ToList(),
+        };
+        AutomationProperties.SetAutomationId(model, "TranscribeModel");
+        model.SelectionChanged += (_, _) =>
+        {
+            if (model.SelectedIndex >= 0 && model.SelectedIndex < models.Count) _vm.TranscribeModel = models[model.SelectedIndex].Id;
+        };
+        options.Children.Add(model);
+        var languages = UploadsViewModel.SiteLanguages;
+        var language = new ComboBox
+        {
+            Header = l["studio.upload.transcribe.language"].Replace("_", "", StringComparison.Ordinal),
+            MinWidth = 200,
+            ItemsSource = languages.Select(c => StagedText.Language(l, c)).ToList(),
+            SelectedIndex = Math.Max(0, languages.ToList().IndexOf(_vm.TranscribeLanguage)),
+        };
+        AutomationProperties.SetAutomationId(language, "TranscribeLanguage");
+        language.SelectionChanged += (_, _) =>
+        {
+            if (language.SelectedIndex >= 0) _vm.TranscribeLanguage = languages[language.SelectedIndex];
+        };
+        options.Children.Add(language);
+        var translate = new CheckBox { Content = l["studio.upload.transcribe.translate"], IsChecked = _vm.TranslateCaptions };
+        AutomationProperties.SetAutomationId(translate, "TranslateCaptions");
+        AutomationProperties.SetHelpText(translate, l["studio.upload.transcribe.translateHint"]);
+        translate.Checked += (_, _) => _vm.TranslateCaptions = true;
+        translate.Unchecked += (_, _) => _vm.TranslateCaptions = false;
+        options.Children.Add(translate);
+        options.Children.Add(new TextBlock { Text = l["studio.upload.transcribe.translateHint"], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(28, 0, 0, 0) }.Dim(0.8));
+        box.Children.Add(options);
+
+        void Sync()
+        {
+            options.Visibility = _vm.TranscribeOnDevice ? Visibility.Visible : Visibility.Collapsed;
+            var at = models.ToList().FindIndex(m => m.Id == _vm.TranscribeModel);
+            if (at >= 0 && model.SelectedIndex != at) model.SelectedIndex = at;
+        }
+
+        on.Checked += (_, _) =>
+        {
+            _vm.TranscribeOnDevice = true;
+            Sync();
+        };
+        on.Unchecked += (_, _) =>
+        {
+            _vm.TranscribeOnDevice = false;
+            Sync();
+        };
+        Sync();
+#if DEMO_HOOKS
+        if (UploadScenes.TranscribesOnDevice(AlUmmahNow.App.Demo.DemoHooks.Scene))
+        {
+            on.IsChecked = true;
+            translate.IsChecked = true;
+        }
+#endif
+        return box;
+    }
+
     private void RenderStaged()
     {
         var staged = _vm.Staged;
@@ -1113,7 +1199,8 @@ internal sealed class UploadPage
             var amount = l.Format("studio.upload.progress", l.Bytes(item.SentBytes, 2), l.Bytes(item.TotalBytes, 2));
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : l.Format(pre.LabelKey, l.Number(pre.Percent));
-            _status.Text = l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText);
+            var transcribe = _page._vm.TranscribeStatusOf(_id) is { } t ? l.Format(t.LabelKey, l.Number(t.Percent)) : null;
+            _status.Text = l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText, transcribe);
             AutomationProperties.SetName(_bar, l.Join(Localizer.Isolate(item.Title), phase));
             var preRunning = pre is { IsRunning: true };
             if (_phase == item.Phase && _preRunning == preRunning) return;

@@ -137,6 +137,8 @@ public sealed class UploadPage
             if (AlUmmahNow.App.Demo.DemoHooks.Scene == "preencode") preEncode.SetActive(true);
         }
 
+        if (_vm.TranscribeAvailable) stagedBody.Append(BuildTranscribe());
+
         var actions = _stagedActions;
         _clear = Ui.Button(l["studio.upload.clear"], () => _vm.ClearStaged(), "flat");
         actions.Append(_clear);
@@ -196,6 +198,9 @@ public sealed class UploadPage
                     break;
                 case nameof(UploadsViewModel.SidecarsVersion):
                     RenderStaged();
+                    break;
+                case nameof(UploadsViewModel.TranscribeVersion):
+                    RenderQueue();
                     break;
                 case nameof(UploadsViewModel.ThumbnailsVersion):
                     foreach (var row in _stagedRows.Values) row.RenderThumbnail();
@@ -736,6 +741,80 @@ public sealed class UploadPage
         _watchRow.SetVisible(_vm.WatchFolder != null);
     }
 
+    /// <summary>
+    /// The Tools importer's transcription step for the batch: on this computer after each upload, with its speech model
+    /// and spoken language, and the server's translation of the captions (caption minutes).
+    /// </summary>
+    private Gtk.Widget BuildTranscribe()
+    {
+        var l = _l;
+        var box = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+        var on = Gtk.CheckButton.NewWithLabel(l["studio.upload.transcribe.title"]);
+        on.SetActive(_vm.TranscribeOnDevice);
+        box.Append(on);
+        var hint = Ui.Label(l["studio.upload.transcribe.hint"], dim: true);
+        hint.SetWrap(true);
+        hint.SetMarginStart(28);
+        box.Append(hint);
+
+        var options = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        options.SetMarginStart(28);
+        var models = _vm.TranscribeModels();
+        var model = Gtk.DropDown.NewFromStrings(models.Select(m => l.LineStart + l.Format(m.Installed ? "studio.captions.device.installed" : "studio.captions.device.download",
+            Localizer.Isolate(m.Id), Localizer.Isolate(l.Bytes(m.SizeBytes)))).ToArray());
+        void SyncModel()
+        {
+            var at = models.ToList().FindIndex(m => m.Id == _vm.TranscribeModel);
+            if (at >= 0) model.SetSelected((uint)at);
+        }
+
+        model.OnNotify += (_, e) =>
+        {
+            if (e.Pspec.GetName() != "selected") return;
+            var i = (int)model.GetSelected();
+            if (i >= 0 && i < models.Count) _vm.TranscribeModel = models[i].Id;
+        };
+        options.Append(Ui.Labelled(l["studio.captions.device.model"], model));
+        var languages = UploadsViewModel.SiteLanguages;
+        var language = Gtk.DropDown.NewFromStrings(languages.Select(c => StagedText.Language(l, c)).ToArray());
+        language.SetSelected((uint)Math.Max(0, languages.ToList().IndexOf(_vm.TranscribeLanguage)));
+        language.OnNotify += (_, e) =>
+        {
+            if (e.Pspec.GetName() == "selected") _vm.TranscribeLanguage = languages[(int)language.GetSelected()];
+        };
+        options.Append(Ui.Labelled(l["studio.upload.transcribe.language"], language));
+        var translate = Gtk.CheckButton.NewWithLabel(l["studio.upload.transcribe.translate"]);
+        translate.SetActive(_vm.TranslateCaptions);
+        translate.OnToggled += (_, _) => _vm.TranslateCaptions = translate.GetActive();
+        options.Append(translate);
+        var translateHint = Ui.Label(l["studio.upload.transcribe.translateHint"], dim: true);
+        translateHint.SetWrap(true);
+        translateHint.SetMarginStart(28);
+        options.Append(translateHint);
+        box.Append(options);
+
+        void Sync()
+        {
+            options.SetSensitive(_vm.TranscribeOnDevice);
+            SyncModel();
+        }
+
+        on.OnToggled += (_, _) =>
+        {
+            _vm.TranscribeOnDevice = on.GetActive();
+            Sync();
+        };
+        Sync();
+#if DEMO_HOOKS
+        if (UploadScenes.TranscribesOnDevice(AlUmmahNow.App.Demo.DemoHooks.Scene))
+        {
+            on.SetActive(true);
+            translate.SetActive(true);
+        }
+#endif
+        return box;
+    }
+
     private void RenderStaged()
     {
         var staged = _vm.Staged;
@@ -1178,7 +1257,8 @@ public sealed class UploadPage
             var amount = l.Format("studio.upload.progress", l.Bytes(item.SentBytes, 2), l.Bytes(item.TotalBytes, 2));
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : PreEncodeText(l, pre);
-            _status.SetText(l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText));
+            var transcribe = _page._vm.TranscribeStatusOf(_id) is { } t ? l.Format(t.LabelKey, l.Number(t.Percent)) : null;
+            _status.SetText(l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText, transcribe));
             Ui.Named(_bar, l.Join(Localizer.Isolate(item.Title), phase));
             var preRunning = pre is { IsRunning: true };
             if (_phase == item.Phase && _preRunning == preRunning) return;

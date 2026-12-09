@@ -920,4 +920,31 @@ public sealed class PreEncodeCoordinatorTests : IDisposable
         await ScreensSetup.Until(() => c.StatusOf("u3")?.Outcome != null);
         Assert.Equal(RenditionOutcomeKind.Cancelled, c.StatusOf("u3")!.Outcome);
     }
+
+    [Fact]
+    public async Task OnlyAsManyAsUploadSpeedAllowsRunAtOnce()
+    {
+        var c = Create(new DemoRenditionPackaging(), new DemoStudioServices());
+        c.MaxRunning = 1;
+        c.Want("u4", "/v.mp4", "c1");
+        c.Want("u5", "/v.mp4", "c1");
+        c.Want("u6", "/v.mp4", "c1");
+        var uploading = new[] { Snap("u4", UploadPhase.Uploading, "vid4"), Snap("u5", UploadPhase.Uploading, "vid5"), Snap("u6", UploadPhase.Uploading, "vid6") };
+        c.Observe(uploading);
+        Assert.False(c.StatusOf("u4")!.Waiting);
+        Assert.Equal("studio.upload.preEncode.waiting", c.StatusOf("u5")!.LabelKey);
+        Assert.True(c.StatusOf("u6")!.Waiting);
+
+        // u6's upload ends while it waits: the server encodes it
+        c.Observe(new[] { Snap("u6", UploadPhase.Done, "vid6") });
+        Assert.Equal(RenditionOutcomeKind.TooLate, c.StatusOf("u6")!.Outcome);
+
+        // u5 takes its turn once u4 is done
+        await ScreensSetup.Until(() => c.StatusOf("u4")?.Outcome != null);
+        c.Observe(uploading.Take(2).ToArray());
+        Assert.False(c.StatusOf("u5")!.Waiting);
+        await ScreensSetup.Until(() => c.StatusOf("u5")?.Outcome != null);
+        Assert.Equal(RenditionOutcomeKind.Ready, c.StatusOf("u5")!.Outcome);
+        Assert.Equal(RenditionOutcomeKind.TooLate, c.StatusOf("u6")!.Outcome);
+    }
 }

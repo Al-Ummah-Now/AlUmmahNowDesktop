@@ -8,6 +8,7 @@ using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Windows.Globalization.NumberFormatting;
 
 namespace AlUmmahNow.Studio.WindowsApp;
 
@@ -69,6 +70,8 @@ internal sealed class SettingsPage
             store.Save(settings);
             Changed();
         }));
+        // Upload speed: how many files are fingerprinted, pre-encoded and uploaded at once (the Tools importer's caps).
+        left.Children.Add(SpeedCard(settings, store));
         // Only while the server's switch is on
         _updatesCard = LanternGlass.Card(updates.SectionBody, updates.SectionActions);
         left.Children.Add(_updatesCard);
@@ -178,6 +181,72 @@ internal sealed class SettingsPage
         var t = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"] };
         AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         return t;
+    }
+
+    private FrameworkElement SpeedCard(AppSettings settings, SettingsStore store)
+    {
+        var body = new StackPanel { Spacing = 8 };
+        body.Children.Add(Heading(_l["studio.settings.speed.title"]));
+        body.Children.Add(Muted(_l["studio.settings.speed.note"]));
+        var speeds = _uploads.Speeds;
+        var syncing = false;
+        void Save(UploadSpeeds next)
+        {
+            if (syncing) return;
+            settings.UploadSpeeds = next.ToSettings();
+            store.Save(settings);
+            _uploads.Speeds = next;
+        }
+
+        var hash = Spin("SpeedHash", "studio.settings.speed.hash", UploadSpeeds.MaxHash, speeds.Hash, v => Save(_uploads.Speeds with { Hash = v }));
+        var encode = Spin("SpeedEncode", "studio.settings.speed.encode", UploadSpeeds.MaxEncode, speeds.Encode, v => Save(_uploads.Speeds with { Encode = v }));
+        var upload = Spin("SpeedUpload", "studio.settings.speed.upload", UploadSpeeds.MaxUpload, speeds.Upload, v => Save(_uploads.Speeds with { Upload = v }));
+        body.Children.Add(hash);
+        // Pre-encode only where this computer can encode
+        if (_uploads.PreEncodeAvailable) body.Children.Add(encode);
+        body.Children.Add(upload);
+        body.Children.Add(Muted(_l["studio.settings.speed.transcribe"]));
+
+        var reset = new Button { Content = _l["studio.settings.speed.reset"] };
+        AutomationProperties.SetAutomationId(reset, "SpeedReset");
+        reset.Click += (_, _) =>
+        {
+            syncing = true;
+            hash.Value = UploadSpeeds.DefaultHash;
+            encode.Value = UploadSpeeds.DefaultEncode;
+            upload.Value = UploadSpeeds.DefaultUpload;
+            syncing = false;
+            Save(UploadSpeeds.Default);
+        };
+        return LanternGlass.Card(body, Footer(reset));
+    }
+
+    private TextBlock Muted(string text) =>
+        new() { Text = text, TextWrapping = TextWrapping.Wrap, TextReadingOrder = TextReadingOrder.UseFlowDirection, Foreground = LanternGlass.Res("StudioMutedBrush") };
+
+    /// <summary>A 1–max number box in the UI's digits (the formatter also reads typed ٠–٩ back), its range below it.</summary>
+    private NumberBox Spin(string id, string labelKey, int max, int value, Action<int> changed)
+    {
+        var box = new NumberBox
+        {
+            Header = _l[labelKey].Replace("_", "", StringComparison.Ordinal),
+            Description = _l.Format("studio.settings.speed.range", _l.Number(1), _l.Number(max)),
+            Minimum = 1, Maximum = max, Value = value, SmallChange = 1,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
+            ValidationMode = NumberBoxValidationMode.InvalidInputOverwritten,
+            HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 160,
+        };
+        if (_l.Language == "ar")
+            box.NumberFormatter = new DecimalFormatter { NumeralSystem = "Arab", FractionDigits = 0, IntegerDigits = 1, IsGrouped = false };
+        else
+            box.NumberFormatter = new DecimalFormatter { FractionDigits = 0, IntegerDigits = 1, IsGrouped = false };
+        AutomationProperties.SetAutomationId(box, id);
+        box.ValueChanged += (_, _) =>
+        {
+            if (double.IsNaN(box.Value)) return;
+            changed((int)Math.Round(box.Value));
+        };
+        return box;
     }
 
     private static StackPanel Footer(params Button[] buttons)

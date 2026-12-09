@@ -11,7 +11,7 @@ namespace AlUmmahNow.CoreBridge.Native.Studio;
 /// three at a time, state in <c>storeDir</c> so uploads continue after a restart. The engine locks
 /// its store, so a second Studio window for the same account gets a clear error instead of racing.
 /// </summary>
-public sealed class CoreUploadService : IUploadService
+public sealed class CoreUploadService : IUploadService, IUploadParallelism
 {
     private readonly UploadEngine _engine;
     private readonly string _lock;
@@ -86,6 +86,8 @@ public sealed class CoreUploadService : IUploadService
     };
 
     public void Pause(string id) => Call(() => _engine.Pause(id));
+
+    public void SetMaxParallel(int uploads) => Call(() => _engine.SetMaxParallel((uint)Math.Clamp(uploads, 1, 5)));
     public void Resume(string id) => Call(() => _engine.Resume(id));
     public void Retry(string id) => Call(() => _engine.Retry(id));
     public void Remove(string id) => Call(() => _engine.Remove(id));

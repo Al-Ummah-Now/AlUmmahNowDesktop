@@ -95,7 +95,7 @@ jobs:
           # and then its values, and the options (the AI's category, Upload as Short, Save as draft, comments held).
           # Real, decodable files, so the frames are read from them.
           mkdir -p staged-real && cp source.mp4 "staged-real/Friday khutbah, gratitude.mp4" && cp source.mp4 "staged-real/خطبة الجمعة، الشكر.mp4"
-          for lang in en ar; do for scene in upload-details upload-template upload-template-applied upload-options; do
+          for lang in en ar; do for scene in upload-details upload-template upload-template-applied upload-options upload-transcribe upload-transcribing; do
             AUN_STAGE_DIR=$PWD/staged-real run $lang uploads shell $scene-$lang artifacts/studio "" $scene
           done; done
           # The Tools importer's bulk features: captions, chapters, a thumbnail and metadata beside the files, a caption
@@ -312,7 +312,7 @@ jobs:
           grep -P "^button\tUpload 3 videos$" artifacts/studio/upload-staged-en.atspi.txt
           # Upload parity (§15). A GTK button is named by its own label, so the button's text and the row's label are
           # checked apart.
-          for scene in upload-details upload-template upload-template-applied upload-options; do for lang in en ar; do
+          for scene in upload-details upload-template upload-template-applied upload-options upload-transcribe upload-transcribing; do for lang in en ar; do
             grep -q "scene=$scene sceneOk=True .*RESULT PASS" artifacts/studio/$scene-$lang.log || { grep AUTOMATION artifacts/studio/$scene-$lang.log; exit 1; }
           done; done
           for scene in upload-sidecars upload-already; do for lang in en ar; do for theme in light dark; do

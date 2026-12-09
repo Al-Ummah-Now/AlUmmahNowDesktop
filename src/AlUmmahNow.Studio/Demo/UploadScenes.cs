@@ -10,7 +10,8 @@ namespace AlUmmahNow.Studio.Demo;
 /// <c>upload-options</c> (no template: the AI's category, Upload as Short, Save as draft, comments held).
 /// The Tools importer's bulk features: <c>upload-sidecars</c> (a folder with captions, chapters, a thumbnail, metadata.csv
 /// and a caption whose language the scan could not tell) and <c>upload-already</c> (one of its files uploaded before).
-/// These two stage their own folder.
+/// These two stage their own folder. The transcription step: <c>upload-transcribe</c> (the batch transcribed on this
+/// computer, with the server's translation) and <c>upload-transcribing</c> (uploaded, and being transcribed).
 /// </summary>
 public static class UploadScenes
 {
@@ -20,6 +21,11 @@ public static class UploadScenes
     public const string Options = "upload-options";
     public const string Sidecars = "upload-sidecars";
     public const string Already = "upload-already";
+    public const string Transcribe = "upload-transcribe";
+    public const string Transcribing = "upload-transcribing";
+
+    /// <summary>The scene has the page's "Transcribe on this computer" and the server's translation on.</summary>
+    public static bool TranscribesOnDevice(string? scene) => scene is Transcribe or Transcribing;
 
     /// <summary>The demo video the file of <see cref="Already"/> became.</summary>
     public const string UploadedVideoId = "demo-uploaded-before";
@@ -30,7 +36,7 @@ public static class UploadScenes
     public const string ArabicTitle = "حديث الأسبوع: الرفق في دقيقة";
     public const string EnglishDescription = "A one-minute reminder on gentleness, from this week's hadith.";
 
-    public static bool Is(string scene) => scene is Details or Template or TemplateApplied or Options or Sidecars or Already;
+    public static bool Is(string scene) => scene is Details or Template or TemplateApplied or Options or Sidecars or Already or Transcribe or Transcribing;
 
     /// <summary>The scene stages its own files (no AUN_STAGE_DIR).</summary>
     public static bool StagesItsOwn(string scene) => scene is Sidecars or Already;
@@ -94,6 +100,23 @@ public static class UploadScenes
         for (var i = 0; i < 50 && vm.Templates.Count == 0; i++) await Task.Delay(100);
         switch (scene)
         {
+            case Transcribe or Transcribing:
+            {
+                // The page turned them on as it was made; the same here, should it come later
+                vm.TranscribeOnDevice = true;
+                vm.TranslateCaptions = true;
+                if (scene == Transcribe) break;
+                for (var i = 0; i < 50 && vm.Staged.Count == 0; i++) await Task.Delay(100);
+                vm.Start();
+                // The first video uploaded and its speech being turned into text
+                for (var i = 0; i < 200 && !Transcribed(vm); i++)
+                {
+                    await Task.Delay(50);
+                    vm.Tick();
+                }
+
+                break;
+            }
             case Sidecars or Already:
             {
                 // The playlists first, so the CSV's playlist is found by its name
@@ -135,6 +158,10 @@ public static class UploadScenes
         }
     }
 
+    /// <summary>A video of the queue is being transcribed (well under way) or its transcript was sent.</summary>
+    private static bool Transcribed(UploadsViewModel vm) => vm.Items.Any(i => vm.TranscribeStatusOf(i.Id) is
+        { Stage: TranscribeStage.Transcribing, Percent: >= 30 } or { Stage: TranscribeStage.Sent or TranscribeStage.Kept });
+
     /// <summary>The frame shows what the scene is of.</summary>
     public static bool Ok(UploadsViewModel vm, string scene) => scene switch
     {
@@ -142,6 +169,8 @@ public static class UploadScenes
         Template => vm.TemplateId == QuranTemplate && vm.TemplateInputs.Count == 2,
         TemplateApplied => vm.TemplateId == QuranTemplate && vm.TemplateInputs.Count == 0 && vm.Defaults.Visibility == UploadVisibility.Unlisted
             && vm.Staged.All(p => p.TitleAr.Length > 0),
+        Transcribe => vm.TranscribeOnDevice && vm.TranscribeModel != null && vm.TranslateCaptions && vm.Staged.Count > 0,
+        Transcribing => Transcribed(vm),
         Sidecars => vm.Staged.Count == 3 && vm.Staged.Any(p => p.Sidecars is { Captions.Count: 2, HasChapters: true })
             && vm.Staged.Any(p => vm.UnknownCaptionsOf(p.FilePath).Count == 1) && vm.Staged.Any(p => p.Issues.Count > 0) && vm.AlreadyUploadedCount == 0,
         Already => vm.Staged.Count == 3 && vm.AlreadyUploadedCount == 1 && vm.ToUploadCount == 2 && vm.CanStart,

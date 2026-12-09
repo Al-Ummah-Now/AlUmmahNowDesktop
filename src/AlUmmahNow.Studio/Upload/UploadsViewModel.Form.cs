@@ -292,7 +292,8 @@ public sealed partial class UploadsViewModel
         }
 
         AddSidecarParts(step, plan);
-        return step.Language != null || step.Format != null || step.CommentSettings != null || step.ThumbnailFile != null || step.PlaylistIds.Count > 0 || step.PublishAt != null
+        AddTranscribeParts(step, plan);
+        return HasTranscribeParts(step) || step.Language != null || step.Format != null || step.CommentSettings != null || step.ThumbnailFile != null || step.PlaylistIds.Count > 0 || step.PublishAt != null
             || step.Captions.Count > 0 || step.Chapters != null
             ? step
             : null;
@@ -316,6 +317,7 @@ public sealed partial class UploadsViewModel
         foreach (var caption in step.Captions.ToList())
         {
             byte[]? bytes = null;
+            var leftOut = false;
             try
             {
                 var info = new FileInfo(caption.Path);
@@ -329,6 +331,7 @@ public sealed partial class UploadsViewModel
             if (bytes == null)
             {
                 _atTick.Enqueue(() => ErrorKey = "studio.upload.sidecar.captionLeftOut");
+                leftOut = true;
             }
             else if (Thumbnails is { } api)
             {
@@ -340,7 +343,15 @@ public sealed partial class UploadsViewModel
                 {
                     Logger.Warn("a caption file was refused", ex);
                     _atTick.Enqueue(() => ErrorKey = "studio.upload.sidecar.captionLeftOut");
+                    leftOut = true;
                 }
+            }
+
+            // The translation was to be made from it: there is nothing to translate from
+            if (leftOut && step.TranslateFrom == caption.Language)
+            {
+                step.TranslateFrom = null;
+                step.TranslateTo.Clear();
             }
 
             step.Captions.Remove(caption);

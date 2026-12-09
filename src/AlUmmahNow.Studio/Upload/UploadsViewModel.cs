@@ -43,6 +43,24 @@ public sealed class FinishStep
     /// <summary>Nothing is tried again before this (the video is still being processed).</summary>
     public DateTimeOffset? NotBefore { get; set; }
 
+    /// <summary>Transcribe the file on this computer with this speech model once the video exists; null when done or not asked.</summary>
+    public string? TranscribeModel { get; set; }
+
+    /// <summary>The language spoken in the file (ar or en).</summary>
+    public string? TranscribeLanguage { get; set; }
+
+    /// <summary>The file transcribed: the one uploaded.</summary>
+    public string? TranscribeFile { get; set; }
+
+    /// <summary>The languages the server is asked to translate the captions into; empty when done or not asked.</summary>
+    public List<string> TranslateTo { get; set; } = new();
+
+    /// <summary>The captions' language the translation is made from, once they are on the server.</summary>
+    public string? TranslateFrom { get; set; }
+
+    /// <summary>Since when the translation waits for its source.</summary>
+    public DateTimeOffset? TranslateSince { get; set; }
+
     public int Attempts { get; set; }
     public string? LastError { get; set; }
 }
@@ -136,7 +154,9 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         set
         {
             _preEncoder = value;
-            if (value != null) value.Changed += (_, _) => Interlocked.Exchange(ref _dirty, 1);
+            if (value == null) return;
+            value.MaxRunning = Speeds.Encode;
+            value.Changed += (_, _) => Interlocked.Exchange(ref _dirty, 1);
         }
     }
 
@@ -355,6 +375,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         if (_isStopping) return;
         // What came of the details that were sent, on the UI thread
         while (_atTick.TryDequeue(out var came)) came();
+        TranscribeTick();
         ScanWatchFolder();
         if (Interlocked.Exchange(ref _dirty, 0) == 0 || _service == null) return;
         IReadOnlyList<UploadSnapshot> list;
@@ -394,6 +415,8 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     public async Task StopAsync(CancellationToken cancellationToken = default, TimeSpan? detailsLimit = null)
     {
         _isStopping = true;
+        // A transcription stops; its step is kept and it starts again at the next start
+        _transcribeStop.Cancel();
         // The files just queued are fingerprinted (moments), so the record knows them at the next start
         var details = Task.WhenAll(WhenDetailsSentAsync(), WhenFingerprintedAsync());
         var areSent = await Task.WhenAny(details, Task.Delay(detailsLimit ?? DetailsLimit, cancellationToken)).ConfigureAwait(false) == details;
@@ -406,6 +429,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _isStopping = true;
+        _transcribeStop.Cancel();
         _service?.Dispose();
         _service = null;
     }
@@ -464,6 +488,9 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
             // Saved once the server knows the video's length; until then the step waits, and nothing else is repeated
             if (step.Chapters != null && !await SendChaptersAsync(steps, step, videoId).ConfigureAwait(false)) return;
+            // Transcribed here in the background; then the server translates the captions
+            if (!TranscriptionDone(steps, step, uploadId, videoId)) return;
+            if (!await SendTranslationAsync(steps, step, videoId).ConfigureAwait(false)) return;
             steps.Remove(uploadId);
             Logger.Info("finished an upload's details");
         }
@@ -492,7 +519,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
                 // Try again on a later tick: after a pause, or once the video may be processed.
                 var now = _now();
                 var pause = left.NotBefore is { } until && until > now ? until - now : TimeSpan.FromSeconds(Math.Min(60, 5 * left.Attempts));
-                _ = Task.Delay(pause).ContinueWith(_ =>
+                _ = PauseFor(uploadId, pause).ContinueWith(_ =>
                 {
                     lock (_finishing) _finishing.Remove(uploadId);
                     Interlocked.Exchange(ref _dirty, 1);
@@ -608,6 +635,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         {
             _service = _serviceFor(account.UserId);
             _service.Changed += (_, _) => Interlocked.Exchange(ref _dirty, 1);
+            ApplyUploadSpeed();
             if (!_stepsOf.TryGetValue(account.UserId, out var steps)) steps = _stepsOf[account.UserId] = new FinishSteps(StepsPath(account.UserId));
             _steps = steps;
             _uploaded = UploadedFor(account.UserId);
