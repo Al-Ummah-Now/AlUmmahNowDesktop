@@ -69,8 +69,8 @@ public static class UploadScenes
 
         void Write(string name, string text) => File.WriteAllText(Path.Combine(dir, name), text, new System.Text.UTF8Encoding(false));
         Write("metadata.csv", "file,title,title_ar,tags,category,playlist\n"
-            + $"{names[0]}.mp4,Patience in hardship,الصبر عند البلاء,\"patience, reminders\",islamic_lectures,{(ar ? "تفسير القرآن" : "Quran tafsir")}\n"
-            + $"{names[2]}.mp4,Questions and answers,أسئلة وأجوبة,fiqh,fiqh,{(ar ? "سلسلة قديمة" : "Old series")}\n");
+            + $"{names[0]}.mp4,Patience in hardship,الصبر عند البلاء,\"{(ar ? "الصبر, مواعظ" : "patience, reminders")}\",islamic_lectures,{(ar ? "تفسير القرآن" : "Quran tafsir")}\n"
+            + $"{names[2]}.mp4,Questions and answers,أسئلة وأجوبة,{(ar ? "فقه" : "fiqh")},fiqh,{(ar ? "سلسلة قديمة" : "Old series")}\n");
         Write(names[0] + ".ar.srt", ArabicSrt);
         Write(names[0] + ".en.vtt", EnglishVtt);
         Write(names[0] + ".chapters.txt", ar ? "0:00 المقدمة\n2:30 معنى الصبر\n9:10 الخاتمة\n" : "0:00 Introduction\n2:30 What patience is\n9:10 Closing\n");

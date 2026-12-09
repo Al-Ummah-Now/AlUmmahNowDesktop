@@ -715,7 +715,7 @@ internal sealed class UploadPage
         _alreadyUploaded.Visibility = already > 0 ? Visibility.Visible : Visibility.Collapsed;
         _start.IsEnabled = _vm.CanStart;
         _stagedCard.Visibility = staged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _stagedTitle.Text = _l.Format("studio.upload.stagedTitle", staged.Count);
+        _stagedTitle.Text = _l.Format("studio.upload.stagedTitle", _vm.ToUploadCount);
         _dropText.Text = _l.Format("studio.upload.stagedEmpty", Localizer.Isolate(_shell.ActiveChannel?.Name ?? ""));
         if (ReferenceEquals(staged, _renderedStaged)) return;
         _renderedStaged = staged;
