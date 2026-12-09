@@ -888,7 +888,12 @@ public sealed class PreEncodeCoordinatorTests : IDisposable
         Assert.Null(c.StatusOf("u1"));
         c.Observe(new[] { Snap("u1", UploadPhase.Uploading, "vid1") });
         Assert.NotNull(c.StatusOf("u1"));
-        await ScreensSetup.Until(() => c.StatusOf("u1")?.Outcome != null);
+        var finished = new TaskCompletionSource();
+        c.Changed += (_, _) =>
+        {
+            if (c.StatusOf("u1")?.Outcome != null) finished.TrySetResult();
+        };
+        if (c.StatusOf("u1")?.Outcome == null) await finished.Task.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(RenditionOutcomeKind.Ready, c.StatusOf("u1")!.Outcome);
         Assert.False(Directory.Exists(Path.Combine(_dir, "u1")));
 

@@ -115,7 +115,7 @@ public sealed class LocalRenditionJob
                 var sound = info.HasAudio && i == ladder.Count - 1;
                 var encodeRung = sound ? WithAudio(rung, _packaging.SharedAudioBitrate) : rung;
                 var encodeInfo = info.HasAudio && !sound ? Silent(info) : info;
-                await _encoder.EncodeAsync(source, mp4, encodeRung, encodeInfo, new Progress<double>(p => progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Encoding, rung.Name, at + (p * share)))), cancellationToken).ConfigureAwait(false);
+                await _encoder.EncodeAsync(source, mp4, encodeRung, encodeInfo, new Forward<double>(p => progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Encoding, rung.Name, at + (p * share)))), cancellationToken).ConfigureAwait(false);
                 progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Packaging, rung.Name, at + share));
                 if (sound)
                 {
@@ -131,7 +131,7 @@ public sealed class LocalRenditionJob
             var files = _packaging.Files(root, rungs);
             var uploader = new RenditionUploader(_api, videoId, channelId, root, rungs, files, EncoderName);
             ConfigureUploader?.Invoke(uploader);
-            var sendProgress = new Progress<RenditionProgress>(p => progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Uploading, null, p.Fraction)));
+            var sendProgress = new Forward<RenditionProgress>(p => progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Uploading, null, p.Fraction)));
             var outcome = await uploader.RunAsync(sendProgress, cancellationToken).ConfigureAwait(false);
             progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Done, null, 1));
             return outcome;
@@ -171,6 +171,19 @@ public sealed class LocalRenditionJob
         HasAudio = false,
         VideoCodec = i.VideoCodec,
     };
+
+    /// <summary>
+    /// Hands each report on at once, on the reporting thread. <see cref="Progress{T}"/> posts reports to the thread
+    /// pool instead, so they could arrive out of order, or after the job has returned and its final state is set.
+    /// </summary>
+    private sealed class Forward<T> : IProgress<T>
+    {
+        private readonly Action<T> _report;
+
+        public Forward(Action<T> report) => _report = report;
+
+        public void Report(T value) => _report(value);
+    }
 
     private static void TryDelete(string path)
     {

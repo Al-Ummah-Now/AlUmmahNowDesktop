@@ -1051,8 +1051,7 @@ public sealed class StudioLiveTests : IDisposable
             Confirm = (_, _) => Task.FromResult(true),
         };
         await shell.InitializeAsync();
-        for (var i = 0; i < 50 && vm.Phase != StudioGoLivePhase.Live; i++) await Task.Delay(10);
-        Assert.True(vm.CanEndStream);
+        await ScreensSetup.Until(() => vm.CanEndStream);
 
         // Start an in-flight health GET before EndStreamAsync begins
         var staleHealthTask = vm.RefreshHealthAsync();
@@ -1134,7 +1133,8 @@ public sealed class StudioLiveTests : IDisposable
 
         var endTask = vm.EndStreamAsync();
         shell.SelectChannel(shell.Channels[2]); // Switch to non-owner channel c3 while c1's post-End quota call is in flight
-        for (var i = 0; i < 50 && vm.SelectedStream?.Id != "s-live-b"; i++) await Task.Delay(10);
+        // c3 has settled (its ingest read set its own 5 s deadline) before c1's End finishes
+        await ScreensSetup.Until(() => vm.SelectedStream?.Id == "s-live-b" && !vm.IsLoading && !vm.IsLoadingIngest);
 
         var c3Polls = 0;
         controllable.OnGetState = (sid, _) =>
@@ -1149,7 +1149,7 @@ public sealed class StudioLiveTests : IDisposable
         Assert.Null(vm.Quota); // c1's quota was NOT written onto c3
         clock = clock.AddSeconds(6); // c3's 5s poll deadline was NOT overwritten by c1's 45s pollAfterMs
         vm.Tick();
-        for (var i = 0; i < 50 && c3Polls == 0; i++) await Task.Delay(10);
+        await ScreensSetup.Until(() => c3Polls > 0);
         Assert.Equal(1, c3Polls);
     }
 
