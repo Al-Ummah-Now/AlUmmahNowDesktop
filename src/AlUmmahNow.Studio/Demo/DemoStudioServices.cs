@@ -398,6 +398,8 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
 
     public Task PutFileAsync(string videoId, string stagingId, StagedFile file, byte[] bytes, string? channelId, CancellationToken cancellationToken = default) => Task.Delay(40, cancellationToken);
 
+    public Task PutPartAsync(string videoId, string stagingId, StagedFile file, int part, byte[] bytes, string? channelId, CancellationToken cancellationToken = default) => Task.Delay(40, cancellationToken);
+
     public Task CompleteAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task CancelAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -772,6 +774,11 @@ public sealed class DemoRenditionPackaging : IRenditionPackaging, IRungEncoder, 
         File.WriteAllText(Path.Combine(outputDirectory, "index.m3u8"), "#EXTM3U\n");
         return Task.FromResult(new HlsPackage(new[] { new StagedFile("index.m3u8", 8) }, 1000));
     }
+
+    public Task<HlsPackage> PackageRenditionAsync(string mp4, string outputDirectory, double segmentSeconds, HlsTrack track, CancellationToken cancellationToken) =>
+        PackageAsync(mp4, outputDirectory, segmentSeconds, cancellationToken);
+
+    public string AudioRendition => "audio";
 
     public IReadOnlyList<StagedFile> Files(string root, IReadOnlyList<string> rungs) =>
         rungs.Select(r => new StagedFile(r + "/index.m3u8", new FileInfo(Path.Combine(root, r, "index.m3u8")).Length)).ToList();

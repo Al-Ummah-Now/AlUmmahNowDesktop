@@ -42,16 +42,34 @@ namespace AlUmmahNow.CoreBridge.Studio
 
     public sealed class RenditionStaging
     {
-        public RenditionStaging(string stagingId, string status = "uploading", long? maxFileBytes = null)
+        public RenditionStaging(string stagingId, string status = "uploading", long? maxFileBytes = null, long? partBytes = null)
         {
             StagingId = stagingId;
             Status = status;
             MaxFileBytes = maxFileBytes;
+            PartBytes = partBytes;
         }
 
         public string StagingId { get; }
         public string Status { get; }
         public long? MaxFileBytes { get; }
+
+        /// <summary>A file above <see cref="MaxFileBytes"/> (a single-file rendition's <c>stream.mp4</c>) goes up in parts of this size; null from a server that takes none.</summary>
+        public long? PartBytes { get; }
+
+        /// <summary>How many PUTs a file takes: 1, or its parts (each <see cref="PartBytes"/> long but the last).</summary>
+        public int Parts(long bytes) =>
+            MaxFileBytes is long max && PartBytes is long part && part > 0 && bytes > max ? (int)((bytes + part - 1) / part) : 1;
+    }
+
+    /// <summary>What one packaged rendition carries of a rung's MP4 (Core <c>HlsTracks</c>).</summary>
+    public enum HlsTrack
+    {
+        /// <summary>The video alone: a rung beside the shared audio rendition.</summary>
+        Video,
+
+        /// <summary>The audio alone: the shared audio rendition, packaged once.</summary>
+        Audio,
     }
 
     /// <summary>One rung of the server's HLS ladder (Core <c>HlsRung</c>), the same one apps/media encodes.</summary>
@@ -85,14 +103,18 @@ namespace AlUmmahNow.CoreBridge.Studio
     /// <summary>The fMP4 HLS files written for one rung (Core <c>HlsPackage</c>).</summary>
     public sealed class HlsPackage
     {
-        public HlsPackage(IReadOnlyList<StagedFile> files, long durationMs)
+        public HlsPackage(IReadOnlyList<StagedFile> files, long durationMs, bool singleFile = false)
         {
             Files = files;
             DurationMs = durationMs;
+            SingleFile = singleFile;
         }
 
         public IReadOnlyList<StagedFile> Files { get; }
         public long DurationMs { get; }
+
+        /// <summary>One byte-range <c>stream.mp4</c>; else <c>init.mp4</c> and segments (a file above one stored object).</summary>
+        public bool SingleFile { get; }
     }
 
     /// <summary>Ladder and packaging for pre-encoded renditions (D11).</summary>
@@ -102,6 +124,16 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         /// <summary>Writes <c>init.mp4</c>, <c>seg_00001.m4s</c>… and <c>index.m3u8</c> for a progressive MP4 into <paramref name="outputDirectory"/>.</summary>
         Task<HlsPackage> PackageAsync(string mp4, string outputDirectory, double segmentSeconds, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// One track of a progressive MP4 as the server's own encode lays it out: <c>index.m3u8</c> and one byte-range
+        /// <c>stream.mp4</c> (init and segments for a file above one stored object), video only for a rung, the audio
+        /// once into <see cref="AudioRendition"/>.
+        /// </summary>
+        Task<HlsPackage> PackageRenditionAsync(string mp4, string outputDirectory, double segmentSeconds, HlsTrack track, CancellationToken cancellationToken);
+
+        /// <summary>The shared audio rendition's folder and name in the upload (<c>audio</c>).</summary>
+        string AudioRendition { get; }
 
         /// <summary>The file list for <c>POST /renditions</c>, from the rung folders under <paramref name="root"/>.</summary>
         IReadOnlyList<StagedFile> Files(string root, IReadOnlyList<string> rungs);

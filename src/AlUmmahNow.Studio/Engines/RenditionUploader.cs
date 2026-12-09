@@ -52,6 +52,9 @@ public sealed class RenditionUploader
     /// <summary>How a file's bytes are read; tests read from memory.</summary>
     public Func<string, byte[]> Read { get; set; } = File.ReadAllBytes;
 
+    /// <summary>How one part of a file is read (path, offset, length): a single-file rendition is far too large to hold.</summary>
+    public Func<string, long, int, byte[]> ReadPart { get; set; } = ReadRange;
+
     /// <summary>Waits between retries; tests skip it.</summary>
     public Func<TimeSpan, CancellationToken, Task> Pause { get; set; } = Task.Delay;
 
@@ -94,16 +97,20 @@ public sealed class RenditionUploader
         long bytesDone = 0;
         try
         {
-            if (staging.MaxFileBytes is long limit && _files.FirstOrDefault(f => f.Bytes > limit) is { } large)
+            // A file above one PUT goes in parts when the server takes them; otherwise it cannot be sent
+            if (staging.MaxFileBytes is long limit && staging.PartBytes is null && _files.FirstOrDefault(f => f.Bytes > limit) is { } large)
             {
                 return new RenditionOutcome(RenditionOutcomeKind.Failed, large.Path + " is over the server's file limit");
             }
 
             foreach (var file in _files)
             {
-                await PutAsync(file, staging, ct).ConfigureAwait(false);
+                await PutAsync(file, staging, sent =>
+                {
+                    bytesDone += sent;
+                    progress?.Report(new RenditionProgress(filesDone, _files.Count, bytesDone, total));
+                }, ct).ConfigureAwait(false);
                 filesDone++;
-                bytesDone += file.Bytes;
                 progress?.Report(new RenditionProgress(filesDone, _files.Count, bytesDone, total));
             }
 
@@ -121,7 +128,7 @@ public sealed class RenditionUploader
                     {
                         var file = _files.FirstOrDefault(f => f.Path == path);
                         if (file == null) return new RenditionOutcome(RenditionOutcomeKind.Failed, "unknown " + path);
-                        await PutAsync(file, staging, ct).ConfigureAwait(false);
+                        await PutAsync(file, staging, _ => { }, ct).ConfigureAwait(false);
                     }
                 }
             }
@@ -134,12 +141,47 @@ public sealed class RenditionUploader
         }
     }
 
-    private async Task PutAsync(StagedFile file, RenditionStaging staging, CancellationToken ct)
+    private async Task PutAsync(StagedFile file, RenditionStaging staging, Action<long> sent, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var parts = file.Parts ?? throw new InvalidOperationException("Not a <rung>/<file> path: " + file.Path);
-        var bytes = Read(Path.Combine(_root, parts.Rung, parts.File));
-        await Retrying(async c => { await _api.PutFileAsync(_videoId, staging.StagingId, file, bytes, _channelId, c).ConfigureAwait(false); return true; }, ct).ConfigureAwait(false);
+        var path = Path.Combine(_root, parts.Rung, parts.File);
+        var count = staging.Parts(file.Bytes);
+        if (count == 1)
+        {
+            var bytes = Read(path);
+            await Retrying(async c => { await _api.PutFileAsync(_videoId, staging.StagingId, file, bytes, _channelId, c).ConfigureAwait(false); return true; }, ct).ConfigureAwait(false);
+            sent(file.Bytes);
+            return;
+        }
+
+        // Each part partBytes long but the last; a lost file is sent again whole, from its first part
+        var size = staging.PartBytes!.Value;
+        for (var part = 1; part <= count; part++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var offset = (part - 1) * size;
+            var bytes = ReadPart(path, offset, (int)Math.Min(size, file.Bytes - offset));
+            var n = part;
+            await Retrying(async c => { await _api.PutPartAsync(_videoId, staging.StagingId, file, n, bytes, _channelId, c).ConfigureAwait(false); return true; }, ct).ConfigureAwait(false);
+            sent(bytes.Length);
+        }
+    }
+
+    private static byte[] ReadRange(string path, long offset, int length)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        stream.Seek(offset, SeekOrigin.Begin);
+        var bytes = new byte[length];
+        var read = 0;
+        while (read < length)
+        {
+            var n = stream.Read(bytes, read, length - read);
+            if (n == 0) throw new IOException(path + " ended before its declared size");
+            read += n;
+        }
+
+        return bytes;
     }
 
     /// <summary>Retries offline, 5xx and 429 answers with 2 s, 4 s… between attempts. Everything else is final.</summary>
