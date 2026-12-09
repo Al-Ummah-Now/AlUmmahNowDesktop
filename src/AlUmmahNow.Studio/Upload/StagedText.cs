@@ -85,10 +85,10 @@ public static class StagedText
         {
             var text = issue.Kind switch
             {
-                MetadataIssueKind.UnknownCategory => l.Format("studio.upload.sidecar.issue.unknownCategory", issue.Detail),
+                MetadataIssueKind.UnknownCategory => l.Format("studio.upload.sidecar.issue.unknownCategory", Localizer.Isolate(issue.Detail)),
                 MetadataIssueKind.PublishPassed => l["studio.upload.sidecar.issue.publishPassed"],
-                MetadataIssueKind.PlaylistNotFound => l.Format("studio.upload.sidecar.issue.playlistNotFound", issue.Detail),
-                MetadataIssueKind.UnknownLanguage => l.Format("studio.upload.sidecar.issue.unknownLanguage", issue.Detail),
+                MetadataIssueKind.PlaylistNotFound => l.Format("studio.upload.sidecar.issue.playlistNotFound", Localizer.Isolate(issue.Detail)),
+                MetadataIssueKind.UnknownLanguage => l.Format("studio.upload.sidecar.issue.unknownLanguage", Localizer.Isolate(issue.Detail)),
                 _ => l.Format("studio.upload.sidecar.issue.thumbnailRefused", Localizer.Isolate(Path.GetFileName(s.ThumbnailPath ?? "")), l[issue.Detail]),
             };
             lines.Add(new StagedLine(text, StagedLineKind.Problem));
@@ -112,10 +112,11 @@ public static class StagedText
             var playlist = playlists.FirstOrDefault(p => plan.PlaylistIds.Contains(p.Id) && (p.Id == m.PlaylistId
                 || string.Equals(p.Title.Trim(), m.PlaylistId, StringComparison.OrdinalIgnoreCase)
                 || p.TitleLocalized.Values.Any(t => string.Equals(t.Trim(), m.PlaylistId, StringComparison.OrdinalIgnoreCase))));
-            if (playlist != null) parts.Add(l.Format("studio.upload.sidecar.playlist", PlaylistTitle(l, playlist)));
+            if (playlist != null) parts.Add(l.Format("studio.upload.sidecar.playlist", Localizer.Isolate(PlaylistTitle(l, playlist))));
         }
 
-        if (m.Tags.Count > 0) parts.Add(string.Join(l.Language == "ar" ? "، " : ", ", plan.Tags.Select(t => "#" + t)));
+        // Each tag in its own direction: Latin tags in an Arabic line keep their # in front (and the reverse)
+        if (m.Tags.Count > 0) parts.Add(string.Join(l.Language == "ar" ? "، " : ", ", plan.Tags.Select(t => Localizer.Isolate("#" + t))));
         return l.Join(parts);
     }
 
