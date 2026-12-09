@@ -117,7 +117,7 @@ public sealed class UploadTranscribeTests : IDisposable
 
         await SettledAsync(vm);
 
-        Assert.Equal(new[] { ("base", talk, "en") }, _whisper.Transcribed);
+        Assert.Equal(new (string, string, string?)[] { ("base", talk, "en") }, _whisper.Transcribed);
         var (video, language, transcript) = Assert.Single(_captions.Transcripts);
         Assert.Equal(("v1", "en", "base"), (video, language, transcript.Model));
         Assert.Equal(_whisper.Segments, transcript.Segments);
