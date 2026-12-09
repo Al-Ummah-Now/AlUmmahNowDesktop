@@ -210,6 +210,18 @@ public static class Ui
         GC.KeepAlive(values);
     }
 
+    /// <summary>
+    /// What a screen reader calls a button that shows text ("Upload again" → "Upload talk.mp4 again"). GtkButton names
+    /// itself after its own label through a labelled-by relation, and labelled-by comes before the label property in
+    /// GTK's name computation (gtkatcontext.c, step 2.B before 2.C), so <see cref="Say"/> alone is not heard on it.
+    /// The relation is dropped first; GtkButton only adds it when it first makes its label.
+    /// </summary>
+    public static void SayButton(Gtk.Button button, string name)
+    {
+        Gtk.Internal.Accessible.ResetRelation(button.Handle.DangerousGetHandle(), Gtk.AccessibleRelation.LabelledBy);
+        Say(button, name);
+    }
+
     /// <summary>The same, with the label above the control (narrow cards).</summary>
     public static Gtk.Box LabelledAbove(string text, Gtk.Widget control)
     {
