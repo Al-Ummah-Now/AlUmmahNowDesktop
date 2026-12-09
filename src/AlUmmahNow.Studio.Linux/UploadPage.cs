@@ -21,6 +21,9 @@ public sealed class UploadPage
     private readonly Gtk.Window _window;
     private readonly Gtk.Box _staged = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
     private readonly Gtk.Label _stagedTitle = Ui.Label("");
+    private readonly Gtk.Label _alreadyUploaded = Ui.Label("", dim: true);
+    // A control on a staged row that had the focus before the rows were drawn again (a caption language just chosen)
+    private (string Path, string Control)? _refocus;
     private readonly Gtk.Button _start = Gtk.Button.NewWithLabel("");
     private readonly Gtk.Button _clear;
     private readonly Gtk.Label _dropText = Ui.Label("");
@@ -115,6 +118,9 @@ public sealed class UploadPage
         var stagedBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
         _stagedTitle.AddCssClass("title-4");
         stagedBody.Append(_stagedTitle);
+        _alreadyUploaded.AddCssClass("caption");
+        _alreadyUploaded.SetVisible(false);
+        stagedBody.Append(_alreadyUploaded);
         stagedBody.Append(_staged);
         if (_vm.PreEncodeAvailable)
         {
@@ -187,6 +193,9 @@ public sealed class UploadPage
                 case nameof(UploadsViewModel.CategorySuggesting):
                 case nameof(UploadsViewModel.CategoryAiApplied):
                     RenderCategoryNote();
+                    break;
+                case nameof(UploadsViewModel.SidecarsVersion):
+                    RenderStaged();
                     break;
                 case nameof(UploadsViewModel.ThumbnailsVersion):
                     foreach (var row in _stagedRows.Values) row.RenderThumbnail();
@@ -730,7 +739,11 @@ public sealed class UploadPage
     private void RenderStaged()
     {
         var staged = _vm.Staged;
-        _start.SetLabel(staged.Count == 1 ? _l["studio.upload.startOne"] : _l.Format("studio.upload.start", staged.Count));
+        // Files uploaded before stay out of the count
+        _start.SetLabel(StagedText.StartLabel(_l, _vm.ToUploadCount));
+        var already = _vm.AlreadyUploadedCount;
+        _alreadyUploaded.SetText(already > 0 ? _l.Plural("studio.upload.alreadyUploaded", already) : "");
+        _alreadyUploaded.SetVisible(already > 0);
         _start.SetSensitive(_vm.CanStart);
         _stagedCard.SetVisible(staged.Count > 0);
         _stagedTitle.SetText(_l.Format("studio.upload.stagedTitle", staged.Count));
@@ -745,6 +758,9 @@ public sealed class UploadPage
             _stagedRows[plan.FilePath] = row;
             _staged.Append(row.Root);
         }
+
+        if (_refocus is { } focus && _stagedRows.TryGetValue(focus.Path, out var again)) again.Focus(focus.Control);
+        _refocus = null;
     }
 
     /// <summary>
@@ -785,6 +801,33 @@ public sealed class UploadPage
             text.SetHexpand(true);
             text.Append(title);
             text.Append(meta);
+            // What was found beside the file, its metadata's values and whether it was uploaded before
+            foreach (var line in StagedText.Lines(l, plan, vm.Playlists))
+            {
+                var label = Ui.Label(line.Text, dim: line.Kind == StagedLineKind.Found);
+                label.AddCssClass("caption");
+                label.SetWrap(true);
+                label.SetWrapMode(Pango.WrapMode.WordChar);
+                if (line.Kind == StagedLineKind.Problem) label.AddCssClass("warning");
+                text.Append(label);
+            }
+
+            AppendCaptionChoices(text, plan);
+            if (plan.Check is { State: FileCheckState.Uploaded } check)
+            {
+                // Uploaded before: left out, unless the person asks for it again
+                var again = Ui.Button(check.UploadAnyway ? l["studio.upload.check.skip"] : l["studio.upload.check.again"],
+                    () =>
+                    {
+                        page._refocus = (_path, "again");
+                        vm.UploadAnyway(_path, !check.UploadAnyway);
+                    }, "flat");
+                again.SetHalign(Gtk.Align.Start);
+                if (!check.UploadAnyway) Ui.Say(again, l.Format("studio.upload.check.againFor", _file));
+                _controls["again"] = again;
+                text.Append(again);
+                if (!check.UploadAnyway) title.SetSensitive(false);
+            }
             var remove = Gtk.Button.NewFromIconName("window-close-symbolic");
             remove.SetValign(Gtk.Align.Center);
             remove.AddCssClass("flat");
@@ -851,6 +894,63 @@ public sealed class UploadPage
             Details.Root.SetMarginStart(96);
             Root.Append(Details.Root);
             RenderThumbnail();
+        }
+
+        private readonly Dictionary<string, Gtk.Widget> _controls = new(StringComparer.Ordinal);
+
+        /// <summary>Puts the focus back on a control after the rows were drawn again.</summary>
+        public void Focus(string control)
+        {
+            if (_controls.TryGetValue(control, out var widget)) widget.GrabFocus();
+        }
+
+        /// <summary>
+        /// A caption file whose language the scan could not tell (Tools' per-file choice): Arabic, English, or leave it out,
+        /// which is the default. A language the video already has leaves the file out, and says so.
+        /// </summary>
+        private void AppendCaptionChoices(Gtk.Box box, PlannedUpload plan)
+        {
+            var l = _page._l;
+            var vm = _page._vm;
+            var unknown = vm.UnknownCaptionsOf(_path);
+            if (unknown.Count == 0) return;
+            var hint = Ui.Label(l["studio.upload.sidecar.unknownHint"], dim: true);
+            hint.AddCssClass("caption");
+            hint.SetWrap(true);
+            box.Append(hint);
+            var choices = new string?[] { null }.Concat(CaptionChoices.Languages).ToArray();
+            foreach (var caption in unknown)
+            {
+                var name = Path.GetFileName(caption);
+                var dropDown = Gtk.DropDown.NewFromStrings(choices.Select(c => c == null ? l["studio.upload.sidecar.leaveOut"] : StagedText.Language(l, c)).ToArray());
+                dropDown.SetSelected((uint)Math.Max(0, Array.IndexOf(choices, vm.CaptionLanguageOf(_path, caption))));
+                var label = Gtk.Label.New(l.Format("studio.upload.sidecar.chooseLanguage", Localizer.Isolate(name)));
+                label.SetXalign(0);
+                label.SetWrap(true);
+                label.SetMnemonicWidget(dropDown);
+                label.AddCssClass("caption");
+                var key = "caption:" + caption;
+                dropDown.OnNotify += (_, e) =>
+                {
+                    if (e.Pspec.GetName() != "selected") return;
+                    _page._refocus = (_path, key);
+                    vm.ChooseCaptionLanguage(_path, caption, choices[(int)dropDown.GetSelected()]);
+                };
+                _controls[key] = dropDown;
+                var line = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+                line.Append(label);
+                dropDown.SetHalign(Gtk.Align.Start);
+                line.Append(dropDown);
+                box.Append(line);
+                if (vm.CaptionChoiceIsTaken(_path, caption) && vm.CaptionLanguageOf(_path, caption) is { } taken)
+                {
+                    var note = Ui.Label(l.Format("studio.upload.sidecar.languageTaken", StagedText.Language(l, taken)));
+                    note.AddCssClass("caption");
+                    note.AddCssClass("accent");
+                    note.SetWrap(true);
+                    box.Append(note);
+                }
+            }
         }
 
         public Gtk.Box Root { get; }

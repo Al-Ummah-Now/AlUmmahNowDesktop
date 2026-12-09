@@ -261,8 +261,9 @@ public sealed class DemoYoutubeImport : IYoutubeImportApi, IImportUploadApi
         return new ImportInitiated { VideoId = "demo-yt-up-" + itemId, TusSessionId = "demo-session-" + itemId };
     }
 
+    /// <summary>Gone, but for the Upload page's file uploaded before (scene upload-already): finished.</summary>
     public Task<ImportResume> ResumeAsync(string channelId, string videoId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new ImportResume { Kind = "gone" });
+        Task.FromResult(new ImportResume { Kind = videoId == UploadScenes.UploadedVideoId ? "completed" : "gone" });
 
     public Task<string> CreateAsync(long size, IReadOnlyDictionary<string, string> metadata, CancellationToken cancellationToken = default) =>
         Task.FromResult(ImportUploadClient.TusPath + "/demo-" + metadata["videoId"]);

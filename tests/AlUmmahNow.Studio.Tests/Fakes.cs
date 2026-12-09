@@ -138,3 +138,26 @@ public sealed class FakeAccounts : IStudioAccounts
 
     public void SetActiveChannel(string? channelId) => LastChannel = channelId;
 }
+
+public static class TempFolder
+{
+    /// <summary>
+    /// Deletes a test's folder, a few times over: the upload record of a file queued in the test may still be being
+    /// written by its fingerprint (off the UI thread) as the test ends.
+    /// </summary>
+    public static void Delete(string dir)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                return;
+            }
+            catch (IOException) when (attempt < 20)
+            {
+                Thread.Sleep(25);
+            }
+        }
+    }
+}

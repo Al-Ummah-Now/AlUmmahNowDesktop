@@ -1,0 +1,128 @@
+using AlUmmahNow.App.I18n;
+using AlUmmahNow.CoreBridge.Studio;
+
+namespace AlUmmahNow.Studio.Upload;
+
+/// <summary>A line under a staged file: what was found beside it, a value of its metadata, or a problem.</summary>
+public sealed record StagedLine(string Text, StagedLineKind Kind);
+
+public enum StagedLineKind { Found, Note, Problem }
+
+/// <summary>
+/// What a staged file's row says about its sidecars, metadata and earlier upload, the same on Windows and Linux, so the
+/// person can check each file's values before uploading.
+/// </summary>
+public static class StagedText
+{
+    /// <summary>A language's name ("Arabic", «العربية»), or its code when the app has no name for it.</summary>
+    public static string Language(Localizer l, string code)
+    {
+        var key = "studio.language." + code;
+        var name = l[key];
+        return name == key ? code : name;
+    }
+
+    /// <summary>The lines under a staged file, in order: its earlier upload, what was found, the metadata's values, problems.</summary>
+    public static IReadOnlyList<StagedLine> Lines(Localizer l, PlannedUpload plan, IReadOnlyList<StudioPlaylist> playlists)
+    {
+        var lines = new List<StagedLine>();
+        switch (plan.Check)
+        {
+            case { State: FileCheckState.Checking }:
+                lines.Add(new StagedLine(l["studio.upload.check.checking"], StagedLineKind.Note));
+                break;
+            case { State: FileCheckState.Uploaded, UploadAnyway: false }:
+                lines.Add(new StagedLine(l["studio.upload.check.uploaded"], StagedLineKind.Note));
+                break;
+            case { State: FileCheckState.Uploaded, UploadAnyway: true }:
+                lines.Add(new StagedLine(l["studio.upload.check.uploadingAgain"], StagedLineKind.Note));
+                break;
+            case { State: FileCheckState.Unfinished }:
+                lines.Add(new StagedLine(l["studio.upload.check.unfinished"], StagedLineKind.Note));
+                break;
+            case { State: FileCheckState.Unknown }:
+                lines.Add(new StagedLine(l["studio.upload.check.unknown"], StagedLineKind.Note));
+                break;
+        }
+
+        if (plan.Sidecars is not { } s) return lines;
+        if (s.MetadataFiles.Count > 0) lines.Add(new StagedLine(l.Format("studio.upload.sidecar.metadata", l.Join(s.MetadataFiles)), StagedLineKind.Found));
+        if (Values(l, plan, playlists) is { Length: > 0 } values) lines.Add(new StagedLine(l.Format("studio.upload.sidecar.values", values), StagedLineKind.Found));
+        if (s.Captions.Count > 0)
+        {
+            var names = s.Captions.Select(c =>
+            {
+                var name = Language(l, c.Language);
+                return c.Detected ? l.Format("studio.upload.sidecar.detected", name) : c.Chosen ? l.Format("studio.upload.sidecar.chosen", name) : name;
+            });
+            lines.Add(new StagedLine(l.Format("studio.upload.sidecar.captions", l.Join(names)), StagedLineKind.Found));
+        }
+
+        if (s.ChaptersPath is { } chapters) lines.Add(new StagedLine(l.Format("studio.upload.sidecar.chapters", Localizer.Isolate(Path.GetFileName(chapters))), StagedLineKind.Found));
+        else if (s.InfoChapters != null && s.MetadataFiles.FirstOrDefault(f => f.EndsWith(".info.json", StringComparison.OrdinalIgnoreCase)) is { } info)
+            lines.Add(new StagedLine(l.Format("studio.upload.sidecar.chapters", Localizer.Isolate(info)), StagedLineKind.Found));
+        if (s.ThumbnailPath is { } thumbnail && plan.Issues.All(i => i.Kind != MetadataIssueKind.ThumbnailRefused))
+            lines.Add(new StagedLine(l.Format("studio.upload.sidecar.thumbnail", Localizer.Isolate(Path.GetFileName(thumbnail))), StagedLineKind.Found));
+
+        foreach (var note in s.Notes)
+        {
+            switch (note.Code)
+            {
+                case SidecarNoteCode.CaptionLanguageTwice:
+                    lines.Add(new StagedLine(l.Format("studio.upload.sidecar.twice", Localizer.Isolate(note.Detail), Localizer.Isolate(note.UsedFile ?? "")), StagedLineKind.Problem));
+                    break;
+                case SidecarNoteCode.MetadataUnreadable:
+                case SidecarNoteCode.CsvUnreadable:
+                case SidecarNoteCode.CaptionUnreadable:
+                    // The detail starts with the file's name; what the reader said stays in the log
+                    var file = note.Detail.Split(':')[0];
+                    lines.Add(new StagedLine(l.Format("studio.upload.sidecar.unreadable", Localizer.Isolate(file)), StagedLineKind.Problem));
+                    break;
+            }
+        }
+
+        foreach (var issue in plan.Issues)
+        {
+            var text = issue.Kind switch
+            {
+                MetadataIssueKind.UnknownCategory => l.Format("studio.upload.sidecar.issue.unknownCategory", issue.Detail),
+                MetadataIssueKind.PublishPassed => l["studio.upload.sidecar.issue.publishPassed"],
+                MetadataIssueKind.PlaylistNotFound => l.Format("studio.upload.sidecar.issue.playlistNotFound", issue.Detail),
+                MetadataIssueKind.UnknownLanguage => l.Format("studio.upload.sidecar.issue.unknownLanguage", issue.Detail),
+                _ => l.Format("studio.upload.sidecar.issue.thumbnailRefused", Localizer.Isolate(Path.GetFileName(s.ThumbnailPath ?? "")), l[issue.Detail]),
+            };
+            lines.Add(new StagedLine(text, StagedLineKind.Problem));
+        }
+
+        return lines;
+    }
+
+    /// <summary>The values the file's own metadata gave, apart from its titles and descriptions (shown in their fields).</summary>
+    private static string Values(Localizer l, PlannedUpload plan, IReadOnlyList<StudioPlaylist> playlists)
+    {
+        var m = plan.Sidecars!.Metadata;
+        var parts = new List<string?>();
+        if (m.PublishAt != null && plan.PublishAt is { } at && plan.Issues.All(i => i.Kind != MetadataIssueKind.PublishPassed))
+            parts.Add(l.Format("studio.upload.sidecar.publishes", l.DateTime(at)));
+        else if (m.Visibility != null) parts.Add(l["studio.upload.visibility." + plan.Visibility.ToString().ToLowerInvariant()]);
+        if (m.Category != null && plan.Category is { } category && plan.Issues.All(i => i.Kind != MetadataIssueKind.UnknownCategory)) parts.Add(l["studio.category." + category]);
+        if (m.Language != null && plan.Language is { } language && plan.Issues.All(i => i.Kind != MetadataIssueKind.UnknownLanguage)) parts.Add(Language(l, language));
+        if (m.PlaylistId != null && plan.Issues.All(i => i.Kind != MetadataIssueKind.PlaylistNotFound))
+        {
+            var playlist = playlists.FirstOrDefault(p => plan.PlaylistIds.Contains(p.Id) && (p.Id == m.PlaylistId
+                || string.Equals(p.Title.Trim(), m.PlaylistId, StringComparison.OrdinalIgnoreCase)
+                || p.TitleLocalized.Values.Any(t => string.Equals(t.Trim(), m.PlaylistId, StringComparison.OrdinalIgnoreCase))));
+            if (playlist != null) parts.Add(l.Format("studio.upload.sidecar.playlist", PlaylistTitle(l, playlist)));
+        }
+
+        if (m.Tags.Count > 0) parts.Add(string.Join(l.Language == "ar" ? "، " : ", ", plan.Tags.Select(t => "#" + t)));
+        return l.Join(parts);
+    }
+
+    private static string PlaylistTitle(Localizer l, StudioPlaylist p) =>
+        p.TitleLocalized.TryGetValue(l.Language, out var own) && own.Trim().Length > 0 ? own : p.Title;
+
+    /// <summary>The button and count above the staged files: "Upload 3 videos", and how many were uploaded before.</summary>
+    public static string StartLabel(Localizer l, int count) =>
+        count == 1 ? l["studio.upload.startOne"] : l.Format("studio.upload.start", count);
+}

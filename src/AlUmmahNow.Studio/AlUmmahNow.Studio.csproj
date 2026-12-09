@@ -4,6 +4,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="AlUmmahNow.Studio.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Lantern Glass: the owner's lantern-string art and the Fawanees tokens (scripts/sync-fanous.sh). -->
     <EmbeddedResource Include="Assets\lantern-string.png" LogicalName="studio/lantern-string.png" />
     <EmbeddedResource Include="Assets\app-icon.png" LogicalName="studio/app-icon.png" />

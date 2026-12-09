@@ -17,13 +17,16 @@ internal sealed class StagedEdit
     public string? DescriptionAr { get; set; }
     public UploadThumbnail? Thumbnail { get; set; }
 
+    /// <summary>The person picked or cleared the thumbnail: it wins over one found beside the file.</summary>
+    public bool ThumbnailTouched { get; set; }
+
     public void ApplyTo(PlannedUpload plan)
     {
         if (TitleEn != null) plan.Title = TitleEn;
         if (TitleAr != null) plan.TitleAr = TitleAr;
         if (DescriptionEn != null) plan.Description = DescriptionEn;
         if (DescriptionAr != null) plan.DescriptionAr = DescriptionAr;
-        plan.Thumbnail = Thumbnail;
+        if (ThumbnailTouched) plan.Thumbnail = Thumbnail;
     }
 }
 
@@ -216,6 +219,7 @@ public sealed partial class UploadsViewModel
         if (StagedFile(path) is not { } plan) return;
         if (!_edits.TryGetValue(path, out var edit)) _edits[path] = edit = new StagedEdit();
         edit.Thumbnail = thumbnail;
+        edit.ThumbnailTouched = true;
         plan.Thumbnail = thumbnail;
         if (problem == null) _thumbnailProblems.Remove(path);
         else _thumbnailProblems[path] = problem;
@@ -282,9 +286,118 @@ public sealed partial class UploadsViewModel
             step.ThumbnailType = thumbnail.ContentType;
         }
 
+        AddSidecarParts(step, plan);
         return step.Language != null || step.Format != null || step.CommentSettings != null || step.ThumbnailFile != null || step.PlaylistIds.Count > 0 || step.PublishAt != null
+            || step.Captions.Count > 0 || step.Chapters != null
             ? step
             : null;
+    }
+
+    /// <summary>The largest caption file the server takes as a subtitle track.</summary>
+    public const int MaxCaptionBytes = 1024 * 1024;
+
+    /// <summary>How long chapters wait for the video to be processed before they are given up.</summary>
+    public static readonly TimeSpan ChaptersWait = TimeSpan.FromHours(12);
+
+    /// <summary>How often a video that is still being processed is asked about again.</summary>
+    public static readonly TimeSpan ProcessingPoll = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Sends the caption files beside the video as its subtitle tracks. A file that is gone, too large or refused (its type,
+    /// size, cues or language) is left out and said so; anything else is tried again with the rest.
+    /// </summary>
+    private async Task SendCaptionsAsync(FinishSteps steps, FinishStep step, string videoId)
+    {
+        foreach (var caption in step.Captions.ToList())
+        {
+            byte[]? bytes = null;
+            try
+            {
+                var info = new FileInfo(caption.Path);
+                if (info.Exists && info.Length > 0 && info.Length <= MaxCaptionBytes) bytes = await File.ReadAllBytesAsync(caption.Path).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Logger.Warn("a caption file beside a video could not be read", ex);
+            }
+
+            if (bytes == null)
+            {
+                _atTick.Enqueue(() => ErrorKey = "studio.upload.sidecar.captionLeftOut");
+            }
+            else if (Thumbnails is { } api)
+            {
+                try
+                {
+                    await api.UploadSubtitleAsync(step.ChannelId, videoId, caption.Language, false, Path.GetFileName(caption.Path), bytes).ConfigureAwait(false);
+                }
+                catch (StudioApiException ex) when (ex.Status is 400 or 409 or 413 or 415 or 422)
+                {
+                    Logger.Warn("a caption file was refused", ex);
+                    _atTick.Enqueue(() => ErrorKey = "studio.upload.sidecar.captionLeftOut");
+                }
+            }
+
+            step.Captions.Remove(caption);
+            steps.Save();
+        }
+    }
+
+    /// <summary>
+    /// Saves the chapters beside the video once the server knows its length (it checks them against it). False while the
+    /// video is still being processed: the step waits and asks again. Chapters the server would refuse are left out.
+    /// </summary>
+    private async Task<bool> SendChaptersAsync(FinishSteps steps, FinishStep step, string videoId)
+    {
+        if (Thumbnails is not { } api || step.Chapters is not { } text)
+        {
+            step.Chapters = null;
+            return true;
+        }
+
+        var video = await api.VideoForEditAsync(step.ChannelId, videoId).ConfigureAwait(false);
+        var duration = (int)Math.Floor(video.DurationSeconds);
+        if (duration <= 0)
+        {
+            var now = _now();
+            step.WaitingSince ??= now;
+            if (now - step.WaitingSince.Value < ChaptersWait)
+            {
+                step.NotBefore = now + ProcessingPoll;
+                steps.Save();
+                return false;
+            }
+
+            Logger.Warn("chapters given up: the video was not processed in time");
+            _atTick.Enqueue(() => ErrorKey = "studio.upload.sidecar.chaptersLeftOut");
+            step.Chapters = null;
+            steps.Save();
+            return true;
+        }
+
+        var (chapters, errors) = Videos.ChapterText.Parse(text, duration);
+        if (errors.Count > 0 || chapters.Count == 0)
+        {
+            Logger.Warn($"chapters left out: {errors.Count} problems");
+            _atTick.Enqueue(() => ErrorKey = "studio.upload.sidecar.chaptersLeftOut");
+        }
+        else
+        {
+            try
+            {
+                await api.SaveChaptersAsync(step.ChannelId, videoId, chapters, "imported").ConfigureAwait(false);
+            }
+            catch (StudioApiException ex) when (ex.Status is 400 or 422)
+            {
+                Logger.Warn("chapters were refused", ex);
+                _atTick.Enqueue(() => ErrorKey = "studio.upload.sidecar.chaptersLeftOut");
+            }
+        }
+
+        step.Chapters = null;
+        step.WaitingSince = step.NotBefore = null;
+        steps.Save();
+        return true;
     }
 
     private string? KeepThumbnail(string uploadId, UploadThumbnail thumbnail)

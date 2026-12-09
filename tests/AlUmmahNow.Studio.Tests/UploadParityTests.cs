@@ -30,7 +30,7 @@ public sealed class UploadParityTests : IDisposable
         _accounts.ActiveId = "u1";
     }
 
-    public void Dispose() => Directory.Delete(_dir, true);
+    public void Dispose() => TempFolder.Delete(_dir);
 
     private async Task<UploadsViewModel> CreateAsync(IStudioChannelSettingsApi? templates = null)
     {

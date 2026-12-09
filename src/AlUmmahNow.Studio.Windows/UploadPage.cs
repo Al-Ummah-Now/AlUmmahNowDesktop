@@ -33,6 +33,9 @@ internal sealed class UploadPage
     private readonly FlowDirection _direction;
     private readonly StackPanel _staged = new() { Spacing = 6 };
     private readonly TextBlock _stagedTitle = new() { Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"] };
+    private readonly TextBlock _alreadyUploaded = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed }.Dim(0.8);
+    // A control on a staged row that had the focus before the rows were drawn again (a caption language just chosen)
+    private (string Path, string Control)? _refocus;
     private readonly Button _start = new() { Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
     private readonly Button _clear;
     private readonly TextBlock _dropText = new();
@@ -128,6 +131,7 @@ internal sealed class UploadPage
         AutomationProperties.SetHeadingLevel(_stagedTitle, AutomationHeadingLevel.Level2);
         var stagedBody = new StackPanel { Spacing = 10 };
         stagedBody.Children.Add(_stagedTitle);
+        stagedBody.Children.Add(_alreadyUploaded);
         stagedBody.Children.Add(_staged);
         var actions = _stagedActions;
         _clear = Button(l["studio.upload.clear"], () =>
@@ -209,6 +213,7 @@ internal sealed class UploadPage
                 case nameof(UploadsViewModel.CategoryAiApplied):
                     RenderCategoryNote();
                     break;
+                case nameof(UploadsViewModel.SidecarsVersion): RenderStaged(); break;
                 case nameof(UploadsViewModel.ThumbnailsVersion):
                     foreach (var row in _stagedRows.Values) row.RenderThumbnail();
                     break;
@@ -703,7 +708,11 @@ internal sealed class UploadPage
     private void RenderStaged()
     {
         var staged = _vm.Staged;
-        _start.Content = staged.Count == 1 ? _l["studio.upload.startOne"] : _l.Format("studio.upload.start", staged.Count);
+        // Files uploaded before stay out of the count
+        _start.Content = StagedText.StartLabel(_l, _vm.ToUploadCount);
+        var already = _vm.AlreadyUploadedCount;
+        _alreadyUploaded.Text = already > 0 ? _l.Plural("studio.upload.alreadyUploaded", already) : "";
+        _alreadyUploaded.Visibility = already > 0 ? Visibility.Visible : Visibility.Collapsed;
         _start.IsEnabled = _vm.CanStart;
         _stagedCard.Visibility = staged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _stagedTitle.Text = _l.Format("studio.upload.stagedTitle", staged.Count);
@@ -718,6 +727,9 @@ internal sealed class UploadPage
             _stagedRows[plan.FilePath] = row;
             _staged.Children.Add(row.Root);
         }
+
+        if (_refocus is { } focus && _stagedRows.TryGetValue(focus.Path, out var again)) again.Focus(focus.Control);
+        _refocus = null;
     }
 
     /// <summary>
@@ -760,6 +772,29 @@ internal sealed class UploadPage
             var text = new StackPanel { Spacing = 4 };
             text.Children.Add(title);
             text.Children.Add(meta);
+            // What was found beside the file, its metadata's values and whether it was uploaded before
+            foreach (var line in StagedText.Lines(l, plan, vm.Playlists))
+            {
+                var block = new TextBlock { Text = line.Text, TextWrapping = TextWrapping.Wrap, FontSize = 12, TextReadingOrder = TextReadingOrder.UseFlowDirection };
+                if (line.Kind == StagedLineKind.Problem) block.Foreground = Ui.Brush("SystemFillColorCautionBrush");
+                else if (line.Kind == StagedLineKind.Found) block.Dim(0.8);
+                text.Children.Add(block);
+            }
+
+            AppendCaptionChoices(text);
+            if (plan.Check is { State: FileCheckState.Uploaded } check)
+            {
+                // Uploaded before: left out, unless the person asks for it again
+                var again = Ui.Button(check.UploadAnyway ? l["studio.upload.check.skip"] : l["studio.upload.check.again"], () =>
+                {
+                    page._refocus = (_path, "again");
+                    vm.UploadAnyway(_path, !check.UploadAnyway);
+                }, id: "StagedUploadAgain");
+                if (!check.UploadAnyway) AutomationProperties.SetName(again, l.Format("studio.upload.check.againFor", file));
+                _controls["again"] = again;
+                text.Children.Add(again);
+                if (!check.UploadAnyway) title.IsEnabled = false;
+            }
             Grid.SetColumn(text, 1);
             var remove = new Button { Content = new SymbolIcon(Symbol.Cancel), Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(remove, l.Format("studio.upload.removeStaged", file));
@@ -829,6 +864,56 @@ internal sealed class UploadPage
             Details.Expanding += (_, _) => ShowFrames();
             Root.Children.Add(Details);
             RenderThumbnail();
+        }
+
+        private readonly Dictionary<string, Control> _controls = new(StringComparer.Ordinal);
+
+        /// <summary>Puts the focus back on a control after the rows were drawn again.</summary>
+        public void Focus(string control)
+        {
+            if (_controls.TryGetValue(control, out var part)) part.Focus(FocusState.Programmatic);
+        }
+
+        /// <summary>
+        /// A caption file whose language the scan could not tell (Tools' per-file choice): Arabic, English, or leave it out,
+        /// which is the default. A language the video already has leaves the file out, and says so.
+        /// </summary>
+        private void AppendCaptionChoices(StackPanel box)
+        {
+            var l = _page._l;
+            var vm = _page._vm;
+            var unknown = vm.UnknownCaptionsOf(_path);
+            if (unknown.Count == 0) return;
+            box.Children.Add(new TextBlock { Text = l["studio.upload.sidecar.unknownHint"], TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Dim(0.8));
+            var choices = new string?[] { null }.Concat(CaptionChoices.Languages).ToArray();
+            foreach (var caption in unknown)
+            {
+                var name = Path.GetFileName(caption);
+                var key = "caption:" + caption;
+                var combo = new ComboBox
+                {
+                    Header = l.Format("studio.upload.sidecar.chooseLanguage", Localizer.Isolate(name)),
+                    ItemsSource = choices.Select(c => c == null ? l["studio.upload.sidecar.leaveOut"] : StagedText.Language(l, c)).ToList(),
+                    SelectedIndex = Math.Max(0, Array.IndexOf(choices, vm.CaptionLanguageOf(_path, caption))),
+                };
+                AutomationProperties.SetAutomationId(combo, "CaptionLanguage");
+                combo.SelectionChanged += (_, _) =>
+                {
+                    if (combo.SelectedIndex < 0) return;
+                    _page._refocus = (_path, key);
+                    vm.ChooseCaptionLanguage(_path, caption, choices[combo.SelectedIndex]);
+                };
+                _controls[key] = combo;
+                box.Children.Add(combo);
+                if (vm.CaptionChoiceIsTaken(_path, caption) && vm.CaptionLanguageOf(_path, caption) is { } taken)
+                    box.Children.Add(new TextBlock
+                    {
+                        Text = l.Format("studio.upload.sidecar.languageTaken", StagedText.Language(l, taken)),
+                        TextWrapping = TextWrapping.Wrap,
+                        FontSize = 12,
+                        Foreground = Ui.Brush("AccentTextFillColorPrimaryBrush"),
+                    });
+            }
         }
 
         public StackPanel Root { get; }

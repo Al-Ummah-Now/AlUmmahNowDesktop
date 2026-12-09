@@ -98,6 +98,11 @@ jobs:
           for lang in en ar; do for scene in upload-details upload-template upload-template-applied upload-options; do
             AUN_STAGE_DIR=$PWD/staged-real run $lang uploads shell $scene-$lang artifacts/studio "" $scene
           done; done
+          # The Tools importer's bulk features: captions, chapters, a thumbnail and metadata beside the files, a caption
+          # language to choose, and a file uploaded before. The scenes stage their own folder.
+          for lang in en ar; do for theme in light dark; do for scene in upload-sidecars upload-already; do
+            AUN_THEME=$theme run $lang uploads shell $scene-$lang-$theme artifacts/studio "" $scene
+          done; done; done
           run ar videos shell videos-ar artifacts/studio
           run en videos shell videos-en artifacts/studio
           run ar videos shell search-ar artifacts/studio "" search
@@ -310,6 +315,11 @@ jobs:
           for scene in upload-details upload-template upload-template-applied upload-options; do for lang in en ar; do
             grep -q "scene=$scene sceneOk=True .*RESULT PASS" artifacts/studio/$scene-$lang.log || { grep AUTOMATION artifacts/studio/$scene-$lang.log; exit 1; }
           done; done
+          for scene in upload-sidecars upload-already; do for lang in en ar; do for theme in light dark; do
+            grep -q "scene=$scene sceneOk=True .*RESULT PASS" artifacts/studio/$scene-$lang-$theme.log || { grep AUTOMATION artifacts/studio/$scene-$lang-$theme.log; exit 1; }
+          done; done; done
+          grep -P "^button\tUpload 2 videos$" artifacts/studio/upload-already-en-light.atspi.txt
+          grep -P "^button\tUpload Patience in hardship.mp4 again$" artifacts/studio/upload-already-en-light.atspi.txt
           grep -P "^button\tUpload image…$" artifacts/studio/upload-details-en.atspi.txt
           grep -P "^button\tClear selection$" artifacts/studio/upload-details-en.atspi.txt
           grep -P "^toggle button\tUse the frame at 25%$" artifacts/studio/upload-details-en.atspi.txt
