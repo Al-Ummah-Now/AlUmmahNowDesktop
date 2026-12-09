@@ -266,6 +266,32 @@ public sealed class StudioServicesClientTests : IDisposable
     }
 
     [Fact]
+    public async Task ASingleFileRenditionGoesInPartsNumberedOnTheWire()
+    {
+        _server.On("POST /v1/api/videos/v1/renditions", 201, """{"success":true,"data":{"stagingId":"s1","status":"uploading","maxFileBytes":33554432,"partBytes":33554432}}""");
+        _server.On("PUT /v1/api/videos/v1/renditions/s1/files/720p/stream.mp4", 200, """{"success":true}""");
+        var file = new StagedFile("720p/stream.mp4", 70_000_000);
+        var staging = await _api.CreateAsync("v1", new[] { "720p", "audio" }, new[] { file }, "Al Ummah Now Studio test", "c1");
+        Assert.Equal(33554432, staging.PartBytes);
+        Assert.Equal(3, staging.Parts(file.Bytes));
+        using (var body = JsonDocument.Parse(_server.Calls("POST /v1/api/videos/v1/renditions")[0].Text))
+        {
+            Assert.Equal("audio", body.RootElement.GetProperty("rungs")[1].GetString());
+        }
+
+        await _api.PutPartAsync("v1", "s1", file, 2, new byte[] { 1, 2, 3, 4 }, "c1");
+        var put = Assert.Single(_server.Calls("PUT /v1/api/videos/v1/renditions/s1/files/720p/stream.mp4"));
+        Assert.Equal("?part=2", put.Query);
+        Assert.Equal(4L, put.ContentLength);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, put.Body);
+        Assert.Equal("application/octet-stream", put.Headers["Content-Type"]);
+        // A whole file carries no part; a part number is from 1
+        await _api.PutFileAsync("v1", "s1", new StagedFile("720p/stream.mp4", 2), new byte[] { 5, 6 }, "c1");
+        Assert.Equal("", _server.Calls("PUT /v1/api/videos/v1/renditions/s1/files/720p/stream.mp4")[1].Query);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => _api.PutPartAsync("v1", "s1", file, 0, new byte[] { 1 }, "c1"));
+    }
+
+    [Fact]
     public async Task ServerErrorsAreTransientAndRateLimitsCarryRetryAfter()
     {
         _server.On("GET /v1/api/videos/v1/captions/jobs", 503, "<html>busy</html>");

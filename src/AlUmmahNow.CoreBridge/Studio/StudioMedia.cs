@@ -135,6 +135,9 @@ namespace AlUmmahNow.CoreBridge.Studio
         /// <summary>The shared audio rendition's folder and name in the upload (<c>audio</c>).</summary>
         string AudioRendition { get; }
 
+        /// <summary>The shared audio's AAC stereo rate in bits/s, as the server encodes it (128 000).</summary>
+        int SharedAudioBitrate { get; }
+
         /// <summary>The file list for <c>POST /renditions</c>, from the rung folders under <paramref name="root"/>.</summary>
         IReadOnlyList<StagedFile> Files(string root, IReadOnlyList<string> rungs);
     }

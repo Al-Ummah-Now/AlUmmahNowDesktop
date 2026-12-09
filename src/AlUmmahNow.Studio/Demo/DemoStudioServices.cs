@@ -780,6 +780,8 @@ public sealed class DemoRenditionPackaging : IRenditionPackaging, IRungEncoder, 
 
     public string AudioRendition => "audio";
 
+    public int SharedAudioBitrate => 128_000;
+
     public IReadOnlyList<StagedFile> Files(string root, IReadOnlyList<string> rungs) =>
         rungs.Select(r => new StagedFile(r + "/index.m3u8", new FileInfo(Path.Combine(root, r, "index.m3u8")).Length)).ToList();
 
