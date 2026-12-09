@@ -66,13 +66,12 @@ public sealed class SettingsPage
             _restart.SetRevealed(settings.Language != l.Language);
         }));
 
-        // Upload speed: how many files are fingerprinted, pre-encoded and uploaded at once (the Tools importer's caps).
-        left.Append(SpeedCard(settings, store));
-
         // Only while the server's switch is on
         var updatesCard = Ui.Card(updates.SectionBody, updates.SectionActions);
         left.Append(updatesCard);
         updates.UseSection(updatesCard);
+        // Upload speed, after Updates: the cards above keep their place (the update shots see them unscrolled).
+        left.Append(SpeedCard(settings, store));
 
         var about = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         about.Append(Ui.CardTitle(l["studio.settings.about"]));
