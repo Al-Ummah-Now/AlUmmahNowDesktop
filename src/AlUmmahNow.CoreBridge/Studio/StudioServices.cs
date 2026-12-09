@@ -78,6 +78,9 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         Task PutFileAsync(string videoId, string stagingId, StagedFile file, byte[] bytes, string? channelId, CancellationToken cancellationToken = default);
 
+        /// <summary>Part <paramref name="part"/> (from 1) of a file above one PUT (<see cref="RenditionStaging.Parts"/>).</summary>
+        Task PutPartAsync(string videoId, string stagingId, StagedFile file, int part, byte[] bytes, string? channelId, CancellationToken cancellationToken = default);
+
         /// <summary>409 <c>files_missing</c> with <see cref="StudioApiException.Missing"/> lists files to send again.</summary>
         Task CompleteAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default);
 
@@ -250,7 +253,11 @@ namespace AlUmmahNow.CoreBridge.Studio
             {
                 var d = J.Data(r);
                 var id = J.Str(d, "stagingId") ?? throw new StudioApiException("No staging id was returned");
-                return new RenditionStaging(id, J.Str(d, "status") ?? "uploading", J.NumOrNull(d, "maxFileBytes") is double m ? (long)m : (long?)null);
+                return new RenditionStaging(
+                    id,
+                    J.Str(d, "status") ?? "uploading",
+                    J.NumOrNull(d, "maxFileBytes") is double m ? (long)m : (long?)null,
+                    J.NumOrNull(d, "partBytes") is double p && p > 0 ? (long)p : (long?)null);
             }, null, cancellationToken);
         }
 
@@ -260,6 +267,15 @@ namespace AlUmmahNow.CoreBridge.Studio
             if (bytes.LongLength != file.Bytes) throw new ArgumentException(file.Path + " is " + bytes.LongLength + " bytes, declared " + file.Bytes, nameof(bytes));
             var path = Renditions(videoId) + "/" + Seg(stagingId) + "/files/" + Seg(parts.Rung) + "/" + Seg(parts.File);
             (await _http.SendBytesAsync(HttpMethod.Put, path, bytes, channelId, null, cancellationToken).ConfigureAwait(false)).Dispose();
+        }
+
+        public async Task PutPartAsync(string videoId, string stagingId, StagedFile file, int part, byte[] bytes, string? channelId, CancellationToken cancellationToken = default)
+        {
+            var parts = file.Parts ?? throw new ArgumentException("Not a <rung>/<file> path: " + file.Path, nameof(file));
+            if (part < 1 || part > 99_999) throw new ArgumentOutOfRangeException(nameof(part));
+            var path = Renditions(videoId) + "/" + Seg(stagingId) + "/files/" + Seg(parts.Rung) + "/" + Seg(parts.File);
+            var query = new Dictionary<string, string> { ["part"] = part.ToString(CultureInfo.InvariantCulture) };
+            (await _http.SendBytesAsync(HttpMethod.Put, path, bytes, channelId, query, cancellationToken).ConfigureAwait(false)).Dispose();
         }
 
         public async Task CompleteAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default) =>

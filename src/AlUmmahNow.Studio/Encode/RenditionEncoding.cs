@@ -68,7 +68,8 @@ public sealed record LocalRenditionProgress(LocalRenditionStage Stage, string? R
 
 /// <summary>
 /// The opt-in "Pre-encode renditions on this computer" run (E19 19.3, D11): probe, encode each rung, package it with
-/// Core, then send it with <see cref="RenditionUploader"/>. Never throws and never blocks the normal upload: any
+/// Core as the server's own encode lays it out (every rung one byte-range file, video only, and the sound once in a
+/// shared audio rendition), then send it with <see cref="RenditionUploader"/>. Never throws and never blocks the normal upload: any
 /// failure ends in a <see cref="RenditionOutcomeKind.Failed"/> outcome and the server encodes as usual.
 /// </summary>
 public sealed class LocalRenditionJob
@@ -109,17 +110,28 @@ public sealed class LocalRenditionJob
                 var mp4 = Path.Combine(workDir, rung.Name + ".mp4");
                 var share = 1.0 / ladder.Count;
                 var at = i * share;
-                await _encoder.EncodeAsync(source, mp4, rung, info, new Progress<double>(p => progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Encoding, rung.Name, at + (p * share)))), cancellationToken).ConfigureAwait(false);
+                // The sound is encoded once, into the top rung at the shared audio's rate, and packaged from it; the other rungs
+                // are sent video only, so they are encoded without it
+                var sound = info.HasAudio && i == ladder.Count - 1;
+                var encodeRung = sound ? WithAudio(rung, _packaging.SharedAudioBitrate) : rung;
+                var encodeInfo = info.HasAudio && !sound ? Silent(info) : info;
+                await _encoder.EncodeAsync(source, mp4, encodeRung, encodeInfo, new Forward<double>(p => progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Encoding, rung.Name, at + (p * share)))), cancellationToken).ConfigureAwait(false);
                 progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Packaging, rung.Name, at + share));
-                await _packaging.PackageAsync(mp4, Path.Combine(root, rung.Name), rung.SegmentSeconds, cancellationToken).ConfigureAwait(false);
+                if (sound)
+                {
+                    await _packaging.PackageRenditionAsync(mp4, Path.Combine(root, _packaging.AudioRendition), rung.SegmentSeconds, HlsTrack.Audio, cancellationToken).ConfigureAwait(false);
+                }
+
+                await _packaging.PackageRenditionAsync(mp4, Path.Combine(root, rung.Name), rung.SegmentSeconds, HlsTrack.Video, cancellationToken).ConfigureAwait(false);
                 TryDelete(mp4);
             }
 
             var rungs = ladder.Select(r => r.Name).ToList();
+            if (info.HasAudio) rungs.Add(_packaging.AudioRendition);
             var files = _packaging.Files(root, rungs);
             var uploader = new RenditionUploader(_api, videoId, channelId, root, rungs, files, EncoderName);
             ConfigureUploader?.Invoke(uploader);
-            var sendProgress = new Progress<RenditionProgress>(p => progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Uploading, null, p.Fraction)));
+            var sendProgress = new Forward<RenditionProgress>(p => progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Uploading, null, p.Fraction)));
             var outcome = await uploader.RunAsync(sendProgress, cancellationToken).ConfigureAwait(false);
             progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Done, null, 1));
             return outcome;
@@ -132,6 +144,45 @@ public sealed class LocalRenditionJob
         {
             return new RenditionOutcome(RenditionOutcomeKind.Failed, ex.Message);
         }
+    }
+
+    private static HlsRung WithAudio(HlsRung r, int bitrate) => new()
+    {
+        Name = r.Name,
+        Width = r.Width,
+        Height = r.Height,
+        Maxrate = r.Maxrate,
+        Bufsize = r.Bufsize,
+        AudioBitrate = bitrate > 0 ? bitrate : r.AudioBitrate,
+        Profile = r.Profile,
+        GopSeconds = r.GopSeconds,
+        SegmentSeconds = r.SegmentSeconds,
+        MaxFps = r.MaxFps,
+    };
+
+    private static MediaSourceInfo Silent(MediaSourceInfo i) => new()
+    {
+        DurationMs = i.DurationMs,
+        Width = i.Width,
+        Height = i.Height,
+        Rotation = i.Rotation,
+        Fps = i.Fps,
+        HasVideo = i.HasVideo,
+        HasAudio = false,
+        VideoCodec = i.VideoCodec,
+    };
+
+    /// <summary>
+    /// Hands each report on at once, on the reporting thread. <see cref="Progress{T}"/> posts reports to the thread
+    /// pool instead, so they could arrive out of order, or after the job has returned and its final state is set.
+    /// </summary>
+    private sealed class Forward<T> : IProgress<T>
+    {
+        private readonly Action<T> _report;
+
+        public Forward(Action<T> report) => _report = report;
+
+        public void Report(T value) => _report(value);
     }
 
     private static void TryDelete(string path)

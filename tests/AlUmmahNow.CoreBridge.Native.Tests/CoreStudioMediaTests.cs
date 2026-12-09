@@ -50,6 +50,28 @@ public sealed class CoreStudioMediaTests : IDisposable
     }
 
     [Fact]
+    public void SharedAudioRenditionIsNamedAsTheServerExpects()
+    {
+        Assert.Equal("audio", new CoreRenditionPackaging().AudioRendition);
+    }
+
+    [Fact]
+    public void RenditionFilesListsTheAudioFolderLikeARung()
+    {
+        var root = Path.Combine(_dir, "single");
+        foreach (var r in new[] { "360p", "audio" })
+        {
+            Directory.CreateDirectory(Path.Combine(root, r));
+            File.WriteAllText(Path.Combine(root, r, "index.m3u8"), "#EXTM3U\n");
+            File.WriteAllBytes(Path.Combine(root, r, "stream.mp4"), new byte[20]);
+        }
+
+        var files = new CoreRenditionPackaging().Files(root, new[] { "360p", "audio" });
+        Assert.Contains(new StagedFile("360p/stream.mp4", 20), files);
+        Assert.Contains(new StagedFile("audio/stream.mp4", 20), files);
+    }
+
+    [Fact]
     public void RenditionFilesListsEachRungFolder()
     {
         var root = Path.Combine(_dir, "hls");
