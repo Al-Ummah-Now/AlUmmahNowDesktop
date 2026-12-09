@@ -400,8 +400,9 @@ internal sealed class UploadPage
         panel.Children.Add(_categoryNote);
 
         var row = new Grid { ColumnSpacing = 10, RowSpacing = 12 };
+        // Language takes what Short or video leaves: that list is as wide as its longest choice ("Decide automatically")
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -452,6 +453,8 @@ internal sealed class UploadPage
             box.HorizontalAlignment = HorizontalAlignment.Stretch;
             box.MinWidth = 0;
         }
+
+        format.MinWidth = WidestChoice(format);
 
         Grid.SetColumn(format, 1);
         Grid.SetRow(visibility, 1);
@@ -529,6 +532,24 @@ internal sealed class UploadPage
 
     private static readonly UploadVisibility[] Visibilities =
         { UploadVisibility.Private, UploadVisibility.Public, UploadVisibility.Scheduled, UploadVisibility.Unlisted, UploadVisibility.Draft };
+
+    /// <summary>
+    /// The width a closed list needs to show its longest choice and its header whole: the text, the list's padding
+    /// (12 before, the chevron's 32 after) and its border.
+    /// </summary>
+    private static double WidestChoice(ComboBox box)
+    {
+        double Width(string text, double size)
+        {
+            var probe = new TextBlock { Text = text, FontSize = size };
+            probe.Measure(new global::Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            return Math.Ceiling(probe.DesiredSize.Width);
+        }
+
+        var choices = (box.ItemsSource as IEnumerable<string> ?? Array.Empty<string>()).Select(c => Width(c, box.FontSize) + 12 + 32 + 2);
+        var header = box.Header is string h ? Width(h, box.FontSize) : 0;
+        return choices.Append(header).Max();
+    }
 
     private static readonly UploadFormat[] Formats_ = { UploadFormat.Auto, UploadFormat.Short, UploadFormat.Video };
 
