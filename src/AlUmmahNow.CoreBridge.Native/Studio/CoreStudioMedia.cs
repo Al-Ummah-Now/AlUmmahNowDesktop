@@ -179,6 +179,24 @@ public sealed class CoreRenditionPackaging : IRenditionPackaging
         }
     }
 
+    public async Task<HlsPackage> PackageRenditionAsync(string mp4, string outputDirectory, double segmentSeconds, HlsTrack track, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(outputDirectory);
+        using var call = new CoreCall(cancellationToken);
+        try
+        {
+            var tracks = track == HlsTrack.Audio ? AlUmmahNow.Core.HlsTracks.Audio : AlUmmahNow.Core.HlsTracks.Video;
+            var rendition = await AunCoreMethods.HlsPackageRendition(mp4, outputDirectory, (uint)Math.Max(1, Math.Round(segmentSeconds)), tracks, true, call.Cancel).ConfigureAwait(false);
+            return new HlsPackage(rendition.Files.Select(ToFile).ToList(), (long)rendition.DurationMs, rendition.SingleFile);
+        }
+        catch (AunException ex)
+        {
+            throw CoreErrors.Map(ex, cancellationToken, "Packaging");
+        }
+    }
+
+    public string AudioRendition { get; } = AunCoreMethods.HlsAudioRendition();
+
     public IReadOnlyList<StagedFile> Files(string root, IReadOnlyList<string> rungs) =>
         AunCoreMethods.RenditionsFiles(root, rungs.ToArray()).Select(ToFile).ToList();
 

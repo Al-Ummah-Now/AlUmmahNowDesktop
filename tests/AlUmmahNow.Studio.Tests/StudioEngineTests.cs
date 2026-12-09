@@ -126,12 +126,20 @@ public sealed class RenditionUploaderTests
         public Queue<Exception?> CompleteResults { get; } = new();
         public Dictionary<string, Queue<Exception?>> PutResults { get; } = new();
         public List<string> Log { get; } = new();
+        public long? PartBytes { get; set; }
 
         public Task<RenditionStaging> CreateAsync(string videoId, IReadOnlyList<string> rungs, IReadOnlyList<StagedFile> files, string encoder, string? channelId, CancellationToken cancellationToken = default)
         {
             Log.Add("create");
             if (CreateResults.Count > 0 && CreateResults.Dequeue() is { } e) throw e;
-            return Task.FromResult(new RenditionStaging("s1", "uploading", 1000));
+            return Task.FromResult(new RenditionStaging("s1", "uploading", 1000, PartBytes));
+        }
+
+        public Task PutPartAsync(string videoId, string stagingId, StagedFile file, int part, byte[] bytes, string? channelId, CancellationToken cancellationToken = default)
+        {
+            Log.Add($"put {file.Path} {part} {bytes.Length}");
+            if (PutResults.TryGetValue(file.Path + "#" + part, out var q) && q.Count > 0 && q.Dequeue() is { } e) throw e;
+            return Task.CompletedTask;
         }
 
         public Task PutFileAsync(string videoId, string stagingId, StagedFile file, byte[] bytes, string? channelId, CancellationToken cancellationToken = default)
@@ -228,6 +236,7 @@ public sealed class RenditionUploaderTests
     {
         var api = new FakeRenditions();
         var big = new RenditionUploader(api, "v1", null, "/r", new[] { "1080p" }, new[] { new StagedFile("1080p/seg_00001.m4s", 5000) }, "t") { Pause = (_, _) => Task.CompletedTask };
+        // Without parts from the server, a file above its limit cannot go
         var outcome = await big.RunAsync();
         Assert.Equal(RenditionOutcomeKind.Failed, outcome.Kind);
         Assert.DoesNotContain(api.Log, l => l.StartsWith("put", StringComparison.Ordinal));
@@ -247,6 +256,83 @@ public sealed class RenditionUploaderTests
 }
 
 /// <summary>An IProgress that reports on the calling thread, so tests see every value in order.</summary>
+public sealed class RenditionPartsTests
+{
+    private sealed class PartsApi : IRenditionsApi
+    {
+        public List<string> Log { get; } = new();
+        public int FailPartOnce { get; set; }
+
+        public Task<RenditionStaging> CreateAsync(string videoId, IReadOnlyList<string> rungs, IReadOnlyList<StagedFile> files, string encoder, string? channelId, CancellationToken cancellationToken = default)
+        {
+            Log.Add("create " + string.Join(",", rungs));
+            return Task.FromResult(new RenditionStaging("s1", "uploading", 1000, 1000));
+        }
+
+        public Task PutFileAsync(string videoId, string stagingId, StagedFile file, byte[] bytes, string? channelId, CancellationToken cancellationToken = default)
+        {
+            Assert.Equal(file.Bytes, bytes.Length);
+            Log.Add("put " + file.Path);
+            return Task.CompletedTask;
+        }
+
+        public Task PutPartAsync(string videoId, string stagingId, StagedFile file, int part, byte[] bytes, string? channelId, CancellationToken cancellationToken = default)
+        {
+            if (part == FailPartOnce)
+            {
+                FailPartOnce = 0;
+                throw StudioApiException.FromServer("x", 503, null);
+            }
+
+            Log.Add($"part {file.Path} {part} {bytes.Length} {bytes[0]}");
+            return Task.CompletedTask;
+        }
+
+        public Task CompleteAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default)
+        {
+            Log.Add("complete");
+            return Task.CompletedTask;
+        }
+
+        public Task CancelAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public void A_file_above_one_put_takes_parts_only_when_the_server_gives_their_size()
+    {
+        Assert.Equal(3, new RenditionStaging("s", "uploading", 1000, 1000).Parts(2500));
+        Assert.Equal(1, new RenditionStaging("s", "uploading", 1000, 1000).Parts(1000));
+        Assert.Equal(1, new RenditionStaging("s", "uploading", 1000).Parts(2500));
+    }
+
+    [Fact]
+    public async Task A_single_file_rendition_goes_in_parts_read_one_at_a_time()
+    {
+        var api = new PartsApi { FailPartOnce = 2 };
+        var files = new[] { new StagedFile("720p/index.m3u8", 10), new StagedFile("720p/stream.mp4", 2500), new StagedFile("audio/index.m3u8", 10), new StagedFile("audio/stream.mp4", 900) };
+        var reads = new List<string>();
+        var progress = new List<RenditionProgress>();
+        var uploader = new RenditionUploader(api, "v1", null, "/r", new[] { "720p", "audio" }, files, "t")
+        {
+            Read = path => new byte[files.First(f => path.EndsWith(f.Path.Replace('/', Path.DirectorySeparatorChar), StringComparison.Ordinal)).Bytes],
+            ReadPart = (path, offset, length) =>
+            {
+                reads.Add($"{offset}+{length}");
+                var b = new byte[length];
+                b[0] = (byte)(offset / 1000);
+                return b;
+            },
+            Pause = (_, _) => Task.CompletedTask,
+        };
+        var outcome = await uploader.RunAsync(new SyncProgress<RenditionProgress>(progress.Add));
+        Assert.Equal(RenditionOutcomeKind.Ready, outcome.Kind);
+        Assert.Equal(new[] { "create 720p,audio", "put 720p/index.m3u8", "part 720p/stream.mp4 1 1000 0", "part 720p/stream.mp4 2 1000 1", "part 720p/stream.mp4 3 500 2", "put audio/index.m3u8", "put audio/stream.mp4", "complete" }, api.Log);
+        // The failed part is read once and sent again
+        Assert.Equal(new[] { "0+1000", "1000+1000", "2000+500" }, reads);
+        Assert.Equal(1, progress[^1].Fraction);
+    }
+}
+
 public sealed class SyncProgress<T> : IProgress<T>
 {
     private readonly Action<T> _report;
@@ -382,6 +468,16 @@ public sealed class RenditionEncodingTests
             return Task.FromResult(new HlsPackage(new[] { new StagedFile("index.m3u8", 2) }, 1000));
         }
 
+        public List<string> Packaged { get; } = new();
+
+        public Task<HlsPackage> PackageRenditionAsync(string mp4, string outputDirectory, double segmentSeconds, HlsTrack track, CancellationToken cancellationToken)
+        {
+            Packaged.Add($"{Path.GetFileName(mp4)} {Path.GetFileName(outputDirectory)} {track}");
+            return PackageAsync(mp4, outputDirectory, segmentSeconds, cancellationToken);
+        }
+
+        public string AudioRendition => "audio";
+
         public IReadOnlyList<StagedFile> Files(string root, IReadOnlyList<string> rungs) =>
             rungs.Select(r => new StagedFile(r + "/index.m3u8", new FileInfo(Path.Combine(root, r, "index.m3u8")).Length)).ToList();
     }
@@ -391,6 +487,7 @@ public sealed class RenditionEncodingTests
         public List<string> Puts { get; } = new();
         public Task<RenditionStaging> CreateAsync(string videoId, IReadOnlyList<string> rungs, IReadOnlyList<StagedFile> files, string encoder, string? channelId, CancellationToken cancellationToken = default) => Task.FromResult(new RenditionStaging("s"));
         public Task PutFileAsync(string videoId, string stagingId, StagedFile file, byte[] bytes, string? channelId, CancellationToken cancellationToken = default) { Puts.Add(file.Path); return Task.CompletedTask; }
+        public Task PutPartAsync(string videoId, string stagingId, StagedFile file, int part, byte[] bytes, string? channelId, CancellationToken cancellationToken = default) { Puts.Add(file.Path + "#" + part); return Task.CompletedTask; }
         public Task CompleteAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task CancelAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
@@ -403,11 +500,14 @@ public sealed class RenditionEncodingTests
         {
             var encoder = new FakeEncoder();
             var api = new RecordingApi();
-            var job = new LocalRenditionJob(new FakeProbe(), encoder, new FakePackaging(), api);
+            var packaging = new FakePackaging();
+            var job = new LocalRenditionJob(new FakeProbe(), encoder, packaging, api);
             var outcome = await job.RunAsync("/src.mp4", "v1", "c1", dir);
             Assert.Equal(RenditionOutcomeKind.Ready, outcome.Kind);
             Assert.Equal(new[] { "360p", "720p" }, encoder.Rungs);
-            Assert.Equal(new[] { "360p/index.m3u8", "720p/index.m3u8" }, api.Puts);
+            // Every rung video only, the sound once from the top rung, as the server's own encode lays them out
+            Assert.Equal(new[] { "360p.mp4 360p Video", "720p.mp4 audio Audio", "720p.mp4 720p Video" }, packaging.Packaged);
+            Assert.Equal(new[] { "360p/index.m3u8", "720p/index.m3u8", "audio/index.m3u8" }, api.Puts);
             Assert.False(File.Exists(Path.Combine(dir, "360p.mp4")));
             encoder.Fail = true;
             var failed = await job.RunAsync("/src.mp4", "v1", "c1", dir);

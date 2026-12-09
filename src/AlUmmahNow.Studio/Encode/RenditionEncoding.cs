@@ -68,7 +68,8 @@ public sealed record LocalRenditionProgress(LocalRenditionStage Stage, string? R
 
 /// <summary>
 /// The opt-in "Pre-encode renditions on this computer" run (E19 19.3, D11): probe, encode each rung, package it with
-/// Core, then send it with <see cref="RenditionUploader"/>. Never throws and never blocks the normal upload: any
+/// Core as the server's own encode lays it out (every rung one byte-range file, video only, and the sound once in a
+/// shared audio rendition), then send it with <see cref="RenditionUploader"/>. Never throws and never blocks the normal upload: any
 /// failure ends in a <see cref="RenditionOutcomeKind.Failed"/> outcome and the server encodes as usual.
 /// </summary>
 public sealed class LocalRenditionJob
@@ -111,11 +112,18 @@ public sealed class LocalRenditionJob
                 var at = i * share;
                 await _encoder.EncodeAsync(source, mp4, rung, info, new Progress<double>(p => progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Encoding, rung.Name, at + (p * share)))), cancellationToken).ConfigureAwait(false);
                 progress?.Report(new LocalRenditionProgress(LocalRenditionStage.Packaging, rung.Name, at + share));
-                await _packaging.PackageAsync(mp4, Path.Combine(root, rung.Name), rung.SegmentSeconds, cancellationToken).ConfigureAwait(false);
+                // The sound once, from the top rung (each rung's MP4 carries the same sound; the top one at the best rate)
+                if (info.HasAudio && i == ladder.Count - 1)
+                {
+                    await _packaging.PackageRenditionAsync(mp4, Path.Combine(root, _packaging.AudioRendition), rung.SegmentSeconds, HlsTrack.Audio, cancellationToken).ConfigureAwait(false);
+                }
+
+                await _packaging.PackageRenditionAsync(mp4, Path.Combine(root, rung.Name), rung.SegmentSeconds, HlsTrack.Video, cancellationToken).ConfigureAwait(false);
                 TryDelete(mp4);
             }
 
             var rungs = ladder.Select(r => r.Name).ToList();
+            if (info.HasAudio) rungs.Add(_packaging.AudioRendition);
             var files = _packaging.Files(root, rungs);
             var uploader = new RenditionUploader(_api, videoId, channelId, root, rungs, files, EncoderName);
             ConfigureUploader?.Invoke(uploader);
