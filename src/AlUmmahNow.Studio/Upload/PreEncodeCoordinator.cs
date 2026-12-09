@@ -8,8 +8,11 @@ namespace AlUmmahNow.Studio.Upload;
 /// <summary>State of one upload's optional pre-encode.</summary>
 public sealed record PreEncodeStatus(LocalRenditionStage Stage, double Fraction, RenditionOutcomeKind? Outcome)
 {
+    /// <summary>Its turn has not come: as many pre-encodes as Settings → Upload speed allows are running.</summary>
+    public bool Waiting { get; init; }
+
     /// <summary>The i18n key of the queue-row text; running stages take <see cref="Percent"/> as their argument.</summary>
-    public string LabelKey => Outcome switch
+    public string LabelKey => Waiting ? "studio.upload.preEncode.waiting" : Outcome switch
     {
         RenditionOutcomeKind.Ready => "studio.upload.preEncode.ready",
         RenditionOutcomeKind.TooLate => "studio.upload.preEncode.tooLate",
@@ -45,6 +48,9 @@ public sealed class PreEncodeCoordinator
         _workRoot = workRoot;
     }
 
+    /// <summary>Pre-encodes at once (Settings → Upload speed); the others wait for a turn. Null: no limit.</summary>
+    public int? MaxRunning { get; set; }
+
     /// <summary>Raised (from any thread) when a status changes.</summary>
     public event EventHandler? Changed;
 
@@ -61,6 +67,7 @@ public sealed class PreEncodeCoordinator
     /// <summary>Starts jobs for wanted uploads that now have a video id; cancels jobs of cancelled or failed uploads.</summary>
     public void Observe(IReadOnlyList<UploadSnapshot> uploads)
     {
+        var changed = false;
         lock (_gate)
         {
             foreach (var u in uploads)
@@ -71,14 +78,40 @@ public sealed class PreEncodeCoordinator
                     continue;
                 }
 
-                if (u.VideoId == null || !_wanted.TryGetValue(u.Id, out var want) || _running.ContainsKey(u.Id) || _status.ContainsKey(u.Id)) continue;
-                if (u.Phase is UploadPhase.Done or UploadPhase.Cancelled or UploadPhase.Failed) continue;
+                if (u.VideoId == null || !_wanted.TryGetValue(u.Id, out var want) || _running.ContainsKey(u.Id)) continue;
+                if (_status.TryGetValue(u.Id, out var known) && !known.Waiting) continue;
+                if (u.Phase is UploadPhase.Done or UploadPhase.Cancelled or UploadPhase.Failed)
+                {
+                    // Its upload ended while it waited for a turn: the server encodes it
+                    if (known is { Waiting: true })
+                    {
+                        _wanted.Remove(u.Id);
+                        _status[u.Id] = new PreEncodeStatus(LocalRenditionStage.Done, 1, u.Phase == UploadPhase.Done ? RenditionOutcomeKind.TooLate : RenditionOutcomeKind.Cancelled);
+                        changed = true;
+                    }
+
+                    continue;
+                }
+
+                if (MaxRunning is { } max && _running.Count >= max)
+                {
+                    if (known == null)
+                    {
+                        _status[u.Id] = new PreEncodeStatus(LocalRenditionStage.Probing, 0, null) { Waiting = true };
+                        changed = true;
+                    }
+
+                    continue;
+                }
+
                 var cts = new CancellationTokenSource();
                 _running[u.Id] = cts;
                 _status[u.Id] = new PreEncodeStatus(LocalRenditionStage.Probing, 0, null);
                 _ = RunAsync(u.Id, want.Path, want.ChannelId, u.VideoId, cts.Token);
             }
         }
+
+        if (changed) Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public void Cancel(string uploadId)

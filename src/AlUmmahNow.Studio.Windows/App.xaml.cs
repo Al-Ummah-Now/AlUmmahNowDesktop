@@ -286,6 +286,10 @@ public sealed partial class App : Application
             FormApi = editServices.Edit as IUploadFormApi,
             // Whether a file was uploaded before: the resume endpoint, as the web asks it
             UploadCheck = youtubeUploads,
+            // The Tools importer's transcription step and Settings → Upload speed
+            Transcriber = transcriber,
+            CaptionsApi = captionsApi,
+            Speeds = UploadSpeeds.From(settings.UploadSpeeds),
         };
         var uploadsVm = _uploads;
         // Review frames, scene "active": a demo queue with one finished and one running job.

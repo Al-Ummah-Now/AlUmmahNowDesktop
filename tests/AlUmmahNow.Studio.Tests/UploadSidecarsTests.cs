@@ -476,6 +476,8 @@ public sealed class UploadSidecarsTests : IDisposable
         public readonly List<(string Video, string Source, IReadOnlyList<VideoChapter> Chapters)> Chapters = new();
         public double Duration = 60;
         public int? RefuseSubtitles;
+        public readonly List<(string Video, string Source, IReadOnlyList<string> Languages)> Translations = new();
+        public StudioApiException? RefuseTranslation;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
@@ -490,13 +492,17 @@ public sealed class UploadSidecarsTests : IDisposable
                 case nameof(IVideoEditApi.SaveChaptersAsync):
                     lock (Chapters) Chapters.Add(((string)args![1]!, (string)args[3]!, (IReadOnlyList<VideoChapter>)args[2]!));
                     return Task.CompletedTask;
+                case nameof(IVideoEditApi.TranslateCaptionsAsync):
+                    if (RefuseTranslation is { } refused) return Task.FromException<IReadOnlyList<CaptionJob>>(refused);
+                    lock (Translations) Translations.Add(((string)args![1]!, (string)args[2]!, ((IReadOnlyList<string>)args[3]!).ToList()));
+                    return Task.FromResult<IReadOnlyList<CaptionJob>>(Array.Empty<CaptionJob>());
                 default:
                     throw new NotSupportedException(targetMethod?.Name);
             }
         }
     }
 
-    private sealed class Resumes : IImportUploadApi
+    internal sealed class Resumes : IImportUploadApi
     {
         public string Kind = "completed";
         public TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -518,9 +524,10 @@ public sealed class UploadSidecarsTests : IDisposable
         public Task ReportFailedAsync(string channelId, string videoId, string reason, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class Uploads : IUploadService
+    internal sealed class Uploads : IUploadService, IUploadParallelism
     {
         public readonly List<UploadSpec> Specs = new();
+        public int? MaxParallel;
         public readonly Dictionary<string, UploadSnapshot> Items = new();
 
         public Uploads(string account) => AccountId = account;
@@ -545,6 +552,8 @@ public sealed class UploadSidecarsTests : IDisposable
             Items[id] = new UploadSnapshot(id, i.FilePath, i.Title, phase, 100, 100, videoId, null);
             Changed?.Invoke(this, id);
         }
+
+        public void SetMaxParallel(int uploads) => MaxParallel = uploads;
 
         public void Pause(string id) { }
         public void Resume(string id) { }

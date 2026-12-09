@@ -252,6 +252,10 @@ app.OnActivate += (_, _) =>
         FormApi = editServices.Edit as IUploadFormApi,
         // Whether a file was uploaded before: the resume endpoint, as the web asks it
         UploadCheck = youtubeUploads,
+        // The Tools importer's transcription step and Settings → Upload speed
+        Transcriber = transcriber,
+        CaptionsApi = captionsApi,
+        Speeds = UploadSpeeds.From(settings.UploadSpeeds),
     };
     var padCss = Gtk.CssProvider.New();
     padCss.LoadFromString(".aun-pad { padding: 12px 14px; }");

@@ -66,6 +66,9 @@ public sealed class SettingsPage
             _restart.SetRevealed(settings.Language != l.Language);
         }));
 
+        // Upload speed: how many files are fingerprinted, pre-encoded and uploaded at once (the Tools importer's caps).
+        left.Append(SpeedCard(settings, store));
+
         // Only while the server's switch is on
         var updatesCard = Ui.Card(updates.SectionBody, updates.SectionActions);
         left.Append(updatesCard);
@@ -142,6 +145,77 @@ public sealed class SettingsPage
     }
 
     public Gtk.ScrolledWindow Root { get; }
+
+    private Gtk.Widget SpeedCard(AppSettings settings, SettingsStore store)
+    {
+        var body = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        body.Append(Ui.CardTitle(_l["studio.settings.speed.title"]));
+        body.Append(Ui.Label(_l["studio.settings.speed.note"], dim: true));
+        var speeds = _uploads.Speeds;
+        var syncing = false;
+        void Save(UploadSpeeds next)
+        {
+            if (syncing) return;
+            settings.UploadSpeeds = next.ToSettings();
+            store.Save(settings);
+            _uploads.Speeds = next;
+        }
+
+        var hash = Spin(UploadSpeeds.MaxHash, speeds.Hash, v => Save(_uploads.Speeds with { Hash = v }));
+        var encode = Spin(UploadSpeeds.MaxEncode, speeds.Encode, v => Save(_uploads.Speeds with { Encode = v }));
+        var upload = Spin(UploadSpeeds.MaxUpload, speeds.Upload, v => Save(_uploads.Speeds with { Upload = v }));
+        body.Append(SpeedRow(_l["studio.settings.speed.hash"], hash, UploadSpeeds.MaxHash));
+        // Pre-encode only where this computer can encode
+        if (_uploads.PreEncodeAvailable) body.Append(SpeedRow(_l["studio.settings.speed.encode"], encode, UploadSpeeds.MaxEncode));
+        body.Append(SpeedRow(_l["studio.settings.speed.upload"], upload, UploadSpeeds.MaxUpload));
+        body.Append(Ui.Label(_l["studio.settings.speed.transcribe"], dim: true));
+
+        var reset = Ui.Button(_l["studio.settings.speed.reset"], () =>
+        {
+            syncing = true;
+            hash.SetValue(UploadSpeeds.DefaultHash);
+            encode.SetValue(UploadSpeeds.DefaultEncode);
+            upload.SetValue(UploadSpeeds.DefaultUpload);
+            syncing = false;
+            Save(UploadSpeeds.Default);
+        });
+        return Ui.Card(body, reset);
+    }
+
+    private Gtk.Widget SpeedRow(string label, Gtk.SpinButton spin, int max)
+    {
+        var row = Ui.Labelled(label, spin);
+        var range = Ui.Label(_l.Format("studio.settings.speed.range", _l.Number(1), _l.Number(max)), dim: true);
+        row.Append(range);
+        return row;
+    }
+
+    /// <summary>A 1–max spinner in the UI's digits; typed ٠–٩ are read back (GTK's own parser only knows 0–9).</summary>
+    private Gtk.SpinButton Spin(int max, int value, Action<int> changed)
+    {
+        var spin = Gtk.SpinButton.NewWithRange(1, max, 1);
+        spin.SetUpdatePolicy(Gtk.SpinButtonUpdatePolicy.IfValid);
+        spin.OnOutput += (s, _) =>
+        {
+            s.SetText(_l.Number((long)Math.Round(s.GetValue())));
+            return true;
+        };
+        spin.OnInput += (s, _) =>
+        {
+            if (int.TryParse(Localizer.NormalizeDigits(s.GetText()), System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var typed))
+            {
+                s.SetValue(typed);
+            }
+
+            return -1; // GTK_INPUT_ERROR: the value is set above, then shown again through OnOutput.
+        };
+        // Numeric mode drops ٠–٩; OnInput parses both kinds of digits instead.
+        spin.SetNumeric(false);
+        spin.SetValue(value);
+        spin.OnValueChanged += (s, _) => changed((int)Math.Round(s.GetValue()));
+        return spin;
+    }
 
     /// <summary>A card with a heading and one choice among options (radio buttons).</summary>
     private static Gtk.Widget Choice(string title, (string Label, bool On)[] options, Action<int> picked, string? note = null)

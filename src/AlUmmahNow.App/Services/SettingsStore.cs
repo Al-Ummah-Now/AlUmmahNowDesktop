@@ -30,6 +30,17 @@ namespace AlUmmahNow.App.Services
 
         /// <summary>Studio: first-run invite welcome banner dismissed on this device.</summary>
         public bool InviteWelcomeDismissed { get; set; }
+
+        /// <summary>Studio: how many upload jobs run at once (Settings → Upload speed); null keeps the defaults.</summary>
+        public UploadSpeedSettings? UploadSpeeds { get; set; }
+    }
+
+    /// <summary>Studio's upload speed as saved: a value left null is the default (Studio's UploadSpeeds).</summary>
+    public sealed class UploadSpeedSettings
+    {
+        public int? Hash { get; set; }
+        public int? Encode { get; set; }
+        public int? Upload { get; set; }
     }
 
     /// <summary>Stores settings as JSON. A corrupt or missing file yields defaults.</summary>

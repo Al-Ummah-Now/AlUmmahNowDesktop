@@ -35,8 +35,41 @@ public sealed partial class UploadsViewModel
     /// </summary>
     public IImportUploadApi? UploadCheck { get; set; }
 
-    /// <summary>How many files are fingerprinted at once (Settings → Upload speed: hash).</summary>
-    public int HashParallel { get; set; } = UploadSpeeds.DefaultHash;
+    /// <summary>How many files are fingerprinted at once (Settings → Upload speed).</summary>
+    public int HashParallel => Speeds.Hash;
+
+    private UploadSpeeds _speeds = UploadSpeeds.Default;
+
+    /// <summary>
+    /// How many files are fingerprinted, pre-encoded and uploaded at once (Settings → Upload speed). A change reaches the
+    /// running queue: uploads under way go on, and new ones start as the new number allows.
+    /// </summary>
+    public UploadSpeeds Speeds
+    {
+        get => _speeds;
+        set
+        {
+            _speeds = value.Clamped();
+            if (PreEncoder != null) PreEncoder.MaxRunning = _speeds.Encode;
+            ApplyUploadSpeed();
+            OnPropertyChanged();
+            // Pre-encodes that waited for a turn may start now
+            Interlocked.Exchange(ref _dirty, 1);
+        }
+    }
+
+    private void ApplyUploadSpeed()
+    {
+        if (_service is not IUploadParallelism queue) return;
+        try
+        {
+            queue.SetMaxParallel(_speeds.Upload);
+        }
+        catch (StudioApiException ex)
+        {
+            Logger.Warn("the number of uploads at once was not changed", ex);
+        }
+    }
 
     /// <summary>Changes whenever a staged file's sidecars, caption choices or check change.</summary>
     [ObservableProperty] private int _sidecarsVersion;
