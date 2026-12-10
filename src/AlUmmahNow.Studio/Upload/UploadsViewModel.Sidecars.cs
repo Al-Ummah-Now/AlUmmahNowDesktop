@@ -332,7 +332,9 @@ public sealed partial class UploadsViewModel
         foreach (var item in list)
         {
             if (item.Phase == UploadPhase.Done && item.VideoId != null) _uploaded.Done(item.Id, item.VideoId, _now());
-            else if (item.Phase is UploadPhase.Cancelled or UploadPhase.Failed) _uploaded.Drop(item.Id);
+            else if (item.Phase == UploadPhase.Cancelled) _uploaded.Drop(item.Id);
+            // Discard an outstanding read. An already registered fingerprint still belongs to this retryable upload.
+            else if (item.Phase == UploadPhase.Failed) _uploaded.FinishFingerprint(item.Id, null);
         }
     }
 
