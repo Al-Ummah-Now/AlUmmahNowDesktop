@@ -302,6 +302,66 @@ public sealed class UploadSidecarsTests : IDisposable
         return (vm, talk);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Overlapping_batches_and_watch_share_the_live_hash_limit(bool emptyHistory)
+    {
+        var vm = emptyHistory ? await CreateAsync() : (await UploadedOnceAsync()).Vm;
+        vm.Speeds = vm.Speeds with { Hash = 1 };
+        using var finish = new SemaphoreSlim(0);
+        int entered = 0, active = 0, peak = 0;
+        var gate = new object();
+        vm.Fingerprint = path =>
+        {
+            lock (gate)
+            {
+                peak = Math.Max(peak, ++active);
+                entered++;
+            }
+            try
+            {
+                Assert.True(finish.Wait(TimeSpan.FromSeconds(10)));
+                return FileFingerprint.Compute(path);
+            }
+            finally
+            {
+                lock (gate) active--;
+            }
+        };
+
+        var folder = Directory.CreateDirectory(Path.Combine(_dir, "watch")).FullName;
+        File.WriteAllText(Path.Combine(folder, "watched.mp4"), "watch");
+        vm.Watch(folder);
+        vm.Tick();
+        foreach (var name in new[] { "one", "two", "three" })
+        {
+            vm.AddFiles(new[] { Write(name + ".mp4", name) });
+            if (emptyHistory) Assert.Equal(1, vm.Start());
+        }
+        vm.Tick();
+
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => vm.WaitingChecks == 3, TimeSpan.FromSeconds(5)));
+            vm.Speeds = vm.Speeds with { Hash = 2 };
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref entered) == 2, TimeSpan.FromSeconds(5)));
+            vm.Speeds = vm.Speeds with { Hash = 1 };
+            finish.Release();
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref active) == 1, TimeSpan.FromSeconds(5)));
+            Assert.Equal(2, vm.WaitingChecks);
+        }
+        finally
+        {
+            finish.Release(4);
+            await vm.WatchCheck;
+            await vm.WhenFingerprintedAsync();
+            await CheckedAsync(vm);
+        }
+        Assert.Equal(4, entered);
+        Assert.Equal(2, peak);
+    }
+
     [Fact]
     public async Task A_file_uploaded_before_is_shown_as_such_and_not_uploaded_again()
     {

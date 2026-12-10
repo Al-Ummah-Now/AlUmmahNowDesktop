@@ -177,7 +177,7 @@ public sealed partial class UploadsViewModel
             SetTranscribe(uploadId, new TranscribeStatus(TranscribeStage.Waiting, 0));
             later = true;
         }
-        catch (StudioApiException ex) when (ex.Status is 0 or 408 or 429 or >= 500)
+        catch (Exception ex) when (ex is RateLimitedException or StudioApiException { IsTransient: true } or StudioApiException { Status: 0 or 408 })
         {
             // The server can't take it now: tried again with the step
             Logger.Warn("a transcript could not be sent yet", ex);
@@ -348,6 +348,8 @@ public sealed partial class UploadsViewModel
 
     private readonly ConcurrentDictionary<string, bool> _wokenEarly = new();
 
+    internal Func<TimeSpan, CancellationToken, Task> FinishPause { get; set; } = Task.Delay;
+
     /// <summary>The pause before a step is tried again; <see cref="Wake"/> ends it early.</summary>
     private Task PauseFor(string uploadId, TimeSpan pause)
     {
@@ -356,7 +358,7 @@ public sealed partial class UploadsViewModel
         _wakes[uploadId] = wake;
         // Woken between the check and now
         if (_wokenEarly.TryRemove(uploadId, out _)) wake.Cancel();
-        return Task.Delay(pause, wake.Token).ContinueWith(_ =>
+        return FinishPause(pause, wake.Token).ContinueWith(_ =>
         {
             _wakes.TryRemove(new KeyValuePair<string, CancellationTokenSource>(uploadId, wake));
             wake.Dispose();

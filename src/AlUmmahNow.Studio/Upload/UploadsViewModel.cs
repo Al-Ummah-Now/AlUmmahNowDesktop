@@ -300,6 +300,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         {
             var row = snapshot ?? s.List().FirstOrDefault(i => i.Id == id);
             s.Remove(id);
+            _transcribeStatus.TryRemove(id, out _);
             if (row is { Phase: UploadPhase.Done, VideoId: { } videoId }) _uploaded.Done(id, videoId, _now());
             _uploaded.Drop(id);
             if (_steps.Remove(id)) _steps.Save();
@@ -570,7 +571,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         {
             var sidecars = SidecarScanner.Scan(found);
             var checks = new Dictionary<string, FileCheck>(StringComparer.Ordinal);
-            foreach (var path in found) checks[path] = await CheckAsync(path, channel.Id, account.UserId, ledger, api).ConfigureAwait(false);
+            foreach (var path in found) checks[path] = await CheckFileAsync(path, channel.Id, account.UserId, ledger, api).ConfigureAwait(false);
             _atTick.Enqueue(() =>
             {
                 if (watch != _watch || generation != _checkGeneration || ledger != _uploaded || _shell.ActiveChannel?.Id != channel.Id) return;
