@@ -1008,7 +1008,7 @@
   "studio.upload.transcribe.title": "النسخ على هذا الكمبيوتر بعد الرفع",
   "studio.upload.transcribe.hint": "مجاني ولا يستخدم دقائق الترجمة النصية. يصير كلام كل مرئي مسودة ترجمة نصية تراجعها. والمرئيات التي معها ملفات ترجمة نصية تبقى على ملفاتها.",
   "studio.upload.transcribe.language": "_لغة الكلام",
-  "studio.upload.transcribe.translate": "ترجمة الترجمة النصية إلى اللغة الأخرى على الخادم",
+  "studio.upload.transcribe.translate": "إنشاء ترجمة نصية باللغة الأخرى على الخادم",
   "studio.upload.transcribe.translateHint": "تستخدم دقائق الترجمة النصية في خطتك. كل ترجمة مسودة تراجعها قبل النشر.",
   "studio.upload.transcribe.stage.waiting": "بانتظار النسخ",
   "studio.upload.transcribe.stage.downloading": "جارٍ تنزيل نموذج الكلام… {0}٪",
