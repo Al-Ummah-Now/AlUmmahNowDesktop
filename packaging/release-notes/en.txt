@@ -1,1 +1,1 @@
-Fixes and improvements.
+Studio bulk uploads now read companion metadata, thumbnails, captions, and chapters beside each video, recognize files already uploaded to the channel, run local transcription and translation during upload, and let you tune upload speed in Settings.
