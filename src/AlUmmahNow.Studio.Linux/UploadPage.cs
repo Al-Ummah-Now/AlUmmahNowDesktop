@@ -137,7 +137,7 @@ public sealed class UploadPage
             if (AlUmmahNow.App.Demo.DemoHooks.Scene == "preencode") preEncode.SetActive(true);
         }
 
-        if (_vm.TranscribeAvailable) stagedBody.Append(BuildTranscribe());
+        if (_vm.TranscribeAvailable) stagedBody.Append(_transcribeBox = BuildTranscribe());
 
         var actions = _stagedActions;
         _clear = Ui.Button(l["studio.upload.clear"], () => _vm.ClearStaged(), "flat");
@@ -281,6 +281,19 @@ public sealed class UploadPage
             case UploadScenes.Options:
                 // The options are low in the form: bring them into view
                 _comments?.GrabFocus();
+                break;
+            case UploadScenes.Transcribe when _transcribeBox is { } box:
+                // The transcription choices sit under the files, below the frame: scroll until all of them show
+                GLib.Functions.TimeoutAdd(0, 200, () =>
+                {
+                    if (Root.GetVadjustment() is { } v && box.ComputeBounds(_page, out var at))
+                    {
+                        var target = at.GetY() + at.GetHeight() + 24 - v.GetPageSize();
+                        v.SetValue(Math.Min(Math.Max(0, target), Math.Max(0, v.GetUpper() - v.GetPageSize())));
+                    }
+
+                    return false;
+                });
                 break;
         }
     }
@@ -745,6 +758,8 @@ public sealed class UploadPage
     /// The Tools importer's transcription step for the batch: on this computer after each upload, with its speech model
     /// and spoken language, and the server's translation of the captions (caption minutes).
     /// </summary>
+    private Gtk.Widget? _transcribeBox;
+
     private Gtk.Widget BuildTranscribe()
     {
         var l = _l;
