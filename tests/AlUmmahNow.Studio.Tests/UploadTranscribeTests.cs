@@ -129,6 +129,21 @@ public sealed class UploadTranscribeTests : IDisposable
         Assert.Empty(_edit.Translations);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Removing_a_finished_row_discards_its_transcription_status(bool clear)
+    {
+        var vm = await CreateAsync();
+        vm.TranscribeOnDevice = true;
+        await UploadedAsync(vm, Write("talk.mp4", "talk"));
+        await SettledAsync(vm);
+        Assert.Equal(TranscribeStage.Sent, vm.TranscribeStatusOf("up1")?.Stage);
+        if (clear) vm.ClearFinished();
+        else vm.Remove("up1");
+        Assert.Null(vm.TranscribeStatusOf("up1"));
+    }
+
     [Fact]
     public async Task A_model_not_on_this_computer_is_downloaded_first()
     {
@@ -253,13 +268,23 @@ public sealed class UploadTranscribeTests : IDisposable
         Assert.Equal(UploadPhase.Done, _services.Single().Items["up1"].Phase);
     }
 
-    [Fact]
-    public async Task A_transcript_the_server_cannot_take_yet_is_kept_and_not_made_again()
+    [Theory]
+    [InlineData(503)]
+    [InlineData(429)]
+    [InlineData(null)]
+    public async Task A_transcript_the_server_cannot_take_yet_is_kept_and_not_made_again(int? status)
     {
         var talk = Write("talk.mp4", "talk");
         var vm = await CreateAsync();
         vm.TranscribeOnDevice = true;
-        _captions.Refuse = new StudioApiException("busy", 503);
+        var poll = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.FinishPause = (_, ct) => poll.Task.WaitAsync(ct);
+        _captions.Refuse = status switch
+        {
+            null => StudioApiException.Network("offline", new HttpRequestException()),
+            429 => new RateLimitedException(TimeSpan.FromSeconds(1)),
+            _ => new StudioApiException("busy", status)
+        };
         await UploadedAsync(vm, talk);
 
         await SettledAsync(vm, ticks: 20);
@@ -268,6 +293,11 @@ public sealed class UploadTranscribeTests : IDisposable
         Assert.Equal(TranscribeStage.Waiting, vm.TranscribeStatusOf("up1")!.Stage);
         Assert.Equal("base", vm.FinishStepFor("up1")?.TranscribeModel);
         Assert.Null(vm.ErrorKey);
+        _captions.Refuse = null;
+        poll.SetResult();
+        await SettledAsync(vm);
+        Assert.Equal(TranscribeStage.Sent, vm.TranscribeStatusOf("up1")?.Stage);
+        Assert.Equal(_whisper.Segments, Assert.Single(_captions.Transcripts).Transcript.Segments);
         Assert.Single(_whisper.Transcribed);
     }
 
@@ -421,7 +451,7 @@ public sealed class UploadTranscribeTests : IDisposable
     public class Captions : DispatchProxy
     {
         public readonly List<(string Video, string Language, OnDeviceTranscript Transcript)> Transcripts = new();
-        public StudioApiException? Refuse;
+        public Exception? Refuse;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {

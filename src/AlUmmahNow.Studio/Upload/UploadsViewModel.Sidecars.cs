@@ -38,6 +38,44 @@ public sealed partial class UploadsViewModel
     /// <summary>How many files are fingerprinted at once (Settings → Upload speed).</summary>
     public int HashParallel => Speeds.Hash;
 
+    private readonly Queue<TaskCompletionSource> _waitingChecks = new();
+    private int _runningChecks;
+
+    internal int WaitingChecks
+    {
+        get { lock (_waitingChecks) return _waitingChecks.Count; }
+    }
+
+    private Task EnterCheckAsync()
+    {
+        lock (_waitingChecks)
+        {
+            var turn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _waitingChecks.Enqueue(turn);
+            StartWaitingChecks();
+            return turn.Task;
+        }
+    }
+
+    // Called under the queue lock. When the limit drops, existing checks finish first.
+    private void StartWaitingChecks()
+    {
+        while (_runningChecks < HashParallel && _waitingChecks.TryDequeue(out var turn))
+        {
+            _runningChecks++;
+            turn.SetResult();
+        }
+    }
+
+    private void LeaveCheck()
+    {
+        lock (_waitingChecks)
+        {
+            _runningChecks--;
+            StartWaitingChecks();
+        }
+    }
+
     private UploadSpeeds _speeds = UploadSpeeds.Default;
 
     /// <summary>
@@ -49,7 +87,11 @@ public sealed partial class UploadsViewModel
         get => _speeds;
         set
         {
-            _speeds = value.Clamped();
+            lock (_waitingChecks)
+            {
+                _speeds = value.Clamped();
+                StartWaitingChecks();
+            }
             if (PreEncoder != null) PreEncoder.MaxRunning = _speeds.Encode;
             ApplyUploadSpeed();
             OnPropertyChanged();
@@ -224,23 +266,12 @@ public sealed partial class UploadsViewModel
 
         var generation = _checkGeneration;
         var api = UploadCheck;
-        var turns = new SemaphoreSlim(Math.Clamp(HashParallel, 1, UploadSpeeds.MaxHash));
         foreach (var path in paths)
         {
             var checking = _checks[path] = new FileCheck(FileCheckState.Checking);
             _ = Task.Run(async () =>
             {
-                await turns.WaitAsync().ConfigureAwait(false);
-                FileCheck check;
-                try
-                {
-                    check = await CheckAsync(path, channel.Id, account.UserId, ledger, api).ConfigureAwait(false);
-                }
-                finally
-                {
-                    turns.Release();
-                }
-
+                var check = await CheckFileAsync(path, channel.Id, account.UserId, ledger, api).ConfigureAwait(false);
                 _atTick.Enqueue(() =>
                 {
                     if (generation != _checkGeneration || ledger != _uploaded || !ReferenceEquals(_checks.GetValueOrDefault(path), checking)) return;
@@ -252,16 +283,29 @@ public sealed partial class UploadsViewModel
         }
     }
 
+    private async Task<FileCheck> CheckFileAsync(string path, string channelId, string userId, UploadedFiles ledger, IImportUploadApi? api)
+    {
+        await EnterCheckAsync().ConfigureAwait(false);
+        try
+        {
+            return await CheckAsync(path, channelId, userId, ledger, api, Fingerprint).ConfigureAwait(false);
+        }
+        finally
+        {
+            LeaveCheck();
+        }
+    }
+
     /// <summary>
     /// One file: its fingerprint, then the record of this account's uploads, then the server for the video it became.
     /// Finished: uploaded. Not finished: the upload goes on in that video. Gone: the file is new again.
     /// </summary>
-    internal static async Task<FileCheck> CheckAsync(string path, string channelId, string userId, UploadedFiles ledger, IImportUploadApi? api)
+    internal static async Task<FileCheck> CheckAsync(string path, string channelId, string userId, UploadedFiles ledger, IImportUploadApi? api, Func<string, FileFingerprint>? fingerprint = null)
     {
         FileFingerprint print;
         try
         {
-            print = FileFingerprint.Compute(path);
+            print = (fingerprint ?? FileFingerprint.Compute)(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -319,8 +363,9 @@ public sealed partial class UploadsViewModel
         // Not fingerprinted yet (the channel had no uploads from here): off the UI thread, before the upload can end
         var path = plan.FilePath;
         ledger.AwaitFingerprint(uploadId);
-        var task = Task.Run(() =>
+        var task = Task.Run(async () =>
         {
+            await EnterCheckAsync().ConfigureAwait(false);
             try
             {
                 var computed = Fingerprint(path);
@@ -335,6 +380,10 @@ public sealed partial class UploadsViewModel
             {
                 ledger.FinishFingerprint(uploadId, null);
                 Logger.Warn("a queued file could not be fingerprinted", ex);
+            }
+            finally
+            {
+                LeaveCheck();
             }
         });
         lock (_fingerprinting)
