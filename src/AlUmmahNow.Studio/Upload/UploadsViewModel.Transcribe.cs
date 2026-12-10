@@ -37,11 +37,16 @@ public sealed partial class UploadsViewModel
     /// <summary>Answers that mean "not yet": the draft or the video is still being made (Tools TranslateStep).</summary>
     private static readonly HashSet<string> TranslateNotYet = new(StringComparer.Ordinal) { "source_missing", "video_not_ready", "try_again", "queue_unavailable" };
 
-    private readonly ConcurrentDictionary<string, Task> _transcribing = new();
-    private readonly ConcurrentDictionary<string, TranscribeStatus> _transcribeStatus = new();
+    private readonly Dictionary<string, Task> _transcribing = new();
 
-    // A transcript made in this run and not yet taken by the server: sent again, not transcribed again
-    private readonly ConcurrentDictionary<string, IReadOnlyList<TranscriptSegment>> _transcripts = new();
+    // Workers keep their own row reference. Removing the row detaches both its progress and its retry cache.
+    private sealed class TranscriptionRow
+    {
+        public volatile TranscribeStatus Status = new(TranscribeStage.Waiting, 0);
+        public volatile IReadOnlyList<TranscriptSegment>? Segments;
+    }
+
+    private readonly ConcurrentDictionary<string, TranscriptionRow> _transcriptionRows = new();
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _wakes = new();
     private readonly SemaphoreSlim _transcribeTurns = new(UploadSpeeds.Transcribe);
     private readonly CancellationTokenSource _transcribeStop = new();
@@ -92,7 +97,9 @@ public sealed partial class UploadsViewModel
         return models.FirstOrDefault(m => m.Installed)?.Id ?? models.FirstOrDefault(m => m.Id == DefaultSpeechModel)?.Id ?? models.FirstOrDefault()?.Id;
     }
 
-    public TranscribeStatus? TranscribeStatusOf(string uploadId) => _transcribeStatus.TryGetValue(uploadId, out var s) ? s : null;
+    public TranscribeStatus? TranscribeStatusOf(string uploadId) => _transcriptionRows.GetValueOrDefault(uploadId)?.Status;
+
+    internal bool HasCachedTranscript(string uploadId) => _transcriptionRows.GetValueOrDefault(uploadId)?.Segments != null;
 
     partial void OnTranscribeOnDeviceChanged(bool value)
     {
@@ -141,15 +148,27 @@ public sealed partial class UploadsViewModel
         step.NotBefore = _now() + ProcessingPoll;
         steps.Save();
         if (_transcribeStop.IsCancellationRequested) return false;
-        _transcribing.GetOrAdd(uploadId, id =>
+        lock (_transcribing)
         {
-            SetTranscribe(id, new TranscribeStatus(TranscribeStage.Waiting, 0));
-            return Task.Run(() => TranscribeAsync(steps, step, id, videoId, _transcribeStop.Token));
-        });
+            if (steps.Get(uploadId) != step || _transcribing.ContainsKey(uploadId)) return false;
+            var row = _transcriptionRows.GetOrAdd(uploadId, _ => new TranscriptionRow());
+            SetTranscribe(row, new TranscribeStatus(TranscribeStage.Waiting, 0));
+            _transcribing[uploadId] = Task.Run(async () =>
+            {
+                try
+                {
+                    await TranscribeAsync(steps, step, row, uploadId, videoId, _transcribeStop.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    lock (_transcribing) _transcribing.Remove(uploadId);
+                }
+            });
+        }
         return false;
     }
 
-    private async Task TranscribeAsync(FinishSteps steps, FinishStep step, string uploadId, string videoId, CancellationToken ct)
+    private async Task TranscribeAsync(FinishSteps steps, FinishStep step, TranscriptionRow row, string uploadId, string videoId, CancellationToken ct)
     {
         var giveUp = false;
         var later = false;
@@ -158,7 +177,7 @@ public sealed partial class UploadsViewModel
             await _transcribeTurns.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                giveUp = await TranscribeNowAsync(step, uploadId, videoId, ct).ConfigureAwait(false);
+                giveUp = await TranscribeNowAsync(step, row, videoId, ct).ConfigureAwait(false);
             }
             finally
             {
@@ -168,38 +187,34 @@ public sealed partial class UploadsViewModel
         catch (OperationCanceledException)
         {
             // The app ends: the step is kept and the transcription starts again at the next start
-            _transcribeStatus.TryRemove(uploadId, out _);
+            _transcriptionRows.TryRemove(new KeyValuePair<string, TranscriptionRow>(uploadId, row));
             return;
         }
         catch (AuthRequiredException)
         {
             _atTick.Enqueue(_shell.ReportAuthRequired);
-            SetTranscribe(uploadId, new TranscribeStatus(TranscribeStage.Waiting, 0));
+            SetTranscribe(row, new TranscribeStatus(TranscribeStage.Waiting, 0));
             later = true;
         }
         catch (Exception ex) when (ex is RateLimitedException or StudioApiException { IsTransient: true } or StudioApiException { Status: 0 or 408 })
         {
             // The server can't take it now: tried again with the step
             Logger.Warn("a transcript could not be sent yet", ex);
-            SetTranscribe(uploadId, new TranscribeStatus(TranscribeStage.Waiting, 0));
+            SetTranscribe(row, new TranscribeStatus(TranscribeStage.Waiting, 0));
             later = true;
         }
         catch (Exception ex)
         {
             // Not the upload's failure: the video stays, without a transcript
             Logger.Warn("transcription on this computer failed", ex);
-            SetTranscribe(uploadId, new TranscribeStatus(TranscribeStage.Failed, 0));
+            SetTranscribe(row, new TranscribeStatus(TranscribeStage.Failed, 0));
             _atTick.Enqueue(() => ErrorKey = "studio.upload.transcribe.failed");
             giveUp = true;
-        }
-        finally
-        {
-            _transcribing.TryRemove(uploadId, out _);
         }
 
         if (giveUp)
         {
-            _transcripts.TryRemove(uploadId, out _);
+            row.Segments = null;
             step.TranscribeModel = null;
             if (step.TranslateFrom == null) step.TranslateTo.Clear();
         }
@@ -208,38 +223,41 @@ public sealed partial class UploadsViewModel
         if (later) return;
         step.NotBefore = null;
         steps.Save();
-        Wake(uploadId);
+        lock (_transcribing)
+        {
+            if (steps.Get(uploadId) == step) Wake(uploadId);
+        }
     }
 
     /// <summary>True when there is no transcript to send (no speech was heard); exceptions say why it isn't sent.</summary>
-    private async Task<bool> TranscribeNowAsync(FinishStep step, string uploadId, string videoId, CancellationToken ct)
+    private async Task<bool> TranscribeNowAsync(FinishStep step, TranscriptionRow row, string videoId, CancellationToken ct)
     {
         var transcriber = Transcriber!;
         var model = step.TranscribeModel!;
         var language = step.TranscribeLanguage ?? "ar";
         var file = step.TranscribeFile ?? "";
-        if (_transcripts.TryGetValue(uploadId, out var made)) return await SendTranscriptAsync(step, uploadId, videoId, language, model, made, ct).ConfigureAwait(false);
+        if (row.Segments is { } made) return await SendTranscriptAsync(step, row, videoId, language, model, made, ct).ConfigureAwait(false);
         if (!File.Exists(file)) throw new FileNotFoundException("the uploaded file is gone from this computer", file);
         if (transcriber.Models().FirstOrDefault(m => m.Id == model) is { Installed: false })
         {
-            SetTranscribe(uploadId, new TranscribeStatus(TranscribeStage.Downloading, 0));
-            await transcriber.DownloadAsync(model, new Progress(p => SetTranscribe(uploadId, new TranscribeStatus(TranscribeStage.Downloading, p))), ct).ConfigureAwait(false);
+            SetTranscribe(row, new TranscribeStatus(TranscribeStage.Downloading, 0));
+            await transcriber.DownloadAsync(model, new Progress(p => SetTranscribe(row, new TranscribeStatus(TranscribeStage.Downloading, p))), ct).ConfigureAwait(false);
         }
 
-        SetTranscribe(uploadId, new TranscribeStatus(TranscribeStage.Transcribing, 0));
-        var segments = await transcriber.TranscribeAsync(model, file, language, new Progress(p => SetTranscribe(uploadId, new TranscribeStatus(TranscribeStage.Transcribing, p))), ct).ConfigureAwait(false);
+        SetTranscribe(row, new TranscribeStatus(TranscribeStage.Transcribing, 0));
+        var segments = await transcriber.TranscribeAsync(model, file, language, new Progress(p => SetTranscribe(row, new TranscribeStatus(TranscribeStage.Transcribing, p))), ct).ConfigureAwait(false);
         if (segments.Count == 0)
         {
             Logger.Info("no speech was heard: no transcript");
-            SetTranscribe(uploadId, new TranscribeStatus(TranscribeStage.NoSpeech, 1));
+            SetTranscribe(row, new TranscribeStatus(TranscribeStage.NoSpeech, 1));
             return true;
         }
 
-        _transcripts[uploadId] = segments;
-        return await SendTranscriptAsync(step, uploadId, videoId, language, model, segments, ct).ConfigureAwait(false);
+        row.Segments = segments;
+        return await SendTranscriptAsync(step, row, videoId, language, model, segments, ct).ConfigureAwait(false);
     }
 
-    private async Task<bool> SendTranscriptAsync(FinishStep step, string uploadId, string videoId, string language, string model, IReadOnlyList<TranscriptSegment> segments, CancellationToken ct)
+    private async Task<bool> SendTranscriptAsync(FinishStep step, TranscriptionRow row, string videoId, string language, string model, IReadOnlyList<TranscriptSegment> segments, CancellationToken ct)
     {
         var stage = TranscribeStage.Sent;
         try
@@ -260,8 +278,8 @@ public sealed partial class UploadsViewModel
             step.TranslateSince = null;
         }
 
-        _transcripts.TryRemove(uploadId, out _);
-        SetTranscribe(uploadId, new TranscribeStatus(stage, 1));
+        row.Segments = null;
+        SetTranscribe(row, new TranscribeStatus(stage, 1));
         return false;
     }
 
@@ -325,9 +343,9 @@ public sealed partial class UploadsViewModel
         return true;
     }
 
-    private void SetTranscribe(string uploadId, TranscribeStatus status)
+    private void SetTranscribe(TranscriptionRow row, TranscribeStatus status)
     {
-        _transcribeStatus[uploadId] = status;
+        row.Status = status;
         Interlocked.Exchange(ref _transcribeChanged, 1);
         Interlocked.Exchange(ref _dirty, 1);
     }
@@ -366,7 +384,10 @@ public sealed partial class UploadsViewModel
     }
 
     /// <summary>The transcriptions running now (tests, and the app's end).</summary>
-    internal Task WhenTranscribedAsync() => Task.WhenAll(_transcribing.Values.ToList());
+    internal Task WhenTranscribedAsync()
+    {
+        lock (_transcribing) return Task.WhenAll(_transcribing.Values);
+    }
 
     private sealed class Progress : IProgress<double>
     {

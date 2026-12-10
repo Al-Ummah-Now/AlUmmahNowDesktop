@@ -300,10 +300,14 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         {
             var row = snapshot ?? s.List().FirstOrDefault(i => i.Id == id);
             s.Remove(id);
-            _transcribeStatus.TryRemove(id, out _);
+            lock (_transcribing)
+            {
+                if (_steps.Remove(id)) _steps.Save();
+                _transcriptionRows.TryRemove(id, out _);
+                _wokenEarly.TryRemove(id, out _);
+            }
             if (row is { Phase: UploadPhase.Done, VideoId: { } videoId }) _uploaded.Done(id, videoId, _now());
             _uploaded.Drop(id);
-            if (_steps.Remove(id)) _steps.Save();
         });
     }
 

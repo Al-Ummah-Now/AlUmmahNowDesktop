@@ -144,6 +144,36 @@ public sealed class UploadTranscribeTests : IDisposable
         Assert.Null(vm.TranscribeStatusOf("up1"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Removing_a_row_during_submission_discards_progress_and_cached_segments(bool rateLimited)
+    {
+        var vm = await CreateAsync();
+        vm.TranscribeOnDevice = true;
+        var response = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _captions.Response = response.Task;
+        await UploadedAsync(vm, Write("talk.mp4", "talk"));
+        vm.Tick();
+        await _captions.Submitting.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var worker = vm.WhenTranscribedAsync();
+        Assert.True(vm.HasCachedTranscript("up1"));
+
+        vm.Remove("up1");
+        Assert.Null(vm.TranscribeStatusOf("up1"));
+        Assert.False(vm.HasCachedTranscript("up1"));
+        if (rateLimited) response.SetException(new RateLimitedException(TimeSpan.FromSeconds(1)));
+        else response.SetResult(1);
+        await worker.WaitAsync(TimeSpan.FromSeconds(5));
+        await vm.WhenDetailsSentAsync();
+        vm.Tick();
+
+        Assert.Null(vm.TranscribeStatusOf("up1"));
+        Assert.Null(vm.FinishStepFor("up1"));
+        Assert.False(vm.HasCachedTranscript("up1"));
+        Assert.Empty(vm.Items);
+    }
+
     [Fact]
     public async Task A_model_not_on_this_computer_is_downloaded_first()
     {
@@ -452,10 +482,14 @@ public sealed class UploadTranscribeTests : IDisposable
     {
         public readonly List<(string Video, string Language, OnDeviceTranscript Transcript)> Transcripts = new();
         public Exception? Refuse;
+        public TaskCompletionSource Submitting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<int>? Response;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             if (targetMethod?.Name != nameof(ICaptionsApi.SubmitTranscriptAsync)) throw new NotSupportedException(targetMethod?.Name);
+            Submitting.TrySetResult();
+            if (Response != null) return Response;
             if (Refuse != null) return Task.FromException<int>(Refuse);
             lock (Transcripts) Transcripts.Add(((string)args![0]!, (string)args[1]!, (OnDeviceTranscript)args[2]!));
             return Task.FromResult(1);
