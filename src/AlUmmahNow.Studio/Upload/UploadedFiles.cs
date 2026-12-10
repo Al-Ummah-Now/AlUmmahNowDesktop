@@ -110,6 +110,8 @@ public sealed class UploadedFiles
 
     private readonly object _gate = new();
     private readonly string? _path;
+    private readonly object _saveGate = new();
+    internal Action<string, string> WriteSnapshot { get; init; } = File.WriteAllText;
     private State _state = new();
 
     /// <param name="path">Null keeps nothing.</param>
@@ -181,25 +183,28 @@ public sealed class UploadedFiles
     private void Save()
     {
         if (_path == null) return;
-        string json;
-        lock (_gate) json = JsonSerializer.Serialize(_state);
-        var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
+        lock (_saveGate)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(temp, json);
-            lock (_gate) File.Move(temp, _path, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Logger.Warn("the uploaded files' record was not saved", ex);
+            string json;
+            lock (_gate) json = JsonSerializer.Serialize(_state);
+            var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.Delete(temp);
+                Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                WriteSnapshot(temp, json);
+                File.Move(temp, _path, overwrite: true);
             }
-            catch (Exception left) when (left is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // Left behind: nothing reads it
+                Logger.Warn("the uploaded files' record was not saved", ex);
+                try
+                {
+                    File.Delete(temp);
+                }
+                catch (Exception left) when (left is IOException or UnauthorizedAccessException)
+                {
+                    // Left behind: nothing reads it
+                }
             }
         }
     }

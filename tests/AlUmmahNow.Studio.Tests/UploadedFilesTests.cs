@@ -94,6 +94,47 @@ public sealed class UploadedFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_pending_fingerprint_save_cannot_overwrite_a_later_completion()
+    {
+        var path = Path.Combine(_dir, "uploaded.json");
+        using var writing = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var files = new UploadedFiles(path)
+        {
+            WriteSnapshot = (temp, json) =>
+            {
+                if (!writing.IsSet)
+                {
+                    writing.Set();
+                    Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+                }
+                System.IO.File.WriteAllText(temp, json);
+            }
+        };
+        var fingerprint = Task.Run(() => files.Pending("up", "key", "channel", "talk.mp4"));
+        try
+        {
+            Assert.True(writing.Wait(TimeSpan.FromSeconds(5)));
+            var completion = new Thread(() => files.Done("up", "video", DateTimeOffset.UtcNow));
+            completion.Start();
+            Assert.True(SpinWait.SpinUntil(() => files.Find("key") != null, TimeSpan.FromSeconds(5)));
+            // Let the completion reach the blocked save (or finish, if writes race).
+            Assert.True(SpinWait.SpinUntil(() => !completion.IsAlive ||
+                completion.ThreadState.HasFlag(ThreadState.WaitSleepJoin), TimeSpan.FromSeconds(5)));
+            release.Set();
+            Assert.True(completion.Join(TimeSpan.FromSeconds(5)));
+        }
+        finally
+        {
+            release.Set();
+            await fingerprint;
+        }
+        var reopened = new UploadedFiles(path);
+        Assert.Equal("video", reopened.Find("key")?.VideoId);
+        Assert.False(reopened.IsPending("up"));
+    }
+
+    [Fact]
     public void An_unreadable_record_starts_empty_and_none_is_kept_without_a_path()
     {
         var path = Path.Combine(_dir, "uploaded.json");
