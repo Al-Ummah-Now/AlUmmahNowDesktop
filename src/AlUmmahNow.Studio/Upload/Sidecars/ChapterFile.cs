@@ -40,6 +40,8 @@ public static class ChapterFile
         {
             if (c.ValueKind != JsonValueKind.Object) throw new FormatException("Each chapter needs a start and a title");
             var start = Seconds(Get(c, "start", "time", "startTime"));
+            if (Get(c, "end", "endTime") is { } end && Seconds(end) == null)
+                throw new FormatException("Invalid chapter end time");
             var title = Get(c, "title", "name") is { ValueKind: JsonValueKind.String } t ? t.GetString()?.Trim() : null;
             if (start is null || string.IsNullOrEmpty(title)) throw new FormatException("Each chapter needs a start and a title");
             lines.Add($"{Stamp(start.Value)} {title}");
@@ -60,7 +62,7 @@ public static class ChapterFile
     private static double? Seconds(JsonElement? v)
     {
         if (v is null) return null;
-        if (v.Value.ValueKind == JsonValueKind.Number) return v.Value.GetDouble() >= 0 ? v.Value.GetDouble() : null;
+        if (v.Value.ValueKind == JsonValueKind.Number) return ValidSeconds(v.Value.GetDouble());
         if (v.Value.ValueKind != JsonValueKind.String) return null;
         var parts = v.Value.GetString()!.Trim().Split(':');
         if (parts.Length is < 1 or > 3) return null;
@@ -70,8 +72,11 @@ public static class ChapterFile
             if (!double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) || n < 0) return null;
             total = total * 60 + n;
         }
-        return total;
+        return ValidSeconds(total);
     }
+
+    private static double? ValidSeconds(double seconds) =>
+        double.IsFinite(seconds) && seconds >= 0 && seconds < TimeSpan.MaxValue.TotalSeconds ? seconds : null;
 
     internal static string Stamp(double seconds)
     {

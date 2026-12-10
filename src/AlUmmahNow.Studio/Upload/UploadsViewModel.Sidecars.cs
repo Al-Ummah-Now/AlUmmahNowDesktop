@@ -350,19 +350,6 @@ public sealed partial class UploadsViewModel
     {
         if (plan.Sidecars is not { } sidecars) return;
         step.Captions = sidecars.Captions.Select(c => new CaptionPart { Language = c.Language, Path = c.Path }).ToList();
-        string? chapters = null;
-        if (sidecars.ChaptersPath is { } file)
-        {
-            try
-            {
-                chapters = ChapterFile.Read(file);
-            }
-            catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
-            {
-                Logger.Warn("a chapters file could not be read", ex);
-            }
-        }
-
-        step.Chapters = string.IsNullOrWhiteSpace(chapters) ? sidecars.InfoChapters : chapters;
+        step.Chapters = string.IsNullOrWhiteSpace(sidecars.FileChapters) ? sidecars.InfoChapters : sidecars.FileChapters;
     }
 }

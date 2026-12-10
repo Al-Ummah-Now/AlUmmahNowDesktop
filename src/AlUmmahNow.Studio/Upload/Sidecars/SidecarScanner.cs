@@ -20,6 +20,7 @@ public enum SidecarNoteCode
 
     /// <summary>A caption file could not be read.</summary>
     CaptionUnreadable,
+    ChaptersUnreadable,
 }
 
 public sealed record SidecarNote(SidecarNoteCode Code, string Detail)
@@ -52,6 +53,8 @@ public sealed record VideoSidecars(
 
     /// <summary>Caption files whose language is still unknown (<see cref="SidecarNoteCode.CaptionLanguageUnknown"/>).</summary>
     public IReadOnlyList<string> UnknownCaptions { get; init; } = Array.Empty<string>();
+
+    public string? FileChapters { get; init; }
 
     /// <summary>Chapter lines from yt-dlp's <c>name.info.json</c>, used when the video has no chapters file.</summary>
     public string? InfoChapters { get; init; }
@@ -313,9 +316,24 @@ public static class SidecarScanner
         if (fromCsv != null && csvPath != null) metadataFiles.Add(Path.GetFileName(csvPath));
         if (fromInfo != null && infoPath != null) metadataFiles.Add(Path.GetFileName(infoPath));
         if (fromJson != null && jsonPath != null) metadataFiles.Add(Path.GetFileName(jsonPath));
+        string? fileChapters = null;
+        if (chaptersPath != null)
+        {
+            try
+            {
+                fileChapters = ChapterFile.Read(chaptersPath);
+            }
+            catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
+            {
+                own.Add(new SidecarNote(SidecarNoteCode.ChaptersUnreadable, Path.GetFileName(chaptersPath)));
+                chaptersPath = null;
+            }
+        }
+
         return new VideoSidecars(video, captions, chaptersPath, thumbnailPath, metadata, own)
         {
             UnknownCaptions = resolved.Where(c => c.Language is null).Select(c => c.Path).ToArray(),
+            FileChapters = fileChapters,
             InfoChapters = chaptersPath is null ? fromInfo?.Chapters : null,
             MetadataFiles = metadataFiles,
         };

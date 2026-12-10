@@ -73,6 +73,7 @@ public static class StagedText
                     break;
                 case SidecarNoteCode.MetadataUnreadable:
                 case SidecarNoteCode.CsvUnreadable:
+                case SidecarNoteCode.ChaptersUnreadable:
                 case SidecarNoteCode.CaptionUnreadable:
                     // The detail starts with the file's name; what the reader said stays in the log
                     var file = note.Detail.Split(':')[0];

@@ -65,6 +65,45 @@ public sealed class UploadSidecarsTests : IDisposable
         Assert.False(vm.IsChecking);
     }
 
+    [Theory]
+    [InlineData("""[{"start":"NaN","title":"intro"}]""")]
+    [InlineData("""[{"start":"Infinity","title":"intro"}]""")]
+    [InlineData("""[{"start":1e300,"title":"intro"}]""")]
+    [InlineData("""[{"start":0,"end":-1,"title":"intro"}]""")]
+    [InlineData("{")]
+    public async Task Bad_chapters_show_on_their_row_and_the_batch_queues(string json)
+    {
+        var first = Write("first.mp4", "first");
+        var next = Write("next.mp4", "next");
+        Write("first.chapters.json", json);
+        var vm = await CreateAsync();
+        vm.AddFiles(new[] { first, next });
+        Assert.Contains(vm.StagedFile(first)!.Sidecars!.Notes, n =>
+            n.Code == SidecarNoteCode.ChaptersUnreadable && n.Detail == "first.chapters.json");
+        Assert.Equal(2, vm.Start());
+        Assert.Equal(new[] { first, next }, _services.Single().Specs.Select(s => s.FilePath));
+        await vm.WhenFingerprintedAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Changing_watch_discards_an_outstanding_check(bool switchFolder)
+    {
+        var (vm, _) = await UploadedOnceAsync();
+        var answer = new TaskCompletionSource<ImportResume>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _resumes.Waits = answer.Task;
+        vm.Watch(_dir);
+        vm.Tick();
+        vm.Tick();
+        await _resumes.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        vm.Watch(switchFolder ? Directory.CreateDirectory(Path.Combine(_dir, "other")).FullName : null);
+        answer.SetResult(new ImportResume { Kind = "gone" });
+        await vm.WatchCheck;
+        vm.Tick();
+        Assert.Single(_services.Single().Specs);
+    }
+
     [Fact]
     public async Task Sidecars_and_metadata_show_on_the_row_before_the_upload()
     {
@@ -388,11 +427,13 @@ public sealed class UploadSidecarsTests : IDisposable
     private sealed class Resumes : IImportUploadApi
     {
         public string Kind = "completed";
+        public TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<ImportResume>? Waits;
         public readonly List<string> Asked = new();
 
         public Task<ImportResume> ResumeAsync(string channelId, string videoId, CancellationToken cancellationToken = default)
         {
+            Started.TrySetResult();
             lock (Asked) Asked.Add(channelId + "/" + videoId);
             return Waits ?? Task.FromResult(new ImportResume { Kind = Kind });
         }

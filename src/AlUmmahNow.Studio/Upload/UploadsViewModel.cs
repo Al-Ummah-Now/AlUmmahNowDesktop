@@ -514,10 +514,12 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         AskCategorySoon();
     }
 
+    internal Task WatchCheck { get; private set; } = Task.CompletedTask;
+
     private void ScanWatchFolder()
     {
-        if (_watch == null || _service == null || _shell.ActiveChannel is not { } channel || _shell.ActiveAccount is not { } account) return;
-        var found = _watch.Scan().Select(f => f.Path).ToList();
+        if (_watch is not { } watch || _service == null || _shell.ActiveChannel is not { } channel || _shell.ActiveAccount is not { } account) return;
+        var found = watch.Scan().Select(f => f.Path).ToList();
         if (found.Count == 0) return;
         var ledger = _uploaded;
         if (!ledger.HasAny(channel.Id))
@@ -530,14 +532,14 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         // Off the UI thread: each file's sidecars and fingerprint are read, then what was not uploaded before is queued
         var api = UploadCheck;
         var generation = _checkGeneration;
-        _ = Task.Run(async () =>
+        WatchCheck = Task.Run(async () =>
         {
             var sidecars = SidecarScanner.Scan(found);
             var checks = new Dictionary<string, FileCheck>(StringComparer.Ordinal);
             foreach (var path in found) checks[path] = await CheckAsync(path, channel.Id, account.UserId, ledger, api).ConfigureAwait(false);
             _atTick.Enqueue(() =>
             {
-                if (generation == _checkGeneration && _shell.ActiveChannel?.Id == channel.Id) QueueWatched(found, sidecars, checks);
+                if (watch == _watch && generation == _checkGeneration && _shell.ActiveChannel?.Id == channel.Id) QueueWatched(found, sidecars, checks);
             });
             Interlocked.Exchange(ref _dirty, 1);
         });
