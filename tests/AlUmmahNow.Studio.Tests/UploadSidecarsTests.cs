@@ -358,6 +358,26 @@ public sealed class UploadSidecarsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_registered_fingerprint_survives_a_failed_upload_that_is_retried()
+    {
+        var talk = Write("talk.mp4", "talk");
+        var vm = await CreateAsync();
+        vm.AddFiles(new[] { talk });
+        Assert.Equal(1, vm.Start());
+        await vm.WhenFingerprintedAsync();
+        var service = _services.Single();
+        service.SetPhase("up1", UploadPhase.Failed, null);
+        vm.Tick();
+        vm.Retry("up1");
+        service.Finish("up1", "v1");
+        vm.Tick();
+        await vm.WhenDetailsSentAsync();
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+        Assert.True(vm.StagedFile(talk)!.IsAlreadyUploaded);
+    }
+
+    [Fact]
     public async Task The_record_is_kept_for_the_next_start()
     {
         var state = Path.Combine(_dir, "state");
