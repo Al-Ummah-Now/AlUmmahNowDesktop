@@ -89,7 +89,7 @@ public sealed class UploadedFilesTests : IDisposable
         var again = new UploadedFiles(path);
         Assert.Equal(("v1", "c1", "a.mp4"), (again.Find("key1")!.VideoId, again.Find("key1")!.ChannelId, again.Find("key1")!.FileName));
         Assert.False(again.IsPending("up2"));
-        again.Forget("key1");
+        again.Forget("key1", "v1");
         Assert.Null(new UploadedFiles(path).Find("key1"));
     }
 
@@ -199,11 +199,27 @@ public sealed class UploadedFilesTests : IDisposable
 
         var check = await UploadsViewModel.CheckAsync(path, "c1", "u1", ledger, api);
 
+        check = check.Apply(ledger, "c1", "u1");
         Assert.Equal(expected, check.State);
         Assert.Equal(new[] { "c1/v1" }, api.Asked);
         Assert.Equal(expected == FileCheckState.New ? null : "v1", check.VideoId);
         // A gone video's file is new from now on
         Assert.Equal(kind == "gone", ledger.Find(check.Fingerprint!.ClaimKey("c1", "u1")) == null);
+    }
+
+    [Fact]
+    public async Task A_gone_result_cannot_forget_a_replacement_video()
+    {
+        var (path, ledger) = Uploaded();
+        var check = await UploadsViewModel.CheckAsync(path, "c1", "u1", ledger, new Resumes { Kind = "gone" });
+        var key = check.Fingerprint!.ClaimKey("c1", "u1");
+        ledger.Pending("up2", key, "c1", path);
+        ledger.Done("up2", "v2", DateTimeOffset.UtcNow);
+
+        var applied = check.Apply(ledger, "c1", "u1");
+        Assert.Equal(FileCheckState.Uploaded, applied.State);
+        Assert.Equal("v2", applied.VideoId);
+        Assert.Equal("v2", ledger.Find(key)?.VideoId);
     }
 
     [Fact]

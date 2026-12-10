@@ -189,12 +189,12 @@ public sealed partial class UploadsViewModel
             return;
         }
 
-        foreach (var path in paths) _checks[path] = new FileCheck(FileCheckState.Checking);
         var generation = _checkGeneration;
         var api = UploadCheck;
         var turns = new SemaphoreSlim(Math.Clamp(HashParallel, 1, UploadSpeeds.MaxHash));
         foreach (var path in paths)
         {
+            var checking = _checks[path] = new FileCheck(FileCheckState.Checking);
             _ = Task.Run(async () =>
             {
                 await turns.WaitAsync().ConfigureAwait(false);
@@ -210,8 +210,8 @@ public sealed partial class UploadsViewModel
 
                 _atTick.Enqueue(() =>
                 {
-                    if (generation != _checkGeneration || !_checks.ContainsKey(path)) return;
-                    _checks[path] = check;
+                    if (generation != _checkGeneration || ledger != _uploaded || !ReferenceEquals(_checks.GetValueOrDefault(path), checking)) return;
+                    _checks[path] = check.Apply(ledger, channel.Id, account.UserId);
                     SidecarsChanged();
                 });
                 Interlocked.Exchange(ref _dirty, 1);
@@ -250,8 +250,7 @@ public sealed partial class UploadsViewModel
                 case "grant":
                     return new FileCheck(FileCheckState.Unfinished, print, earlier.VideoId);
                 default:
-                    ledger.Forget(key);
-                    return new FileCheck(FileCheckState.New, print);
+                    return new FileCheck(FileCheckState.New, print) { GoneVideoId = earlier.VideoId };
             }
         }
         catch (Exception ex) when (ex is StudioApiException or AuthRequiredException or RateLimitedException or OperationCanceledException or HttpRequestException)
@@ -272,6 +271,8 @@ public sealed partial class UploadsViewModel
         if (paths.Count > 0) SidecarsChanged();
     }
 
+    internal Func<string, FileFingerprint> Fingerprint { get; set; } = FileFingerprint.Compute;
+
     /// <summary>Notes the queued file, so it is known as uploaded once its upload is done.</summary>
     private void RememberQueued(PlannedUpload plan, string uploadId, string channelId, string userId)
     {
@@ -284,17 +285,22 @@ public sealed partial class UploadsViewModel
 
         // Not fingerprinted yet (the channel had no uploads from here): off the UI thread, before the upload can end
         var path = plan.FilePath;
+        ledger.AwaitFingerprint(uploadId);
         var task = Task.Run(() =>
         {
             try
             {
-                var computed = FileFingerprint.Compute(path);
-                ledger.Pending(uploadId, computed.ClaimKey(channelId, userId), channelId, computed.Name);
+                var computed = Fingerprint(path);
+                ledger.FinishFingerprint(uploadId, new UploadedFiles.PendingFile
+                {
+                    Key = computed.ClaimKey(channelId, userId), ChannelId = channelId, FileName = computed.Name
+                });
                 // A tick sees it, also when the upload was done first
                 Interlocked.Exchange(ref _dirty, 1);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                ledger.FinishFingerprint(uploadId, null);
                 Logger.Warn("a queued file could not be fingerprinted", ex);
             }
         });
@@ -325,8 +331,8 @@ public sealed partial class UploadsViewModel
     {
         foreach (var item in list)
         {
-            if (item.Phase == UploadPhase.Done && item.VideoId != null && _uploaded.IsPending(item.Id)) _uploaded.Done(item.Id, item.VideoId, _now());
-            else if (item.Phase == UploadPhase.Cancelled && _uploaded.IsPending(item.Id)) _uploaded.Drop(item.Id);
+            if (item.Phase == UploadPhase.Done && item.VideoId != null) _uploaded.Done(item.Id, item.VideoId, _now());
+            else if (item.Phase is UploadPhase.Cancelled or UploadPhase.Failed) _uploaded.Drop(item.Id);
         }
     }
 

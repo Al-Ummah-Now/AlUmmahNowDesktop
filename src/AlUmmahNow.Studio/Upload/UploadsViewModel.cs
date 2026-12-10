@@ -272,17 +272,24 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         Interlocked.Exchange(ref _dirty, 1);
     }
 
-    public void Remove(string id)
+    public void Remove(string id) => Remove(id, null);
+
+    private void Remove(string id, UploadSnapshot? snapshot)
     {
-        Act(s => s.Remove(id));
-        if (_steps.Remove(id)) _steps.Save();
-        _uploaded.Drop(id);
+        Act(s =>
+        {
+            var row = snapshot ?? s.List().FirstOrDefault(i => i.Id == id);
+            s.Remove(id);
+            if (row is { Phase: UploadPhase.Done, VideoId: { } videoId }) _uploaded.Done(id, videoId, _now());
+            _uploaded.Drop(id);
+            if (_steps.Remove(id)) _steps.Save();
+        });
     }
 
     /// <summary>Removes every finished upload from the list.</summary>
     public void ClearFinished()
     {
-        foreach (var done in Items.Where(i => i.Phase == UploadPhase.Done && _steps.Get(i.Id) == null).ToList()) Remove(done.Id);
+        foreach (var done in Items.Where(i => i.Phase == UploadPhase.Done && _steps.Get(i.Id) == null).ToList()) Remove(done.Id, done);
     }
 
     /// <summary>Queues new video files that appear in the folder with the current defaults.</summary>
@@ -539,7 +546,9 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
             foreach (var path in found) checks[path] = await CheckAsync(path, channel.Id, account.UserId, ledger, api).ConfigureAwait(false);
             _atTick.Enqueue(() =>
             {
-                if (watch == _watch && generation == _checkGeneration && _shell.ActiveChannel?.Id == channel.Id) QueueWatched(found, sidecars, checks);
+                if (watch != _watch || generation != _checkGeneration || ledger != _uploaded || _shell.ActiveChannel?.Id != channel.Id) return;
+                foreach (var path in found) checks[path] = checks[path].Apply(ledger, channel.Id, account.UserId);
+                QueueWatched(found, sidecars, checks);
             });
             Interlocked.Exchange(ref _dirty, 1);
         });

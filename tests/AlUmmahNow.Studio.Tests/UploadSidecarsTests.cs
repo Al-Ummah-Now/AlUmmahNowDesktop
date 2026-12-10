@@ -102,6 +102,58 @@ public sealed class UploadSidecarsTests : IDisposable
         await vm.WatchCheck;
         vm.Tick();
         Assert.Single(_services.Single().Specs);
+        _resumes.Waits = null;
+        var talk = Path.Combine(_dir, "talk.mp4");
+        vm.AddFiles(new[] { talk });
+        await CheckedAsync(vm);
+        Assert.True(vm.StagedFile(talk)!.IsAlreadyUploaded);
+    }
+
+    [Theory]
+    [InlineData(UploadPhase.Done)]
+    [InlineData(UploadPhase.Queued)]
+    [InlineData(UploadPhase.Cancelled)]
+    [InlineData(UploadPhase.Failed)]
+    public async Task A_late_fingerprint_respects_the_rows_outcome(UploadPhase phase)
+    {
+        var talk = Write("talk.mp4", "talk");
+        var state = Path.Combine(_dir, "state");
+        var vm = await CreateAsync(state);
+        using var release = new ManualResetEventSlim();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.Fingerprint = path =>
+        {
+            started.SetResult();
+            Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+            return FileFingerprint.Compute(path);
+        };
+        vm.AddFiles(new[] { talk });
+        Assert.Equal(1, vm.Start());
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var service = _services.Single();
+            if (phase == UploadPhase.Queued) vm.Remove("up1");
+            else
+            {
+                service.SetPhase("up1", phase, phase == UploadPhase.Done ? "v1" : null);
+                vm.Tick();
+                await vm.WhenDetailsSentAsync();
+                if (phase == UploadPhase.Done)
+                {
+                    vm.ClearFinished();
+                    Assert.Empty(service.Items);
+                }
+            }
+        }
+        finally
+        {
+            release.Set();
+            await vm.WhenFingerprintedAsync();
+        }
+        var ledger = new UploadedFiles(Path.Combine(state, "uploaded-7531.json"));
+        Assert.False(ledger.IsPending("up1"));
+        Assert.Equal(phase == UploadPhase.Done ? "v1" : null, ledger.Find(FileFingerprint.Compute(talk).ClaimKey("c1", "u1"))?.VideoId);
     }
 
     [Fact]
@@ -465,10 +517,12 @@ public sealed class UploadSidecarsTests : IDisposable
             return id;
         }
 
-        public void Finish(string id, string videoId)
+        public void Finish(string id, string videoId) => SetPhase(id, UploadPhase.Done, videoId);
+
+        public void SetPhase(string id, UploadPhase phase, string? videoId)
         {
             var i = Items[id];
-            Items[id] = new UploadSnapshot(id, i.FilePath, i.Title, UploadPhase.Done, 100, 100, videoId, null);
+            Items[id] = new UploadSnapshot(id, i.FilePath, i.Title, phase, 100, 100, videoId, null);
             Changed?.Invoke(this, id);
         }
 
