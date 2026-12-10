@@ -112,6 +112,7 @@ public sealed class UploadedFiles
     private readonly string? _path;
     private readonly object _saveGate = new();
     internal Action<string, string> WriteSnapshot { get; init; } = File.WriteAllText;
+    private readonly Dictionary<string, (string VideoId, DateTimeOffset At)?> _awaitingFingerprint = new();
     private State _state = new();
 
     /// <param name="path">Null keeps nothing.</param>
@@ -146,6 +147,25 @@ public sealed class UploadedFiles
         Save();
     }
 
+    internal void AwaitFingerprint(string uploadId)
+    {
+        lock (_gate) _awaitingFingerprint[uploadId] = null;
+    }
+
+    internal void FinishFingerprint(string uploadId, PendingFile? file)
+    {
+        lock (_gate)
+        {
+            if (!_awaitingFingerprint.Remove(uploadId, out var completed) || file == null) return;
+            if (completed is { } done) Record(file, done.VideoId, done.At);
+            else _state.Pending[uploadId] = file;
+        }
+        Save();
+    }
+
+    private void Record(PendingFile file, string videoId, DateTimeOffset at) =>
+        _state.Done[file.Key] = new UploadedFile { VideoId = videoId, ChannelId = file.ChannelId, FileName = file.FileName, At = at };
+
     public bool IsPending(string uploadId)
     {
         lock (_gate) return _state.Pending.ContainsKey(uploadId);
@@ -156,8 +176,13 @@ public sealed class UploadedFiles
     {
         lock (_gate)
         {
+            if (_awaitingFingerprint.ContainsKey(uploadId))
+            {
+                _awaitingFingerprint[uploadId] ??= (videoId, at);
+                return true;
+            }
             if (!_state.Pending.Remove(uploadId, out var pending)) return false;
-            _state.Done[pending.Key] = new UploadedFile { VideoId = videoId, ChannelId = pending.ChannelId, FileName = pending.FileName, At = at };
+            Record(pending, videoId, at);
         }
 
         Save();
@@ -168,16 +193,25 @@ public sealed class UploadedFiles
     public void Drop(string uploadId)
     {
         bool removed;
-        lock (_gate) removed = _state.Pending.Remove(uploadId);
+        lock (_gate)
+        {
+            if (_awaitingFingerprint.GetValueOrDefault(uploadId) == null) _awaitingFingerprint.Remove(uploadId);
+            removed = _state.Pending.Remove(uploadId);
+        }
         if (removed) Save();
     }
 
     /// <summary>The video is gone from the server: the file is new again.</summary>
-    public void Forget(string key)
+    public UploadedFile? Forget(string key, string expectedVideoId)
     {
-        bool removed;
-        lock (_gate) removed = _state.Done.Remove(key);
-        if (removed) Save();
+        lock (_gate)
+        {
+            var current = _state.Done.GetValueOrDefault(key);
+            if (current?.VideoId != expectedVideoId) return current;
+            _state.Done.Remove(key);
+        }
+        Save();
+        return null;
     }
 
     private void Save()

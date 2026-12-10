@@ -181,6 +181,15 @@ public sealed record FileCheck(FileCheckState State, FileFingerprint? Fingerprin
 {
     /// <summary>The person asked to upload it again all the same.</summary>
     public bool UploadAnyway { get; init; }
+
+    internal string? GoneVideoId { get; init; }
+
+    internal FileCheck Apply(UploadedFiles ledger, string channelId, string userId)
+    {
+        if (GoneVideoId == null) return this;
+        var replacement = ledger.Forget(Fingerprint!.ClaimKey(channelId, userId), GoneVideoId);
+        return replacement == null ? this with { GoneVideoId = null } : new FileCheck(FileCheckState.Uploaded, Fingerprint, replacement.VideoId);
+    }
 }
 
 public static class TitlePatterns
