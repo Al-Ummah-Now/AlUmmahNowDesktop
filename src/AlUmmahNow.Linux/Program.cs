@@ -1,4 +1,5 @@
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Media;
@@ -8,6 +9,7 @@ using AlUmmahNow.App.Services;
 using AlUmmahNow.App.Updates;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge.Native;
+using AlUmmahNow.CoreBridge.Native.Duplicates;
 using AlUmmahNow.CoreBridge.Temporary;
 using AlUmmahNow.Platform.Linux;
 using AlUmmahNow.Linux;
@@ -113,8 +115,11 @@ app.OnActivate += async (_, _) =>
         updateStore, updateInstall, version, IsBusy, new DownloadPageDelivery(new ShellBrowserLauncher()));
     var closing = new CancellationTokenSource();
     app.OnShutdown += (_, _) => closing.Cancel();
-    var viewerLib = DemoHooks.ViewerLibrary(settings.Language);
-    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, viewerLib, viewerLib);
+    var viewerDemo = DemoHooks.ViewerLibrary(settings.Language);
+    var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowLinux/" + version, authSession, () => localizer.Language) : null;
+    IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
+    IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
+    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, libraryApi, duplicatesApi);
     viewer = window;
     try
     {

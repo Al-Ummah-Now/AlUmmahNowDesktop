@@ -211,4 +211,60 @@ public sealed class PlaylistDuplicatesViewModelTests
         Assert.Contains("العربية", captions);
         Assert.Contains("الإنجليزية", captions);
     }
+
+    [Fact]
+    public async Task Job_poller_delegates_to_core_poller_and_action_key_source_when_implemented()
+    {
+        var coreApi = new CoreCapableStubApi();
+        Assert.Equal("core-key-1", DuplicateActionKeys.NewKey(coreApi));
+
+        var updates = new List<DuplicateJobStatus>();
+        var initial = new DuplicateJob { Id = "j-core", Kind = DuplicateJobKind.Scan, Status = DuplicateJobStatus.Queued };
+        var final = await DuplicateJobPoller.PollUntilTerminalAsync(coreApi, initial, j => updates.Add(j.Status));
+
+        Assert.Equal(1, coreApi.CorePollerCalls);
+        Assert.Equal(0, coreApi.GetJobCalls);
+        Assert.Equal(DuplicateJobStatus.Succeeded, final.Status);
+        Assert.Equal(new[] { DuplicateJobStatus.Succeeded }, updates);
+    }
+
+    private sealed class CoreCapableStubApi : IDuplicatesApi, ICoreDuplicateJobPoller, ICoreDuplicateActionKeySource
+    {
+        public int CorePollerCalls { get; private set; }
+        public int GetJobCalls { get; private set; }
+
+        public string NewActionKey() => "core-key-1";
+
+        public Task<DuplicateJob> PollJobAsync(DuplicateJob initial, CancellationToken cancellationToken = default)
+        {
+            CorePollerCalls++;
+            return Task.FromResult(new DuplicateJob
+            {
+                Id = initial.Id,
+                Kind = initial.Kind,
+                Status = DuplicateJobStatus.Succeeded,
+                Processed = 2,
+                Total = 2,
+            });
+        }
+
+        public Task<DuplicateJob> GetJobAsync(string jobId, CancellationToken cancellationToken = default)
+        {
+            GetJobCalls++;
+            throw new NotImplementedException();
+        }
+
+        public Task<DuplicateGroupsPage> ListGroupsAsync(string? channelId = null, DuplicateConfidence? confidence = null, string? cursor = null, int limit = 25, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<DuplicateGroup> GetGroupAsync(string groupId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<DuplicateGroup> KeepAsync(string groupId, string revision, string? keeperId, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task DismissAsync(string groupId, string revision, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<DuplicateJob> RemoveGroupAsync(string groupId, string revision, string keeperId, IReadOnlyList<string> removeIds, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<DuplicateBulkPreview> PreviewBulkRemoveAsync(string? channelId, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<DuplicateJob> StartBulkRemoveAsync(string previewId, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<DuplicateJob> StartScanAsync(string? channelId, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<DuplicateTrashPage> ListTrashAsync(string? channelId = null, string? cursor = null, int limit = 25, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<DuplicateJob> RestoreTrashAsync(string videoId, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<DuplicatePlaylistEntriesPage> ListPlaylistEntriesAsync(DuplicatePlaylistCollectionType collectionType, string collectionId, string? cursor = null, int limit = 25, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<DuplicateJob> RemovePlaylistEntriesAsync(DuplicatePlaylistCollectionType collectionType, string collectionId, string revision, IReadOnlyList<DuplicatePlaylistRemoveGroup> groups, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    }
 }

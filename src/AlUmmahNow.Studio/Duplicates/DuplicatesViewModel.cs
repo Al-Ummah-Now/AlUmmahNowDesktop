@@ -861,7 +861,7 @@ public sealed partial class DuplicatesViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanRetryFailedJob));
     }
 
-    private static string NewKey() => Guid.NewGuid().ToString("N");
+    private string NewKey() => DuplicateActionKeys.NewKey(_api);
 
     public void Dispose() => _life.Cancel();
 }

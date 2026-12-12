@@ -6,6 +6,7 @@ using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Native;
+using AlUmmahNow.CoreBridge.Native.Duplicates;
 using AlUmmahNow.CoreBridge.Native.Studio;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Platform.Linux;
@@ -167,7 +168,8 @@ else
 {
     var core = new CoreStudioAccounts(environment.AuthIssuer, environment.StudioClientId, new LibSecretStore("alummahnow-studio"), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
     accounts = core;
-    transport = new CoreApiTransport(core, environment.VideosApi, userAgent, localizer.Language);
+    var coreTransport = new CoreApiTransport(core, environment.VideosApi, userAgent, () => localizer.Language);
+    transport = coreTransport;
     uploadServiceFor = account => new CoreUploadService(core, environment.VideosApi, userAgent, Path.Combine(stateDir, "uploads"), account);
     var session = new AccountsAuthSession(core);
     var http = new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language);
@@ -184,7 +186,7 @@ else
     siteApi = new StudioSiteClient(http);
     channelSettingsApi = new StudioChannelSettingsClient(http);
     projectsApi = new StudioProjectsClient(http);
-    duplicatesApi = new DuplicatesTransportClient(transport, () => localizer.Language);
+    duplicatesApi = new CoreDuplicatesApi(coreTransport);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;

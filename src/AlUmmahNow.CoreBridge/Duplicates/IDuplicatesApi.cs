@@ -13,8 +13,7 @@ namespace AlUmmahNow.CoreBridge.Duplicates
 {
     /// <summary>
     /// Duplicate video and playlist management client matching the AUN-DUPLICATES contract (/api/v1/duplicates/*).
-    /// Backed by AlUmmahNowCore (via <see cref="DuplicatesTransportClient"/> until Core #95 typed bindings release,
-    /// then bound directly to Core #95).
+    /// Backed directly by AlUmmahNowCore #95 (<c>CoreDuplicatesApi</c>) in production and <c>DemoDuplicatesApi</c> in demo scenes.
     /// </summary>
     public interface IDuplicatesApi
     {
@@ -33,6 +32,24 @@ namespace AlUmmahNow.CoreBridge.Duplicates
         Task<DuplicateJob> RemovePlaylistEntriesAsync(DuplicatePlaylistCollectionType collectionType, string collectionId, string revision, IReadOnlyList<DuplicatePlaylistRemoveGroup> groups, string idempotencyKey, CancellationToken cancellationToken = default);
     }
 
+    /// <summary>Implemented by Core #95's native duplicates client so polling runs through Core's shared poller.</summary>
+    public interface ICoreDuplicateJobPoller
+    {
+        Task<DuplicateJob> PollJobAsync(DuplicateJob initial, CancellationToken cancellationToken = default);
+    }
+
+    /// <summary>Implemented by Core #95's native duplicates client to mint idempotency keys via Core.</summary>
+    public interface ICoreDuplicateActionKeySource
+    {
+        string NewActionKey();
+    }
+
+    public static class DuplicateActionKeys
+    {
+        public static string NewKey(IDuplicatesApi? api) =>
+            api is ICoreDuplicateActionKeySource src ? src.NewActionKey() : Guid.NewGuid().ToString("D");
+    }
+
     /// <summary>Signed-in viewer personal library collections (Watch later + personal playlists) and viewer features.</summary>
     public interface IViewerLibraryApi
     {
@@ -41,8 +58,8 @@ namespace AlUmmahNow.CoreBridge.Duplicates
     }
 
     /// <summary>
-    /// Shared exponential-backoff poller for duplicate jobs: starts at 2 seconds, doubles each step with jitter,
-    /// capped at 30 seconds (AUN-DUPLICATES contract). Replaced by Core #95's shared poller once released.
+    /// Shared exponential-backoff poller for duplicate jobs: delegates to Core #95's shared poller when backed by
+    /// <see cref="ICoreDuplicateJobPoller"/>, and uses the matching 2s-to-30s jittered schedule in tests and demo mode.
     /// </summary>
     public static class DuplicateJobPoller
     {
@@ -68,6 +85,13 @@ namespace AlUmmahNow.CoreBridge.Duplicates
         {
             var current = initial ?? throw new ArgumentNullException(nameof(initial));
             if (current.IsTerminal) return current;
+
+            if (delay == null && api is ICoreDuplicateJobPoller corePoller)
+            {
+                current = await corePoller.PollJobAsync(current, cancellationToken).ConfigureAwait(false);
+                onUpdate?.Invoke(current);
+                return current;
+            }
 
             var wait = delay ?? ((d, ct) => Task.Delay(d, ct));
             var rng = new Random();

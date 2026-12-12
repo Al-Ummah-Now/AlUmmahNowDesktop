@@ -240,6 +240,7 @@ public class DisplayDigitsTests
         ["src/AlUmmahNow.CoreBridge/Studio/StudioApiClient.cs"] = "API query values and ISO dates",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioPlaylists.cs"] = "API query values",
         ["src/AlUmmahNow.CoreBridge/Duplicates/IDuplicatesApi.cs"] = "API query limit on the wire",
+        ["src/AlUmmahNow.CoreBridge.Native/Duplicates/CoreDuplicatesApi.cs"] = "ISO-8601 dates passed across Core FFI",
         ["src/AlUmmahNow.Studio/Demo/DemoStudioPlaylists.cs"] = "demo paging cursors",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioHttpClient.cs"] = "log message",
         ["src/AlUmmahNow.CoreBridge/Studio/ImportUploads.cs"] = "TUS upload headers",
