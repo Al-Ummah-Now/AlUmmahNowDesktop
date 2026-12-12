@@ -22,7 +22,7 @@ internal static class CaptionText
     internal static void CheckSourceSize(long size)
     {
         if (size > MaxSourceBytes)
-            throw new FormatException(FormattableString.Invariant($"The caption file is {size:N0} bytes on disk and exceeds the 1 MiB UTF-8 limit"));
+            throw new FormatException("Caption source exceeds the maximum encoded file size");
     }
 
     internal static string Read(string path)
@@ -83,7 +83,7 @@ internal static class CaptionText
         {
             var size = Encoding.UTF8.GetByteCount(text);
             if (size > MaxBytes)
-                throw new FormatException(FormattableString.Invariant($"The captions are {size:N0} UTF-8 bytes (limit {MaxBytes:N0} bytes)"));
+                throw new FormatException("Decoded captions exceed the 1 MiB UTF-8 limit");
             if (string.IsNullOrWhiteSpace(text)) throw new FormatException("The caption file is empty");
         }
         return text;
