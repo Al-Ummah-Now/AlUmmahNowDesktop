@@ -72,6 +72,28 @@ namespace AlUmmahNow.App.ViewModels
         public static string SignalsSummary(Localizer l, IReadOnlyList<DuplicateSignal> signals) =>
             l.Join(signals.Select(s => Signal(l, s)).Where(s => s.Length > 0));
 
+        /// <summary>
+        /// Single flat metadata line for a duplicate group card (video count, channel names, match reasons).
+        /// Joining in one call avoids nested FSI isolates that cause UAX #9 to resolve the outer isolate as LTR.
+        /// </summary>
+        public static string GroupMeta(Localizer l, DuplicateGroupSummary group)
+        {
+            var parts = new List<string> { VideosCount(l, group.MemberCount) };
+            foreach (var ch in group.Channels)
+            {
+                var name = ch.NameFor(l.Language);
+                if (!string.IsNullOrEmpty(name)) parts.Add(name);
+            }
+
+            foreach (var s in group.Signals)
+            {
+                var label = Signal(l, s);
+                if (!string.IsNullOrEmpty(label)) parts.Add(label);
+            }
+
+            return l.Join(parts);
+        }
+
         public static string Visibility(Localizer l, string? visibility) => visibility switch
         {
             "public" => l["duplicates.visibility.public"],

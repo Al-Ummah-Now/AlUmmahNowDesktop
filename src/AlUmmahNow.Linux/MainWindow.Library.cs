@@ -196,7 +196,7 @@ public sealed partial class MainWindow
         card.AddCssClass("update-card");
 
         var head = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
-        var heading = Gtk.Label.New(_localizer.Join(Localizer.Isolate(vm.Title), _localizer["duplicates.playlist.heading"]));
+        var heading = Gtk.Label.New(_localizer.Join(vm.Title, _localizer["duplicates.playlist.heading"]));
         heading.SetHalign(Gtk.Align.Start);
         heading.SetHexpand(true);
         heading.AddCssClass("title-3");
