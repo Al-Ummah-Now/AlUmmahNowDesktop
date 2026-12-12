@@ -28,6 +28,17 @@ public sealed class SidecarScannerTests : IDisposable
     private VideoSidecars Scan(string video) => SidecarScanner.Scan(new[] { video })[video];
 
     [Fact]
+    public void Empty_duplicate_does_not_shadow_a_regional_Arabic_vtt()
+    {
+        var talk = Video("talk.mp4");
+        Write("talk.ar_EG.srt", "");
+        Write("talk.ar_EG.vtt", "WEBVTT\n\n00:00.000 --> 00:01.000\nمرحبا بكم");
+        var track = Assert.Single(Scan(talk).Captions);
+        Assert.Equal("ar-eg", track.Language);
+        Assert.EndsWith(".vtt", track.Path);
+    }
+
+    [Fact]
     public void Captions_chapters_and_a_thumbnail_named_after_the_video_are_its_own()
     {
         var talk = Video("talk.mp4");

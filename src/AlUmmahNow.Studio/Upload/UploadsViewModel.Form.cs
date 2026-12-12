@@ -300,7 +300,7 @@ public sealed partial class UploadsViewModel
     }
 
     /// <summary>The largest caption file the server takes as a subtitle track.</summary>
-    public const int MaxCaptionBytes = 1024 * 1024;
+    public const int MaxCaptionBytes = CaptionText.MaxBytes;
 
     /// <summary>How long chapters wait for the video to be processed before they are given up.</summary>
     public static readonly TimeSpan ChaptersWait = TimeSpan.FromHours(12);
@@ -320,10 +320,9 @@ public sealed partial class UploadsViewModel
             var leftOut = false;
             try
             {
-                var info = new FileInfo(caption.Path);
-                if (info.Exists && info.Length > 0 && info.Length <= MaxCaptionBytes) bytes = await File.ReadAllBytesAsync(caption.Path).ConfigureAwait(false);
+                bytes = await Task.Run(() => System.Text.Encoding.UTF8.GetBytes(CaptionText.Read(caption.Path))).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
             {
                 Logger.Warn("a caption file beside a video could not be read", ex);
             }

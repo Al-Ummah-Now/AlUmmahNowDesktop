@@ -119,9 +119,10 @@ public sealed partial class UploadsViewModel
         }
 
         if (!TranslateCaptions) return;
-        var source = step.TranscribeLanguage ?? SiteLanguages.FirstOrDefault(own.Contains);
+        var source = step.TranscribeLanguage ?? ImportMetadata.TranslationSource(own, SiteLanguages);
         if (source == null) return;
-        step.TranslateTo = SiteLanguages.Where(l => l != source && !own.Contains(l)).ToList();
+        var present = own.Select(ImportMetadata.BaseLanguage).ToHashSet();
+        step.TranslateTo = SiteLanguages.Where(l => l != ImportMetadata.BaseLanguage(source) && !present.Contains(l)).ToList();
         // From the file's own captions: they are the source once sent; from a transcript: once it is sent
         if (step.TranscribeModel == null && step.TranslateTo.Count > 0) step.TranslateFrom = source;
     }

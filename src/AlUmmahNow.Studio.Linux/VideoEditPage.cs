@@ -947,6 +947,9 @@ public sealed class VideoEditPage
         var form = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         var language = Gtk.DropDown.NewFromStrings(languages.Select(c => LanguageName(c)).Prepend(_l["studio.edit.subtitles.chooseLanguage"]).ToArray());
         form.Append(Ui.LabelledAbove(_l["studio.edit.subtitles.language"], language));
+        var custom = Gtk.Entry.New();
+        custom.SetMaxLength(35);
+        form.Append(Ui.LabelledAbove(_l["studio.edit.subtitles.languageTag"], custom));
         (string Name, byte[] Bytes)? file = null;
         var fileLabel = Ui.Label("", dim: true);
         var pick = Ui.Button(_l["studio.edit.subtitles.selectFile"], async () =>
@@ -962,7 +965,7 @@ public sealed class VideoEditPage
         form.Append(isDefault);
         if (!await FormAsync(_l["studio.edit.subtitles.upload"], form, _l["studio.edit.subtitles.upload"])) return;
         var i = (int)language.GetSelected();
-        var problem = await s.UploadAsync(i <= 0 ? null : languages[i - 1], isDefault.GetActive(), file?.Name, file?.Bytes);
+        var problem = await s.UploadAsync(!string.IsNullOrWhiteSpace(custom.GetText()) ? custom.GetText() : i <= 0 ? null : languages[i - 1], isDefault.GetActive(), file?.Name, file?.Bytes);
         if (problem != null) s.Note = new EditNote(problem, true);
     }
 
@@ -1444,11 +1447,16 @@ public sealed class VideoEditPage
     // ---- Scenes --------------------------------------------------------------------------------------------------------
 
     /// <summary>CI's "edit" scene: change a title, then Back asks whether to discard it.</summary>
-    public void RunEditScene()
+    public void RunEditScene(string scene)
     {
         GLib.Functions.TimeoutAdd(0, 100, () =>
         {
             if (!_built) return true;
+            if (scene == "subtitle-upload")
+            {
+                _ = UploadSubtitleAsync();
+                return false;
+            }
             _vm.TitleEn += " ";
             _ = BackAsync();
             return false;

@@ -365,7 +365,7 @@ public sealed class VideoEditTests : IDisposable
         var s = new SubtitlesViewModel(Context());
         Assert.Equal("studio.edit.subtitles.completeAllFields", (await s.UploadAsync(null, false, "a.srt", new byte[1]))!.Key);
         Assert.Equal("studio.edit.subtitles.supportedFormats", (await s.UploadAsync("ar", false, "a.txt", new byte[1]))!.Key);
-        Assert.Equal("studio.edit.subtitles.supportedFormats", (await s.UploadAsync("ar", false, "a.vtt", new byte[SubtitlesViewModel.MaxFileBytes + 1]))!.Key);
+        Assert.Equal("studio.edit.subtitles.encodingOrSize", (await s.UploadAsync("ar", false, "a.vtt", Encoding.UTF8.GetBytes(new string('ب', SubtitlesViewModel.MaxFileBytes / 2 + 1))))!.Key);
         Assert.Empty(_server.Requests);
 
         _server.On("POST /v1/api/videos/v1/subtitles", 200, """{"success":true}""");

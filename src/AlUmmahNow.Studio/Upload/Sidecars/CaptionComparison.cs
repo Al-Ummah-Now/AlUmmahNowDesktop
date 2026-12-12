@@ -12,6 +12,14 @@ internal static class CaptionComparison
     private static readonly Regex Spaces = new(@"[ \t]+");
     private static readonly Regex Blocks = new(@"\n{2,}");
 
+    // A positive signal for competing candidates. The server performs full cue validation.
+    private const string Clock = @"(?:[0-9]{1,2}:)?[0-5][0-9]:[0-5][0-9](?:[.,][0-9]{1,3})?";
+    private static readonly Regex Cue = new($@"(?m)^[ \t]*{Clock}[ \t]*(?:-->|,)[ \t]*{Clock}[^\n]*\n[ \t]*\S",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    public static bool HasTimedCue(string text) => Cue.IsMatch(text.ReplaceLineEndings("\n")
+        .Replace("\uFEFF", "").Replace("\u200E", "").Replace("\u200F", ""));
+
     public static string Normalize(string path, string content)
     {
         var text = string.Join('\n', content.TrimStart('\uFEFF').ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim())).Trim();
