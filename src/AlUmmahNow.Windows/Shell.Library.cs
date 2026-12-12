@@ -2,6 +2,7 @@ using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.Contrast;
 using AlUmmahNow.CoreBridge.Duplicates;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -127,7 +128,7 @@ public sealed partial class Shell
     private async Task<bool> AskLibraryConfirmAsync(string key, object[] args)
     {
         if (_root.XamlRoot is not { } root) return false;
-        var heading = args.Length == 0 ? _localizer[key + ".heading"] : _localizer.Format(key + ".heading", args);
+        var heading = DuplicateText.ConfirmHeading(_localizer, key, args);
         var dialog = new ContentDialog
         {
             XamlRoot = root,
@@ -162,7 +163,7 @@ public sealed partial class Shell
         });
         info.Children.Add(new TextBlock
         {
-            Text = _localizer.Format("duplicates.library.videosCount", col.VideoCount),
+            Text = DuplicateText.VideosCount(_localizer, col.VideoCount),
             Foreground = ViewerTheme.Brush("TextMuted", IsDark, HighContrastRole.Text),
         });
         grid.Children.Add(info);
@@ -295,12 +296,33 @@ public sealed partial class Shell
                     var ctrls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
                     if (isKeeper)
                     {
-                        ctrls.Children.Add(new TextBlock
+                        var keptRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+                        keptRow.Children.Add(new FontIcon
                         {
-                            Text = _localizer["duplicates.playlist.keptEntry"],
-                            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                            Glyph = "\uE73E",
+                            FontSize = 12,
+                            Foreground = ViewerTheme.Brush("Primary", IsDark, HighContrastRole.HighlightText),
                             VerticalAlignment = VerticalAlignment.Center,
                         });
+                        keptRow.Children.Add(new TextBlock
+                        {
+                            Text = _localizer["duplicates.playlist.keptEntry"],
+                            FontSize = 12,
+                            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                            Foreground = ViewerTheme.Brush("Primary", IsDark, HighContrastRole.HighlightText),
+                            VerticalAlignment = VerticalAlignment.Center,
+                        });
+                        var badge = new Border
+                        {
+                            CornerRadius = new CornerRadius(12),
+                            Padding = new Thickness(10, 4, 10, 4),
+                            BorderThickness = new Thickness(0),
+                            Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(44, 0xF4, 0xAE, 0x3A), HighContrastRole.Highlight),
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Child = keptRow,
+                        };
+                        AutomationName(badge, _localizer["duplicates.playlist.keptEntry"]);
+                        ctrls.Children.Add(badge);
                     }
                     else
                     {

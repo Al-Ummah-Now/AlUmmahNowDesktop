@@ -314,7 +314,7 @@ public sealed class DuplicatesPage
         info.Append(titleRow);
 
         var channelNames = _l.Join(group.Channels.Select(c => c.NameFor(_l.Language)));
-        var countLabel = _l.Format("duplicates.group.videosCount", group.MemberCount);
+        var countLabel = DuplicateText.VideosCount(_l, group.MemberCount);
         var signalText = DuplicateText.SignalsSummary(_l, group.Signals);
         info.Append(Ui.Label(_l.Join(countLabel, channelNames, signalText), dim: true));
         row.Append(info);
@@ -430,17 +430,31 @@ public sealed class DuplicatesPage
         AppendField(body, _l["duplicates.compare.playlists"], playlistsText);
 
         var footer = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
-        if (!isKeeper && _vm.CanKeepOrDismiss)
+        if (isKeeper)
+        {
+            var keptPill = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+            keptPill.AddCssClass("dup-kept-status");
+            keptPill.SetValign(Gtk.Align.Center);
+            var icon = Gtk.Image.NewFromIconName("object-select-symbolic");
+            icon.SetPixelSize(14);
+            keptPill.Append(icon);
+            var keptLabel = Gtk.Label.New(_l["duplicates.playlist.keptEntry"]);
+            keptPill.Append(keptLabel);
+            Ui.Say(keptPill, _l["duplicates.playlist.keptEntry"]);
+            footer.Append(keptPill);
+
+            if (isPinned && _vm.CanKeepOrDismiss)
+            {
+                var clear = Ui.Button(_l["duplicates.clearPin"], () => _ = _vm.ClearPinAsync());
+                Ui.SayButton(clear, _l["duplicates.clearPin"]);
+                footer.Append(clear);
+            }
+        }
+        else if (_vm.CanKeepOrDismiss)
         {
             var keep = Ui.Button(_l["duplicates.keepThisOne"], () => _ = _vm.KeepAsync(member.Id));
             Ui.SayButton(keep, _l["duplicates.keepThisOne"] + ": " + member.TitleFor(_l.Language));
             footer.Append(keep);
-        }
-        else if (isPinned && _vm.CanKeepOrDismiss)
-        {
-            var clear = Ui.Button(_l["duplicates.clearPin"], () => _ = _vm.ClearPinAsync(), "flat");
-            Ui.SayButton(clear, _l["duplicates.clearPin"]);
-            footer.Append(clear);
         }
 
         if (!isKeeper)

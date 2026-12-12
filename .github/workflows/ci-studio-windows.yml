@@ -403,6 +403,15 @@ jobs:
             ./scripts/windows-studio-shot.ps1 $exe $lang light 1440x900 $scene $name $out videos
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
           } }
+          # Duplicates (AUN-DUPLICATES): dark window-only review frames (list, compare wide/narrow, bulk, zero-match, trash, job, empty, error, playlist cleanup).
+          foreach ($lang in $langs) {
+            foreach ($shot in @(@("duplicates","","1440x900"), @("duplicates","duplicates-compare","1440x900"), @("duplicates","duplicates-compare","1024x700"), @("duplicates","duplicates-bulk","1440x900"), @("duplicates","duplicates-bulk-empty","1440x900"), @("duplicates","duplicates-trash","1440x900"), @("duplicates","duplicates-job","1440x900"), @("duplicates","duplicates-empty","1440x900"), @("duplicates","duplicates-error","1440x900"), @("playlists","playlists-duplicates","1440x900"))) {
+              $state = if ($shot[1]) { $shot[1] } else { "closed" }
+              $name = "windows-$($shot[0])-$state-$lang-dark-$($shot[2])"
+              ./scripts/windows-studio-shot.ps1 $exe $lang dark $shot[2] $shot[1] $name $out $shot[0]
+              if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+            }
+          }
           # A channel and accounts with a picture of their own.
           foreach ($lang in $langs) {
             $name = "windows-settings-avatar-$lang-dark-1440x900"

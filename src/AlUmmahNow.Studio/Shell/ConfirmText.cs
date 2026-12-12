@@ -1,4 +1,5 @@
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.App.ViewModels;
 
 namespace AlUmmahNow.Studio.Shell;
 
@@ -12,6 +13,9 @@ public sealed record ConfirmText(string Heading, string Body, string Ok, string 
     public static ConfirmText Of(Localizer l, string key, object[] args)
     {
         var shown = args.Select(a => a is string s && s.StartsWith("studio.", StringComparison.Ordinal) ? (object)l[s] : a).ToArray();
-        return new ConfirmText(l.Format(key + ".heading", shown), l.Format(key, shown), l[key + ".ok"], l["common.cancel"]);
+        var heading = key.StartsWith("duplicates.", StringComparison.Ordinal)
+            ? DuplicateText.ConfirmHeading(l, key, shown)
+            : l.Format(key + ".heading", shown);
+        return new ConfirmText(heading, l.Format(key, shown), l[key + ".ok"], l["common.cancel"]);
     }
 }

@@ -212,6 +212,54 @@ public sealed class PlaylistDuplicatesViewModelTests
         Assert.Contains("الإنجليزية", captions);
     }
 
+    [Theory]
+    [InlineData(1, "مرئي واحد")]
+    [InlineData(2, "مرئيان")]
+    [InlineData(3, "٣ مرئيات")]
+    [InlineData(11, "١١ مرئيًا")]
+    [InlineData(100, "١٠٠ مرئي")]
+    public void Arabic_duplicate_video_counts_follow_plural_rules(int count, string expected)
+    {
+        var ar = new Localizer("ar");
+        Assert.Equal(expected, DuplicateText.VideosCount(ar, count));
+    }
+
+    [Fact]
+    public void Arabic_bulk_and_confirm_counts_follow_plural_and_agreement_rules()
+    {
+        var ar = new Localizer("ar");
+        Assert.Equal(
+            "سيُنقل مرئي مكرّر واحد ضمن مجموعة مطابقة واحدة إلى سلة المحذوفات، مع الاحتفاظ بالمرئي المقترح أو المثبّت.",
+            DuplicateText.BulkSummary(ar, new DuplicateBulkPreview { GroupCount = 1, VideoCount = 1 }));
+        Assert.Equal(
+            "سيُنقل مرئيان مكرّران ضمن مجموعة مطابقة واحدة إلى سلة المحذوفات، مع الاحتفاظ بالمرئي المقترح أو المثبّت.",
+            DuplicateText.BulkSummary(ar, new DuplicateBulkPreview { GroupCount = 1, VideoCount = 2 }));
+        Assert.Equal(
+            "ستُنقل ٣ مرئيات مكرّرة ضمن مجموعتين مطابقتين إلى سلة المحذوفات، مع الاحتفاظ بمرئي واحد مقترح أو مثبّت في كل مجموعة.",
+            DuplicateText.BulkSummary(ar, new DuplicateBulkPreview { GroupCount = 2, VideoCount = 3 }));
+        Assert.Equal(
+            "سيُنقل ١١ مرئيًا مكرّرًا ضمن ٣ مجموعات مطابقة إلى سلة المحذوفات، مع الاحتفاظ بمرئي واحد مقترح أو مثبّت في كل مجموعة.",
+            DuplicateText.BulkSummary(ar, new DuplicateBulkPreview { GroupCount = 3, VideoCount = 11 }));
+        Assert.Equal(
+            "سيُنقل ١٠٠ مرئي مكرّر ضمن ١٠٠ مجموعة مطابقة إلى سلة المحذوفات، مع الاحتفاظ بمرئي واحد مقترح أو مثبّت في كل مجموعة.",
+            DuplicateText.BulkSummary(ar, new DuplicateBulkPreview { GroupCount = 100, VideoCount = 100 }));
+
+        Assert.Equal("نقل مرئي واحد إلى سلة المحذوفات؟", DuplicateText.RemoveConfirmHeading(ar, 1));
+        Assert.Equal("نقل مرئيين إلى سلة المحذوفات؟", DuplicateText.RemoveConfirmHeading(ar, 2));
+        Assert.Equal("نقل ٣ مرئيات إلى سلة المحذوفات؟", DuplicateText.RemoveConfirmHeading(ar, 3));
+        Assert.Equal("نقل ١١ مرئيًا إلى سلة المحذوفات؟", DuplicateText.RemoveConfirmHeading(ar, 11));
+        Assert.Equal("نقل ١٠٠ مرئي إلى سلة المحذوفات؟", DuplicateText.RemoveConfirmHeading(ar, 100));
+
+        Assert.Equal("إزالة تكرار واحد؟", DuplicateText.PlaylistRemoveConfirmHeading(ar, 1));
+        Assert.Equal("إزالة تكرارين؟", DuplicateText.PlaylistRemoveConfirmHeading(ar, 2));
+        Assert.Equal("إزالة ٣ تكرارات؟", DuplicateText.PlaylistRemoveConfirmHeading(ar, 3));
+        Assert.Equal("إزالة ١١ تكرارًا؟", DuplicateText.PlaylistRemoveConfirmHeading(ar, 11));
+        Assert.Equal("إزالة ١٠٠ تكرار؟", DuplicateText.PlaylistRemoveConfirmHeading(ar, 100));
+
+        // Grammatical feminine agreement on confirmation expiry.
+        Assert.StartsWith("تنتهي صلاحية هذا التأكيد", ar["duplicates.bulk.expires"]);
+    }
+
     [Fact]
     public async Task Job_poller_delegates_to_core_poller_and_action_key_source_when_implemented()
     {

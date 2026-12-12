@@ -145,13 +145,19 @@ public sealed class PlaylistDuplicatesView
 
             if (isKeeper)
             {
-                var badge = Gtk.Label.New(_l["duplicates.playlist.keptEntry"]);
-                badge.AddCssClass("dup-keeper-badge");
+                var badge = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+                badge.AddCssClass("dup-kept-status");
+                badge.SetValign(Gtk.Align.Center);
+                var icon = Gtk.Image.NewFromIconName("object-select-symbolic");
+                icon.SetPixelSize(14);
+                badge.Append(icon);
+                badge.Append(Gtk.Label.New(_l["duplicates.playlist.keptEntry"]));
+                Ui.Say(badge, _l["duplicates.playlist.keptEntry"]);
                 row.Append(badge);
             }
             else
             {
-                var keepBtn = Ui.Button(_l["duplicates.playlist.keepEntry"], () => _vm.SetKeeper(group.VideoId, entry.Id), "flat");
+                var keepBtn = Ui.Button(_l["duplicates.playlist.keepEntry"], () => _vm.SetKeeper(group.VideoId, entry.Id));
                 Ui.SayButton(keepBtn, _l["duplicates.playlist.keepEntry"] + ": " + posText);
                 row.Append(keepBtn);
 
