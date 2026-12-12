@@ -36,6 +36,7 @@ public sealed class DuplicatesPage
     private readonly Gtk.Box _contentHost = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
     private readonly Gtk.Button _loadMore;
     private bool _syncing;
+    private bool _renderScheduled;
 
     public DuplicatesPage(Localizer l, DuplicatesViewModel vm, Gtk.Window window)
     {
@@ -118,15 +119,27 @@ public sealed class DuplicatesPage
         Ui.SayButton(_loadMore, l["duplicates.loadMore"]);
         _page.Append(_loadMore);
 
-        _vm.PropertyChanged += (_, _) => Render();
+        _vm.PropertyChanged += (_, _) => ScheduleRender();
         _window.OnNotify += (sender, e) =>
         {
-            if (e.Pspec.GetName() is "default-width" or "maximized" && _vm.SelectedGroup != null) Render();
+            if (e.Pspec.GetName() is "default-width" or "maximized" && _vm.SelectedGroup != null) ScheduleRender();
         };
         Render();
     }
 
     public Gtk.Widget Root { get; }
+
+    private void ScheduleRender()
+    {
+        if (_renderScheduled) return;
+        _renderScheduled = true;
+        GLib.Functions.IdleAdd(0, () =>
+        {
+            _renderScheduled = false;
+            Render();
+            return false;
+        });
+    }
 
     private void RebuildChannelFilter()
     {
@@ -387,13 +400,13 @@ public sealed class DuplicatesPage
 
     private Gtk.Widget BuildMemberCard(DuplicateGroup group, DuplicateVideoSummary member)
     {
-        var body = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+        var body = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         var isKeeper = member.Id == group.ActiveKeeperId;
         var isPinned = member.Id == group.PinnedKeeperId;
 
         var head = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
-        head.Append(Ui.Thumbnail(member.ThumbnailUrl, 128, 72));
-        var headRight = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+        head.Append(Ui.Thumbnail(member.ThumbnailUrl, 112, 63));
+        var headRight = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         headRight.SetHexpand(true);
         headRight.SetValign(Gtk.Align.Center);
 
@@ -418,16 +431,18 @@ public sealed class DuplicatesPage
 
         // Repeated field labels so stacked comparison on narrow widths stays self-contained.
         var unavailable = _l["duplicates.compare.unavailable"];
-        AppendField(body, _l["duplicates.compare.duration"], member.DurationSeconds is double d ? _l.Duration(d) : unavailable);
-        AppendField(body, _l["duplicates.compare.sourceSize"], member.SizeBytes is long b ? _l.Bytes(b) : unavailable);
-        AppendField(body, _l["duplicates.compare.views"], _l.Views(member.Views));
-        AppendField(body, _l["duplicates.compare.uploadedAt"], member.UploadedAt != DateTimeOffset.MinValue ? _l.Date(member.UploadedAt) : unavailable);
-        AppendField(body, _l["duplicates.compare.visibility"], DuplicateText.Visibility(_l, member.Visibility));
-        AppendField(body, _l["duplicates.compare.captions"], DuplicateText.CaptionLanguages(_l, member.CaptionLanguages));
+        var fields = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        AppendField(fields, _l["duplicates.compare.duration"], member.DurationSeconds is double d ? _l.Duration(d) : unavailable);
+        AppendField(fields, _l["duplicates.compare.sourceSize"], member.SizeBytes is long b ? _l.Bytes(b) : unavailable);
+        AppendField(fields, _l["duplicates.compare.views"], _l.Views(member.Views));
+        AppendField(fields, _l["duplicates.compare.uploadedAt"], member.UploadedAt != DateTimeOffset.MinValue ? _l.Date(member.UploadedAt) : unavailable);
+        AppendField(fields, _l["duplicates.compare.visibility"], DuplicateText.Visibility(_l, member.Visibility));
+        AppendField(fields, _l["duplicates.compare.captions"], DuplicateText.CaptionLanguages(_l, member.CaptionLanguages));
         var playlistsText = member.Playlists.Count == 0
             ? _l["duplicates.compare.none"]
             : _l.Join(member.Playlists.Select(p => p.TitleFor(_l.Language)));
-        AppendField(body, _l["duplicates.compare.playlists"], playlistsText);
+        AppendField(fields, _l["duplicates.compare.playlists"], playlistsText);
+        body.Append(fields);
 
         var footer = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
         if (isKeeper)

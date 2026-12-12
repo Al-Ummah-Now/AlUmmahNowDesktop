@@ -824,7 +824,11 @@ public sealed partial class App : Application
                 else if (ServerProjectScenes.Is(act)) await ServerProjectScenes.RunAsync(serverProjectVm, act);
                 else if (act.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(act);
                 else if (act.StartsWith("comments-", StringComparison.Ordinal)) await comments.RunSceneAsync(act);
-                else if (act.StartsWith("playlists", StringComparison.Ordinal)) playlistsScene = await playlists.RunSceneAsync(act, demoPlaylists);
+                else if (act.StartsWith("playlists", StringComparison.Ordinal))
+                {
+                    playlistsScene = await playlists.RunSceneAsync(act, demoPlaylists);
+                    await Task.Delay(500);
+                }
                 else if (AlUmmahNow.Studio.Demo.SiteScenes.Is(act))
                 {
                     await AlUmmahNow.Studio.Demo.SiteScenes.RunAsync(siteVm, act, localizer.Language);
@@ -838,7 +842,11 @@ public sealed partial class App : Application
                 }
                 else if (act == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) await analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
                 else if (act.StartsWith("posts", StringComparison.Ordinal)) await RunPostsSceneAsync(act);
-                else if (DuplicatesScenes.Is(act)) await DuplicatesScenes.RunAsync(duplicatesVm, demoDuplicates, act);
+                else if (DuplicatesScenes.Is(act))
+                {
+                    await DuplicatesScenes.RunAsync(duplicatesVm, demoDuplicates, act);
+                    await Task.Delay(500);
+                }
                 else if (AlUmmahNow.Studio.Demo.SocialScenes.Is(act))
                 {
                     await AlUmmahNow.Studio.Demo.SocialScenes.RunAsync(socialVm, act, localizer.Language);
