@@ -277,7 +277,7 @@ namespace AlUmmahNow.App.ViewModels
             FailedJob = null;
             try
             {
-                var key = Guid.NewGuid().ToString("N");
+                var key = DuplicateActionKeys.NewKey(_api);
                 var job = await _api.RemovePlaylistEntriesAsync(_collectionType, _collectionId, Revision, payload, key, _life.Token);
                 _lastFailedGroups = payload;
                 TrackJob(job);

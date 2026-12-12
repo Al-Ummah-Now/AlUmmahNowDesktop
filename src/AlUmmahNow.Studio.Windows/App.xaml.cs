@@ -8,6 +8,7 @@ using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.Contrast;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Native;
+using AlUmmahNow.CoreBridge.Native.Duplicates;
 using AlUmmahNow.CoreBridge.Native.Studio;
 using AlUmmahNow.CoreBridge.Passkeys;
 using AlUmmahNow.Platform.Windows;
@@ -227,7 +228,8 @@ public sealed partial class App : Application
             var passkeys = new PasskeyFlows(new NativePasskeyClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, environment.AuthIssuer, userAgent), new WindowsWebAuthn(() => hwnd));
             var core = new CoreStudioAccounts(environment.AuthIssuer, environment.StudioClientId, new DpapiSecureStore(Path.Combine(dataRoot, "secure")), new ShellBrowserLauncher(), localizer["auth.browser.done"], passkeys: passkeys);
             accounts = core;
-            transport = new CoreApiTransport(core, environment.VideosApi, userAgent, localizer.Language);
+            var coreTransport = new CoreApiTransport(core, environment.VideosApi, userAgent, () => localizer.Language);
+            transport = coreTransport;
             uploadServiceFor = account => new CoreUploadService(core, environment.VideosApi, userAgent, Path.Combine(dataRoot, "uploads"), account);
             var session = new AccountsAuthSession(core);
             var http = new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language);
@@ -245,7 +247,7 @@ public sealed partial class App : Application
             siteApi = new StudioSiteClient(http);
             channelSettingsApi = new StudioChannelSettingsClient(http);
             projectsApi = new StudioProjectsClient(http);
-            duplicatesApi = new DuplicatesTransportClient(transport, () => localizer.Language);
+            duplicatesApi = new CoreDuplicatesApi(coreTransport);
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;

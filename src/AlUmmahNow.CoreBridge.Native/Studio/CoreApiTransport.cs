@@ -12,14 +12,23 @@ namespace AlUmmahNow.CoreBridge.Native.Studio;
 public sealed class CoreApiTransport : IApiTransport
 {
     private readonly CoreStudioAccounts _accounts;
-    private readonly ApiClientConfig _config;
+    private readonly string _baseUrl;
+    private readonly string _userAgent;
+    private readonly Func<string?> _locale;
     private readonly object _gate = new();
-    private (string UserId, ApiClient Client)? _client;
+    private (string UserId, string? Locale, ApiClient Client)? _client;
 
     public CoreApiTransport(CoreStudioAccounts accounts, Uri videosApi, string userAgent, string? locale)
+        : this(accounts, videosApi, userAgent, () => locale)
+    {
+    }
+
+    public CoreApiTransport(CoreStudioAccounts accounts, Uri videosApi, string userAgent, Func<string?> locale)
     {
         _accounts = accounts;
-        _config = new ApiClientConfig(videosApi.AbsoluteUri.TrimEnd('/'), userAgent, locale, 30_000, 3, AunClient.FromUserAgent(userAgent));
+        _baseUrl = videosApi.AbsoluteUri.TrimEnd('/');
+        _userAgent = userAgent;
+        _locale = locale;
     }
 
     public async Task<string> SendAsync(ApiRequest request, CancellationToken cancellationToken = default)
@@ -61,16 +70,19 @@ public sealed class CoreApiTransport : IApiTransport
         }
     }
 
-    private ApiClient Client()
+    internal ApiClient Client()
     {
         var active = _accounts.Active ?? throw new AuthRequiredException("Not signed in");
+        var locale = _locale();
         lock (_gate)
         {
-            if (_client is { } c && c.UserId == active.UserId) return c.Client;
+            if (_client is { } c && c.UserId == active.UserId && string.Equals(c.Locale, locale, StringComparison.Ordinal))
+                return c.Client;
             try
             {
-                var created = _accounts.Manager.ApiClient(_config, active.UserId);
-                _client = (active.UserId, created);
+                var config = new ApiClientConfig(_baseUrl, _userAgent, locale, 30_000, 3, AunClient.FromUserAgent(_userAgent));
+                var created = _accounts.Manager.ApiClient(config, active.UserId);
+                _client = (active.UserId, locale, created);
                 return created;
             }
             catch (AunException.Unauthorized ex)
@@ -84,13 +96,16 @@ public sealed class CoreApiTransport : IApiTransport
     {
         AunException.Unauthorized u => new AuthRequiredException(what + ": " + u.@detail),
         AunException.RateLimited r => new RateLimitedException(TimeSpan.FromMilliseconds(r.@retryAfterMs ?? 5000)),
+        AunException.Api a when a.@status == 401 => new AuthRequiredException(what + ": " + a.@body.Message),
+        AunException.Api a when a.@status == 429 => new RateLimitedException(TimeSpan.FromSeconds(a.@body.RetryAfter ?? 5)),
+        AunException.Api a => StudioApiException.FromServer(what + " failed: HTTP " + a.@status + " " + a.@body.Message, a.@status, a.@body.Code, inner: ex),
         // 402 upgrade_required and 404 feature_off carry their code: the UI hides the entry point for them.
         AunException.Http h => StudioApiException.FromServer(what + " failed: HTTP " + h.@status + " " + h.@detail, h.@status, h.@code ?? StudioApiException.CodeFromBody(h.@detail), inner: ex),
         AunException.Forbidden f => StudioApiException.FromServer(what + " is not allowed: " + f.@detail, 403, f.@code ?? StudioApiException.CodeFromBody(f.@detail), inner: ex),
         // The core keeps a short body without a message as the detail: {"success":false,"code":"feature_off"}.
         AunException.NotFound n => StudioApiException.FromServer(what + " not found: " + n.@detail, 404, n.@code ?? StudioApiException.CodeFromBody(n.@detail), inner: ex),
-        AunException.Conflict c => StudioApiException.FromServer(what + " conflict: " + c.@detail, 409, StudioApiException.CodeFromBody(c.@detail), inner: ex),
-        AunException.InvalidInput i => StudioApiException.FromServer(what + " rejected: " + i.@detail, 400, StudioApiException.CodeFromBody(i.@detail), inner: ex),
+        AunException.Conflict c => StudioApiException.FromServer(what + " conflict: " + c.@detail, 409, c.@code ?? StudioApiException.CodeFromBody(c.@detail), inner: ex),
+        AunException.InvalidInput i => StudioApiException.FromServer(what + " rejected: " + i.@detail, 400, i.@code ?? StudioApiException.CodeFromBody(i.@detail), inner: ex),
         AunException.Network or AunException.Offline => new StudioApiException(what + ": network unavailable", null, ex),
         _ => new StudioApiException(what + " failed: " + ex.GetType().Name, null, ex),
     };
