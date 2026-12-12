@@ -324,7 +324,7 @@ internal sealed class DuplicatesPage
 
     private FrameworkElement BuildCompareView(DuplicateGroup group)
     {
-        var box = new StackPanel { Spacing = 12 };
+        var box = new StackPanel { Spacing = _isNarrow ? 8 : 12 };
         var bar = new WrapRow();
         bar.Children.Add(Ui.Button(_l["duplicates.backToList"], () => _vm.CloseGroup(), id: "DuplicatesBackToList"));
         bar.Children.Add(ConfidenceChip(group.Confidence));
@@ -374,14 +374,14 @@ internal sealed class DuplicatesPage
 
     private FrameworkElement BuildMemberCard(DuplicateGroup group, DuplicateVideoSummary member)
     {
-        var body = new StackPanel { Spacing = 6 };
+        var body = new StackPanel { Spacing = _isNarrow ? 4 : 6 };
         var isKeeper = member.Id == group.ActiveKeeperId;
         var isPinned = member.Id == group.PinnedKeeperId;
 
         var head = new Grid { ColumnSpacing = 12 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        head.Children.Add(PlaylistsPage.Thumb(member.ThumbnailUrl, 112, 63));
+        head.Children.Add(PlaylistsPage.Thumb(member.ThumbnailUrl, _isNarrow ? 96 : 112, _isNarrow ? 54 : 63));
 
         var info = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         if (isKeeper)
@@ -420,7 +420,7 @@ internal sealed class DuplicatesPage
         body.Children.Add(IsolatedTitleBlock(_l["duplicates.compare.titleEn"], member.TitleEn, rtl: false));
 
         var unavailable = _l["duplicates.compare.unavailable"];
-        var fields = new StackPanel { Spacing = 4 };
+        var fields = new StackPanel { Spacing = _isNarrow ? 2 : 4 };
         fields.Children.Add(FieldRow(_l["duplicates.compare.duration"], member.DurationSeconds is double d ? _l.Duration(d) : unavailable));
         fields.Children.Add(FieldRow(_l["duplicates.compare.sourceSize"], member.SizeBytes is long b ? _l.Bytes(b) : unavailable));
         fields.Children.Add(FieldRow(_l["duplicates.compare.views"], _l.Views(member.Views)));
