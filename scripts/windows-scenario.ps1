@@ -1,6 +1,12 @@
 # Runs one viewer scenario on a CI desktop session and captures the screen.
-param([string]$Exe, [string]$Lang, [string]$Theme, [string]$Automation, [string]$Name, [string]$Out, [int]$ShotAfter = 20, [int]$ExitAfter = 26, [string]$Contrast = "")
+param([string]$Exe, [string]$Lang, [string]$Theme, [string]$Automation, [string]$Name, [string]$Out, [int]$ShotAfter = 20, [int]$ExitAfter = 26, [string]$Contrast = "", [switch]$CropWindow)
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+if ($CropWindow -and -not ("AunViewerShot.Win" -as [type])) {
+  Add-Type -Namespace AunViewerShot -Name Win -MemberDefinition @"
+[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attr, out RECT r, int size);
+[StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+"@
+}
 $env:AUN_LANG = $Lang; $env:AUN_THEME = $Theme; $env:AUN_AUTOMATION = $Automation; $env:AUN_EXIT_AFTER = "$ExitAfter"
 $env:AUN_RESULT = Join-Path $Out "$Name.txt"
 $env:AUN_EXPECT_HIGH_CONTRAST = $(if ($Contrast) { "1" } else { "" })
@@ -33,11 +39,28 @@ try {
     if ($hwnd -eq [IntPtr]::Zero) { throw "No Viewer window owned by process $($p.Id) for $Name" }
   }
 
-  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $captureRect = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  if ($CropWindow) {
+    $p.Refresh()
+    $cropHwnd = $p.MainWindowHandle
+    if ($cropHwnd -ne [IntPtr]::Zero) {
+      $r = New-Object AunViewerShot.Win+RECT
+      if ([AunViewerShot.Win]::DwmGetWindowAttribute($cropHwnd, 9, [ref]$r, 16) -eq 0 -and ($r.Right - $r.Left) -gt 200 -and ($r.Bottom - $r.Top) -gt 200) {
+        $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+        $left = [Math]::Max($r.Left, $wa.Left)
+        $top = [Math]::Max($r.Top, $wa.Top)
+        $right = [Math]::Min($r.Right, $wa.Right)
+        $bottom = [Math]::Min($r.Bottom, $wa.Bottom)
+        if ($right -gt $left -and $bottom -gt $top) {
+          $captureRect = New-Object System.Drawing.Rectangle $left, $top, ($right - $left), ($bottom - $top)
+        }
+      }
+    }
+  }
+  $bmp = New-Object System.Drawing.Bitmap $captureRect.Width, $captureRect.Height
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   try {
-    $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $g.CopyFromScreen($captureRect.Location, [System.Drawing.Point]::Empty, $captureRect.Size)
     $bmp.Save((Join-Path $Out "$Name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
   } finally {
     $g.Dispose()

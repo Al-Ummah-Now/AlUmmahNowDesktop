@@ -138,7 +138,7 @@ public sealed partial class MainWindow
     private Task<bool> AskLibraryConfirmAsync(string key, object[] args)
     {
         var done = new TaskCompletionSource<bool>();
-        var heading = args.Length == 0 ? _localizer[key + ".heading"] : _localizer.Format(key + ".heading", args);
+        var heading = DuplicateText.ConfirmHeading(_localizer, key, args);
         var body = _localizer[key];
         var ok = _localizer[key + ".ok"];
         var dialog = Adw.AlertDialog.New(heading, body);
@@ -171,7 +171,7 @@ public sealed partial class MainWindow
         title.AddCssClass("title-4");
         info.Append(title);
 
-        var meta = Gtk.Label.New(_localizer.Format("duplicates.library.videosCount", col.VideoCount));
+        var meta = Gtk.Label.New(DuplicateText.VideosCount(_localizer, col.VideoCount));
         meta.SetHalign(Gtk.Align.Start);
         meta.AddCssClass("dim-label");
         info.Append(meta);
@@ -289,14 +289,19 @@ public sealed partial class MainWindow
 
                     if (isKeeper)
                     {
-                        var kept = Gtk.Label.New(_localizer["duplicates.playlist.keptEntry"]);
-                        kept.AddCssClass("aun-badge");
+                        var kept = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+                        kept.AddCssClass("aun-status-badge");
+                        kept.SetValign(Gtk.Align.Center);
+                        var icon = Gtk.Image.NewFromIconName("object-select-symbolic");
+                        icon.SetPixelSize(14);
+                        kept.Append(icon);
+                        kept.Append(Gtk.Label.New(_localizer["duplicates.playlist.keptEntry"]));
                         erow.Append(kept);
                     }
                     else
                     {
                         var keepBtn = Gtk.Button.NewWithLabel(_localizer["duplicates.playlist.keepEntry"]);
-                        keepBtn.AddCssClass("flat");
+                        keepBtn.AddCssClass("library-action");
                         keepBtn.OnClicked += (_, _) => vm.SetKeeper(group.VideoId, entry.Id);
                         erow.Append(keepBtn);
 

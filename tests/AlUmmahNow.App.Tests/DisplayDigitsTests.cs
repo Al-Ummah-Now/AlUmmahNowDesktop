@@ -58,7 +58,11 @@ public class DisplayDigitsTests
         Assert.Equal("١٢٫٥", ar.Decimal(12.5));
         Assert.Equal("٢٥٪", ar.Percent(0.25));
         Assert.Equal("١٢٫٦٩ دولار أمريكي", ar.Money(12.69m, "USD"));
-        Assert.Equal("١٢٫٣ م.ب", ar.Bytes(12_900_000));
+        Assert.Equal("١٢٫٣ ميغابايت", ar.Bytes(12_900_000));
+        Assert.Equal("٥١٢ بايت", ar.Bytes(512));
+        Assert.Equal("١٫٥ كيلوبايت", ar.Bytes(1536));
+        Assert.Equal("٣ غيغابايت", ar.Bytes(3L * 1024 * 1024 * 1024));
+        Assert.Equal("٢ تيرابايت", ar.Bytes(2L * 1024 * 1024 * 1024 * 1024));
         Assert.Equal("⁨١:٠٢:٠٥⁩", ar.Duration(3725));
         // The web player's menu
         Assert.Equal(new[] { "٠٫٥×", "٠٫٧٥×", "عادي", "١٫٢٥×", "١٫٥×", "٢×" }, new[] { 0.5, 0.75, 1, 1.25, 1.5, 2 }.Select(ar.Speed));

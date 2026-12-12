@@ -90,12 +90,50 @@ namespace AlUmmahNow.App.ViewModels
             _ => l[active ? "duplicates.job.kind.scan.active" : "duplicates.job.kind.scan"],
         };
 
-        public static string BulkSummary(Localizer l, DuplicateBulkPreview preview) =>
-            preview.GroupCount == 1 && preview.VideoCount == 1
-                ? l["duplicates.bulk.summaryOne"]
-                : preview.GroupCount == 1
-                ? l.Format("duplicates.bulk.summaryOneGroup", preview.VideoCount)
-                : l.Format("duplicates.bulk.summary", preview.VideoCount, preview.GroupCount);
+        public static string VideosCount(Localizer l, int count) =>
+            l.Plural("duplicates.videosCount", Math.Max(0, count));
+
+        public static string DuplicateVideosCount(Localizer l, int count) =>
+            l.Plural("duplicates.duplicateVideosCount", Math.Max(0, count));
+
+        public static string ExactGroupsCount(Localizer l, int count) =>
+            l.Plural("duplicates.exactGroupsCount", Math.Max(0, count));
+
+        public static string RepeatedEntriesCount(Localizer l, int count) =>
+            l.Plural("duplicates.repeatedEntriesCount", Math.Max(0, count));
+
+        public static string BulkSummary(Localizer l, DuplicateBulkPreview preview)
+        {
+            var videos = DuplicateVideosCount(l, preview.VideoCount);
+            var groups = ExactGroupsCount(l, preview.GroupCount);
+            var mod = preview.VideoCount % 100;
+            var isFew = mod >= 3 && mod <= 10;
+            var key = preview.GroupCount == 1
+                ? (isFew ? "duplicates.bulk.summaryOneGroupFew" : "duplicates.bulk.summaryOneGroup")
+                : (isFew ? "duplicates.bulk.summaryFew" : "duplicates.bulk.summary");
+            return l.Format(key, videos, groups);
+        }
+
+        public static string RemoveConfirmHeading(Localizer l, int count) =>
+            count == 1
+                ? l["duplicates.removeConfirmOne.heading"]
+                : l.Format("duplicates.removeConfirm.heading", l.Plural("duplicates.videosCountGenitive", Math.Max(0, count)));
+
+        public static string PlaylistRemoveConfirmHeading(Localizer l, int count) =>
+            count == 1
+                ? l["duplicates.playlist.removeConfirmOne.heading"]
+                : l.Format("duplicates.playlist.removeConfirm.heading", RepeatedEntriesCount(l, count));
+
+        public static string ConfirmHeading(Localizer l, string key, object[] args)
+        {
+            if (args.Length == 1 && args[0] is int n)
+            {
+                if (key == "duplicates.removeConfirm") return RemoveConfirmHeading(l, n);
+                if (key == "duplicates.playlist.removeConfirm") return PlaylistRemoveConfirmHeading(l, n);
+            }
+
+            return args.Length == 0 ? l[key + ".heading"] : l.Format(key + ".heading", args);
+        }
 
         public static string JobStatus(Localizer l, DuplicateJob job) => job.Status switch
         {

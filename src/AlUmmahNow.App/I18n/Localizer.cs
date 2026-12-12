@@ -396,9 +396,9 @@ namespace AlUmmahNow.App.I18n
 
         /// <summary>
         /// A file size, as the website's <c>formatBytes</c> (shared-types locale-format): 1024 steps, the
-        /// Intl short unit ("1.5 MB" / «١٫٥ م.ب»), at most one decimal and none on whole bytes. With
+        /// localized unit ("1.5 MB" / «١٫٥ ميغابايت»), at most one decimal and none on whole bytes. With
         /// <paramref name="decimals"/>, exactly that many on every unit, as the web upload page's file rows
-        /// ("1.43 MB" / «١٫٤٣ م.ب»). The same text on every platform, never the OS's own size format.
+        /// ("1.43 MB" / «١٫٤٣ ميغابايت»). The same text on every platform, never the OS's own size format.
         /// </summary>
         public string Bytes(long bytes, int? decimals = null)
         {

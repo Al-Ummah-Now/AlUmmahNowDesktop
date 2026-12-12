@@ -150,19 +150,32 @@ internal sealed class PlaylistDuplicatesView
             controls.VerticalAlignment = VerticalAlignment.Center;
             if (isKeeper)
             {
+                var keptRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+                keptRow.Children.Add(new FontIcon
+                {
+                    Glyph = "\uE73E",
+                    FontSize = 12,
+                    Foreground = LanternGlass.Brush(LanternGlass.GoldEdge, HighContrastRole.HighlightText),
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                keptRow.Children.Add(new TextBlock
+                {
+                    Text = _l["duplicates.playlist.keptEntry"],
+                    FontSize = 12,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = LanternGlass.Brush(LanternGlass.GoldEdge, HighContrastRole.HighlightText),
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
                 var badge = new Border
                 {
                     CornerRadius = new CornerRadius(12),
                     Padding = new Thickness(10, 4, 10, 4),
-                    Background = LanternGlass.Brush(LanternGlass.Gold, HighContrastRole.Highlight),
-                    Child = new TextBlock
-                    {
-                        Text = _l["duplicates.playlist.keptEntry"],
-                        FontSize = 12,
-                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                        Foreground = LanternGlass.Brush(LanternGlass.Night, HighContrastRole.HighlightText),
-                    },
+                    BorderThickness = new Thickness(0),
+                    Background = LanternGlass.Brush(global::Windows.UI.Color.FromArgb(44, 0xF4, 0xAE, 0x3A), HighContrastRole.Highlight),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = keptRow,
                 };
+                AutomationProperties.SetName(badge, _l["duplicates.playlist.keptEntry"]);
                 controls.Children.Add(badge);
             }
             else

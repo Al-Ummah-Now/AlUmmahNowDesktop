@@ -123,7 +123,8 @@ button.schedule-day:checked label { color: @fanous_on_primary; font-weight: 700;
 .dup-chip.exact { background-color: alpha(@fanous_error_fill, 0.20); color: @fanous_error_text; border: 1px solid alpha(@fanous_error_fill, 0.55); }
 .dup-chip.likely { background-color: alpha(@fanous_primary, 0.22); color: @fanous_link; border: 1px solid alpha(@fanous_primary_edge, 0.55); }
 .dup-chip.possible { background-color: alpha(currentColor, 0.10); color: @fanous_text_secondary; border: 1px solid alpha(currentColor, 0.30); }
-.dup-keeper-badge { border-radius: 999px; padding: 4px 10px; font-size: 0.85em; font-weight: 700; line-height: 1.5; background-color: alpha(@fanous_primary, 0.24); color: @fanous_link; border: 1px solid alpha(@fanous_primary_edge, 0.55); }
+.dup-keeper-badge { border-radius: 999px; padding: 4px 10px; font-size: 0.85em; font-weight: 700; line-height: 1.5; background-color: alpha(@fanous_primary, 0.20); color: @fanous_link; border: none; }
+.dup-kept-status { border-radius: 999px; padding: 4px 12px; font-size: 0.85em; font-weight: 600; line-height: 1.5; background-color: alpha(@fanous_primary, 0.16); color: @fanous_link; border: none; }
 .dup-isolated { background-color: alpha(currentColor, 0.05); border: 1px solid alpha(currentColor, 0.16); border-radius: 8px; padding: 6px 10px; }
 .dup-field-label { font-size: 0.85em; color: @fanous_text_muted; line-height: 1.5; }
 .dup-field-value { line-height: 1.5; }
