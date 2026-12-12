@@ -261,6 +261,39 @@ public sealed class PlaylistDuplicatesViewModelTests
     }
 
     [Fact]
+    public void Arabic_group_reason_line_joins_flat_with_arabic_comma_space_and_no_nested_isolates()
+    {
+        var ar = new Localizer("ar");
+        var group = new DuplicateGroupSummary
+        {
+            Id = "g3",
+            MemberCount = 2,
+            Confidence = DuplicateConfidence.Possible,
+            Channels = new[]
+            {
+                new DuplicateChannelRef { Id = "c2", Name = "Masjid Media Team", NameEn = "Masjid Media Team", NameAr = "فريق إعلام المسجد" },
+            },
+            Signals = new[] { DuplicateSignal.ThumbnailDuration, DuplicateSignal.KeyframeDuration },
+        };
+
+        var line = DuplicateText.GroupMeta(ar, group);
+        var plain = line.Replace("\u2068", "").Replace("\u2069", "");
+
+        Assert.Equal("مرئيان، فريق إعلام المسجد، تطابق الصورة المصغّرة والمدة، تطابق اللقطات والمدة", plain);
+        Assert.DoesNotContain(" ،", line, StringComparison.Ordinal);
+        Assert.DoesNotContain(" ،", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain(",", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u2068\u2068", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u2069\u2069", line, StringComparison.Ordinal);
+
+        var reasons = DuplicateText.SignalsSummary(ar, group.Signals);
+        var reasonsPlain = reasons.Replace("\u2068", "").Replace("\u2069", "");
+        Assert.Equal("تطابق الصورة المصغّرة والمدة، تطابق اللقطات والمدة", reasonsPlain);
+        Assert.DoesNotContain(" ،", reasons, StringComparison.Ordinal);
+        Assert.DoesNotContain(",", reasons, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Job_poller_delegates_to_core_poller_and_action_key_source_when_implemented()
     {
         var coreApi = new CoreCapableStubApi();

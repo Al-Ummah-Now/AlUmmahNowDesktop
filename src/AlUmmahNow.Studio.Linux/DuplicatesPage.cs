@@ -326,10 +326,7 @@ public sealed class DuplicatesPage
         titleRow.Append(ConfidenceChip(group.Confidence));
         info.Append(titleRow);
 
-        var channelNames = _l.Join(group.Channels.Select(c => c.NameFor(_l.Language)));
-        var countLabel = DuplicateText.VideosCount(_l, group.MemberCount);
-        var signalText = DuplicateText.SignalsSummary(_l, group.Signals);
-        info.Append(Ui.Label(_l.Join(countLabel, channelNames, signalText), dim: true));
+        info.Append(Ui.Label(DuplicateText.GroupMeta(_l, group), dim: true));
         row.Append(info);
 
         var compare = Ui.Button(_l["duplicates.compareVideos"], () => _ = _vm.OpenGroupAsync(group.Id), "suggested-action");

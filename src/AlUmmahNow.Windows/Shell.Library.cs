@@ -190,7 +190,7 @@ public sealed partial class Shell
 
         var heading = new TextBlock
         {
-            Text = _localizer.Join(Localizer.Isolate(vm.Title), _localizer["duplicates.playlist.heading"]),
+            Text = _localizer.Join(vm.Title, _localizer["duplicates.playlist.heading"]),
             FontSize = 18,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,

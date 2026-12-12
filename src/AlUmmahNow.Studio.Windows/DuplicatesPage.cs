@@ -305,10 +305,7 @@ internal sealed class DuplicatesPage
         titleRow.Children.Add(ConfidenceChip(group.Confidence));
         info.Children.Add(titleRow);
 
-        var channelNames = _l.Join(group.Channels.Select(c => c.NameFor(_l.Language)));
-        var countLabel = DuplicateText.VideosCount(_l, group.MemberCount);
-        var signalText = DuplicateText.SignalsSummary(_l, group.Signals);
-        info.Children.Add(Ui.Text(_l.Join(countLabel, channelNames, signalText), dim: true));
+        info.Children.Add(Ui.Text(DuplicateText.GroupMeta(_l, group), dim: true));
         Grid.SetColumn(info, 1);
         grid.Children.Add(info);
 
