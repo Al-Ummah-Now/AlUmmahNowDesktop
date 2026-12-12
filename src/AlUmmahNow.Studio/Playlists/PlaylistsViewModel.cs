@@ -1,4 +1,5 @@
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
@@ -16,6 +17,7 @@ public sealed partial class PlaylistsViewModel : ObservableObject
     private readonly StudioShellViewModel _shell;
     private readonly IStudioPlaylistsApi _api;
     private readonly IStudioApi _videos;
+    private readonly IDuplicatesApi? _duplicatesApi;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private int _generation;
     private CancellationTokenSource? _searchDelay;
@@ -32,11 +34,12 @@ public sealed partial class PlaylistsViewModel : ObservableObject
     [ObservableProperty] private string? _errorKey;
     [ObservableProperty] private PlaylistEditorViewModel? _editor;
 
-    public PlaylistsViewModel(StudioShellViewModel shell, IStudioPlaylistsApi api, IStudioApi videos, Func<TimeSpan, CancellationToken, Task>? delay = null)
+    public PlaylistsViewModel(StudioShellViewModel shell, IStudioPlaylistsApi api, IStudioApi videos, Func<TimeSpan, CancellationToken, Task>? delay = null, IDuplicatesApi? duplicatesApi = null)
     {
         _shell = shell;
         _api = api;
         _videos = videos;
+        _duplicatesApi = duplicatesApi;
         _delay = delay ?? ((t, ct) => Task.Delay(t, ct));
         _shell.ChannelChanged += (_, _) =>
         {
@@ -155,7 +158,7 @@ public sealed partial class PlaylistsViewModel : ObservableObject
     public async Task EditAsync(StudioPlaylistInfo playlist)
     {
         if (ChannelId is not { } channel) return;
-        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, playlist, _delay) { Language = Language, Confirm = Confirm };
+        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, playlist, _delay, _duplicatesApi) { Language = Language, Confirm = Confirm };
         Editor?.Dispose();
         Editor = editor;
         await editor.LoadAsync();
@@ -165,7 +168,7 @@ public sealed partial class PlaylistsViewModel : ObservableObject
     public PlaylistEditorViewModel? New()
     {
         if (ChannelId is not { } channel) return null;
-        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, null, _delay) { Language = Language, Confirm = Confirm };
+        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, null, _delay, _duplicatesApi) { Language = Language, Confirm = Confirm };
         editor.Created += (_, created) =>
         {
             Items = new[] { created }.Concat(Items.Where(p => p.Id != created.Id)).ToList();

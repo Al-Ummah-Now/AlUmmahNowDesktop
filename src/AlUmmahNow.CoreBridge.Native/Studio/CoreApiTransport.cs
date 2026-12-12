@@ -89,8 +89,8 @@ public sealed class CoreApiTransport : IApiTransport
         AunException.Forbidden f => StudioApiException.FromServer(what + " is not allowed: " + f.@detail, 403, f.@code ?? StudioApiException.CodeFromBody(f.@detail), inner: ex),
         // The core keeps a short body without a message as the detail: {"success":false,"code":"feature_off"}.
         AunException.NotFound n => StudioApiException.FromServer(what + " not found: " + n.@detail, 404, n.@code ?? StudioApiException.CodeFromBody(n.@detail), inner: ex),
-        AunException.Conflict c => new StudioApiException(what + " conflict: " + c.@detail, 409, ex),
-        AunException.InvalidInput i => new StudioApiException(what + " rejected: " + i.@detail, 400, ex),
+        AunException.Conflict c => StudioApiException.FromServer(what + " conflict: " + c.@detail, 409, StudioApiException.CodeFromBody(c.@detail), inner: ex),
+        AunException.InvalidInput i => StudioApiException.FromServer(what + " rejected: " + i.@detail, 400, StudioApiException.CodeFromBody(i.@detail), inner: ex),
         AunException.Network or AunException.Offline => new StudioApiException(what + ": network unavailable", null, ex),
         _ => new StudioApiException(what + " failed: " + ex.GetType().Name, null, ex),
     };

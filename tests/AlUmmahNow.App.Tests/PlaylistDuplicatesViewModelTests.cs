@@ -1,0 +1,208 @@
+using System.Text.RegularExpressions;
+using AlUmmahNow.App.Demo;
+using AlUmmahNow.App.I18n;
+using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.CoreBridge.Duplicates;
+using AlUmmahNow.CoreBridge.Studio;
+using Xunit;
+
+namespace AlUmmahNow.App.Tests;
+
+public sealed class PlaylistDuplicatesViewModelTests
+{
+    private sealed class StubApi : IDuplicatesApi, IViewerLibraryApi
+    {
+        public UserFeatures Features { get; set; } = new(new[] { UserFeatures.Duplicates });
+        public int FeaturesCalls { get; private set; }
+        public Func<Task<DuplicatePlaylistEntriesPage>>? OnList;
+        public Func<string, IReadOnlyList<DuplicatePlaylistRemoveGroup>, Task<DuplicateJob>>? OnRemove;
+
+        public Task<UserFeatures> GetFeaturesAsync(CancellationToken cancellationToken = default)
+        {
+            FeaturesCalls++;
+            return Task.FromResult(Features);
+        }
+
+        public Task<IReadOnlyList<ViewerLibraryCollection>> ListCollectionsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ViewerLibraryCollection>>(new[]
+            {
+                new ViewerLibraryCollection { Id = "me", CollectionType = DuplicatePlaylistCollectionType.WatchLater, Title = "Watch later", VideoCount = 3 },
+            });
+
+        public Task<DuplicatePlaylistEntriesPage> ListPlaylistEntriesAsync(DuplicatePlaylistCollectionType collectionType, string collectionId, string? cursor = null, int limit = 25, CancellationToken cancellationToken = default) =>
+            OnList != null ? OnList() : Task.FromResult(new DuplicatePlaylistEntriesPage());
+
+        public Task<DuplicateJob> RemovePlaylistEntriesAsync(DuplicatePlaylistCollectionType collectionType, string collectionId, string revision, IReadOnlyList<DuplicatePlaylistRemoveGroup> groups, string idempotencyKey, CancellationToken cancellationToken = default) =>
+            OnRemove != null ? OnRemove(revision, groups) : Task.FromResult(new DuplicateJob { Id = "j1", Kind = DuplicateJobKind.PlaylistRemove, Status = DuplicateJobStatus.Succeeded });
+
+        public Task<DuplicateJob> GetJobAsync(string jobId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DuplicateJob { Id = jobId, Status = DuplicateJobStatus.Succeeded });
+
+        public Task<DuplicateGroupsPage> ListGroupsAsync(string? channelId = null, DuplicateConfidence? confidence = null, string? cursor = null, int limit = 25, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DuplicateGroup> GetGroupAsync(string groupId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DuplicateGroup> KeepAsync(string groupId, string revision, string? keeperId, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task DismissAsync(string groupId, string revision, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DuplicateJob> RemoveGroupAsync(string groupId, string revision, string keeperId, IReadOnlyList<string> removeIds, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DuplicateBulkPreview> PreviewBulkRemoveAsync(string? channelId, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DuplicateJob> StartBulkRemoveAsync(string previewId, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DuplicateJob> StartScanAsync(string? channelId, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DuplicateTrashPage> ListTrashAsync(string? channelId = null, string? cursor = null, int limit = 25, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DuplicateJob> RestoreTrashAsync(string videoId, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private static DuplicatePlaylistEntriesPage SamplePage(string revision = "pl-rev-1") => new()
+    {
+        Revision = revision,
+        Items = new[]
+        {
+            new DuplicatePlaylistGroup
+            {
+                VideoId = "v1",
+                Available = true,
+                Video = new DuplicateVideoPreview { Id = "v1", Title = "Video 1" },
+                SuggestedKeeperEntryId = "e1",
+                Entries = new[]
+                {
+                    new DuplicatePlaylistEntry { Id = "e1", Position = 1 },
+                    new DuplicatePlaylistEntry { Id = "e2", Position = 4 },
+                    new DuplicatePlaylistEntry { Id = "e3", Position = 7 },
+                },
+            },
+            new DuplicatePlaylistGroup
+            {
+                VideoId = "v2",
+                Available = false,
+                Video = null,
+                SuggestedKeeperEntryId = "e4",
+                Entries = new[]
+                {
+                    new DuplicatePlaylistEntry { Id = "e4", Position = 2 },
+                    new DuplicatePlaylistEntry { Id = "e5", Position = 5 },
+                },
+            },
+        },
+    };
+
+    [Fact]
+    public async Task Default_keeps_earliest_entry_and_allows_switching_keeper()
+    {
+        var api = new StubApi { OnList = () => Task.FromResult(SamplePage()) };
+        using var vm = new PlaylistDuplicatesViewModel(api, DuplicatePlaylistCollectionType.WatchLater, "me", "Watch later");
+        await vm.LoadAsync();
+
+        Assert.Equal("e1", vm.KeeperOf("v1"));
+        Assert.False(vm.IsSelectedForRemoval("v1", "e1"));
+        Assert.True(vm.IsSelectedForRemoval("v1", "e2"));
+        Assert.True(vm.IsSelectedForRemoval("v1", "e3"));
+        Assert.Equal(3, vm.SelectedRemovalCount);
+
+        // Switching keeper to e2 moves removal off e2 and onto e1.
+        vm.SetKeeper("v1", "e2");
+        Assert.Equal("e2", vm.KeeperOf("v1"));
+        Assert.False(vm.IsSelectedForRemoval("v1", "e2"));
+        Assert.True(vm.IsSelectedForRemoval("v1", "e1"));
+    }
+
+    [Fact]
+    public async Task Stale_revision_shows_friendly_error_and_refreshes()
+    {
+        var loads = 0;
+        var api = new StubApi
+        {
+            OnList = () => Task.FromResult(SamplePage(++loads == 1 ? "rev-1" : "rev-2")),
+            OnRemove = (_, _) => throw new DuplicateApiException("Stale", 409, "stale_revision"),
+        };
+        using var vm = new PlaylistDuplicatesViewModel(api, DuplicatePlaylistCollectionType.Channel, "p1", "Playlist");
+        await vm.LoadAsync();
+
+        var ok = await vm.RemoveSelectedAsync();
+        Assert.False(ok);
+        Assert.Equal("duplicates.error.stale_revision", vm.ErrorKey);
+        Assert.Equal("rev-2", vm.Revision);
+        Assert.Equal(2, loads);
+    }
+
+    [Fact]
+    public async Task Feature_off_hides_viewer_library_remove_duplicates_and_rereads_on_feature_off_error()
+    {
+        var authSession = new DemoAuthSession(waits: false);
+        var auth = new AuthViewModel(authSession);
+        await auth.SignInAsync();
+
+        var api = new StubApi
+        {
+            Features = UserFeatures.None,
+        };
+        using var lib = new ViewerLibraryViewModel(api, api, auth);
+        await lib.LoadAsync();
+        Assert.False(lib.CanRemoveDuplicates);
+        Assert.Null(await lib.OpenCleanupAsync(lib.Collections[0], "Watch later"));
+
+        // Enable feature, open cleanup, then receive 404 feature_off -> rereads entitlements and closes cleanup.
+        api.Features = new UserFeatures(new[] { UserFeatures.Duplicates });
+        await lib.RefreshFeaturesAsync();
+        Assert.True(lib.CanRemoveDuplicates);
+
+        api.OnList = () =>
+        {
+            api.Features = UserFeatures.None;
+            throw new DuplicateApiException("Feature off", 404, "feature_off");
+        };
+        var before = api.FeaturesCalls;
+        await lib.OpenCleanupAsync(lib.Collections[0], "Watch later");
+        for (var i = 0; i < 20 && api.FeaturesCalls == before; i++) await Task.Delay(10);
+        Assert.True(api.FeaturesCalls > before);
+        Assert.False(lib.CanRemoveDuplicates);
+        Assert.Null(lib.ActiveCleanup);
+    }
+
+    [Fact]
+    public async Task Failed_playlist_job_can_be_retried_and_raises_playlist_changed()
+    {
+        var attempts = 0;
+        var changed = 0;
+        var api = new StubApi
+        {
+            OnList = () => Task.FromResult(SamplePage()),
+            OnRemove = (_, _) =>
+            {
+                attempts++;
+                return Task.FromResult(new DuplicateJob
+                {
+                    Id = "pl-j-" + attempts,
+                    Kind = DuplicateJobKind.PlaylistRemove,
+                    Status = attempts == 1 ? DuplicateJobStatus.Failed : DuplicateJobStatus.Succeeded,
+                    Error = attempts == 1 ? new DuplicateJobError { Code = "service_unavailable", Message = "Try later" } : null,
+                });
+            },
+        };
+        using var vm = new PlaylistDuplicatesViewModel(api, DuplicatePlaylistCollectionType.Personal, "pl-1", "My playlist");
+        vm.PlaylistChanged += (_, _) => changed++;
+        await vm.LoadAsync();
+
+        await vm.RemoveSelectedAsync();
+        Assert.NotNull(vm.FailedJob);
+        Assert.True(vm.CanRetryFailedJob);
+        Assert.Equal(0, changed);
+
+        await vm.RetryFailedJobAsync();
+        Assert.Equal(2, attempts);
+        Assert.Null(vm.FailedJob);
+        Assert.Equal(1, changed);
+    }
+
+    [Fact]
+    public void Arabic_duplicate_strings_have_no_latin_letters_or_ascii_digits()
+    {
+        var ar = new Localizer("ar");
+        var keys = ar.Bundle("ar").Where(kv => kv.Key.StartsWith("duplicates.", StringComparison.Ordinal) || kv.Key == "studio.tab.duplicates");
+        Assert.NotEmpty(keys);
+        foreach (var (key, value) in keys)
+        {
+            var stripped = Regex.Replace(value, @"\{\d+\}", "");
+            Assert.False(Regex.IsMatch(stripped, "[A-Za-z]"), key + ": " + value);
+            Assert.False(Regex.IsMatch(stripped, "[0-9]"), key + ": " + value);
+            Assert.DoesNotContain("·", stripped);
+        }
+    }
+}

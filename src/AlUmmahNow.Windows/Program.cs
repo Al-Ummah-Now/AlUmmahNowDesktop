@@ -135,7 +135,8 @@ public sealed partial class App : Application
         if (!DemoHooks.Demo)
             _telemetry = CoreTelemetryService.Start(environment.VideosApi, "AlUmmahNowWindows/" + version, version, localizer.Language,
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "telemetry.json"), settings.TelemetryEnabled);
-        var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry);
+        var viewerLib = DemoHooks.ViewerLibrary(settings.Language);
+        var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, viewerLib, viewerLib);
         var closing = new CancellationTokenSource();
 
         var window = _window = new Window();
@@ -199,6 +200,7 @@ public sealed partial class App : Application
 
                 var isWatch = automation.StartsWith("watch:", StringComparison.Ordinal);
                 var pass = isWatch ? furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption)
+                    : automation is "library" or "library-duplicates" ? shell.Library.Collections.Count > 0 && (automation != "library-duplicates" || shell.Library.ActiveCleanup?.Groups.Count > 0)
                     : DemoHooks.LivePassed(automation, shell.LiveList, shell.LiveWatch, auth, furthest) is { } asAsked ? asAsked
                     : shell.Home.Rails.Count > 0;
                 var updateWrong = updateScene?.Wrong(shell.Updates);
@@ -236,6 +238,11 @@ public sealed partial class App : Application
         }
 
         if (DemoHooks.Demo && automation == "diagnostics") navigator.Push(new Route.Settings());
+        else if (DemoHooks.Demo && (automation == "library" || automation == "library-duplicates"))
+        {
+            await auth.SignInAsync();
+            navigator.Push(new Route.Library(automation == "library-duplicates" ? "me" : null));
+        }
         else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
         if (DemoHooks.LiveRoute(automation) is { } route)
         {

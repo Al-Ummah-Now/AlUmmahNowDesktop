@@ -111,7 +111,8 @@ app.OnActivate += async (_, _) =>
         updateStore, updateInstall, version, IsBusy, new DownloadPageDelivery(new ShellBrowserLauncher()));
     var closing = new CancellationTokenSource();
     app.OnShutdown += (_, _) => closing.Cancel();
-    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry);
+    var viewerLib = DemoHooks.ViewerLibrary(settings.Language);
+    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, viewerLib, viewerLib);
     viewer = window;
     try
     {
@@ -141,6 +142,8 @@ app.OnActivate += async (_, _) =>
         {
             var pass = automation.StartsWith("watch:", StringComparison.Ordinal)
                 ? furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && window.Watch?.PlaybackFailed == false
+                : automation is "library" or "library-duplicates"
+                ? window.Library.Collections.Count > 0 && (automation != "library-duplicates" || window.Library.ActiveCleanup?.Groups.Count > 0)
                 : DemoHooks.LivePassed(automation, window.LiveList, window.LiveWatch, auth, furthest) is { } asAsked
                 ? asAsked
                 : window.Home.Rails.Count > 0;
@@ -168,6 +171,11 @@ app.OnActivate += async (_, _) =>
     }
 
     if (isDemo && automation == "diagnostics") navigator.Push(new Route.Settings());
+    else if (isDemo && (automation == "library" || automation == "library-duplicates"))
+    {
+        await auth.SignInAsync();
+        navigator.Push(new Route.Library(automation == "library-duplicates" ? "me" : null));
+    }
     else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
     if (DemoHooks.LiveRoute(automation) is { } route)
     {

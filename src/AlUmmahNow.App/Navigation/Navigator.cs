@@ -18,6 +18,13 @@ namespace AlUmmahNow.App.Navigation
 
         public sealed class Settings : Route { }
 
+        /// <summary>Signed-in viewer library (Watch later and personal playlists).</summary>
+        public sealed class Library : Route
+        {
+            public Library(string? openCollectionId = null) => OpenCollectionId = openCollectionId;
+            public string? OpenCollectionId { get; }
+        }
+
         public sealed class Live : Route
         {
             public Live(string streamId) => StreamId = streamId;

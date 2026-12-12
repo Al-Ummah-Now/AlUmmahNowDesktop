@@ -4,6 +4,7 @@ using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Services;
 using AlUmmahNow.App.Updates;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.Contrast;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Native;
@@ -20,6 +21,7 @@ using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Studio.Videos;
 using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Studio.Dashboard;
+using AlUmmahNow.Studio.Duplicates;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Comments;
@@ -169,6 +171,7 @@ public sealed partial class App : Application
         IStudioSiteApi siteApi;
         IStudioChannelSettingsApi channelSettingsApi;
         IStudioProjectsApi projectsApi;
+        IDuplicatesApi duplicatesApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -180,6 +183,7 @@ public sealed partial class App : Application
         DemoStudioPlaylists? demoPlaylists = null;
         DemoStudioDesign? demoDesign = null;
         DemoYoutubeImport? demoYoutube = null;
+        DemoDuplicatesApi? demoDuplicates = null;
         if (demo)
         {
             var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar", owner: DemoHooks.DemoChannel == "owner", noChannels: scene == "nochannel");
@@ -212,6 +216,8 @@ public sealed partial class App : Application
             siteApi = new AlUmmahNow.Studio.Demo.DemoStudioSite(localizer.Language);
             channelSettingsApi = new DemoStudioChannelSettings(localizer.Language);
             projectsApi = new DemoStudioProjects(localizer.Language);
+            demoDuplicates = new DemoDuplicatesApi(canned.ThumbnailFor, scene);
+            duplicatesApi = demoDuplicates;
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -239,6 +245,7 @@ public sealed partial class App : Application
             siteApi = new StudioSiteClient(http);
             channelSettingsApi = new StudioChannelSettingsClient(http);
             projectsApi = new StudioProjectsClient(http);
+            duplicatesApi = new DuplicatesTransportClient(transport, () => localizer.Language);
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
@@ -463,8 +470,10 @@ public sealed partial class App : Application
         var comments = new CommentsPage(localizer, commentsVm, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost,
             url => new ShellBrowserLauncher().Open(new Uri(url)), demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         videosVm.PlaylistJobs = playlistsApi;
-        var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api);
+        var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api, duplicatesApi: duplicatesApi);
         var playlists = new PlaylistsPage(localizer, playlistsVm, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
+        var duplicatesVm = new DuplicatesViewModel(shell, duplicatesApi);
+        var duplicatesPage = new DuplicatesPage(localizer, duplicatesVm, () => window.Window.Content?.XamlRoot);
         var socialVm = new SocialViewModel(shell, socialApi)
         {
             // A network's sign-in page, a profile or a posted item; the demo never opens anything
@@ -551,6 +560,7 @@ public sealed partial class App : Application
         window.AddPage(StudioPages.Live, localizer["studio.tab.live"], Symbol.Camera, livePage.Root);
         window.AddPage(StudioPages.YoutubeImport, localizer["studio.tab.youtube"], Symbol.Download, youtubePage.Root);
         window.AddPage(StudioPages.Posts, localizer["studio.tab.posts"], Symbol.Message, posts.Root);
+        window.AddPage(StudioPages.Duplicates, localizer["studio.tab.duplicates"], Symbol.Copy, duplicatesPage.Root);
         window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], Symbol.Calculator, analytics.Root);
         window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], Symbol.ViewAll, reports.Root);
         window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], Symbol.Comment, comments.Root);
@@ -601,6 +611,7 @@ public sealed partial class App : Application
                     && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
             },
             StudioPages.Posts => scene.Length == 0 ? postsVm.Items.Count > 0 : postsScene == true,
+            StudioPages.Duplicates => DuplicatesScenes.Ok(duplicatesVm, scene.Length == 0 ? "duplicates" : scene),
             StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
             StudioPages.Analytics => scene == "analytics-video" ? analyticsVm.IsViewingVideo && analyticsVm.VideoAnalytics != null && analyticsVm.VideoRetention != null : !analyticsVm.IsLoading,
             StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
@@ -825,6 +836,7 @@ public sealed partial class App : Application
                 }
                 else if (act == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) await analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
                 else if (act.StartsWith("posts", StringComparison.Ordinal)) await RunPostsSceneAsync(act);
+                else if (DuplicatesScenes.Is(act)) await DuplicatesScenes.RunAsync(duplicatesVm, demoDuplicates, act);
                 else if (AlUmmahNow.Studio.Demo.SocialScenes.Is(act))
                 {
                     await AlUmmahNow.Studio.Demo.SocialScenes.RunAsync(socialVm, act, localizer.Language);
@@ -1088,6 +1100,7 @@ public sealed partial class App : Application
                                 && (act != "private" || videosVm.Items.All(v => !v.IsPublic)),
                             StudioPages.Live => !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                             StudioPages.Comments => comments.IsSettled && (act != "comments-blocks" || window.HasPopup),
+                            StudioPages.Duplicates => duplicatesPage.IsSettled,
                             StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, act.Length == 0 ? "youtube" : act) && (act != "youtube-cancel" || window.HasPopup),
                             StudioPages.Social => social.IsSettled,
                             StudioPages.Site => site.IsSettled,
@@ -1140,7 +1153,7 @@ public sealed partial class App : Application
                 var updateLine = updateScene == null ? "" : $" update={updateScene.Name}:{updateWrong ?? "ok"}";
                 var shotLine = captureShot ? $" settled={settled} timedOut={timedOut} readyMs={Environment.TickCount64 - (placedAt ?? launchedAt)}" : "";
                 var captureLine = captureUpdate ? $" pid={Environment.ProcessId} hwnd={hwnd.ToInt64()} lang={localizer.Language} updatesScrolled={triedUpdateScroll}" : "";
-                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} ytStep={youtubeVm.Step} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} sidebar='{window.SidebarProblem}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
+                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} sidebar='{window.SidebarProblem}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
                 if (captureHold)
                 {
                     // Publish the completed validation before letting the capture script release the window.
