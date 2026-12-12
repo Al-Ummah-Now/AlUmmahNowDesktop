@@ -246,8 +246,7 @@ public sealed partial class VideoScheduleViewModel : ObservableObject
 /// <summary>The editor's captions files (web SubtitleUploadSection): upload one per language, make one the default, delete.</summary>
 public sealed partial class SubtitlesViewModel : ObservableObject
 {
-    public const int MaxLanguages = 10;
-    public const int MaxFileBytes = 2 * 1024 * 1024;
+    public const int MaxFileBytes = CaptionText.MaxBytes;
 
     private readonly VideoEditContext _ctx;
 
@@ -266,7 +265,7 @@ public sealed partial class SubtitlesViewModel : ObservableObject
 
     public CaptionTranslateViewModel Translate { get; }
 
-    public bool CanAdd => !Loading && Tracks.Count < MaxLanguages;
+    public bool CanAdd => !Loading;
 
     /// <summary>The languages a new file can be in: those without one yet.</summary>
     public IReadOnlyList<string> AvailableLanguages => EditLanguages.Codes.Where(c => Tracks.All(t => t.Language != c)).ToList();
@@ -301,8 +300,17 @@ public sealed partial class SubtitlesViewModel : ObservableObject
     /// <summary>The upload dialog's Upload; null when done, else what to show in the dialog.</summary>
     public async Task<EditText?> UploadAsync(string? language, bool isDefault, string? fileName, byte[]? bytes)
     {
-        if (string.IsNullOrEmpty(language) || fileName == null || bytes == null) return EditText.Of("studio.edit.subtitles.completeAllFields");
-        if (!IsCaptionFile(fileName) || bytes.Length == 0 || bytes.Length > MaxFileBytes) return EditText.Of("studio.edit.subtitles.supportedFormats");
+        language = ImportMetadata.LanguageCode(language);
+        if (language is null || Tracks.Any(t => ImportMetadata.LanguageCode(t.Language) == language) || fileName == null || bytes == null) return EditText.Of("studio.edit.subtitles.completeAllFields");
+        if (!IsCaptionFile(fileName)) return EditText.Of("studio.edit.subtitles.supportedFormats");
+        try
+        {
+            bytes = Encoding.UTF8.GetBytes(CaptionText.Decode(bytes));
+        }
+        catch (FormatException)
+        {
+            return EditText.Of("studio.edit.subtitles.encodingOrSize");
+        }
         Busy = "upload";
         try
         {

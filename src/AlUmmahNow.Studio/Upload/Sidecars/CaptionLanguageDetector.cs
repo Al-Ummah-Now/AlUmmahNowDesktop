@@ -61,39 +61,13 @@ public static class CaptionLanguageDetector
         var length = 0;
         int read;
         while (length < buffer.Length && (read = file.Read(buffer, length, buffer.Length - length)) > 0) length += read;
-        return DetectText(Decode(buffer.AsSpan(0, length)));
-    }
-
-    /// <summary>The text of the bytes: UTF-8 (with or without its mark) or UTF-16 (with its mark, or plainly so).</summary>
-    internal static string Decode(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF })) return Utf8(bytes[3..]);
-        if (bytes.StartsWith(new byte[] { 0xFF, 0xFE })) return Utf16(bytes[2..], bigEndian: false);
-        if (bytes.StartsWith(new byte[] { 0xFE, 0xFF })) return Utf16(bytes[2..], bigEndian: true);
-        // No mark: UTF-16 has a zero in most of its odd (little-endian) or even (big-endian) bytes when the text is Latin.
-        // Arabic UTF-16 has 0x06 there instead, and is told apart by the same byte at the same place.
-        var pairs = bytes.Length / 2;
-        if (pairs >= 8)
+        if (length == 0) return null;
+        try
         {
-            int evenZero = 0, oddZero = 0, evenSix = 0, oddSix = 0;
-            for (var i = 0; i + 1 < bytes.Length; i += 2)
-            {
-                if (bytes[i] == 0) evenZero++;
-                if (bytes[i + 1] == 0) oddZero++;
-                if (bytes[i] == 0x06) evenSix++;
-                if (bytes[i + 1] == 0x06) oddSix++;
-            }
-            if (oddZero + oddSix > pairs * 0.6 && evenZero < pairs * 0.1) return Utf16(bytes, bigEndian: false);
-            if (evenZero + evenSix > pairs * 0.6 && oddZero < pairs * 0.1) return Utf16(bytes, bigEndian: true);
+            return DetectText(CaptionText.Decode(buffer.AsSpan(0, length), sample: file.Length > length));
         }
-        return Utf8(bytes);
+        catch (FormatException) { return null; }
     }
-
-    // A cut multi-byte letter at the end becomes U+FFFD, which is not a letter.
-    private static string Utf8(ReadOnlySpan<byte> bytes) => new UTF8Encoding(false, false).GetString(bytes);
-
-    private static string Utf16(ReadOnlySpan<byte> bytes, bool bigEndian) =>
-        new UnicodeEncoding(bigEndian, false, false).GetString(bytes[..(bytes.Length & ~1)]);
 
     /// <summary>"ar", "en", or null when unsure, from a caption file's text (SubRip, WebVTT or SubViewer).</summary>
     public static string? DetectText(string content)

@@ -1,0 +1,42 @@
+using System.Text;
+using AlUmmahNow.Studio.Upload;
+using Xunit;
+
+namespace AlUmmahNow.Studio.Tests;
+
+public class CaptionTextTests
+{
+    [Theory]
+    [InlineData(1256, "مرحبا بكم في درس اليوم")]
+    [InlineData(28591, "Le café était déjà prêt.")]
+    [InlineData(1200, "بسم الله الرحمن الرحيم")]
+    [InlineData(1201, "بسم الله الرحمن الرحيم")]
+    public void Legacy_and_bomless_captions_round_trip(int page, string speech)
+    {
+        var content = $"WEBVTT\r\n\r\n00:00.000 --> 00:01.000\r\n{speech}\r\n";
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(page) ?? Encoding.GetEncoding(page);
+        Assert.Equal(content, CaptionText.Decode(encoding.GetBytes(content)));
+    }
+
+    [Fact]
+    public void Limit_measures_utf8_after_decoding()
+    {
+        var arabic = new string('ب', CaptionText.MaxBytes / 2);
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(1256)!;
+        Assert.Equal(arabic, CaptionText.Decode(encoding.GetBytes(arabic)));
+        Assert.Throws<FormatException>(() => CaptionText.Decode(encoding.GetBytes(arabic + "a")));
+        Assert.Throws<FormatException>(() => CaptionText.Decode([0xFF, 0xFE, 0x41]));
+    }
+
+    [Theory]
+    [InlineData("zh-Hans-CN", "zh-hans-cn")]
+    [InlineData("en-US-orig", "en-us-orig")]
+    [InlineData("ar_EG", "ar-eg")]
+    [InlineData("../ar", null)]
+    public void Language_normalization_preserves_distinct_tracks(string input, string? expected) =>
+        Assert.Equal(expected, ImportMetadata.LanguageCode(input));
+
+    [Fact]
+    public void Translation_keeps_the_published_track_key() =>
+        Assert.Equal("ar-eg-orig", ImportMetadata.TranslationSource(["en", "ar", "ar-eg-orig"], ["ar", "en"]));
+}

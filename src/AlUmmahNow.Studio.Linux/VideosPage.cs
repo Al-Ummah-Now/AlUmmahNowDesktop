@@ -540,10 +540,11 @@ public sealed class VideosPage
                 _vm.Search.Submit(q);
                 break;
             }
+            case "subtitle-upload" when _vm.Items.Count > 0:
             case "edit" when _vm.Items.Count > 0:
                 _ = EditAsync(_vm.Items[0]);
                 // The full editor: a changed field, then Back asks before the change is lost.
-                Editor?.RunEditScene();
+                Editor?.RunEditScene(scene);
                 break;
             case "selected":
                 _vm.SelectAll(true);

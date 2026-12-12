@@ -105,9 +105,6 @@ public static class SidecarScanner
     private static readonly string[] ThumbnailWords = { "", "thumbnail", "thumb", "cover" };
     private const string ThumbnailsFolder = ".thumbs";
 
-    /// <summary>The largest caption file compared with another of its language (the Tools importer's limit).</summary>
-    public const int MaxCaptionChars = 2 * 1024 * 1024;
-
     /// <summary>The sidecars of each video, by its path. A video in no folder that can be read has none.</summary>
     public static IReadOnlyDictionary<string, VideoSidecars> Scan(IEnumerable<string> videoPaths, CancellationToken ct = default)
     {
@@ -291,8 +288,9 @@ public static class SidecarScanner
             }
             else if (CaptionTypes.Contains(ext))
             {
-                var language = middle.Length == 0 ? null : middle.ToLowerInvariant();
-                if (language is not null && !ImportMetadata.LanguagePattern.IsMatch(language)) continue;
+                var suffix = middle.EndsWith(".forced", StringComparison.OrdinalIgnoreCase) ? middle[..^7] : middle;
+                var language = ImportMetadata.LanguageCode(suffix);
+                if (suffix.Length > 0 && language is null) continue;
                 captionFiles.Add((path, language));
             }
         }
@@ -348,7 +346,7 @@ public static class SidecarScanner
         {
             return CaptionLanguageDetector.Detect(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -367,36 +365,28 @@ public static class SidecarScanner
 
             // A file named with its language comes first
             var ordered = group.OrderBy(f => !f.Named).ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.Path, StringComparer.Ordinal).ToArray();
-            var used = ordered[0].Path;
-            captions.Add(new CaptionSidecar(group.Key, used) { Detected = ordered[0].Detected });
-            if (ordered.Length == 1) continue;
-            var original = ReadForComparison(used, notes);
-            foreach (var path in ordered.Skip(1).Select(f => f.Path))
+            var used = ordered[0];
+            if (ordered.Length > 1)
             {
-                var other = ReadForComparison(path, notes);
-                if (original is not null && other is not null && original != other)
-                    notes.Add(new SidecarNote(SidecarNoteCode.CaptionLanguageTwice, Path.GetFileName(path)) { UsedFile = Path.GetFileName(used) });
+                var compared = ordered.Select(file => (File: file, Text: ReadForComparison(file.Path, notes))).ToList();
+                var winner = compared.Where(c => c.Text is not null).OrderByDescending(c => c.Text!.Value.Timed).FirstOrDefault();
+                if (winner.File is null) continue;
+                used = winner.File;
+                foreach (var other in compared.Where(c => c.Text is not null && c.Text != winner.Text))
+                    notes.Add(new SidecarNote(SidecarNoteCode.CaptionLanguageTwice, Path.GetFileName(other.File.Path)) { UsedFile = Path.GetFileName(used.Path) });
             }
+            captions.Add(new CaptionSidecar(group.Key, used.Path) { Detected = used.Detected });
         }
 
         return captions;
     }
 
-    private static string? ReadForComparison(string path, List<SidecarNote> notes)
+    private static (bool Timed, string Cues)? ReadForComparison(string path, List<SidecarNote> notes)
     {
         try
         {
-            using var reader = new StreamReader(path, Encoding.UTF8);
-            var buffer = new char[16 * 1024];
-            var text = new StringBuilder();
-            int read;
-            while ((read = reader.ReadBlock(buffer, 0, buffer.Length)) > 0)
-            {
-                if (text.Length + read > MaxCaptionChars) throw new FormatException("Caption exceeds 2 MB");
-                text.Append(buffer, 0, read);
-            }
-
-            return CaptionComparison.Normalize(path, text.ToString());
+            var text = CaptionText.Read(path);
+            return (CaptionComparison.HasTimedCue(text), CaptionComparison.Normalize(path, text));
         }
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
         {

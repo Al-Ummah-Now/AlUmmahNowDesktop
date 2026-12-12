@@ -954,6 +954,8 @@ internal sealed class VideoEditPage
         var form = new StackPanel { Spacing = 10, MinWidth = 380 };
         var language = new ComboBox { Header = _l["studio.edit.subtitles.language"], ItemsSource = languages.Select(LanguageName).Prepend(_l["studio.edit.subtitles.chooseLanguage"]).ToList(), SelectedIndex = 0, MinWidth = 260 };
         form.Children.Add(language);
+        var custom = new TextBox { Header = _l["studio.edit.subtitles.languageTag"], MaxLength = 35 };
+        form.Children.Add(custom);
         (string Name, byte[] Bytes)? file = null;
         var fileLabel = Muted("");
         form.Children.Add(Line(_l["studio.edit.subtitles.file"]));
@@ -967,7 +969,7 @@ internal sealed class VideoEditPage
         var isDefault = new CheckBox { Content = _l["studio.edit.subtitles.setAsDefault"] };
         form.Children.Add(isDefault);
         if (!await FormAsync(_l["studio.edit.subtitles.upload"], form, _l["studio.edit.subtitles.upload"])) return;
-        var problem = await s.UploadAsync(language.SelectedIndex <= 0 ? null : languages[language.SelectedIndex - 1], isDefault.IsChecked == true, file?.Name, file?.Bytes);
+        var problem = await s.UploadAsync(!string.IsNullOrWhiteSpace(custom.Text) ? custom.Text : language.SelectedIndex <= 0 ? null : languages[language.SelectedIndex - 1], isDefault.IsChecked == true, file?.Name, file?.Bytes);
         if (problem != null) s.Note = new EditNote(problem, true);
     }
 
