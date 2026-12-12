@@ -1,4 +1,4 @@
-# Enumerate the same scenarios for the runner and the aggregate job.
+﻿# Enumerate the same scenarios for the runner and the aggregate job.
 param([switch]$List)
 $ErrorActionPreference = "Stop"
 $shardIndex = [int]$env:SHARD_INDEX
@@ -88,8 +88,8 @@ Invoke-StudioScene $exe ar analytics shell analytics-ar $out
 Invoke-StudioScene $exe en analytics shell analytics-en $out
 Invoke-StudioScene $exe ar timeline "" timeline-ar $out
 Invoke-StudioScene $exe en encode "encode:$source" encode-en $out
-# Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live feature_off leave no tab.
-$env:AUN_DEMO_FEATURES_OFF = "upload,analytics,bulkSchedule,live,liveChat,livePremieres"
+# Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live/duplicates feature_off leave no tab.
+$env:AUN_DEMO_FEATURES_OFF = "upload,analytics,bulkSchedule,live,liveChat,livePremieres,studioDuplicates"
 Invoke-StudioScene $exe en uploads shell features-off-en $out
 Invoke-StudioScene $exe ar uploads shell features-off-ar $out
 $env:AUN_DEMO_FEATURES_OFF = ""
@@ -147,6 +147,21 @@ foreach ($lang in "ar","en") {
     Invoke-StudioScene $exe $lang youtube shell $n $out "" $(if ($scene -eq "youtube") { "" } else { $scene })
   }
 }
+# Duplicates (AUN-DUPLICATES): list, side-by-side compare (wide and narrow), bulk exact confirm (and zero-match),
+# Trash with restore, running/failed jobs with Retry, empty, error, and Studio playlist editor › Find duplicates.
+$env:AUN_THEME = "dark"
+$env:AUN_DEMO_THUMBS = (Resolve-Path tests/fixtures/studio-thumbs).Path
+foreach ($lang in "ar","en") {
+  foreach ($scene in "duplicates","duplicates-compare","duplicates-bulk","duplicates-bulk-empty","duplicates-trash","duplicates-job","duplicates-empty","duplicates-error") {
+    $n = "$scene-$lang"
+    Invoke-StudioScene $exe $lang duplicates shell $n $out "" $(if ($scene -eq "duplicates") { "" } else { $scene })
+  }
+  $env:AUN_WINDOW_SIZE = "1024x820"
+  Invoke-StudioScene $exe $lang duplicates shell "duplicates-compare-narrow-$lang" $out "" duplicates-compare
+  $env:AUN_WINDOW_SIZE = ""
+  Invoke-StudioScene $exe $lang playlists shell "playlists-duplicates-$lang" $out "" playlists-duplicates
+}
+$env:AUN_DEMO_THUMBS = ""
 # Editor (19.5): the cut timeline in both languages and themes.
 foreach ($theme in "dark","light") {
   $env:AUN_THEME = $theme

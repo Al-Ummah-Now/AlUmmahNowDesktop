@@ -7,6 +7,7 @@ using AlUmmahNow.App.Services;
 using AlUmmahNow.App.Updates;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.Updates.Views;
 
@@ -35,11 +36,12 @@ public sealed partial class MainWindow
     private readonly UpdateService _updates;
     private readonly ITelemetryService _telemetry;
 
-    public MainWindow(Adw.Application app, ICatalogClient catalog, Localizer localizer, Navigator navigator, GstMediaPlayer player, IMediaSession session, HttpClient http, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, ITelemetryService telemetry)
+    public MainWindow(Adw.Application app, ICatalogClient catalog, Localizer localizer, Navigator navigator, GstMediaPlayer player, IMediaSession session, HttpClient http, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null)
     {
         _updates = updates;
         _telemetry = telemetry;
         _auth = auth;
+        InitLibrary(libraryApi ?? FailClosedViewerLibraryApi.Instance, duplicatesApi ?? FailClosedViewerLibraryApi.Instance);
         _live = live;
         _shortLinkHost = shortLinkHost;
         _liveList = new LiveListViewModel(live, localizer, navigator);
@@ -160,6 +162,9 @@ public sealed partial class MainWindow
             case Route.Settings:
                 root.Append(BuildSettings());
                 break;
+            case Route.Library libraryRoute:
+                root.Append(BuildLibrary(libraryRoute));
+                break;
             default:
                 root.Append(BuildHome());
                 break;
@@ -217,6 +222,17 @@ public sealed partial class MainWindow
         header.PackEnd(language);
 
         if (!Updates.IsForced) header.PackEnd(BuildAccount());
+        if (!Updates.IsForced && _auth.IsSignedIn && _navigator.Current is not Route.Library)
+        {
+            var lib = Gtk.Button.NewWithLabel(_localizer["duplicates.library.title"]);
+            lib.SetTooltipText(_localizer["duplicates.library.title"]);
+            lib.OnClicked += (_, _) =>
+            {
+                _libraryLoaded = false;
+                _navigator.Push(new Route.Library());
+            };
+            header.PackEnd(lib);
+        }
         if (!Updates.IsForced && _navigator.Current is not Route.Settings)
         {
             var settings = Gtk.Button.NewFromIconName("emblem-system-symbolic");

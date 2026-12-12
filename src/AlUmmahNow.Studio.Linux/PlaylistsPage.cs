@@ -242,6 +242,11 @@ public sealed class PlaylistsPage
             await job.FollowAsync();
             return job.IsFailed;
         }
+        if (scene == "playlists-duplicates")
+        {
+            var dup = await editor.OpenDuplicatesAsync();
+            return dup != null && dup.Groups.Count > 0;
+        }
         return editor.Items.Count > 0;
     }
 #endif
@@ -274,7 +279,9 @@ public sealed class PlaylistsPage
         private readonly Gtk.Button _save;
         private readonly Gtk.Box _videosCard = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         private readonly Gtk.Label _videosHeading = Ui.Heading("");
+        private readonly Gtk.Button _findDuplicates;
         private readonly Gtk.Button _addVideos;
+        private readonly Gtk.Box _duplicatesHost = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
         private readonly Gtk.Box _items = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         private readonly Gtk.Label _itemsStatus = Ui.Label("", dim: true);
         private readonly Gtk.Button _itemsRetry;
@@ -399,9 +406,13 @@ public sealed class PlaylistsPage
             var videosHead = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
             _videosHeading.SetHexpand(true);
             videosHead.Append(_videosHeading);
+            _findDuplicates = Ui.Button(l["duplicates.findDuplicates"], () => _ = _vm.OpenDuplicatesAsync());
+            Ui.SayButton(_findDuplicates, l["duplicates.findDuplicates"]);
+            videosHead.Append(_findDuplicates);
             _addVideos = Ui.Button(l["studio.playlists.addVideos"], () => _vm.OpenPicker());
             videosHead.Append(_addVideos);
             _videosCard.Append(videosHead);
+            _videosCard.Append(_duplicatesHost);
             _videosCard.Append(_itemsStatus);
             _itemsRetry = Ui.Button(l["studio.playlists.tryAgain"], () => _ = _vm.LoadAsync());
             _itemsRetry.SetHalign(Gtk.Align.Start);
@@ -543,6 +554,7 @@ public sealed class PlaylistsPage
 
                 if (changed is null or nameof(PlaylistEditorViewModel.NoticeKey) or nameof(PlaylistEditorViewModel.NoticeArgs) or nameof(PlaylistEditorViewModel.NoticeIsError)) RenderNotice();
                 if (changed is null or nameof(PlaylistEditorViewModel.Job)) RenderJob();
+                if (changed is null or nameof(PlaylistEditorViewModel.Duplicates) or nameof(PlaylistEditorViewModel.CanFindDuplicates) or nameof(PlaylistEditorViewModel.Playlist)) RenderDuplicates();
                 if (changed is null or nameof(PlaylistEditorViewModel.Items) or nameof(PlaylistEditorViewModel.Playlist)) RenderCover();
                 if (changed is null || ItemsProps.Contains(changed)) RenderItems();
                 if (changed is null || PickerRowsProps.Contains(changed)) RenderPickerRows();
@@ -551,6 +563,21 @@ public sealed class PlaylistsPage
             finally
             {
                 _syncing = false;
+            }
+        }
+
+        private void RenderDuplicates()
+        {
+            _findDuplicates.SetVisible(_vm.CanFindDuplicates);
+            Ui.Clear(_duplicatesHost);
+            if (_vm.Duplicates is { } dup)
+            {
+                _duplicatesHost.Append(new PlaylistDuplicatesView(_l, dup, () => _vm.CloseDuplicates()).Root);
+                _duplicatesHost.SetVisible(true);
+            }
+            else
+            {
+                _duplicatesHost.SetVisible(false);
             }
         }
 

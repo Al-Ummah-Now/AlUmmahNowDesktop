@@ -3,6 +3,7 @@ using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Services;
 using AlUmmahNow.App.Updates;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.CoreBridge.Native.Studio;
@@ -18,6 +19,7 @@ using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Studio.Videos;
 using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Studio.Dashboard;
+using AlUmmahNow.Studio.Duplicates;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Comments;
@@ -109,6 +111,7 @@ IStudioSocialApi socialApi;
 IStudioSiteApi siteApi;
 IStudioChannelSettingsApi channelSettingsApi;
 IStudioProjectsApi projectsApi;
+IDuplicatesApi duplicatesApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
 // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
 var probe = new CoreMediaProbe();
@@ -121,6 +124,7 @@ DemoStudioServices? demoLiveServices = null;
 DemoStudioPlaylists? demoPlaylists = null;
 DemoStudioDesign? demoDesign = null;
 DemoYoutubeImport? demoYoutube = null;
+DemoDuplicatesApi? demoDuplicates = null;
 if (demo)
 {
     accounts = new DemoAccounts(localizer.Language);
@@ -153,6 +157,8 @@ if (demo)
     siteApi = new DemoStudioSite(localizer.Language);
     channelSettingsApi = new DemoStudioChannelSettings(localizer.Language);
     projectsApi = new DemoStudioProjects(localizer.Language);
+    demoDuplicates = new DemoDuplicatesApi(demoTransport.ThumbnailFor, scene);
+    duplicatesApi = demoDuplicates;
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -178,6 +184,7 @@ else
     siteApi = new StudioSiteClient(http);
     channelSettingsApi = new StudioChannelSettingsClient(http);
     projectsApi = new StudioProjectsClient(http);
+    duplicatesApi = new DuplicatesTransportClient(transport, () => localizer.Language);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -369,8 +376,10 @@ app.OnActivate += (_, _) =>
     var comments = new CommentsPage(localizer, commentsVm, window.Window, environment.ShortLinkHost,
         url => new ShellBrowserLauncher().Open(new Uri(url)), demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     videosVm.PlaylistJobs = playlistsApi;
-    var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api);
+    var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api, duplicatesApi: duplicatesApi);
     var playlists = new PlaylistsPage(localizer, playlistsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
+    var duplicatesVm = new DuplicatesViewModel(shell, duplicatesApi);
+    var duplicatesPage = new DuplicatesPage(localizer, duplicatesVm, window.Window);
     var socialVm = new SocialViewModel(shell, socialApi)
     {
         // A network's sign-in page, a profile or a posted item; the demo never opens anything
@@ -444,6 +453,7 @@ app.OnActivate += (_, _) =>
     window.AddPage(StudioPages.Live, localizer["studio.tab.live"], "camera-video-symbolic", livePage.Root);
     window.AddPage(StudioPages.YoutubeImport, localizer["studio.tab.youtube"], "folder-download-symbolic", youtubePage.Root);
     window.AddPage(StudioPages.Posts, localizer["studio.tab.posts"], "mail-message-new-symbolic", posts.Root);
+    window.AddPage(StudioPages.Duplicates, localizer["studio.tab.duplicates"], "edit-copy-symbolic", duplicatesPage.Root);
     window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], "power-profile-performance-symbolic", analytics.Root);
     window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], "x-office-spreadsheet-symbolic", reports.Root);
     window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], "mail-unread-symbolic", comments.Root);
@@ -508,6 +518,7 @@ app.OnActivate += (_, _) =>
                 && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
         },
         StudioPages.Posts => scene.Length == 0 ? postsVm.Items.Count > 0 : postsScene == true,
+        StudioPages.Duplicates => DuplicatesScenes.Ok(duplicatesVm, scene.Length == 0 ? "duplicates" : scene),
         StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, scene.Length == 0 ? "youtube" : scene) && (scene != "youtube-cancel" || youtubePage.CancelAsked),
         StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
         StudioPages.Analytics => scene == "analytics-video" ? analyticsVm.IsViewingVideo && analyticsVm.VideoAnalytics != null && analyticsVm.VideoRetention != null : !analyticsVm.IsLoading,
@@ -625,6 +636,7 @@ app.OnActivate += (_, _) =>
             else if (SettingsScenes.Is(scene)) _ = RunSettingsSceneAsync();
             else if (scene == "analytics-video" && analyticsVm.TopContent.FirstOrDefault() is { } topContent) _ = analyticsVm.OpenVideoAsync(topContent.VideoId, topContent.TitleFor(localizer.Language));
             else if (scene.StartsWith("posts", StringComparison.Ordinal)) _ = RunPostsSceneAsync();
+            else if (DuplicatesScenes.Is(scene)) _ = DuplicatesScenes.RunAsync(duplicatesVm, demoDuplicates, scene);
             else if (SocialScenes.Is(scene))
             {
                 _ = RunSocialSceneAsync();
@@ -779,7 +791,7 @@ app.OnActivate += (_, _) =>
             var updateWrong = updateScene?.Wrong(updateViews);
             pass = pass && updateWrong == null;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
-            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} ytStep={youtubeVm.Step} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} sidebar='{sidebarProblem}' RESULT {(pass ? "PASS" : "FAIL")}");
+            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} sidebar='{sidebarProblem}' RESULT {(pass ? "PASS" : "FAIL")}");
             exitCode = pass ? 0 : 3;
             app.Quit();
             return false;

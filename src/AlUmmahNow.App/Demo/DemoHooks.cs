@@ -80,6 +80,19 @@ namespace AlUmmahNow.App.Demo
         public static ILiveClient? Live(string language) =>
             V("AUN_DEMO_LIVE") is "1" or "off" ? new DemoLiveClient(FixtureMedia, language, V("AUN_DEMO_LIVE") == "off", V("AUN_DEMO_REMIND") == "fail") : null;
 
+        /// <summary>The demo viewer library (Watch later + personal playlists) for review frames, or null in a normal launch.</summary>
+        public static DemoViewerLibraryApi? ViewerLibrary(string language)
+        {
+            if (!Demo) return null;
+            var off = (FeaturesOff ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            var duplicatesOff = false;
+            foreach (var k in off)
+            {
+                if (string.Equals(k.Trim(), "duplicates", StringComparison.Ordinal)) duplicatesOff = true;
+            }
+            return new DemoViewerLibraryApi(Thumbs, language, featureOn: !duplicatesOff);
+        }
+
         /// <summary>Whether a CI scenario that waits for the script's file still waits.</summary>
         public static Func<bool> EndWaits() => AutomationEnd.FromEnvironment().Waits;
 
@@ -128,6 +141,7 @@ namespace AlUmmahNow.App.Demo
         public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) => catalog;
         public static IAuthSession? Auth() => null;
         public static ILiveClient? Live(string language) => null;
+        public static FailClosedViewerLibraryApi? ViewerLibrary(string language) => null;
         public static Func<bool> EndWaits() => () => false;
         public static Route? LiveRoute(string automation) => null;
         public static Task LiveActAsync(string automation, Func<LiveWatchViewModel?> page, AuthViewModel auth) => Task.CompletedTask;

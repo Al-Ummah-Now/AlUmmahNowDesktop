@@ -98,7 +98,11 @@ jobs:
             set -- $v
             AUN_WINDOW_SIZE=1280x3300 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x3300x24" scripts/linux-scenario.sh "$1" "$2" home "$3" artifacts/review 2>&1 | tee artifacts/review/$3.log || true
           done
-          test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = 4
+          # Viewer library › Remove duplicates (dark, en and ar)
+          for lang in ar en; do
+            AUN_DEMO_AUTH=in AUN_DEMO_LIVE=off AUN_SHOT_AFTER=9 AUN_EXIT_AFTER=14 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" scripts/linux-scenario.sh "$lang" dark library-duplicates "library-duplicates-$lang-dark" artifacts/review 2>&1 | tee "artifacts/review/library-duplicates-$lang-dark.log" || true
+          done
+          test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = 6
           cp artifacts/linux/watch-*.png artifacts/review/
       - name: Live scenarios (fixture streams; every page in both languages and modes when run by hand)
         env:

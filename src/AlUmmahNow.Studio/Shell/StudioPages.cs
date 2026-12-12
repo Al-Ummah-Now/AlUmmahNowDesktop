@@ -33,6 +33,9 @@ public sealed class StudioPages
     /// <summary>The channel's community posts (web Content → Posts), for those who can manage them.</summary>
     public const string Posts = "posts";
 
+    /// <summary>Duplicate video review, bulk exact cleanup and Trash (web Content → Duplicates).</summary>
+    public const string Duplicates = "duplicates";
+
     /// <summary>The channel's Customization (web Customization → Profile), for those with channel.edit.</summary>
     public const string Customization = "customization";
 
@@ -61,7 +64,7 @@ public sealed class StudioPages
     /// Upload first after Dashboard as the web rail's Upload button, and the desktop's own tools (Captions, Encode, Editor) before Brand
     /// and Settings.
     /// </summary>
-    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, YoutubeImport, Posts, Analytics, Reports, Comments, Playlists, Customization, Social, Site, Captions, Encode, Timeline, General, Permissions, Brand, Settings };
+    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, YoutubeImport, Posts, Duplicates, Analytics, Reports, Comments, Playlists, Customization, Social, Site, Captions, Encode, Timeline, General, Permissions, Brand, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
@@ -121,6 +124,7 @@ public sealed class StudioPages
         Live => (_shell.Features.IsOn(UserFeatures.Live) || _shell.Features.IsOn(UserFeatures.LivePremieres)) && (Can("live.manage") || Can("live.moderate")),
         YoutubeImport => _shell.Features.IsOn(UserFeatures.YoutubeImport) && Can("video.upload"),
         Posts => Can("post.manage"),
+        Duplicates => _shell.Features.IsOn(UserFeatures.StudioDuplicates) && Can("video.view_private"),
         Captions => Can("video.edit"),
         Analytics or Reports => !_analytics.IsHidden && Can("analytics.view"),
         Comments => Can("comment.moderate"),

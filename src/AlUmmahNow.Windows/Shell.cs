@@ -9,6 +9,7 @@ using AlUmmahNow.App.Services;
 using AlUmmahNow.App.Updates;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.Updates.Views;
 using Microsoft.UI;
@@ -44,7 +45,7 @@ public sealed partial class Shell
     private readonly Action _quit;
     private readonly ITelemetryService _telemetry;
 
-    public Shell(ICatalogClient catalog, Localizer localizer, Navigator navigator, WindowsMediaPlayer player, SmtcSession session, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, Action quit, ITelemetryService telemetry)
+    public Shell(ICatalogClient catalog, Localizer localizer, Navigator navigator, WindowsMediaPlayer player, SmtcSession session, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, Action quit, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null)
     {
         _updates = updates;
         _quit = quit;
@@ -55,6 +56,7 @@ public sealed partial class Shell
         _page = new PageRenderer(Build);
         _livePage = new LivePage(_page, id => new LiveWatchViewModel(id, live, catalog, player, session, localizer) { IsHidden = _isHidden });
         _auth = auth;
+        InitLibrary(libraryApi ?? AlUmmahNow.App.Demo.FailClosedViewerLibraryApi.Instance, duplicatesApi ?? AlUmmahNow.App.Demo.FailClosedViewerLibraryApi.Instance);
         auth.PropertyChanged += (_, _) => Render();
         _catalog = catalog;
         _localizer = localizer;
@@ -161,6 +163,9 @@ public sealed partial class Shell
             case Route.Settings:
                 content = BuildSettings();
                 break;
+            case Route.Library libraryRoute:
+                content = BuildLibrary(libraryRoute);
+                break;
             default:
                 content = BuildHome();
                 break;
@@ -217,6 +222,18 @@ public sealed partial class Shell
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (!Updates.IsForced) actions.Children.Add(BuildAccount());
+        if (!Updates.IsForced && _auth.IsSignedIn && _navigator.Current is not Route.Library)
+        {
+            var lib = new Button { Content = _localizer["duplicates.library.title"] };
+            AutomationName(lib, _localizer["duplicates.library.title"]);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(lib, "ViewerLibraryButton");
+            lib.Click += (_, _) =>
+            {
+                _libraryLoaded = false;
+                _navigator.Push(new Route.Library());
+            };
+            actions.Children.Add(lib);
+        }
         if (!Updates.IsForced && _navigator.Current is not Route.Settings)
         {
             var settings = new Button { Content = new FontIcon { Glyph = "\uE713", FontSize = 16 } };

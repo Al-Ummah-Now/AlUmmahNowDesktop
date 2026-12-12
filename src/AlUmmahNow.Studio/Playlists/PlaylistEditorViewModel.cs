@@ -1,4 +1,6 @@
+using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
@@ -18,6 +20,7 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     private readonly StudioShellViewModel _shell;
     private readonly IStudioPlaylistsApi _api;
     private readonly IStudioApi _videos;
+    private readonly IDuplicatesApi? _duplicatesApi;
     private readonly string _channelId;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly CancellationTokenSource _life = new();
@@ -48,6 +51,7 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     [ObservableProperty] private object[] _noticeArgs = Array.Empty<object>();
     [ObservableProperty] private bool _noticeIsError;
     [ObservableProperty] private PlaylistJobTracker? _job;
+    [ObservableProperty] private PlaylistDuplicatesViewModel? _duplicates;
 
     // The video picker (web VideoPicker): the channel's videos, searched and paged; picked in the order chosen.
     [ObservableProperty] private bool _isPicking;
@@ -60,14 +64,23 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     [ObservableProperty] private IReadOnlyList<string> _picked = Array.Empty<string>();
 
     public PlaylistEditorViewModel(StudioShellViewModel shell, IStudioPlaylistsApi api, IStudioApi videos, string channelId, StudioPlaylistInfo? playlist,
-        Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<TimeSpan, CancellationToken, Task>? delay = null, IDuplicatesApi? duplicatesApi = null)
     {
         _shell = shell;
         _api = api;
         _videos = videos;
+        _duplicatesApi = duplicatesApi;
         _channelId = channelId;
         _delay = delay ?? ((t, ct) => Task.Delay(t, ct));
         if (playlist != null) Fill(playlist);
+        _shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StudioShellViewModel.Features))
+            {
+                OnPropertyChanged(nameof(CanFindDuplicates));
+                if (!CanFindDuplicates) CloseDuplicates();
+            }
+        };
     }
 
     public Func<string> Language { get; set; } = () => "en";
@@ -76,6 +89,9 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     public event EventHandler<StudioPlaylistInfo>? Created;
 
     public bool IsNew => Playlist == null;
+
+    /// <summary>Studio playlist editor › Find duplicates: hidden unless studioDuplicates is on and playlist exists.</summary>
+    public bool CanFindDuplicates => !IsNew && _duplicatesApi != null && _shell.Features.IsOn(UserFeatures.StudioDuplicates) && (_shell.ActiveChannel?.Can("playlist.manage") ?? false);
 
     public bool IsManual => SortMode == PlaylistSortMode.Manual;
 
@@ -99,7 +115,11 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     partial void OnNameEnChanged(string value) => OnPropertyChanged(nameof(CanSave));
     partial void OnNameArChanged(string value) => OnPropertyChanged(nameof(CanSave));
     partial void OnIsSavingChanged(bool value) => OnPropertyChanged(nameof(CanSave));
-    partial void OnPlaylistChanged(StudioPlaylistInfo? value) => OnPropertyChanged(nameof(IsNew));
+    partial void OnPlaylistChanged(StudioPlaylistInfo? value)
+    {
+        OnPropertyChanged(nameof(IsNew));
+        OnPropertyChanged(nameof(CanFindDuplicates));
+    }
     partial void OnSortModeChanged(PlaylistSortMode value) => OnPropertyChanged(nameof(IsManual));
     partial void OnItemsChanged(IReadOnlyList<StudioPlaylistItem> value)
     {
@@ -506,8 +526,34 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
         else Say(add.Added == 1 ? "studio.playlists.addDoneOne" : "studio.playlists.addDoneOther", false, add.Added == 1 ? title : add.Added, title);
     }
 
+    public async Task<PlaylistDuplicatesViewModel?> OpenDuplicatesAsync()
+    {
+        if (!CanFindDuplicates || Playlist is not { } p || _duplicatesApi == null) return null;
+        CloseDuplicates();
+        var vm = new PlaylistDuplicatesViewModel(_duplicatesApi, DuplicatePlaylistCollectionType.Channel, p.Id, p.TitleIn(Language()), _delay, onAuthRequired: _shell.ReportAuthRequired)
+        {
+            Confirm = Confirm,
+        };
+        vm.FeatureOff += (_, _) =>
+        {
+            _ = _shell.RefreshFeaturesAsync(force: true);
+            CloseDuplicates();
+        };
+        vm.PlaylistChanged += (_, _) => _ = LoadAsync();
+        Duplicates = vm;
+        await vm.LoadAsync();
+        return vm;
+    }
+
+    public void CloseDuplicates()
+    {
+        Duplicates?.Dispose();
+        Duplicates = null;
+    }
+
     public void Dispose()
     {
+        CloseDuplicates();
         _pickerDelay?.Cancel();
         _life.Cancel();
         _life.Dispose();

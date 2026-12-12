@@ -71,9 +71,13 @@ for theme in dark light; do
   shot comments "" $lang $theme 1440x900; shot comments comments-held $lang $theme 1440x900; shot comments comments-removed $lang $theme 1440x900
   shot comments comments-reply $lang $theme 1440x900; shot comments comments-bulk $lang $theme 1440x900; shot comments comments-filtered $lang $theme 1440x900
   shot comments comments-blocks $lang $theme 1440x900; shot comments "" $lang $theme 1024x820
-  # Playlists: the list, one playlist, a new one with picked videos, the picker, and a queued add that failed (Retry).
+  # Playlists: the list, one playlist, a new one with picked videos, the picker, a queued add that failed (Retry), and Find duplicates.
   shot playlists "" $lang $theme 1440x900; shot playlists playlists-edit $lang $theme 1440x900; shot playlists playlists-new $lang $theme 1440x900
-  shot playlists playlists-picker $lang $theme 1440x900; shot playlists playlists-job $lang $theme 1440x900; shot playlists "" $lang $theme 1024x820
+  shot playlists playlists-picker $lang $theme 1440x900; shot playlists playlists-job $lang $theme 1440x900; shot playlists playlists-duplicates $lang $theme 1440x900; shot playlists "" $lang $theme 1024x820
+  # Duplicates (AUN-DUPLICATES): list, compare (wide & narrow), bulk confirm, Trash, active/failed jobs, empty, error.
+  shot duplicates "" $lang $theme 1440x900; shot duplicates duplicates-compare $lang $theme 1440x900; shot duplicates duplicates-compare $lang $theme 1024x820
+  shot duplicates duplicates-bulk $lang $theme 1440x900; shot duplicates duplicates-trash $lang $theme 1440x900
+  shot duplicates duplicates-job $lang $theme 1440x900; shot duplicates duplicates-empty $lang $theme 1440x900; shot duplicates duplicates-error $lang $theme 1440x900
   # Channel actions (web switcher): Create channel, Leave this channel, and the first channel when there is none.
   shot brand channel-create $lang $theme 1440x900; shot brand channel-leave $lang $theme 1440x900; shot brand nochannel $lang $theme 1440x900
   # Social: accounts, a Telegram code, a browser connection, the Post text cut for X, recent posts, a new webhook.

@@ -93,7 +93,11 @@ jobs:
           $env:AUN_DEMO = "1"; $env:AUN_DEMO_THUMBS = (Resolve-Path tests/fixtures/viewer-thumbs).Path
           ./scripts/windows-scenario.ps1 $exe ar dark home home-ar-dark $out
           ./scripts/windows-scenario.ps1 $exe en light home home-en-light $out
-          foreach ($n in "home-ar-dark","home-en-light") { if (-not (Select-String -Quiet "RESULT PASS" "$out/$n.txt")) { throw "review $n failed" } }
+          $env:AUN_DEMO_AUTH = "in"; $env:AUN_DEMO_LIVE = "off"
+          ./scripts/windows-scenario.ps1 $exe ar dark library-duplicates library-duplicates-ar-dark $out 9 14
+          ./scripts/windows-scenario.ps1 $exe en dark library-duplicates library-duplicates-en-dark $out 9 14
+          $env:AUN_DEMO_AUTH = ""; $env:AUN_DEMO_LIVE = ""
+          foreach ($n in "home-ar-dark","home-en-light","library-duplicates-ar-dark","library-duplicates-en-dark") { if (-not (Select-String -Quiet "RESULT PASS" "$out/$n.txt")) { throw "review $n failed" } }
           Copy-Item artifacts/windows/watch-*.png $out
       - name: Live scenarios (fixture streams; every page in both languages and modes when run by hand)
         env:

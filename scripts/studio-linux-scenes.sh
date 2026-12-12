@@ -83,9 +83,9 @@ run en timeline "" timeline-en artifacts/studio
 run ar timeline "" timeline-ar artifacts/studio
 run ar encode encode:$PWD/source.mp4 encode-ar artifacts/studio
 run en encode encode:$PWD/source.mp4 encode-en artifacts/studio
-# Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live feature_off leave no tab.
-AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat,livePremieres run en uploads shell features-off-en artifacts/studio
-AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat,livePremieres run ar uploads shell features-off-ar artifacts/studio
+# Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live/duplicates feature_off leave no tab.
+AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat,livePremieres,studioDuplicates run en uploads shell features-off-en artifacts/studio
+AUN_DEMO_FEATURES_OFF=upload,analytics,bulkSchedule,live,liveChat,livePremieres,studioDuplicates run ar uploads shell features-off-ar artifacts/studio
 # Studio screens (E19): live control room, captions and the cue editor, reports, channels and brand kit, pre-encode; dark and light.
 for theme in dark light; do
   for lang in ar en; do
@@ -187,6 +187,16 @@ done
 for lang in ar en; do
   for scene in general-move general-offer general-template general-delete; do run $lang general shell $scene-$lang artifacts/studio "" $scene; done
   for scene in permissions-activity permissions-invite; do run $lang permissions shell $scene-$lang artifacts/studio "" $scene; done
+done
+# Duplicates (AUN-DUPLICATES): list, side-by-side compare (wide and narrow), bulk exact confirm (and zero-match),
+# Trash with restore, running/failed jobs with Retry, empty, error, and Studio playlist editor › Find duplicates.
+for lang in ar en; do
+  for scene in duplicates duplicates-compare duplicates-bulk duplicates-bulk-empty duplicates-trash duplicates-job duplicates-empty duplicates-error; do
+    s=$scene; [[ $scene == duplicates ]] && s=""
+    AUN_THEME=dark AUN_DEMO_THUMBS="$PWD/tests/fixtures/studio-thumbs" run $lang duplicates shell $scene-$lang artifacts/studio "" "$s"
+  done
+  AUN_THEME=dark AUN_WINDOW_SIZE=1024x820 AUN_DEMO_THUMBS="$PWD/tests/fixtures/studio-thumbs" run $lang duplicates shell duplicates-compare-narrow-$lang artifacts/studio "" duplicates-compare
+  AUN_THEME=dark AUN_DEMO_THUMBS="$PWD/tests/fixtures/studio-thumbs" run $lang playlists shell playlists-duplicates-$lang artifacts/studio "" playlists-duplicates
 done
 AUN_EXIT_AFTER=60 AUN_EXPORT_TO=$PWD/edited.mp4 run en timeline export editor-export-en artifacts/studio "" editor
 # A titled export: the app checks the lower third's box colour in the exported picture, and that the same

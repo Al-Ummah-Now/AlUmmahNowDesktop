@@ -236,6 +236,11 @@ internal sealed class PlaylistsPage
             await job.FollowAsync();
             return job.IsFailed;
         }
+        if (scene == "playlists-duplicates")
+        {
+            var dup = await editor.OpenDuplicatesAsync();
+            return dup != null && dup.Groups.Count > 0;
+        }
         return editor.Items.Count > 0;
     }
 #endif
@@ -282,7 +287,9 @@ internal sealed class PlaylistsPage
         private readonly StackPanel _coverBox = new() { Spacing = 6 };
         private readonly Button _save;
         private readonly FrameworkElement _videosCard;
+        private readonly Button _findDuplicates;
         private readonly Button _addVideos;
+        private readonly StackPanel _duplicatesHost = new() { Spacing = 8 };
         private readonly StackPanel _items = new() { Spacing = 6 };
         private readonly TextBlock _itemsStatus = Ui.Text("", dim: true);
         private readonly Button _itemsRetry;
@@ -394,10 +401,15 @@ internal sealed class PlaylistsPage
             videosHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             videosHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             videosHead.Children.Add(Section(l["studio.playlists.videosHeading"]));
+            var videosActions = Ui.Row(8);
+            _findDuplicates = Ui.Button(l["duplicates.findDuplicates"], () => _ = _vm.OpenDuplicatesAsync(), id: "PlaylistFindDuplicates");
+            videosActions.Children.Add(_findDuplicates);
             _addVideos = Ui.Button(l["studio.playlists.addVideos"], () => _vm.OpenPicker(), id: "PlaylistAddVideos");
-            Grid.SetColumn(_addVideos, 1);
-            videosHead.Children.Add(_addVideos);
+            videosActions.Children.Add(_addVideos);
+            Grid.SetColumn(videosActions, 1);
+            videosHead.Children.Add(videosActions);
             videos.Children.Add(videosHead);
+            videos.Children.Add(_duplicatesHost);
             videos.Children.Add(_itemsStatus);
             _itemsRetry = Ui.Button(l["studio.playlists.tryAgain"], () => _ = _vm.LoadAsync());
             videos.Children.Add(_itemsRetry);
@@ -517,6 +529,7 @@ internal sealed class PlaylistsPage
                     Ui.Show(_notice, _vm.NoticeKey == null ? null : _vm.Notice(_l));
                 }
                 if (changed is null or nameof(PlaylistEditorViewModel.Job)) RenderJob();
+                if (changed is null or nameof(PlaylistEditorViewModel.Duplicates) or nameof(PlaylistEditorViewModel.CanFindDuplicates) or nameof(PlaylistEditorViewModel.Playlist)) RenderDuplicates();
                 if (changed is null or nameof(PlaylistEditorViewModel.Items) or nameof(PlaylistEditorViewModel.Playlist)) RenderCover();
                 if (changed is null || ItemsProps.Contains(changed)) RenderItems();
                 if (changed is null || PickerRowsProps.Contains(changed)) RenderPickerRows();
@@ -525,6 +538,21 @@ internal sealed class PlaylistsPage
             finally
             {
                 _syncing = false;
+            }
+        }
+
+        private void RenderDuplicates()
+        {
+            Shown(_findDuplicates, _vm.CanFindDuplicates);
+            _duplicatesHost.Children.Clear();
+            if (_vm.Duplicates is { } dup)
+            {
+                _duplicatesHost.Children.Add(new PlaylistDuplicatesView(_l, dup, () => _vm.CloseDuplicates()).Root);
+                Shown(_duplicatesHost, true);
+            }
+            else
+            {
+                Shown(_duplicatesHost, false);
             }
         }
 

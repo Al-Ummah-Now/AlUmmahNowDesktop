@@ -239,6 +239,7 @@ public class DisplayDigitsTests
         ["src/AlUmmahNow.Studio/Posts/PostComposerViewModel.cs"] = "option and card ids sent to the server",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioApiClient.cs"] = "API query values and ISO dates",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioPlaylists.cs"] = "API query values",
+        ["src/AlUmmahNow.CoreBridge/Duplicates/IDuplicatesApi.cs"] = "API query limit on the wire",
         ["src/AlUmmahNow.Studio/Demo/DemoStudioPlaylists.cs"] = "demo paging cursors",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioHttpClient.cs"] = "log message",
         ["src/AlUmmahNow.CoreBridge/Studio/ImportUploads.cs"] = "TUS upload headers",
