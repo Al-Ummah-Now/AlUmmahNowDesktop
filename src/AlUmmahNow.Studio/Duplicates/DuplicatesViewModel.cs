@@ -99,7 +99,8 @@ public sealed partial class DuplicatesViewModel : ObservableObject, IDisposable
 
     public bool ScanInProgress => ActiveJobs.Any(j => j.IsActive && j.Kind == DuplicateJobKind.Scan);
     public bool HasActiveJobs => ActiveJobs.Any(j => j.IsActive);
-    public bool CanRetryFailedJob => FailedJob != null && _retryFailedAction != null && !IsMutating && !HasActiveJobs;
+    public bool CanRetryFailedJob => FailedJob != null && !IsMutating
+        && (_retryFailedAction != null || FailedJob.Kind == DuplicateJobKind.Scan || (FailedJob.Kind == DuplicateJobKind.Restore && !string.IsNullOrEmpty(FailedJob.TargetId)));
 
     public bool IsGroupsEmpty => !IsLoadingGroups && !GroupsLoadFailed && Groups.Count == 0;
     public bool IsTrashEmpty => !IsLoadingTrash && !TrashLoadFailed && TrashItems.Count == 0;
@@ -672,7 +673,12 @@ public sealed partial class DuplicatesViewModel : ObservableObject, IDisposable
 
     public async Task RetryFailedJobAsync()
     {
-        if (!CanRetryFailedJob || _retryFailedAction is not { } retry) return;
+        if (!CanRetryFailedJob || FailedJob is not { } failed) return;
+        var retry = _retryFailedAction
+            ?? (failed.Kind == DuplicateJobKind.Scan ? () => StartScanWithChannelAsync(failed.ChannelId)
+                : failed.Kind == DuplicateJobKind.Restore && !string.IsNullOrEmpty(failed.TargetId) ? async () => TrackJob(await _api.RestoreTrashAsync(failed.TargetId!, NewKey(), _life.Token))
+                : (Func<Task>?)null);
+        if (retry == null) return;
         IsMutating = true;
         ErrorKey = null;
         FailedJob = null;

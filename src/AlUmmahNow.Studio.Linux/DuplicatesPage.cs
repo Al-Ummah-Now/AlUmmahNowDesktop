@@ -119,6 +119,10 @@ public sealed class DuplicatesPage
         _page.Append(_loadMore);
 
         _vm.PropertyChanged += (_, _) => Render();
+        _window.OnNotify += (sender, e) =>
+        {
+            if (e.Pspec.GetName() is "default-width" or "maximized" && _vm.SelectedGroup != null) Render();
+        };
         Render();
     }
 
@@ -238,7 +242,7 @@ public sealed class DuplicatesPage
             var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
             row.AddCssClass("dup-job-banner");
             row.AddCssClass("failed");
-            var label = Ui.Label(_l.Join(DuplicateText.JobKind(_l, failed.Kind), DuplicateText.JobStatus(_l, failed)));
+            var label = Ui.Label(_l.Join(DuplicateText.JobKind(_l, failed.Kind, active: false), DuplicateText.JobStatus(_l, failed)));
             label.SetHexpand(true);
             row.Append(label);
             if (_vm.CanRetryFailedJob)
@@ -270,7 +274,7 @@ public sealed class DuplicatesPage
         }
         else if (_vm.BulkPreview is { HasMatches: true } preview)
         {
-            body.Append(Ui.Label(_l.Format("duplicates.bulk.summary", preview.VideoCount, preview.GroupCount)));
+            body.Append(Ui.Label(DuplicateText.BulkSummary(_l, preview)));
             if (preview.ExpiresAt is DateTimeOffset exp)
                 body.Append(Ui.Label(_l.Format("duplicates.bulk.expires", _l.DateTime(exp)), dim: true));
         }
@@ -352,20 +356,32 @@ public sealed class DuplicatesPage
         bar.Append(removeBtn);
         box.Append(bar);
 
-        // Responsive comparison: side-by-side on wide screens, stacked with repeated field labels on narrow screens.
-        var flow = Gtk.FlowBox.New();
-        flow.SetSelectionMode(Gtk.SelectionMode.None);
-        flow.SetHomogeneous(true);
-        flow.SetColumnSpacing(12);
-        flow.SetRowSpacing(12);
-        flow.SetMinChildrenPerLine(1);
-        flow.SetMaxChildrenPerLine(2);
-        foreach (var member in group.Members)
+        // Responsive comparison: true side-by-side 2-column grid on wide screens, stacked cards with repeated field labels on narrow widths.
+        _window.GetDefaultSize(out var defW, out int _);
+        var winW = _window.GetWidth();
+        var effectiveW = winW > 0 ? winW : defW;
+        var narrow = effectiveW > 0 && effectiveW < 1120;
+        if (narrow || group.Members.Count <= 1)
         {
-            flow.Append(BuildMemberCard(group, member));
+            var stack = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
+            foreach (var member in group.Members) stack.Append(BuildMemberCard(group, member));
+            box.Append(stack);
+        }
+        else
+        {
+            var grid = Gtk.Grid.New();
+            grid.SetColumnHomogeneous(true);
+            grid.SetColumnSpacing(12);
+            grid.SetRowSpacing(12);
+            for (var i = 0; i < group.Members.Count; i++)
+            {
+                var card = BuildMemberCard(group, group.Members[i]);
+                card.SetHexpand(true);
+                grid.Attach(card, i % 2, i / 2, 1, 1);
+            }
+            box.Append(grid);
         }
 
-        box.Append(flow);
         return box;
     }
 
@@ -462,12 +478,18 @@ public sealed class DuplicatesPage
         var display = string.IsNullOrWhiteSpace(value)
             ? _l["duplicates.compare.unavailable"]
             : rtl ? Localizer.Isolate(value!) : Localizer.IsolateLtr(value!);
-        var text = Ui.Label(display);
+        var text = Ui.Label(display, start: false);
         text.AddCssClass("dup-field-value");
+        text.SetHalign(Gtk.Align.Fill);
+        text.SetHexpand(true);
         if (!string.IsNullOrWhiteSpace(value))
         {
             text.SetDirection(rtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr);
             text.SetXalign(rtl ? 1 : 0);
+        }
+        else
+        {
+            text.SetXalign(_l.IsRtl ? 1 : 0);
         }
         block.Append(text);
         parent.Append(block);

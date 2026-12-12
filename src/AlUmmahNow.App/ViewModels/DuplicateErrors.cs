@@ -80,15 +80,22 @@ namespace AlUmmahNow.App.ViewModels
             _ => l["duplicates.compare.unavailable"],
         };
 
-        public static string JobKind(Localizer l, DuplicateJobKind kind) => kind switch
+        public static string JobKind(Localizer l, DuplicateJobKind kind, bool active = true) => kind switch
         {
-            DuplicateJobKind.Scan => l["duplicates.job.kind.scan"],
+            DuplicateJobKind.Scan => l[active ? "duplicates.job.kind.scan.active" : "duplicates.job.kind.scan"],
             DuplicateJobKind.Remove => l["duplicates.job.kind.remove"],
             DuplicateJobKind.BulkRemove => l["duplicates.job.kind.bulk_remove"],
             DuplicateJobKind.PlaylistRemove => l["duplicates.job.kind.playlist_remove"],
             DuplicateJobKind.Restore => l["duplicates.job.kind.restore"],
-            _ => l["duplicates.job.kind.scan"],
+            _ => l[active ? "duplicates.job.kind.scan.active" : "duplicates.job.kind.scan"],
         };
+
+        public static string BulkSummary(Localizer l, DuplicateBulkPreview preview) =>
+            preview.GroupCount == 1 && preview.VideoCount == 1
+                ? l["duplicates.bulk.summaryOne"]
+                : preview.GroupCount == 1
+                ? l.Format("duplicates.bulk.summaryOneGroup", preview.VideoCount)
+                : l.Format("duplicates.bulk.summary", preview.VideoCount, preview.GroupCount);
 
         public static string JobStatus(Localizer l, DuplicateJob job) => job.Status switch
         {
@@ -113,8 +120,8 @@ namespace AlUmmahNow.App.ViewModels
         public static string LanguageLabel(Localizer l, string code)
         {
             var norm = (code ?? "").Trim().ToLowerInvariant();
-            if (norm.StartsWith("ar", StringComparison.Ordinal)) return l["settings.language.ar"];
-            if (norm.StartsWith("en", StringComparison.Ordinal)) return l["settings.language.en"];
+            if (norm.StartsWith("ar", StringComparison.Ordinal)) return l["duplicates.lang.ar"];
+            if (norm.StartsWith("en", StringComparison.Ordinal)) return l["duplicates.lang.en"];
             var key = "language." + norm;
             var found = l[key];
             return found == key ? Localizer.IsolateLtr(code ?? "") : found;

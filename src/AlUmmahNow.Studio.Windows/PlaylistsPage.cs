@@ -329,17 +329,22 @@ internal sealed class PlaylistsPage
             titles.Children.Add(_title);
             titles.Children.Add(_count);
             head.Children.Add(titles);
+            var headActions = Ui.Row(8);
+            headActions.VerticalAlignment = VerticalAlignment.Center;
+            _findDuplicates = Ui.Button(l["duplicates.findDuplicates"], () => _ = _vm.OpenDuplicatesAsync(), id: "PlaylistFindDuplicates");
+            headActions.Children.Add(_findDuplicates);
             _view = Ui.Button(l["studio.playlist.viewPlaylist"], () =>
             {
                 if (_vm.Playlist is { } p && ShortLinks.Playlist(p.Id, _shortLinkHost, _l.Language) is { } link) _open(link);
             });
-            _view.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(_view, 1);
-            head.Children.Add(_view);
+            headActions.Children.Add(_view);
+            Grid.SetColumn(headActions, 1);
+            head.Children.Add(headActions);
             page.Children.Add(head);
             page.Children.Add(_notice);
             _jobCard = LanternGlass.Card(_job);
             page.Children.Add(_jobCard);
+            page.Children.Add(_duplicatesHost);
 
             // Details: names, descriptions, visibility, order, cover.
             var details = new StackPanel { Spacing = 10 };
@@ -401,15 +406,10 @@ internal sealed class PlaylistsPage
             videosHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             videosHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             videosHead.Children.Add(Section(l["studio.playlists.videosHeading"]));
-            var videosActions = Ui.Row(8);
-            _findDuplicates = Ui.Button(l["duplicates.findDuplicates"], () => _ = _vm.OpenDuplicatesAsync(), id: "PlaylistFindDuplicates");
-            videosActions.Children.Add(_findDuplicates);
             _addVideos = Ui.Button(l["studio.playlists.addVideos"], () => _vm.OpenPicker(), id: "PlaylistAddVideos");
-            videosActions.Children.Add(_addVideos);
-            Grid.SetColumn(videosActions, 1);
-            videosHead.Children.Add(videosActions);
+            Grid.SetColumn(_addVideos, 1);
+            videosHead.Children.Add(_addVideos);
             videos.Children.Add(videosHead);
-            videos.Children.Add(_duplicatesHost);
             videos.Children.Add(_itemsStatus);
             _itemsRetry = Ui.Button(l["studio.playlists.tryAgain"], () => _ = _vm.LoadAsync());
             videos.Children.Add(_itemsRetry);

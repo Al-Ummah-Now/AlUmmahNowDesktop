@@ -52,7 +52,11 @@ public static class DuplicatesScenes
                 break;
 
             case "duplicates-error":
-                await vm.LoadGroupsAsync();
+                if (!vm.GroupsLoadFailed)
+                {
+                    if (demo != null) demo.FailNextList = true;
+                    await vm.LoadGroupsAsync();
+                }
                 break;
 
             default:

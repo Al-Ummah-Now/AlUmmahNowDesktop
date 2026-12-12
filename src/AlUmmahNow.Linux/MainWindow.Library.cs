@@ -180,6 +180,7 @@ public sealed partial class MainWindow
         if (_library.CanRemoveDuplicates)
         {
             var clean = Gtk.Button.NewWithLabel(_localizer["duplicates.removeDuplicates"]);
+            clean.AddCssClass("library-action");
             clean.SetValign(Gtk.Align.Center);
             clean.SetTooltipText(_localizer["duplicates.removeDuplicates"] + ": " + titleText);
             clean.OnClicked += (_, _) => _ = OpenLibraryCleanupAsync(col);
