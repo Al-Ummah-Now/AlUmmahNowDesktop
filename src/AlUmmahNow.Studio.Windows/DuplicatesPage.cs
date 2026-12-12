@@ -231,7 +231,7 @@ internal sealed class DuplicatesPage
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var bar = Ui.Bar(InfoBarSeverity.Error);
-            Ui.Show(bar, _l.Join(DuplicateText.JobKind(_l, failed.Kind), DuplicateText.JobStatus(_l, failed)));
+            Ui.Show(bar, _l.Join(DuplicateText.JobKind(_l, failed.Kind, active: false), DuplicateText.JobStatus(_l, failed)));
             row.Children.Add(bar);
             if (_vm.CanRetryFailedJob)
             {
@@ -265,7 +265,7 @@ internal sealed class DuplicatesPage
         }
         else if (_vm.BulkPreview is { HasMatches: true } preview)
         {
-            body.Children.Add(Ui.Text(_l.Format("duplicates.bulk.summary", preview.VideoCount, preview.GroupCount)));
+            body.Children.Add(Ui.Text(DuplicateText.BulkSummary(_l, preview)));
             if (preview.ExpiresAt is DateTimeOffset exp)
                 body.Children.Add(Ui.Text(_l.Format("duplicates.bulk.expires", _l.DateTime(exp)), dim: true));
         }
@@ -374,22 +374,22 @@ internal sealed class DuplicatesPage
 
     private FrameworkElement BuildMemberCard(DuplicateGroup group, DuplicateVideoSummary member)
     {
-        var body = new StackPanel { Spacing = 8 };
+        var body = new StackPanel { Spacing = 6 };
         var isKeeper = member.Id == group.ActiveKeeperId;
         var isPinned = member.Id == group.PinnedKeeperId;
 
         var head = new Grid { ColumnSpacing = 12 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        head.Children.Add(PlaylistsPage.Thumb(member.ThumbnailUrl, 128, 72));
+        head.Children.Add(PlaylistsPage.Thumb(member.ThumbnailUrl, 112, 63));
 
-        var info = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        var info = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         if (isKeeper)
         {
             var badge = new Border
             {
                 CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(10, 4, 10, 4),
+                Padding = new Thickness(10, 3, 10, 3),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Background = LanternGlass.Brush(LanternGlass.Gold, HighContrastRole.Highlight),
                 Child = new TextBlock
@@ -420,16 +420,18 @@ internal sealed class DuplicatesPage
         body.Children.Add(IsolatedTitleBlock(_l["duplicates.compare.titleEn"], member.TitleEn, rtl: false));
 
         var unavailable = _l["duplicates.compare.unavailable"];
-        body.Children.Add(FieldRow(_l["duplicates.compare.duration"], member.DurationSeconds is double d ? _l.Duration(d) : unavailable));
-        body.Children.Add(FieldRow(_l["duplicates.compare.sourceSize"], member.SizeBytes is long b ? _l.Bytes(b) : unavailable));
-        body.Children.Add(FieldRow(_l["duplicates.compare.views"], _l.Views(member.Views)));
-        body.Children.Add(FieldRow(_l["duplicates.compare.uploadedAt"], member.UploadedAt != DateTimeOffset.MinValue ? _l.Date(member.UploadedAt) : unavailable));
-        body.Children.Add(FieldRow(_l["duplicates.compare.visibility"], DuplicateText.Visibility(_l, member.Visibility)));
-        body.Children.Add(FieldRow(_l["duplicates.compare.captions"], DuplicateText.CaptionLanguages(_l, member.CaptionLanguages)));
+        var fields = new StackPanel { Spacing = 4 };
+        fields.Children.Add(FieldRow(_l["duplicates.compare.duration"], member.DurationSeconds is double d ? _l.Duration(d) : unavailable));
+        fields.Children.Add(FieldRow(_l["duplicates.compare.sourceSize"], member.SizeBytes is long b ? _l.Bytes(b) : unavailable));
+        fields.Children.Add(FieldRow(_l["duplicates.compare.views"], _l.Views(member.Views)));
+        fields.Children.Add(FieldRow(_l["duplicates.compare.uploadedAt"], member.UploadedAt != DateTimeOffset.MinValue ? _l.Date(member.UploadedAt) : unavailable));
+        fields.Children.Add(FieldRow(_l["duplicates.compare.visibility"], DuplicateText.Visibility(_l, member.Visibility)));
+        fields.Children.Add(FieldRow(_l["duplicates.compare.captions"], DuplicateText.CaptionLanguages(_l, member.CaptionLanguages)));
         var playlistsText = member.Playlists.Count == 0
             ? _l["duplicates.compare.none"]
             : _l.Join(member.Playlists.Select(p => p.TitleFor(_l.Language)));
-        body.Children.Add(FieldRow(_l["duplicates.compare.playlists"], playlistsText));
+        fields.Children.Add(FieldRow(_l["duplicates.compare.playlists"], playlistsText));
+        body.Children.Add(fields);
 
         var footer = new WrapRow();
         if (!isKeeper && _vm.CanKeepOrDismiss)
@@ -472,7 +474,7 @@ internal sealed class DuplicatesPage
 
     private FrameworkElement IsolatedTitleBlock(string label, string? value, bool rtl)
     {
-        var stack = new StackPanel { Spacing = 4 };
+        var stack = new StackPanel { Spacing = 2 };
         stack.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Ui.Brush("TextFillColorSecondaryBrush") });
         var display = string.IsNullOrWhiteSpace(value)
             ? _l["duplicates.compare.unavailable"]
@@ -484,13 +486,13 @@ internal sealed class DuplicatesPage
             FlowDirection = string.IsNullOrWhiteSpace(value)
                 ? (_l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight)
                 : (rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight),
-            Padding = new Thickness(0, 2, 0, 2),
+            Padding = new Thickness(0, 1, 0, 1),
         };
         stack.Children.Add(text);
         return new Border
         {
             CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(10, 6, 10, 6),
+            Padding = new Thickness(10, 4, 10, 4),
             BorderThickness = new Thickness(1),
             BorderBrush = Ui.Brush("CardStrokeColorDefaultBrush"),
             Background = Ui.Brush("ControlFillColorSecondaryBrush"),

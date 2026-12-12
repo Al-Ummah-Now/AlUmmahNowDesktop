@@ -44,6 +44,8 @@ const string Css = """
     .aun-badge { border: 1px solid alpha(currentColor, 0.5); border-radius: 999px; padding: 2px 10px; min-height: 18px; font-size: 12px; font-weight: 600; }
     .aun-badge.on-air { background-color: @fanous_primary; color: @fanous_on_primary; border-color: transparent; }
     .aun-pinned { background-color: alpha(currentColor, 0.06); padding: 10px 12px; }
+    button.destructive-action { background-color: @fanous_error_fill; background-image: none; color: @fanous_on_error_fill; padding: 6px 14px; }
+    button.library-action { padding: 6px 14px; min-height: 36px; }
     """;
 
 var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);

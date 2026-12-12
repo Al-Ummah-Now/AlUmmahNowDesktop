@@ -204,5 +204,11 @@ public sealed class PlaylistDuplicatesViewModelTests
             Assert.False(Regex.IsMatch(stripped, "[0-9]"), key + ": " + value);
             Assert.DoesNotContain("·", stripped);
         }
+
+        // Caption language codes must render in Arabic without Latin words.
+        var captions = DuplicateText.CaptionLanguages(ar, new[] { "ar", "en" });
+        Assert.False(Regex.IsMatch(captions, "[A-Za-z]"), captions);
+        Assert.Contains("العربية", captions);
+        Assert.Contains("الإنجليزية", captions);
     }
 }

@@ -322,6 +322,10 @@ public sealed class PlaylistsPage
             titles.Append(_title);
             titles.Append(_count);
             head.Append(titles);
+            _findDuplicates = Ui.Button(l["duplicates.findDuplicates"], () => _ = _vm.OpenDuplicatesAsync());
+            _findDuplicates.SetValign(Gtk.Align.Center);
+            Ui.SayButton(_findDuplicates, l["duplicates.findDuplicates"]);
+            head.Append(_findDuplicates);
             _view = Ui.Button(l["studio.playlist.viewPlaylist"], () =>
             {
                 if (_vm.Playlist is { } p && ShortLinks.Playlist(p.Id, _shortLinkHost, _l.Language) is { } link) _open(link);
@@ -335,6 +339,7 @@ public sealed class PlaylistsPage
             _job.AddCssClass("card");
             _job.AddCssClass("aun-pad");
             page.Append(_job);
+            page.Append(_duplicatesHost);
 
             // Details: names, descriptions, visibility, order, cover.
             var details = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
@@ -406,13 +411,9 @@ public sealed class PlaylistsPage
             var videosHead = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
             _videosHeading.SetHexpand(true);
             videosHead.Append(_videosHeading);
-            _findDuplicates = Ui.Button(l["duplicates.findDuplicates"], () => _ = _vm.OpenDuplicatesAsync());
-            Ui.SayButton(_findDuplicates, l["duplicates.findDuplicates"]);
-            videosHead.Append(_findDuplicates);
             _addVideos = Ui.Button(l["studio.playlists.addVideos"], () => _vm.OpenPicker());
             videosHead.Append(_addVideos);
             _videosCard.Append(videosHead);
-            _videosCard.Append(_duplicatesHost);
             _videosCard.Append(_itemsStatus);
             _itemsRetry = Ui.Button(l["studio.playlists.tryAgain"], () => _ = _vm.LoadAsync());
             _itemsRetry.SetHalign(Gtk.Align.Start);
