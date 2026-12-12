@@ -8,9 +8,13 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  studio-windows:
+  studio-windows-shards:
     runs-on: windows-latest
-    timeout-minutes: 240
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -25,6 +29,7 @@ jobs:
         shell: pwsh
         run: ./scripts/install-ffmpeg.ps1
       - name: Native passkeys (webauthn.dll) - struct layout against the SDK header, unit tests
+        if: matrix.shard == 0
         shell: pwsh
         run: |
           ./scripts/webauthn-layout.ps1 "$env:RUNNER_TEMP/webauthn-layout.txt"
@@ -34,6 +39,7 @@ jobs:
       - name: Build Studio
         run: dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64
       - name: Test detached crash delivery from OnLaunched
+        if: matrix.shard == 0
         shell: pwsh
         run: |
           $path = "src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64"
@@ -42,9 +48,11 @@ jobs:
           Copy-Item artifacts/reporter/AlUmmahNowCrashReporter.exe $path
           python scripts/crash-reporter-test.py "$path/AlUmmahNowStudio.exe"
       - name: Per-monitor DPI aware (sharp text at 125%/150% scaling)
+        if: matrix.shard == 0
         shell: pwsh
         run: ./scripts/check-dpi-manifest.ps1 src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowStudio.exe
       - name: Diagnostics Settings frames
+        if: matrix.shard == 0
         env:
           AUN_DEMO_UPDATE: uptodate
         shell: pwsh
@@ -62,60 +70,46 @@ jobs:
             }
           } }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.shard == 0
         with:
           name: windows-studio-diagnostics
           path: artifacts/diagnostics
       - name: Run Studio scenarios
         env:
           AUN_DEMO_TODAY: "2026-11-21"  # one demo "today" for every frame (DemoClock)
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: ${{ strategy.job-total }}
+        shell: pwsh
+        run: ./scripts/studio-windows-scenes.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-windows-shard-${{ matrix.shard }}
+          path: artifacts/studio
+          if-no-files-found: error
+
+  studio-windows:
+    needs: studio-windows-shards
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        shell: pwsh
+        run: ./scripts/install-ffmpeg.ps1
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: studio-windows-shard-*
+          path: artifacts/studio
+          merge-multiple: true
+      - name: Check Studio scenarios
         shell: pwsh
         run: |
-          $out = (New-Item -ItemType Directory -Force artifacts/studio).FullName
-          $watch = (New-Item -ItemType Directory -Force watched).FullName
-          [IO.File]::WriteAllBytes("$watch/lecture-one.mp4", (New-Object byte[] 2000000))
-          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc=duration=5:size=640x360:rate=30 -f lavfi -i sine=frequency=440:duration=5 -c:v libx264 -pix_fmt yuv420p -c:a aac source.mp4
-          $source = (Resolve-Path source.mp4).Path
-          # Editor sources: an English and an Arabic file name, so clip labels are checked in both directions.
-          $editor = (New-Item -ItemType Directory -Force editor).FullName
-          Copy-Item source.mp4 "$editor/opening.mp4"
-          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=duration=3:size=640x360:rate=30 -f lavfi -i sine=frequency=660:duration=3 -c:v libx264 -pix_fmt yuv420p -c:a aac "$editor/سوق دمشق.mp4"
-          $env:AUN_EDITOR_FILES = "$editor/opening.mp4|$editor/سوق دمشق.mp4"
-          $exe = (Resolve-Path "src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowStudio.exe").Path
-          ./scripts/windows-studio-scenario.ps1 $exe ar uploads "" uploads-ar $out $watch
-          ./scripts/windows-studio-scenario.ps1 $exe ar timeline "" signin-ar $out "" "" 0
-          ./scripts/windows-studio-scenario.ps1 $exe en timeline "" signin-en $out "" "" 0
-          ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell shell-ar $out
-          ./scripts/windows-studio-scenario.ps1 $exe en uploads shell shell-en $out
-          ./scripts/windows-studio-scenario.ps1 $exe en uploads shell accounts-en $out "" accounts
-          ./scripts/windows-studio-scenario.ps1 $exe en uploads shell channels-en $out "" channels
-          ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell channels-ar $out "" channels
-          ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell signout-ar $out "" signout
-          ./scripts/windows-studio-scenario.ps1 $exe en uploads shell addpasskey-en $out "" addpasskey
-          ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell addpasskey-ar $out "" addpasskey
-          $stage = (New-Item -ItemType Directory -Force staged).FullName
-          foreach ($n in "درس 1.mp4","درس 2.mp4","lesson 10.mp4") { [IO.File]::WriteAllBytes("$stage/$n", (New-Object byte[] 1500000)) }
-          $env:AUN_STAGE_DIR = $stage
-          ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell upload-staged-ar $out
-          ./scripts/windows-studio-scenario.ps1 $exe en uploads shell upload-staged-en $out
-          ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell schedulepick-ar $out "" schedulepick
-          ./scripts/windows-studio-scenario.ps1 $exe en uploads shell schedulepick-en $out "" schedulepick
-          $env:AUN_STAGE_DIR = ""
-          ./scripts/windows-studio-scenario.ps1 $exe ar videos shell videos-ar $out
-          ./scripts/windows-studio-scenario.ps1 $exe en videos shell videos-en $out
-          ./scripts/windows-studio-scenario.ps1 $exe ar videos shell search-ar $out "" search
-          ./scripts/windows-studio-scenario.ps1 $exe en videos shell edit-en $out "" edit
-          ./scripts/windows-studio-scenario.ps1 $exe ar videos shell bulk-ar $out "" bulk
-          ./scripts/windows-studio-scenario.ps1 $exe en videos shell delete-en $out "" delete
-          ./scripts/windows-studio-scenario.ps1 $exe ar analytics shell analytics-ar $out
-          ./scripts/windows-studio-scenario.ps1 $exe en analytics shell analytics-en $out
-          ./scripts/windows-studio-scenario.ps1 $exe ar timeline "" timeline-ar $out
-          ./scripts/windows-studio-scenario.ps1 $exe en encode "encode:$source" encode-en $out
-          # Hidden when off (owner rule 2026-11-16): no upload in the tier and analytics/live feature_off leave no tab.
-          $env:AUN_DEMO_FEATURES_OFF = "upload,analytics,bulkSchedule,live,liveChat,livePremieres"
-          ./scripts/windows-studio-scenario.ps1 $exe en uploads shell features-off-en $out
-          ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell features-off-ar $out
-          $env:AUN_DEMO_FEATURES_OFF = ""
+          ./scripts/studio-windows-scenes.ps1 -List | python scripts/check-studio-scene-results.py artifacts/studio .txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Move-Item artifacts/studio/media/* .
+          $source = Join-Path $PWD source.mp4
           foreach ($n in "features-off-en","features-off-ar") {
             if (-not (Select-String -Quiet -SimpleMatch "page=dashboard upload=False analytics=False bulkSchedule=False live=False" "artifacts/studio/$n.txt")) { throw "$n still shows Upload, Analytics or Live" }
             if (Select-String -Quiet -SimpleMatch "`tPage_uploads`t" "artifacts/studio/$n.uia.txt") { throw "$n exposes the Upload tab" }
@@ -125,25 +119,12 @@ jobs:
           if (-not (Select-String -Quiet -SimpleMatch "page=uploads upload=True analytics=True bulkSchedule=True live=True" "artifacts/studio/shell-en.txt")) { throw "shell-en lost Upload, Analytics or Live" }
           if (-not (Select-String -Quiet -SimpleMatch "`tPage_uploads`t" "artifacts/studio/shell-en.uia.txt")) { throw "shell-en has no Upload tab" }
           if (-not (Select-String -Quiet -SimpleMatch "`tPage_live`t" "artifacts/studio/shell-en.uia.txt")) { throw "shell-en has no Live tab" }
-          # Clicking Upload closed Studio 0.1.7 (a page went back into a new scroll host while its old one still held it).
-          # On the owner's shape (super admin, Unlimited, 73 videos): away from Upload to every page and back, twice.
-          $env:AUN_DEMO_CHANNEL = "owner"
-          ./scripts/windows-studio-scenario.ps1 $exe en uploads shell pageswitch-en $out "" pageswitch
-          ./scripts/windows-studio-scenario.ps1 $exe ar uploads shell pageswitch-ar $out "" pageswitch
-          $env:AUN_DEMO_CHANNEL = ""
           foreach ($n in "pageswitch-en","pageswitch-ar") {
             if (Test-Path "artifacts/studio/$n.txt.crash.txt") { Get-Content "artifacts/studio/$n.txt.crash.txt" | Select-Object -First 20; throw "$n crashed going back to Upload" }
             if (Test-Path "artifacts/studio/$n.txt.hang.txt") { throw "$n did not exit" }
             if (-not (Select-String -Quiet -SimpleMatch "pageOnScreen=uploads" "artifacts/studio/$n.txt")) { throw "$n did not end on Upload" }
             if (-not (Select-String -Quiet "RESULT PASS" "artifacts/studio/$n.txt")) { throw "$n failed" }
           }
-          # The owner's Videos page showed 30 of 73 videos in 0.1.7 and had no status filters. As web Studio: a pill per
-          # status with its count, and every page of the list as you scroll (64 published, 2 failed in the owner's shape).
-          $env:AUN_DEMO_CHANNEL = "owner"
-          foreach ($lang in "en","ar") { foreach ($act in "allvideos","failed") {
-            ./scripts/windows-studio-scenario.ps1 $exe $lang videos shell "$act-$lang" $out "" $act
-          } }
-          $env:AUN_DEMO_CHANNEL = ""
           foreach ($t in @(@("allvideos","videoStatus=published videos=64/64 hasMore=False"), @("failed","videoStatus=failed videos=2/2"))) { foreach ($lang in "en","ar") {
             $n = "$($t[0])-$lang"
             Get-Content "artifacts/studio/$n.txt" -ErrorAction SilentlyContinue
@@ -155,18 +136,6 @@ jobs:
           foreach ($t in @(@("allvideos-en","Published (64)"), @("allvideos-en","Failed (2)"), @("allvideos-en","Recently deleted"), @("allvideos-ar","منشور (٦٤)"), @("allvideos-ar","فشل (٢)"), @("allvideos-ar","المحذوفة مؤخرًا"))) {
             if (-not (Select-String -Quiet -SimpleMatch "`t$($t[1])" "artifacts/studio/$($t[0]).uia.txt")) { throw "$($t[0]) has no status pill named $($t[1])" }
           }
-          # The owner saw Analytics and other pages under Settings (0.1.7). Settings pinned at the bottom of the sidebar, every
-          # page above it and reachable, on the owner's laptops (1366x768 and 1440x900 at 125% and 150%, less the taskbar,
-          # in effective pixels) and at the minimum window.
-          # The features arrive late, as on production (the sidebar is rebuilt then; 0.1.7 lost every page after the selected one).
-          $env:AUN_DEMO_FEATURES_DELAY = "2500"
-          foreach ($area in "1093x576","911x480","1152x682","960x568","") { foreach ($lang in "en","ar") {
-            $env:AUN_WORK_AREA = $area
-            $tag = if ($area) { $area } else { "min" }
-            ./scripts/windows-studio-scenario.ps1 $exe $lang analytics shell "sidebar-$lang-$tag" $out "" sidebar
-          } }
-          $env:AUN_WORK_AREA = ""
-          $env:AUN_DEMO_FEATURES_DELAY = ""
           $sidebarFiles = @(Get-ChildItem artifacts/studio/sidebar-*.txt | Where-Object { $_.Name -notmatch '\.(uia|crash|hang)\.txt$' })
           if ($sidebarFiles.Count -ne 10) { throw "Expected 10 sidebar result files, got $($sidebarFiles.Count)" }
           foreach ($f in $sidebarFiles) {
@@ -174,82 +143,6 @@ jobs:
             if (Test-Path "$($f.FullName).crash.txt") { Get-Content "$($f.FullName).crash.txt" | Select-Object -First 20; throw "$($f.Name) crashed" }
             if (Test-Path "$($f.FullName).hang.txt") { throw "$($f.Name) did not exit" }
             if (-not (Select-String -Quiet "sidebar='' .*RESULT PASS" $f.FullName)) { throw "$($f.Name): a page is not above Settings or can't be reached" }
-          }
-          # Upload parity (§15): real, decodable files, so the thumbnail frames are read from them.
-          $parity = (New-Item -ItemType Directory -Force staged-parity).FullName
-          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=duration=6:size=1280x720:rate=30 -f lavfi -i sine=frequency=440:duration=6 -c:v libx264 -pix_fmt yuv420p -c:a aac "$parity/Friday khutbah, gratitude.mp4"
-          Copy-Item "$parity/Friday khutbah, gratitude.mp4" "$parity/خطبة الجمعة، الشكر.mp4"
-          # Studio screens (E19): live control room, captions, reports, comments, playlists, Social, Site, brand kit and pre-encode in both languages, dark and light.
-          $screens = @()
-          foreach ($theme in "dark","light") {
-            $env:AUN_THEME = $theme
-            foreach ($lang in "ar","en") {
-              $runs = @(@("live","live",""), @("live-onair","live","live-onair"), @("live-team","live","live-team"), @("captions","captions",""), @("captions-editor","captions","captions-editor"), @("reports","reports",""), @("reports-video","reports","reports-video"), @("comments","comments",""), @("comments-held","comments","comments-held"), @("comments-blocks","comments","comments-blocks"), @("playlists","playlists",""), @("playlists-edit","playlists","playlists-edit"), @("brand","brand",""), @("brand-team","brand","brand-team"), @("preencode","uploads","preencode"), @("general","general",""), @("permissions","permissions",""), @("social","social",""), @("social-telegram","social","social-telegram"), @("social-browser","social","social-browser"), @("social-templates","social","social-templates"), @("social-deliveries","social","social-deliveries"), @("social-webhooks","social","social-webhooks"), @("site","site",""), @("site-menu","site","site-menu"), @("site-seo","site","site-seo"), @("site-pages","site","site-pages"), @("site-domains","site","site-domains"), @("site-page","site","site-page"), @("live-plan","live","live-plan"), @("live-premiere","live","live-premiere"), @("live-premiere-manage","live","live-premiere-manage"), @("posts","posts",""), @("posts-scheduled","posts","posts-scheduled"), @("posts-new","posts","posts-new"), @("posts-poll","posts","posts-poll"), @("posts-image","posts","posts-image"), @("posts-edit","posts","posts-edit"), @("posts-locked","posts","posts-locked"), @("posts-deleted","posts","posts-deleted"), @("posts-sources","posts","posts-sources"), @("profile","customization",""), @("profile-edit","customization","profile-edit"), @("profile-errors","customization","profile-errors"), @("profile-saved","customization","profile-saved"), @("profile-crop","customization","profile-crop"), @("profile-cover","customization","profile-cover"), @("layout-sections","customization","layout-sections"), @("layout-moved","customization","layout-moved"), @("layout-tabs","customization","layout-tabs"), @("layout-add","customization","layout-add"), @("layout-form","customization","layout-form"), @("layout-errors","customization","layout-errors"), @("layout-edit","customization","layout-edit"), @("design","customization","design"), @("design-block","customization","design-block"), @("design-colour","customization","design-colour"), @("design-published","customization","design-published"), @("design-restore","customization","design-restore"), @("design-conflict","customization","design-conflict"), @("design-upsell","customization","design-upsell"), @("upload-details","uploads","upload-details"), @("upload-template","uploads","upload-template"), @("upload-template-applied","uploads","upload-template-applied"), @("upload-options","uploads","upload-options"), @("upload-sidecars","uploads","upload-sidecars"), @("upload-already","uploads","upload-already"), @("upload-transcribe","uploads","upload-transcribe"), @("upload-transcribing","uploads","upload-transcribing"))
-              # Settings scenes (§14), dark only: Move channel filled in and sent, a template in the editor, Delete channel half
-              # typed, the team's activity and the invite suggestions.
-              if ($theme -eq "dark") { $runs += @(@("general-move","general","general-move"), @("general-offer","general","general-offer"), @("general-template","general","general-template"), @("general-delete","general","general-delete"), @("permissions-activity","permissions","permissions-activity"), @("permissions-invite","permissions","permissions-invite"), @("encode-active","encode","active")) }
-              foreach ($r in $runs) {
-                $n = "$($r[0])-$lang-$theme"
-                if ($r[2] -eq "preencode") { $env:AUN_STAGE_DIR = $stage }
-                if ($r[2] -like "upload-*") { $env:AUN_STAGE_DIR = $parity }
-                # Customization → Profile (§11): the banner and picture, and the crops, from the title cards
-                if ($r[1] -eq "customization") { $env:AUN_DEMO_THUMBS = (Resolve-Path tests/fixtures/studio-thumbs).Path }
-                ./scripts/windows-studio-scenario.ps1 $exe $lang $r[1] shell $n $out "" $r[2]
-                $env:AUN_STAGE_DIR = ""
-                $env:AUN_DEMO_THUMBS = ""
-                $screens += $n
-              }
-            }
-          }
-          # Move from YouTube (AUN-YT-IMPORT): every step of the wizard, the browser wait, the Terms pause and the finished
-          # import, from the demo import API and a real demo Takeout (two zip parts, one broken).
-          $env:AUN_THEME = "dark"
-          foreach ($lang in "ar","en") {
-            foreach ($scene in "youtube","youtube-browser","youtube-listing","youtube-pick","youtube-files","youtube-review","youtube-import","youtube-terms","youtube-done","youtube-cancel") {
-              $n = "$scene-$lang"
-              ./scripts/windows-studio-scenario.ps1 $exe $lang youtube shell $n $out "" $(if ($scene -eq "youtube") { "" } else { $scene })
-              $screens += $n
-            }
-          }
-          # Editor (19.5): the cut timeline in both languages and themes.
-          foreach ($theme in "dark","light") {
-            $env:AUN_THEME = $theme
-            foreach ($lang in "ar","en") {
-              $n = "editor-$lang-$theme"
-              ./scripts/windows-studio-scenario.ps1 $exe $lang timeline "" $n $out "" editor
-              $screens += $n
-              # Titles (19.5 + 19.9): a bilingual lower third in the demo brand kit's look and a centred title.
-              $n = "editor-titles-$lang-$theme"
-              ./scripts/windows-studio-scenario.ps1 $exe $lang timeline "" $n $out "" editor-titles
-              $screens += $n
-              # Server Studio Projects (§4b): loaded channel video with caption review notice and ready server export.
-              $n = "editor-server-$lang-$theme"
-              ./scripts/windows-studio-scenario.ps1 $exe $lang timeline "" $n $out "" editor-server
-              $screens += $n
-            }
-          }
-          $env:AUN_THEME = ""
-          # A real MediaComposition export of the cut, and a real pre-encode (Media Foundation per rung, Core packaging).
-          $env:AUN_EXIT_AFTER_SECS = "70"
-          $env:AUN_EXPORT_TO = Join-Path (Get-Location) "edited.mp4"
-          ./scripts/windows-studio-scenario.ps1 $exe en timeline export editor-export-en $out "" editor
-          # A titled export: the app checks the lower third's box colour in the exported picture.
-          $env:AUN_EXIT_AFTER_SECS = "80"
-          $env:AUN_EXPORT_TO = Join-Path (Get-Location) "titled.mp4"
-          ./scripts/windows-studio-scenario.ps1 $exe ar timeline export editor-titles-export-ar $out "" editor-titles
-          if (Test-Path "artifacts/studio/editor-titles-export-ar.txt.titles.txt") { Get-Content "artifacts/studio/editor-titles-export-ar.txt.titles.txt" }
-          $env:AUN_EXPORT_TO = ""
-          $real = (New-Item -ItemType Directory -Force real).FullName
-          # Big enough (about 15 MB) that the simulated upload is still running when the pre-encode starts.
-          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=duration=20:size=1280x720:rate=30 -f lavfi -i sine=frequency=440:duration=20 -c:v libx264 -b:v 6M -pix_fmt yuv420p -c:a aac "$real/talk.mp4"
-          $env:AUN_EXIT_AFTER_SECS = "150"
-          $env:AUN_REAL_MEDIA = "1"; $env:AUN_STAGE_DIR = $real
-          ./scripts/windows-studio-scenario.ps1 $exe en uploads preencode preencode-real-en $out "" preencode
-          $env:AUN_REAL_MEDIA = ""; $env:AUN_STAGE_DIR = ""; $env:AUN_EXIT_AFTER_SECS = ""
-          $screens += "editor-export-en", "editor-titles-export-ar", "preencode-real-en"
-          foreach ($n in $screens) {
-            if (-not (Select-String -Quiet "RESULT PASS" "artifacts/studio/$n.txt")) { throw "$n failed" }
-            if (Test-Path "artifacts/studio/$n.txt.hang.txt") { throw "$n did not exit" }
           }
           if (-not (Select-String -Quiet "`tCaptionsServerStart`tTranscribe on the server" artifacts/studio/captions-en-dark.uia.txt)) { throw "captions server button not exposed" }
           # Upload parity (§15): the scene's own controls, named for screen readers in both languages.
@@ -367,10 +260,6 @@ jobs:
           if (-not (Select-String -Quiet "aac" artifacts/studio/edited-discover.txt)) { throw "export has no AAC audio" }
           if (-not (Select-String -Quiet "Duration: 00:00:0[78]" artifacts/studio/edited-discover.txt)) { throw "export length is not the 8 s cut" }
           if (-not (Select-String -Quiet "`tPreEncode`tPre-encode renditions on this computer" artifacts/studio/upload-staged-en.uia.txt)) { throw "pre-encode option not exposed" }
-          foreach ($n in "features-off-en","features-off-ar","uploads-ar","signin-ar","signin-en","shell-ar","shell-en","accounts-en","channels-en","channels-ar","signout-ar","addpasskey-en","addpasskey-ar","upload-staged-ar","upload-staged-en","schedulepick-ar","schedulepick-en","videos-ar","videos-en","search-ar","edit-en","bulk-ar","delete-en","analytics-ar","analytics-en","timeline-ar","encode-en") {
-            if (-not (Select-String -Quiet "RESULT PASS" "artifacts/studio/$n.txt")) { throw "$n failed" }
-            if (Test-Path "artifacts/studio/$n.txt.hang.txt") { throw "$n did not exit" }
-          }
           # Days in US order, as on the web.
           if (-not (Select-String -Quiet -SimpleMatch "from Oct 25 to Nov 21" artifacts/studio/analytics-en.uia.txt)) { throw "the chart's days are not in US order" }
           # Screen readers: the sign-in button and the identity menu (channels and people) are named.
@@ -402,6 +291,9 @@ jobs:
           if (-not (Select-String -Quiet "h264" artifacts/studio/discover.txt)) { throw "output is not H.264" }
           # ffmpeg -i with no output file always exits 1; the checks above are the gate.
           exit 0
+      - name: Require successful scenario jobs
+        if: needs.studio-windows-shards.result != 'success'
+        run: exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

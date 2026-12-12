@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source scripts/studio-scene-shard.sh
+studio_shard_init "$@"
+
+lang=${LANG_SHOTS:?Set LANG_SHOTS to en or ar}
+case $lang in
+  en|ar) ;;
+  *) echo "Unsupported Studio review language: $lang" >&2; exit 2 ;;
+esac
+
+if [[ $studio_list == false ]]; then
+  mkdir -p artifacts/review
+  # Upload with three staged files and two watched ones uploading (simulated), so every card shows.
+  # Staged files are Noor Channel's own new short clips (title cards with the Noor badge, scripts/title-cards.py
+  # STAGED), named in the frame's language: each staged row shows its own first frame, an Arabic frame shows Arabic
+  # names, and both languages sort to the same order. A clip runs its real length (one frame a second); a still card
+  # compresses to almost nothing, so each file is then padded to the size a 720p clip of that length has, the same
+  # in both languages.
+  video() { # <card.jpg> <seconds> <bytes> <out.webm>
+    gst-launch-1.0 -q multifilesrc location="$1" loop=true num-buffers="$2" caps="image/jpeg,framerate=1/1" ! jpegdec ! videoconvert \
+      ! vp8enc deadline=1 target-bitrate=2000000 keyframe-max-dist=8 ! webmmux ! filesink location="$4"
+    test "$(stat -c %s "$4")" -lt "$3"
+    truncate -s "$3" "$4"
+  }
+  cards=tests/fixtures/staged-cards
+  mkdir -p staged-en staged-ar watched
+  video $cards/card-1.jpg 60 14632817 "staged-en/Hadith of the week, kindness in one minute.webm"
+  video $cards/card-2.jpg 90 21407253 "staged-en/Khutbah highlights, gratitude.webm"
+  video $cards/card-3.jpg 45 10894402 "staged-en/Surah Al-Kahf part two, preview.webm"
+  video $cards/card-1.ar.jpg 60 14632817 "staged-ar/حديث الأسبوع، الرفق في دقيقة.webm"
+  video $cards/card-2.ar.jpg 90 21407253 "staged-ar/خطبة الجمعة، مقتطفات عن الشكر.webm"
+  video $cards/card-3.ar.jpg 45 10894402 "staged-ar/سورة الكهف الجزء الثاني، مقدمة.webm"
+  ls -la staged-en staged-ar
+  truncate -s 2000000 watched/friday-khutbah.mp4 watched/seerah-part-4.mov
+  export AUN_WATCH_DIR=$PWD/watched
+  # Title-card thumbnails in the frame's language (tests/fixtures/studio-thumbs, scripts/title-cards.py).
+  export AUN_DEMO_THUMBS=$PWD/tests/fixtures/studio-thumbs
+  # Editor (19.5) sources: Noor Channel's own title cards as short clips, an English and an Arabic file name,
+  # each with a speech-like sound so the Audio lane shows a real waveform.
+  mkdir -p editor
+  clip() { # <card.jpg> <seconds> <out.mp4> <seed>
+    python3 scripts/speech-audio.py "$2" "editor/speech-$4.wav" "$4"
+    gst-launch-1.0 -q -e multifilesrc location="$1" loop=true num-buffers="$2" caps="image/jpeg,framerate=1/1" ! jpegdec ! videoconvert \
+      ! videorate ! video/x-raw,framerate=30/1 ! x264enc ! mp4mux name=m ! filesink location="$3" \
+      filesrc location="editor/speech-$4.wav" ! wavparse ! audioconvert ! audioresample ! avenc_aac ! m.
+  }
+  clip $cards/card-2.jpg 12 "editor/Khutbah highlights, gratitude.mp4" 7
+  clip $cards/card-1.ar.jpg 8 "editor/حديث الأسبوع، الرفق في دقيقة.mp4" 11
+  export AUN_EDITOR_FILES="$PWD/editor/Khutbah highlights, gratitude.mp4|$PWD/editor/حديث الأسبوع، الرفق في دقيقة.mp4"
+fi
+
+shot() { # <tab> <scene> <lang> <theme> <WIDTHxHEIGHT>
+  local name="linux-$1-${2:-closed}-$3-$4-$5"
+  studio_scene_selected "$name" || return 0
+  AUN_WINDOW_SIZE=$5 AUN_THEME=$4 dbus-run-session -- xvfb-run -a -s "-screen 0 ${5}x24" \
+    scripts/studio-scenario.sh $3 $1 shell "$name" artifacts/review "" "$2" > "artifacts/review/$name.log" 2>&1 || true
+}
+
+for theme in dark light; do
+  export AUN_STAGE_DIR=$PWD/staged-$lang
+  # Studio screens (E19): captions and the cue editor, reports, channels and brand kit; Upload with the
+  # pre-encode option (files staged) and pre-encoding (uploads running).
+  shot live "" $lang $theme 1440x900; shot live live-onair $lang $theme 1440x900; shot live live-team $lang $theme 1440x900; shot live "" $lang $theme 1024x820
+  shot captions "" $lang $theme 1440x900; shot captions captions-editor $lang $theme 1440x900
+  shot dashboard "" $lang $theme 1440x900; shot dashboard dashboard-welcome $lang $theme 1440x900; shot dashboard dashboard-invite $lang $theme 1440x900
+  shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900
+  shot analytics analytics-video $lang $theme 1440x900
+  shot brand "" $lang $theme 1440x900; shot brand brand-team $lang $theme 1440x900
+  # Comments: Inbox, Held for review, Removed, a reply, two selected, one video's comments, Blocked people.
+  shot comments "" $lang $theme 1440x900; shot comments comments-held $lang $theme 1440x900; shot comments comments-removed $lang $theme 1440x900
+  shot comments comments-reply $lang $theme 1440x900; shot comments comments-bulk $lang $theme 1440x900; shot comments comments-filtered $lang $theme 1440x900
+  shot comments comments-blocks $lang $theme 1440x900; shot comments "" $lang $theme 1024x820
+  # Playlists: the list, one playlist, a new one with picked videos, the picker, and a queued add that failed (Retry).
+  shot playlists "" $lang $theme 1440x900; shot playlists playlists-edit $lang $theme 1440x900; shot playlists playlists-new $lang $theme 1440x900
+  shot playlists playlists-picker $lang $theme 1440x900; shot playlists playlists-job $lang $theme 1440x900; shot playlists "" $lang $theme 1024x820
+  # Channel actions (web switcher): Create channel, Leave this channel, and the first channel when there is none.
+  shot brand channel-create $lang $theme 1440x900; shot brand channel-leave $lang $theme 1440x900; shot brand nochannel $lang $theme 1440x900
+  # Social: accounts, a Telegram code, a browser connection, the Post text cut for X, recent posts, a new webhook.
+  shot social "" $lang $theme 1440x900; shot social social-telegram $lang $theme 1440x900; shot social social-browser $lang $theme 1440x900
+  shot social social-templates $lang $theme 1440x900; shot social social-deliveries $lang $theme 1440x900; shot social social-webhooks $lang $theme 1440x900
+  shot social "" $lang $theme 1024x820
+  # Site: the settings, the menu, search engines with a new redirect, a new page, own domains, the page editor.
+  shot site "" $lang $theme 1440x900; shot site site-menu $lang $theme 1440x900; shot site site-seo $lang $theme 1440x900
+  shot site site-pages $lang $theme 1440x900; shot site site-domains $lang $theme 1440x900; shot site site-page $lang $theme 1440x900
+  shot site "" $lang $theme 1024x820
+  shot uploads preencode $lang $theme 1440x900
+  # Upload parity (§15): a file's details and thumbnail, a template's inputs and its values, and the options.
+  shot uploads upload-details $lang $theme 1440x900; shot uploads upload-template $lang $theme 1440x900
+  shot uploads upload-template-applied $lang $theme 1440x900; shot uploads upload-options $lang $theme 1440x900
+  # Content → Posts: the list, Scheduled, New post, a poll, two images, an article's Edit, a locked Edit, Delete with Undo.
+  shot posts "" $lang $theme 1440x900; shot posts posts-scheduled $lang $theme 1440x900; shot posts posts-new $lang $theme 1440x900; shot posts posts-poll $lang $theme 1440x900; shot posts posts-image $lang $theme 1440x900; shot posts posts-edit $lang $theme 1440x900; shot posts posts-locked $lang $theme 1440x900; shot posts posts-deleted $lang $theme 1440x900
+  shot posts "" $lang $theme 1024x820; shot posts posts-new $lang $theme 1024x820
+  shot posts posts-sources $lang $theme 1440x900
+  shot captions captions-editor $lang $theme 1024x820; shot reports "" $lang $theme 1024x820; shot brand "" $lang $theme 1024x820
+  # The editor (19.5): a cut timeline of two clips.
+  shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700
+  # Titles (19.5 + 19.9): a bilingual lower third in the brand kit's look and a centred title.
+  shot timeline editor-titles $lang $theme 1440x900; shot timeline editor-titles $lang $theme 1024x700
+  # Server Studio Projects (§4b): loaded channel video with caption timing review banner and completed export.
+  shot timeline editor-server $lang $theme 1440x900
+  # Customization → Profile (§11): as saved, edited, with problems, saved, and the picture and banner crops.
+  shot customization "" $lang $theme 1440x900; shot customization profile-edit $lang $theme 1440x900
+  shot customization profile-errors $lang $theme 1440x900; shot customization profile-saved $lang $theme 1440x900
+  shot customization profile-crop $lang $theme 1440x900; shot customization profile-cover $lang $theme 1440x900
+  shot customization "" $lang $theme 1024x820
+  # Customization → Layout (§11b): the sections, moved, the tabs, the types, a form, its problems, an edit.
+  shot customization layout-sections $lang $theme 1440x900; shot customization layout-moved $lang $theme 1440x900
+  shot customization layout-tabs $lang $theme 1440x900; shot customization layout-add $lang $theme 1440x900
+  shot customization layout-form $lang $theme 1440x900; shot customization layout-errors $lang $theme 1440x900
+  shot customization layout-edit $lang $theme 1440x900; shot customization layout-sections $lang $theme 1024x820
+  # Customization → Design (§11c): the draft, a block, an adjusted colour, Undo publish, Restore, a stale draft, the offer.
+  shot customization design $lang $theme 1440x900; shot customization design-block $lang $theme 1440x900
+  shot customization design-colour $lang $theme 1440x900; shot customization design-published $lang $theme 1440x900
+  shot customization design-restore $lang $theme 1440x900; shot customization design-conflict $lang $theme 1440x900
+  shot customization design-upsell $lang $theme 1440x900; shot customization design $lang $theme 1024x820
+  # Move from YouTube (AUN-YT-IMPORT): every step, the browser wait, the Terms pause, the finished import and
+  # the cancel question; the pick list and the review in the narrow window too.
+  shot youtube "" $lang $theme 1440x900
+  for scene in youtube-browser youtube-listing youtube-pick youtube-files youtube-review youtube-import youtube-terms youtube-done youtube-cancel; do
+    shot youtube $scene $lang $theme 1440x900
+  done
+  shot youtube youtube-pick $lang $theme 1024x820; shot youtube youtube-review $lang $theme 1024x820
+  # Live planning (wiki E17): a planned stream, the premiere form and a premiere's own page.
+  shot live live-plan $lang $theme 1440x900; shot live live-premiere $lang $theme 1440x900; shot live live-premiere-manage $lang $theme 1440x900
+  # Settings (§14): General with Move channel (filled in, then sent), an upload default in the editor and Delete
+  # channel; Permissions with the team, the activity log and the invite suggestions.
+  shot general "" $lang $theme 1440x900; shot general general-move $lang $theme 1440x900; shot general general-offer $lang $theme 1440x900
+  shot general general-template $lang $theme 1440x900; shot general general-delete $lang $theme 1440x900; shot general "" $lang $theme 1024x820
+  shot permissions "" $lang $theme 1440x900; shot permissions permissions-activity $lang $theme 1440x900; shot permissions permissions-invite $lang $theme 1440x900
+done
