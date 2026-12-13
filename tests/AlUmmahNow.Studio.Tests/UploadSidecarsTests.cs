@@ -18,6 +18,7 @@ public sealed class UploadSidecarsTests : IDisposable
     private readonly List<Uploads> _services = new();
     private readonly Edit _edit = (Edit)(object)DispatchProxy.Create<IVideoEditApi, Edit>();
     private readonly Resumes _resumes = new();
+    private bool _dubsOn;
 
     public UploadSidecarsTests()
     {
@@ -31,7 +32,8 @@ public sealed class UploadSidecarsTests : IDisposable
     private async Task<UploadsViewModel> CreateAsync(string? stateDir = null)
     {
         var api = new StudioApiClient(_t);
-        var shell = new StudioShellViewModel(_accounts, api);
+        _t.Responses["GET " + FeaturesClient.Route] = _ => FakeTransport.Json(new { features = new { audioTracks = _dubsOn } });
+        var shell = new StudioShellViewModel(_accounts, api, new FeaturesClient(_t));
         await shell.InitializeAsync();
         return new UploadsViewModel(shell, api, a =>
         {
@@ -63,6 +65,108 @@ public sealed class UploadSidecarsTests : IDisposable
         }
 
         Assert.False(vm.IsChecking);
+    }
+
+    [Fact]
+    public async Task A_dub_resumes_on_the_existing_video_after_restart()
+    {
+        _dubsOn = true;
+        var (vm, video) = await UploadedOnceAsync();
+        var dubPath = Path.Combine(_dir, "talk.en.wav");
+        using (var file = File.Create(dubPath)) file.SetLength(5 * 1024 * 1024);
+        var api = new Dubs();
+        vm.DubUpload = api;
+        vm.AddFiles(new[] { video, dubPath });
+        await CheckedAsync(vm);
+        Assert.Single(vm.Staged);
+        Assert.True(vm.CanStart);
+        Assert.Equal(1, vm.Start());
+        await vm.WhenDetailsSentAsync();
+        vm.Tick();
+        vm.Tick();
+        await vm.WhenDetailsSentAsync();
+        vm.Tick();
+        Assert.Equal("failed", Assert.Single(vm.DubsFor("existing:v1")).State);
+        Assert.Equal(4 * 1024 * 1024, api.Offset);
+        Assert.Single(_services[0].Specs);
+
+        await vm.StopAsync();
+        var restarted = await CreateAsync();
+        restarted.DubUpload = api;
+        restarted.Tick();
+        var part = Assert.Single(restarted.DubsFor("existing:v1"));
+        Assert.Equal(1, part.Attempts);
+        restarted.RetryDub("existing:v1", part);
+        restarted.Tick();
+        await restarted.WhenDetailsSentAsync();
+        restarted.Tick();
+
+        Assert.Equal(new long[] { 0, 4 * 1024 * 1024, 4 * 1024 * 1024 }, api.Writes);
+        Assert.Equal(1, api.Creates);
+        Assert.True(api.Completed);
+        Assert.Empty(_services[1].Specs);
+    }
+
+    [Fact]
+    public async Task A_dub_is_never_queued_as_a_video_when_audio_tracks_are_off()
+    {
+        var vm = await CreateAsync();
+        var video = Write("x.mp4", "video");
+        var dub = Write("x.en-US.mp4", "dub");
+        vm.AddFiles(new[] { video, dub });
+        Assert.Single(vm.Staged);
+        Assert.Single(vm.Staged[0].Sidecars!.Dubs);
+        Assert.False(vm.DubsOn);
+        Assert.Equal(1, vm.Start());
+        Assert.Equal(video, Assert.Single(_services[0].Specs).FilePath);
+        Assert.Empty(vm.DubsFor("up1"));
+        await vm.WhenFingerprintedAsync();
+    }
+
+    private sealed class Dubs : IDubUploadApi
+    {
+        public int Creates { get; private set; }
+        public long Offset { get; private set; }
+        public bool Completed { get; private set; }
+        public List<long> Writes { get; } = new();
+        private AudioTrackInfo? _track;
+
+        public Task<AudioTracksView> ListDubsAsync(string videoId, CancellationToken ct)
+        {
+            Assert.Equal("v1", videoId);
+            return Task.FromResult(new AudioTracksView
+            {
+                Ready = true,
+                Tracks = _track == null ? Array.Empty<AudioTrackInfo>() : new[] { _track },
+            });
+        }
+
+        public Task<AudioTrackInfo> CreateDubAsync(string videoId, string language, string fileName, long size, CancellationToken ct)
+        {
+            Creates++;
+            Assert.Equal(("v1", "en"), (videoId, language));
+            _track = new AudioTrackInfo { Id = "track", Language = language, FileName = fileName, State = "uploading", Source = "upload", Bytes = size };
+            return Task.FromResult(_track);
+        }
+
+        public Task<long> WriteDubAsync(string videoId, string trackId, long offset, byte[] bytes, CancellationToken ct)
+        {
+            Assert.Equal(("v1", "track", Offset), (videoId, trackId, offset));
+            Writes.Add(offset);
+            if (Writes.Count == 2) throw new UnauthorizedAccessException();
+            Offset += bytes.Length;
+            _track!.UploadedBytes = Offset;
+            return Task.FromResult(Offset);
+        }
+
+        public Task CompleteDubAsync(string videoId, string trackId, CancellationToken ct)
+        {
+            Completed = true;
+            _track!.State = "processing";
+            return Task.CompletedTask;
+        }
+
+        public Task RetryDubAsync(string videoId, string trackId, CancellationToken ct) => throw new NotSupportedException();
     }
 
     [Theory]

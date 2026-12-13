@@ -291,6 +291,34 @@ public sealed class YoutubeImportTests : IDisposable
     }
 
     [Fact]
+    public async Task Dubs_use_the_signed_in_creator_and_send_raw_chunks_at_the_saved_offset()
+    {
+        using var server = new FakeHttpServer();
+        using var http = new StudioHttpClient(server.BaseUri, _ => Task.FromResult("creator"), "AlUmmahNowStudio/test");
+        var api = new ImportUploadClient(http);
+        const string path = "/api/videos/v1/audio-tracks";
+        server.On("POST " + path, 201, """{"success":true,"data":{"track":{"id":"t1","language":"en-US","source":"upload","state":"uploading","fileName":"sha.m4a","bytes":8}}}""");
+        server.On("PUT " + path + "/t1/upload", 200, """{"success":true,"data":{"offset":8}}""");
+        server.On("POST " + path + "/t1/complete", 202, """{"success":true,"data":{"track":{"id":"t1","state":"processing"}}}""");
+
+        var track = await api.CreateDubAsync("v1", "en-US", "sha.m4a", 8, default);
+        Assert.Equal(("t1", "en-US", "sha.m4a"), (track.Id, track.Language, track.FileName));
+        Assert.Equal(8, await api.WriteDubAsync("v1", "t1", 5, new byte[] { 1, 2, 3 }, default));
+        await api.CompleteDubAsync("v1", "t1", default);
+
+        var create = Assert.Single(server.Calls("POST " + path));
+        using var body = JsonDocument.Parse(create.Body);
+        Assert.Equal("en-US", body.RootElement.GetProperty("language").GetString());
+        Assert.Equal("upload", body.RootElement.GetProperty("source").GetProperty("type").GetString());
+        var chunk = Assert.Single(server.Calls("PUT " + path + "/t1/upload"));
+        Assert.Equal("Bearer creator", chunk.Headers["Authorization"]);
+        Assert.Contains("offset=5", chunk.Query);
+        Assert.Equal(3, chunk.ContentLength);
+        Assert.Equal(new byte[] { 1, 2, 3 }, chunk.Body);
+        Assert.Single(server.Calls("POST " + path + "/t1/complete"));
+    }
+
+    [Fact]
     public async Task UploadsGoThroughTusWithTheImportsMetadata()
     {
         using var server = new FakeHttpServer();

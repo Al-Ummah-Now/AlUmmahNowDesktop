@@ -78,12 +78,55 @@ namespace AlUmmahNow.CoreBridge.Studio
         public bool IsTransient => Status == 408 || Status == 429 || Status >= 500;
     }
 
-    public sealed class ImportUploadClient : IImportUploadApi
+    public interface IDubUploadApi
+    {
+        Task<AudioTracksView> ListDubsAsync(string videoId, CancellationToken ct);
+        Task<AudioTrackInfo> CreateDubAsync(string videoId, string language, string fileName, long size, CancellationToken ct);
+        Task<long> WriteDubAsync(string videoId, string trackId, long offset, byte[] bytes, CancellationToken ct);
+        Task CompleteDubAsync(string videoId, string trackId, CancellationToken ct);
+        Task RetryDubAsync(string videoId, string trackId, CancellationToken ct);
+    }
+
+    public sealed class ImportUploadClient : IImportUploadApi, IDubUploadApi
     {
         public const string TusPath = "api/videos/tus";
         private readonly StudioHttpClient _http;
 
         public ImportUploadClient(StudioHttpClient http) => _http = http;
+
+        private static string DubPath(string videoId, string? trackId = null) =>
+            "api/videos/" + StudioHttpClient.Segment(videoId) + "/audio-tracks"
+            + (trackId == null ? "" : "/" + StudioHttpClient.Segment(trackId));
+
+        public async Task<AudioTracksView> ListDubsAsync(string videoId, CancellationToken ct)
+        {
+            using var doc = await _http.SendJsonAsync(HttpMethod.Get, DubPath(videoId), cancellationToken: ct).ConfigureAwait(false);
+            return VideoEditJson.Audio(doc.RootElement);
+        }
+
+        public async Task<AudioTrackInfo> CreateDubAsync(string videoId, string language, string fileName, long size, CancellationToken ct)
+        {
+            var body = JsonSerializer.Serialize(new { language, kind = "dub", source = new { type = "upload", bytes = size, fileName } });
+            using var doc = await _http.SendJsonAsync(HttpMethod.Post, DubPath(videoId), bodyJson: body, cancellationToken: ct).ConfigureAwait(false);
+            return VideoEditJson.OneAudioTrack(doc.RootElement) ?? throw new StudioApiException("No audio track returned");
+        }
+
+        public async Task<long> WriteDubAsync(string videoId, string trackId, long offset, byte[] bytes, CancellationToken ct)
+        {
+            var query = new Dictionary<string, string> { ["offset"] = offset.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            using var doc = await _http.SendBytesAsync(HttpMethod.Put, DubPath(videoId, trackId) + "/upload", bytes, query: query, cancellationToken: ct).ConfigureAwait(false);
+            return J.Long(J.Data(doc.RootElement), "offset");
+        }
+
+        public async Task CompleteDubAsync(string videoId, string trackId, CancellationToken ct)
+        {
+            using var doc = await _http.SendJsonAsync(HttpMethod.Post, DubPath(videoId, trackId) + "/complete", cancellationToken: ct).ConfigureAwait(false);
+        }
+
+        public async Task RetryDubAsync(string videoId, string trackId, CancellationToken ct)
+        {
+            using var doc = await _http.SendJsonAsync(HttpMethod.Post, DubPath(videoId, trackId) + "/retry", cancellationToken: ct).ConfigureAwait(false);
+        }
 
         public async Task<ImportInitiated> InitiateAsync(string channelId, string importId, string itemId, string title, long size, string mimeType, ImportFingerprint fingerprint, CancellationToken cancellationToken = default)
         {

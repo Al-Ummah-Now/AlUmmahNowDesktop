@@ -14,6 +14,9 @@ namespace AlUmmahNow.Studio.Upload;
 public sealed class FinishStep
 {
     public string ChannelId { get; set; } = "";
+    public string? VideoId { get; set; }
+    public string? Title { get; set; }
+    public List<DubPart> Dubs { get; set; } = new();
     public string? Language { get; set; }
 
     /// <summary><c>short</c> or <c>video</c> (PUT <c>format</c>); null leaves it to the server.</summary>
@@ -142,7 +145,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
     public bool BulkScheduleOn => _shell.Features.IsOn(UserFeatures.BulkSchedule);
 
-    public bool CanStart => Staged.Any(p => !p.IsAlreadyUploaded) && _service != null && _shell.ActiveChannel != null && !ScheduleIsTooSoon && !IsChecking
+    public bool CanStart => Staged.Any(CanQueue) && _service != null && _shell.ActiveChannel != null && !ScheduleIsTooSoon && !IsChecking
         && Staged.Where(p => !p.IsAlreadyUploaded).All(p => p.PrimaryTitle.Length > 0);
 
     /// <summary>The first video's time has no room for the upload: nothing starts until another is chosen.</summary>
@@ -194,10 +197,11 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     public void AddFiles(IEnumerable<string> paths)
     {
         var staged = Staged.Select(s => s.FilePath).ToHashSet(StringComparer.Ordinal);
-        var added = paths.Where(UploadPlanner.IsVideo).Distinct(StringComparer.Ordinal).Where(p => !staged.Contains(p)).ToList();
-        ScanSidecars(added);
-        CheckSoon(added);
-        Replan(Staged.Select(s => s.FilePath).Concat(added).ToList());
+        var candidates = staged.Concat(paths.Where(UploadPlanner.IsVideo)).Distinct(StringComparer.Ordinal).ToList();
+        ScanSidecars(candidates);
+        var videos = candidates.Where(_sidecars.ContainsKey).ToList();
+        CheckSoon(videos.Where(path => !staged.Contains(path)).ToList());
+        Replan(videos);
     }
 
     public void AddFolder(string folder, bool recursive) => AddFiles(UploadPlanner.VideosIn(folder, recursive));
@@ -232,7 +236,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     public int Start()
     {
         // Files uploaded before stay out, unless the person asked for them again
-        if (!ScheduleIsTooSoon && !IsChecking) return Queue(Staged.Where(p => !p.IsAlreadyUploaded).ToList(), clearStaged: true);
+        if (!ScheduleIsTooSoon && !IsChecking) return Queue(Staged.Where(CanQueue).ToList(), clearStaged: true);
         // The time has come while the page was open
         OnPropertyChanged(nameof(CanStart));
         return 0;
@@ -249,10 +253,17 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         {
             try
             {
+                if (plan.IsAlreadyUploaded && plan.Check?.VideoId is { } existing)
+                {
+                    QueueDubs(plan, "existing:" + existing, channel.Id, existing);
+                    queued++;
+                    continue;
+                }
                 var spec = SpecFor(plan, channel.Id);
                 // Its earlier upload never finished: the file goes on in that same video, as the server's claim would
                 if (plan.Check is { State: FileCheckState.Unfinished, VideoId: { } unfinished }) spec.ReuploadVideoId = unfinished;
                 var id = service.Enqueue(spec);
+                QueueDubs(plan, id, channel.Id, null);
                 if (PreEncode && PreEncoder != null) PreEncoder.Want(id, plan.FilePath, channel.Id);
                 if (FinishFor(plan, channel.Id, id) is { } step) _steps.Add(id, step);
                 if (_shell.ActiveAccount is { } account) RememberQueued(plan, id, channel.Id, account.UserId);
@@ -296,6 +307,14 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
     private void Remove(string id, UploadSnapshot? snapshot)
     {
+        var item = snapshot ?? Items.FirstOrDefault(row => row.Id == id);
+        if (item is { Phase: UploadPhase.Done } && DubsFor(id).Any(part => !part.IsFinished)) return;
+        if (_steps.Remove(DubPrefix + id)) _steps.Save();
+        if (id.StartsWith("existing:", StringComparison.Ordinal) || (item?.FilePath == "" && item.VideoId != null))
+        {
+            Interlocked.Exchange(ref _dirty, 1);
+            return;
+        }
         Act(s =>
         {
             var row = snapshot ?? s.List().FirstOrDefault(i => i.Id == id);
@@ -381,6 +400,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         // What came of the details that were sent, on the UI thread
         while (_atTick.TryDequeue(out var came)) came();
         TranscribeTick();
+        TickDubs();
         ScanWatchFolder();
         if (Interlocked.Exchange(ref _dirty, 0) == 0 || _service == null) return;
         IReadOnlyList<UploadSnapshot> list;
@@ -394,7 +414,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        Items = list;
+        Items = WithDubRows(list);
         OnPropertyChanged(nameof(ActiveCount));
         PreEncoder?.Observe(list);
         RecordDone(list);
@@ -422,6 +442,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         _isStopping = true;
         // A transcription stops; its step is kept and it starts again at the next start
         _transcribeStop.Cancel();
+        _dubAccount.Cancel();
         // The files just queued are fingerprinted (moments), so the record knows them at the next start
         var details = Task.WhenAll(WhenDetailsSentAsync(), WhenFingerprintedAsync());
         var areSent = await Task.WhenAny(details, Task.Delay(detailsLimit ?? DetailsLimit, cancellationToken)).ConfigureAwait(false) == details;
@@ -435,6 +456,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     {
         _isStopping = true;
         _transcribeStop.Cancel();
+        _dubAccount.Cancel();
         _service?.Dispose();
         _service = null;
     }
@@ -588,7 +610,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
     private void QueueWatched(IReadOnlyList<string> found, IReadOnlyDictionary<string, VideoSidecars> sidecars, IReadOnlyDictionary<string, FileCheck> checks)
     {
-        var plans = UploadPlanner.Plan(found, Defaults, _now(), sidecars, Playlists, BulkScheduleOn, movePast: true);
+        var plans = UploadPlanner.Plan(found.Where(sidecars.ContainsKey).ToList(), Defaults, _now(), sidecars, Playlists, BulkScheduleOn, movePast: true);
         foreach (var plan in plans)
         {
             plan.Check = checks[plan.FilePath];
@@ -596,7 +618,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
             if (thumb.Item1 != null) plan.Thumbnail = thumb.Item1;
         }
 
-        var left = plans.Where(p => !p.IsAlreadyUploaded).ToList();
+        var left = plans.Where(CanQueue).ToList();
         if (left.Count < plans.Count) Logger.Info($"a watched folder's {plans.Count - left.Count} files were uploaded before: not again");
         Queue(left, clearStaged: false);
     }
@@ -621,6 +643,9 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         if (_isStopping) return;
         var account = _shell.ActiveAccount;
         if (_service?.AccountId == account?.UserId) return;
+        _dubAccount.Cancel();
+        _dubAccount.Dispose();
+        _dubAccount = new CancellationTokenSource();
         _service?.Dispose();
         _service = null;
         _steps = new FinishSteps(null);

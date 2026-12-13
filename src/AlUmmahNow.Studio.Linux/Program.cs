@@ -262,6 +262,8 @@ app.OnActivate += (_, _) =>
         FormApi = editServices.Edit as IUploadFormApi,
         // Whether a file was uploaded before: the resume endpoint, as the web asks it
         UploadCheck = youtubeUploads,
+        DubUpload = youtubeUploads as IDubUploadApi,
+        DubAudioEncoder = new GStreamerEncodeBackend(),
         // The Tools importer's transcription step and Settings → Upload speed
         Transcriber = transcriber,
         CaptionsApi = captionsApi,

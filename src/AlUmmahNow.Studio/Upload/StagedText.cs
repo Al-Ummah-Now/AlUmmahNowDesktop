@@ -22,6 +22,30 @@ public static class StagedText
         return name == key ? code : name;
     }
 
+    public static string DubSummary(Localizer l, int videos, int dubs) =>
+        l.Format("studio.upload.dub.summary", l.Plural("studio.upload.dub.videos", videos), l.Plural("studio.upload.dub.dubs", dubs));
+
+    public static string DubChip(Localizer l, string language, string state) =>
+        l.Format("studio.upload.dub.status", l.Format("studio.upload.dub.chip", DubLanguage(l, language)),
+            l["studio.upload.dub.state." + state]);
+
+    private static string DubLanguage(Localizer l, string tag)
+    {
+        var code = tag.ToLowerInvariant();
+        var name = Language(l, code);
+        if (name != code) return name;
+        var primary = ImportMetadata.BaseLanguage(code);
+        name = Language(l, primary);
+        return name != primary ? name : l["studio.upload.dub.language.unknown"];
+    }
+
+    public static string? DubProblem(Localizer l, DubPart part)
+    {
+        if (part.Problem == null) return null;
+        var problem = l["studio.upload.dub.problem." + part.Problem];
+        return part.Attempts == 0 ? problem : l.Format("studio.upload.dub.failure", problem, part.Attempts);
+    }
+
     /// <summary>The lines under a staged file, in order: its earlier upload, what was found, the metadata's values, problems.</summary>
     public static IReadOnlyList<StagedLine> Lines(Localizer l, PlannedUpload plan, IReadOnlyList<StudioPlaylist> playlists)
     {
@@ -68,6 +92,15 @@ public static class StagedText
         {
             switch (note.Code)
             {
+                case SidecarNoteCode.DubDuplicate:
+                case SidecarNoteCode.DubOriginalLanguage:
+                    var reason = note.Code == SidecarNoteCode.DubDuplicate ? "duplicate" : "original";
+                    lines.Add(new StagedLine(l.Format("studio.upload.dub.status",
+                        l.Format("studio.upload.dub.chip", DubLanguage(l, note.Detail)), l["studio.upload.dub.problem." + reason]), StagedLineKind.Note));
+                    break;
+                case SidecarNoteCode.DubWithoutVideo:
+                    lines.Add(new StagedLine(l["studio.upload.dub.problem.orphan"], StagedLineKind.Note));
+                    break;
                 case SidecarNoteCode.CaptionLanguageTwice:
                     lines.Add(new StagedLine(l.Format("studio.upload.sidecar.twice", Localizer.Isolate(note.Detail), Localizer.Isolate(note.UsedFile ?? "")), StagedLineKind.Problem));
                     break;

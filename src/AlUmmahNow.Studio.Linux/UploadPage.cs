@@ -834,13 +834,13 @@ public sealed class UploadPage
     {
         var staged = _vm.Staged;
         // Files uploaded before stay out of the count
-        _start.SetLabel(StagedText.StartLabel(_l, _vm.ToUploadCount));
+        _start.SetLabel(_vm.StagedDubCount > 0 && _vm.DubsOn ? _l["studio.upload.dub.start"] : StagedText.StartLabel(_l, _vm.ToUploadCount));
         var already = _vm.AlreadyUploadedCount;
         _alreadyUploaded.SetText(already > 0 ? _l.Plural("studio.upload.alreadyUploaded", already) : "");
         _alreadyUploaded.SetVisible(already > 0);
         _start.SetSensitive(_vm.CanStart);
         _stagedCard.SetVisible(staged.Count > 0);
-        _stagedTitle.SetText(_l.Format("studio.upload.stagedTitle", _vm.ToUploadCount));
+        _stagedTitle.SetText(StagedText.DubSummary(_l, staged.Count, _vm.StagedDubCount));
         _dropText.SetText(_l.Format("studio.upload.stagedEmpty", Localizer.Isolate(_shell.ActiveChannel?.Name ?? "")));
         if (ReferenceEquals(staged, _renderedStaged)) return;
         _renderedStaged = staged;
@@ -904,6 +904,16 @@ public sealed class UploadPage
                 label.SetWrapMode(Pango.WrapMode.WordChar);
                 if (line.Kind == StagedLineKind.Problem) label.AddCssClass("warning");
                 text.Append(label);
+            }
+
+            if (plan.Sidecars is { Dubs.Count: > 0 } sidecars)
+            {
+                foreach (var dub in sidecars.Dubs)
+                {
+                    var chip = StagedText.DubChip(l, dub.Language, vm.DubsOn ? "staged" : "skipped");
+                    text.Append(DubBadge(chip));
+                }
+                if (!vm.DubsOn) text.Append(Ui.Label(l["studio.upload.dub.problem.off"], dim: true));
             }
 
             AppendCaptionChoices(text, plan);
@@ -1220,6 +1230,22 @@ public sealed class UploadPage
     /// <summary>The title-pattern hint; its {n} examples use the UI digits (the token itself writes 0–9).</summary>
     private static string TitlePatternHint(Localizer l) => l.Format("studio.upload.titlePatternHint", 1, 2, 3);
 
+    private static Gtk.Widget DubBadge(string text)
+    {
+        var label = Ui.Label(text);
+        label.AddCssClass("caption");
+        label.SetWrap(true);
+        var badge = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
+        badge.AddCssClass("card");
+        badge.SetHalign(Gtk.Align.Start);
+        label.SetMarginStart(8);
+        label.SetMarginEnd(8);
+        label.SetMarginTop(4);
+        label.SetMarginBottom(4);
+        badge.Append(label);
+        return badge;
+    }
+
     private sealed class QueueRow
     {
         private readonly UploadPage _page;
@@ -1227,6 +1253,8 @@ public sealed class UploadPage
         private readonly Gtk.Label _title = Ui.Label("");
         private readonly Gtk.ProgressBar _bar = Gtk.ProgressBar.New();
         private readonly Gtk.Label _status = Ui.Label("", dim: true);
+        private readonly Gtk.Box _dubs = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        private string? _dubSignature;
         private readonly Gtk.Box _buttons = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
         private UploadPhase? _phase;
         private Gtk.Widget _tile = Ui.FileTile(80, 45);
@@ -1246,6 +1274,7 @@ public sealed class UploadPage
             text.Append(_title);
             text.Append(_bar);
             text.Append(_status);
+            text.Append(_dubs);
             _buttons.SetValign(Gtk.Align.Center);
             Root.Append(_tile);
             Root.Append(text);
@@ -1267,6 +1296,26 @@ public sealed class UploadPage
 
             var l = _page._l;
             _title.SetText(item.Title);
+            var dubs = _page._vm.DubsFor(_id);
+            var signature = string.Join("|", dubs.Select(dub => $"{dub.Language}:{dub.State}:{dub.Problem}:{dub.Attempts}"));
+            if (_dubSignature != signature)
+            {
+                _dubSignature = signature;
+                Ui.Clear(_dubs);
+                foreach (var dub in dubs)
+                {
+                    var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+                    row.Append(DubBadge(StagedText.DubChip(l, dub.Language, dub.State)));
+                    if (dub.CanRetry) row.Append(Ui.Button(l["studio.upload.retry"], () => _page._vm.RetryDub(_id, dub)));
+                    _dubs.Append(row);
+                    if (StagedText.DubProblem(l, dub) is { } problem)
+                    {
+                        var message = Ui.Label(problem, dim: true);
+                        message.SetWrap(true);
+                        _dubs.Append(message);
+                    }
+                }
+            }
             _bar.SetFraction(item.Fraction);
             var phase = l["studio.phase." + item.Phase.ToString().ToLowerInvariant()];
             var amount = l.Format("studio.upload.progress", l.Bytes(item.SentBytes, 2), l.Bytes(item.TotalBytes, 2));

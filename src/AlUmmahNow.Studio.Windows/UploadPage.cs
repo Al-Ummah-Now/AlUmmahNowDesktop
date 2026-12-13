@@ -823,13 +823,13 @@ internal sealed class UploadPage
     {
         var staged = _vm.Staged;
         // Files uploaded before stay out of the count
-        _start.Content = StagedText.StartLabel(_l, _vm.ToUploadCount);
+        _start.Content = _vm.StagedDubCount > 0 && _vm.DubsOn ? _l["studio.upload.dub.start"] : StagedText.StartLabel(_l, _vm.ToUploadCount);
         var already = _vm.AlreadyUploadedCount;
         _alreadyUploaded.Text = already > 0 ? _l.Plural("studio.upload.alreadyUploaded", already) : "";
         _alreadyUploaded.Visibility = already > 0 ? Visibility.Visible : Visibility.Collapsed;
         _start.IsEnabled = _vm.CanStart;
         _stagedCard.Visibility = staged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _stagedTitle.Text = _l.Format("studio.upload.stagedTitle", _vm.ToUploadCount);
+        _stagedTitle.Text = StagedText.DubSummary(_l, staged.Count, _vm.StagedDubCount);
         _dropText.Text = _l.Format("studio.upload.stagedEmpty", Localizer.Isolate(_shell.ActiveChannel?.Name ?? ""));
         if (ReferenceEquals(staged, _renderedStaged)) return;
         _renderedStaged = staged;
@@ -893,6 +893,16 @@ internal sealed class UploadPage
                 if (line.Kind == StagedLineKind.Problem) block.Foreground = Ui.Brush("SystemFillColorCautionBrush");
                 else if (line.Kind == StagedLineKind.Found) block.Dim(0.8);
                 text.Children.Add(block);
+            }
+
+            if (plan.Sidecars is { Dubs.Count: > 0 } sidecars)
+            {
+                foreach (var dub in sidecars.Dubs)
+                {
+                    var chip = StagedText.DubChip(l, dub.Language, vm.DubsOn ? "staged" : "skipped");
+                    text.Children.Add(DubBadge(chip));
+                }
+                if (!vm.DubsOn) text.Children.Add(new TextBlock { Text = l["studio.upload.dub.problem.off"], TextWrapping = TextWrapping.Wrap }.Dim(0.8));
             }
 
             AppendCaptionChoices(text);
@@ -1163,12 +1173,24 @@ internal sealed class UploadPage
         }
     }
 
+    private static Border DubBadge(string text) => new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Left,
+        CornerRadius = new CornerRadius(8),
+        BorderThickness = new Thickness(1),
+        BorderBrush = LanternGlass.Res("StudioEdgeBrush"),
+        Padding = new Thickness(8, 4, 8, 4),
+        Child = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12 },
+    };
+
     private sealed class QueueRow
     {
         private readonly UploadPage _page;
         private readonly string _id;
         private readonly TextBlock _title = new() { TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly TextBlock _status = new TextBlock().Dim(0.8);
+        private readonly StackPanel _dubs = new() { Spacing = 4 };
+        private string? _dubSignature;
         private readonly ProgressBar _bar = new() { Minimum = 0, Maximum = 1, VerticalAlignment = VerticalAlignment.Center };
         private readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
         private UploadPhase? _phase;
@@ -1187,6 +1209,7 @@ internal sealed class UploadPage
             text.Children.Add(_title);
             text.Children.Add(_bar);
             text.Children.Add(_status);
+            text.Children.Add(_dubs);
             Grid.SetColumn(text, 1);
             _buttons.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(_buttons, 2);
@@ -1201,6 +1224,22 @@ internal sealed class UploadPage
         {
             var l = _page._l;
             _title.Text = item.Title;
+            var dubs = _page._vm.DubsFor(_id);
+            var signature = string.Join("|", dubs.Select(dub => $"{dub.Language}:{dub.State}:{dub.Problem}:{dub.Attempts}"));
+            if (_dubSignature != signature)
+            {
+                _dubSignature = signature;
+                _dubs.Children.Clear();
+                foreach (var dub in dubs)
+                {
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                    row.Children.Add(DubBadge(StagedText.DubChip(l, dub.Language, dub.State)));
+                    if (dub.CanRetry) row.Children.Add(Act(l["studio.upload.retry"], () => _page._vm.RetryDub(_id, dub)));
+                    _dubs.Children.Add(row);
+                    if (StagedText.DubProblem(l, dub) is { } problem)
+                        _dubs.Children.Add(new TextBlock { Text = problem, TextWrapping = TextWrapping.Wrap }.Dim(0.8));
+                }
+            }
             _bar.Value = item.Fraction;
             var phase = l["studio.phase." + item.Phase.ToString().ToLowerInvariant()];
             var amount = l.Format("studio.upload.progress", l.Bytes(item.SentBytes, 2), l.Bytes(item.TotalBytes, 2));

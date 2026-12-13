@@ -404,7 +404,7 @@ public static class GstPipeline
         var audio = $"queue ! audioconvert ! audioresample ! avenc_aac bitrate={kbps.ToString(CultureInfo.InvariantCulture)}";
         if (request.Preset.AudioOnly)
         {
-            return $"uridecodebin uri={src} name=d d. ! {audio} ! mp4mux ! filesink location={sink}";
+            return $"uridecodebin uri={src} caps=audio/x-raw ! {audio} ! mp4mux ! filesink location={sink}";
         }
 
         var height = request.Preset.MaxHeight.ToString(CultureInfo.InvariantCulture);

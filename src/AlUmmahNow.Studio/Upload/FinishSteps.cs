@@ -35,6 +35,11 @@ public sealed class FinishSteps
         lock (_gate) return _steps.GetValueOrDefault(id);
     }
 
+    public KeyValuePair<string, FinishStep>[] Entries()
+    {
+        lock (_gate) return _steps.ToArray();
+    }
+
     public void Add(string id, FinishStep step)
     {
         lock (_gate) _steps[id] = step;
