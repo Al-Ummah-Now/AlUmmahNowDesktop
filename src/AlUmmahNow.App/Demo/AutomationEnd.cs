@@ -15,6 +15,7 @@ namespace AlUmmahNow.App.Demo
         private readonly string? _file;
         private readonly Func<DateTimeOffset> _now;
         private DateTimeOffset? _over;
+        private bool _ready;
 
         public AutomationEnd(string? file, Func<DateTimeOffset> now)
         {
@@ -24,6 +25,14 @@ namespace AlUmmahNow.App.Demo
 
         public static AutomationEnd FromEnvironment() =>
             new AutomationEnd(DemoHooks.EndFile, () => DateTimeOffset.UtcNow);
+
+        /// <summary>Tell the script once that it can capture the window.</summary>
+        public void Ready()
+        {
+            if (_ready || string.IsNullOrEmpty(_file)) return;
+            File.WriteAllText(_file + ".ready", "");
+            _ready = true;
+        }
 
         /// <summary>Asked when the scenario's own time is over, and again until it is false.</summary>
         public bool Waits()

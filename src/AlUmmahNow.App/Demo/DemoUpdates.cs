@@ -12,6 +12,7 @@ namespace AlUmmahNow.App.Demo
     /// <summary>The answers of the update scenes (<c>AUN_DEMO_UPDATE</c>). No network, never in a normal launch.</summary>
     public sealed class DemoUpdateChecker : IUpdateChecker
     {
+        // The installed version and release feed belong to the fixture, even when CI stamps the app with a release tag.
         public const string Installed = "1.4.2", Newest = "1.5.0", Minimum = "1.4.8";
         private readonly string _scene;
 

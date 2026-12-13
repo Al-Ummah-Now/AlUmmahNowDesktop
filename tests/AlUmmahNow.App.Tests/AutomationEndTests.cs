@@ -25,6 +25,9 @@ public sealed class AutomationEndTests
             Assert.True(end.Waits());
             now = Over.AddSeconds(30);
             Assert.True(end.Waits());
+            end.Ready();
+            Assert.True(File.Exists(file + ".ready"));
+            Assert.True(end.Waits());
             File.WriteAllText(file, "");
             Assert.False(end.Waits());
         }

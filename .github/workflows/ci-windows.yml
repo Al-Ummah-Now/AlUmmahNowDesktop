@@ -202,6 +202,7 @@ jobs:
           AUN_DEMO_TODAY: "2026-11-21"
           AUN_DEMO: "1"
           AUN_DEMO_LIVE: "1"
+          AUN_DEMO_UPDATE_ANSWER: ""
         shell: pwsh
         run: |
           ./scripts/set-resolution.ps1 1920 1080
@@ -214,7 +215,7 @@ jobs:
             $name = "windows-viewer-update-$scene-$lang-$theme"
             $env:AUN_DEMO_UPDATE = $scene
             # It waits for a stream that is on air and playing
-            if ($scene -eq "waiting") { ./scripts/windows-scenario.ps1 $exe $lang $theme "live:demo-live" $name $out 19 23 } else { ./scripts/windows-scenario.ps1 $exe $lang $theme home $name $out 13 17 }
+            if ($scene -eq "waiting") { ./scripts/windows-scenario.ps1 $exe $lang $theme "live:demo-live" $name $out 19 23 -WaitForPlayback } else { ./scripts/windows-scenario.ps1 $exe $lang $theme home $name $out 13 17 }
             if (-not (Select-String -Quiet "update=${scene}:ok.*RESULT PASS" "$out/$name.txt")) { $failed += $name }
           } } }
           # High contrast, and off again: the bar and the screen are the system's colors.
@@ -231,7 +232,7 @@ jobs:
           $wrong = (New-Item -ItemType Directory -Force artifacts/updates-wrong).FullName
           $env:AUN_DEMO_UPDATE = "forced"; $env:AUN_DEMO_UPDATE_ANSWER = "bar"
           ./scripts/windows-scenario.ps1 $exe en dark home wrong $wrong 13 17
-          if (-not (Select-String -Quiet "RESULT FAIL" "$wrong/wrong.txt")) { $failed += "a wrong scene passed" }
+          if (-not (Select-String -Quiet "update=forced:no screen .*RESULT FAIL$" "$wrong/wrong.txt")) { $failed += "a wrong scene did not fail for the missing forced screen" }
           if ($failed.Count -gt 0) { throw "failed: $failed" }
       - uses: actions/upload-artifact@v4
         if: always()

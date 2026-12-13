@@ -179,6 +179,9 @@ public sealed partial class App : Application
         var sawCaption = false;
         if (exitAfter > 0)
         {
+            var capture = AutomationEnd.FromEnvironment();
+            var waitsForLive = updateScene?.Name == "waiting";
+            bool WaitingDuringPlayback() => furthest > 2 && IsBusy() && updates.View.Stage == UpdateStage.Waiting;
             var sample = _sampleTimer = ui.CreateTimer();
             sample.Interval = TimeSpan.FromMilliseconds(200);
             sample.Tick += (_, _) =>
@@ -187,16 +190,16 @@ public sealed partial class App : Application
                 {
                     furthest = Math.Max(furthest, w.Position);
                     sawCaption |= w.Caption.Length > 0;
+                    if (waitsForLive && WaitingDuringPlayback()) capture.Ready();
                 }
             };
             sample.Start();
             var end = _endTimer = ui.CreateTimer();
             end.Interval = TimeSpan.FromSeconds(exitAfter);
             end.IsRepeating = false;
-            var told = DemoHooks.EndWaits();
             end.Tick += (_, _) =>
             {
-                if (told())
+                if (capture.Waits())
                 {
                     end.Interval = TimeSpan.FromMilliseconds(500);
                     end.Start();
@@ -215,7 +218,7 @@ public sealed partial class App : Application
                 if (accents == 0 && (isWatch || automation.StartsWith("behind:", StringComparison.Ordinal))) wrong = "nothing found";
                 var title = titleBar.PreferredTheme;
                 var (looked, strays) = SystemBrushes.Strays(shell.Root);
-                pass = pass && updateWrong == null && shell.IsBuiltOnce && shell.LiveTitlesAreWhole && wrong.Length == 0 && title == TitleTheme() && strays.Length == 0
+                pass = pass && (!waitsForLive || WaitingDuringPlayback()) && updateWrong == null && shell.IsBuiltOnce && shell.LiveTitlesAreWhole && wrong.Length == 0 && title == TitleTheme() && strays.Length == 0
                     && (!DemoHooks.ExpectHighContrast || (SystemBrushes.IsHighContrast && looked > 0));
                 File.WriteAllText(DemoHooks.Result ?? "aun-result.txt",
                     $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole} RESULT {(pass ? "PASS" : "FAIL")}");
