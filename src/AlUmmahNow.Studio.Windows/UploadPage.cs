@@ -873,13 +873,13 @@ internal sealed class UploadPage
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var title = new TextBox { Text = plan.Title, PlaceholderText = l["studio.upload.titleEn"] };
-            AutomationProperties.SetName(title, l.Format("studio.upload.titleFor", file));
+            AutomationProperties.SetName(title, l.Format("studio.upload.titleFor", Localizer.IsolateFileName(file)));
             // A TextBox tells of its text later: the planned title it was given is not taken as the file's own
             title.TextChanged += (_, _) => Edit(StagedField.TitleEn, title.Text);
             var meta = new TextBlock
             {
                 TextReadingOrder = TextReadingOrder.UseFlowDirection,
-                Text = l.JoinFileName(file, l.Bytes(plan.Size, 2), plan.PublishAt is { } at ? l.Format("studio.upload.publishesAt", l.DateTime(at)) : null),
+                Text = l.JoinWrapped(Localizer.IsolateFileName(file), l.BytesUpTo(plan.Size, 2), plan.PublishAt is { } at ? l.Format("studio.upload.publishesAt", l.DateTime(at)) : null),
                 VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
             }.Dim(0.8);
@@ -914,15 +914,15 @@ internal sealed class UploadPage
                     page._refocus = (_path, "again");
                     vm.UploadAnyway(_path, !check.UploadAnyway);
                 }, id: "StagedUploadAgain");
-                if (!check.UploadAnyway) AutomationProperties.SetName(again, l.Format("studio.upload.check.againFor", file));
+                if (!check.UploadAnyway) AutomationProperties.SetName(again, l.Format("studio.upload.check.againFor", Localizer.IsolateFileName(file)));
                 _controls["again"] = again;
                 text.Children.Add(again);
                 if (!check.UploadAnyway) title.IsEnabled = false;
             }
             Grid.SetColumn(text, 1);
             var remove = new Button { Content = new SymbolIcon(Symbol.Cancel), Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(remove, l.Format("studio.upload.removeStaged", file));
-            ToolTipService.SetToolTip(remove, l.Format("studio.upload.removeStaged", file));
+            AutomationProperties.SetName(remove, l.Format("studio.upload.removeStaged", Localizer.IsolateFileName(file)));
+            ToolTipService.SetToolTip(remove, l.Format("studio.upload.removeStaged", Localizer.IsolateFileName(file)));
             remove.Click += (_, _) => vm.RemoveStaged(_path);
             Grid.SetColumn(remove, 2);
             grid.Children.Add(FileTile(96, 54));
@@ -933,7 +933,7 @@ internal sealed class UploadPage
             // Details: the Arabic title, both descriptions and the thumbnail
             var details = new StackPanel { Spacing = 10 };
             TitleAr = new TextBox { Header = l["studio.upload.titlePatternAr"], Text = plan.TitleAr, FlowDirection = FlowDirection.RightToLeft };
-            AutomationProperties.SetName(TitleAr, l.Format("studio.upload.titleArFor", file));
+            AutomationProperties.SetName(TitleAr, l.Format("studio.upload.titleArFor", Localizer.IsolateFileName(file)));
             AutomationProperties.SetAutomationId(TitleAr, "StagedTitleAr");
             TitleAr.TextChanged += (_, _) => Edit(StagedField.TitleAr, TitleAr.Text);
             details.Children.Add(TitleAr);
@@ -983,7 +983,7 @@ internal sealed class UploadPage
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Margin = new Thickness(108, 0, 0, 6),
             };
-            AutomationProperties.SetName(Details, l.Format("studio.upload.detailsFor", file));
+            AutomationProperties.SetName(Details, l.Format("studio.upload.detailsFor", Localizer.IsolateFileName(file)));
             AutomationProperties.SetAutomationId(Details, "StagedDetails");
             Details.Expanding += (_, _) => ShowFrames();
             Root.Children.Add(Details);
@@ -1016,7 +1016,7 @@ internal sealed class UploadPage
                 var key = "caption:" + caption;
                 var combo = new ComboBox
                 {
-                    Header = l.Format("studio.upload.sidecar.chooseLanguage", Localizer.Isolate(name)),
+                    Header = l.Format("studio.upload.sidecar.chooseLanguage", Localizer.IsolateFileName(name)),
                     ItemsSource = choices.Select(c => c == null ? l["studio.upload.sidecar.leaveOut"] : StagedText.Language(l, c)).ToList(),
                     SelectedIndex = Math.Max(0, Array.IndexOf(choices, vm.CaptionLanguageOf(_path, caption))),
                 };
@@ -1122,7 +1122,7 @@ internal sealed class UploadPage
             _thumbnailState.Text = chosen switch
             {
                 { Kind: ThumbnailKind.Frame } f => l.Format("studio.upload.thumbnail.selectedFrame", l.Percent(f.Position / 100.0)),
-                { } c => l.Format("studio.upload.thumbnail.selectedImage", Localizer.Isolate(c.FileName)),
+                { } c => l.Format("studio.upload.thumbnail.selectedImage", Localizer.IsolateFileName(c.FileName)),
                 _ => l["studio.upload.thumbnail.none"],
             };
             Ui.Status(_thumbnailProblem, _page._vm.ThumbnailProblemOf(_path) is { } k ? l[k] : null);
@@ -1243,7 +1243,7 @@ internal sealed class UploadPage
             _bar.Visibility = _page._vm.IsExistingDubRow(_id) ? Visibility.Collapsed : Visibility.Visible;
             _bar.Value = item.Fraction;
             var phase = _page._vm.IsExistingDubRow(_id) ? l["studio.upload.dub.existingVideo"] : l["studio.phase." + item.Phase.ToString().ToLowerInvariant()];
-            var amount = l.Format("studio.upload.progress", l.Bytes(item.SentBytes, 2), l.Bytes(item.TotalBytes, 2));
+            var amount = l.Format("studio.upload.progress", l.BytesUpTo(item.SentBytes, 2), l.BytesUpTo(item.TotalBytes, 2));
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : l.Format(pre.LabelKey, l.Number(pre.Percent));
             var transcribe = _page._vm.TranscribeStatusOf(_id) is { } t ? l.Format(t.LabelKey, l.Number(t.Percent)) : null;

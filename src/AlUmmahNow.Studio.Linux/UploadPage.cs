@@ -894,9 +894,9 @@ public sealed class UploadPage
             title.SetText(plan.Title);
             title.SetHexpand(true);
             title.SetPlaceholderText(l["studio.upload.titleEn"]);
-            Ui.Named(title, l.Format("studio.upload.titleFor", _file));
+            Ui.Named(title, l.Format("studio.upload.titleFor", Localizer.IsolateFileName(_file)));
             title.OnChanged += (_, _) => vm.EditStaged(_path, StagedField.TitleEn, title.GetText());
-            var meta = Ui.Label(l.JoinFileName(_file, l.Bytes(plan.Size, 2),
+            var meta = Ui.Label(l.JoinWrapped(Localizer.IsolateFileName(_file), l.BytesUpTo(plan.Size, 2),
                 plan.PublishAt is { } at ? l.Format("studio.upload.publishesAt", l.DateTime(at)) : null), dim: true);
             meta.AddCssClass("caption");
             var text = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
@@ -935,7 +935,7 @@ public sealed class UploadPage
                         vm.UploadAnyway(_path, !check.UploadAnyway);
                     }, "flat");
                 again.SetHalign(Gtk.Align.Start);
-                if (!check.UploadAnyway) Ui.SayButton(again, l.Format("studio.upload.check.againFor", _file));
+                if (!check.UploadAnyway) Ui.SayButton(again, l.Format("studio.upload.check.againFor", Localizer.IsolateFileName(_file)));
                 _controls["again"] = again;
                 text.Append(again);
                 if (!check.UploadAnyway) title.SetSensitive(false);
@@ -943,7 +943,7 @@ public sealed class UploadPage
             var remove = Gtk.Button.NewFromIconName("window-close-symbolic");
             remove.SetValign(Gtk.Align.Center);
             remove.AddCssClass("flat");
-            Ui.Named(remove, l.Format("studio.upload.removeStaged", _file));
+            Ui.Named(remove, l.Format("studio.upload.removeStaged", Localizer.IsolateFileName(_file)));
             remove.OnClicked += (_, _) => vm.RemoveStaged(_path);
             // The file's own first frame, so each staged video is recognisable at a glance.
             row.Append(Ui.LocalPoster(plan.FilePath, 96, 54));
@@ -956,7 +956,7 @@ public sealed class UploadPage
             var titleAr = Gtk.Entry.New();
             titleAr.SetText(plan.TitleAr);
             Ui.SetTextDirection(titleAr, rtl: true);
-            Ui.Named(titleAr, l.Format("studio.upload.titleArFor", _file));
+            Ui.Named(titleAr, l.Format("studio.upload.titleArFor", Localizer.IsolateFileName(_file)));
             titleAr.OnChanged += (_, _) => vm.EditStaged(_path, StagedField.TitleAr, titleAr.GetText());
             details.Append(Ui.LabelledAbove(l["studio.upload.titlePatternAr"], titleAr));
             details.Append(Ui.LabelledAbove(l["studio.upload.descriptionEn"], Description(plan.Description, rtl: false, StagedField.DescriptionEn, out _descriptionEn)));
@@ -1001,7 +1001,7 @@ public sealed class UploadPage
             details.Append(thumbnail);
 
             Details = new Disclosure(l, l["studio.upload.details"], details);
-            Details.Root.SetTooltipText(l.Format("studio.upload.detailsFor", _file));
+            Details.Root.SetTooltipText(l.Format("studio.upload.detailsFor", Localizer.IsolateFileName(_file)));
             Details.Opened += ShowFrames;
             Details.Root.SetMarginStart(96);
             Root.Append(Details.Root);
@@ -1036,7 +1036,7 @@ public sealed class UploadPage
                 var name = Path.GetFileName(caption);
                 var dropDown = Gtk.DropDown.NewFromStrings(choices.Select(c => c == null ? l["studio.upload.sidecar.leaveOut"] : StagedText.Language(l, c)).ToArray());
                 dropDown.SetSelected((uint)Math.Max(0, Array.IndexOf(choices, vm.CaptionLanguageOf(_path, caption))));
-                var label = Gtk.Label.New(l.Format("studio.upload.sidecar.chooseLanguage", Localizer.Isolate(name)));
+                var label = Gtk.Label.New(l.Format("studio.upload.sidecar.chooseLanguage", Localizer.IsolateFileName(name)));
                 label.SetXalign(0);
                 label.SetWrap(true);
                 label.SetMnemonicWidget(dropDown);
@@ -1136,7 +1136,7 @@ public sealed class UploadPage
             _thumbnailState.SetText(chosen switch
             {
                 { Kind: ThumbnailKind.Frame } f => l.Format("studio.upload.thumbnail.selectedFrame", l.Percent(f.Position / 100.0)),
-                { } c => l.Format("studio.upload.thumbnail.selectedImage", Localizer.Isolate(c.FileName)),
+                { } c => l.Format("studio.upload.thumbnail.selectedImage", Localizer.IsolateFileName(c.FileName)),
                 _ => l["studio.upload.thumbnail.none"],
             });
             var problem = _page._vm.ThumbnailProblemOf(_path);
@@ -1244,6 +1244,7 @@ public sealed class UploadPage
         label.AddCssClass("caption");
         label.SetWrap(true);
         label.SetWrapMode(Pango.WrapMode.WordChar);
+        label.SetNaturalWrapMode(Gtk.NaturalWrapMode.None);
         var badge = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
         badge.AddCssClass("card");
         badge.SetHalign(Gtk.Align.Start);
@@ -1275,7 +1276,9 @@ public sealed class UploadPage
         {
             _page = page;
             _id = id;
-            Root = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
+            Root = Gtk.Grid.New();
+            Root.SetColumnSpacing(12);
+            Root.SetRowSpacing(4);
             var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
             text.SetHexpand(true);
             text.SetValign(Gtk.Align.Center);
@@ -1284,14 +1287,14 @@ public sealed class UploadPage
             text.Append(_title);
             text.Append(_bar);
             text.Append(_status);
-            text.Append(_dubs);
             _buttons.SetValign(Gtk.Align.Center);
-            Root.Append(_tile);
-            Root.Append(text);
-            Root.Append(_buttons);
+            Root.Attach(_tile, 0, 0, 1, 1);
+            Root.Attach(text, 1, 0, 1, 1);
+            Root.Attach(_buttons, 2, 0, 1, 1);
+            Root.Attach(_dubs, 1, 1, 2, 1);
         }
 
-        public Gtk.Box Root { get; }
+        public Gtk.Grid Root { get; }
 
         public void Update(UploadSnapshot item)
         {
@@ -1301,7 +1304,7 @@ public sealed class UploadPage
                 _posted = true;
                 Root.Remove(_tile);
                 _tile = Ui.LocalPoster(path, 80, 45);
-                Root.Prepend(_tile);
+                Root.Attach(_tile, 0, 0, 1, 1);
             }
 
             var l = _page._l;
@@ -1312,6 +1315,7 @@ public sealed class UploadPage
             {
                 _dubSignature = signature;
                 Ui.Clear(_dubs);
+                _dubs.SetVisible(dubs.Count > 0);
                 foreach (var dub in dubs)
                 {
                     var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
@@ -1329,7 +1333,7 @@ public sealed class UploadPage
             _bar.SetVisible(!_page._vm.IsExistingDubRow(_id));
             _bar.SetFraction(item.Fraction);
             var phase = _page._vm.IsExistingDubRow(_id) ? l["studio.upload.dub.existingVideo"] : l["studio.phase." + item.Phase.ToString().ToLowerInvariant()];
-            var amount = l.Format("studio.upload.progress", l.Bytes(item.SentBytes, 2), l.Bytes(item.TotalBytes, 2));
+            var amount = l.Format("studio.upload.progress", l.BytesUpTo(item.SentBytes, 2), l.BytesUpTo(item.TotalBytes, 2));
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : PreEncodeText(l, pre);
             var transcribe = _page._vm.TranscribeStatusOf(_id) is { } t ? l.Format(t.LabelKey, l.Number(t.Percent)) : null;

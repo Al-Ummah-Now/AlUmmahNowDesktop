@@ -204,6 +204,25 @@ public class LocalizerTests
 
 public sealed class FanousThemeTests
 {
+    [Theory]
+    [InlineData("en", "4 bytes", "1.5 kB", "1.43 MB")]
+    [InlineData("ar", "٤ بايت", "١٫٥ كيلوبايت", "١٫٤٣ ميغابايت")]
+    public void Upload_sizes_keep_whole_bytes_and_trim_extra_decimals(string locale, string bytes, string kb, string mb)
+    {
+        var l = new Localizer(locale);
+        Assert.Equal(bytes, l.BytesUpTo(4, 2));
+        Assert.Equal(kb, l.BytesUpTo(1536, 2));
+        Assert.Equal(mb, l.BytesUpTo(1_500_000, 2));
+    }
+
+    [Theory]
+    [InlineData("جولة في المسجد", ".json")]
+    [InlineData("ذكريات من الحي", ".en-US.mp4")]
+    public void Upload_file_suffix_stays_in_an_ltr_run(string stem, string suffix)
+    {
+        Assert.Equal("\u2066\u202A\u2068" + stem + "\u2069\u200E" + suffix + "\u202C\u2069", Localizer.IsolateFileName(stem + suffix));
+    }
+
     [Fact]
     public void RegistryColoursShipInTheAppLayerForStudioAndTheViewer()
     {

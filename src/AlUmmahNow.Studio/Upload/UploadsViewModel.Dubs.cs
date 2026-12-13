@@ -158,7 +158,11 @@ public sealed partial class UploadsViewModel
                         Win32Exception => "extractor",
                         IOException or UnauthorizedAccessException => "file",
                         StudioApiException { Code: "feature_off" } => "off",
-                        StudioApiException { Status: 400 } => "refused",
+                        StudioApiException { Code: "unsupported_language" } => "unsupportedLanguage",
+                        StudioApiException { Code: "unsupported_file" } => "unsupportedFile",
+                        StudioApiException { Code: "unreadable_file" } => "unreadableFile",
+                        StudioApiException { Code: "file_too_large" } => "tooLarge",
+                        StudioApiException { Status: 400 } => "invalidRequest",
                         StudioApiException { Status: 402 } => "limit",
                         StudioApiException { Code: "duplicate_track" } => "duplicate",
                         _ => "error",
@@ -187,7 +191,7 @@ public sealed partial class UploadsViewModel
                     if (state == "failed")
                     {
                         part.Attempts++;
-                        if (part.Attempts < MaxFinishAttempts && problem is "error" or "processingFailed")
+                        if (part.Attempts < MaxFinishAttempts && problem is "error" or "processingFailed" or "unreadableFile")
                         {
                             state = "backoff";
                             part.NotBefore = _now() + (retryAfter ?? TimeSpan.FromSeconds(5 * part.Attempts));
@@ -227,7 +231,7 @@ public sealed partial class UploadsViewModel
         if (track is { State: "failed" })
         {
             if (part.Attempts + 1 < MaxFinishAttempts) await api.RetryDubAsync(videoId, track.Id, ct).ConfigureAwait(false);
-            return ("failed", "processingFailed");
+            return ("failed", track.Error == "unreadable_file" ? "unreadableFile" : "processingFailed");
         }
 
         var workDir = DubMedia.IsAudio(part.Path) ? null : Directory.CreateTempSubdirectory("aun-dub-");
