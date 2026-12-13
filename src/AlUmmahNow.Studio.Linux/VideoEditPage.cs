@@ -896,6 +896,8 @@ public sealed class VideoEditPage
             var which = _l.Join(name, origin);
             var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
             text.SetHexpand(true);
+            // Level with the buttons, as the single line was before
+            text.SetValign(Gtk.Align.Center);
             text.Append(Ui.Label(_l.Join(name, origin, _l[StatusKey(track.Status)], _l.Bytes(track.FileSize), track.IsDefault ? _l["studio.edit.subtitles.default"] : null)));
             if (s.BothHint(track) is { } hint) text.Append(Text(hint));
             row.Append(text);
