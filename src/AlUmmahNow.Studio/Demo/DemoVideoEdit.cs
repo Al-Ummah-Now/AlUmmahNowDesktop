@@ -1,4 +1,5 @@
 #if DEMO_HOOKS
+using AlUmmahNow.App.Demo;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 
@@ -25,6 +26,7 @@ public sealed class DemoVideoEdit : IVideoEditApi, IUploadFormApi
         public bool Unlisted { get; set; }
         public VideoScheduleInfo? Schedule { get; set; }
         public List<SubtitleTrackInfo> Subtitles { get; } = new();
+        public List<PendingSubtitleInfo> PendingSubtitles { get; } = new();
         public List<AudioTrackInfo> Audio { get; } = new();
         public bool Detected { get; set; }
         public List<VideoChapter> Chapters { get; } = new();
@@ -38,11 +40,24 @@ public sealed class DemoVideoEdit : IVideoEditApi, IUploadFormApi
             if (_extra.TryGetValue(videoId, out var extra)) return extra;
             extra = new Extra();
             var english = _videos.Language == "en";
+            // Arabic as uploaded, and English twice: the creator's own file beside a machine translation of the Arabic,
+            // which the server keeps apart (AUN-CAPTION-ORIGINS); an imported Arabic file waits for a decision.
+            var now = DemoClock.Now;
             extra.Subtitles.Add(new SubtitleTrackInfo
             {
                 Language = "ar", Label = english ? "Arabic" : "العربية", IsDefault = true, FileSize = 18_432, Status = SubtitleStatus.Active,
-                UploadedAt = DateTimeOffset.UtcNow.AddDays(-3),
+                UploadedAt = now.AddDays(-3),
             });
+            extra.Subtitles.Add(new SubtitleTrackInfo
+            {
+                Language = "en", Label = "English", FileSize = 15_360, Status = SubtitleStatus.Active, UploadedAt = now.AddDays(-2),
+            });
+            extra.Subtitles.Add(new SubtitleTrackInfo
+            {
+                Language = "en", Label = "English (auto-translated)", FileSize = 16_896, Status = SubtitleStatus.Active, UploadedAt = now.AddDays(-1),
+                Source = SubtitleSource.Machine, Note = SubtitleNote.AutoTranslated, KeptBeside = true,
+            });
+            extra.PendingSubtitles.Add(new PendingSubtitleInfo { Language = "ar", Format = "srt", FileSize = 19_210, Cues = 214, AddedAt = now.AddHours(-5) });
             extra.Audio.Add(new AudioTrackInfo { Id = videoId + "-a0", Language = "ar", Label = "العربية", Kind = "original", IsDefault = true, State = "ready", Source = "original" });
             extra.Audio.Add(new AudioTrackInfo { Id = videoId + "-a1", Language = "en", Label = "English", Kind = "dub", State = "ready", Source = "stream" });
             if (videoId == "demo-v1")
@@ -222,9 +237,16 @@ public sealed class DemoVideoEdit : IVideoEditApi, IUploadFormApi
         return Task.CompletedTask;
     }
 
-    public Task<IReadOnlyList<SubtitleTrackInfo>> SubtitlesAsync(string channelId, string videoId, CancellationToken cancellationToken = default)
+    public Task<SubtitleList> SubtitlesAsync(string channelId, string videoId, CancellationToken cancellationToken = default)
     {
-        lock (_gate) return Task.FromResult<IReadOnlyList<SubtitleTrackInfo>>(For(videoId).Subtitles.ToList());
+        lock (_gate)
+        {
+            var extra = For(videoId);
+            // The server's order: languages as stored, the creator's track before the machine's
+            var languages = extra.Subtitles.Select(t => t.Language).Distinct().ToList();
+            var tracks = extra.Subtitles.OrderBy(t => languages.IndexOf(t.Language)).ThenBy(t => t.Source).ToList();
+            return Task.FromResult(new SubtitleList { Tracks = tracks, Pending = extra.PendingSubtitles.ToList() });
+        }
     }
 
     public Task<SubtitleTrackInfo?> UploadSubtitleAsync(string channelId, string videoId, string language, bool isDefault, string fileName, byte[] bytes, CancellationToken cancellationToken = default)
@@ -232,23 +254,64 @@ public sealed class DemoVideoEdit : IVideoEditApi, IUploadFormApi
         lock (_gate)
         {
             var list = For(videoId).Subtitles;
-            list.RemoveAll(t => t.Language == language);
-            if (isDefault) list.ForEach(t => t.IsDefault = false);
-            var track = new SubtitleTrackInfo { Language = language, Label = language, IsDefault = isDefault || list.Count == 0, FileSize = bytes.Length, UploadedAt = DateTimeOffset.UtcNow, Status = SubtitleStatus.Active };
+            var replaced = list.RemoveAll(t => t.Language == language && t.Source == SubtitleSource.Creator) > 0;
+            // A creator's track added beside a default machine one takes the default over (shared-types withSubtitleTrack)
+            var takesOver = !replaced && list.Any(t => t.Language == language && t.IsDefault);
+            if (isDefault || takesOver) list.ForEach(t => t.IsDefault = false);
+            var track = new SubtitleTrackInfo { Language = language, Label = language, IsDefault = isDefault || takesOver || list.Count == 0, FileSize = bytes.Length, UploadedAt = DemoClock.Now, Status = SubtitleStatus.Active };
             list.Add(track);
             return Task.FromResult<SubtitleTrackInfo?>(track);
         }
     }
 
-    public Task DeleteSubtitleAsync(string channelId, string videoId, string language, CancellationToken cancellationToken = default)
+    private static SubtitleTrackInfo? Find(List<SubtitleTrackInfo> list, string language, SubtitleSource? track) =>
+        track is { } source
+            ? list.FirstOrDefault(t => t.Language == language && t.Source == source)
+            : list.FirstOrDefault(t => t.Language == language && t.Source == SubtitleSource.Creator) ?? list.FirstOrDefault(t => t.Language == language);
+
+    public Task DeleteSubtitleAsync(string channelId, string videoId, string language, SubtitleSource? track, CancellationToken cancellationToken = default)
     {
-        lock (_gate) For(videoId).Subtitles.RemoveAll(t => t.Language == language);
+        lock (_gate)
+        {
+            var list = For(videoId).Subtitles;
+            if (track == null && list.Count(t => t.Language == language) > 1)
+                throw StudioApiException.FromServer("demo: which track", 409, "subtitle_track_required");
+            if (Find(list, language, track) is not { } removed) throw StudioApiException.FromServer("demo: no such track", 404, null);
+            list.Remove(removed);
+            // The language's other track inherits the default
+            if (removed.IsDefault && list.FirstOrDefault(t => t.Language == language) is { } other) other.IsDefault = true;
+        }
+
         return Task.CompletedTask;
     }
 
-    public Task SetDefaultSubtitleAsync(string channelId, string videoId, string language, CancellationToken cancellationToken = default)
+    public Task SetDefaultSubtitleAsync(string channelId, string videoId, string language, SubtitleSource? track, CancellationToken cancellationToken = default)
     {
-        lock (_gate) For(videoId).Subtitles.ForEach(t => t.IsDefault = t.Language == language);
+        lock (_gate)
+        {
+            var list = For(videoId).Subtitles;
+            if (Find(list, language, track) is not { } chosen) throw StudioApiException.FromServer("demo: no such track", 404, null);
+            list.ForEach(t => t.IsDefault = t == chosen);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task DecidePendingSubtitleAsync(string channelId, string videoId, string language, bool use, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var extra = For(videoId);
+            if (extra.PendingSubtitles.FirstOrDefault(p => p.Language == language) is not { } pending)
+                throw StudioApiException.FromServer("demo: no import waiting", 404, "pending_subtitle_not_found");
+            extra.PendingSubtitles.Remove(pending);
+            if (use && Find(extra.Subtitles, language, SubtitleSource.Creator) is { } own)
+            {
+                own.FileSize = pending.FileSize;
+                own.UploadedAt = DemoClock.Now;
+            }
+        }
+
         return Task.CompletedTask;
     }
 

@@ -27,6 +27,8 @@ public sealed class VideoEditPage
     private readonly Dictionary<string, Gtk.Widget> _texts = new();
     private readonly Dictionary<string, Gtk.Label> _notes = new();
     private readonly Dictionary<string, Gtk.Button> _translateButtons = new();
+    private readonly Gtk.ScrolledWindow _scroll = Gtk.ScrolledWindow.New();
+    private Gtk.Box? _subtitles;
     private bool _syncing;
     private bool _built;
 
@@ -66,7 +68,7 @@ public sealed class VideoEditPage
         top.Append(bar);
         top.Append(_feedback);
 
-        var scroll = Gtk.ScrolledWindow.New();
+        var scroll = _scroll;
         scroll.SetVexpand(true);
         _body.SetMarginStart(24);
         _body.SetMarginEnd(24);
@@ -211,7 +213,7 @@ public sealed class VideoEditPage
         _body.Append(Main(Downloads));
         _body.Append(Main(Format));
         _body.Append(Sub(Schedule, _vm.Schedule));
-        _body.Append(Sub(Subtitles, _vm.Subtitles, _vm.Subtitles.Translate));
+        _body.Append(_subtitles = Sub(Subtitles, _vm.Subtitles, _vm.Subtitles.Translate));
         _body.Append(Sub(Audio, _vm.Audio));
         _body.Append(Sub(Chapters, _vm.Chapters));
         _body.Append(Sub(ShareKit, _vm.ShareKit));
@@ -883,25 +885,43 @@ public sealed class VideoEditPage
             box.Append(Ui.Label(_l["studio.edit.subtitles.noneHint"], dim: true));
         }
 
+        foreach (var pending in s.Pending) box.Append(PendingImport(s, pending));
+
         foreach (var track in s.Tracks)
         {
             var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-            var name = EditLanguages.Known(track.Language) ? LanguageName(track.Language) : track.Label;
-            var info = Ui.Label(_l.Join(name, _l[StatusKey(track.Status)], _l.Bytes(track.FileSize), track.IsDefault ? _l["studio.edit.subtitles.default"] : null));
-            info.SetHexpand(true);
-            row.Append(info);
+            var name = TrackLanguage(track);
+            var origin = _l[SubtitlesViewModel.OriginKey(track)];
+            // A language can have two tracks: the buttons say which one they act on
+            var which = _l.Join(name, origin);
+            var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+            text.SetHexpand(true);
+            text.Append(Ui.Label(_l.Join(name, origin, _l[StatusKey(track.Status)], _l.Bytes(track.FileSize), track.IsDefault ? _l["studio.edit.subtitles.default"] : null)));
+            if (s.BothHint(track) is { } hint) text.Append(Text(hint));
+            row.Append(text);
             if (track.Status == SubtitleStatus.Active && !track.IsDefault)
             {
-                var makeDefault = Ui.Button(_l["studio.edit.subtitles.setDefault"], () => _ = s.SetDefaultAsync(track.Language), "flat");
+                var makeDefault = Ui.Button(_l["studio.edit.subtitles.setDefault"], () => _ = s.SetDefaultAsync(track), "flat");
+                makeDefault.SetValign(Gtk.Align.Center);
                 makeDefault.SetSensitive(s.Busy == null);
+                Ui.SayButton(makeDefault, _l.Join(_l["studio.edit.subtitles.setDefault"], which));
                 row.Append(makeDefault);
             }
 
-            var delete = Ui.Button(_l["studio.edit.subtitles.delete"], () => _ = s.DeleteAsync(track.Language), "flat");
+            var delete = Ui.Button(_l["studio.edit.subtitles.delete"], () => _ = s.DeleteAsync(track), "flat");
+            delete.SetValign(Gtk.Align.Center);
             delete.SetSensitive(s.Busy == null);
+            Ui.SayButton(delete, _l.Join(_l["studio.edit.subtitles.delete"], which));
             row.Append(delete);
-            if (s.Translate.On && track.Status == SubtitleStatus.Active && s.Translate.Sources.Any(d => d.Language == track.Language))
-                row.Append(Ui.Button(_l["studio.edit.translateCaptions.action"], () => s.Translate.Open(track.Language), "flat"));
+            // Translate once a language, on its first track
+            if (s.Translate.On && track.Status == SubtitleStatus.Active && s.Translate.Sources.Any(d => d.Language == track.Language)
+                && s.Tracks.First(t => t.Language == track.Language) == track)
+            {
+                var translate = Ui.Button(_l["studio.edit.translateCaptions.action"], () => s.Translate.Open(track.Language), "flat");
+                translate.SetValign(Gtk.Align.Center);
+                row.Append(translate);
+            }
+
             box.Append(row);
         }
 
@@ -931,6 +951,32 @@ public sealed class VideoEditPage
         }
 
         box.Append(Note(s.Note));
+    }
+
+    /// <summary>The track's language in the page's language; a tag the editor does not know as the creator named it.</summary>
+    private string TrackLanguage(SubtitleTrackInfo track) =>
+        EditLanguages.Known(track.Language) ? LanguageName(track.Language)
+        : track.Source == SubtitleSource.Creator && track.Label.Length > 0 ? track.Label : track.Language;
+
+    /// <summary>An imported file that differs from the creator's own captions: use it instead, or keep theirs.</summary>
+    private Gtk.Box PendingImport(SubtitlesViewModel s, PendingSubtitleInfo pending)
+    {
+        var language = EditLanguages.Known(pending.Language) ? LanguageName(pending.Language) : pending.Language;
+        var card = Ui.Card(6);
+        card.Append(Ui.Label(_l.Format("studio.edit.subtitles.pending.title", language)));
+        card.Append(Ui.Label(_l["studio.edit.subtitles.pending.body"], dim: true));
+        card.Append(Ui.Label(_l.Join(
+            pending.AddedAt is { } at ? _l.Format("studio.edit.subtitles.pending.imported", _l.Date(at)) : null,
+            SubtitlesViewModel.PendingLines(pending).Show(_l)), dim: true));
+        var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        var use = Ui.Button(_l["studio.edit.subtitles.pending.use"], () => _ = s.DecideAsync(pending, use: true));
+        var keep = Ui.Button(_l["studio.edit.subtitles.pending.keep"], () => _ = s.DecideAsync(pending, use: false), "flat");
+        use.SetSensitive(s.Busy == null);
+        keep.SetSensitive(s.Busy == null);
+        actions.Append(use);
+        actions.Append(keep);
+        card.Append(actions);
+        return card;
     }
 
     private static string StatusKey(SubtitleStatus status) => status switch
@@ -1446,9 +1492,13 @@ public sealed class VideoEditPage
 
     // ---- Scenes --------------------------------------------------------------------------------------------------------
 
-    /// <summary>CI's "edit" scene: change a title, then Back asks whether to discard it.</summary>
+    /// <summary>
+    /// CI's "edit" scene: change a title, then Back asks whether to discard it. "subtitle-upload": the captions upload
+    /// dialog. "subtitle-tracks": the captions, scrolled to the top of the window.
+    /// </summary>
     public void RunEditScene(string scene)
     {
+        var tries = 0;
         GLib.Functions.TimeoutAdd(0, 100, () =>
         {
             if (!_built) return true;
@@ -1457,9 +1507,23 @@ public sealed class VideoEditPage
                 _ = UploadSubtitleAsync();
                 return false;
             }
+
+            if (scene == "subtitle-tracks")
+            {
+                if (_vm.Subtitles.Loading || _subtitles == null || _scroll.GetVadjustment() is not { } v) return ++tries < 150;
+                // Laid out once the section has a place below the top of the page
+                if (!_subtitles.TranslateCoordinates(_body, 0, 0, out _, out var y) || y <= 0 || v.GetUpper() <= v.GetPageSize()) return ++tries < 150;
+                v.SetValue(Math.Min(y - 12, v.GetUpper() - v.GetPageSize()));
+                SubtitleTracksShown = _vm.Subtitles.Tracks.Count > 0;
+                return false;
+            }
+
             _vm.TitleEn += " ";
             _ = BackAsync();
             return false;
         });
     }
+
+    /// <summary>CI: the "subtitle-tracks" scene scrolled to the captions with their tracks.</summary>
+    public bool SubtitleTracksShown { get; private set; }
 }

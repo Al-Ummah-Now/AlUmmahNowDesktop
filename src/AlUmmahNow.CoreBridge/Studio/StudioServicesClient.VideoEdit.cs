@@ -105,9 +105,8 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         private static string SubtitlesPath(string videoId) => VideoPath(videoId) + "/subtitles";
 
-        public Task<IReadOnlyList<SubtitleTrackInfo>> SubtitlesAsync(string channelId, string videoId, CancellationToken cancellationToken = default) =>
-            Json<IReadOnlyList<SubtitleTrackInfo>>(HttpMethod.Get, SubtitlesPath(videoId), channelId, null,
-                r => J.Array(J.Data(r), "tracks").Select(VideoEditJson.Subtitle).Where(t => t.Language.Length > 0).ToList(), null, cancellationToken);
+        public Task<SubtitleList> SubtitlesAsync(string channelId, string videoId, CancellationToken cancellationToken = default) =>
+            Json(HttpMethod.Get, SubtitlesPath(videoId), channelId, null, VideoEditJson.Subtitles, null, cancellationToken);
 
         public async Task<SubtitleTrackInfo?> UploadSubtitleAsync(string channelId, string videoId, string language, bool isDefault, string fileName, byte[] bytes, CancellationToken cancellationToken = default)
         {
@@ -126,11 +125,21 @@ namespace AlUmmahNow.CoreBridge.Studio
             return null;
         }
 
-        public Task DeleteSubtitleAsync(string channelId, string videoId, string language, CancellationToken cancellationToken = default) =>
-            Send(HttpMethod.Delete, SubtitlesPath(videoId) + "/" + Seg(language), channelId, null, cancellationToken);
+        /// <summary>Which track of the language (<c>?track=</c>); none sends nothing, as before two tracks.</summary>
+        private async Task SendTrack(HttpMethod method, string path, string channelId, SubtitleSource? track, CancellationToken ct) =>
+            (await _http.SendJsonAsync(method, path, channelId, null,
+                track is { } t ? new Dictionary<string, string> { ["track"] = VideoEditJson.Track(t) } : null, ct).ConfigureAwait(false)).Dispose();
 
-        public Task SetDefaultSubtitleAsync(string channelId, string videoId, string language, CancellationToken cancellationToken = default) =>
-            Send(HttpMethod.Put, SubtitlesPath(videoId) + "/" + Seg(language) + "/default", channelId, null, cancellationToken);
+        public Task DeleteSubtitleAsync(string channelId, string videoId, string language, SubtitleSource? track, CancellationToken cancellationToken = default) =>
+            SendTrack(HttpMethod.Delete, SubtitlesPath(videoId) + "/" + Seg(language), channelId, track, cancellationToken);
+
+        public Task SetDefaultSubtitleAsync(string channelId, string videoId, string language, SubtitleSource? track, CancellationToken cancellationToken = default) =>
+            SendTrack(HttpMethod.Put, SubtitlesPath(videoId) + "/" + Seg(language) + "/default", channelId, track, cancellationToken);
+
+        public Task DecidePendingSubtitleAsync(string channelId, string videoId, string language, bool use, CancellationToken cancellationToken = default) =>
+            use
+                ? Send(HttpMethod.Post, SubtitlesPath(videoId) + "/" + Seg(language) + "/pending/accept", channelId, null, cancellationToken)
+                : Send(HttpMethod.Delete, SubtitlesPath(videoId) + "/" + Seg(language) + "/pending", channelId, null, cancellationToken);
 
         public Task<IReadOnlyList<CaptionJob>> TranslateCaptionsAsync(string channelId, string videoId, string sourceLanguage, IReadOnlyList<string> languages, bool replace, CancellationToken cancellationToken = default)
         {

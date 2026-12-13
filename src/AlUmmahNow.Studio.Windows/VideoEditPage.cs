@@ -893,25 +893,34 @@ internal sealed class VideoEditPage
             box.Children.Add(Muted(_l["studio.edit.subtitles.noneHint"]));
         }
 
+        foreach (var pending in s.Pending) box.Children.Add(PendingImport(s, pending));
+
         foreach (var track in s.Tracks)
         {
             var row = Ui.Row();
-            var info = Line(_l.Join(LanguageName(track.Language), _l[StatusKey(track.Status)], _l.Bytes(track.FileSize), track.IsDefault ? _l["studio.edit.subtitles.default"] : null));
+            var name = TrackLanguage(track);
+            var origin = _l[SubtitlesViewModel.OriginKey(track)];
+            // A language can have two tracks: the buttons say which one they act on
+            var which = _l.Join(name, origin);
+            var info = Line(_l.Join(name, origin, _l[StatusKey(track.Status)], _l.Bytes(track.FileSize), track.IsDefault ? _l["studio.edit.subtitles.default"] : null));
             info.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(info);
             if (track.Status == SubtitleStatus.Active && !track.IsDefault)
             {
-                var makeDefault = Flat(_l["studio.edit.subtitles.setDefault"], () => _ = s.SetDefaultAsync(track.Language));
+                var makeDefault = Flat(_l["studio.edit.subtitles.setDefault"], () => _ = s.SetDefaultAsync(track), _l.Join(_l["studio.edit.subtitles.setDefault"], which));
                 makeDefault.IsEnabled = s.Busy == null;
                 row.Children.Add(makeDefault);
             }
 
-            var delete = Flat(_l["studio.edit.subtitles.delete"], () => _ = s.DeleteAsync(track.Language));
+            var delete = Flat(_l["studio.edit.subtitles.delete"], () => _ = s.DeleteAsync(track), _l.Join(_l["studio.edit.subtitles.delete"], which));
             delete.IsEnabled = s.Busy == null;
             row.Children.Add(delete);
-            if (s.Translate.On && track.Status == SubtitleStatus.Active && s.Translate.Sources.Any(d => d.Language == track.Language))
+            // Translate once a language, on its first track
+            if (s.Translate.On && track.Status == SubtitleStatus.Active && s.Translate.Sources.Any(d => d.Language == track.Language)
+                && s.Tracks.First(t => t.Language == track.Language) == track)
                 row.Children.Add(Flat(_l["studio.edit.translateCaptions.action"], () => s.Translate.Open(track.Language)));
             box.Children.Add(row);
+            if (s.BothHint(track) is { } hint) box.Children.Add(Text(hint));
         }
 
         if (s.Translate.On)
@@ -938,6 +947,32 @@ internal sealed class VideoEditPage
         }
 
         box.Children.Add(Note(s.Note));
+    }
+
+    /// <summary>The track's language in the page's language; a tag the editor does not know as the creator named it.</summary>
+    private string TrackLanguage(SubtitleTrackInfo track) =>
+        EditLanguages.Known(track.Language) ? LanguageName(track.Language)
+        : track.Source == SubtitleSource.Creator && track.Label.Length > 0 ? track.Label : track.Language;
+
+    /// <summary>An imported file that differs from the creator's own captions: use it instead, or keep theirs.</summary>
+    private FrameworkElement PendingImport(SubtitlesViewModel s, PendingSubtitleInfo pending)
+    {
+        var language = LanguageName(pending.Language);
+        var card = Stack();
+        card.Children.Add(Line(_l.Format("studio.edit.subtitles.pending.title", language)));
+        card.Children.Add(Muted(_l["studio.edit.subtitles.pending.body"]));
+        card.Children.Add(Muted(_l.Join(
+            pending.AddedAt is { } at ? _l.Format("studio.edit.subtitles.pending.imported", _l.Date(at)) : null,
+            SubtitlesViewModel.PendingLines(pending).Show(_l))));
+        var actions = Ui.Row();
+        var use = Ui.Button(_l["studio.edit.subtitles.pending.use"], () => _ = s.DecideAsync(pending, use: true));
+        var keep = Flat(_l["studio.edit.subtitles.pending.keep"], () => _ = s.DecideAsync(pending, use: false));
+        use.IsEnabled = s.Busy == null;
+        keep.IsEnabled = s.Busy == null;
+        actions.Children.Add(use);
+        actions.Children.Add(keep);
+        card.Children.Add(actions);
+        return Card(card);
     }
 
     private static string StatusKey(SubtitleStatus status) => status switch

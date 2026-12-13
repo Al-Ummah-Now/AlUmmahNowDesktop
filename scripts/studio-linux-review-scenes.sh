@@ -98,6 +98,8 @@ for theme in dark light; do
   # pre-encode option (files staged) and pre-encoding (uploads running).
   shot live "" $lang $theme 1440x900; shot live live-onair $lang $theme 1440x900; shot live live-team $lang $theme 1440x900; shot live "" $lang $theme 1024x820
   shot captions "" $lang $theme 1440x900; shot captions captions-editor $lang $theme 1440x900
+  # The video editor's captions (AUN-CAPTION-ORIGINS): two English tracks with their origins and an Arabic import waiting.
+  if [[ $theme == dark ]]; then shot videos subtitle-tracks $lang $theme 1440x900; fi
   shot dashboard "" $lang $theme 1440x900; shot dashboard dashboard-welcome $lang $theme 1440x900; shot dashboard dashboard-invite $lang $theme 1440x900
   shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900
   shot analytics analytics-video $lang $theme 1440x900
