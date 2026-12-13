@@ -27,75 +27,130 @@ public sealed class GesTimelineRenderer : ITimelineRenderer
     private const int MessageError = 1 << 1;
     private const int MessageAsyncDone = 1 << 21;
 
-    public Task RenderAsync(FlattenedTimeline timeline, ProjectSettings settings, IReadOnlyList<TitleOverlay> titles, string output, IProgress<double> progress, CancellationToken cancellationToken) =>
-        Task.Run(async () =>
-        {
-            if (!ges_init()) throw new InvalidOperationException("GStreamer Editing Services is not available");
-            var gesTimeline = Build(timeline, titles, cancellationToken);
-            var pipeline = IntPtr.Zero;
-            try
-            {
-                pipeline = ges_pipeline_new();
-                ges_pipeline_set_timeline(pipeline, gesTimeline);
-                gesTimeline = IntPtr.Zero; // the pipeline owns it now
-                var profile = Mp4Profile(settings);
-                var outputUri = new Uri(Path.GetFullPath(output)).AbsoluteUri;
-                if (!ges_pipeline_set_render_settings(pipeline, outputUri, profile)) throw new InvalidOperationException("Could not set up the MP4 encoder");
-                g_object_unref(profile); // an encoding profile is a plain GObject
-                if (!ges_pipeline_set_mode(pipeline, PipelineModeRender)) throw new InvalidOperationException("Could not start rendering");
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static volatile bool _initialized;
 
-                var bus = gst_element_get_bus(pipeline);
+    /// <summary>
+    /// Initializes GStreamer Editing Services once on the GTK main thread so its internal asset cache and
+    /// <c>GstDiscoverer</c> are bound to the application's own main context instead of a worker thread.
+    /// </summary>
+    public static bool TryInit()
+    {
+        if (_initialized) return true;
+        try
+        {
+            if (ges_init())
+            {
+                _initialized = true;
+                return true;
+            }
+        }
+        catch (DllNotFoundException)
+        {
+            // LibGES may be absent in minimal environments; media export/preview will report unavailability on use.
+        }
+
+        return false;
+    }
+
+    public async Task RenderAsync(FlattenedTimeline timeline, ProjectSettings settings, IReadOnlyList<TitleOverlay> titles, string output, IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        ValidateInputs(timeline, titles, cancellationToken);
+        var assets = await PreloadAssetsAsync(timeline, titles, cancellationToken).ConfigureAwait(false);
+        await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await Task.Run(async () =>
+            {
+                var gesTimeline = Build(timeline, titles, assets, cancellationToken);
+                var pipeline = IntPtr.Zero;
                 try
                 {
-                    gst_element_set_state(pipeline, StatePlaying);
-                    var total = Math.Max(1, timeline.DurationMs) * (long)NsPerMs;
-                    while (true)
+                    pipeline = ges_pipeline_new();
+                    ges_pipeline_set_timeline(pipeline, gesTimeline);
+                    gesTimeline = IntPtr.Zero; // the pipeline owns it now
+                    var profile = Mp4Profile(settings);
+                    var outputUri = new Uri(Path.GetFullPath(output)).AbsoluteUri;
+                    if (!ges_pipeline_set_render_settings(pipeline, outputUri, profile)) throw new InvalidOperationException("Could not set up the MP4 encoder");
+                    g_object_unref(profile); // an encoding profile is a plain GObject
+                    if (!ges_pipeline_set_mode(pipeline, PipelineModeRender)) throw new InvalidOperationException("Could not start rendering");
+
+                    var bus = gst_element_get_bus(pipeline);
+                    try
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var eos = gst_bus_timed_pop_filtered(bus, 0, MessageEos);
-                        if (eos != IntPtr.Zero)
+                        gst_element_set_state(pipeline, StatePlaying);
+                        var total = Math.Max(1, timeline.DurationMs) * (long)NsPerMs;
+                        while (true)
                         {
-                            gst_mini_object_unref(eos);
-                            break;
-                        }
+                            cancellationToken.ThrowIfCancellationRequested();
+                            var eos = gst_bus_timed_pop_filtered(bus, 0, MessageEos);
+                            if (eos != IntPtr.Zero)
+                            {
+                                gst_mini_object_unref(eos);
+                                break;
+                            }
 
-                        var error = gst_bus_timed_pop_filtered(bus, 0, MessageError);
-                        if (error != IntPtr.Zero)
-                        {
-                            var text = ReadError(error);
-                            gst_mini_object_unref(error);
-                            throw new InvalidOperationException(text);
-                        }
+                            var error = gst_bus_timed_pop_filtered(bus, 0, MessageError);
+                            if (error != IntPtr.Zero)
+                            {
+                                var text = ReadError(error);
+                                gst_mini_object_unref(error);
+                                throw new InvalidOperationException(text);
+                            }
 
-                        if (gst_element_query_position(pipeline, FormatTime, out var position)) progress.Report(Math.Clamp((double)position / total, 0, 1));
-                        await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+                            if (gst_element_query_position(pipeline, FormatTime, out var position)) progress.Report(Math.Clamp((double)position / total, 0, 1));
+                            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                    finally
+                    {
+                        gst_element_set_state(pipeline, StateNull);
+                        gst_object_unref(bus);
                     }
                 }
                 finally
                 {
-                    gst_element_set_state(pipeline, StateNull);
-                    gst_object_unref(bus);
+                    if (pipeline != IntPtr.Zero) gst_object_unref(pipeline);
+                    if (gesTimeline != IntPtr.Zero) gst_object_unref(gesTimeline);
                 }
-            }
-            finally
-            {
-                if (pipeline != IntPtr.Zero) gst_object_unref(pipeline);
-                if (gesTimeline != IntPtr.Zero) gst_object_unref(gesTimeline);
-            }
 
-            if (!File.Exists(output) || new FileInfo(output).Length == 0) throw new InvalidOperationException("The export produced no file");
-            progress.Report(1);
-        }, cancellationToken);
+                if (!File.Exists(output) || new FileInfo(output).Length == 0) throw new InvalidOperationException("The export produced no file");
+                progress.Report(1);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Gate.Release();
+            ReleaseAssets(assets);
+        }
+    }
 
     /// <summary>
     /// Saves the picture at <paramref name="ms"/> as a PNG of the given size (the editor's preview; titles are drawn
-    /// over it live). Returns the time of the saved frame in ms, or -1 when the pipeline can't tell. Throws when the
-    /// frame can't be made.
+    /// over it live). Pre-loads URI clip assets asynchronously on the GTK main loop so <c>ges_uri_clip_new</c> never
+    /// spins a nested <c>g_main_loop_run</c> on the default <c>GMainContext</c> from a worker thread (which raced GTK
+    /// and deadlocked or crashed inside <c>libgstpbutils</c>).
+    /// Returns the time of the saved frame in ms, or -1 when the pipeline can't tell. Throws when the frame can't be made.
     /// </summary>
-    public static long SaveFrame(FlattenedTimeline timeline, IReadOnlyList<TitleOverlay> titles, long ms, int width, int height, string png, CancellationToken cancellationToken)
+    public static async Task<long> SaveFrameAsync(FlattenedTimeline timeline, IReadOnlyList<TitleOverlay> titles, long ms, int width, int height, string png, CancellationToken cancellationToken)
     {
-        if (!ges_init()) throw new InvalidOperationException("GStreamer Editing Services is not available");
-        var gesTimeline = Build(timeline, titles, cancellationToken);
+        ValidateInputs(timeline, titles, cancellationToken);
+        var assets = await PreloadAssetsAsync(timeline, titles, cancellationToken).ConfigureAwait(false);
+        await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(() => SaveFrameWithAssets(timeline, titles, assets, ms, width, height, png, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Gate.Release();
+            ReleaseAssets(assets);
+        }
+    }
+
+    private static long SaveFrameWithAssets(FlattenedTimeline timeline, IReadOnlyList<TitleOverlay> titles, IReadOnlyDictionary<string, IntPtr> assets, long ms, int width, int height, string png, CancellationToken cancellationToken)
+    {
+        var gesTimeline = Build(timeline, titles, assets, cancellationToken);
         var pipeline = ges_pipeline_new();
         var bus = IntPtr.Zero;
         try
@@ -158,10 +213,140 @@ public sealed class GesTimelineRenderer : ITimelineRenderer
         }
     }
 
-    /// <summary>Titles on the top layer (GES draws lower priorities over higher), the clips under them.</summary>
-    private static IntPtr Build(FlattenedTimeline timeline, IReadOnlyList<TitleOverlay> titles, CancellationToken cancellationToken)
+    private static FlatTrack ValidateInputs(FlattenedTimeline timeline, IReadOnlyList<TitleOverlay> titles, CancellationToken cancellationToken)
     {
         var track = timeline.Tracks.FirstOrDefault(t => t.Kind == "video" && t.Clips.Count > 0) ?? throw new InvalidOperationException("Nothing to export");
+        foreach (var clip in track.Clips)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Math.Abs(clip.Speed - 1) > 0.001) throw new NotSupportedException("Speed changes are not supported in exports yet");
+            if (!EdlProject.IsLocalMediaPath(clip.Path)) throw new InvalidOperationException("Not a local video file: " + Path.GetFileName(clip.Path));
+        }
+
+        foreach (var _ in titles) cancellationToken.ThrowIfCancellationRequested();
+        return track;
+    }
+
+    private static async Task<Dictionary<string, IntPtr>> PreloadAssetsAsync(FlattenedTimeline timeline, IReadOnlyList<TitleOverlay> titles, CancellationToken cancellationToken)
+    {
+        var track = ValidateInputs(timeline, titles, cancellationToken);
+        var uris = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var clip in track.Clips) uris.Add(ToUri(clip.Path));
+        foreach (var title in titles) uris.Add(ToUri(title.ImagePath));
+
+        var loaded = new Dictionary<string, IntPtr>(StringComparer.Ordinal);
+        try
+        {
+            foreach (var uri in uris)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                loaded[uri] = await LoadAssetOnMainLoopAsync(uri, cancellationToken).ConfigureAwait(false);
+            }
+
+            return loaded;
+        }
+        catch
+        {
+            ReleaseAssets(loaded);
+            throw;
+        }
+    }
+
+    private static void ReleaseAssets(IReadOnlyDictionary<string, IntPtr> assets)
+    {
+        foreach (var ptr in assets.Values)
+        {
+            if (ptr != IntPtr.Zero) g_object_unref(ptr);
+        }
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void GAsyncReadyCallback(IntPtr sourceObject, IntPtr result, IntPtr userData);
+
+    /// <summary>
+    /// Requests a <c>GESUriClipAsset</c> asynchronously on the GTK main loop so <c>GstDiscoverer</c> runs on GTK's
+    /// active <c>GMainContext</c> without blocking the UI or spinning a competing <c>g_main_loop_run</c>.
+    /// </summary>
+    private static Task<IntPtr> LoadAssetOnMainLoopAsync(string uri, CancellationToken cancellationToken)
+    {
+        var tcs = new TaskCompletionSource<IntPtr>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelReg = cancellationToken.Register(() => tcs.TrySetCanceled(cancellationToken));
+        GCHandle handle = default;
+
+        GAsyncReadyCallback callback = (_, result, _) =>
+        {
+            cancelReg.Dispose();
+            try
+            {
+                var asset = ges_uri_clip_asset_finish(result, out var error);
+                if (error != IntPtr.Zero)
+                {
+                    var text = ReadGError(error);
+                    g_error_free(error);
+                    if (asset != IntPtr.Zero) g_object_unref(asset);
+                    tcs.TrySetException(new InvalidOperationException("Could not open " + uri + ": " + text));
+                }
+                else if (asset == IntPtr.Zero)
+                {
+                    tcs.TrySetException(new InvalidOperationException("Could not open " + uri));
+                }
+                else if (!tcs.TrySetResult(asset))
+                {
+                    // Caller cancelled while discovery was in flight; release the owned reference.
+                    g_object_unref(asset);
+                }
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetException(ex);
+            }
+            finally
+            {
+                if (handle.IsAllocated) handle.Free();
+            }
+        };
+
+        // Keep the callback delegate pinned until GLib actually invokes it (even on cancellation).
+        handle = GCHandle.Alloc(callback);
+        GLib.Functions.IdleAdd(0, () =>
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                cancelReg.Dispose();
+                if (handle.IsAllocated) handle.Free();
+                tcs.TrySetCanceled(cancellationToken);
+                return false;
+            }
+
+            try
+            {
+                if (!_initialized)
+                {
+                    if (!ges_init()) throw new InvalidOperationException("GStreamer Editing Services is not available");
+                    _initialized = true;
+                }
+
+                ges_uri_clip_asset_new(uri, IntPtr.Zero, callback, IntPtr.Zero);
+            }
+            catch (Exception ex)
+            {
+                cancelReg.Dispose();
+                if (handle.IsAllocated) handle.Free();
+                tcs.TrySetException(ex);
+            }
+
+            return false;
+        });
+
+        return tcs.Task;
+    }
+
+    private static string ToUri(string path) => new Uri(Path.GetFullPath(path)).AbsoluteUri;
+
+    /// <summary>Titles on the top layer (GES draws lower priorities over higher), the clips under them.</summary>
+    private static IntPtr Build(FlattenedTimeline timeline, IReadOnlyList<TitleOverlay> titles, IReadOnlyDictionary<string, IntPtr> assets, CancellationToken cancellationToken)
+    {
+        var track = ValidateInputs(timeline, titles, cancellationToken);
         var gesTimeline = ges_timeline_new_audio_video();
         try
         {
@@ -170,15 +355,13 @@ public sealed class GesTimelineRenderer : ITimelineRenderer
             foreach (var clip in track.Clips)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (Math.Abs(clip.Speed - 1) > 0.001) throw new NotSupportedException("Speed changes are not supported in exports yet");
-                if (!EdlProject.IsLocalMediaPath(clip.Path)) throw new InvalidOperationException("Not a local video file: " + Path.GetFileName(clip.Path));
-                Place(layer, clip.Path, clip.TimelineStartMs, clip.InMs, clip.OutMs - clip.InMs, clip.ClipId);
+                Place(layer, assets[ToUri(clip.Path)], clip.Path, clip.TimelineStartMs, clip.InMs, clip.OutMs - clip.InMs, clip.ClipId);
             }
 
             foreach (var title in titles)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                Place(titleLayer, title.ImagePath, title.StartMs, 0, title.DurationMs, "title");
+                Place(titleLayer, assets[ToUri(title.ImagePath)], title.ImagePath, title.StartMs, 0, title.DurationMs, "title");
             }
 
             ges_timeline_commit_sync(gesTimeline);
@@ -191,15 +374,26 @@ public sealed class GesTimelineRenderer : ITimelineRenderer
         }
     }
 
-    private static void Place(IntPtr layer, string path, long startMs, long inMs, long durationMs, string what)
+    private static void Place(IntPtr layer, IntPtr asset, string path, long startMs, long inMs, long durationMs, string what)
     {
-        var uri = new Uri(Path.GetFullPath(path)).AbsoluteUri;
-        var ges = ges_uri_clip_new(uri);
+        var ges = ges_asset_extract(asset, out var error);
+        if (error != IntPtr.Zero)
+        {
+            var text = ReadGError(error);
+            g_error_free(error);
+            if (ges != IntPtr.Zero) gst_object_unref(ges);
+            throw new InvalidOperationException("Could not open " + Path.GetFileName(path) + ": " + text);
+        }
+
         if (ges == IntPtr.Zero) throw new InvalidOperationException("Could not open " + Path.GetFileName(path));
         ges_timeline_element_set_start(ges, (ulong)startMs * NsPerMs);
         ges_timeline_element_set_inpoint(ges, (ulong)inMs * NsPerMs);
         ges_timeline_element_set_duration(ges, (ulong)durationMs * NsPerMs);
-        if (!ges_layer_add_clip(layer, ges)) throw new InvalidOperationException("Could not place " + what);
+        if (!ges_layer_add_clip(layer, ges))
+        {
+            gst_object_unref(ges);
+            throw new InvalidOperationException("Could not place " + what);
+        }
     }
 
     /// <summary>MP4 (ISO) with H.264 at the project's size and rate and AAC stereo at the project's sample rate.</summary>
@@ -233,18 +427,27 @@ public sealed class GesTimelineRenderer : ITimelineRenderer
     private static string ReadError(IntPtr message)
     {
         gst_message_parse_error(message, out var error, out _);
-        return error != IntPtr.Zero ? Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(error, 8)) ?? "Export failed" : "Export failed";
+        if (error == IntPtr.Zero) return "Export failed";
+        var text = ReadGError(error);
+        g_error_free(error);
+        return text;
     }
+
+    private static string ReadGError(IntPtr error) =>
+        error != IntPtr.Zero ? Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(error, 8)) ?? "Export failed" : "Export failed";
 
     private const string Ges = "libges-1.0.so.0";
     private const string GstLib = "libgstreamer-1.0.so.0";
     private const string Pbutils = "libgstpbutils-1.0.so.0";
+    private const string GlibLib = "libglib-2.0.so.0";
 
     [DllImport(Ges)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ges_init();
     [DllImport(Ges)] private static extern IntPtr ges_timeline_new_audio_video();
     [DllImport(Ges)] private static extern IntPtr ges_timeline_append_layer(IntPtr timeline);
     [DllImport(Ges)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ges_timeline_commit_sync(IntPtr timeline);
-    [DllImport(Ges, CharSet = CharSet.Ansi)] private static extern IntPtr ges_uri_clip_new([MarshalAs(UnmanagedType.LPUTF8Str)] string uri);
+    [DllImport(Ges, CharSet = CharSet.Ansi)] private static extern void ges_uri_clip_asset_new([MarshalAs(UnmanagedType.LPUTF8Str)] string uri, IntPtr cancellable, GAsyncReadyCallback callback, IntPtr userData);
+    [DllImport(Ges)] private static extern IntPtr ges_uri_clip_asset_finish(IntPtr result, out IntPtr error);
+    [DllImport(Ges)] private static extern IntPtr ges_asset_extract(IntPtr asset, out IntPtr error);
     [DllImport(Ges)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ges_timeline_element_set_start(IntPtr element, ulong start);
     [DllImport(Ges)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ges_timeline_element_set_inpoint(IntPtr element, ulong inpoint);
     [DllImport(Ges)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ges_timeline_element_set_duration(IntPtr element, ulong duration);
@@ -268,6 +471,7 @@ public sealed class GesTimelineRenderer : ITimelineRenderer
     [DllImport(GstLib)] private static extern void gst_mini_object_unref(IntPtr obj);
     [DllImport(GstLib)] private static extern void gst_object_unref(IntPtr obj);
     [DllImport("libgobject-2.0.so.0")] private static extern void g_object_unref(IntPtr obj);
+    [DllImport(GlibLib)] private static extern void g_error_free(IntPtr error);
     [DllImport(Pbutils)] private static extern IntPtr gst_encoding_container_profile_new([MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string? description, IntPtr format, [MarshalAs(UnmanagedType.LPUTF8Str)] string? preset);
     [DllImport(Pbutils)] private static extern IntPtr gst_encoding_video_profile_new(IntPtr format, [MarshalAs(UnmanagedType.LPUTF8Str)] string? preset, IntPtr restriction, uint presence);
     [DllImport(Pbutils)] private static extern IntPtr gst_encoding_audio_profile_new(IntPtr format, [MarshalAs(UnmanagedType.LPUTF8Str)] string? preset, IntPtr restriction, uint presence);

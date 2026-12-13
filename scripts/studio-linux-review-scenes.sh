@@ -50,11 +50,20 @@ if [[ $studio_list == false ]]; then
   export AUN_EDITOR_FILES="$PWD/editor/Khutbah highlights, gratitude.mp4|$PWD/editor/حديث الأسبوع، الرفق في دقيقة.mp4"
 fi
 
+shot_timeout=${STUDIO_SHOT_TIMEOUT:-180}
+
 shot() { # <tab> <scene> <lang> <theme> <WIDTHxHEIGHT>
   local name="linux-$1-${2:-closed}-$3-$4-$5"
   studio_scene_selected "$name" || return 0
-  AUN_WINDOW_SIZE=$5 AUN_THEME=$4 dbus-run-session -- xvfb-run -a -s "-screen 0 ${5}x24" \
-    scripts/studio-scenario.sh $3 $1 shell "$name" artifacts/review "" "$2" > "artifacts/review/$name.log" 2>&1 || true
+  local rc=0
+  AUN_WINDOW_SIZE=$5 AUN_THEME=$4 timeout --signal=TERM --kill-after=15 "$shot_timeout" \
+    dbus-run-session -- xvfb-run -a -s "-screen 0 ${5}x24" \
+    scripts/studio-scenario.sh $3 $1 shell "$name" artifacts/review "" "$2" > "artifacts/review/$name.log" 2>&1 || rc=$?
+  if [[ $rc -eq 124 || $rc -eq 137 ]]; then
+    echo "ERROR: Studio review scene '$name' timed out after ${shot_timeout}s" | tee -a "artifacts/review/$name.log" >&2
+    echo "TIMEOUT after ${shot_timeout}s" > "artifacts/review/$name.log.hang.txt"
+    return 1
+  fi
 }
 
 for theme in dark light; do

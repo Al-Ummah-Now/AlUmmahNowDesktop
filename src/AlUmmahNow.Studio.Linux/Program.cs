@@ -64,6 +64,7 @@ Adw.Module.Initialize();
 Gst.Module.Initialize();
 var gstArgs = Array.Empty<string>();
 Gst.Functions.Init(ref gstArgs);
+GesTimelineRenderer.TryInit();
 
 var automation = DemoHooks.Automation;
 var tabName = DemoHooks.Tab;
@@ -597,6 +598,8 @@ app.OnActivate += (_, _) =>
     app.OnShutdown += (_, _) =>
     {
         closing.Cancel();
+        timeline.Dispose();
+        duplicatesVm.Dispose();
         serverProjectVm.Dispose();
         liveVm.ClearCopiedSecret();
         uploadsVm.Dispose();
