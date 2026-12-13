@@ -208,6 +208,7 @@ public static class UploadScenes
             vm.AddFiles(new[] { video, orphan });
             vm.RenameStaged(video, title);
             vm.RenameStaged(orphan, ar ? "ذكريات من الحي" : "Neighborhood memories");
+            vm.ApplyDefaults();
             return;
         }
 
@@ -239,16 +240,17 @@ public static class UploadScenes
     private sealed class ReviewDubApi(bool refuse) : IDubUploadApi
     {
         private AudioTrackInfo? _track;
+        private readonly AudioTrackInfo _original = new() { Id = "orig", Kind = "original", Language = "ar", State = "ready", Source = "original" };
 
         public Task<AudioTracksView> ListDubsAsync(string videoId, CancellationToken ct) => Task.FromResult(
-            new AudioTracksView { Ready = true, Tracks = _track == null ? Array.Empty<AudioTrackInfo>() : new[] { _track } });
+            new AudioTracksView { Ready = true, Tracks = _track == null ? new[] { _original } : new[] { _original, _track } });
 
         public Task<AudioTrackInfo> CreateDubAsync(string videoId, string language, string fileName, long size, CancellationToken ct)
         {
             // The old server refused en-US at request validation, before creating any track.
             if (refuse) throw new StudioApiException("Unsupported audio language", 400);
             _track = new AudioTrackInfo { Id = "dub-review", Kind = "dub", Language = language, State = "uploading",
-                Source = "upload", FileName = fileName, Bytes = size, UploadedBytes = size };
+                Source = "upload", FileName = fileName, Bytes = size };
             return Task.FromResult(_track);
         }
 
