@@ -21,6 +21,9 @@ public enum SidecarNoteCode
     /// <summary>A caption file could not be read.</summary>
     CaptionUnreadable,
     ChaptersUnreadable,
+    DubOriginalLanguage,
+    DubDuplicate,
+    DubWithoutVideo,
 }
 
 public sealed record SidecarNote(SidecarNoteCode Code, string Detail)
@@ -39,6 +42,8 @@ public sealed record CaptionSidecar(string Language, string Path)
     public bool Chosen { get; init; }
 }
 
+public sealed record DubSidecar(string Language, string Path);
+
 /// <summary>What sits beside one video: its captions, chapters, thumbnail and metadata.</summary>
 public sealed record VideoSidecars(
     string VideoPath,
@@ -53,6 +58,8 @@ public sealed record VideoSidecars(
 
     /// <summary>Caption files whose language is still unknown (<see cref="SidecarNoteCode.CaptionLanguageUnknown"/>).</summary>
     public IReadOnlyList<string> UnknownCaptions { get; init; } = Array.Empty<string>();
+
+    public IReadOnlyList<DubSidecar> Dubs { get; init; } = Array.Empty<DubSidecar>();
 
     public string? FileChapters { get; init; }
 
@@ -70,7 +77,7 @@ public sealed record VideoSidecars(
     public bool HasChapters => ChaptersPath != null || InfoChapters != null;
 
     /// <summary>Nothing beside the video.</summary>
-    public bool IsEmpty => Captions.Count == 0 && UnknownCaptions.Count == 0 && !HasChapters && ThumbnailPath == null && !HasMetadata && Notes.Count == 0;
+    public bool IsEmpty => Dubs.Count == 0 && Captions.Count == 0 && UnknownCaptions.Count == 0 && !HasChapters && ThumbnailPath == null && !HasMetadata && Notes.Count == 0;
 }
 
 /// <summary>
@@ -119,12 +126,8 @@ public static class SidecarScanner
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Logger.Warn("a folder's sidecars could not be read", ex);
+                foreach (var path in folder) result[path] = VideoSidecars.None(path);
             }
-        }
-
-        foreach (var path in videoPaths)
-        {
-            if (!result.ContainsKey(path)) result[path] = VideoSidecars.None(path);
         }
 
         return result;
@@ -155,8 +158,13 @@ public static class SidecarScanner
 
     private static IEnumerable<VideoSidecars> ScanFolder(string dir, IReadOnlyList<string> wanted, CancellationToken ct)
     {
-        if (dir.Length == 0 || !Directory.Exists(dir)) yield break;
-        var files = VisibleFiles(dir).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+        if (dir.Length == 0 || !Directory.Exists(dir))
+        {
+            foreach (var path in wanted) yield return VideoSidecars.None(path);
+            yield break;
+        }
+        var files = VisibleFiles(dir).Concat(wanted.Where(File.Exists)).Distinct(StringComparer.Ordinal)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ThenBy(f => f, StringComparer.Ordinal).ToList();
         var csvNotes = new List<SidecarNote>();
         string? metadataCsv = null, firstCsv = null;
         var csvCount = 0;
@@ -179,10 +187,25 @@ public static class SidecarScanner
             }
         }
 
-        foreach (var path in wanted)
+        var dubs = new Dictionary<string, List<DubSidecar>>(StringComparer.Ordinal);
+        var consumed = new HashSet<string>(StringComparer.Ordinal);
+        var orphans = new HashSet<string>(StringComparer.Ordinal);
+        // Shorter stems resolve first. A consumed video cannot own a second video or its captions.
+        foreach (var file in files.OrderBy(f => Path.GetFileNameWithoutExtension(f).Length))
         {
-            // A staged file the listing skipped (hidden): it still owns what is named after it
-            if (!videos.Contains(path) && File.Exists(path)) owners.TryAdd(Path.GetFileNameWithoutExtension(path), path);
+            if (!videos.Contains(file) && !DubMedia.IsAudio(file)) continue;
+            if (DubMedia.Split(file) is not { } candidate) continue;
+            if (!owners.TryGetValue(candidate.Stem, out var owner))
+            {
+                if (videos.Contains(file)) orphans.Add(file);
+                continue;
+            }
+
+            consumed.Add(file);
+            var stem = Path.GetFileNameWithoutExtension(file);
+            if (owners.GetValueOrDefault(stem) == file) owners.Remove(stem);
+            if (!dubs.TryGetValue(owner, out var list)) dubs[owner] = list = new();
+            list.Add(new DubSidecar(candidate.Language, file));
         }
 
         MetadataCsv? csv = null;
@@ -233,7 +256,22 @@ public static class SidecarScanner
         foreach (var video in wanted)
         {
             ct.ThrowIfCancellationRequested();
-            yield return ScanVideo(video, sidecars.GetValueOrDefault(video), csv, csvPath, csvNotes);
+            if (consumed.Contains(video)) continue;
+            var scanned = ScanVideo(video, sidecars.GetValueOrDefault(video), csv, csvPath, csvNotes);
+            var notes = scanned.Notes.ToList();
+            if (orphans.Contains(video)) notes.Add(new SidecarNote(SidecarNoteCode.DubWithoutVideo, ""));
+            var accepted = new List<DubSidecar>();
+            var languages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var dub in dubs.GetValueOrDefault(video) ?? new())
+            {
+                if (string.Equals(ImportMetadata.LanguageCode(dub.Language), scanned.Metadata.Language, StringComparison.OrdinalIgnoreCase))
+                    notes.Add(new SidecarNote(SidecarNoteCode.DubOriginalLanguage, dub.Language));
+                else if (!languages.Add(dub.Language))
+                    notes.Add(new SidecarNote(SidecarNoteCode.DubDuplicate, dub.Language));
+                else
+                    accepted.Add(dub);
+            }
+            yield return scanned with { Dubs = accepted, Notes = notes };
         }
     }
 

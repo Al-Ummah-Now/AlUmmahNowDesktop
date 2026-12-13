@@ -183,6 +183,8 @@ public sealed partial class UploadsViewModel
             return;
         }
 
+        foreach (var path in added.Where(path => !found.ContainsKey(path))) ForgetFound(path);
+
         foreach (var (path, sidecars) in found)
         {
             _sidecars[path] = sidecars;

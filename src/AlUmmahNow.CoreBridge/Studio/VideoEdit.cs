@@ -305,6 +305,7 @@ namespace AlUmmahNow.CoreBridge.Studio
         public string Source { get; set; } = "";
 
         public long? Bytes { get; set; }
+        public string? FileName { get; set; }
         public long? UploadedBytes { get; set; }
         public string? ReasonCode { get; set; }
         public string? Error { get; set; }
@@ -541,6 +542,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             State = J.Str(t, "state") ?? "",
             Source = J.Str(t, "source") ?? "",
             Bytes = J.LongOrNull(t, "bytes"),
+            FileName = J.Str(t, "fileName"),
             UploadedBytes = J.LongOrNull(t, "uploadedBytes"),
             ReasonCode = J.Str(t, "reasonCode"),
             Error = J.Str(t, "error"),

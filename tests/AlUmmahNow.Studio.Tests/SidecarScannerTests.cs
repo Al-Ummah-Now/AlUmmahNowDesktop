@@ -27,6 +27,61 @@ public sealed class SidecarScannerTests : IDisposable
 
     private VideoSidecars Scan(string video) => SidecarScanner.Scan(new[] { video })[video];
 
+    [Theory]
+    [InlineData("x.en-US.mp4", "en-US")]
+    [InlineData("x.EN-us.mkv", "en-US")]
+    [InlineData("x.pt_BR.m4a", "pt-BR")]
+    [InlineData("x.ar.mp4", "ar")]
+    [InlineData("x.part2.mp4", null)]
+    [InlineData("x.final.mp4", null)]
+    [InlineData("x.v2.mp4", null)]
+    [InlineData("x.1080p.mp4", null)]
+    public void Shared_dub_detection_vectors(string name, string? language)
+    {
+        var main = Video("x.mp4");
+        var other = Video(name);
+        var result = SidecarScanner.Scan(new[] { main, other });
+
+        if (language == null)
+        {
+            Assert.Empty(result[main].Dubs);
+            Assert.True(result.ContainsKey(other));
+            return;
+        }
+        var dub = Assert.Single(result[main].Dubs);
+        Assert.Equal(new DubSidecar(language, other), dub);
+        Assert.False(result.ContainsKey(other));
+    }
+
+    [Fact]
+    public void Dubs_use_the_longest_owner_and_leave_captions_on_it()
+    {
+        var shortName = Video("x.mp4");
+        var longName = Video("x.final.mp4");
+        var english = Video("x.final.en-US.mkv");
+        Video("x.final.en-US.mp4");
+        Video("x.final.ar.mp4");
+        Write("x.final.json", """{"language":"ar"}""");
+        Write("x.final.en-US.srt", CaptionLanguageTests.EnglishVtt);
+
+        var result = SidecarScanner.Scan(new[] { shortName, longName, english });
+        Assert.Empty(result[shortName].Dubs);
+        var owner = result[longName];
+        Assert.Equal(english, Assert.Single(owner.Dubs).Path);
+        Assert.Equal("en-us", Assert.Single(owner.Captions).Language);
+        Assert.Contains(owner.Notes, n => n.Code == SidecarNoteCode.DubDuplicate);
+        Assert.Contains(owner.Notes, n => n.Code == SidecarNoteCode.DubOriginalLanguage);
+    }
+
+    [Fact]
+    public void A_video_with_a_language_suffix_and_no_owner_stays_a_video()
+    {
+        var orphan = Video("x.en-US.mp4");
+        var row = Scan(orphan);
+        Assert.Empty(row.Dubs);
+        Assert.Contains(row.Notes, n => n.Code == SidecarNoteCode.DubWithoutVideo);
+    }
+
     [Fact]
     public void Empty_duplicate_does_not_shadow_a_regional_Arabic_vtt()
     {
