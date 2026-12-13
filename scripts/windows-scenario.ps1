@@ -1,5 +1,5 @@
 # Runs one viewer scenario on a CI desktop session and captures the screen.
-param([string]$Exe, [string]$Lang, [string]$Theme, [string]$Automation, [string]$Name, [string]$Out, [int]$ShotAfter = 20, [int]$ExitAfter = 26, [string]$Contrast = "", [switch]$CropWindow)
+param([string]$Exe, [string]$Lang, [string]$Theme, [string]$Automation, [string]$Name, [string]$Out, [int]$ShotAfter = 20, [int]$ExitAfter = 26, [string]$Contrast = "", [switch]$CropWindow, [switch]$WaitForPlayback)
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 if ($CropWindow -and -not ("AunViewerShot.Win" -as [type])) {
   Add-Type -Namespace AunViewerShot -Name Win -MemberDefinition @"
@@ -12,10 +12,12 @@ $env:AUN_RESULT = Join-Path $Out "$Name.txt"
 $env:AUN_EXPECT_HIGH_CONTRAST = $(if ($Contrast) { "1" } else { "" })
 # High contrast can take time to apply. Diagnostics also needs the process alive through its UI Automation check.
 $diagnostics = $Automation -eq "diagnostics"
-$waitForCapture = $diagnostics -or ($Contrast -eq "switch")
+$waitForCapture = $diagnostics -or ($Contrast -eq "switch") -or $WaitForPlayback
 $end = "$env:AUN_RESULT.end"
+$ready = "$end.ready"
 $env:AUN_END_FILE = $(if ($waitForCapture) { $end } else { "" })
 if ($waitForCapture -and (Test-Path -LiteralPath $end)) { Remove-Item -LiteralPath $end }
+if ($WaitForPlayback -and (Test-Path -LiteralPath $ready)) { Remove-Item -LiteralPath $ready }
 if ($Contrast -eq "switch") {
   & "$PSScriptRoot/high-contrast.ps1" load
 }
@@ -27,6 +29,16 @@ if ($Contrast -eq "switch") {
 } else { Start-Sleep -Seconds $ShotAfter }
 $captureError = $null
 try {
+  if ($WaitForPlayback) {
+    # The first local clip on a cold runner can take longer than the scheduled shot.
+    # Keep this deadline inside the app's 60-second wait for capture.
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while (-not (Test-Path -LiteralPath $ready) -and -not $p.HasExited -and $timer.Elapsed.TotalSeconds -lt 45) {
+      Start-Sleep -Milliseconds 200
+    }
+    if (-not (Test-Path -LiteralPath $ready)) { $captureError = "Viewer did not show the waiting update during live playback for $Name" }
+  }
+
   if ($diagnostics) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -76,6 +88,7 @@ try {
 }
 if (-not $p.WaitForExit(25000)) { $p.Kill(); "EXIT HANG" | Add-Content "$env:AUN_RESULT.hang.txt" }
 if ($waitForCapture) { Remove-Item -LiteralPath $end; $env:AUN_END_FILE = "" }
+if ($WaitForPlayback -and (Test-Path -LiteralPath $ready)) { Remove-Item -LiteralPath $ready }
 "exit=$($p.ExitCode)"
 & "$PSScriptRoot/windows-result.ps1" $env:AUN_RESULT
 if ($captureError) { throw $captureError }

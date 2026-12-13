@@ -83,6 +83,20 @@ public sealed class UpdateSceneTests
     public async Task A_window_that_is_right_passes(string scene, string language) => Assert.Null(await RunAsync(scene, language));
 
     [Theory]
+    [InlineData("forced", UpdateStage.Forced)]
+    [InlineData("waiting", UpdateStage.Waiting)]
+    public async Task The_scene_uses_its_own_installed_version_and_release_feed(string name, UpdateStage stage)
+    {
+        var scene = UpdateScene.Named(name, new Localizer("en"), UpdateInstall.Msix);
+        await scene.Service.CheckAsync();
+
+        Assert.Equal("1.4.2", scene.Service.InstalledVersion);
+        Assert.Equal("1.5.0", scene.Service.View.Version);
+        Assert.Equal("1.4.8", scene.Service.View.MinimumVersion);
+        Assert.Equal(stage, scene.Service.View.Stage);
+    }
+
+    [Theory]
     [InlineData("bar", "no-bar forced no-close no-download no-notes mute dead western")]
     [InlineData("notes", "no-bar no-dialog dead")]
     [InlineData("dismissed", "bar no-bar forced dead")]
