@@ -229,6 +229,8 @@ var encode = new EncodeQueue(new GStreamerEncodeBackend());
 // The check for a new version: none in a demo, or in a build that is no release.
 var updateInstall = demo ? UpdateInstall.Development : UpdateInstalls.OnLinux(UpdateInstalls.IsReleaseBuild, File.Exists("/.flatpak-info"), AppContext.BaseDirectory, UpdateApp.Studio);
 
+// Arabic text in Noto Sans Arabic, before GTK draws any (#190).
+AlUmmahNow.Updates.Views.ArabicFont.Apply();
 var app = Adw.Application.New("net.alummahnow.Studio", Gio.ApplicationFlags.NonUnique);
 var exitCode = 0;
 
