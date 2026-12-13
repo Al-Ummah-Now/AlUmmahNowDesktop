@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source scripts/studio-scene-shard.sh
+dub_only=false
+if [[ ${1:-} == --dubs ]]; then
+  dub_only=true
+  shift
+fi
 studio_shard_init "$@"
 
 lang=${LANG_SHOTS:?Set LANG_SHOTS to en or ar}
@@ -9,7 +14,7 @@ case $lang in
   *) echo "Unsupported Studio review language: $lang" >&2; exit 2 ;;
 esac
 
-if [[ $studio_list == false ]]; then
+if [[ $studio_list == false && $dub_only == false ]]; then
   mkdir -p artifacts/review
   # Upload with three staged files and two watched ones uploading (simulated), so every card shows.
   # Staged files are Noor Channel's own new short clips (title cards with the Noor badge, scripts/title-cards.py
@@ -51,6 +56,8 @@ if [[ $studio_list == false ]]; then
 fi
 
 shot_timeout=${STUDIO_SHOT_TIMEOUT:-180}
+out=${AUN_REVIEW_SHOTS_DIR:-artifacts/review}
+if [[ $studio_list == false ]]; then mkdir -p "$out"; fi
 
 shot() { # <tab> <scene> <lang> <theme> <WIDTHxHEIGHT>
   local name="linux-$1-${2:-closed}-$3-$4-$5"
@@ -58,13 +65,32 @@ shot() { # <tab> <scene> <lang> <theme> <WIDTHxHEIGHT>
   local rc=0
   AUN_WINDOW_SIZE=$5 AUN_THEME=$4 timeout --signal=TERM --kill-after=15 "$shot_timeout" \
     dbus-run-session -- xvfb-run -a -s "-screen 0 ${5}x24" \
-    scripts/studio-scenario.sh $3 $1 shell "$name" artifacts/review "" "$2" > "artifacts/review/$name.log" 2>&1 || rc=$?
+    scripts/studio-scenario.sh $3 $1 shell "$name" "$out" "" "$2" > "$out/$name.log" 2>&1 || rc=$?
   if [[ $rc -eq 124 || $rc -eq 137 ]]; then
-    echo "ERROR: Studio review scene '$name' timed out after ${shot_timeout}s" | tee -a "artifacts/review/$name.log" >&2
-    echo "TIMEOUT after ${shot_timeout}s" > "artifacts/review/$name.log.hang.txt"
+    echo "ERROR: Studio review scene '$name' timed out after ${shot_timeout}s" | tee -a "$out/$name.log" >&2
+    echo "TIMEOUT after ${shot_timeout}s" > "$out/$name.log.hang.txt"
     return 1
   fi
 }
+
+dub_shots() {
+  local theme=$1
+  if [[ $theme == dark ]]; then
+    for scene in upload-dubs-progress upload-dubs-failure upload-dubs-notes upload-dubs-existing; do
+      shot uploads "$scene" "$lang" "$theme" 1440x900
+    done
+    shot uploads upload-dubs-progress "$lang" "$theme" 1024x820
+  elif [[ $lang == en ]]; then
+    shot uploads upload-dubs-notes "$lang" "$theme" 1440x900
+  fi
+}
+
+if [[ $dub_only == true ]]; then
+  unset AUN_STAGE_DIR
+  if [[ ${AUN_DUB_THEME:-dark} == dark ]]; then dub_shots dark; fi
+  if [[ ${AUN_DUB_THEME:-light} == light ]]; then dub_shots light; fi
+  exit
+fi
 
 for theme in dark light; do
   export AUN_STAGE_DIR=$PWD/staged-$lang
@@ -97,6 +123,7 @@ for theme in dark light; do
   shot site "" $lang $theme 1440x900; shot site site-menu $lang $theme 1440x900; shot site site-seo $lang $theme 1440x900
   shot site site-pages $lang $theme 1440x900; shot site site-domains $lang $theme 1440x900; shot site site-page $lang $theme 1440x900
   shot site "" $lang $theme 1024x820
+  dub_shots "$theme"
   shot uploads preencode $lang $theme 1440x900
   # Upload parity (§15): a file's details and thumbnail, a template's inputs and its values, and the options.
   shot uploads upload-details $lang $theme 1440x900; shot uploads upload-template $lang $theme 1440x900

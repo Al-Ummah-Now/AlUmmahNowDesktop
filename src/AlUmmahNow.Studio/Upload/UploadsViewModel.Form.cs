@@ -596,6 +596,7 @@ public sealed partial class UploadsViewModel
         {
             // A channel saved without a name is still known by its handle
             ChannelName = channel?.Name.Trim() is { Length: > 0 } name ? name : channel?.Handle?.Trim() is { Length: > 0 } handle ? "@" + handle.TrimStart('@') : "",
+            ChannelNameLocalized = channel?.NameLocalized ?? new Dictionary<string, string>(),
             UploaderName = _shell.ActiveAccount?.DisplayName ?? _shell.ActiveAccount?.Email ?? "",
             Inputs = inputs,
         }, _now().LocalDateTime);

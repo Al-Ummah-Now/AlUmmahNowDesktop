@@ -286,7 +286,7 @@ public sealed class DemoTransport : IApiTransport
                     success = true,
                     data = new object[]
                     {
-                        new { id = "demo-c1", userId = "demo-1", name = DemoAccounts.PrimaryName(_language), handle = "alnoor", avatarUrl = Avatar, isMain = true, role = "owner", capabilities = Array.Empty<string>() },
+                        new { id = "demo-c1", userId = "demo-1", name = DemoAccounts.PrimaryName(_language), nameLocalized = new { en = DemoAccounts.PrimaryName("en"), ar = DemoAccounts.PrimaryName("ar") }, handle = "alnoor", avatarUrl = Avatar, isMain = true, role = "owner", capabilities = Array.Empty<string>() },
                         new { id = "demo-c2", userId = "demo-9", name = _language == "ar" ? "فريق إعلام المسجد" : "Masjid Media Team", handle = "masjidmedia", avatarUrl = Avatar, isMain = false, role = "editor", capabilities = new[] { "channel.speak", "video.upload", "video.view_private", "video.edit", "video.delete", "video.schedule", "post.manage", "playlist.manage" } },
                         // A moderator's channel: Live (to moderate) and Comments, no Videos or Upload (web nav).
                         new { id = "demo-c3", userId = "demo-8", name = _language == "ar" ? "مشرفو حلقة الأسبوع" : "Weekly halaqa moderators", handle = "weeklyhalaqa", avatarUrl = Avatar, isMain = false, role = "moderator", capabilities = new[] { "channel.speak", "comment.moderate", "live.moderate" } },

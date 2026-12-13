@@ -8,10 +8,11 @@ namespace AlUmmahNow.CoreBridge.Studio
     /// <summary>A channel the account owns or holds a channel role on.</summary>
     public sealed class StudioChannel
     {
-        public StudioChannel(string id, string name, string? handle, string? avatarUrl, bool isMain, ChannelRole role, IReadOnlyCollection<string> capabilities, bool isSuspended)
+        public StudioChannel(string id, string name, string? handle, string? avatarUrl, bool isMain, ChannelRole role, IReadOnlyCollection<string> capabilities, bool isSuspended, IReadOnlyDictionary<string, string>? nameLocalized = null)
         {
             Id = id;
             Name = name;
+            NameLocalized = nameLocalized ?? new Dictionary<string, string>();
             Handle = handle;
             AvatarUrl = avatarUrl;
             IsMain = isMain;
@@ -22,6 +23,7 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public string Id { get; }
         public string Name { get; }
+        public IReadOnlyDictionary<string, string> NameLocalized { get; }
         public string? Handle { get; }
         public string? AvatarUrl { get; }
         public bool IsMain { get; }
