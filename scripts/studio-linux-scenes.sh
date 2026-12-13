@@ -73,6 +73,8 @@ run ar videos shell videos-ar artifacts/studio
 run en videos shell videos-en artifacts/studio
 run ar videos shell search-ar artifacts/studio "" search
 for lang in en ar; do run "$lang" videos shell "subtitle-upload-$lang" artifacts/studio "" subtitle-upload; done
+# The editor's captions: a language's own track beside a machine one, each with its origin, and an import waiting.
+for lang in en ar; do run "$lang" videos shell "subtitle-tracks-$lang" artifacts/studio "" subtitle-tracks; done
 run en videos shell edit-en artifacts/studio "" edit
 run ar videos shell bulk-ar artifacts/studio "" bulk
 run en videos shell delete-en artifacts/studio "" delete

@@ -789,7 +789,9 @@ app.OnActivate += (_, _) =>
             // The screen of an unsupported version is in place of the sidebar
             pass = pass && uploads.ScheduleIs(scene) && (updateViews.IsForced || scene == "nochannel" || window.RailIsCentered) && (scene != "searchfocus" || window.SearchHasFocus) && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown)
                 // Every page of the list as you scroll (0.1.7 stopped at 30 of the owner's 73), as many as its pill counts
-                && (scene != "allvideos" || videos.ListIsWhole);
+                && (scene != "allvideos" || videos.ListIsWhole)
+                // The editor's captions: both tracks of a language and an import waiting, scrolled into view
+                && (scene != "subtitle-tracks" || videos.Editor?.SubtitleTracksShown == true);
             // Settings pinned at the bottom of the sidebar, every page above it and reachable (0.1.7: pages under Settings)
             var sidebarProblem = window.SidebarProblem();
             pass = pass && (scene != "sidebar" || sidebarProblem.Length == 0);
