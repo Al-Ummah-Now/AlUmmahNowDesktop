@@ -598,6 +598,7 @@ internal sealed class VideoEditPage
         upload.IsEnabled = !_vm.ThumbnailUploading;
         side.Children.Add(upload);
         side.Children.Add(Muted(_l["studio.edit.thumbnail.requirements"]));
+        side.Children.Add(Muted(_l["studio.edit.thumbnail.formatNames"]));
         if (_vm.ThumbnailErrorKey is { } error) side.Children.Add(Danger(_l[error]));
         row.Children.Add(side);
         box.Children.Add(row);
@@ -944,6 +945,7 @@ internal sealed class VideoEditPage
             add.IsEnabled = s.Busy == null;
             box.Children.Add(add);
             box.Children.Add(Muted(_l["studio.edit.subtitles.supportedFormats"]));
+            box.Children.Add(Muted(_l["studio.edit.subtitles.formatNames"]));
         }
 
         box.Children.Add(Note(s.Note));
@@ -989,7 +991,7 @@ internal sealed class VideoEditPage
         var form = new StackPanel { Spacing = 10, MinWidth = 380 };
         var language = new ComboBox { Header = _l["studio.edit.subtitles.language"], ItemsSource = languages.Select(LanguageName).Prepend(_l["studio.edit.subtitles.chooseLanguage"]).ToList(), SelectedIndex = 0, MinWidth = 260 };
         form.Children.Add(language);
-        var custom = new TextBox { Header = _l["studio.edit.subtitles.languageTag"], MaxLength = 35 };
+        var custom = new TextBox { Header = _l["studio.edit.subtitles.languageTag"], PlaceholderText = _l["studio.edit.subtitles.languageTagExample"], MaxLength = 35 };
         form.Children.Add(custom);
         (string Name, byte[] Bytes)? file = null;
         var fileLabel = Muted("");
@@ -1001,6 +1003,7 @@ internal sealed class VideoEditPage
         }));
         form.Children.Add(fileLabel);
         form.Children.Add(Muted(_l["studio.edit.subtitles.supportedFormats"]));
+        form.Children.Add(Muted(_l["studio.edit.subtitles.formatNames"]));
         var isDefault = new CheckBox { Content = _l["studio.edit.subtitles.setAsDefault"] };
         form.Children.Add(isDefault);
         if (!await FormAsync(_l["studio.edit.subtitles.upload"], form, _l["studio.edit.subtitles.upload"])) return;
@@ -1087,8 +1090,9 @@ internal sealed class VideoEditPage
         {
             var row = Ui.Row();
             var lines = Stack(2);
-            lines.Children.Add(Line(_l.Join(track.Label, _l["studio.edit.audio.kinds." + (track.Source == "original" ? "original" : track.Kind)],
+            lines.Children.Add(Line(_l.Join(AudioTracksViewModel.RowName(track, LanguageName), _l["studio.edit.audio.kinds." + (track.Source == "original" ? "original" : track.Kind)],
                 AudioTracksViewModel.StateText(track).Show(_l), track.IsDefault ? _l["studio.edit.audio.isDefault"] : null)));
+            if (AudioTracksViewModel.OwnName(track, LanguageName) is { } own) lines.Children.Add(Muted(own));
             if (AudioTracksViewModel.Detail(track) is { } detail) lines.Children.Add(Muted(detail.Show(_l)));
             row.Children.Add(lines);
             var buttons = new List<Button>();
@@ -1335,6 +1339,7 @@ internal sealed class VideoEditPage
         {
             card.Children.Add(Line(_l["studio.edit.chapters.fileHint"]));
             card.Children.Add(Muted(_l["studio.edit.chapters.fileSupported"]));
+            card.Children.Add(Muted(_l["studio.edit.chapters.fileFormatNames"]));
             card.Children.Add(Ui.Button(_l["studio.edit.chapters.selectFile"], () => _ = PickChaptersAsync()));
         }
 

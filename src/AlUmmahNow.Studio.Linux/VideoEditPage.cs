@@ -562,6 +562,7 @@ public sealed class VideoEditPage
         upload.SetHalign(Gtk.Align.Start);
         side.Append(upload);
         side.Append(Ui.Label(_l["studio.edit.thumbnail.requirements"], dim: true));
+        side.Append(Ui.Label(_l["studio.edit.thumbnail.formatNames"], dim: true));
         if (_vm.ThumbnailErrorKey is { } error)
         {
             var line = Ui.Label(_l[error]);
@@ -950,6 +951,7 @@ public sealed class VideoEditPage
             add.SetSensitive(s.Busy == null);
             box.Append(add);
             box.Append(Ui.Label(_l["studio.edit.subtitles.supportedFormats"], dim: true));
+            box.Append(Ui.Label(_l["studio.edit.subtitles.formatNames"], dim: true));
         }
 
         box.Append(Note(s.Note));
@@ -997,6 +999,7 @@ public sealed class VideoEditPage
         form.Append(Ui.LabelledAbove(_l["studio.edit.subtitles.language"], language));
         var custom = Gtk.Entry.New();
         custom.SetMaxLength(35);
+        custom.SetPlaceholderText(_l["studio.edit.subtitles.languageTagExample"]);
         form.Append(Ui.LabelledAbove(_l["studio.edit.subtitles.languageTag"], custom));
         (string Name, byte[] Bytes)? file = null;
         var fileLabel = Ui.Label("", dim: true);
@@ -1009,6 +1012,7 @@ public sealed class VideoEditPage
         form.Append(Ui.LabelledAbove(_l["studio.edit.subtitles.file"], pick));
         form.Append(fileLabel);
         form.Append(Ui.Label(_l["studio.edit.subtitles.supportedFormats"], dim: true));
+        form.Append(Ui.Label(_l["studio.edit.subtitles.formatNames"], dim: true));
         var isDefault = Gtk.CheckButton.NewWithLabel(_l["studio.edit.subtitles.setAsDefault"]);
         form.Append(isDefault);
         if (!await FormAsync(_l["studio.edit.subtitles.upload"], form, _l["studio.edit.subtitles.upload"])) return;
@@ -1116,8 +1120,9 @@ public sealed class VideoEditPage
             var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
             var lines = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
             lines.SetHexpand(true);
-            lines.Append(Ui.Label(_l.Join(track.Label, _l["studio.edit.audio.kinds." + (track.Source == "original" ? "original" : track.Kind)],
+            lines.Append(Ui.Label(_l.Join(AudioTracksViewModel.RowName(track, LanguageName), _l["studio.edit.audio.kinds." + (track.Source == "original" ? "original" : track.Kind)],
                 AudioTracksViewModel.StateText(track).Show(_l), track.IsDefault ? _l["studio.edit.audio.isDefault"] : null)));
+            if (AudioTracksViewModel.OwnName(track, LanguageName) is { } own) lines.Append(Ui.Label(own, dim: true));
             if (AudioTracksViewModel.Detail(track) is { } detail) lines.Append(Ui.Label(detail.Show(_l), dim: true));
             row.Append(lines);
             if (track.State == "ready" && !track.IsDefault) row.Append(Ui.Button(_l["studio.edit.audio.makeDefault"], () => _ = a.MakeDefaultAsync(track), "flat"));
@@ -1401,6 +1406,7 @@ public sealed class VideoEditPage
         {
             card.Append(Ui.Label(_l["studio.edit.chapters.fileHint"]));
             card.Append(Ui.Label(_l["studio.edit.chapters.fileSupported"], dim: true));
+            card.Append(Ui.Label(_l["studio.edit.chapters.fileFormatNames"], dim: true));
             var pick = Ui.Button(_l["studio.edit.chapters.selectFile"], () => _ = PickChaptersAsync());
             pick.SetHalign(Gtk.Align.Start);
             card.Append(pick);

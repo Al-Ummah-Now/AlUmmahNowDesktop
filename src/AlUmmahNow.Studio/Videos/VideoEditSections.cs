@@ -361,7 +361,7 @@ public sealed partial class SubtitlesViewModel : ObservableObject
     {
         language = ImportMetadata.LanguageCode(language);
         if (language is null || Taken(language) || fileName == null || bytes == null) return EditText.Of("studio.edit.subtitles.completeAllFields");
-        if (!IsCaptionFile(fileName)) return EditText.Of("studio.edit.subtitles.supportedFormats");
+        if (!IsCaptionFile(fileName)) return EditText.Of("studio.edit.subtitles.notCaptionFile");
         try
         {
             bytes = Encoding.UTF8.GetBytes(CaptionText.Decode(bytes));
@@ -878,6 +878,25 @@ public sealed partial class AudioTracksViewModel : ObservableObject
     {
         await _ctx.PollAsync(Refresh, () => Waiting, async () => View = await _ctx.Api.AudioTracksAsync(_ctx.VideoId, _ctx.Closing.Token));
         _polling = false;
+    }
+
+    /// <summary>
+    /// The row's name: the language in the page's language when the editor knows it, as caption rows do, so an Arabic
+    /// line never carries "English"; otherwise the creator's own name for the track.
+    /// </summary>
+    public static string RowName(AudioTrackInfo track, Func<string, string> languageName) =>
+        EditLanguages.Known(track.Language) ? languageName(track.Language)
+        : track.Label.Length > 0 ? track.Label : track.Language;
+
+    /// <summary>
+    /// The creator's own name for a track in a known language, when it says more than the language (a commentary's
+    /// name): shown on a line of its own, so its script never mixes into the row's line. Null for the default name.
+    /// </summary>
+    public static string? OwnName(AudioTrackInfo track, Func<string, string> languageName)
+    {
+        if (!EditLanguages.Known(track.Language)) return null;
+        var label = track.Label.Trim();
+        return label.Length == 0 || label == EditLanguages.NativeName(track.Language) || label == languageName(track.Language) ? null : label;
     }
 
     /// <summary>The status chip: "Ready", "Uploading 40%"…</summary>
