@@ -26,7 +26,7 @@ public static class StagedText
         l.Format("studio.upload.dub.summary", l.Plural("studio.upload.dub.videos", videos), l.Plural("studio.upload.dub.dubs", dubs));
 
     public static string DubChip(Localizer l, string language, string state) =>
-        l.Format("studio.upload.dub.status", l.Format("studio.upload.dub.chip", DubLanguage(l, language)),
+        l.Join(l.Format("studio.upload.dub.chip", DubLanguage(l, language)),
             l["studio.upload.dub.state." + state]);
 
     private static string DubLanguage(Localizer l, string tag)
@@ -43,7 +43,7 @@ public static class StagedText
     {
         if (part.Problem == null) return null;
         var problem = l["studio.upload.dub.problem." + part.Problem];
-        return part.Attempts == 0 ? problem : l.Format("studio.upload.dub.failure", problem, part.Attempts);
+        return part.Attempts == 0 ? problem : l.Join(problem, l.Format("studio.upload.dub.attempt", part.Attempts));
     }
 
     /// <summary>The lines under a staged file, in order: its earlier upload, what was found, the metadata's values, problems.</summary>
@@ -95,7 +95,7 @@ public static class StagedText
                 case SidecarNoteCode.DubDuplicate:
                 case SidecarNoteCode.DubOriginalLanguage:
                     var reason = note.Code == SidecarNoteCode.DubDuplicate ? "duplicate" : "original";
-                    lines.Add(new StagedLine(l.Format("studio.upload.dub.status",
+                    lines.Add(new StagedLine(l.Join(
                         l.Format("studio.upload.dub.chip", DubLanguage(l, note.Detail)), l["studio.upload.dub.problem." + reason]), StagedLineKind.Note));
                     break;
                 case SidecarNoteCode.DubWithoutVideo:
