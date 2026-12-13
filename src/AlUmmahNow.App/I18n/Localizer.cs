@@ -400,7 +400,12 @@ namespace AlUmmahNow.App.I18n
         /// <paramref name="decimals"/>, exactly that many on every unit, as the web upload page's file rows
         /// ("1.43 MB" / «١٫٤٣ ميغابايت»). The same text on every platform, never the OS's own size format.
         /// </summary>
-        public string Bytes(long bytes, int? decimals = null)
+        public string Bytes(long bytes, int? decimals = null) => FormatBytes(bytes, decimals, fixedDecimals: true);
+
+        /// <summary>Whole bytes and up to the given number of decimals for larger units.</summary>
+        public string BytesUpTo(long bytes, int decimals) => FormatBytes(bytes, decimals, fixedDecimals: false);
+
+        private string FormatBytes(long bytes, int? decimals, bool fixedDecimals)
         {
             string[] units = { "unit.b", "unit.kb", "unit.mb", "unit.gb", "unit.tb" };
             double v = Math.Max(0, bytes);
@@ -411,8 +416,9 @@ namespace AlUmmahNow.App.I18n
                 u++;
             }
 
-            var format = decimals is { } d && d > 0 ? "#,0." + new string('0', d) : decimals != null || u == 0 ? "#,0" : "#,0.#";
-            var unit = u == 0 && (v != 1 || decimals > 0) ? "unit.b.plural" : units[u];
+            var digits = u == 0 && !fixedDecimals ? 0 : decimals ?? (u == 0 ? 0 : 1);
+            var format = digits > 0 ? "#,0." + new string(fixedDecimals && decimals != null ? '0' : '#', digits) : "#,0";
+            var unit = u == 0 && (v != 1 || digits > 0) ? "unit.b.plural" : units[u];
             return Format(unit, Figure(v.ToString(format, CultureInfo.InvariantCulture)));
         }
 
@@ -471,6 +477,21 @@ namespace AlUmmahNow.App.I18n
 
         /// <summary>Keeps left-to-right text such as Windows paths together in either language.</summary>
         public static string IsolateLtr(string text) => "\u2066" + text + "\u2069";
+
+        /// <summary>Displays a filename as LTR data, with a mixed-script stem kept apart from its extensions.</summary>
+        public static string IsolateFileName(string name)
+        {
+            var suffixStart = name.Length;
+            while (suffixStart > 0)
+            {
+                var dot = name.LastIndexOf('.', suffixStart - 1);
+                if (dot <= 0 || dot + 1 == suffixStart
+                    || !name.Substring(dot + 1, suffixStart - dot - 1).All(c => IsAsciiDigit(c) || c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '-' or '_'))
+                    break;
+                suffixStart = dot;
+            }
+            return IsolateLtr("\u202A" + Isolate(name.Substring(0, suffixStart)) + "\u200E" + name.Substring(suffixStart) + "\u202C");
+        }
 
         /// <summary>Joins a filename and wrapped row metadata in the current UI direction.</summary>
         public string JoinFileName(string? fileName, params string?[] details)

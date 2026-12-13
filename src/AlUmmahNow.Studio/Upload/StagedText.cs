@@ -48,7 +48,7 @@ public static class StagedText
     {
         if (part.Problem == null) return null;
         var problem = l["studio.upload.dub.problem." + part.Problem];
-        return part.Attempts == 0 ? problem : l.JoinWrapped(problem, l.Format("studio.upload.dub.attempt", part.Attempts));
+        return part.Attempts == 0 ? problem : problem + "\n" + l.Format("studio.upload.dub.attempt", part.Attempts);
     }
 
     /// <summary>The lines under a staged file, in order: its earlier upload, what was found, the metadata's values, problems.</summary>
@@ -75,7 +75,7 @@ public static class StagedText
         }
 
         if (plan.Sidecars is not { } s) return lines;
-        if (s.MetadataFiles.Count > 0) lines.Add(new StagedLine(l.Format("studio.upload.sidecar.metadata", l.Join(s.MetadataFiles)), StagedLineKind.Found));
+        if (s.MetadataFiles.Count > 0) lines.Add(new StagedLine(l.Format("studio.upload.sidecar.metadata", string.Join(l.Separator, s.MetadataFiles.Select(Localizer.IsolateFileName))), StagedLineKind.Found));
         if (Values(l, plan, playlists) is { Length: > 0 } values) lines.Add(new StagedLine(l.Format("studio.upload.sidecar.values", values), StagedLineKind.Found));
         if (s.Captions.Count > 0)
         {
@@ -87,11 +87,11 @@ public static class StagedText
             lines.Add(new StagedLine(l.Format("studio.upload.sidecar.captions", l.Join(names)), StagedLineKind.Found));
         }
 
-        if (s.ChaptersPath is { } chapters) lines.Add(new StagedLine(l.Format("studio.upload.sidecar.chapters", Localizer.Isolate(Path.GetFileName(chapters))), StagedLineKind.Found));
+        if (s.ChaptersPath is { } chapters) lines.Add(new StagedLine(l.Format("studio.upload.sidecar.chapters", Localizer.IsolateFileName(Path.GetFileName(chapters))), StagedLineKind.Found));
         else if (s.InfoChapters != null && s.MetadataFiles.FirstOrDefault(f => f.EndsWith(".info.json", StringComparison.OrdinalIgnoreCase)) is { } info)
-            lines.Add(new StagedLine(l.Format("studio.upload.sidecar.chapters", Localizer.Isolate(info)), StagedLineKind.Found));
+            lines.Add(new StagedLine(l.Format("studio.upload.sidecar.chapters", Localizer.IsolateFileName(info)), StagedLineKind.Found));
         if (s.ThumbnailPath is { } thumbnail && plan.Issues.All(i => i.Kind != MetadataIssueKind.ThumbnailRefused))
-            lines.Add(new StagedLine(l.Format("studio.upload.sidecar.thumbnail", Localizer.Isolate(Path.GetFileName(thumbnail))), StagedLineKind.Found));
+            lines.Add(new StagedLine(l.Format("studio.upload.sidecar.thumbnail", Localizer.IsolateFileName(Path.GetFileName(thumbnail))), StagedLineKind.Found));
 
         foreach (var note in s.Notes)
         {
@@ -107,7 +107,7 @@ public static class StagedText
                     lines.Add(new StagedLine(l["studio.upload.dub.problem.orphan"], StagedLineKind.Note));
                     break;
                 case SidecarNoteCode.CaptionLanguageTwice:
-                    lines.Add(new StagedLine(l.Format("studio.upload.sidecar.twice", Localizer.Isolate(note.Detail), Localizer.Isolate(note.UsedFile ?? "")), StagedLineKind.Problem));
+                    lines.Add(new StagedLine(l.Format("studio.upload.sidecar.twice", Localizer.IsolateFileName(note.Detail), Localizer.IsolateFileName(note.UsedFile ?? "")), StagedLineKind.Problem));
                     break;
                 case SidecarNoteCode.MetadataUnreadable:
                 case SidecarNoteCode.CsvUnreadable:
@@ -115,7 +115,7 @@ public static class StagedText
                 case SidecarNoteCode.CaptionUnreadable:
                     // The detail starts with the file's name; what the reader said stays in the log
                     var file = note.Detail.Split(':')[0];
-                    lines.Add(new StagedLine(l.Format("studio.upload.sidecar.unreadable", Localizer.Isolate(file)), StagedLineKind.Problem));
+                    lines.Add(new StagedLine(l.Format("studio.upload.sidecar.unreadable", Localizer.IsolateFileName(file)), StagedLineKind.Problem));
                     break;
             }
         }
@@ -128,7 +128,7 @@ public static class StagedText
                 MetadataIssueKind.PublishPassed => l["studio.upload.sidecar.issue.publishPassed"],
                 MetadataIssueKind.PlaylistNotFound => l.Format("studio.upload.sidecar.issue.playlistNotFound", Localizer.Isolate(issue.Detail)),
                 MetadataIssueKind.UnknownLanguage => l.Format("studio.upload.sidecar.issue.unknownLanguage", Localizer.Isolate(issue.Detail)),
-                _ => l.Format("studio.upload.sidecar.issue.thumbnailRefused", Localizer.Isolate(Path.GetFileName(s.ThumbnailPath ?? "")), l[issue.Detail]),
+                _ => l.Format("studio.upload.sidecar.issue.thumbnailRefused", Localizer.IsolateFileName(Path.GetFileName(s.ThumbnailPath ?? "")), l[issue.Detail]),
             };
             lines.Add(new StagedLine(text, StagedLineKind.Problem));
         }

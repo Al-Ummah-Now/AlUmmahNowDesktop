@@ -235,7 +235,7 @@ public static class UploadScenes
 
     private static bool DubReviewReady(UploadsViewModel vm, string scene) =>
         vm.Items.Any(row => vm.IsExistingDubRow(row.Id) &&
-            vm.DubsFor(row.Id).Any(dub => scene == DubsFailure ? dub is { CanRetry: true, Problem: "refused", Attempts: 1 } : dub.State == "done"));
+            vm.DubsFor(row.Id).Any(dub => scene == DubsFailure ? dub is { CanRetry: true, Problem: "unsupportedLanguage", Attempts: 1 } : dub.State == "done"));
 
     private sealed class ReviewDubApi(bool refuse) : IDubUploadApi
     {
@@ -248,7 +248,7 @@ public static class UploadScenes
         public Task<AudioTrackInfo> CreateDubAsync(string videoId, string language, string fileName, long size, CancellationToken ct)
         {
             // The old server refused en-US at request validation, before creating any track.
-            if (refuse) throw new StudioApiException("Unsupported audio language", 400);
+            if (refuse) throw StudioApiException.FromServer("Unsupported audio language", 400, "unsupported_language");
             _track = new AudioTrackInfo { Id = "dub-review", Kind = "dub", Language = language, State = "uploading",
                 Source = "upload", FileName = fileName, Bytes = size };
             return Task.FromResult(_track);
