@@ -183,9 +183,10 @@ jobs:
             grep -q "scene=$scene sceneOk=True .*RESULT PASS" artifacts/studio/$scene-$lang-$theme.log || { grep AUTOMATION artifacts/studio/$scene-$lang-$theme.log; exit 1; }
           done; done; done
           grep -P "^button\tUpload 2 videos$" artifacts/studio/upload-already-en-light.atspi.txt
-          grep -P "^button\tUpload Patience in hardship.mp4 again$" artifacts/studio/upload-already-en-light.atspi.txt
+          # File names carry direction marks (Localizer.IsolateFileName); screen readers skip them, so compare without.
+          perl -CSD -pe 's/[\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]//g' artifacts/studio/upload-already-en-light.atspi.txt | grep -P "^button\tUpload Patience in hardship.mp4 again$"
           grep -P "^button\tرفع ٢ من المرئيات$" artifacts/studio/upload-already-ar-light.atspi.txt
-          grep -P "^button\tرفع الصبر عند البلاء.mp4 مرة أخرى$" artifacts/studio/upload-already-ar-light.atspi.txt
+          perl -CSD -pe 's/[\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]//g' artifacts/studio/upload-already-ar-light.atspi.txt | grep -P "^button\tرفع الصبر عند البلاء.mp4 مرة أخرى$"
           grep -P "^button\tUpload image…$" artifacts/studio/upload-details-en.atspi.txt
           grep -P "^button\tClear selection$" artifacts/studio/upload-details-en.atspi.txt
           grep -P "^toggle button\tUse the frame at 25%$" artifacts/studio/upload-details-en.atspi.txt
