@@ -92,16 +92,16 @@ button.suggested-action {
 }
 button.suggested-action:hover { background-image: linear-gradient(to bottom, @fanous_primary_sheen, @fanous_primary_hover); }
 button.suggested-action label { color: @fanous_on_primary; }
-/* Disabled (the editor's Save before a change): a dark gold-tinted surface with the muted text colour, not dimmed
-   gold. Dark letters at half strength on gold lost the one-pixel dots of the Arabic letters: «حفظ» read «حفط». */
+/* Disabled (the editor's Save before a change): the registry's disabled primary colours, not gold under the toolkit's
+   half-opacity filter, where the one-pixel dots of small Arabic letters washed out («حفظ» read «حفط»). */
 button.suggested-action:disabled {
   filter: none;
-  background-color: alpha(@fanous_primary, 0.14);
+  background-color: @fanous_primary_disabled;
   background-image: none;
-  border-color: alpha(@fanous_primary_edge, 0.35);
+  border-color: alpha(@fanous_primary_edge, 0.45);
   box-shadow: none;
 }
-button.suggested-action:disabled label { color: @fanous_text_muted; }
+button.suggested-action:disabled label { color: @fanous_on_primary_disabled; }
 
 /* A destructive action, in a dialog or not: filled, as on Windows. The toolkit's red text on its own tint is under 4.5:1 in dark. */
 button.destructive, button.destructive-action {
