@@ -526,6 +526,7 @@ jobs:
           name: studio-linux-review-shard-${{ matrix.lang }}-${{ matrix.shard }}
           path: |
             artifacts/review/*.log
+            artifacts/review/*.hang.txt
             artifacts/review/*.png
           if-no-files-found: error
 

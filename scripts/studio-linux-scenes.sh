@@ -19,13 +19,23 @@ if [[ $studio_list == false ]]; then
   mkdir -p real && cp source.mp4 real/talk.mp4
 fi
 
+shot_timeout=${STUDIO_SHOT_TIMEOUT:-180}
+
 run() {
   studio_scene_selected "$4" || return 0
 
   # Each scene gets an accessibility bus and an X server with its requested screen size.
   local size=${AUN_WINDOW_SIZE:-1280x800}
-  dbus-run-session -- xvfb-run -a -s "-screen 0 ${size}x24" \
-    scripts/studio-scenario.sh "$@" 2>&1 | tee "artifacts/studio/$4.log" || true
+  local rc=0
+  timeout --signal=TERM --kill-after=15 "$shot_timeout" \
+    dbus-run-session -- xvfb-run -a -s "-screen 0 ${size}x24" \
+    scripts/studio-scenario.sh "$@" > "artifacts/studio/$4.log" 2>&1 || rc=$?
+  cat "artifacts/studio/$4.log"
+  if [[ $rc -eq 124 || $rc -eq 137 ]]; then
+    echo "ERROR: Studio scene '$4' timed out after ${shot_timeout}s" | tee -a "artifacts/studio/$4.log" >&2
+    echo "TIMEOUT after ${shot_timeout}s" > "artifacts/studio/$4.log.hang.txt"
+    return 1
+  fi
 
   # Carry the media used by the aggregate job's existing discoverer checks.
   case $4 in

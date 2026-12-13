@@ -18,7 +18,7 @@ namespace AlUmmahNow.Studio.Linux;
 /// Timeline picture's look (TrackLanes): labelled Video, Audio and Titles lanes, the Audio lane with each clip's real
 /// waveform.
 /// </summary>
-public sealed class TimelinePage
+public sealed class TimelinePage : IDisposable
 {
     private static readonly IReadOnlyList<Lane> Lanes = TrackLanes.Layout(titles: true);
 
@@ -46,11 +46,13 @@ public sealed class TimelinePage
     private readonly Gtk.DropDown _kind;
     private readonly CairoTitlePainter _painter;
     private readonly string _frameFile = Path.Combine(Path.GetTempPath(), "aun-editor-frame-" + Environment.ProcessId + ".png");
+    private readonly CancellationTokenSource _closing = new();
     private GdkPixbuf.Pixbuf? _frame;
     private (string Project, long Ms)? _frameKey;
     private (string Project, long Ms)? _frameWanted;
     private bool _frameBusy;
     private uint _frameTimer;
+    private bool _disposed;
     private string? _shownTitleId;
     private readonly Gtk.Label _empty;
     private readonly Gtk.Label _position;
@@ -527,11 +529,26 @@ public sealed class TimelinePage
     }
 
     /// <summary>The picture at <paramref name="ms"/> of a file (CI checks the export), as a PNG, and the frame's time.</summary>
-    public static Task<(string Png, long FrameMs)> FrameOfAsync(string video, long durationMs, long ms, int width, int height)
+    public static async Task<(string Png, long FrameMs)> FrameOfAsync(string video, long durationMs, long ms, int width, int height)
     {
         var timeline = new FlattenedTimeline(durationMs, new[] { new FlatTrack("v", "video", false, new[] { new FlatClip("c", "s", video, 0, durationMs, 0, 1, 1) }) });
         var png = Path.Combine(Path.GetTempPath(), "aun-export-frame-" + Environment.ProcessId + "-" + ms.ToString(System.Globalization.NumberFormatInfo.InvariantInfo) + ".png");
-        return Task.Run(() => (png, GesTimelineRenderer.SaveFrame(timeline, Array.Empty<TitleOverlay>(), ms, width, height, png, CancellationToken.None)));
+        var frameMs = await GesTimelineRenderer.SaveFrameAsync(timeline, Array.Empty<TitleOverlay>(), ms, width, height, png, CancellationToken.None);
+        return (png, frameMs);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (_frameTimer != 0)
+        {
+            GLib.Functions.SourceRemove(_frameTimer);
+            _frameTimer = 0;
+        }
+
+        _closing.Cancel();
+        _closing.Dispose();
     }
 
     private Gtk.Button Add(string name, Gtk.Button button)
@@ -840,6 +857,7 @@ public sealed class TimelinePage
     /// <summary>Asks GES for the picture at the playhead, at most one at a time; the newest request wins.</summary>
     private void RequestFrame()
     {
+        if (_disposed) return;
         if (_vm.Clips.Count == 0 || _vm.IsServerProject || _vm.Clips.Any(c => !EdlProject.IsLocalMediaPath(c.Path)))
         {
             _frame = null;
@@ -854,14 +872,14 @@ public sealed class TimelinePage
         _frameTimer = GLib.Functions.TimeoutAdd(0, 150, () =>
         {
             _frameTimer = 0;
-            _ = GrabFrameAsync();
+            if (!_disposed) _ = GrabFrameAsync();
             return false;
         });
     }
 
     private async Task GrabFrameAsync()
     {
-        if (_frameBusy || _frameWanted is not { } key) return;
+        if (_disposed || _frameBusy || _frameWanted is not { } key) return;
         _frameBusy = true;
         try
         {
@@ -869,9 +887,14 @@ public sealed class TimelinePage
             var height = PreviewHeight * 2;
             var width = Math.Max(2, (int)Math.Round(height * (double)settings.Width / Math.Max(1, settings.Height)));
             var timeline = _vm.Timeline;
-            await Task.Run(() => GesTimelineRenderer.SaveFrame(timeline, Array.Empty<TitleOverlay>(), key.Ms, width, height, _frameFile, CancellationToken.None));
+            await GesTimelineRenderer.SaveFrameAsync(timeline, Array.Empty<TitleOverlay>(), key.Ms, width, height, _frameFile, _closing.Token);
+            if (_disposed) return;
             _frame = GdkPixbuf.Pixbuf.NewFromFile(_frameFile);
             _frameKey = key;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
         catch (Exception ex) when (ex is InvalidOperationException || ex is GLib.GException || ex is IOException || ex is DllNotFoundException || ex is NotSupportedException)
         {
@@ -885,6 +908,7 @@ public sealed class TimelinePage
             _frameBusy = false;
         }
 
+        if (_disposed) return;
         _preview.QueueDraw();
         if (_frameWanted is { } wanted && wanted != _frameKey) _ = GrabFrameAsync();
     }
