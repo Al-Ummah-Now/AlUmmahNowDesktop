@@ -275,6 +275,7 @@ public class DisplayDigitsTests
         ["src/AlUmmahNow.Studio/Engines/CsvWriter.cs"] = "CSV export",
         ["src/AlUmmahNow.Studio/Upload/UploadPlanner.cs"] = "video titles people edit and the server stores",
         ["src/AlUmmahNow.Studio/Upload/UploadedFiles.cs"] = "the upload fingerprint's claim key, written as the server's JSON.stringify writes it",
+        ["src/AlUmmahNow.Studio/Upload/Sidecars/DubMedia.cs"] = "canonical BCP-47 tags for the audio tracks API",
         ["src/AlUmmahNow.Studio/Upload/Sidecars/ChapterFile.cs"] = "chapter times in the text the chapters parser reads (as the Tools importer writes it)",
         ["src/AlUmmahNow.Studio/Upload/Sidecars/ImportMetadata.cs"] = "ISO publish dates read from metadata files",
         ["src/AlUmmahNow.Studio/Upload/UploadTemplateFill.cs"] = "upload template variables filled into titles the server stores, as the web fills them ({{date}}, {{hijri_year}} …)",
