@@ -364,7 +364,7 @@ public sealed class VideoEditTests : IDisposable
     {
         var s = new SubtitlesViewModel(Context());
         Assert.Equal("studio.edit.subtitles.completeAllFields", (await s.UploadAsync(null, false, "a.srt", new byte[1]))!.Key);
-        Assert.Equal("studio.edit.subtitles.supportedFormats", (await s.UploadAsync("ar", false, "a.txt", new byte[1]))!.Key);
+        Assert.Equal("studio.edit.subtitles.notCaptionFile", (await s.UploadAsync("ar", false, "a.txt", new byte[1]))!.Key);
         Assert.Equal("studio.edit.subtitles.encodingOrSize", (await s.UploadAsync("ar", false, "a.vtt", Encoding.UTF8.GetBytes(new string('ب', SubtitlesViewModel.MaxFileBytes / 2 + 1))))!.Key);
         Assert.Empty(_server.Requests);
 
@@ -635,6 +635,26 @@ public sealed class VideoEditTests : IDisposable
         Assert.Equal("English", body.GetProperty("label").GetString());
         // The original row is there: its language is not sent again
         Assert.False(body.TryGetProperty("originalLanguage", out _));
+    }
+
+    [Theory]
+    // #188: a dub stored as "English" reads «الإنجليزية» in Arabic, as caption rows do; English pages say "English".
+    [InlineData("ar", "en", "English", "الإنجليزية", null)]
+    [InlineData("en", "en", "English", "English", null)]
+    [InlineData("en", "ar", "العربية", "Arabic", null)]
+    // A creator's own name says more than the language: a line of its own, never inside the row's line.
+    [InlineData("ar", "en", "Commentary by Noor", "الإنجليزية", "Commentary by Noor")]
+    [InlineData("en", "ar", "تعليق الشيخ", "Arabic", "تعليق الشيخ")]
+    // A language the editor does not know keeps the creator's name.
+    [InlineData("ar", "sw", "Kiswahili", "Kiswahili", null)]
+    [InlineData("ar", "sw", "", "sw", null)]
+    public void AudioRowsNameTheLanguageInThePageLanguage(string page, string language, string label, string row, string? own)
+    {
+        var l = new Localizer(page);
+        string Name(string code) => EditLanguages.Known(code) ? l[EditLanguages.NameKey(code)] : code;
+        var track = new AudioTrackInfo { Language = language, Label = label, Kind = "dub", State = "ready" };
+        Assert.Equal(row, AudioTracksViewModel.RowName(track, Name));
+        Assert.Equal(own, AudioTracksViewModel.OwnName(track, Name));
     }
 
     [Fact]

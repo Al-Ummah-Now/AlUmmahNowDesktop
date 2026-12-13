@@ -92,6 +92,15 @@ button.suggested-action {
 }
 button.suggested-action:hover { background-image: linear-gradient(to bottom, @fanous_primary_sheen, @fanous_primary_hover); }
 button.suggested-action label { color: @fanous_on_primary; }
+/* Disabled (the editor's Save before a change): dimmed by colour, not the toolkit's opacity filter. Drawn through the
+   filter, the tops of Arabic letters were cut: «حفظ» lost the dots of ف and ظ. */
+button.suggested-action:disabled {
+  filter: none;
+  background-image: linear-gradient(to bottom, alpha(@fanous_primary_hover, 0.5), alpha(@fanous_primary, 0.5) 60%, alpha(@fanous_primary_pressed, 0.5));
+  border-color: alpha(#ffd98a, 0.5);
+  box-shadow: none;
+}
+button.suggested-action:disabled label { color: alpha(@fanous_on_primary, 0.6); }
 
 /* A destructive action, in a dialog or not: filled, as on Windows. The toolkit's red text on its own tint is under 4.5:1 in dark. */
 button.destructive, button.destructive-action {
