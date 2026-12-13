@@ -85,6 +85,8 @@ var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Flatpak, 
 var telemetry = isDemo ? NullTelemetryService.Instance
     : CoreTelemetryService.Start(environment.VideosApi, "AlUmmahNowLinux/" + version, version, localizer.Language, Path.Combine(configHome, "alummahnow", "telemetry.json"), settings.TelemetryEnabled);
 var updateStore = new UpdateStore(Path.Combine(configHome, "alummahnow", "updates.json"));
+// Arabic text in Noto Sans Arabic, before GTK draws any (#190).
+AlUmmahNow.Updates.Views.ArabicFont.Apply();
 var app = Adw.Application.New("net.alummahnow.AlUmmahNow", Gio.ApplicationFlags.NonUnique);
 var exitCode = 0;
 
