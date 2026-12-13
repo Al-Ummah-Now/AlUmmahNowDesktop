@@ -396,7 +396,7 @@ public sealed class SidecarScannerTests : IDisposable
 
         Assert.All(lines, line => Assert.DoesNotContain("studio.", line.Text, StringComparison.Ordinal));
         Assert.Equal(l["studio.upload.check.uploaded"], lines[0].Text);
-        Assert.Contains(lines, x => x.Kind == StagedLineKind.Found && x.Text.Contains("talk.json", StringComparison.Ordinal));
+        Assert.Contains(lines, x => x.Kind == StagedLineKind.Found && x.Text.Contains(AlUmmahNow.App.I18n.Localizer.IsolateFileName("talk.json"), StringComparison.Ordinal));
         Assert.Contains(lines, x => x.Kind == StagedLineKind.Found && x.Text.Contains(l.Format("studio.upload.sidecar.detected", StagedText.Language(l, "en")), StringComparison.Ordinal));
         Assert.Contains(lines, x => x.Kind == StagedLineKind.Found && x.Text.Contains(l["studio.category.fiqh"], StringComparison.Ordinal));
         Assert.Contains(lines, x => x.Kind == StagedLineKind.Problem && x.Text == l.Format("studio.upload.sidecar.issue.playlistNotFound", AlUmmahNow.App.I18n.Localizer.Isolate("Missing")));
@@ -409,6 +409,15 @@ public sealed class SidecarScannerTests : IDisposable
         Assert.Equal(l.Format("studio.upload.start", 3), StagedText.StartLabel(l, 3));
         Assert.Equal(l["studio.upload.startOne"], StagedText.StartLabel(l, 1));
         Assert.Equal("zz", StagedText.Language(l, "zz"));
+    }
+
+    [Theory]
+    [InlineData("en", "The server does not support this dub language.\nAttempt 1")]
+    [InlineData("ar", "لا يدعم الخادم لغة هذه الدبلجة.\nالمحاولة ١")]
+    public void Dub_failure_puts_the_attempt_count_on_its_own_line(string language, string expected)
+    {
+        var l = new AlUmmahNow.App.I18n.Localizer(language);
+        Assert.Equal(expected, StagedText.DubProblem(l, new DubPart { Problem = "unsupportedLanguage", Attempts = 1 }));
     }
 
     [Fact]

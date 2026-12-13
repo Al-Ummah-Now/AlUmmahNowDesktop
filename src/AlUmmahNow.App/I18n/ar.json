@@ -4202,7 +4202,7 @@
   "studio.upload.dub.state.staged": "جاهزة للإدراج في قائمة الانتظار",
   "studio.upload.dub.state.queued": "في قائمة الانتظار",
   "studio.upload.dub.state.sending": "جارٍ الإرسال",
-  "studio.upload.dub.state.waiting": "بانتظار المرئي",
+  "studio.upload.dub.state.waiting": "بانتظار اكتمال رفع المرئي الأصلي ومعالجته على الخادم",
   "studio.upload.dub.state.processing": "قيد المعالجة",
   "studio.upload.dub.state.done": "اكتملت",
   "studio.upload.dub.state.backoff": "ستُعاد المحاولة",
