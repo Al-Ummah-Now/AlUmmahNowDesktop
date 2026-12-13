@@ -188,7 +188,7 @@ public sealed class UploadParityTests : IDisposable
     {
         string Fill(string text) => UploadTemplateFill.Apply(new UploadTemplate { DescriptionEn = text }, new TemplateContext(), new DateTime(2026, 11, 10)).DescriptionEn;
         Assert.Equal("Recorded at on Tuesday.", Fill("Recorded at {{channel_name}} on {{weekday}}."));
-        Assert.Equal("سُجّلت في يوم Tuesday.", UploadTemplateFill.Apply(new UploadTemplate { DescriptionAr = "سُجّلت في {{channel_name}} يوم {{weekday}}." }, new TemplateContext(), new DateTime(2026, 11, 10)).DescriptionAr);
+        Assert.Equal("سُجّلت في يوم الثلاثاء.", UploadTemplateFill.Apply(new UploadTemplate { DescriptionAr = "سُجّلت في {{channel_name}} يوم {{weekday}}." }, new TemplateContext(), new DateTime(2026, 11, 10)).DescriptionAr);
         Assert.Equal("A talk by.", Fill("A talk by {{uploader_name}}."));
         Assert.Equal("- Part 1", Fill("{{channel_name}} - Part 1"));
         Assert.Equal("Talk - more", Fill("Talk {{channel_name}} - more"));
@@ -196,6 +196,24 @@ public sealed class UploadParityTests : IDisposable
         Assert.Equal("(Talk)", Fill("({{channel_name}} Talk)"));
         Assert.Equal("Line\nnext", Fill("Line\n{{channel_name}} next"));
         Assert.Equal("one  two", Fill("one  two"));
+    }
+
+    [Theory]
+    [InlineData(true, "Noor Channel", "قناة النور")]
+    [InlineData(false, "Noor", "Noor")]
+    public async Task Template_uses_the_channel_names_and_weekday_for_each_field_language(bool localized, string english, string arabic)
+    {
+        var names = localized ? new Dictionary<string, string> { ["en"] = english, ["ar"] = arabic } : null;
+        _t.Responses["get_ChannelAccessList"] = _ => FakeTransport.Json(new
+        {
+            data = new[] { new { id = "c1", userId = "u1", name = "Noor", nameLocalized = names, isMain = true, role = "owner", capabilities = Array.Empty<string>() } },
+        });
+        var vm = await CreateAsync(new DemoStudioChannelSettings("ar"));
+        await vm.LoadTemplatesAsync();
+
+        await ScreensSetup.Until(() => vm.TemplateId == "tpl-1");
+        Assert.Equal($"Recorded at {english} on Tuesday.", vm.Defaults.Description);
+        Assert.Equal($"سُجّلت في {arabic} يوم الثلاثاء.", vm.Defaults.DescriptionAr);
     }
 
     [Fact]
@@ -218,7 +236,7 @@ public sealed class UploadParityTests : IDisposable
         await init;
         await ScreensSetup.Until(() => shell.ActiveChannel != null);
         Assert.Equal("Recorded at Lanterns on Tuesday.", vm.Defaults.Description);
-        Assert.Equal("سُجّلت في Lanterns يوم Tuesday.", vm.Defaults.DescriptionAr);
+        Assert.Equal("سُجّلت في Lanterns يوم الثلاثاء.", vm.Defaults.DescriptionAr);
     }
 
     [Fact]
@@ -243,14 +261,14 @@ public sealed class UploadParityTests : IDisposable
         Assert.Equal("Recorded at @dawah on Tuesday.", vm.Defaults.Description);
         shell.SelectChannel(shell.Channels.Single(c => c.Id == "c3"));
         Assert.Equal("Recorded at on Tuesday.", vm.Defaults.Description);
-        Assert.Equal("سُجّلت في يوم Tuesday.", vm.Defaults.DescriptionAr);
+        Assert.Equal("سُجّلت في يوم الثلاثاء.", vm.Defaults.DescriptionAr);
 
         // The person's own words stay
         vm.Defaults.Description = "My own words";
         vm.ApplyDefaults();
         shell.SelectChannel(shell.Channels.Single(c => c.Id == "c1"));
         Assert.Equal("My own words", vm.Defaults.Description);
-        Assert.Equal("سُجّلت في Lanterns يوم Tuesday.", vm.Defaults.DescriptionAr);
+        Assert.Equal("سُجّلت في Lanterns يوم الثلاثاء.", vm.Defaults.DescriptionAr);
 
         // "None" lets go of the template
         vm.SelectTemplate(null);

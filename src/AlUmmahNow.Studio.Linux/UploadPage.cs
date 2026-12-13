@@ -282,6 +282,14 @@ public sealed class UploadPage
                 // The options are low in the form: bring them into view
                 _comments?.GrabFocus();
                 break;
+            case UploadScenes.DubsProgress:
+                GLib.Functions.TimeoutAdd(0, 200, () =>
+                {
+                    if (Root.GetVadjustment() is { } v && _queue.ComputeBounds(_page, out var at))
+                        v.SetValue(Math.Clamp(at.GetY() - 70, 0, Math.Max(0, v.GetUpper() - v.GetPageSize())));
+                    return false;
+                });
+                break;
             case UploadScenes.Transcribe when _transcribeBox is { } box:
                 // The transcription choices sit under the files, below the frame: scroll until all of them show
                 GLib.Functions.TimeoutAdd(0, 200, () =>
@@ -1235,9 +1243,11 @@ public sealed class UploadPage
         var label = Ui.Label(text);
         label.AddCssClass("caption");
         label.SetWrap(true);
+        label.SetWrapMode(Pango.WrapMode.WordChar);
         var badge = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
         badge.AddCssClass("card");
         badge.SetHalign(Gtk.Align.Start);
+        badge.SetHexpand(true);
         label.SetMarginStart(8);
         label.SetMarginEnd(8);
         label.SetMarginTop(4);
@@ -1297,7 +1307,7 @@ public sealed class UploadPage
             var l = _page._l;
             _title.SetText(item.Title);
             var dubs = _page._vm.DubsFor(_id);
-            var signature = string.Join("|", dubs.Select(dub => $"{dub.Language}:{dub.State}:{dub.Problem}:{dub.Attempts}"));
+            var signature = string.Join("|", dubs.Select(dub => $"{dub.Language}:{dub.State}:{dub.Problem}:{dub.Attempts}:{dub.UploadPercent}"));
             if (_dubSignature != signature)
             {
                 _dubSignature = signature;
@@ -1305,7 +1315,7 @@ public sealed class UploadPage
                 foreach (var dub in dubs)
                 {
                     var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
-                    row.Append(DubBadge(StagedText.DubChip(l, dub.Language, dub.State)));
+                    row.Append(DubBadge(StagedText.DubChip(l, dub)));
                     if (dub.CanRetry) row.Append(Ui.Button(l["studio.upload.retry"], () => _page._vm.RetryDub(_id, dub)));
                     _dubs.Append(row);
                     if (StagedText.DubProblem(l, dub) is { } problem)
@@ -1316,8 +1326,9 @@ public sealed class UploadPage
                     }
                 }
             }
+            _bar.SetVisible(!_page._vm.IsExistingDubRow(_id));
             _bar.SetFraction(item.Fraction);
-            var phase = l["studio.phase." + item.Phase.ToString().ToLowerInvariant()];
+            var phase = _page._vm.IsExistingDubRow(_id) ? l["studio.upload.dub.existingVideo"] : l["studio.phase." + item.Phase.ToString().ToLowerInvariant()];
             var amount = l.Format("studio.upload.progress", l.Bytes(item.SentBytes, 2), l.Bytes(item.TotalBytes, 2));
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : PreEncodeText(l, pre);

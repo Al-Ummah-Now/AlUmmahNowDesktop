@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.App.I18n;
 
 namespace AlUmmahNow.Studio.Upload;
 
@@ -8,6 +9,7 @@ namespace AlUmmahNow.Studio.Upload;
 public sealed class TemplateContext
 {
     public string ChannelName { get; init; } = "";
+    public IReadOnlyDictionary<string, string> ChannelNameLocalized { get; init; } = new Dictionary<string, string>();
     public string UploaderName { get; init; } = "";
 
     /// <summary>{{episode}}, {{surah}} … as typed, by the variable's key (episode, season, series_name, part, surah, ayah, juz).</summary>
@@ -36,6 +38,8 @@ public sealed class TemplateValues
 public static class UploadTemplateFill
 {
     private static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
+    private static readonly Localizer English = new("en");
+    private static readonly Localizer Arabic = new("ar");
 
     private static readonly string[] HijriMonths =
     {
@@ -64,7 +68,7 @@ public static class UploadTemplateFill
             ("{{year}}", now.Year.ToString(CultureInfo.InvariantCulture)),
             ("{{month}}", now.Month.ToString("00", CultureInfo.InvariantCulture)),
             ("{{day}}", now.Day.ToString("00", CultureInfo.InvariantCulture)),
-            ("{{weekday}}", now.ToString("dddd", En)),
+            ("{{weekday}}", ""),
             ("{{hijri_date}}", $"{now.Day.ToString(CultureInfo.InvariantCulture)}/{now.Month.ToString(CultureInfo.InvariantCulture)}/{hijriYear.ToString(CultureInfo.InvariantCulture)}"),
             ("{{hijri_year}}", hijriYear.ToString(CultureInfo.InvariantCulture)),
             ("{{hijri_month}}", HijriMonths[now.Month - 1]),
@@ -76,18 +80,24 @@ public static class UploadTemplateFill
             ("{{surah}}", Input("surah")),
             ("{{ayah}}", Input("ayah")),
             ("{{juz}}", Input("juz")),
-            ("{{channel_name}}", context.ChannelName),
+            ("{{channel_name}}", ""),
             ("{{uploader_name}}", context.UploaderName),
             ("{{video_title}}", ""),
             ("{{video_duration}}", ""),
             ("{{upload_date}}", date),
         };
 
-        string Fill(string text)
+        string Fill(string text, Localizer locale)
         {
-            foreach (var (token, value) in variables)
+            foreach (var (token, sharedValue) in variables)
             {
                 if (!text.Contains(token, StringComparison.Ordinal)) continue;
+                var value = token switch
+                {
+                    "{{weekday}}" => locale.Weekday(now.DayOfWeek),
+                    "{{channel_name}}" => LocalizedTitle.Pick(context.ChannelName, context.ChannelNameLocalized, locale.Language),
+                    _ => sharedValue,
+                };
                 text = value.Length > 0 ? text.Replace(token, value, StringComparison.Ordinal) : WithoutGap(text, token);
             }
 
@@ -96,10 +106,10 @@ public static class UploadTemplateFill
 
         return new TemplateValues
         {
-            TitleEn = Fill(template.TitleEn),
-            TitleAr = Fill(template.TitleAr),
-            DescriptionEn = Fill(template.DescriptionEn),
-            DescriptionAr = Fill(template.DescriptionAr),
+            TitleEn = Fill(template.TitleEn, English),
+            TitleAr = Fill(template.TitleAr, Arabic),
+            DescriptionEn = Fill(template.DescriptionEn, English),
+            DescriptionAr = Fill(template.DescriptionAr, Arabic),
             Tags = template.Tags.ToList(),
             Category = template.Category,
             Visibility = UploadWire.FromTemplate(template.Visibility),

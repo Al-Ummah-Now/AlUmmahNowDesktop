@@ -27,7 +27,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                 var id = Str(c, "id");
                 if (string.IsNullOrEmpty(id)) continue;
                 var caps = Array(c, "capabilities").Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() ?? "" : "").Where(x => x.Length > 0).ToList();
-                list.Add(new StudioChannel(id!, Str(c, "name") ?? id!, Str(c, "handle"), Str(c, "avatarUrl"), Bool(c, "isMain"), Role(Str(c, "role")), caps, Bool(c, "isSuspended")));
+                list.Add(new StudioChannel(id!, Str(c, "name") ?? id!, Str(c, "handle"), Str(c, "avatarUrl"), Bool(c, "isMain"), Role(Str(c, "role")), caps, Bool(c, "isSuspended"), ReadLocalized(c, "nameLocalized")));
             }
 
             return list;

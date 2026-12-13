@@ -29,6 +29,11 @@ public static class StagedText
         l.Join(l.Format("studio.upload.dub.chip", DubLanguage(l, language)),
             l["studio.upload.dub.state." + state]);
 
+    public static string DubChip(Localizer l, DubPart part) => part.State == "uploading"
+        ? l.Join(l.Format("studio.upload.dub.chip", DubLanguage(l, part.Language)),
+            l.Format("studio.upload.dub.uploadingPercent", l.Percent(part.UploadPercent / 100.0)))
+        : DubChip(l, part.Language, part.State);
+
     private static string DubLanguage(Localizer l, string tag)
     {
         var code = tag.ToLowerInvariant();

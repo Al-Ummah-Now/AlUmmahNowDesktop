@@ -1,5 +1,6 @@
 #if DEMO_HOOKS
 using AlUmmahNow.Studio.Upload;
+using AlUmmahNow.CoreBridge.Studio;
 
 namespace AlUmmahNow.Studio.Demo;
 
@@ -23,6 +24,10 @@ public static class UploadScenes
     public const string Already = "upload-already";
     public const string Transcribe = "upload-transcribe";
     public const string Transcribing = "upload-transcribing";
+    public const string DubsProgress = "upload-dubs-progress";
+    public const string DubsFailure = "upload-dubs-failure";
+    public const string DubsNotes = "upload-dubs-notes";
+    public const string DubsExisting = "upload-dubs-existing";
 
     /// <summary>The scene has the page's "Transcribe on this computer" and the server's translation on.</summary>
     public static bool TranscribesOnDevice(string? scene) => scene is Transcribe or Transcribing;
@@ -36,10 +41,12 @@ public static class UploadScenes
     public const string ArabicTitle = "حديث الأسبوع: الرفق في دقيقة";
     public const string EnglishDescription = "A one-minute reminder on gentleness, from this week's hadith.";
 
-    public static bool Is(string scene) => scene is Details or Template or TemplateApplied or Options or Sidecars or Already or Transcribe or Transcribing;
+    public static bool Is(string scene) => IsDubs(scene) || scene is Details or Template or TemplateApplied or Options or Sidecars or Already or Transcribe or Transcribing;
+
+    private static bool IsDubs(string scene) => scene is DubsProgress or DubsFailure or DubsNotes or DubsExisting;
 
     /// <summary>The scene stages its own files (no AUN_STAGE_DIR).</summary>
-    public static bool StagesItsOwn(string scene) => scene is Sidecars or Already;
+    public static bool StagesItsOwn(string scene) => IsDubs(scene) || scene is Sidecars or Already;
 
     private const string ArabicSrt =
         "1\n00:00:01,000 --> 00:00:04,000\nبسم الله الرحمن الرحيم، الحمد لله رب العالمين\n\n" +
@@ -100,6 +107,9 @@ public static class UploadScenes
         for (var i = 0; i < 50 && vm.Templates.Count == 0; i++) await Task.Delay(100);
         switch (scene)
         {
+            case DubsProgress or DubsFailure or DubsNotes or DubsExisting:
+                await RunDubsAsync(vm, scene, language);
+                break;
             case Transcribe or Transcribing:
             {
                 // The page turned them on as it was made; the same here, should it come later
@@ -158,6 +168,100 @@ public static class UploadScenes
         }
     }
 
+    private static async Task RunDubsAsync(UploadsViewModel vm, string scene, string language)
+    {
+        vm.ClearStaged();
+        var ar = language == "ar";
+        if (scene == DubsProgress)
+        {
+            vm.Watch(null);
+            vm.DemoDubUpload("dub-wait", ar ? "لقطات من الحي" : "Around the neighborhood", UploadPhase.Uploading,
+                new DubPart { Language = "en-US", State = "waiting" });
+            vm.DemoDubUpload("extract", ar ? "جولة في المسجد" : "Mosque tour", UploadPhase.Done,
+                new DubPart { Language = "pt-BR", State = "extracting" });
+            vm.DemoDubUpload("upload", ar ? "زيارة إلى المعرض" : "A visit to the exhibition", UploadPhase.Done,
+                new DubPart { Language = "zh-Hans", State = "uploading", UploadPercent = 62 });
+            vm.DemoDubUpload("dub-done", ar ? "حديث الأسبوع" : "This week's reflection", UploadPhase.Done,
+                new DubPart { Language = "ar-EG", State = "done" });
+            return;
+        }
+
+        var folder = Directory.CreateTempSubdirectory("aun-demo-dubs-");
+        string Fixture(string name, string text = "demo")
+        {
+            var path = Path.Combine(folder.FullName, name);
+            File.WriteAllText(path, text);
+            return path;
+        }
+
+        var title = ar ? "جولة في المسجد" : "Mosque tour";
+        var video = Fixture(title + ".mp4");
+        Fixture(title + ".en-US.m4a");
+
+        if (scene == DubsNotes)
+        {
+            var orphan = Fixture((ar ? "ذكريات من الحي" : "Neighborhood memories") + ".en-US.mp4");
+            Fixture(title + ".json", """{"language":"ar"}""");
+            Fixture(title + ".ar.m4a");
+            Fixture(title + ".en-US.wav");
+            Fixture(title + ".pt-BR.m4a");
+            vm.AddFiles(new[] { video, orphan });
+            vm.RenameStaged(video, title);
+            vm.RenameStaged(orphan, ar ? "ذكريات من الحي" : "Neighborhood memories");
+            return;
+        }
+
+        vm.Watch(null);
+        vm.DemoUploadedBefore(video, UploadedVideoId);
+        vm.DubUpload = new ReviewDubApi(scene == DubsFailure);
+        vm.AddFiles(new[] { video });
+        for (var i = 0; i < 100 && vm.IsChecking; i++)
+        {
+            await Task.Delay(20);
+            vm.Tick();
+        }
+        vm.RenameStaged(video, title);
+        vm.Start();
+        for (var i = 0; i < 100 && !DubReviewReady(vm, scene); i++)
+        {
+            vm.Tick();
+            foreach (var row in vm.Items)
+                foreach (var dub in vm.DubsFor(row.Id).Where(dub => dub.State == "processing"))
+                    dub.NotBefore = null;
+            await Task.Delay(20);
+        }
+    }
+
+    private static bool DubReviewReady(UploadsViewModel vm, string scene) =>
+        vm.Items.Any(row => vm.IsExistingDubRow(row.Id) &&
+            vm.DubsFor(row.Id).Any(dub => scene == DubsFailure ? dub is { CanRetry: true, Problem: "refused", Attempts: 1 } : dub.State == "done"));
+
+    private sealed class ReviewDubApi(bool refuse) : IDubUploadApi
+    {
+        private AudioTrackInfo? _track;
+
+        public Task<AudioTracksView> ListDubsAsync(string videoId, CancellationToken ct) => Task.FromResult(
+            new AudioTracksView { Ready = true, Tracks = _track == null ? Array.Empty<AudioTrackInfo>() : new[] { _track } });
+
+        public Task<AudioTrackInfo> CreateDubAsync(string videoId, string language, string fileName, long size, CancellationToken ct)
+        {
+            // The old server refused en-US at request validation, before creating any track.
+            if (refuse) throw new StudioApiException("Unsupported audio language", 400);
+            _track = new AudioTrackInfo { Id = "dub-review", Kind = "dub", Language = language, State = "uploading",
+                Source = "upload", FileName = fileName, Bytes = size, UploadedBytes = size };
+            return Task.FromResult(_track);
+        }
+
+        public Task<long> WriteDubAsync(string videoId, string trackId, long offset, byte[] bytes, CancellationToken ct) =>
+            Task.FromResult(offset + bytes.Length);
+        public Task CompleteDubAsync(string videoId, string trackId, CancellationToken ct)
+        {
+            if (_track != null) _track.State = "ready";
+            return Task.CompletedTask;
+        }
+        public Task RetryDubAsync(string videoId, string trackId, CancellationToken ct) => Task.CompletedTask;
+    }
+
     /// <summary>A video of the queue is being transcribed (well under way) or its transcript was sent.</summary>
     private static bool Transcribed(UploadsViewModel vm) => vm.Items.Any(i => vm.TranscribeStatusOf(i.Id) is
         { Stage: TranscribeStage.Transcribing, Percent: >= 30 } or { Stage: TranscribeStage.Sent or TranscribeStage.Kept });
@@ -165,6 +269,10 @@ public static class UploadScenes
     /// <summary>The frame shows what the scene is of.</summary>
     public static bool Ok(UploadsViewModel vm, string scene) => scene switch
     {
+        DubsProgress => vm.Items.SelectMany(row => vm.DubsFor(row.Id)).Count() >= 4,
+        DubsFailure or DubsExisting => DubReviewReady(vm, scene),
+        DubsNotes => Enum.GetValues<SidecarNoteCode>().Where(code => code is SidecarNoteCode.DubOriginalLanguage or SidecarNoteCode.DubWithoutVideo or SidecarNoteCode.DubDuplicate)
+            .All(code => vm.Staged.Any(row => row.Sidecars?.Notes.Any(note => note.Code == code) == true)),
         Details => vm.Staged.FirstOrDefault() is { Thumbnail: { Kind: ThumbnailKind.Frame, Position: 25 } },
         Template => vm.TemplateId == QuranTemplate && vm.TemplateInputs.Count == 2,
         TemplateApplied => vm.TemplateId == QuranTemplate && vm.TemplateInputs.Count == 0 && vm.Defaults.Visibility == UploadVisibility.Unlisted

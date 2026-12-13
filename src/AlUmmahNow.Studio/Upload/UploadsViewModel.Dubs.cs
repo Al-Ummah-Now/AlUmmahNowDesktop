@@ -15,6 +15,8 @@ public sealed class DubPart
     public string? FileName { get; set; }
     public string State { get; set; } = "queued";
     public int Attempts { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int UploadPercent { get; set; }
     public DateTimeOffset? NotBefore { get; set; }
     public DateTimeOffset? WaitingSince { get; set; }
     public string? Problem { get; set; }
@@ -36,6 +38,8 @@ public sealed partial class UploadsViewModel
 
     public IReadOnlyList<DubPart> DubsFor(string uploadId) =>
         _steps.Get(DubPrefix + uploadId) is { } entry ? entry.Dubs : Array.Empty<DubPart>();
+
+    public bool IsExistingDubRow(string uploadId) => uploadId.StartsWith("existing:", StringComparison.Ordinal);
 
     private bool CanQueue(PlannedUpload plan) =>
         !plan.IsAlreadyUploaded || (DubsOn && plan.Sidecars is { Dubs.Count: > 0 });
@@ -59,7 +63,7 @@ public sealed partial class UploadsViewModel
             {
                 Language = dub.Language,
                 Path = dub.Path,
-                State = original ? "skipped" : "queued",
+                State = original ? "skipped" : videoId == null ? "waiting" : "queued",
                 Problem = original ? "original" : null,
             });
         }
@@ -83,10 +87,13 @@ public sealed partial class UploadsViewModel
     {
         var entries = _steps.Entries().Where(pair => pair.Key.StartsWith(DubPrefix, StringComparison.Ordinal));
         var rows = uploads.ToList();
+#if DEMO_HOOKS
+        rows.AddRange(_demoDubUploads);
+#endif
         foreach (var (key, entry) in entries)
         {
             var id = key[DubPrefix.Length..];
-            var row = uploads.FirstOrDefault(upload => upload.Id == id);
+            var row = rows.FirstOrDefault(upload => upload.Id == id);
             if (row is { Phase: UploadPhase.Done, VideoId: { } videoId } && entry.VideoId == null)
             {
                 entry.VideoId = videoId;
@@ -113,6 +120,7 @@ public sealed partial class UploadsViewModel
             var token = _dubAccount.Token;
             _sendingDubs.Add(part);
             part.State = "sending";
+            part.UploadPercent = 0;
             Interlocked.Exchange(ref _dirty, 1);
             var task = Task.Run(async () =>
             {
@@ -121,7 +129,18 @@ public sealed partial class UploadsViewModel
                 TimeSpan? retryAfter = null;
                 try
                 {
-                    (state, problem) = await SendDubAsync(api, entry, videoId, part, token).ConfigureAwait(false);
+                    (state, problem) = await SendDubAsync(api, entry, videoId, part, ReportProgress, token).ConfigureAwait(false);
+
+                    void ReportProgress(string phase, int percent)
+                    {
+                        _atTick.Enqueue(() =>
+                        {
+                            if (store != _steps) return;
+                            part.State = phase;
+                            part.UploadPercent = percent;
+                            Interlocked.Exchange(ref _dirty, 1);
+                        });
+                    }
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
@@ -189,7 +208,7 @@ public sealed partial class UploadsViewModel
         }
     }
 
-    private async Task<(string State, string? Problem)> SendDubAsync(IDubUploadApi api, FinishStep entry, string videoId, DubPart part, CancellationToken ct)
+    private async Task<(string State, string? Problem)> SendDubAsync(IDubUploadApi api, FinishStep entry, string videoId, DubPart part, Action<string, int> progress, CancellationToken ct)
     {
         var view = await api.ListDubsAsync(videoId, ct).ConfigureAwait(false);
         if (!view.Ready) return ("waiting", null);
@@ -215,8 +234,11 @@ public sealed partial class UploadsViewModel
         var converted = workDir == null ? null : Path.Combine(workDir.FullName, "audio.m4a");
         try
         {
-            if (converted != null && !await PrepareDubAsync(part.Path, converted, ct).ConfigureAwait(false))
-                return ("failed", "extract");
+            if (converted != null)
+            {
+                progress("extracting", 0);
+                if (!await PrepareDubAsync(part.Path, converted, ct).ConfigureAwait(false)) return ("failed", "extract");
+            }
             await using var input = File.OpenRead(converted ?? part.Path);
             var hash = Convert.ToHexString(await SHA256.HashDataAsync(input, ct).ConfigureAwait(false)).ToLowerInvariant();
             var fileName = hash + Path.GetExtension(input.Name).ToLowerInvariant();
@@ -235,6 +257,8 @@ public sealed partial class UploadsViewModel
             if (track.Bytes != input.Length) return ("failed", "changed");
             var offset = track.UploadedBytes ?? 0;
             if (offset < 0 || offset > input.Length) throw new StudioApiException("Invalid saved dub offset");
+            var percent = (int)(100 * offset / input.Length);
+            progress("uploading", percent);
             const int chunkSize = 4 * 1024 * 1024;
             while (offset < input.Length)
             {
@@ -244,6 +268,12 @@ public sealed partial class UploadsViewModel
                 var next = await api.WriteDubAsync(videoId, track.Id, offset, chunk, ct).ConfigureAwait(false);
                 if (next < offset + chunk.Length || next > input.Length) throw new StudioApiException("Invalid dub offset");
                 offset = next;
+                var nextPercent = (int)(100 * offset / input.Length);
+                if (nextPercent != percent)
+                {
+                    progress("uploading", nextPercent);
+                    percent = nextPercent;
+                }
             }
             await api.CompleteDubAsync(videoId, track.Id, ct).ConfigureAwait(false);
             return ("processing", null);
@@ -255,6 +285,20 @@ public sealed partial class UploadsViewModel
             catch (UnauthorizedAccessException ex) { Logger.Warn("temporary dub audio could not be removed", ex); }
         }
     }
+
+#if DEMO_HOOKS
+    private readonly List<UploadSnapshot> _demoDubUploads = new();
+
+    /// <summary>Fixed upload snapshots for review. Each active dub belongs to an already uploaded main video.</summary>
+    internal void DemoDubUpload(string id, string title, UploadPhase phase, DubPart dub)
+    {
+        var videoId = phase == UploadPhase.Done ? id : null;
+        _demoDubUploads.Add(new UploadSnapshot(id, "", title, phase, phase == UploadPhase.Done ? 44_000_000 : 18_400_000, 44_000_000, videoId, null));
+        _steps.Add(DubPrefix + id, new FinishStep { Title = title, VideoId = videoId, Dubs = new() { dub } });
+        Interlocked.Exchange(ref _dirty, 1);
+        Tick();
+    }
+#endif
 
     private static bool SameLanguage(string? left, string? right) =>
         string.Equals(left, right, StringComparison.OrdinalIgnoreCase);

@@ -1225,7 +1225,7 @@ internal sealed class UploadPage
             var l = _page._l;
             _title.Text = item.Title;
             var dubs = _page._vm.DubsFor(_id);
-            var signature = string.Join("|", dubs.Select(dub => $"{dub.Language}:{dub.State}:{dub.Problem}:{dub.Attempts}"));
+            var signature = string.Join("|", dubs.Select(dub => $"{dub.Language}:{dub.State}:{dub.Problem}:{dub.Attempts}:{dub.UploadPercent}"));
             if (_dubSignature != signature)
             {
                 _dubSignature = signature;
@@ -1233,15 +1233,16 @@ internal sealed class UploadPage
                 foreach (var dub in dubs)
                 {
                     var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-                    row.Children.Add(DubBadge(StagedText.DubChip(l, dub.Language, dub.State)));
+                    row.Children.Add(DubBadge(StagedText.DubChip(l, dub)));
                     if (dub.CanRetry) row.Children.Add(Act(l["studio.upload.retry"], () => _page._vm.RetryDub(_id, dub)));
                     _dubs.Children.Add(row);
                     if (StagedText.DubProblem(l, dub) is { } problem)
                         _dubs.Children.Add(new TextBlock { Text = problem, TextWrapping = TextWrapping.Wrap }.Dim(0.8));
                 }
             }
+            _bar.Visibility = _page._vm.IsExistingDubRow(_id) ? Visibility.Collapsed : Visibility.Visible;
             _bar.Value = item.Fraction;
-            var phase = l["studio.phase." + item.Phase.ToString().ToLowerInvariant()];
+            var phase = _page._vm.IsExistingDubRow(_id) ? l["studio.upload.dub.existingVideo"] : l["studio.phase." + item.Phase.ToString().ToLowerInvariant()];
             var amount = l.Format("studio.upload.progress", l.Bytes(item.SentBytes, 2), l.Bytes(item.TotalBytes, 2));
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : l.Format(pre.LabelKey, l.Number(pre.Percent));
