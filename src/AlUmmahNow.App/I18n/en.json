@@ -4202,7 +4202,7 @@
   "studio.upload.dub.state.staged": "Ready to queue",
   "studio.upload.dub.state.queued": "Queued",
   "studio.upload.dub.state.sending": "Sending",
-  "studio.upload.dub.state.waiting": "Waiting for the video",
+  "studio.upload.dub.state.waiting": "Waiting for the main video to finish uploading and processing",
   "studio.upload.dub.state.processing": "Processing",
   "studio.upload.dub.state.done": "Complete",
   "studio.upload.dub.state.backoff": "Will retry",
