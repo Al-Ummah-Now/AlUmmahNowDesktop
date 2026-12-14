@@ -38,9 +38,10 @@ public sealed class PreEncodeCoordinator
     private readonly Func<LocalRenditionJob> _jobFactory;
     private readonly string _workRoot;
     private readonly Dictionary<string, (string Path, string ChannelId)> _wanted = new();
-    private readonly Dictionary<string, CancellationTokenSource> _running = new();
+    private readonly Dictionary<string, (CancellationTokenSource Cancellation, Task Completion)> _running = new();
     private readonly Dictionary<string, PreEncodeStatus> _status = new();
     private readonly object _gate = new();
+    private bool _stopping;
 
     public PreEncodeCoordinator(Func<LocalRenditionJob> jobFactory, string workRoot)
     {
@@ -56,7 +57,10 @@ public sealed class PreEncodeCoordinator
 
     public void Want(string uploadId, string filePath, string channelId)
     {
-        lock (_gate) _wanted[uploadId] = (filePath, channelId);
+        lock (_gate)
+        {
+            if (!_stopping) _wanted[uploadId] = (filePath, channelId);
+        }
     }
 
     public PreEncodeStatus? StatusOf(string uploadId)
@@ -70,11 +74,12 @@ public sealed class PreEncodeCoordinator
         var changed = false;
         lock (_gate)
         {
+            if (_stopping) return;
             foreach (var u in uploads)
             {
                 if (u.Phase is UploadPhase.Cancelled or UploadPhase.Failed && _running.TryGetValue(u.Id, out var stop))
                 {
-                    stop.Cancel();
+                    stop.Cancellation.Cancel();
                     continue;
                 }
 
@@ -105,9 +110,9 @@ public sealed class PreEncodeCoordinator
                 }
 
                 var cts = new CancellationTokenSource();
-                _running[u.Id] = cts;
                 _status[u.Id] = new PreEncodeStatus(LocalRenditionStage.Probing, 0, null);
-                _ = RunAsync(u.Id, want.Path, want.ChannelId, u.VideoId, cts.Token);
+                var completion = Task.Run(() => RunAsync(u.Id, want.Path, want.ChannelId, u.VideoId, cts.Token));
+                _running[u.Id] = (cts, completion);
             }
         }
 
@@ -118,7 +123,24 @@ public sealed class PreEncodeCoordinator
     {
         lock (_gate)
         {
-            if (_running.TryGetValue(uploadId, out var cts)) cts.Cancel();
+            if (_running.TryGetValue(uploadId, out var job)) job.Cancellation.Cancel();
+        }
+    }
+
+    /// <summary>Stops starting jobs, cancels the ones running, and waits for their work directories to be cleaned up.</summary>
+    public Task StopAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            var running = _running.Values.ToArray();
+            if (!_stopping)
+            {
+                _stopping = true;
+                _wanted.Clear();
+                foreach (var job in running) job.Cancellation.Cancel();
+            }
+
+            return Task.WhenAll(running.Select(job => job.Completion)).WaitAsync(cancellationToken);
         }
     }
 
@@ -129,7 +151,7 @@ public sealed class PreEncodeCoordinator
         try
         {
             var progress = new Progress(p => Set(uploadId, new PreEncodeStatus(p.Stage, p.Fraction, null)));
-            outcome = await Task.Run(() => _jobFactory().RunAsync(path, videoId, channelId, dir, progress, ct), CancellationToken.None).ConfigureAwait(false);
+            outcome = await _jobFactory().RunAsync(path, videoId, channelId, dir, progress, ct).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -150,11 +172,12 @@ public sealed class PreEncodeCoordinator
 
         lock (_gate)
         {
-            if (_running.Remove(uploadId, out var cts)) cts.Dispose();
+            if (_running.Remove(uploadId, out var job)) job.Cancellation.Dispose();
             _wanted.Remove(uploadId);
+            _status[uploadId] = new PreEncodeStatus(LocalRenditionStage.Done, 1, outcome.Kind);
         }
 
-        Set(uploadId, new PreEncodeStatus(LocalRenditionStage.Done, 1, outcome.Kind));
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     private void Set(string uploadId, PreEncodeStatus status)

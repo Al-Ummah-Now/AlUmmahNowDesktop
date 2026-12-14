@@ -434,7 +434,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// The app ends: nothing new begins, the details that are being sent are waited for (<see cref="DetailsLimit"/>), what is
-    /// left of them is saved, and the queue is stopped until its store is free.
+    /// left of them is saved, the queue is stopped until its store is free, and pre-encodes are cancelled and cleaned up.
     /// </summary>
     /// <exception cref="TimeoutException">Details were still being sent: they are sent again at the next start.</exception>
     public async Task StopAsync(CancellationToken cancellationToken = default, TimeSpan? detailsLimit = null)
@@ -443,12 +443,14 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         // A transcription stops; its step is kept and it starts again at the next start
         _transcribeStop.Cancel();
         _dubAccount.Cancel();
+        var preEncodeStopped = PreEncoder?.StopAsync(cancellationToken) ?? Task.CompletedTask;
         // The files just queued are fingerprinted (moments), so the record knows them at the next start
         var details = Task.WhenAll(WhenDetailsSentAsync(), WhenFingerprintedAsync());
         var areSent = await Task.WhenAny(details, Task.Delay(detailsLimit ?? DetailsLimit, cancellationToken)).ConfigureAwait(false) == details;
         foreach (var steps in _stepsOf.Values.ToList()) steps.Close();
         if (_service is { } service) await service.StopAsync(cancellationToken).ConfigureAwait(false);
         _service = null;
+        await preEncodeStopped.ConfigureAwait(false);
         if (!areSent) throw new TimeoutException("the details of an upload were still being sent");
     }
 
@@ -457,8 +459,15 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         _isStopping = true;
         _transcribeStop.Cancel();
         _dubAccount.Cancel();
-        _service?.Dispose();
-        _service = null;
+        try
+        {
+            PreEncoder?.StopAsync().GetAwaiter().GetResult();
+        }
+        finally
+        {
+            _service?.Dispose();
+            _service = null;
+        }
     }
 
     /// <summary>
