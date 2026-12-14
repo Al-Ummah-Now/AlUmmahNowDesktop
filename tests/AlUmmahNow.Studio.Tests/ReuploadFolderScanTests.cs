@@ -1,6 +1,7 @@
 using System.Globalization;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Encode;
+using AlUmmahNow.Studio.Engines;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Studio.Videos;
@@ -497,9 +498,8 @@ public sealed class ReuploadFolderScanTests : IDisposable
     {
         var (_, shell, api) = Channel();
         await shell.InitializeAsync();
-        Uploads? service = null;
         var state = Directory.CreateDirectory(Path.Combine(_dir, "state")).FullName;
-        var uploads = new UploadsViewModel(shell, api, a => service = new Uploads(a) { Started = true }, state);
+        using var uploads = new UploadsViewModel(shell, api, a => new Uploads(a) { Started = true }, state);
         var media = new AlUmmahNow.Studio.Demo.DemoRenditionPackaging();
         var work = Directory.CreateDirectory(Path.Combine(_dir, "work")).FullName;
         uploads.PreEncoder = new PreEncodeCoordinator(() => new LocalRenditionJob(media, media, media, new AlUmmahNow.Studio.Demo.DemoStudioServices())
@@ -518,7 +518,62 @@ public sealed class ReuploadFolderScanTests : IDisposable
         uploads.QueueReuploads(new[] { new ReuploadMatch(Failed("v2", "On"), File("b.mp4"), 10, ReuploadMatchReason.Title) });
         Assert.NotNull(uploads.PreEncoder.StatusOf("up2"));
         Assert.Null(uploads.PreEncoder.StatusOf("up1"));
-        uploads.Dispose();
+    }
+
+    private sealed class GatedEncoder : IRungEncoder
+    {
+        public readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource CancellationRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task EncodeAsync(string source, string output, HlsRung rung, MediaSourceInfo info, IProgress<double> progress, CancellationToken cancellationToken)
+        {
+            using var registration = cancellationToken.Register(() => CancellationRequested.TrySetResult());
+            Started.SetResult();
+            await Finish.Task;
+            // An encoder can still write while winding down after cancellation.
+            System.IO.File.WriteAllBytes(output, new byte[] { 0 });
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShutdownCancelsPreEncodeAndWaitsForCleanup(bool asyncShutdown)
+    {
+        var (_, shell, api) = Channel();
+        await shell.InitializeAsync();
+        var state = Path.Combine(_dir, "state");
+        var work = Path.Combine(_dir, "work");
+        var media = new AlUmmahNow.Studio.Demo.DemoRenditionPackaging();
+        var encoder = new GatedEncoder();
+        var coordinator = new PreEncodeCoordinator(
+            () => new LocalRenditionJob(media, encoder, media, new AlUmmahNow.Studio.Demo.DemoStudioServices()), work);
+        using var uploads = new UploadsViewModel(shell, api, a => new Uploads(a) { Started = true }, state)
+        {
+            PreEncoder = coordinator,
+            PreEncode = true,
+        };
+        var timeout = TimeSpan.FromSeconds(10);
+        var stopping = Task.CompletedTask;
+        try
+        {
+            Assert.True(uploads.QueueReupload(Failed("v1", "On"), File("a.mp4")));
+            await encoder.Started.Task.WaitAsync(timeout);
+            stopping = asyncShutdown ? uploads.StopAsync() : Task.Run(uploads.Dispose);
+            await Task.WhenAny(encoder.CancellationRequested.Task, stopping).WaitAsync(timeout);
+            Assert.True(encoder.CancellationRequested.Task.IsCompleted);
+            Assert.False(stopping.IsCompleted);
+        }
+        finally
+        {
+            encoder.Finish.TrySetResult();
+            await stopping.WaitAsync(timeout);
+        }
+
+        Assert.Equal(RenditionOutcomeKind.Cancelled, coordinator.StatusOf("up1")?.Outcome);
+        Assert.False(Directory.Exists(Path.Combine(work, "up1")));
     }
 
     [Fact]
