@@ -80,8 +80,8 @@ run ar videos shell bulk-ar artifacts/studio "" bulk
 run en videos shell delete-en artifacts/studio "" delete
 AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="عرض كجدول" run ar analytics shell analytics-ar artifacts/studio
 AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="Show as table" run en analytics shell analytics-en artifacts/studio
-AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="المحذوفة مؤخرًا" run ar videos shell deleted-ar artifacts/studio "" deleted
-AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="Recently deleted" run en videos shell deleted-en artifacts/studio "" deleted
+AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="الحالة: المحذوفة مؤخرًا" run ar videos shell deleted-ar artifacts/studio "" deleted
+AUN_EXIT_AFTER=32 AUN_ATSPI_PRESS="Status: Recently deleted" run en videos shell deleted-en artifacts/studio "" deleted
 # The owner's Videos page showed 30 of 73 videos in 0.1.7 and had no status filters. As web Studio: a pill per
 # status with its count, and every page of the list as you scroll (64 published).
 AUN_DEMO_CHANNEL=owner AUN_EXIT_AFTER=40 run en videos shell allvideos-en artifacts/studio "" allvideos

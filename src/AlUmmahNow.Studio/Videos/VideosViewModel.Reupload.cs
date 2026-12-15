@@ -46,7 +46,11 @@ public sealed partial class VideosViewModel
     /// </summary>
     public bool CanScanForReupload => !ShowingDeleted && Status == StudioContentStatus.Failed && Can("video.upload") && UploadOn;
 
-    partial void OnShowingDeletedChanged(bool value) => OnPropertyChanged(nameof(CanScanForReupload));
+    partial void OnShowingDeletedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanScanForReupload));
+        OnPropertyChanged(nameof(StatusIsSet));
+    }
 
     /// <summary>Every failed video of the active channel that needs uploading again, read page by page.</summary>
     public async Task<IReadOnlyList<StudioVideo>> LoadUploadAgainAsync(CancellationToken cancellationToken = default)

@@ -45,11 +45,18 @@ public sealed class VideosPage
     private readonly Gtk.ScrolledWindow _scroll;
     private readonly Gtk.Box _deleted = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
     private readonly Gtk.Label _deletedEmpty = Ui.Label("", dim: true);
-    private readonly Gtk.FlowBox _pills = Gtk.FlowBox.New();
-    private readonly List<(Gtk.ToggleButton Pill, StudioContentStatus? Status)> _pillButtons = new();
-    private readonly Gtk.FlowBox _filters = Gtk.FlowBox.New();
-    private readonly List<Gtk.DropDown> _filterBoxes = new();
-    private readonly Gtk.Button _clear;
+    /// <summary>The one filter bar: Filter, the search, a chip per set filter with Clear all, and Sort at the end.</summary>
+    private readonly Gtk.Box _bar = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    /// <summary>The chips beside the search; the ones that do not fit beside a 96 px search go to <see cref="_chipsMore"/>.</summary>
+    private readonly Gtk.Box _chips = Gtk.Box.New(Gtk.Orientation.Horizontal, ChipGap);
+    private readonly Gtk.FlowBox _chipsMore = Gtk.FlowBox.New();
+    private readonly List<Gtk.Widget> _chipItems = new();
+    private const int ChipGap = 6;
+    private readonly Gtk.MenuButton _filterButton = Gtk.MenuButton.New();
+    private readonly Gtk.Popover _filterPopover = Gtk.Popover.New();
+    private readonly Gtk.MenuButton _sortButton = Gtk.MenuButton.New();
+    private readonly Gtk.Popover _sortPopover = Gtk.Popover.New();
+    private readonly Gtk.Button _clearAll;
     private readonly Gtk.CheckButton _all;
     private readonly Gtk.Button _bulkEdit;
     private readonly Gtk.Button _captionTitles;
@@ -58,7 +65,6 @@ public sealed class VideosPage
     private readonly Gtk.Button _bulkDelete;
     private readonly Gtk.Button _selectMatching;
     private readonly Gtk.Label _limit = Ui.Label("", dim: true);
-    private readonly Gtk.ToggleButton _hasSuggestion = Gtk.ToggleButton.New();
     private readonly Gtk.Button _selectSuggestions;
     private readonly Gtk.Button _reprocessAll;
     private readonly Gtk.Button _scanReupload;
@@ -68,7 +74,6 @@ public sealed class VideosPage
 
     /// <summary>"Edit video timeline" from Video Edit: switches to Timeline and loads the video's server project.</summary>
     public Action<StudioVideo>? OpenTimeline { get; set; }
-    private bool _renderingPills;
     private bool _syncingSearch;
     private Gtk.Box? _deletedCard;
 
@@ -92,13 +97,28 @@ public sealed class VideosPage
         scroll.SetChild(page);
         _toasts.SetChild(scroll);
 
-        // Search and filter
-        var top = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        // The visible label names the field (AT-SPI labelled-by), so no placeholder repeats it.
-        _search.SetHexpand(true);
+        // One filter bar, as web Studio's (docs/studio/VIDEO-FILTERS.md): [Filter ▾] [Search] [chips ×…] [Clear all] … [Sort ▾].
+        // No row of dropdowns or toggles: every filter, the status first, is in the Filter menu, and only what is set shows.
+        _bar.AddCssClass("filter-bar");
+        Ui.Named(_bar, l["studio.videos.filters.bar"]);
+        _filterButton.SetChild(IconLabel("view-list-symbolic", l["studio.videos.filters.add"]));
+        Ui.Named(_filterButton, l["studio.videos.filters.addMore"]);
+        Ui.Say(_filterButton, l["studio.videos.filters.addMore"]);
+        _filterButton.SetName("Filter_add");
+        _filterPopover.AddCssClass("filter-menu");
+        _filterPopover.OnShow += (_, _) => ShowFilterMenu();
+        _filterButton.SetPopover(_filterPopover);
+        _filterButton.SetValign(Gtk.Align.Start);
+        _bar.Append(_filterButton);
+
+        // The search: named by the bar's label for screen readers, its placeholder says what it searches.
+        _search.SetPlaceholderText(l["studio.videos.search"]);
+        Ui.Say(_search, l["studio.videos.search"]);
+        // As wide as the line leaves it, from 96 to 256 px (FitSearch), so up to three chips fit on the one line
+        _search.SetSizeRequest(SearchMax, -1);
+        _search.SetValign(Gtk.Align.Start);
         _search.SetSearchDelay(0);
-        top.Append(Ui.Labelled(l["studio.videos.search"], _search));
-        _search.GetParent()!.SetHexpand(true);
+        _bar.Append(_search);
         _search.OnSearchChanged += (_, _) =>
         {
             if (_syncingSearch) return;
@@ -111,65 +131,55 @@ public sealed class VideosPage
         var focus = Gtk.EventControllerFocus.New();
         focus.OnEnter += (_, _) => RenderSuggestions();
         _search.AddController(focus);
-        top.Append(_spinner);
-        page.Append(top);
 
-        // A pill per status with its count, as web Studio's, then Recently deleted; they wrap in a narrow window
-        foreach (var flow in new[] { _pills, _filters })
-        {
-            flow.SetSelectionMode(Gtk.SelectionMode.None);
-            flow.SetColumnSpacing(8);
-            flow.SetRowSpacing(8);
-            flow.SetMaxChildrenPerLine(12);
-            flow.SetHomogeneous(false);
-        }
+        // Chips wrap in a narrow window; Clear all and "Select all with suggestions" follow the last chip
+        _chips.SetHalign(Gtk.Align.Start);
+        _chips.SetValign(Gtk.Align.Start);
+        // Its least width is none: a narrower window is never held open by the chips (FitSearch moves them down)
+        var line = Gtk.ScrolledWindow.New();
+        line.SetPolicy(Gtk.PolicyType.External, Gtk.PolicyType.Never);
+        line.SetPropagateNaturalWidth(true);
+        line.SetPropagateNaturalHeight(true);
+        line.SetHexpand(true);
+        line.SetValign(Gtk.Align.Start);
+        line.SetChild(_chips);
+        _bar.Append(line);
+        _chipsMore.SetSelectionMode(Gtk.SelectionMode.None);
+        _chipsMore.SetColumnSpacing(ChipGap);
+        _chipsMore.SetRowSpacing(ChipGap);
+        _chipsMore.SetMaxChildrenPerLine(12);
+        _chipsMore.SetHomogeneous(false);
+        _chipsMore.SetVisible(false);
+        _clearAll = Ui.Button(l["studio.videos.filters.clearAll"], () => _vm.ClearFilters(), "flat");
+        _clearAll.SetName("Filter_clearAll");
+        _selectSuggestions = Ui.Button(l["studio.captionTitles.select"], () => _ = _vm.SelectAllWithSuggestionsAsync(), "flat");
+        _spinner.SetValign(Gtk.Align.Start);
+        _bar.Append(_spinner);
 
-        Ui.Named(_pills, l["studio.videos.statusLabel"]);
-        foreach (var status in StudioContent.Statuses) AddPill(status);
-        AddPill(null);
-        page.Append(_pills);
-
-        // Web's filters and sort, with web's names: "Visibility: All" until one is chosen
-        var visibilities = new[] { StudioVisibilityFilter.All, StudioVisibilityFilter.Public, StudioVisibilityFilter.Private };
-        AddFilter("visibility", new[] { l.Format("studio.videos.filters.any", l["studio.videos.filters.visibility"]), l["studio.videos.filters.public"], l["studio.videos.filters.private"] },
-            i => _vm.Visibility = visibilities[i]);
-        var types = new[] { StudioTypeFilter.All, StudioTypeFilter.Videos, StudioTypeFilter.Shorts };
-        AddFilter("type", new[] { l.Format("studio.videos.filters.any", l["studio.videos.filters.type"]), l["studio.videos.filters.videos"], l["studio.videos.filters.shorts"] },
-            i => _vm.Type = types[i]);
-        var durations = new[] { StudioDurationFilter.All, StudioDurationFilter.Short, StudioDurationFilter.Medium, StudioDurationFilter.Long };
-        AddFilter("duration", new[]
-            {
-                l.Format("studio.videos.filters.any", l["studio.videos.filters.duration"]),
-                l.Format("studio.videos.filters.short", StudioContent.MediumMinutes),
-                l.Format("studio.videos.filters.medium", StudioContent.MediumMinutes, StudioContent.LongMinutes),
-                l.Format("studio.videos.filters.long", StudioContent.LongMinutes),
-            },
-            i => _vm.Duration = durations[i]);
-        var categories = new[] { (string?)null }.Concat(StudioCatalog.Categories).ToList();
-        AddFilter("category", categories.Select(c => c == null ? l.Format("studio.videos.filters.any", l["studio.videos.filters.category"]) : l["studio.category." + c]).ToArray(),
-            i => _vm.CategoryFilter = categories[i]);
-        var languages = new[] { (string?)null }.Concat(StudioCatalog.Languages).ToList();
-        AddFilter("language", languages.Select(c => c == null ? l.Format("studio.videos.filters.any", l["studio.videos.filters.language"]) : l["studio.language." + c]).ToArray(),
-            i => _vm.LanguageFilter = languages[i]);
-        var sorts = new[] { StudioSort.Newest, StudioSort.Oldest, StudioSort.Views, StudioSort.Title };
-        AddFilter("sort", sorts.Select(o => l["studio.videos.filters." + o.ToString().ToLowerInvariant()]).ToArray(), i => _vm.Sort = sorts[i]);
-        _clear = Ui.Button(l["studio.videos.filters.clear"], () =>
+        // Sort: a small control apart, at the end (it orders the list, it is not a filter)
+        _sortButton.AddCssClass("flat");
+        _sortButton.SetValign(Gtk.Align.Start);
+        _sortButton.SetName("Filter_sort");
+        _sortPopover.AddCssClass("filter-menu");
+        _sortPopover.OnShow += (_, _) => ShowSortMenu();
+        _sortButton.SetPopover(_sortPopover);
+        _bar.Append(_sortButton);
+        // The bar's width, to fit the search to it: a probe over the bar that takes no input and adds no size
+        var barHost = Gtk.Overlay.New();
+        barHost.SetChild(_bar);
+        var probe = Gtk.DrawingArea.New();
+        probe.SetCanTarget(false);
+        probe.SetCanFocus(false);
+        probe.OnResize += (_, a) =>
         {
-            _vm.ClearFilters();
-            // The sort stays, as web's "Clear filters" leaves it
-            foreach (var box in _filterBoxes.Take(5)) box.SetSelected(0);
-        }, "flat");
-        _filters.Append(_clear);
-        _hasSuggestion.SetLabel(l["studio.captionTitles.filter"]);
-        _hasSuggestion.OnToggled += (_, _) =>
-        {
-            if (_vm.TitleSuggestionFilter != _hasSuggestion.GetActive()) _vm.TitleSuggestionFilter = _hasSuggestion.GetActive();
+            _barWidth = a.Width;
+            FitSearch();
         };
-        _filters.Append(_hasSuggestion);
-        _selectSuggestions = Ui.Button(l["studio.captionTitles.select"], () => _ = _vm.SelectAllWithSuggestionsAsync());
-        _filters.Append(_selectSuggestions);
-        Ui.Named(_filters, l["studio.videos.filters.label"]);
-        page.Append(_filters);
+        barHost.AddOverlay(probe);
+        var barRows = Gtk.Box.New(Gtk.Orientation.Vertical, ChipGap);
+        barRows.Append(barHost);
+        barRows.Append(_chipsMore);
+        page.Append(barRows);
         _reprocessAll = Ui.Button(l["studio.videos.reprocess.processAll"], () => _ = ReprocessAllAsync());
         _reprocessAll.SetHalign(Gtk.Align.Start);
         _reprocessAll.SetVisible(false);
@@ -323,7 +333,6 @@ public sealed class VideosPage
                 case nameof(VideosViewModel.ScanningFolder):
                     RenderReprocess();
                     break;
-                case nameof(VideosViewModel.TitleSuggestionFilter): _hasSuggestion.SetActive(_vm.TitleSuggestionFilter); break;
                 case nameof(VideosViewModel.IsLoading):
                     RenderLoading();
                     // A short list (or a tall window) leaves nothing to scroll: fill the window
@@ -339,13 +348,16 @@ public sealed class VideosPage
                 case nameof(VideosViewModel.Counts):
                 case nameof(VideosViewModel.Status):
                 case nameof(VideosViewModel.CanSeeDeleted):
-                    RenderPills();
+                case nameof(VideosViewModel.DuplicatesCount):
+                case nameof(VideosViewModel.ActiveFilters):
+                case nameof(VideosViewModel.CanClearAll):
+                case nameof(VideosViewModel.Sort):
+                    RenderBar();
                     break;
                 case nameof(VideosViewModel.ShowingDeleted):
-                    RenderPills();
+                    RenderBar();
                     RenderMode();
                     break;
-                case nameof(VideosViewModel.IsFiltered): _clear.SetVisible(_vm.IsFiltered && !_vm.ShowingDeleted); break;
                 case nameof(VideosViewModel.ErrorKey):
                     _error.SetText(_vm.ErrorKey is { } k ? _l[k] : "");
                     _error.SetVisible(_vm.ErrorKey != null);
@@ -375,84 +387,306 @@ public sealed class VideosPage
         RenderList();
         RenderSelection();
         RenderDeleted();
-        RenderPills();
+        RenderBar();
         RenderMode();
     }
 
     public Gtk.Widget Root => _toasts;
 
-    private void AddPill(StudioContentStatus? status)
+    private static Gtk.Box IconLabel(string icon, string text)
     {
-        var pill = Gtk.ToggleButton.New();
-        pill.SetName("Status_" + (status is { } s ? StudioContent.Wire(s) : "deleted"));
-        pill.OnToggled += (_, _) =>
-        {
-            if (_renderingPills) return;
-            if (status is { } chosen) _vm.ShowStatus(chosen);
-            else _vm.ShowDeleted();
-            RenderPills();
-        };
-        _pillButtons.Add((pill, status));
-        _pills.Append(pill);
+        var box = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+        box.Append(Gtk.Image.NewFromIconName(icon));
+        box.Append(Gtk.Label.New(text));
+        return box;
     }
 
-    /// <summary>"Published (64)": web's name and the count from the summary (Arabic digits, never grouped); the chosen one is pressed.</summary>
-    private void RenderPills()
+    /// <summary>The chips (the status when set, then each set filter), Clear all while anything is set, and the sort.</summary>
+    private void RenderBar()
     {
-        _renderingPills = true;
-        try
+        foreach (var w in _chipItems) Detach(w);
+        while (_chipsMore.GetChildAtIndex(0) is { } c) _chipsMore.Remove(c);
+        _chipItems.Clear();
+        if (_vm.StatusIsSet)
         {
-            foreach (var (pill, status) in _pillButtons)
-            {
-                string text;
-                if (status is { } s)
-                {
-                    var name = _l["studio.videos.statuses." + StudioContent.Wire(s)];
-                    text = _vm.CountOf(s) is { } n ? _l.Format("studio.videos.statusCount", name, n) : name;
-                    pill.SetActive(!_vm.ShowingDeleted && _vm.Status == s);
-                }
-                else
-                {
-                    text = _l["studio.videos.statuses.deleted"];
-                    pill.SetActive(_vm.ShowingDeleted);
-                    // The FlowBox wraps each child in a FlowBoxChild: hiding that keeps no gap
-                    (pill.GetParent() ?? pill).SetVisible(_vm.CanSeeDeleted);
-                }
+            _chipItems.Add(Chip("status", _vm.StatusChipText.In(_l), popover => StatusChoices(popover), _vm.ClearStatus));
+        }
 
-                pill.SetLabel(text);
-                Ui.Named(pill, text);
-            }
-        }
-        finally
+        foreach (var key in _vm.ActiveFilters)
         {
-            _renderingPills = false;
+            var text = _vm.ChipText(key).In(_l);
+            _chipItems.Add(VideosViewModel.IsToggle(key)
+                ? Chip(key.ToString(), text, null, () => _vm.ClearFilter(key))
+                : Chip(key.ToString(), text, popover => FilterChoices(popover, key), () => _vm.ClearFilter(key)));
         }
+
+        if (_vm.CanClearAll) _chipItems.Add(_clearAll);
+        if (_vm.TitleSuggestionFilter && _vm.Can("video.edit")) _chipItems.Add(_selectSuggestions);
+        // In the row below first (it wraps, so it never widens the window); FitSearch moves up what fits on the line
+        foreach (var w in _chipItems) _chipsMore.Append(w);
+        _chipsMore.SetVisible(_chipItems.Count > 0);
+        // Sort: its icon and the order only, named in full ("Sort by: Newest")
+        var sort = _vm.SortText.In(_l);
+        _sortButton.SetChild(IconLabel("view-sort-descending-symbolic", _l[VideosViewModel.SortKey(_vm.Sort)]));
+        _sortButton.SetAlwaysShowArrow(false);
+        Ui.Named(_sortButton, sort);
+        Ui.Say(_sortButton, sort);
+        _sortButton.SetTooltipText(sort);
+        FitSearch();
+    }
+
+    private const int SearchMin = 96;
+    private const int SearchMax = 256;
+    private int _barWidth;
+    private bool _fitQueued;
+
+    /// <summary>
+    /// The line (VIDEO-FILTERS.md §1): Filter, the search, as many chips (and Clear all) as fit beside a 96 px search, and
+    /// Sort at the end; the search then takes what is left, up to 256 px. Chips that do not fit go to the row below. Run
+    /// once the size settles, not mid-allocation.
+    /// </summary>
+    private void FitSearch()
+    {
+        if (_fitQueued) return;
+        _fitQueued = true;
+        GLib.Functions.IdleAdd(0, () =>
+        {
+            _fitQueued = false;
+            if (_barWidth <= 0) return false;
+            var fixedWidth = 0;
+            var shown = 0;
+            foreach (var c in new Gtk.Widget[] { _filterButton, _spinner, _sortButton })
+            {
+                if (!c.GetVisible()) continue;
+                shown++;
+                fixedWidth += Natural(c);
+            }
+
+            // Gaps: between the fixed controls, the search and the chips' box
+            var room = _barWidth - fixedWidth - (shown + 1) * 8 - SearchMin;
+            var used = 0;
+            var fit = 0;
+            foreach (var w in _chipItems)
+            {
+                var next = used + (fit > 0 ? ChipGap : 0) + Natural(w);
+                if (next > room) break;
+                used = next;
+                fit++;
+            }
+
+            for (var i = 0; i < _chipItems.Count; i++)
+            {
+                var w = _chipItems[i];
+                var onLine = i < fit;
+                if (onLine == (w.GetParent() == _chips)) continue;
+                Detach(w);
+                if (onLine) _chips.Append(w);
+                else _chipsMore.Append(w);
+            }
+
+            while (_chipsMore.GetChildAtIndex(0) is { } empty && empty.GetChild() == null) _chipsMore.Remove(empty);
+            _chipsMore.SetVisible(fit < _chipItems.Count);
+            var width = Math.Clamp(SearchMin + room - used, SearchMin, SearchMax);
+            _search.GetSizeRequest(out var current, out _);
+            if (current != width) _search.SetSizeRequest(width, -1);
+            return false;
+        });
+    }
+
+    private static int Natural(Gtk.Widget w)
+    {
+        w.Measure(Gtk.Orientation.Horizontal, -1, out _, out var natural, out _, out _);
+        return natural;
+    }
+
+    /// <summary>Out of the line or the row below (and its FlowBoxChild), so it can be placed again.</summary>
+    private void Detach(Gtk.Widget w)
+    {
+        if (w.GetParent() == _chips) _chips.Remove(w);
+        else if (w.GetParent() != null) w.Unparent();
+    }
+
+    /// <summary>CI: the bar is one line (every chip beside the search, none in the row below).</summary>
+    public bool BarIsOneLine => !_chipsMore.GetVisible() && _chipItems.All(w => w.GetParent() == _chips);
+
+    /// <summary>
+    /// A set filter: its text opens its choices (none for a yes/no filter), × removes only it. The chip has the set look
+    /// (a 2 px primary edge, a tint, semibold).
+    /// </summary>
+    private Gtk.Widget Chip(string name, string text, Action<Gtk.Box>? choices, Action remove)
+    {
+        var chip = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        chip.AddCssClass("filter-chip");
+        chip.SetName("Chip_" + name);
+        if (choices != null)
+        {
+            // The label reopens that filter's choices; a label child (not SetLabel) has no arrow: the chip is its label and ×
+            var open = Gtk.MenuButton.New();
+            open.AddCssClass("chip-open");
+            open.SetChild(Gtk.Label.New(text));
+            open.SetAlwaysShowArrow(false);
+            Ui.Named(open, _l.Format("studio.videos.filters.change", text));
+            Ui.Say(open, _l.Format("studio.videos.filters.change", text));
+            var popover = Gtk.Popover.New();
+            popover.AddCssClass("filter-menu");
+            var items = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+            popover.SetChild(items);
+            popover.OnShow += (_, _) =>
+            {
+                Ui.Clear(items);
+                choices(items);
+            };
+            open.SetPopover(popover);
+            chip.Append(open);
+        }
+        else
+        {
+            chip.Append(Gtk.Label.New(text));
+        }
+
+        var x = Gtk.Button.NewFromIconName("window-close-symbolic");
+        x.AddCssClass("chip-remove");
+        Ui.Named(x, _l.Format("studio.videos.filters.remove", text));
+        Ui.Say(x, _l.Format("studio.videos.filters.remove", text));
+        x.OnClicked += (_, _) => remove();
+        chip.Append(x);
+        return chip;
+    }
+
+    /// <summary>A menu row: a leading check on the chosen value, so the choice reads before the label (and mirrors in Arabic).</summary>
+    private Gtk.Button Row(string text, bool chosen, Action pick, Gtk.Popover? close)
+    {
+        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        var check = Gtk.Image.NewFromIconName("object-select-symbolic");
+        check.SetOpacity(chosen ? 1 : 0);
+        row.Append(check);
+        var label = Gtk.Label.New(text);
+        label.SetXalign(0);
+        label.SetHexpand(true);
+        row.Append(label);
+        var b = Gtk.Button.New();
+        b.SetChild(row);
+        b.AddCssClass("flat");
+        // A screen reader hears the chosen one as chosen
+        Ui.SayButton(b, chosen ? _l.Format("studio.videos.filters.chip", text, "✓") : text);
+        b.OnClicked += (_, _) =>
+        {
+            close?.Popdown();
+            pick();
+        };
+        return b;
+    }
+
+    private void StatusChoices(Gtk.Box items, Gtk.Popover? popover = null)
+    {
+        popover ??= items.GetAncestor(Gtk.Popover.GetGType()) as Gtk.Popover;
+        foreach (var choice in _vm.ListChoices)
+        {
+            if (choice.SeparatorBefore) items.Append(Gtk.Separator.New(Gtk.Orientation.Horizontal));
+            var name = _l[choice.LabelKey];
+            var text = choice.Count is { } n ? _l.Format("studio.videos.statusCount", name, n) : name;
+            items.Append(Row(text, choice.Selected, () => _vm.ChooseList(choice), popover));
+        }
+    }
+
+    private void FilterChoices(Gtk.Box items, VideoFilterKey key, Gtk.Popover? popover = null)
+    {
+        popover ??= items.GetAncestor(Gtk.Popover.GetGType()) as Gtk.Popover;
+        var choices = _vm.Choices(key);
+        for (var i = 0; i < choices.Count; i++)
+        {
+            var index = i;
+            items.Append(Row(choices[i].Text.In(_l), choices[i].Selected, () => _vm.Choose(key, index), popover));
+        }
+    }
+
+    /// <summary>
+    /// The Filter menu: every category (Status first, each with its value when set), then the yes/no filters. A category's
+    /// choices open beside the menu (the end side; the start side in Arabic), never over it. Choosing applies at once.
+    /// </summary>
+    private void ShowFilterMenu()
+    {
+        var items = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        items.SetSizeRequest(240, -1);
+        _statusCategory = Category("status", _l["studio.videos.filters.status"], _vm.StatusIsSet ? _l[VideosViewModel.ListLabelKey(_vm.ShowingDeleted ? null : _vm.Status)] : null,
+            (box, popover) => StatusChoices(box, popover));
+        items.Append(_statusCategory);
+        var offered = _vm.OfferedFilters;
+        foreach (var k in offered.Where(k => !VideosViewModel.IsToggle(k)))
+        {
+            var value = _vm.IsSet(k) ? _vm.Choices(k).First(c => c.Selected).Text.In(_l) : null;
+            items.Append(Category(k.ToString().ToLowerInvariant(), _l[VideosViewModel.NameKey(k)], value, (box, popover) => FilterChoices(box, k, popover)));
+        }
+
+        var toggles = offered.Where(VideosViewModel.IsToggle).ToList();
+        if (toggles.Count > 0) items.Append(Gtk.Separator.New(Gtk.Orientation.Horizontal));
+        foreach (var k in toggles) items.Append(Row(_vm.MenuText(k).In(_l), _vm.IsSet(k), () => _vm.Choose(k, 0), _filterPopover));
+        _filterPopover.SetChild(items);
+    }
+
+    private Gtk.MenuButton? _statusCategory;
+
+    /// <summary>A category of the Filter menu: its name, its value while set, and an arrow; its choices open beside the menu.</summary>
+    private Gtk.MenuButton Category(string id, string name, string? value, Action<Gtk.Box, Gtk.Popover> choices)
+    {
+        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        var label = Gtk.Label.New(name);
+        label.SetXalign(0);
+        label.SetHexpand(true);
+        row.Append(label);
+        if (value != null)
+        {
+            var v = Ui.Label(value, dim: true);
+            v.SetWrap(false);
+            row.Append(v);
+        }
+
+        // GTK turns this arrow itself in a right-to-left page
+        row.Append(Gtk.Image.NewFromIconName("go-next-symbolic"));
+        var b = Gtk.MenuButton.New();
+        b.SetChild(row);
+        b.SetHasFrame(false);
+        b.SetAlwaysShowArrow(false);
+        b.SetName("Filter_" + id);
+        b.SetDirection(_l.IsRtl ? Gtk.ArrowType.Left : Gtk.ArrowType.Right);
+        Ui.Named(b, value == null ? name : _l.Format("studio.videos.filters.chip", name, value));
+        Ui.Say(b, value == null ? name : _l.Format("studio.videos.filters.chip", name, value));
+        var sub = Gtk.Popover.New();
+        sub.AddCssClass("filter-menu");
+        sub.SetHasArrow(false);
+        var box = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        box.SetSizeRequest(200, -1);
+        sub.SetChild(box);
+        sub.OnShow += (_, _) =>
+        {
+            Ui.Clear(box);
+            choices(box, _filterPopover);
+        };
+        b.SetPopover(sub);
+        return b;
+    }
+
+    private void ShowSortMenu()
+    {
+        var items = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        foreach (var sort in VideosViewModel.Sorts)
+        {
+            items.Append(Row(_l[VideosViewModel.SortKey(sort)], sort == _vm.Sort, () => _vm.ChooseSort(sort), _sortPopover));
+        }
+
+        _sortPopover.SetChild(items);
     }
 
     /// <summary>The list and its filters, or Recently deleted.</summary>
     private void RenderMode()
     {
         var list = !_vm.ShowingDeleted;
-        _filters.SetVisible(list);
-        _clear.SetVisible(list && _vm.IsFiltered);
         _all.SetVisible(list);
         _list.SetVisible(list && _vm.Items.Count > 0);
         _deletedCard?.SetVisible(_vm.ShowingDeleted);
         _more.SetVisible(list && _vm.HasMore);
         RenderEmpty();
         RenderSelection();
-    }
-
-    private void AddFilter(string name, string[] options, Action<int> chosen)
-    {
-        var box = Gtk.DropDown.NewFromStrings(options);
-        Ui.Named(box, _l["studio.videos.filters." + name]);
-        box.OnNotify += (_, e) =>
-        {
-            if (e.Pspec.GetName() == "selected") chosen((int)Math.Min(box.GetSelected(), (uint)(options.Length - 1)));
-        };
-        _filterBoxes.Add(box);
-        _filters.Append(box);
     }
 
     private void LoadMoreIfNear()
@@ -570,6 +804,36 @@ public sealed class VideosPage
             case "reupload-review-find":
                 _ = RunReuploadSceneAsync(scene);
                 break;
+            // The filter bar (owner review): three filters set; the Filter menu and its Status page; Needs attention
+            // with its reason chips; Has duplicates.
+            case "filters-three":
+                FiltersThree();
+                break;
+            case "filters-menu":
+                GLib.Functions.TimeoutAdd(0, 1500, () =>
+                {
+                    _filterButton.Popup();
+                    return false;
+                });
+                break;
+            case "filters-status":
+                GLib.Functions.TimeoutAdd(0, 1500, () =>
+                {
+                    _filterButton.Popup();
+                    GLib.Functions.TimeoutAdd(0, 300, () =>
+                    {
+                        _statusCategory?.Popup();
+                        return false;
+                    });
+                    return false;
+                });
+                break;
+            case "attention":
+                _vm.ShowStatus(StudioContentStatus.NeedsAttention);
+                break;
+            case "duplicates-filter":
+                _vm.Choose(VideoFilterKey.Duplicates, 0);
+                break;
             case "processing":
             case "failed":
             case "scheduled":
@@ -589,6 +853,17 @@ public sealed class VideosPage
             }
         }
     }
+
+    /// <summary>The "three filters" frame: Visibility: Public, Type: Videos, Uploaded: Last 90 days (all within the demo's videos).</summary>
+    private void FiltersThree()
+    {
+        _vm.Choose(VideoFilterKey.Visibility, 1);
+        _vm.Choose(VideoFilterKey.Type, 1);
+        _vm.Choose(VideoFilterKey.Uploaded, 3);
+    }
+
+    /// <summary>CI: how many chips the filter bar shows.</summary>
+    public int ChipCount => _vm.ChipCount;
 
     /// <summary>CI: Recently deleted is chosen and its card is shown.</summary>
     public bool DeletedIsShown => _vm.ShowingDeleted && _deletedCard?.GetVisible() == true;
@@ -610,8 +885,6 @@ public sealed class VideosPage
         _selectMatching.SetLabel(_vm.SelectingAll ? _l["studio.bulk.loadingMatching"] : _l.Format("studio.bulk.selectAllMatching", _vm.MatchingCount is { } m ? _l.Number(m) : "…"));
         Ui.Status(_limit, over ? _l.Format("studio.bulk.otherActionsLimit", VideosViewModel.MaxOtherSelection) : null);
         InBar(_limit, over);
-        _hasSuggestion.SetVisible(_vm.Can("video.edit"));
-        _selectSuggestions.SetVisible(_vm.Can("video.edit"));
         _selectSuggestions.SetSensitive(!_vm.SelectingAll);
         RenderReprocess();
     }
@@ -681,10 +954,10 @@ public sealed class VideosPage
         // and bottom (the lantern and the channel mark) at widths where the card is wide and short.
         thumb.SetSizeRequest(-1, _thumbHeight);
         _thumbBoxes.Add(thumb);
-        var (pillKey, tone) = VideoBadge.Of(v);
+        // As web's row: the status in the text colour, never a tone of its own
+        var (pillKey, _) = VideoBadge.Of(v);
         var pill = Gtk.Label.New(_l[pillKey]);
         pill.AddCssClass("pill-tag");
-        pill.AddCssClass(tone switch { VideoBadge.Tone.Bad => "bad", VideoBadge.Tone.Busy => "busy", VideoBadge.Tone.Public => "good", _ => "quiet" });
         pill.SetHalign(Gtk.Align.End);
         pill.SetValign(Gtk.Align.Start);
         thumb.AddOverlay(pill);
@@ -738,6 +1011,7 @@ public sealed class VideosPage
         var actions = _vm.ActionsFor(v);
         if (VideosViewModel.FailureKey(v) is { } failure && _l[failure] != failure) body.Append(Ui.Label(_l[failure], dim: true));
         if (v.CaptionTitleReady && actions.Contains(RowAction.Edit)) body.Append(Ui.Label(_l["studio.captionTitles.bulkReady"], dim: true));
+        if (v.Attention.Count > 0) body.Append(AttentionChips(v));
         var footer = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
         if (actions.Contains(RowAction.ProcessAgain))
         {
@@ -796,6 +1070,56 @@ public sealed class VideosPage
         };
         return card;
     }
+
+    /// <summary>
+    /// Why the video needs attention: one small chip per reason, most blocking first, each opening where it is fixed
+    /// (the list with its recovery, the edit page at that section, or the duplicate's comparison).
+    /// </summary>
+    private Gtk.Widget AttentionChips(StudioVideo v)
+    {
+        var chips = Gtk.FlowBox.New();
+        chips.SetSelectionMode(Gtk.SelectionMode.None);
+        chips.SetColumnSpacing(4);
+        chips.SetRowSpacing(4);
+        chips.SetMaxChildrenPerLine(4);
+        chips.SetHomogeneous(false);
+        Ui.Named(chips, _l["studio.videos.attention.label"]);
+        foreach (var reason in v.Attention)
+        {
+            var text = _l[VideosViewModel.ReasonKey(reason)];
+            var chip = Gtk.Button.New();
+            chip.SetChild(IconLabel("dialog-warning-symbolic", text));
+            chip.AddCssClass("attention-chip");
+            chip.SetName("Attention_" + StudioAttention.Wire(reason));
+            Ui.Named(chip, _l.Format("studio.videos.attention.fix", text));
+            chip.OnClicked += (_, _) => _ = FixAsync(v, reason);
+            chips.Append(chip);
+        }
+
+        return chips;
+    }
+
+    /// <summary>Opens where a reason is fixed (web's attentionHref).</summary>
+    private async Task FixAsync(StudioVideo v, StudioAttentionReason reason)
+    {
+        var fix = AttentionFix.For(reason);
+        switch (fix.Kind)
+        {
+            case AttentionFixKind.ShowList:
+                _vm.ShowStatus(fix.List);
+                break;
+            case AttentionFixKind.Duplicates:
+                OpenDuplicates?.Invoke(v.DuplicateGroupId);
+                break;
+            default:
+                await EditAsync(v);
+                Editor?.ScrollToSection(fix.Section);
+                break;
+        }
+    }
+
+    /// <summary>"Possible duplicate": the window opens Duplicates at that group's comparison (or the list without one).</summary>
+    public Action<string?>? OpenDuplicates { get; set; }
 
     private async Task LoadThumbAsync(string url)
     {

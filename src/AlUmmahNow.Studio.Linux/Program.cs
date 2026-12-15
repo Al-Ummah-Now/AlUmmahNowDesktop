@@ -399,6 +399,12 @@ app.OnActivate += (_, _) =>
     var playlists = new PlaylistsPage(localizer, playlistsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
     var duplicatesVm = new DuplicatesViewModel(shell, duplicatesApi);
     var duplicatesPage = new DuplicatesPage(localizer, duplicatesVm, window.Window);
+    // A video's "Possible duplicate" opens Duplicates at that group's comparison
+    videos.OpenDuplicates = groupId =>
+    {
+        window.ShowPage(StudioPages.Duplicates);
+        if (groupId != null) _ = duplicatesVm.OpenGroupAsync(groupId);
+    };
     var socialVm = new SocialViewModel(shell, socialApi)
     {
         // A network's sign-in page, a profile or a posted item; the demo never opens anything
@@ -806,6 +812,8 @@ app.OnActivate += (_, _) =>
                 && (scene != "allvideos" || videos.ListIsWhole)
                 // Re-upload: the review, and "Find file" with the video's file found by name
                 && (!scene.StartsWith("reupload-", StringComparison.Ordinal) || (scene == "reupload-review" ? videos.ReviewShown : videos.FindShown))
+                // The filter bar: three chips set, with videos left to show
+                && (scene != "filters-three" || (videos.ChipCount == 3 && videos.BarIsOneLine))
                 // The editor's captions: both tracks of a language and an import waiting, scrolled into view
                 && (scene != "subtitle-tracks" || videos.Editor?.SubtitleTracksShown == true);
             // Settings pinned at the bottom of the sidebar, every page above it and reachable (0.1.7: pages under Settings)
@@ -816,7 +824,7 @@ app.OnActivate += (_, _) =>
             var updateWrong = updateScene?.Wrong(updateViews);
             pass = pass && updateWrong == null;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
-            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} sidebar='{sidebarProblem}' RESULT {(pass ? "PASS" : "FAIL")}");
+            Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} chips={videos.ChipCount} barOneLine={videos.BarIsOneLine} sidebar='{sidebarProblem}' RESULT {(pass ? "PASS" : "FAIL")}");
             exitCode = pass ? 0 : 3;
             app.Quit();
             return false;

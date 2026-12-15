@@ -29,6 +29,7 @@ public sealed class VideoEditPage
     private readonly Dictionary<string, Gtk.Button> _translateButtons = new();
     private readonly Gtk.ScrolledWindow _scroll = Gtk.ScrolledWindow.New();
     private Gtk.Box? _subtitles;
+    private Gtk.Widget? _thumbnail;
     private bool _syncing;
     private bool _built;
 
@@ -204,7 +205,7 @@ public sealed class VideoEditPage
 
         _body.Append(Main(Processing));
         _body.Append(Titles());
-        _body.Append(Main(Thumbnail));
+        _body.Append(_thumbnail = Main(Thumbnail));
         _body.Append(TagsSection());
         _body.Append(Main(Category));
         _body.Append(Main(Playlists));
@@ -1528,6 +1529,25 @@ public sealed class VideoEditPage
 
             _vm.TitleEn += " ";
             _ = BackAsync();
+            return false;
+        });
+    }
+
+    /// <summary>
+    /// Needs attention: the edit page opened at the section that fixes the reason (web's #video-edit-thumbnail and
+    /// #video-edit-subtitles), once the page is built and laid out.
+    /// </summary>
+    public void ScrollToSection(AlUmmahNow.Studio.Videos.EditSection section)
+    {
+        if (section == AlUmmahNow.Studio.Videos.EditSection.Top) return;
+        var tries = 0;
+        GLib.Functions.TimeoutAdd(0, 100, () =>
+        {
+            Gtk.Widget? target = section == AlUmmahNow.Studio.Videos.EditSection.Captions ? _subtitles : _thumbnail;
+            if (!_built || target == null || _scroll.GetVadjustment() is not { } v) return ++tries < 150;
+            if (!target.TranslateCoordinates(_body, 0, 0, out _, out var y) || y <= 0 || v.GetUpper() <= v.GetPageSize()) return ++tries < 150;
+            v.SetValue(Math.Min(y - 12, v.GetUpper() - v.GetPageSize()));
+            target.ChildFocus(Gtk.DirectionType.TabForward);
             return false;
         });
     }

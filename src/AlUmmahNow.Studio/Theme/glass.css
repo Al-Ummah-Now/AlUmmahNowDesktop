@@ -227,3 +227,19 @@ button.post-type:checked { background-color: alpha(@fanous_primary, 0.14); box-s
 
 .pill-tag.inline { margin: 0; }
 .danger-card { border: 1px solid alpha(#ff6b5e, 0.55); }
+/* Videos' one filter bar (web .aun-filter): a set filter is a chip on the control surface with a 2px primary edge, a
+   14% primary tint and semibold text; Filter and Sort are quiet buttons; × removes only that chip. */
+.filter-bar menubutton > button { min-height: 32px; padding: 2px 10px; }
+.filter-chip { border-radius: 999px; border: 2px solid @fanous_primary_edge; background-color: alpha(@fanous_primary, 0.14); }
+.filter-chip label { font-weight: 600; }
+.filter-chip menubutton.chip-open > button, .filter-chip > label { min-height: 28px; padding: 0 2px 0 12px; background: none; border: none; box-shadow: none; }
+.filter-chip menubutton.chip-open > button:dir(rtl), .filter-chip > label:dir(rtl) { padding: 0 12px 0 2px; }
+.filter-chip menubutton.chip-open > button:hover { text-decoration: underline; }
+.filter-chip button.chip-remove { min-width: 28px; min-height: 28px; padding: 0; border-radius: 999px; background: none; border: none; box-shadow: none; }
+.filter-chip button.chip-remove:hover { background-color: alpha(@fanous_primary, 0.22); }
+.filter-menu button { min-height: 32px; }
+/* A reason chip, as web's: a warning mark and the reason in the text colour, on the page's surface, a primary edge */
+button.attention-chip { min-height: 24px; padding: 1px 9px 1px 7px; border-radius: 999px; font-size: 0.82em; font-weight: 500; color: @fanous_text_primary; background-color: @fanous_background; border: 1px solid @fanous_primary_edge; box-shadow: none; }
+button.attention-chip:dir(rtl) { padding: 1px 7px 1px 9px; }
+button.attention-chip:hover { background-color: alpha(@fanous_primary, 0.12); }
+/* Needs attention: one small chip per reason on a card, each a link to where it is fixed. */

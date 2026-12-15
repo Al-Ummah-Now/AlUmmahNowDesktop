@@ -244,6 +244,40 @@ public sealed class DemoTransport : IApiTransport
         return "published";
     }
 
+    /// <summary>The demo's open duplicate group (DemoDuplicatesApi): its rows' "Possible duplicate" opens it.</summary>
+    public const string DemoDuplicateGroup = "dup-g1";
+
+    /// <summary>
+    /// Why a demo video needs attention, as api-videos derives it (studio-attention.ts), in its order: failed and not
+    /// approved from the status, stuck while processing over 2 hours, and a few seeded ones (a failed caption job, an
+    /// open duplicate pair, a flagged thumbnail) so the reasons and the Has duplicates filter have rows.
+    /// </summary>
+    private List<string> AttentionOf(Dictionary<string, object?> video)
+    {
+        var reasons = new List<string>();
+        var status = StudioStatusOf(video);
+        var id = (string)video["id"]!;
+        if (status == "failed") reasons.Add("failed");
+        if (status == "not_approved") reasons.Add("not_approved");
+        if (status == "processing" && video["dateCreated"] is string created
+            && DateTime.TryParse(created, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var since)
+            && since < _today.AddHours(-2)) reasons.Add("stuck");
+        if (id is "demo-v4" or "owner-v03") reasons.Add("caption_failed");
+        if (id is "demo-v6" or "owner-v08") reasons.Add("thumbnail_mismatch");
+        if (id is "demo-v1" or "demo-v3" or "owner-v05" or "owner-v06") reasons.Add("duplicate");
+        return reasons;
+    }
+
+    /// <summary>The API's uploaded filter: created within the last 7, 30, 90 or 365 days.</summary>
+    private bool UploadedWithin(Dictionary<string, object?> video, string uploaded)
+    {
+        var days = uploaded switch { "7d" => 7, "30d" => 30, "90d" => 90, "365d" => 365, _ => 0 };
+        if (days == 0) return true;
+        return video["dateCreated"] is string created
+            && DateTime.TryParse(created, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var at)
+            && at >= _today.AddDays(-days);
+    }
+
     /// <summary>The API's duration filter: short under 4 minutes, medium 4 to 20, long over 20.</summary>
     private static bool DurationIs(Dictionary<string, object?> video, string duration)
     {
@@ -315,7 +349,11 @@ public sealed class DemoTransport : IApiTransport
                 // As api-videos: one status (default published), its filters, `limit` rows and an offset cursor (null after the last page).
                 string Q(string key) => r.Query.TryGetValue(key, out var value) ? value : "";
                 var status = Q("status") is { Length: > 0 } s ? s : "published";
-                var rows = _videos.Where(v => (string)v["channelId"]! == r.PathParams["id"] && StudioStatusOf(v) == status)
+                // all: every video; needs_attention: every video with a reason, whatever its status
+                var rows = _videos.Where(v => (string)v["channelId"]! == r.PathParams["id"]
+                        && (status == StudioContent.AllWire || (status == StudioContent.NeedsAttentionWire ? AttentionOf(v).Count > 0 : StudioStatusOf(v) == status)))
+                    .Where(v => Q("duplicates") != "true" || AttentionOf(v).Contains("duplicate"))
+                    .Where(v => Q("uploaded") is not { Length: > 0 } up || UploadedWithin(v, up))
                     .Where(v => Q("q").Trim() is var q && Matches(v, q))
                     .Where(v => Q("visibility") is not ("public" or "private") || (Q("visibility") == "public") == (bool)v["isPublic"]!)
                     .Where(v => Q("type") is not ("videos" or "shorts") || (Q("type") == "shorts") == (v.TryGetValue("isShort", out var sh) && sh is true))
@@ -332,14 +370,23 @@ public sealed class DemoTransport : IApiTransport
                 var list = rows.ToList();
                 var limit = int.TryParse(Q("limit"), out var n) && n > 0 ? Math.Min(n, 100) : 30;
                 var from = int.TryParse(Q("cursor"), out var o) && o > 0 ? o : 0;
-                var items = list.Skip(from).Take(limit).Select(v => new Dictionary<string, object?>(v) { ["studioStatus"] = StudioStatusOf(v) }).ToList();
+                var items = list.Skip(from).Take(limit).Select(v =>
+                {
+                    var row = new Dictionary<string, object?>(v) { ["studioStatus"] = StudioStatusOf(v), ["attention"] = AttentionOf(v) };
+                    if (AttentionOf(v).Contains("duplicate")) row["duplicateGroupId"] = DemoDuplicateGroup;
+                    return row;
+                }).ToList();
                 var next = from + limit < list.Count ? (from + limit).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
                 return Json(new { success = true, result = new { items, cursor = next, indexComplete = true, reviewQueueMinutes = (int?)null } });
             }
 
             case "GET /api/channels/{id}/content/summary":
             {
-                var counts = StudioContent.Statuses.ToDictionary(StudioContent.Wire, w => _videos.Count(v => (string)v["channelId"]! == r.PathParams["id"] && StudioStatusOf(v) == StudioContent.Wire(w)));
+                var channelVideos = _videos.Where(v => (string)v["channelId"]! == r.PathParams["id"]).ToList();
+                var counts = StudioContent.Statuses.ToDictionary(StudioContent.Wire, w => channelVideos.Count(v => StudioStatusOf(v) == StudioContent.Wire(w)));
+                counts[StudioContent.AllWire] = channelVideos.Count;
+                counts[StudioContent.NeedsAttentionWire] = channelVideos.Count(v => AttentionOf(v).Count > 0);
+                counts[StudioContent.DuplicatesWire] = channelVideos.Count(v => AttentionOf(v).Contains("duplicate"));
                 return Json(new { success = true, result = new { counts, indexComplete = true } });
             }
 
