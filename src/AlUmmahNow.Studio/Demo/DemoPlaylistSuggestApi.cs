@@ -51,7 +51,7 @@ public sealed class DemoPlaylistSuggestApi : IPlaylistSuggestApi
     {
         // Fiqh of Purification: a series of 12 with every badge the review shows.
         var fiqh = Series("demo-s-fiqh", "rev-fiqh-1", "Fiqh of Purification", "فقه الطهارة", 12, 0, 937,
-            n => ("Fiqh of Purification — Lesson " + n, "فقه الطهارة – الدرس " + ArabicDigits(n)));
+            n => ("Fiqh of Purification — Part " + n, "فقه الطهارة – الجزء " + ArabicDigits(n)));
         Badge(fiqh, 3, m => m.Visibility = PlaylistSuggestVisibility.Private);
         Badge(fiqh, 6, m => m.IsDraft = true);
         Badge(fiqh, 9, m => m.ScheduledPublishAt = now.AddDays(3));
