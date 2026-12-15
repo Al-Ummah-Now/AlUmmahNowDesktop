@@ -162,13 +162,13 @@ public sealed class LayoutView
         ChannelSectionTypes.Shorts or "shorts_popular" => "phone-symbolic",
         ChannelSectionTypes.LiveStreams => "media-record-symbolic",
         "live_streams_past" => "media-playlist-repeat-symbolic",
-        ChannelSectionTypes.LikedVideos => "emblem-favorite-symbolic",
+        ChannelSectionTypes.LikedVideos => "aun-likes-symbolic",
         ChannelSectionTypes.SinglePlaylist => "view-list-symbolic",
         ChannelSectionTypes.MultiplePlaylists => "view-grid-symbolic",
         ChannelSectionTypes.CreatedPlaylists => "folder-symbolic",
         ChannelSectionTypes.FeaturedChannels => "video-display-symbolic",
         ChannelSectionTypes.SubscribedChannels => "system-users-symbolic",
-        ChannelSectionTypes.CommunityPosts => "chat-bubbles-symbolic",
+        ChannelSectionTypes.CommunityPosts => "user-available-symbolic",
         _ => "starred-symbolic",
     };
 }

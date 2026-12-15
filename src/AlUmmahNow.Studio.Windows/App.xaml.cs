@@ -1114,6 +1114,7 @@ public sealed partial class App : Application
 
                 var settled = true;
                 var timedOut = false;
+                var switches = LanternGlass.Switches(window.Window.Content);
                 if (captureShot)
                 {
                     settled = (placedPath == null || File.Exists(placedPath))
@@ -1121,6 +1122,8 @@ public sealed partial class App : Application
                         && updateActed
                         && window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 } content
                         && LanternGlass.ImagesAreLoaded(content)
+                        // Every switch drawn in its state, not still sliding to it (its words change at once)
+                        && switches.Moving == 0
                         && (demo ? shell.State == (act == "nochannel" ? ShellState.NoChannel : ShellState.Ready) : shell.State == ShellState.SignedOut)
                         && (act is not ("edit" or "bulk" or "delete" or "channels" or "schedulepick" or "schedulesoonpick" or "accounts" or "signout" or "channel-create" or "channel-leave" or "filters-menu" or "filters-status") || window.HasPopup)
                         && (act != "filters-status" || window.PopupCount >= 2)
@@ -1140,7 +1143,7 @@ public sealed partial class App : Application
                             StudioPages.Live => !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                             StudioPages.Comments => comments.IsSettled && (act != "comments-blocks" || window.HasPopup),
                             StudioPages.Duplicates => duplicatesPage.IsSettled,
-                            StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, act.Length == 0 ? "youtube" : act) && (act != "youtube-cancel" || window.HasPopup),
+                            StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, act.Length == 0 ? "youtube" : act) && youtubePage.IsSettled && (act != "youtube-cancel" || window.HasPopup),
                             StudioPages.Social => social.IsSettled,
                             StudioPages.Site => site.IsSettled,
                             StudioPages.General => general.IsSettled,
@@ -1190,7 +1193,7 @@ public sealed partial class App : Application
                 }
 
                 var updateLine = updateScene == null ? "" : $" update={updateScene.Name}:{updateWrong ?? "ok"}";
-                var shotLine = captureShot ? $" settled={settled} timedOut={timedOut} readyMs={Environment.TickCount64 - (placedAt ?? launchedAt)}" : "";
+                var shotLine = captureShot ? $" settled={settled} switches={switches.Switches} movingSwitches={switches.Moving} timedOut={timedOut} readyMs={Environment.TickCount64 - (placedAt ?? launchedAt)}" : "";
                 var captureLine = captureUpdate ? $" pid={Environment.ProcessId} hwnd={hwnd.ToInt64()} lang={localizer.Language} updatesScrolled={triedUpdateScroll}" : "";
                 var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} chips={videos.ChipCount} barOneLine={videos.BarIsOneLine} sidebar='{window.SidebarProblem}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
                 if (captureHold)

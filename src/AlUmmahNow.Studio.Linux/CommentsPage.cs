@@ -261,7 +261,7 @@ public sealed class CommentsPage
         meta.Append(name);
         meta.Append(Muted(RelativeTime.Ago(_l, c.CreatedAt, _now())));
         if (c.IsPinned) meta.Append(Chip("view-pin-symbolic", _l["studio.comments.pinned"]));
-        if (c.IsHearted) meta.Append(Chip("emblem-favorite-symbolic", _l["studio.comments.hearted"]));
+        if (c.IsHearted) meta.Append(Chip("aun-likes-symbolic", _l["studio.comments.hearted"]));
         main.Append(meta);
 
         var on = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);

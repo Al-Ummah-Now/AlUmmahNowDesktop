@@ -46,6 +46,20 @@ public static double DrawnShare(byte[] bgra, int stride, int width, int height, 
   }
   return (double)drawn / all;
 }
+// Of every second pixel from row 'top' down, the share that differs between two copies of the window.
+public static double ChangedShare(byte[] before, byte[] after, int stride, int width, int height, int top) {
+  if (height <= top || width < 1 || before.Length != after.Length) return 1;
+  long changed = 0, all = 0;
+  for (int y = top; y < height; y += 2) {
+    int row = y * stride;
+    for (int x = 0; x < width; x += 2) {
+      int i = row + x * 4;
+      if (Math.Abs(before[i] - after[i]) + Math.Abs(before[i + 1] - after[i + 1]) + Math.Abs(before[i + 2] - after[i + 2]) > 24) changed++;
+      all++;
+    }
+  }
+  return (double)changed / all;
+}
 "@
 }
 
@@ -171,9 +185,17 @@ try {
   $r.Left += 1; $r.Top += 1; $r.Right -= 1; $r.Bottom -= 1
   $w = $r.Right - $r.Left; $hgt = $r.Bottom - $r.Top
   # Studio's ready signal says its tree is laid out, not that the compositor has put that frame on screen: copied at
-  # once, a frame could be the bare window (its background and caption buttons). Copy until the content is there.
+  # once, a frame could be the bare window (its background and caption buttons), a picture not yet painted or a switch
+  # still sliding. Copy until the content is there and the window holds still: three copies 150 ms apart that differ
+  # in under 0.5% of their pixels (a placeholder becoming its picture is about 2%; a busy ring is well under). A window
+  # that never holds still within 8 s fails the shot, so no half-drawn frame is kept.
   $presentSw = [Diagnostics.Stopwatch]::StartNew()
   $drawn = 0.0
+  $changed = 1.0
+  $still = 0
+  $previous = $null
+  $presented = $false
+  $held = $false
   while ($true) {
     $bmp = New-Object System.Drawing.Bitmap $w, $hgt
     try {
@@ -189,12 +211,29 @@ try {
         [Runtime.InteropServices.Marshal]::Copy($bits.Scan0, $bytes, 0, $bytes.Length)
         # Below the 48-pixel title bar, whose caption buttons are drawn even when the content is not.
         $drawn = [AunShot.Pixels]::DrawnShare($bytes, $bits.Stride, $w, $hgt, 48)
+        $stride = $bits.Stride
       } finally {
         $bmp.UnlockBits($bits)
       }
       # A presented page draws far more than this (the sparsest review frame draws about 7% of its pixels).
       $presented = $drawn -ge 0.01
-      if ($presented -or $presentSw.Elapsed.TotalSeconds -ge 5) {
+      if ($presented) {
+        if ($null -ne $previous) {
+          $changed = [AunShot.Pixels]::ChangedShare($previous, $bytes, $stride, $w, $hgt, 48)
+          $still = if ($changed -lt 0.005) { $still + 1 } else { 0 }
+        }
+        $previous = $bytes
+        $held = $still -ge 2
+      } else {
+        $still = 0
+        $previous = $null
+      }
+      if ($held) {
+        $bmp.Save($pngFile, [System.Drawing.Imaging.ImageFormat]::Png)
+        break
+      }
+      if ($presentSw.Elapsed.TotalSeconds -ge 8) {
+        # Kept for the log's reader; the shot fails below.
         $bmp.Save($pngFile, [System.Drawing.Imaging.ImageFormat]::Png)
         break
       }
@@ -202,11 +241,14 @@ try {
       $bmp.Dispose()
     }
     if ($p.HasExited) { throw "FAST-FAIL: Studio exited before its content was on screen for $Name (exit=$($p.ExitCode))" }
-    Start-Sleep -Milliseconds 100
+    Start-Sleep -Milliseconds 150
   }
   $presentElapsed = $presentSw.Elapsed.TotalSeconds
   if (-not $presented) {
     throw "FAST-FAIL: Frame $Name is blank on screen $([math]::Round($presentElapsed, 2))s after Studio was ready (drawn=$([math]::Round($drawn, 4)))"
+  }
+  if (-not $held) {
+    throw "FAST-FAIL: Frame $Name never held still on screen in $([math]::Round($presentElapsed, 2))s after Studio was ready (last change=$([math]::Round($changed, 4)))"
   }
 
   if ($Scene -eq "diagnostics") {
