@@ -544,6 +544,11 @@ public sealed class PlaylistsPage
             view.SetWrapMode(Gtk.WrapMode.WordChar);
             view.SetAcceptsTab(false);
             view.SetSizeRequest(-1, 72);
+            // Inner padding like the other Studio text areas, so the text does not touch the field's edge.
+            view.SetTopMargin(6);
+            view.SetBottomMargin(6);
+            view.SetLeftMargin(8);
+            view.SetRightMargin(8);
             view.AddCssClass("card");
             if (rtl) Ui.SetTextDirection(view, rtl: true);
             view.GetBuffer().OnChanged += (b, _) =>
