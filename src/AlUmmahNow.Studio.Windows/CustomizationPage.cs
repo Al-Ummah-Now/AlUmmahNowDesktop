@@ -6,6 +6,7 @@ using AlUmmahNow.Studio.Customization;
 using AlUmmahNow.Studio.Demo;
 #endif
 using AlUmmahNow.Studio.Shell;
+using AlUmmahNow.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -120,7 +121,7 @@ internal sealed class CustomizationPage
         toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _editMode = new ToggleSwitch { Header = l["studio.profile.editMode"], IsOn = true };
+        _editMode = new ToggleSwitch { Header = l["studio.profile.editMode"], IsOn = true }.Labelled(k => l[k]);
         ToolTipService.SetToolTip(_editMode, l["studio.profile.editModeHelp"]);
         AutomationProperties.SetHelpText(_editMode, l["studio.profile.editModeHelp"]);
         _editMode.Toggled += (_, _) =>

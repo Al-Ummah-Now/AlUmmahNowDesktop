@@ -12,6 +12,7 @@ using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.Updates.Views;
+using AlUmmahNow.Windowing;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -359,8 +360,7 @@ public sealed partial class Shell
         var reports = new ToggleSwitch
         {
             Header = _localizer["settings.crashReports"], IsOn = _settings.SendCrashReports,
-            OnContent = _localizer["updates.on"], OffContent = _localizer["updates.off"],
-        };
+        }.Labelled(k => _localizer[k]);
         AutomationName(reports, _localizer["settings.crashReports"]);
         reports.Toggled += (_, _) =>
         {
