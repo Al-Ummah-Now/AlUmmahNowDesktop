@@ -64,7 +64,7 @@ public sealed class DemoVideoEdit : IVideoEditApi, IUploadFormApi
             {
                 extra.Chapters.Add(new VideoChapter { Id = "c1", StartTime = 0, EndTime = 300, Title = english ? "Introduction" : "المقدمة" });
                 extra.Chapters.Add(new VideoChapter { Id = "c2", StartTime = 300, EndTime = 1500, Title = english ? "The people of the cave" : "أصحاب الكهف" });
-                extra.Chapters.Add(new VideoChapter { Id = "c3", StartTime = 1500, EndTime = 2675, Title = english ? "Lessons" : "الفوائد" });
+                extra.Chapters.Add(new VideoChapter { Id = "c3", StartTime = 1500, EndTime = 2675, Title = english ? "Takeaways" : "الفوائد" });
             }
 
             _extra[videoId] = extra;

@@ -20,7 +20,7 @@ if (-not $List) {
   ./scripts/set-resolution.ps1 1920 1080
   New-Item -ItemType Directory -Force artifacts/studio/media | Out-Null
   New-Item -ItemType Directory -Force watched | Out-Null
-  [IO.File]::WriteAllBytes("$watch/lecture-one.mp4", (New-Object byte[] 2000000))
+  [IO.File]::WriteAllBytes("$watch/reminder-one.mp4", (New-Object byte[] 2000000))
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc=duration=5:size=640x360:rate=30 -f lavfi -i sine=frequency=440:duration=5 -c:v libx264 -pix_fmt yuv420p -c:a aac source.mp4
   # Editor sources: an English and an Arabic file name, so clip labels are checked in both directions.
   New-Item -ItemType Directory -Force editor | Out-Null
@@ -28,7 +28,7 @@ if (-not $List) {
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=duration=3:size=640x360:rate=30 -f lavfi -i sine=frequency=660:duration=3 -c:v libx264 -pix_fmt yuv420p -c:a aac "$editor/سوق دمشق.mp4"
   $env:AUN_EDITOR_FILES = "$editor/opening.mp4|$editor/سوق دمشق.mp4"
   New-Item -ItemType Directory -Force staged | Out-Null
-  foreach ($n in "درس 1.mp4","درس 2.mp4","lesson 10.mp4") { [IO.File]::WriteAllBytes("$stage/$n", (New-Object byte[] 1500000)) }
+  foreach ($n in "مرئي 1.mp4","مرئي 2.mp4","video 10.mp4") { [IO.File]::WriteAllBytes("$stage/$n", (New-Object byte[] 1500000)) }
   # Upload parity (§15): real, decodable files, so the thumbnail frames are read from them.
   New-Item -ItemType Directory -Force staged-parity | Out-Null
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=duration=6:size=1280x720:rate=30 -f lavfi -i sine=frequency=440:duration=6 -c:v libx264 -pix_fmt yuv420p -c:a aac "$parity/Friday khutbah, gratitude.mp4"

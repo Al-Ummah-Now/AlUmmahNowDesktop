@@ -30,17 +30,17 @@ public sealed class DemoStudioProfile : IStudioProfileApi
             Id = "demo-c1",
             Name = "Noor Channel",
             NameLocalized = new Dictionary<string, string> { ["en"] = "Noor Channel", ["ar"] = "قناة النور" },
-            Description = "Lessons in tafsir, seerah and fiqh, every week.",
+            Description = "Videos on tafsir, seerah and fiqh, every week.",
             DescriptionLocalized = new Dictionary<string, string>
             {
-                ["en"] = "Lessons in tafsir, seerah and fiqh, every week.",
-                ["ar"] = "دروس في التفسير والسيرة والفقه، كل أسبوع.",
+                ["en"] = "Videos on tafsir, seerah and fiqh, every week.",
+                ["ar"] = "مرئيات في التفسير والسيرة والفقه، كل أسبوع.",
             },
             Handle = "alnoor",
             Links = new[]
             {
                 new ChannelLink(language == "ar" ? "موقع المسجد" : "Masjid website", "https://example.org"),
-                new ChannelLink(language == "ar" ? "جدول الدروس" : "Lesson timetable", "https://example.org/lessons"),
+                new ChannelLink(language == "ar" ? "جدول البث المباشر" : "Live stream schedule", "https://example.org/schedule"),
             },
             ContactEmail = "noor@example.org",
             Location = language == "ar" ? "القاهرة، مصر" : "Cairo, Egypt",

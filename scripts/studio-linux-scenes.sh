@@ -5,7 +5,7 @@ studio_shard_init "$@"
 
 if [[ $studio_list == false ]]; then
   mkdir -p artifacts/studio/media watched
-  truncate -s 2000000 watched/lecture-one.mp4 watched/lecture-two.mov
+  truncate -s 2000000 watched/reminder-one.mp4 watched/reminder-two.mov
   gst-launch-1.0 -e videotestsrc num-buffers=150 ! video/x-raw,width=640,height=360,framerate=30/1 ! x264enc ! mp4mux name=m ! filesink location=$PWD/source.mp4 \
     audiotestsrc num-buffers=220 ! audioconvert ! avenc_aac ! m.
   # Editor sources: an English and an Arabic file name, so clip labels are checked in both directions.
@@ -14,7 +14,7 @@ if [[ $studio_list == false ]]; then
   gst-launch-1.0 -e videotestsrc pattern=ball num-buffers=90 ! video/x-raw,width=640,height=360,framerate=30/1 ! x264enc ! mp4mux name=m ! filesink location="$PWD/editor/سوق دمشق.mp4" \
     audiotestsrc wave=ticks num-buffers=140 ! audioconvert ! avenc_aac ! m.
   export AUN_EDITOR_FILES="$PWD/editor/opening.mp4|$PWD/editor/سوق دمشق.mp4"
-  mkdir -p staged && truncate -s 1500000 "staged/درس 1.mp4" "staged/درس 2.mp4" "staged/lesson 10.mp4"
+  mkdir -p staged && truncate -s 1500000 "staged/مرئي 1.mp4" "staged/مرئي 2.mp4" "staged/video 10.mp4"
   mkdir -p staged-real && cp source.mp4 "staged-real/Friday khutbah, gratitude.mp4" && cp source.mp4 "staged-real/خطبة الجمعة، الشكر.mp4"
   mkdir -p real && cp source.mp4 real/talk.mp4
 fi

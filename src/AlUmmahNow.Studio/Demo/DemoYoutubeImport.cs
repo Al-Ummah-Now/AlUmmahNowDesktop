@@ -67,7 +67,7 @@ public sealed class DemoYoutubeImport : IYoutubeImportApi, IImportUploadApi
         new("Hd5wK1nDnS8", "Hadith of the week: kindness", "حديث الأسبوع: الرفق", 20, 312),
         new("Tf2kHf8Al3k", "Tafsir of Surah Al-Kahf, part 2", "تفسير سورة الكهف، الجزء الثاني", 27, 3125),
         new("Kh9rMd1Ns5q", "Friday khutbah: patience", "خطبة الجمعة: الصبر", 34, 1702),
-        new("Ar1bVr6Lz0p", "Arabic lesson 12: verbs", "درس العربية ١٢: الأفعال", 41, 1460, "unlisted"),
+        new("Ar1bVr6Lz0p", "Arabic grammar 12: verbs", "النحو العربي ١٢: الأفعال", 41, 1460, "unlisted"),
         new("Se4rAh5pT1y", "Seerah, part 3: Taif", "السيرة، الجزء الثالث: الطائف", 48, 2588),
         new("St0rYk1dZ9m", "The honest merchant", "التاجر الأمين", 55, 540, Kids: true),
         new("Ei2dPr4yR8n", "Eid prayer reminders", "تذكير بصلاة العيد", 1, 420, "private", Scheduled: true),
