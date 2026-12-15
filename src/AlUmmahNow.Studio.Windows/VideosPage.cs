@@ -618,7 +618,9 @@ internal sealed class VideosPage
             syncing = true;
             foreach (var (box, match) in boxes) box.IsChecked = review.IsChecked(match);
             syncing = false;
-            dialog.PrimaryButtonText = _l.Format("studio.videos.reupload.upload", review.CheckedCount);
+            // While a file is being found the finder's Back and Use are the only actions: no text hides a dialog button
+            dialog.PrimaryButtonText = finder == null ? _l.Format("studio.videos.reupload.upload", review.CheckedCount) : "";
+            dialog.CloseButtonText = finder == null ? _l["common.cancel"] : "";
             dialog.IsPrimaryButtonEnabled = review.CheckedCount > 0 && finder == null;
         }
 

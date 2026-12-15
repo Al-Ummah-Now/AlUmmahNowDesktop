@@ -1047,8 +1047,10 @@ public sealed class VideosPage
             syncing = true;
             foreach (var (box, match) in boxes) box.SetActive(review.IsChecked(match));
             syncing = false;
+            // While a file is being found the finder's Back and Use are the only actions (no response row)
+            if (_findView != null) return;
             dialog.SetResponseLabel("ok", _l.Format("studio.videos.reupload.upload", review.CheckedCount));
-            dialog.SetResponseEnabled("ok", review.CheckedCount > 0 && pages.GetVisibleChildName() != "find");
+            dialog.SetResponseEnabled("ok", review.CheckedCount > 0);
         }
 
         void Heading(string text)
@@ -1169,7 +1171,10 @@ public sealed class VideosPage
             use.SetSensitive(view.Selected != null);
             pages.SetVisibleChildName("find");
             _findView = view;
-            Sync();
+            dialog.RemoveResponse("cancel");
+            dialog.RemoveResponse("ok");
+            // Escape goes back to the list, not out of the review
+            dialog.SetCanClose(false);
             view.FocusSearch();
         }
 
@@ -1177,7 +1182,18 @@ public sealed class VideosPage
         {
             pages.SetVisibleChildName("list");
             _findView = null;
+            AddResponses();
+            dialog.SetCanClose(true);
             Render();
+        }
+
+        void AddResponses()
+        {
+            dialog.AddResponse("cancel", _l["common.cancel"]);
+            dialog.AddResponse("ok", _l.Format("studio.videos.reupload.upload", review.CheckedCount));
+            dialog.SetResponseAppearance("ok", Adw.ResponseAppearance.Suggested);
+            dialog.SetDefaultResponse("ok");
+            dialog.SetCloseResponse("cancel");
         }
 
         var scroll = Gtk.ScrolledWindow.New();
@@ -1191,11 +1207,11 @@ public sealed class VideosPage
         pages.SetVhomogeneous(false);
         pages.SetInterpolateSize(true);
         dialog.SetExtraChild(pages);
-        dialog.AddResponse("cancel", _l["common.cancel"]);
-        dialog.AddResponse("ok", _l.Format("studio.videos.reupload.upload", review.CheckedCount));
-        dialog.SetResponseAppearance("ok", Adw.ResponseAppearance.Suggested);
-        dialog.SetDefaultResponse("ok");
-        dialog.SetCloseResponse("cancel");
+        AddResponses();
+        dialog.OnCloseAttempt += (_, _) =>
+        {
+            if (_findView != null) Back();
+        };
         Render();
         var done = new TaskCompletionSource<bool>();
         dialog.OnResponse += (_, a) => done.TrySetResult(a.Response == "ok");
