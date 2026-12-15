@@ -57,8 +57,7 @@ public sealed partial class LayoutViewModel : ObservableObject
 
     /// <summary>The channel page, by its @handle when it has one.</summary>
     public string? PreviewUrl => _shell.ActiveChannel is not { } channel ? null
-        : channel.Handle is { Length: > 0 } handle && ShortLinks.ChannelHandle(handle, _shortLinkHost, _language()) is { } byHandle ? byHandle
-        : ShortLinks.ChannelId(channel.Id, _shortLinkHost, _language());
+        : ShortLinks.Channel(channel.Id, channel.Handle, _shortLinkHost, _language());
 
     /// <summary>The view on screen, once per channel.</summary>
     public Task LoadAsync(bool force = false) => ShowsTabs ? Tabs.LoadAsync(force) : Sections.LoadAsync(force);

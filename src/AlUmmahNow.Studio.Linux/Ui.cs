@@ -32,6 +32,41 @@ public static class Ui
     }
 
     /// <summary>
+    /// Share, as the web's ShareLinkButton: copies the short link <paramref name="link"/> gives (null: nothing happens)
+    /// and says "Link copied" on the button for 2.5 seconds. <paramref name="name"/> is what screen readers call it.
+    /// </summary>
+    public static Gtk.Button ShareButton(AlUmmahNow.App.I18n.Localizer l, Func<string?> link, string? name = null)
+    {
+        Gtk.Button? button = null;
+        uint pending = 0;
+        button = Button(l["studio.share"], () =>
+        {
+            if (link() is not { } url) return;
+            Copy(url);
+            button!.SetLabel(l["studio.share.copied"]);
+            SayButton(button, l["studio.share.copied"]);
+            if (pending != 0) GLib.Functions.SourceRemove(pending);
+            pending = GLib.Functions.TimeoutAdd(0, 2500, () =>
+            {
+                pending = 0;
+                button.SetLabel(l["studio.share"]);
+                SayButton(button, name ?? l["studio.share"]);
+                return false;
+            });
+        });
+        if (name != null)
+        {
+            Named(button, name);
+            SayButton(button, name);
+        }
+
+        return button;
+    }
+
+    /// <summary>Copies <paramref name="url"/> to the clipboard.</summary>
+    public static void Copy(string url) => Gdk.Display.GetDefault()?.GetClipboard().SetText(url);
+
+    /// <summary>
     /// A round logo: our own initials (one grapheme per word, «قناة النور» → «ق») on gold for a channel or
     /// teal for a person until the picture loads, then the picture. Not Adw.Avatar: its own palette wins.
     /// </summary>

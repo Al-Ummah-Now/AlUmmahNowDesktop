@@ -129,6 +129,7 @@ for theme in dark light; do
     AUN_THEME=$theme run $lang posts shell posts-edit-$lang-$theme artifacts/studio "" posts-edit
     AUN_THEME=$theme run $lang posts shell posts-locked-$lang-$theme artifacts/studio "" posts-locked
     AUN_THEME=$theme run $lang posts shell posts-deleted-$lang-$theme artifacts/studio "" posts-deleted
+    AUN_THEME=$theme run $lang posts shell posts-share-$lang-$theme artifacts/studio "" posts-share
     # Find a source (Qaf): the passages found for a text draft, the first with its context.
     AUN_THEME=$theme run $lang posts shell posts-sources-$lang-$theme artifacts/studio "" posts-sources
   done

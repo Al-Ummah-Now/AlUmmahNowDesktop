@@ -273,6 +273,10 @@ internal sealed class PostsPage
         return row;
     }
 
+#if DEMO_HOOKS
+    private readonly Dictionary<string, Button> _menus = new();
+#endif
+
     private FrameworkElement Actions(StudioPost post, bool busy)
     {
         var flyout = new MenuFlyout();
@@ -281,6 +285,17 @@ internal sealed class PostsPage
             var view = new MenuFlyoutItem { Text = _l["studio.posts.viewPost"], Icon = new FontIcon { Glyph = "" } };
             view.Click += (_, _) => _open(link);
             flyout.Items.Add(view);
+        }
+        if (StudioShareLinks.Post(post, _shortLinkHost, _l.Language) is { } share)
+        {
+            var shareItem = new MenuFlyoutItem { Text = _l["studio.share"], Icon = new FontIcon { Glyph = "\uE72D" } };
+            AutomationProperties.SetAutomationId(shareItem, "PostShare-" + post.Id);
+            shareItem.Click += (_, _) =>
+            {
+                Ui.Copy(share);
+                _vm.LinkCopied();
+            };
+            flyout.Items.Add(shareItem);
         }
         var edit = new MenuFlyoutItem { Text = _l["studio.posts.editPost"], Icon = new FontIcon { Glyph = "" } };
         edit.Click += (_, _) => _vm.Edit(post);
@@ -292,11 +307,14 @@ internal sealed class PostsPage
         AutomationProperties.SetName(button, _l["studio.posts.postActions"]);
         AutomationProperties.SetAutomationId(button, "PostActions");
         ToolTipService.SetToolTip(button, _l["studio.posts.postActions"]);
+#if DEMO_HOOKS
+        _menus[post.Id] = button;
+#endif
         return button;
     }
 
 #if DEMO_HOOKS
-    /// <summary>Review scenes: posts, posts-scheduled, posts-new, posts-poll, posts-image, posts-edit, posts-locked, posts-deleted.</summary>
+    /// <summary>Review scenes: posts, posts-scheduled, posts-new, posts-poll, posts-image, posts-edit, posts-locked, posts-deleted, posts-share.</summary>
     public async Task<bool> RunSceneAsync(string scene)
     {
         await _vm.LoadAsync();
@@ -306,6 +324,15 @@ internal sealed class PostsPage
                 _vm.Tab = PostState.Scheduled;
                 for (var i = 0; i < 200 && (_vm.IsLoading || _vm.Items.Count == 0); i++) await Task.Delay(25);
                 return _vm.Items.Count > 0 && _vm.Items.All(p => p.State == PostState.Scheduled);
+            case "posts-share":
+            {
+                // The first published post's menu, open on Share (View, Share, Edit, Delete).
+                if (_vm.Items.FirstOrDefault(p => p.State == PostState.Published) is not { } first) return false;
+                for (var i = 0; i < 200 && !_menus.ContainsKey(first.Id); i++) await Task.Delay(25);
+                if (!_menus.TryGetValue(first.Id, out var menu) || menu.Flyout is not { } flyout) return false;
+                flyout.ShowAt(menu);
+                return true;
+            }
             case "posts-deleted":
                 if (_vm.Items.ElementAtOrDefault(1) is not { } second) return false;
                 await _vm.DeleteAsync(second);

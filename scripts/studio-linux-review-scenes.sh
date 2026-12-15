@@ -141,7 +141,7 @@ for theme in dark light; do
   shot uploads upload-details $lang $theme 1440x900; shot uploads upload-template $lang $theme 1440x900
   shot uploads upload-template-applied $lang $theme 1440x900; shot uploads upload-options $lang $theme 1440x900
   # Content → Posts: the list, Scheduled, New post, a poll, two images, an article's Edit, a locked Edit, Delete with Undo.
-  shot posts "" $lang $theme 1440x900; shot posts posts-scheduled $lang $theme 1440x900; shot posts posts-new $lang $theme 1440x900; shot posts posts-poll $lang $theme 1440x900; shot posts posts-image $lang $theme 1440x900; shot posts posts-edit $lang $theme 1440x900; shot posts posts-locked $lang $theme 1440x900; shot posts posts-deleted $lang $theme 1440x900
+  shot posts "" $lang $theme 1440x900; shot posts posts-scheduled $lang $theme 1440x900; shot posts posts-new $lang $theme 1440x900; shot posts posts-poll $lang $theme 1440x900; shot posts posts-image $lang $theme 1440x900; shot posts posts-edit $lang $theme 1440x900; shot posts posts-locked $lang $theme 1440x900; shot posts posts-deleted $lang $theme 1440x900; shot posts posts-share $lang $theme 1440x900
   shot posts "" $lang $theme 1024x820; shot posts posts-new $lang $theme 1024x820
   shot posts posts-sources $lang $theme 1440x900
   shot captions captions-editor $lang $theme 1024x820; shot reports "" $lang $theme 1024x820; shot brand "" $lang $theme 1024x820

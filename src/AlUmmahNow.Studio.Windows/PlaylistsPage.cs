@@ -4,6 +4,7 @@ using AlUmmahNow.App.Theme;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Playlists;
+using AlUmmahNow.Studio.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -203,6 +204,10 @@ internal sealed class PlaylistsPage
         {
             actions.Children.Add(Ui.Button(_l["studio.playlist.viewPlaylist"], () => _open(link), name: _l["studio.playlist.viewPlaylist"] + ": " + title));
         }
+        if (StudioShareLinks.Playlist(p, _shortLinkHost, _l.Language) is { } share)
+        {
+            actions.Children.Add(Ui.ShareButton(_l, () => share, name: _l.Format("studio.share.named", title), id: "PlaylistShare-" + p.Id));
+        }
         var delete = Ui.Button(_l["studio.playlists.delete"], () => _ = _vm.DeleteAsync(p), name: _l["studio.playlist.deletePlaylist"] + ": " + title, id: "PlaylistDelete-" + p.Id);
         delete.IsEnabled = _vm.DeletingId != p.Id;
         actions.Children.Add(delete);
@@ -339,6 +344,7 @@ internal sealed class PlaylistsPage
         private readonly TextBlock _title = new() { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"] };
         private readonly TextBlock _count = Ui.Text("", dim: true);
         private readonly Button _view;
+        private readonly Button _share;
         private readonly InfoBar _notice = Ui.Bar(InfoBarSeverity.Success);
         private readonly StackPanel _job = new() { Spacing = 6 };
         private readonly FrameworkElement _jobCard;
@@ -410,6 +416,9 @@ internal sealed class PlaylistsPage
                 if (_vm.Playlist is { } p && ShortLinks.Playlist(p.Id, _shortLinkHost, _l.Language) is { } link) _open(link);
             });
             headActions.Children.Add(_view);
+            // The saved playlist's visibility decides, not the unsaved form: a private list has nothing to share.
+            _share = Ui.ShareButton(l, () => _vm.Playlist is { } p ? StudioShareLinks.Playlist(p, _shortLinkHost, _l.Language) : null, id: "PlaylistEditorShare");
+            headActions.Children.Add(_share);
             Grid.SetColumn(headActions, 1);
             head.Children.Add(headActions);
             page.Children.Add(head);
@@ -587,6 +596,7 @@ internal sealed class PlaylistsPage
                 _title.Text = isNew ? _l["studio.playlists.newPlaylistHeading"] : _vm.Playlist!.TitleIn(_l.Language);
                 _count.Text = isNew ? _l["studio.playlists.newPlaylistHelp"] : Count(_l, _vm.VideosCount);
                 Shown(_view, !isNew);
+                Shown(_share, !isNew && StudioShareLinks.Playlist(_vm.Playlist!, _shortLinkHost, _l.Language) != null);
                 if (changed is null or nameof(PlaylistEditorViewModel.Playlist))
                 {
                     if (_nameEn.Text != _vm.NameEn) _nameEn.Text = _vm.NameEn;

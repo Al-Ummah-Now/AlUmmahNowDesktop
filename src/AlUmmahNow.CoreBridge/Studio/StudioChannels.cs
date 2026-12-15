@@ -10,7 +10,7 @@ namespace AlUmmahNow.CoreBridge.Studio
 {
     /// <summary>
     /// The web Studio's channel switcher actions (StudioFrame): Create channel and Leave this channel. View channel is a
-    /// short link (<see cref="ShortLinks.ChannelHandle"/>), no call.
+    /// short link (<see cref="ShortLinks.Channel"/>), no call.
     /// </summary>
     public interface IStudioChannelsApi
     {
