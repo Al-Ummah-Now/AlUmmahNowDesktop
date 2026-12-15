@@ -268,6 +268,9 @@ internal sealed class StudioWindow
     /// <summary>CI: whether a dialog or a menu is open.</summary>
     public bool HasPopup => Window.Content?.XamlRoot is { } r && VisualTreeHelper.GetOpenPopupsForXamlRoot(r).Count > 0;
 
+    /// <summary>How many popups are open (a menu with its submenu open counts two).</summary>
+    public int PopupCount => Window.Content?.XamlRoot is { } r ? VisualTreeHelper.GetOpenPopupsForXamlRoot(r).Count : 0;
+
     /// <summary>CI: whether the pointer is over the header search.</summary>
     public bool SearchIsHovered { get; private set; }
 

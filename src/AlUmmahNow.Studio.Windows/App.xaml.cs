@@ -1121,6 +1121,7 @@ public sealed partial class App : Application
                         && LanternGlass.ImagesAreLoaded(content)
                         && (demo ? shell.State == (act == "nochannel" ? ShellState.NoChannel : ShellState.Ready) : shell.State == ShellState.SignedOut)
                         && (act is not ("edit" or "bulk" or "delete" or "channels" or "schedulepick" or "schedulesoonpick" or "accounts" or "signout" or "channel-create" or "channel-leave" or "filters-menu" or "filters-status") || window.HasPopup)
+                        && (act != "filters-status" || window.PopupCount >= 2)
                         && (act != "sidebar" || window.SidebarProblem != null)
                         && (!demo || pages.Current switch
                         {
