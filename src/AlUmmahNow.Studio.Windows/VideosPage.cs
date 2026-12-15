@@ -506,6 +506,11 @@ internal sealed class VideosPage
             case "deleted-open":
                 _vm.ShowDeleted();
                 break;
+            case "reupload-find":
+            case "reupload-review":
+            case "reupload-review-find":
+                _ = RunReuploadSceneAsync(scene);
+                break;
             case "processing":
             case "failed":
             case "scheduled":
@@ -580,11 +585,13 @@ internal sealed class VideosPage
 
     /// <summary>
     /// "Scan folder to upload again": a folder, the files found in it for the failed videos that need uploading again,
-    /// a review, then the checked files go to Uploads with their videos' details.
+    /// a review, then the checked files go to Uploads with their videos' details. A video not found, or with more than
+    /// one possible file, has "Find file": the folder's files searched by the video's name, to choose one.
     /// </summary>
-    private async Task ScanForReuploadAsync()
+    private async Task ScanForReuploadAsync(string? sceneFolder = null, bool sceneFind = false)
     {
-        if (PickFolder == null || await PickFolder() is not { Length: > 0 } folder) return;
+        var folder = sceneFolder ?? (PickFolder == null ? null : await PickFolder());
+        if (string.IsNullOrEmpty(folder)) return;
         if (await _vm.ScanFolderAsync(folder) is not { } review || _root() is not { } root) return;
         if (review.Result.VideoCount == 0)
         {
@@ -593,25 +600,18 @@ internal sealed class VideosPage
         }
 
         var body = new StackPanel { Spacing = 8, MinWidth = 420 };
-        body.Children.Add(new TextBlock
-        {
-            Text = _l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.IsolateLtr(folder)),
-            TextWrapping = TextWrapping.Wrap,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-        });
-        body.Children.Add(new TextBlock { Text = _l.Format("studio.videos.reupload.scanned", review.Result.ScannedFileCount), TextWrapping = TextWrapping.Wrap }.Dim(0.8));
-        if (review.FoundCount == 0) body.Children.Add(new TextBlock { Text = _l["studio.videos.reupload.none"], TextWrapping = TextWrapping.Wrap });
-
         var boxes = new List<(CheckBox Box, ReuploadMatch Match)>();
+        var scroll = new ScrollViewer { Content = body, MaxHeight = 520 };
         var dialog = new ContentDialog
         {
             XamlRoot = root,
             FlowDirection = _direction,
             Title = _l["studio.videos.reupload.title"],
-            Content = new ScrollViewer { Content = body, MaxHeight = 520 },
+            Content = scroll,
             CloseButtonText = _l["common.cancel"],
             DefaultButton = ContentDialogButton.Primary,
         };
+        FindFileView? finder = null;
         var syncing = false;
         void Sync()
         {
@@ -619,57 +619,177 @@ internal sealed class VideosPage
             foreach (var (box, match) in boxes) box.IsChecked = review.IsChecked(match);
             syncing = false;
             dialog.PrimaryButtonText = _l.Format("studio.videos.reupload.upload", review.CheckedCount);
-            dialog.IsPrimaryButtonEnabled = review.CheckedCount > 0;
+            dialog.IsPrimaryButtonEnabled = review.CheckedCount > 0 && finder == null;
         }
 
-        void Section(string heading, IReadOnlyList<ReuploadMatch> rows)
+        TextBlock Heading(string text) => new()
+        {
+            Text = text,
+            Margin = new Thickness(0, 8, 0, 0),
+            TextWrapping = TextWrapping.Wrap,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        };
+
+        Button FindButton(StudioVideo video, string key)
+        {
+            var find = new HyperlinkButton { Content = _l[key], Padding = new Thickness(0, 2, 0, 2) };
+            AutomationProperties.SetName(find, _l[key] + " " + video.TitleFor(_l.Language));
+            AutomationProperties.SetAutomationId(find, "FindFile_" + video.Id);
+            find.Click += (_, _) => Find(video);
+            return find;
+        }
+
+        void Section(string heading, IReadOnlyList<ReuploadMatch> rows, bool findOther)
         {
             if (rows.Count == 0) return;
-            body.Children.Add(new TextBlock { Text = heading, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            foreach (var match in rows)
+            body.Children.Add(Heading(heading));
+            foreach (var group in rows.GroupBy(r => r.Video.Id))
             {
-                var text = new StackPanel { Spacing = 2 };
-                text.Children.Add(new TextBlock { Text = match.Video.TitleFor(_l.Language), TextWrapping = TextWrapping.Wrap });
-                text.Children.Add(new TextBlock
+                foreach (var match in group)
                 {
-                    Text = _l.Format("studio.videos.reupload.file", Localizer.Isolate(Path.GetFileName(match.FilePath)),
-                        _l.Format("unit.mb", ReuploadReview.Megabytes(match.FileSize)), _l[ReuploadReview.ReasonKey(match.Reason)]),
-                    TextWrapping = TextWrapping.Wrap,
-                }.Dim(0.8));
-                var box = new CheckBox { Content = text };
-                AutomationProperties.SetName(box, match.Video.TitleFor(_l.Language) + ", " + Path.GetFileName(match.FilePath));
-                ToolTipService.SetToolTip(box, match.FilePath);
-                box.Click += (_, _) =>
-                {
-                    if (syncing) return;
-                    review.SetChecked(match, box.IsChecked == true);
-                    Sync();
-                };
-                boxes.Add((box, match));
-                body.Children.Add(box);
+                    var text = new StackPanel { Spacing = 2 };
+                    text.Children.Add(new TextBlock { Text = match.Video.TitleFor(_l.Language), TextWrapping = TextWrapping.Wrap });
+                    text.Children.Add(new TextBlock
+                    {
+                        Text = _l.Format("studio.videos.reupload.file", Localizer.Isolate(Path.GetFileName(match.FilePath)),
+                            _l.Format("unit.mb", ReuploadReview.Megabytes(match.FileSize)), _l[ReuploadReview.ReasonKey(match.Reason)]),
+                        TextWrapping = TextWrapping.Wrap,
+                    }.Dim(0.8));
+                    var box = new CheckBox { Content = text };
+                    AutomationProperties.SetName(box, match.Video.TitleFor(_l.Language) + ", " + Path.GetFileName(match.FilePath));
+                    ToolTipService.SetToolTip(box, match.FilePath);
+                    box.Click += (_, _) =>
+                    {
+                        if (syncing) return;
+                        review.SetChecked(match, box.IsChecked == true);
+                        Sync();
+                    };
+                    boxes.Add((box, match));
+                    body.Children.Add(box);
+                }
+
+                if (findOther) body.Children.Add(FindButton(group.First().Video, "studio.videos.reupload.findOther"));
             }
         }
 
-        Section(_l["studio.videos.reupload.found"], review.Result.Matched);
-        Section(_l["studio.videos.reupload.unsure"], review.Result.Ambiguous);
-        if (review.Result.Unmatched.Count > 0)
+        void Render()
         {
+            body.Children.Clear();
+            boxes.Clear();
             body.Children.Add(new TextBlock
             {
-                Text = _l.Format("studio.videos.reupload.missing", review.Result.Unmatched.Count),
-                Margin = new Thickness(0, 8, 0, 0),
+                Text = _l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.IsolateLtr(folder)),
                 TextWrapping = TextWrapping.Wrap,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             });
-            foreach (var v in review.Result.Unmatched) body.Children.Add(new TextBlock { Text = v.TitleFor(_l.Language), TextWrapping = TextWrapping.Wrap }.Dim(0.8));
+            body.Children.Add(new TextBlock { Text = _l.Format("studio.videos.reupload.scanned", review.Result.ScannedFileCount), TextWrapping = TextWrapping.Wrap }.Dim(0.8));
+            if (review.FoundCount == 0) body.Children.Add(new TextBlock { Text = _l["studio.videos.reupload.none"], TextWrapping = TextWrapping.Wrap });
+            Section(_l["studio.videos.reupload.found"], review.Result.Matched, false);
+            Section(_l["studio.videos.reupload.unsure"], review.Result.Ambiguous, true);
+            Section(_l["studio.videos.reupload.chosen"], review.Chosen, true);
+            if (review.Missing.Count > 0)
+            {
+                body.Children.Add(Heading(_l.Format("studio.videos.reupload.missing", review.Missing.Count)));
+                foreach (var v in review.Missing)
+                {
+                    var row = new Grid { ColumnSpacing = 8 };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    var title = new TextBlock { Text = v.TitleFor(_l.Language), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }.Dim(0.8);
+                    row.Children.Add(title);
+                    var find = FindButton(v, "studio.videos.reupload.findFile");
+                    Grid.SetColumn(find, 1);
+                    row.Children.Add(find);
+                    body.Children.Add(row);
+                }
+            }
+
+            Sync();
         }
 
-        Sync();
-        if (await LanternGlass.Dialog(dialog, destructive: false).ShowAsync() != ContentDialogResult.Primary) return;
+        // "Find file" in place of the list, with its own Back and Use: a dialog cannot open over a dialog
+        void Find(StudioVideo video)
+        {
+            var search = _vm.FindFile(video);
+            var view = new FindFileView(_l, search, PickFolder, _vm.RememberReuploadFolder);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+            actions.Children.Add(Ui.Button(_l["studio.videos.find.back"], Back, id: "FindFileBack"));
+            var use = Ui.Button(_l["studio.videos.find.choose"], Use, accent: true, id: "FindFileUse");
+            actions.Children.Add(use);
+            view.Root.Children.Add(actions);
+            view.SelectionChanged += (_, _) => use.IsEnabled = view.Selected != null;
+            view.Activated += (_, _) => Use();
+            void Use()
+            {
+                if (view.Selected is not { } hit) return;
+                review.Choose(video, hit.Path, hit.Size);
+                Back();
+            }
+
+            finder = view;
+            // The scan's own list of files: nothing is read again
+            search.SetFiles(folder, review.Result.Files);
+            use.IsEnabled = view.Selected != null;
+            scroll.Content = view.Root;
+            Sync();
+            view.FocusSearch();
+        }
+
+        void Back()
+        {
+            finder = null;
+            scroll.Content = body;
+            Render();
+        }
+
+        // Escape or Cancel while finding a file goes back to the list, not out of the review
+        dialog.Closing += (_, e) =>
+        {
+            if (finder == null || e.Result == ContentDialogResult.Primary) return;
+            e.Cancel = true;
+            Back();
+        };
+        Render();
+        var showing = LanternGlass.Dialog(dialog, destructive: false).ShowAsync();
+        _reviewShown = true;
+        if (sceneFind && (review.Missing.FirstOrDefault() ?? review.Result.Ambiguous.FirstOrDefault()?.Video) is { } first) Find(first);
+        _findView = () => finder;
+        var result = await showing;
+        _reviewShown = false;
+        _findView = null;
+        if (result != ContentDialogResult.Primary) return;
         var queued = _uploads.QueueReuploads(review.Checked, review.Result.ChannelId);
         if (queued == 0) return;
         _vm.Notify(new NoticePart("studio.videos.reupload.queued", queued));
         OpenUpload?.Invoke();
+    }
+
+    private bool _reviewShown;
+    private Func<FindFileView?>? _findView;
+
+    /// <summary>CI: the scan's review is shown.</summary>
+    public bool ReviewShown => _reviewShown;
+
+    /// <summary>CI: a "Find file" list is shown, with the likeliest file first.</summary>
+    public bool FindShown => _findView?.Invoke() is { HasResults: true };
+
+    /// <summary>
+    /// CI (the owner's channel, AUN_REUPLOAD_DIR): on the Failed list, "Upload again" on the video to upload again opens
+    /// "Find file" in that folder (reupload-find), or the folder is scanned and its review shown (reupload-review), with
+    /// "Find file" open for the video not found (reupload-review-find).
+    /// </summary>
+    private async Task RunReuploadSceneAsync(string scene)
+    {
+        _vm.ShowStatus(StudioContentStatus.Failed);
+        for (var i = 0; i < 100 && (_vm.IsLoading || !_vm.CanScanForReupload || _vm.Items.Count == 0); i++) await Task.Delay(100);
+        var folder = AlUmmahNow.App.Demo.DemoHooks.ReuploadDir;
+        if (folder == null) return;
+        if (scene == "reupload-find")
+        {
+            _vm.ReuploadFolder = folder;
+            if (_vm.Items.FirstOrDefault(ReuploadFolderScanner.NeedsUploadAgain) is { } v) await UploadAgainAsync(v);
+        }
+        else await ScanForReuploadAsync(folder, scene == "reupload-review-find");
     }
 
     /// <summary>No card cuts its Edit and Delete (CI's scenarios ask): the grid gives every card one height.</summary>
@@ -1078,6 +1198,60 @@ internal sealed class VideosPage
         form.Children.Add(Ui.Text(_l.Format("studio.videos.bulkSchedule.timezone", zone), dim: true));
         if (!await FormAsync(_l["studio.videos.bulkSchedule.title"], form, _l["studio.videos.bulkSchedule.submit"])) return;
         await _vm.BulkScheduleAsync(pick.Value, double.IsNaN(minutes.Value) ? 0 : (int)Math.Round(minutes.Value), zone);
+    }
+
+    /// <summary>
+    /// "Upload again" on one failed video: its file is found by name in the folder last searched (the video's original
+    /// file name, else its title, to start), then uploaded into that same video (not a new one), with its details. The
+    /// system's file picker stays one click away. Without a picker it opens the upload page.
+    /// </summary>
+    private async Task UploadAgainAsync(StudioVideo v)
+    {
+        if (PickFile == null || _root() is not { } root)
+        {
+            OpenUpload?.Invoke();
+            return;
+        }
+
+        var search = _vm.FindFile(v);
+        var view = new FindFileView(_l, search, PickFolder, _vm.RememberReuploadFolder);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            FlowDirection = _direction,
+            Title = _l["studio.videos.find.title"],
+            Content = view.Root,
+            PrimaryButtonText = _l["studio.videos.find.use"],
+            SecondaryButtonText = _l["studio.videos.find.browse"],
+            CloseButtonText = _l["common.cancel"],
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        void Enable() => dialog.IsPrimaryButtonEnabled = view.Selected != null;
+        view.SelectionChanged += (_, _) => Enable();
+        var activated = false;
+        view.Activated += (_, _) =>
+        {
+            activated = true;
+            dialog.Hide();
+        };
+        Enable();
+        var showing = LanternGlass.Dialog(dialog, destructive: false).ShowAsync();
+        _findView = () => view;
+        view.FocusSearch();
+        _ = view.StartAsync(_vm.FindFileFolder());
+        var result = await showing;
+        _findView = null;
+        string? path = null;
+        if (result == ContentDialogResult.Primary || activated) path = view.Selected?.Path;
+        else if (result == ContentDialogResult.Secondary)
+        {
+            path = await PickFile(UploadPlanner.VideoExtensions);
+            if (path is { Length: > 0 } && Path.GetDirectoryName(path) is { Length: > 0 } dir) _vm.RememberReuploadFolder(dir);
+        }
+
+        if (path is not { Length: > 0 }) return;
+        if (_uploads.QueueReupload(v, path)) _vm.Notify(new NoticePart("studio.videos.reupload.queued", 1));
+        OpenUpload?.Invoke();
     }
 
     /// <summary>

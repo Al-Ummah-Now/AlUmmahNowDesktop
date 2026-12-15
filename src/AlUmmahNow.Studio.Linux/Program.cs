@@ -313,6 +313,12 @@ app.OnActivate += (_, _) =>
         });
     videosVm.ShortLinkHost = environment.ShortLinkHost;
     videosVm.EditServices = editServices;
+    videosVm.ReuploadFolder = settings.ReuploadFolder;
+    videosVm.SaveReuploadFolder = folder =>
+    {
+        settings.ReuploadFolder = folder;
+        settingsStore.Save(settings);
+    };
     var videos = new VideosPage(localizer, videosVm, uploadsVm, window.Window) { OpenUpload = () => window.ShowPage(StudioPages.Uploads) };
     var analytics = new AnalyticsPage(localizer, analyticsVm);
     // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
@@ -798,6 +804,8 @@ app.OnActivate += (_, _) =>
             pass = pass && uploads.ScheduleIs(scene) && (updateViews.IsForced || scene == "nochannel" || window.RailIsCentered) && (scene != "searchfocus" || window.SearchHasFocus) && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown)
                 // Every page of the list as you scroll (0.1.7 stopped at 30 of the owner's 73), as many as its pill counts
                 && (scene != "allvideos" || videos.ListIsWhole)
+                // Re-upload: the review, and "Find file" with the video's file found by name
+                && (!scene.StartsWith("reupload-", StringComparison.Ordinal) || (scene == "reupload-review" ? videos.ReviewShown : videos.FindShown))
                 // The editor's captions: both tracks of a language and an import waiting, scrolled into view
                 && (scene != "subtitle-tracks" || videos.Editor?.SubtitleTracksShown == true);
             // Settings pinned at the bottom of the sidebar, every page above it and reachable (0.1.7: pages under Settings)

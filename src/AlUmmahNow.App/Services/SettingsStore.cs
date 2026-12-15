@@ -19,6 +19,9 @@ namespace AlUmmahNow.App.Services
         public ThemePreference Theme { get; set; } = ThemePreference.Dark;
         public string? WatchFolder { get; set; }
 
+        /// <summary>Studio: the folder last searched for files to upload again ("Find file", "Scan folder").</summary>
+        public string? ReuploadFolder { get; set; }
+
         /// <summary>Studio search history, newest first (local only).</summary>
         public List<string>? RecentSearches { get; set; }
 

@@ -10,6 +10,7 @@ namespace AlUmmahNow.Studio.Videos;
 public sealed class ReuploadReview
 {
     private readonly List<ReuploadMatch> _checked = new();
+    private readonly List<ReuploadMatch> _chosen = new();
 
     public ReuploadReview(ReuploadScanResult result)
     {
@@ -19,11 +20,45 @@ public sealed class ReuploadReview
 
     public ReuploadScanResult Result { get; }
 
-    /// <summary>Every row the review lists: found first, then the unsure pairings.</summary>
-    public IReadOnlyList<ReuploadMatch> Rows => Result.Matched.Concat(Result.Ambiguous).ToList();
+    /// <summary>Every row the review lists: found first, then the unsure pairings, then the files the person chose.</summary>
+    public IReadOnlyList<ReuploadMatch> Rows => Result.Matched.Concat(Result.Ambiguous).Concat(_chosen).ToList();
 
-    /// <summary>The videos with a file found or a pairing to choose: the "X" of "X of Y found".</summary>
-    public int FoundCount => Result.VideoCount - Result.Unmatched.Count;
+    /// <summary>The files the person found themselves ("Find file"), one per video.</summary>
+    public IReadOnlyList<ReuploadMatch> Chosen => _chosen.ToList();
+
+    /// <summary>The videos not found in the folder that have no file chosen yet.</summary>
+    public IReadOnlyList<StudioVideo> Missing => Result.Unmatched.Where(v => _chosen.All(c => c.Video.Id != v.Id)).ToList();
+
+    /// <summary>The videos with a file found, a pairing to choose or a file chosen: the "X" of "X of Y found".</summary>
+    public int FoundCount => Result.VideoCount - Missing.Count;
+
+    /// <summary>The unsure pairings of one video (its "Find another file" opens with them).</summary>
+    public bool IsUnsureVideo(StudioVideo video) => Result.Ambiguous.Any(a => a.Video.Id == video.Id);
+
+    /// <summary>
+    /// The file the person found for a video ("Find file"): it replaces any file chosen for that video before, and is
+    /// checked (which unchecks the video's other rows and the file's other videos).
+    /// </summary>
+    public ReuploadMatch Choose(StudioVideo video, string filePath, long fileSize)
+    {
+        var existing = Rows.FirstOrDefault(r => r.Video.Id == video.Id && string.Equals(r.FilePath, filePath, StringComparison.Ordinal));
+        if (existing != null)
+        {
+            SetChecked(existing, true);
+            return existing;
+        }
+
+        foreach (var old in _chosen.Where(c => c.Video.Id == video.Id).ToList())
+        {
+            _chosen.Remove(old);
+            _checked.Remove(old);
+        }
+
+        var match = new ReuploadMatch(video, filePath, fileSize, ReuploadMatchReason.Chosen);
+        _chosen.Add(match);
+        SetChecked(match, true);
+        return match;
+    }
 
     public bool IsAmbiguous(ReuploadMatch match) => Result.Ambiguous.Contains(match);
 

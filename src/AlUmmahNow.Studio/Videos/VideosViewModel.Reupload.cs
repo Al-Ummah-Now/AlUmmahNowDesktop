@@ -15,6 +15,31 @@ public sealed partial class VideosViewModel
 
     [ObservableProperty] private bool _scanningFolder;
 
+    /// <summary>The folder last searched for files to upload again, kept across launches (set by the app from its settings).</summary>
+    public string? ReuploadFolder { get; set; }
+
+    /// <summary>Keeps <see cref="ReuploadFolder"/> (the app saves it to its settings).</summary>
+    public Action<string>? SaveReuploadFolder { get; set; }
+
+    /// <summary>Where "Find file" starts: the folder last searched, else the person's Videos folder, else none (they choose).</summary>
+    public string? FindFileFolder(Func<string, bool>? exists = null)
+    {
+        exists ??= Directory.Exists;
+        if (!string.IsNullOrWhiteSpace(ReuploadFolder) && exists(ReuploadFolder!)) return ReuploadFolder;
+        var videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+        return !string.IsNullOrEmpty(videos) && exists(videos) ? videos : null;
+    }
+
+    public void RememberReuploadFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || folder == ReuploadFolder) return;
+        ReuploadFolder = folder;
+        SaveReuploadFolder?.Invoke(folder);
+    }
+
+    /// <summary>"Find file" for one video: its files searched by its name, starting in <see cref="FindFileFolder"/>.</summary>
+    public ReuploadFileSearch FindFile(StudioVideo video) => new(video, _language());
+
     /// <summary>
     /// The button shows on the Failed list for someone who may upload while uploads are on for them (the same rule as
     /// the row's "Upload again").
@@ -66,6 +91,7 @@ public sealed partial class VideosViewModel
         if (!CanScanForReupload || string.IsNullOrWhiteSpace(folder)) return null;
         ScanningFolder = true;
         ErrorKey = null;
+        RememberReuploadFolder(folder);
         try
         {
             var channelId = _shell.ActiveChannel?.Id ?? "";
