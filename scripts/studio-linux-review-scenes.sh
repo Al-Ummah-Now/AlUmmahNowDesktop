@@ -111,6 +111,16 @@ for theme in dark light; do
   # Playlists: the list, one playlist, a new one with picked videos, the picker, a queued add that failed (Retry), and Find duplicates.
   shot playlists "" $lang $theme 1440x900; shot playlists playlists-edit $lang $theme 1440x900; shot playlists playlists-new $lang $theme 1440x900
   shot playlists playlists-picker $lang $theme 1440x900; shot playlists playlists-job $lang $theme 1440x900; shot playlists playlists-duplicates $lang $theme 1440x900; shot playlists "" $lang $theme 1024x820
+  # Suggested playlists (AUN-PLAYLIST-SUGGEST): the banner, the list, a review (wide, tall and narrow) and the picker's
+  # Suggested rows in both themes; created, Not now, a running scan, empty and error in dark.
+  shot playlists playlists-suggested $lang $theme 1440x900; shot playlists playlists-suggested-review $lang $theme 1440x900
+  shot playlists playlists-suggested-review $lang $theme 1440x1600; shot playlists playlists-suggested-review $lang $theme 1024x820
+  shot playlists playlists-picker-suggested $lang $theme 1440x900
+  if [[ $theme == dark ]]; then
+    shot playlists playlists-suggested-created $lang $theme 1440x900; shot playlists playlists-suggested-notnow $lang $theme 1440x900
+    shot playlists playlists-suggested-scan $lang $theme 1440x900; shot playlists playlists-suggested-empty $lang $theme 1440x900
+    shot playlists playlists-suggested-error $lang $theme 1440x900; shot playlists playlists-suggested $lang $theme 1024x820
+  fi
   # Duplicates (AUN-DUPLICATES): list, compare (wide & narrow), bulk confirm, Trash, active/failed jobs, empty, error.
   shot duplicates "" $lang $theme 1440x900; shot duplicates duplicates-compare $lang $theme 1440x900; shot duplicates duplicates-compare $lang $theme 1024x820
   shot duplicates duplicates-bulk $lang $theme 1440x900; shot duplicates duplicates-trash $lang $theme 1440x900

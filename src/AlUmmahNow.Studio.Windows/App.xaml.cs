@@ -9,6 +9,8 @@ using AlUmmahNow.Contrast;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.CoreBridge.Native.Duplicates;
+using AlUmmahNow.CoreBridge.Native.PlaylistSuggest;
+using AlUmmahNow.CoreBridge.PlaylistSuggest;
 using AlUmmahNow.CoreBridge.Native.Studio;
 using AlUmmahNow.CoreBridge.Passkeys;
 using AlUmmahNow.Platform.Windows;
@@ -173,6 +175,7 @@ public sealed partial class App : Application
         IStudioChannelSettingsApi channelSettingsApi;
         IStudioProjectsApi projectsApi;
         IDuplicatesApi duplicatesApi;
+        IPlaylistSuggestApi playlistSuggestApi;
         // Media work always runs on Core and Media Foundation: probing, the HLS ladder and packaging (D11), whisper
         // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
         var probe = new CoreMediaProbe();
@@ -219,6 +222,7 @@ public sealed partial class App : Application
             projectsApi = new DemoStudioProjects(localizer.Language);
             demoDuplicates = new DemoDuplicatesApi(canned.ThumbnailFor, scene);
             duplicatesApi = demoDuplicates;
+            playlistSuggestApi = new DemoPlaylistSuggestApi(canned.ThumbnailFor, localizer.Language, scene);
             // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
             transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
         }
@@ -248,6 +252,7 @@ public sealed partial class App : Application
             channelSettingsApi = new StudioChannelSettingsClient(http);
             projectsApi = new StudioProjectsClient(http);
             duplicatesApi = new CoreDuplicatesApi(coreTransport);
+            playlistSuggestApi = new CorePlaylistSuggestApi(coreTransport);
             captionsApi = services;
             institutionApi = services;
             insightsApi = services;
@@ -474,7 +479,8 @@ public sealed partial class App : Application
         var comments = new CommentsPage(localizer, commentsVm, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost,
             url => new ShellBrowserLauncher().Open(new Uri(url)), demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         videosVm.PlaylistJobs = playlistsApi;
-        var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api, duplicatesApi: duplicatesApi);
+        var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api, duplicatesApi: duplicatesApi, suggestApi: playlistSuggestApi);
+        if (demo) playlistsVm.Now = () => DemoClock.Now;
         var playlists = new PlaylistsPage(localizer, playlistsVm, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
         var duplicatesVm = new DuplicatesViewModel(shell, duplicatesApi);
         var duplicatesPage = new DuplicatesPage(localizer, duplicatesVm, () => window.Window.Content?.XamlRoot);

@@ -27,6 +27,10 @@ public sealed class PlaylistsPage
     private readonly Gtk.Button _more;
     private readonly Gtk.Label _moreFailed = Ui.Label("");
     private readonly Gtk.Box _editorHost = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+    private readonly Gtk.Box _suggestedHost = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+    private readonly Gtk.Box _banner = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+    private readonly Gtk.Label _bannerText = Ui.Label("");
+    private SuggestedPlaylistsViewModel? _suggestedVm;
     private PlaylistEditorViewModel? _editor;
     private EditorView? _editorView;
 
@@ -59,6 +63,21 @@ public sealed class PlaylistsPage
         head.Append(add);
         page.Append(head);
 
+        // Suggested playlists (wiki AUN-PLAYLIST-SUGGEST): "3 suggested playlists" with Review when open ones exist.
+        _banner.AddCssClass("pls-banner");
+        var spark = Gtk.Image.NewFromIconName("starred-symbolic");
+        spark.SetPixelSize(16);
+        spark.SetValign(Gtk.Align.Center);
+        _banner.Append(spark);
+        _bannerText.AddCssClass("heading");
+        _bannerText.SetHexpand(true);
+        _bannerText.SetValign(Gtk.Align.Center);
+        _banner.Append(_bannerText);
+        var review = Ui.Button(l["playlistSuggest.review"], () => _vm.OpenSuggested());
+        review.SetValign(Gtk.Align.Center);
+        _banner.Append(review);
+        page.Append(_banner);
+
         _search.SetPlaceholderText(l["studio.playlist.searchYourPlaylists"]);
         Ui.Say(_search, l["studio.playlist.searchYourPlaylists"]);
         _search.OnSearchChanged += (_, _) => _vm.Search = _search.GetText();
@@ -79,14 +98,19 @@ public sealed class PlaylistsPage
 
         _stack.AddNamed(scroll, "list");
         _stack.AddNamed(_editorHost, "editor");
+        _stack.AddNamed(_suggestedHost, "suggested");
 
         _vm.PropertyChanged += (_, e) =>
         {
             switch (e.PropertyName)
             {
                 case nameof(PlaylistsViewModel.Editor):
-                    if (_vm.Editor == null) ShowList();
-                    else if (_vm.Editor != _editor) ShowEditor(_vm.Editor);
+                    if (_vm.Editor == null && _vm.Suggested == null) ShowList();
+                    else if (_vm.Editor != null && _vm.Editor != _editor) ShowEditor(_vm.Editor);
+                    break;
+                case nameof(PlaylistsViewModel.Suggested):
+                    if (_vm.Suggested == null) { if (_vm.Editor == null) ShowList(); }
+                    else if (_vm.Suggested != _suggestedVm) ShowSuggested(_vm.Suggested);
                     break;
                 default:
                     Render();
@@ -101,8 +125,21 @@ public sealed class PlaylistsPage
     /// <summary>The editor on screen, for the review scenes.</summary>
     public EditorView? Editor => _editorView;
 
+    private void ShowSuggested(SuggestedPlaylistsViewModel suggested)
+    {
+        _suggestedVm = suggested;
+        _editor = null;
+        _editorView = null;
+        Ui.Clear(_editorHost);
+        Ui.Clear(_suggestedHost);
+        _suggestedHost.Append(new SuggestedPlaylistsView(_l, suggested, _window, () => _vm.CloseSuggested(), p => _ = _vm.OpenCreatedAsync(p)).Root);
+        _stack.SetVisibleChildName("suggested");
+    }
+
     private void ShowList()
     {
+        _suggestedVm = null;
+        Ui.Clear(_suggestedHost);
         _editor = null;
         _editorView = null;
         Ui.Clear(_editorHost);
@@ -113,6 +150,8 @@ public sealed class PlaylistsPage
     private void ShowEditor(PlaylistEditorViewModel? editor)
     {
         if (editor == null) return;
+        _suggestedVm = null;
+        Ui.Clear(_suggestedHost);
         _editor = editor;
         Ui.Clear(_editorHost);
         _editorView = new EditorView(_l, editor, () => _vm.CloseEditor(), _shortLinkHost, _open);
@@ -122,6 +161,8 @@ public sealed class PlaylistsPage
 
     private void Render()
     {
+        _banner.SetVisible(_vm.ShowSuggestionBanner);
+        _bannerText.SetText(_vm.SuggestionCount == 1 ? _l["playlistSuggest.banner.one"] : _l.Format("playlistSuggest.banner.other", _vm.SuggestionCount));
         Ui.Status(_status, _vm.IsLoading ? _l["studio.playlists.loadingPlaylists"] : _vm.IsEmpty ? _l[_vm.EmptyKey] : null);
         Ui.Status(_error, _vm.LoadFailed ? _l["studio.playlist.loadFailed"] : _vm.ErrorKey is { } key ? _l[key] : null);
         _retryList.SetVisible(_vm.LoadFailed);
@@ -207,6 +248,7 @@ public sealed class PlaylistsPage
     /// <summary>Review scenes: playlists, playlists-edit, playlists-new, playlists-picker, playlists-job.</summary>
     public async Task<bool> RunSceneAsync(string scene, AlUmmahNow.Studio.Demo.DemoStudioPlaylists? demo)
     {
+        if (AlUmmahNow.Studio.Demo.PlaylistSuggestScenes.Is(scene)) return await AlUmmahNow.Studio.Demo.PlaylistSuggestScenes.RunAsync(_vm, scene);
         await _vm.LoadAsync();
         if (scene == "playlists") return _vm.Items.Count > 0;
         if (scene == "playlists-new")
@@ -223,6 +265,14 @@ public sealed class PlaylistsPage
         if (_vm.Items.FirstOrDefault() is not { } first) return false;
         await _vm.EditAsync(first);
         if (_vm.Editor is not { } editor) return false;
+        if (scene == "playlists-picker-suggested")
+        {
+            editor.OpenPicker();
+            await editor.LoadPickerAsync();
+            await editor.LoadSuggestedVideosAsync();
+            if (editor.SuggestedVideos.FirstOrDefault() is { } suggested) editor.ToggleSuggested(suggested.Video.Id);
+            return editor.SuggestedVideos.Count >= 2 && editor.Picked.Count == 1;
+        }
         if (scene == "playlists-picker")
         {
             editor.OpenPicker();
@@ -295,6 +345,9 @@ public sealed class PlaylistsPage
         private readonly Gtk.Label _picked = Ui.Label("", dim: true);
         private readonly Gtk.Button _pickerMore;
         private readonly Gtk.Button _addPicked;
+        private readonly Gtk.Box _suggested = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+        private readonly Gtk.Box _suggestedRows = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        private readonly Dictionary<string, Gtk.CheckButton> _suggestedChecks = new();
         private bool _syncing;
 
         private static readonly PlaylistVisibility[] Visibilities = { PlaylistVisibility.Public, PlaylistVisibility.Unlisted, PlaylistVisibility.Private };
@@ -427,6 +480,18 @@ public sealed class PlaylistsPage
             // The video picker (web VideoPicker).
             _picker.Append(Ui.Heading(l["studio.playlists.pickerTitle"]));
             _picker.Append(Ui.Label(l["studio.playlists.pickerHelp"], dim: true));
+            // Suggested (wiki AUN-PLAYLIST-SUGGEST): rows in the picker's own style, under its help line.
+            _suggested.AddCssClass("pls-suggested");
+            var suggestedHead = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+            var spark = Gtk.Image.NewFromIconName("starred-symbolic");
+            spark.SetPixelSize(16);
+            suggestedHead.Append(spark);
+            suggestedHead.Append(Ui.Heading(l["playlistSuggest.pickerSuggested"]));
+            _suggested.Append(suggestedHead);
+            _suggested.Append(Ui.Label(l["playlistSuggest.pickerHelp"], dim: true));
+            _suggested.Append(_suggestedRows);
+            _suggested.SetVisible(false);
+            _picker.Append(_suggested);
             var filters = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
             _pickerSearch.SetPlaceholderText(l["studio.playlists.searchLabel"]);
             Ui.Say(_pickerSearch, l["studio.playlists.searchLabel"]);
@@ -559,6 +624,7 @@ public sealed class PlaylistsPage
                 if (changed is null or nameof(PlaylistEditorViewModel.Items) or nameof(PlaylistEditorViewModel.Playlist)) RenderCover();
                 if (changed is null || ItemsProps.Contains(changed)) RenderItems();
                 if (changed is null || PickerRowsProps.Contains(changed)) RenderPickerRows();
+                if (changed is null or nameof(PlaylistEditorViewModel.SuggestedVideos) or nameof(PlaylistEditorViewModel.Items)) RenderSuggestedRows();
                 RenderPicker();
             }
             finally
@@ -762,6 +828,7 @@ public sealed class PlaylistsPage
                 _addPicked.SetSensitive(picked > 0 && !_vm.IsBusy);
                 _addPicked.GetPrevSibling()?.SetVisible(true);
             }
+            foreach (var (id, check) in _suggestedChecks) check.SetActive(_vm.Picked.Contains(id));
             foreach (var (id, row) in _pickerRows)
             {
                 var already = _vm.InPlaylist(id);
@@ -773,6 +840,38 @@ public sealed class PlaylistsPage
                 var order = _vm.Picked.ToList().IndexOf(id);
                 if (order >= 0) meta.Add(_l.Number(order + 1));
                 Ui.Status(row.Meta, meta.Count == 0 ? null : _l.Join(meta));
+            }
+        }
+
+        private void RenderSuggestedRows()
+        {
+            Ui.Clear(_suggestedRows);
+            _suggestedChecks.Clear();
+            var rows = _vm.SuggestedVideos.Where(s => !_vm.InPlaylist(s.Video.Id)).ToList();
+            _suggested.SetVisible(rows.Count > 0);
+            foreach (var s in rows)
+            {
+                var title = s.Video.TitleFor(_l.Language);
+                var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+                var check = Gtk.CheckButton.New();
+                check.SetActive(_vm.Picked.Contains(s.Video.Id));
+                Ui.Say(check, _l.Format(_vm.Picked.Contains(s.Video.Id) ? "playlistSuggest.removeVideo" : "playlistSuggest.addVideo", title));
+                var id = s.Video.Id;
+                check.OnToggled += (_, _) =>
+                {
+                    if (_syncing || check.GetActive() == _vm.Picked.Contains(id)) return;
+                    _vm.ToggleSuggested(id);
+                };
+                row.Append(check);
+                row.Append(Thumb(id, s.Video.ThumbnailUrl, 80, 45));
+                var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+                text.SetHexpand(true);
+                text.SetValign(Gtk.Align.Center);
+                text.Append(Ui.Label(Localizer.Isolate(title)));
+                text.Append(Ui.Label(SuggestedPlaylistsView.Reason(_l, s), dim: true));
+                row.Append(text);
+                _suggestedRows.Append(row);
+                _suggestedChecks[id] = check;
             }
         }
 

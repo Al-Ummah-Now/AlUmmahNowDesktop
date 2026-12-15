@@ -40,6 +40,7 @@ namespace AlUmmahNow.CoreBridge.Studio
         public const string OfflineDownloads = "offlineDownloads";
         public const string Duplicates = "duplicates";
         public const string StudioDuplicates = "studioDuplicates";
+        public const string PlaylistSuggestions = "playlistSuggestions";
 
         /// <summary>Nothing on: before the first answer, signed out, or an unreadable answer.</summary>
         public static readonly UserFeatures None = new UserFeatures(Array.Empty<string>());

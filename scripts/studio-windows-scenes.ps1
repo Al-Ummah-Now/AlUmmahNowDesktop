@@ -160,6 +160,13 @@ foreach ($lang in "ar","en") {
   Invoke-StudioScene $exe $lang duplicates shell "duplicates-compare-narrow-$lang" $out "" duplicates-compare
   $env:AUN_WINDOW_SIZE = ""
   Invoke-StudioScene $exe $lang playlists shell "playlists-duplicates-$lang" $out "" playlists-duplicates
+  # Suggested playlists (AUN-PLAYLIST-SUGGEST): list, review (wide and narrow), created, Not now, scan, empty, error, picker rows.
+  foreach ($scene in "playlists-suggested","playlists-suggested-review","playlists-suggested-created","playlists-suggested-notnow","playlists-suggested-scan","playlists-suggested-empty","playlists-suggested-error","playlists-picker-suggested") {
+    Invoke-StudioScene $exe $lang playlists shell "$scene-$lang" $out "" $scene
+  }
+  $env:AUN_WINDOW_SIZE = "1024x820"
+  Invoke-StudioScene $exe $lang playlists shell "playlists-suggested-review-narrow-$lang" $out "" playlists-suggested-review
+  $env:AUN_WINDOW_SIZE = ""
 }
 $env:AUN_DEMO_THUMBS = ""
 # Editor (19.5): the cut timeline in both languages and themes.

@@ -33,6 +33,10 @@ internal sealed class PlaylistsPage
     private readonly Button _retryList;
     private readonly Button _more;
     private readonly TextBlock _moreFailed = Ui.Text("");
+    private readonly Border _banner;
+    private readonly TextBlock _bannerText = new() { TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Func<XamlRoot?> _root;
+    private SuggestedPlaylistsViewModel? _suggestedVm;
     private PlaylistEditorViewModel? _editor;
     private EditorView? _editorView;
 
@@ -42,6 +46,7 @@ internal sealed class PlaylistsPage
         _vm = vm;
         _shortLinkHost = shortLinkHost;
         _open = open;
+        _root = root;
         _vm.Confirm = ConfirmKeys.For(root, l);
         _vm.Language = () => l.Language;
         Root = _host;
@@ -61,6 +66,30 @@ internal sealed class PlaylistsPage
         Grid.SetColumn(add, 1);
         head.Children.Add(add);
         page.Children.Add(head);
+
+        // Suggested playlists (wiki AUN-PLAYLIST-SUGGEST): "3 suggested playlists" with Review when open ones exist.
+        var bannerGrid = new Grid { ColumnSpacing = 10 };
+        bannerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bannerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bannerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bannerGrid.Children.Add(new FontIcon { Glyph = "\uE734", FontSize = 16, VerticalAlignment = VerticalAlignment.Center, Foreground = LanternGlass.Brush(LanternGlass.Gold, HighContrastRole.Highlight) });
+        Grid.SetColumn(_bannerText, 1);
+        bannerGrid.Children.Add(_bannerText);
+        var reviewSuggested = Ui.Button(l["playlistSuggest.review"], () => _vm.OpenSuggested(), id: "PlaylistsSuggestedReview");
+        reviewSuggested.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(reviewSuggested, 2);
+        bannerGrid.Children.Add(reviewSuggested);
+        _banner = new Border
+        {
+            Child = bannerGrid,
+            Padding = new Thickness(14, 10, 14, 10),
+            CornerRadius = new CornerRadius(12),
+            BorderThickness = new Thickness(1),
+            BorderBrush = LanternGlass.Brush(LanternGlass.GoldEdge, HighContrastRole.Highlight),
+            Background = Ui.Brush("CardBackgroundFillColorDefaultBrush"),
+        };
+        AutomationProperties.SetAutomationId(_banner, "PlaylistsSuggestedBanner");
+        page.Children.Add(_banner);
 
         _search = new TextBox { PlaceholderText = l["studio.playlist.searchYourPlaylists"], TextReadingOrder = TextReadingOrder.DetectFromContent, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 300 };
         AutomationProperties.SetName(_search, l["studio.playlist.searchYourPlaylists"]);
@@ -84,8 +113,14 @@ internal sealed class PlaylistsPage
         {
             if (e.PropertyName == nameof(PlaylistsViewModel.Editor))
             {
-                if (_vm.Editor == null) ShowList();
+                if (_vm.Editor == null) { if (_vm.Suggested == null) ShowList(); }
                 else if (_vm.Editor != _editor) ShowEditor(_vm.Editor);
+                return;
+            }
+            if (e.PropertyName == nameof(PlaylistsViewModel.Suggested))
+            {
+                if (_vm.Suggested == null) { if (_vm.Editor == null) ShowList(); }
+                else if (_vm.Suggested != _suggestedVm) ShowSuggested(_vm.Suggested);
                 return;
             }
             Render();
@@ -98,8 +133,23 @@ internal sealed class PlaylistsPage
     /// <summary>The editor on screen, for the review scenes.</summary>
     public EditorView? Editor => _editorView;
 
+    /// <summary>The Suggested view on screen, for the review scenes.</summary>
+    public SuggestedPlaylistsView? SuggestedView { get; private set; }
+
+    private void ShowSuggested(SuggestedPlaylistsViewModel suggested)
+    {
+        _suggestedVm = suggested;
+        _editor = null;
+        _editorView = null;
+        SuggestedView = new SuggestedPlaylistsView(_l, suggested, () => _vm.CloseSuggested(), p => _ = _vm.OpenCreatedAsync(p));
+        _host.Children.Clear();
+        _host.Children.Add(SuggestedView.Root);
+    }
+
     private void ShowList()
     {
+        _suggestedVm = null;
+        SuggestedView = null;
         _editor = null;
         _editorView = null;
         _host.Children.Clear();
@@ -110,6 +160,8 @@ internal sealed class PlaylistsPage
     private void ShowEditor(PlaylistEditorViewModel? editor)
     {
         if (editor == null) return;
+        _suggestedVm = null;
+        SuggestedView = null;
         _editor = editor;
         _editorView = new EditorView(_l, editor, () => _vm.CloseEditor(), _shortLinkHost, _open);
         _host.Children.Clear();
@@ -118,6 +170,8 @@ internal sealed class PlaylistsPage
 
     private void Render()
     {
+        _banner.Visibility = _vm.ShowSuggestionBanner ? Visibility.Visible : Visibility.Collapsed;
+        _bannerText.Text = _vm.SuggestionCount == 1 ? _l["playlistSuggest.banner.one"] : _l.Format("playlistSuggest.banner.other", _vm.SuggestionCount);
         Ui.Status(_status, _vm.IsLoading ? _l["studio.playlists.loadingPlaylists"] : _vm.IsEmpty ? _l[_vm.EmptyKey] : null);
         Ui.Show(_error, _vm.LoadFailed ? _l["studio.playlist.loadFailed"] : _vm.ErrorKey is { } key ? _l[key] : null);
         _retryList.Visibility = _vm.LoadFailed ? Visibility.Visible : Visibility.Collapsed;
@@ -202,6 +256,7 @@ internal sealed class PlaylistsPage
     /// <summary>Review scenes: playlists, playlists-edit, playlists-new, playlists-picker, playlists-job.</summary>
     public async Task<bool> RunSceneAsync(string scene, AlUmmahNow.Studio.Demo.DemoStudioPlaylists? demo)
     {
+        if (AlUmmahNow.Studio.Demo.PlaylistSuggestScenes.Is(scene)) return await AlUmmahNow.Studio.Demo.PlaylistSuggestScenes.RunAsync(_vm, scene);
         await _vm.LoadAsync();
         if (scene == "playlists") return _vm.Items.Count > 0;
         if (scene == "playlists-new")
@@ -223,6 +278,14 @@ internal sealed class PlaylistsPage
             await editor.LoadPickerAsync();
             foreach (var v in editor.PickerVideos.Where(v => !editor.InPlaylist(v.Id)).Take(2)) editor.TogglePick(v.Id);
             return editor.Picked.Count == 2;
+        }
+        if (scene == "playlists-picker-suggested")
+        {
+            editor.OpenPicker();
+            await editor.LoadPickerAsync();
+            await editor.LoadSuggestedVideosAsync();
+            if (editor.SuggestedVideos.FirstOrDefault() is { } suggested) editor.ToggleSuggested(suggested.Video.Id);
+            return editor.SuggestedVideos.Count >= 2 && editor.Picked.Count == 1;
         }
         if (scene == "playlists-job" && demo != null)
         {
@@ -305,6 +368,9 @@ internal sealed class PlaylistsPage
         private readonly Button _pickerCancel;
         private readonly Button _addPicked;
         private readonly Dictionary<string, (CheckBox Check, TextBlock Meta)> _pickerRows = new();
+        private readonly Border _suggested;
+        private readonly StackPanel _suggestedRows = new() { Spacing = 4 };
+        private readonly Dictionary<string, CheckBox> _suggestedChecks = new();
         private PlaylistJobTracker? _watchedJob;
         private bool _syncing;
 
@@ -424,6 +490,26 @@ internal sealed class PlaylistsPage
             var picker = new StackPanel { Spacing = 8 };
             picker.Children.Add(Section(l["studio.playlists.pickerTitle"]));
             picker.Children.Add(Ui.Text(l["studio.playlists.pickerHelp"], dim: true));
+            // Suggested (wiki AUN-PLAYLIST-SUGGEST): rows in the picker's own style, under its help line.
+            var suggestedBox = new StackPanel { Spacing = 6 };
+            var suggestedHead = Ui.Row(6);
+            suggestedHead.Children.Add(new FontIcon { Glyph = "\uE734", FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
+            suggestedHead.Children.Add(new TextBlock { Text = l["playlistSuggest.pickerSuggested"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            suggestedBox.Children.Add(suggestedHead);
+            suggestedBox.Children.Add(Ui.Text(l["playlistSuggest.pickerHelp"], dim: true));
+            suggestedBox.Children.Add(_suggestedRows);
+            _suggested = new Border
+            {
+                Child = suggestedBox,
+                Padding = new Thickness(12, 10, 12, 10),
+                CornerRadius = new CornerRadius(12),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Ui.Brush("CardStrokeColorDefaultBrush"),
+                Background = Ui.Brush("CardBackgroundFillColorSecondaryBrush"),
+                Visibility = Visibility.Collapsed,
+            };
+            AutomationProperties.SetAutomationId(_suggested, "PlaylistPickerSuggested");
+            picker.Children.Add(_suggested);
             var filters = new WrapRow();
             _pickerSearch = new TextBox { PlaceholderText = l["studio.playlists.searchLabel"], MinWidth = 280, TextReadingOrder = TextReadingOrder.DetectFromContent };
             AutomationProperties.SetName(_pickerSearch, l["studio.playlists.searchLabel"]);
@@ -533,6 +619,7 @@ internal sealed class PlaylistsPage
                 if (changed is null or nameof(PlaylistEditorViewModel.Items) or nameof(PlaylistEditorViewModel.Playlist)) RenderCover();
                 if (changed is null || ItemsProps.Contains(changed)) RenderItems();
                 if (changed is null || PickerRowsProps.Contains(changed)) RenderPickerRows();
+                if (changed is null or nameof(PlaylistEditorViewModel.SuggestedVideos) or nameof(PlaylistEditorViewModel.Items)) RenderSuggestedRows();
                 RenderPicker();
             }
             finally
@@ -712,6 +799,7 @@ internal sealed class PlaylistsPage
                     : picked == 1 ? _l["studio.playlists.addSelectedOne"] : _l.Format("studio.playlists.addSelectedOther", picked);
                 _addPicked.IsEnabled = picked > 0 && !_vm.IsBusy;
             }
+            foreach (var (id, check) in _suggestedChecks) check.IsChecked = _vm.Picked.Contains(id);
             foreach (var (id, row) in _pickerRows)
             {
                 var already = _vm.InPlaylist(id);
@@ -723,6 +811,38 @@ internal sealed class PlaylistsPage
                 var order = _vm.Picked.ToList().IndexOf(id);
                 if (order >= 0) meta.Add(_l.Number(order + 1));
                 Ui.Status(row.Meta, meta.Count == 0 ? null : _l.Join(meta));
+            }
+        }
+
+        private void RenderSuggestedRows()
+        {
+            _suggestedRows.Children.Clear();
+            _suggestedChecks.Clear();
+            var rows = _vm.SuggestedVideos.Where(s => !_vm.InPlaylist(s.Video.Id)).ToList();
+            Shown(_suggested, rows.Count > 0);
+            foreach (var s in rows)
+            {
+                var title = s.Video.TitleFor(_l.Language);
+                var grid = new Grid { ColumnSpacing = 10 };
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var check = new CheckBox { MinWidth = 0, VerticalAlignment = VerticalAlignment.Center, IsChecked = _vm.Picked.Contains(s.Video.Id) };
+                AutomationProperties.SetName(check, _l.Format(_vm.Picked.Contains(s.Video.Id) ? "playlistSuggest.removeVideo" : "playlistSuggest.addVideo", title));
+                AutomationProperties.SetAutomationId(check, "PlaylistPickerSuggested-" + s.Video.Id);
+                var id = s.Video.Id;
+                check.Click += (_, _) => _vm.ToggleSuggested(id);
+                grid.Children.Add(check);
+                var thumb = Thumb(s.Video.ThumbnailUrl, 80, 45);
+                Grid.SetColumn(thumb, 1);
+                grid.Children.Add(thumb);
+                var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+                text.Children.Add(new TextBlock { Text = Localizer.Isolate(title), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.DetectFromContent });
+                text.Children.Add(Ui.Text(SuggestedPlaylistsView.Reason(_l, s), dim: true));
+                Grid.SetColumn(text, 2);
+                grid.Children.Add(text);
+                _suggestedRows.Children.Add(grid);
+                _suggestedChecks[id] = check;
             }
         }
 
