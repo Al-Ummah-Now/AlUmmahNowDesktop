@@ -33,7 +33,7 @@ public sealed class DemoStudioPlaylists : IStudioPlaylistsApi
     public DemoStudioPlaylists(Func<int, string?>? thumbnail = null)
     {
         _thumbnail = thumbnail ?? (_ => null);
-        Add("demo-p1", "Quran tafsir", "تفسير القرآن", "Weekly tafsir lessons, in order.", "دروس التفسير الأسبوعية بالترتيب.", PlaylistVisibility.Public,
+        Add("demo-p1", "Quran tafsir", "تفسير القرآن", "Weekly tafsir videos, in order.", "مرئيات التفسير الأسبوعية بالترتيب.", PlaylistVisibility.Public,
             new PlaylistSort(), "demo-v1", "demo-v7", "demo-v3");
         Add("demo-p2", "Friday khutbahs", "خطب الجمعة", "", "", PlaylistVisibility.Public,
             new PlaylistSort { Mode = PlaylistSortMode.Auto, Field = PlaylistSortField.Published, Direction = PlaylistSortDirection.Desc }, "demo-v5");
