@@ -3,6 +3,7 @@ using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Playlists;
+using AlUmmahNow.Studio.Shell;
 
 namespace AlUmmahNow.Studio.Linux;
 
@@ -210,6 +211,10 @@ public sealed class PlaylistsPage
         {
             actions.Append(Ui.Named(Ui.Button(_l["studio.playlist.viewPlaylist"], () => _open(link), "flat"), _l["studio.playlist.viewPlaylist"]));
         }
+        if (StudioShareLinks.Playlist(p, _shortLinkHost, _l.Language) is { } share)
+        {
+            actions.Append(Ui.ShareButton(_l, () => share, _l.Format("studio.share.named", title)));
+        }
         var delete = Ui.Button(_l["studio.playlists.delete"], () => _ = _vm.DeleteAsync(p), "destructive-action");
         delete.SetSensitive(_vm.DeletingId != p.Id);
         actions.Append(Ui.Named(delete, _l["studio.playlist.deletePlaylist"] + ": " + title));
@@ -317,6 +322,7 @@ public sealed class PlaylistsPage
         private readonly Gtk.Label _title = Ui.Label("");
         private readonly Gtk.Label _count = Ui.Label("", dim: true);
         private readonly Gtk.Button _view;
+        private readonly Gtk.Button _share;
         private readonly Gtk.Label _notice = Ui.Label("");
         private readonly Gtk.Box _job = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         private readonly Gtk.Entry _nameEn = Gtk.Entry.New();
@@ -395,6 +401,10 @@ public sealed class PlaylistsPage
             });
             _view.SetValign(Gtk.Align.Center);
             head.Append(_view);
+            // The saved playlist's visibility decides, not the unsaved form: a private list has nothing to share.
+            _share = Ui.ShareButton(l, () => _vm.Playlist is { } p ? StudioShareLinks.Playlist(p, _shortLinkHost, _l.Language) : null);
+            _share.SetValign(Gtk.Align.Center);
+            head.Append(_share);
             page.Append(head);
 
             _notice.SetWrap(true);
@@ -605,6 +615,7 @@ public sealed class PlaylistsPage
                 _title.SetText(isNew ? _l["studio.playlists.newPlaylistHeading"] : _vm.Playlist!.TitleIn(_l.Language));
                 _count.SetText(isNew ? _l["studio.playlists.newPlaylistHelp"] : Count(_l, _vm.VideosCount));
                 _view.SetVisible(!isNew);
+                _share.SetVisible(!isNew && StudioShareLinks.Playlist(_vm.Playlist!, _shortLinkHost, _l.Language) != null);
                 if (changed is null or nameof(PlaylistEditorViewModel.Playlist))
                 {
                     if (_nameEn.GetText() != _vm.NameEn) _nameEn.SetText(_vm.NameEn);

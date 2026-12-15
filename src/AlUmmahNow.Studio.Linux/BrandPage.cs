@@ -200,6 +200,7 @@ public sealed class BrandPage
         {
             if (_vm.Active is { } c && ChannelActionsViewModel.ViewLink(c, shortLinkHost, _l.Language) is { } url) open(url);
         }));
+        _channelActions.Append(Ui.ShareButton(_l, () => _vm.Active is { } c ? StudioShareLinks.Channel(c, shortLinkHost, _l.Language) : null));
         _channelActions.Append(Ui.Button(_l["studio.switcher.createChannel"], () => _ = CreateAsync()));
         _leave = Ui.Button(_l["studio.switcher.leave"], () => _ = actions.LeaveAsync(), "destructive-action");
         _channelActions.Append(_leave);

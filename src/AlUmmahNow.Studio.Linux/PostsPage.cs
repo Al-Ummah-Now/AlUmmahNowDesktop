@@ -259,10 +259,17 @@ public sealed class PostsPage
         return box;
     }
 
-    /// <summary>The post's menu: View, Edit and Delete (no confirm: Undo follows).</summary>
+    /// <summary>The post's menu: View, Share (published posts), Edit and Delete (no confirm: Undo follows).</summary>
+#if DEMO_HOOKS
+    private readonly Dictionary<string, Gtk.MenuButton> _menus = new();
+#endif
+
     private Gtk.Widget Actions(StudioPost post, bool busy)
     {
         var button = Gtk.MenuButton.New();
+#if DEMO_HOOKS
+        _menus[post.Id] = button;
+#endif
         button.SetIconName("aun-view-more-symbolic");
         button.AddCssClass("flat");
         button.SetValign(Gtk.Align.Center);
@@ -286,13 +293,21 @@ public sealed class PostsPage
             menu.Append(b);
         }
         if (ShortLinks.Post(post.Id, _shortLinkHost, _l.Language) is { } link) Item(_l["studio.posts.viewPost"], () => _open(link));
+        if (StudioShareLinks.Post(post, _shortLinkHost, _l.Language) is { } share)
+        {
+            Item(_l["studio.share"], () =>
+            {
+                Ui.Copy(share);
+                _vm.LinkCopied();
+            });
+        }
         Item(_l["studio.posts.editPost"], () => _vm.Edit(post));
         Item(busy ? _l["studio.posts.deleting"] : _l["studio.posts.deletePost"], () => _ = _vm.DeleteAsync(post), !busy, "destructive-action");
         return button;
     }
 
 #if DEMO_HOOKS
-    /// <summary>Review scenes: posts, posts-scheduled, posts-new, posts-poll, posts-image, posts-edit, posts-locked, posts-deleted.</summary>
+    /// <summary>Review scenes: posts, posts-scheduled, posts-new, posts-poll, posts-image, posts-edit, posts-locked, posts-deleted, posts-share.</summary>
     public async Task<bool> RunSceneAsync(string scene)
     {
         await _vm.LoadAsync();
@@ -302,6 +317,15 @@ public sealed class PostsPage
                 _vm.Tab = PostState.Scheduled;
                 await Until(() => !_vm.IsLoading && _vm.Items.Count > 0);
                 return _vm.Items.All(p => p.State == PostState.Scheduled) && _vm.Items.Count > 0;
+            case "posts-share":
+            {
+                // The first published post's menu, open on Share (View, Share, Edit, Delete).
+                if (_vm.Items.FirstOrDefault(p => p.State == PostState.Published) is not { } first) return false;
+                await Until(() => _menus.ContainsKey(first.Id));
+                if (!_menus.TryGetValue(first.Id, out var menu)) return false;
+                menu.Popup();
+                return true;
+            }
             case "posts-deleted":
                 if (_vm.Items.ElementAtOrDefault(1) is not { } second) return false;
                 await _vm.DeleteAsync(second);

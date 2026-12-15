@@ -59,10 +59,27 @@ namespace AlUmmahNow.CoreBridge
         public const long MaxTimestampSeconds = 86_400;
 
         private static readonly Regex SafeIdRegex = new Regex("^[A-Za-z0-9_-]{1,128}$", RegexOptions.Compiled);
+
+        // The short-link Worker's own rules (shared-types short-links.ts ID_PATTERN and HANDLE_PATTERN). A link built
+        // outside them is answered 404, so the builders below only make links inside them. Parsing stays lenient:
+        // the videos site serves Arabic @handles, and its links still open in the app.
+        private static readonly Regex ShareableIdRegex = new Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", RegexOptions.Compiled);
+        private static readonly Regex ShareableHandleRegex = new Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,28}[A-Za-z0-9]$", RegexOptions.Compiled);
         private static readonly Regex HmsRegex = new Regex("^(?:(\\d{1,2})h)?(?:(\\d{1,2})m)?(?:(\\d{1,2})s?)?$", RegexOptions.Compiled);
 
         public static bool IsSafeId(string? value) =>
             !string.IsNullOrEmpty(value) && SafeIdRegex.IsMatch(value!);
+
+        /// <summary>An id the short-link Worker accepts: a letter or digit, then up to 63 letters, digits, '_' or '-'.</summary>
+        public static bool IsShareableId(string? value) =>
+            !string.IsNullOrEmpty(value) && ShareableIdRegex.IsMatch(value!);
+
+        /// <summary>
+        /// A handle the short-link Worker accepts: 3-30 Latin letters, digits, '.', '_' or '-', starting and ending with a
+        /// letter or digit. An Arabic handle is not one: its channel is shared by id (<see cref="Channel"/>).
+        /// </summary>
+        public static bool IsShareableHandle(string? value) =>
+            !string.IsNullOrEmpty(value) && ShareableHandleRegex.IsMatch(value!);
 
         public static bool IsSafeHandle(string? value) =>
             !string.IsNullOrEmpty(value)
@@ -79,14 +96,14 @@ namespace AlUmmahNow.CoreBridge
             int? playlistIndex = null,
             string? lang = null)
         {
-            if (!IsSafeId(id)) return null;
+            if (!IsShareableId(id)) return null;
             var query = new List<KeyValuePair<string, string>>();
             if (startSeconds.HasValue && startSeconds.Value >= 1 && startSeconds.Value <= MaxTimestampSeconds)
             {
                 query.Add(new KeyValuePair<string, string>("t", startSeconds.Value.ToString(CultureInfo.InvariantCulture)));
             }
 
-            if (playlistId != null && IsSafeId(playlistId))
+            if (playlistId != null && IsShareableId(playlistId))
             {
                 query.Add(new KeyValuePair<string, string>("list", playlistId));
                 if (playlistIndex.HasValue && playlistIndex.Value >= 0)
@@ -100,11 +117,11 @@ namespace AlUmmahNow.CoreBridge
         }
 
         public static string? Short(string id, string shortLinkHost = ProdHost, string? lang = null) =>
-            IsSafeId(id) ? BuildUrl(shortLinkHost, "/s/" + id, LangQuery(lang)) : null;
+            IsShareableId(id) ? BuildUrl(shortLinkHost, "/s/" + id, LangQuery(lang)) : null;
 
         public static string? Live(string streamId, string shortLinkHost = ProdHost, long? startSeconds = null, string? lang = null)
         {
-            if (!IsSafeId(streamId)) return null;
+            if (!IsShareableId(streamId)) return null;
             var query = new List<KeyValuePair<string, string>>();
             if (startSeconds.HasValue && startSeconds.Value >= 1 && startSeconds.Value <= MaxTimestampSeconds)
             {
@@ -119,18 +136,24 @@ namespace AlUmmahNow.CoreBridge
         {
             var clean = (handle ?? "").Trim();
             if (clean.StartsWith("@", StringComparison.Ordinal)) clean = clean.Substring(1);
-            if (!IsSafeHandle(clean)) return null;
-            return BuildUrl(shortLinkHost, "/@" + Uri.EscapeDataString(clean), LangQuery(lang));
+            return IsShareableHandle(clean) ? BuildUrl(shortLinkHost, "/@" + clean, LangQuery(lang)) : null;
         }
 
         public static string? ChannelId(string id, string shortLinkHost = ProdHost, string? lang = null) =>
-            IsSafeId(id) ? BuildUrl(shortLinkHost, "/c/" + id, LangQuery(lang)) : null;
+            IsShareableId(id) ? BuildUrl(shortLinkHost, "/c/" + id, LangQuery(lang)) : null;
+
+        /// <summary>
+        /// A channel's link: <c>/@handle</c> when the Worker accepts the handle, else <c>/c/&lt;id&gt;</c> (the Worker
+        /// sends that straight to the @handle page, Arabic handles too).
+        /// </summary>
+        public static string? Channel(string id, string? handle, string shortLinkHost = ProdHost, string? lang = null) =>
+            (handle is { Length: > 0 } ? ChannelHandle(handle, shortLinkHost, lang) : null) ?? ChannelId(id, shortLinkHost, lang);
 
         public static string? Post(string id, string shortLinkHost = ProdHost, string? lang = null) =>
-            IsSafeId(id) ? BuildUrl(shortLinkHost, "/p/" + id, LangQuery(lang)) : null;
+            IsShareableId(id) ? BuildUrl(shortLinkHost, "/p/" + id, LangQuery(lang)) : null;
 
         public static string? Playlist(string id, string shortLinkHost = ProdHost, string? lang = null) =>
-            IsSafeId(id) ? BuildUrl(shortLinkHost, "/l/" + id, LangQuery(lang)) : null;
+            IsShareableId(id) ? BuildUrl(shortLinkHost, "/l/" + id, LangQuery(lang)) : null;
 
         public static long? ParseTimestampSeconds(string? raw)
         {

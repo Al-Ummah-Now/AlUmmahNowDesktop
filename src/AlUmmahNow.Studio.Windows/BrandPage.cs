@@ -205,6 +205,8 @@ internal sealed class BrandPage
         {
             if (_vm.Active is { } c && ChannelActionsViewModel.ViewLink(c, shortLinkHost, _l.Language) is { } url) open(url);
         }, id: "ChannelView"));
+        _channelActions.Children.Add(Ui.ShareButton(_l, () => _vm.Active is { } c ? StudioShareLinks.Channel(c, shortLinkHost, _l.Language) : null,
+            id: "ChannelShare"));
         _channelActions.Children.Add(Ui.Button(_l["studio.switcher.createChannel"], () => _ = CreateAsync(), id: "ChannelCreate"));
         _leave = Ui.Button(_l["studio.switcher.leave"], () => _ = actions.LeaveAsync(), id: "ChannelLeave");
         _leave.Foreground = LanternGlass.Res("StudioDangerBrush");

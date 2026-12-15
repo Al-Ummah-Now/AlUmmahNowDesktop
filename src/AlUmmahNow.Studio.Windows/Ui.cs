@@ -53,6 +53,48 @@ internal static class Ui
         return b;
     }
 
+    /// <summary>
+    /// Share, as the web's ShareLinkButton: copies the short link <paramref name="link"/> gives (null: nothing happens)
+    /// and says "Link copied" on the button for 2.5 seconds, also to screen readers.
+    /// </summary>
+    public static Button ShareButton(AlUmmahNow.App.I18n.Localizer l, Func<string?> link, string? name = null, string? id = null)
+    {
+        var b = Button(l["studio.share"], () => { }, name: name, id: id);
+        // Held by the click handler, so it lives as long as the button (a timer only a local holds can be collected).
+        Microsoft.UI.Dispatching.DispatcherQueueTimer? reset = null;
+        b.Click += (_, _) =>
+        {
+            if (link() is not { } url) return;
+            Copy(url);
+            b.Content = l["studio.share.copied"];
+            var peer = FrameworkElementAutomationPeer.FromElement(b) ?? FrameworkElementAutomationPeer.CreatePeerForElement(b);
+            peer?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, l["studio.share.copied"], "share");
+            if (reset == null)
+            {
+                reset = b.DispatcherQueue.CreateTimer();
+                reset.Interval = TimeSpan.FromMilliseconds(2500);
+                reset.IsRepeating = false;
+                reset.Tick += (timer, _) =>
+                {
+                    timer.Stop();
+                    b.Content = l["studio.share"];
+                };
+            }
+
+            reset.Stop();
+            reset.Start();
+        };
+        return b;
+    }
+
+    /// <summary>Copies <paramref name="url"/> to the clipboard.</summary>
+    public static void Copy(string url)
+    {
+        var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText(url);
+        global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+    }
+
     /// <summary>A message bar, collapsed until it has something to say (a closed bar would still take a stack slot).</summary>
     public static InfoBar Bar(InfoBarSeverity severity) => new() { Severity = severity, IsClosable = false, IsOpen = false, Visibility = Visibility.Collapsed };
 

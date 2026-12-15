@@ -38,10 +38,17 @@ public class NotificationsSharingEventsTests
         Assert.Equal("https://qa.alummahnow.link/e/str_7?lang=ar", liveUrl);
         Assert.Equal(AppLinkKind.Live, ShortLinks.Parse(liveUrl, WebHost, ShortHost)!.Kind);
 
-        var handleUrl = ShortLinks.ChannelHandle("@الأمة", ShortHost, lang: "ar");
+        var handleUrl = ShortLinks.ChannelHandle("@noor.media", ShortHost, lang: "ar");
+        Assert.Equal("https://qa.alummahnow.link/@noor.media?lang=ar", handleUrl);
         var handleParsed = ShortLinks.Parse(handleUrl, WebHost, ShortHost);
         Assert.Equal(AppLinkKind.ChannelHandle, handleParsed!.Kind);
-        Assert.Equal("الأمة", handleParsed.IdOrHandle);
+        Assert.Equal("noor.media", handleParsed.IdOrHandle);
+
+        // The site serves Arabic @handles, so its links still open; the Worker does not, so none is built
+        var arabicParsed = ShortLinks.Parse("https://videos.qa.alummahnow.net/ar/@%D8%A7%D9%84%D8%A3%D9%85%D8%A9", WebHost, ShortHost);
+        Assert.Equal(AppLinkKind.ChannelHandle, arabicParsed!.Kind);
+        Assert.Equal("الأمة", arabicParsed.IdOrHandle);
+        Assert.Null(ShortLinks.ChannelHandle("@الأمة", ShortHost, lang: "ar"));
 
         Assert.Equal(AppLinkKind.Short, ShortLinks.Parse(ShortLinks.Short("sh_1", ShortHost), WebHost, ShortHost)!.Kind);
         Assert.Equal(AppLinkKind.ChannelId, ShortLinks.Parse(ShortLinks.ChannelId("ch_1", ShortHost), WebHost, ShortHost)!.Kind);

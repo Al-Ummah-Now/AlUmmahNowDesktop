@@ -61,9 +61,9 @@ public sealed partial class ChannelActionsViewModel : ObservableObject
 
     partial void OnIsLeavingChanged(bool value) => OnPropertyChanged(nameof(CanLeave));
 
-    /// <summary>The channel's public page: its @handle short link, else its id.</summary>
+    /// <summary>The channel's public page: its @handle short link, else (no handle, or an Arabic one) its id.</summary>
     public static string? ViewLink(StudioChannel channel, string shortLinkHost, string language) =>
-        !string.IsNullOrEmpty(channel.Handle) ? ShortLinks.ChannelHandle(channel.Handle!, shortLinkHost, language) : ShortLinks.ChannelId(channel.Id, shortLinkHost, language);
+        StudioShareLinks.Channel(channel, shortLinkHost, language);
 
     /// <summary>Creates a channel named <see cref="NewName"/>, reloads the list and opens it. True when created.</summary>
     public async Task<bool> CreateAsync()

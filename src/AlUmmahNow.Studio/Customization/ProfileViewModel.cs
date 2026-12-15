@@ -129,8 +129,7 @@ public sealed partial class ProfileViewModel : ObservableObject
 
     /// <summary>The public channel page: its @handle once saved, else its id.</summary>
     public string? ChannelUrl => Channel == null ? null
-        : Saved?.Handle is { Length: > 0 } handle && ShortLinks.ChannelHandle(handle, _shortLinkHost, _language()) is { } byHandle ? byHandle
-        : ShortLinks.ChannelId(Channel.Id, _shortLinkHost, _language());
+        : ShortLinks.Channel(Channel.Id, Saved?.Handle, _shortLinkHost, _language());
 
     public async Task LoadAsync(bool force = false)
     {
