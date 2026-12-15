@@ -271,6 +271,9 @@ public sealed class PlaylistsPage
             await editor.LoadPickerAsync();
             await editor.LoadSuggestedVideosAsync();
             if (editor.SuggestedVideos.FirstOrDefault() is { } suggested) editor.ToggleSuggested(suggested.Video.Id);
+            await Task.Delay(600);
+            _editorView?.RevealSuggested();
+            await Task.Delay(400);
             return editor.SuggestedVideos.Count >= 2 && editor.Picked.Count == 1;
         }
         if (scene == "playlists-picker")
@@ -346,6 +349,8 @@ public sealed class PlaylistsPage
         private readonly Gtk.Button _pickerMore;
         private readonly Gtk.Button _addPicked;
         private readonly Gtk.Box _suggested = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+        private readonly Gtk.ScrolledWindow _scroll;
+        private readonly Gtk.Box _page;
         private readonly Gtk.Box _suggestedRows = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         private readonly Dictionary<string, Gtk.CheckButton> _suggestedChecks = new();
         private bool _syncing;
@@ -364,6 +369,8 @@ public sealed class PlaylistsPage
             var page = Ui.Page(12);
             scroll.SetChild(page);
             Root = scroll;
+            _scroll = scroll;
+            _page = page;
 
             var backButton = Ui.Button(l["studio.playlists.allPlaylists"], back, "flat");
             backButton.SetHalign(Gtk.Align.Start);
@@ -841,6 +848,17 @@ public sealed class PlaylistsPage
                 if (order >= 0) meta.Add(_l.Number(order + 1));
                 Ui.Status(row.Meta, meta.Count == 0 ? null : _l.Join(meta));
             }
+        }
+
+        /// <summary>Scrolls the picker's Suggested rows to the top of the view (CI frames).</summary>
+        public void RevealSuggested()
+        {
+            if (_scroll.GetVadjustment() is not { } v) return;
+            GLib.Functions.TimeoutAdd(0, 300, () =>
+            {
+                if (_suggested.GetVisible() && _suggested.ComputeBounds(_page, out var at)) v.SetValue(Math.Min(Math.Max(0, at.GetY() - 12), v.GetUpper() - v.GetPageSize()));
+                return false;
+            });
         }
 
         private void RenderSuggestedRows()

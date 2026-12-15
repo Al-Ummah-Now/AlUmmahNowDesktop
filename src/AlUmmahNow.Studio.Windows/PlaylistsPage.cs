@@ -285,6 +285,9 @@ internal sealed class PlaylistsPage
             await editor.LoadPickerAsync();
             await editor.LoadSuggestedVideosAsync();
             if (editor.SuggestedVideos.FirstOrDefault() is { } suggested) editor.ToggleSuggested(suggested.Video.Id);
+            await Task.Delay(600);
+            _editorView?.RevealSuggested();
+            await Task.Delay(400);
             return editor.SuggestedVideos.Count >= 2 && editor.Picked.Count == 1;
         }
         if (scene == "playlists-job" && demo != null)
@@ -813,6 +816,10 @@ internal sealed class PlaylistsPage
                 Ui.Status(row.Meta, meta.Count == 0 ? null : _l.Join(meta));
             }
         }
+
+        /// <summary>Scrolls the picker's Suggested rows to the top of the view (CI frames).</summary>
+        public void RevealSuggested() =>
+            _suggested.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
 
         private void RenderSuggestedRows()
         {
