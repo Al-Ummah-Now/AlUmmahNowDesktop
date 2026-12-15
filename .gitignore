@@ -1,6 +1,8 @@
 bin/
 obj/
 artifacts/
+# Review frames are checked locally and never committed.
+review-shots/
 .vs/
 .idea/
 *.user

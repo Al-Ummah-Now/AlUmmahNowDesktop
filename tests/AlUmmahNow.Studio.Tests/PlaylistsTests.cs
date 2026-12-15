@@ -388,6 +388,16 @@ public sealed class PlaylistsViewModelTests
         Assert.DoesNotContain("Order", editor.PickerMeta("demo-v1", en));
     }
 
+    [Fact]
+    public async Task DemoPlaylistsFollowTheCopyToneGuide()
+    {
+        var page = await new DemoStudioPlaylists().ListAsync("c1", null, null, 100);
+        var text = string.Join("\n", page.Items.SelectMany(p =>
+            new[] { p.Title, p.Description }.Concat(p.TitleLocalized.Values).Concat(p.DescriptionLocalized.Values)));
+        foreach (var word in new[] { "lesson", "lecture", "course", "library", "دروس", "درس", "محاضر", "مكتبة" })
+            Assert.DoesNotContain(word, text, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData("owner", true)]
     [InlineData("moderator", false)]
