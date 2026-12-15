@@ -96,6 +96,8 @@ public static class DemoOwnerChannel
             {
                 video["failureKind"] = "upload";
                 video["processingFailure"] = new Dictionary<string, object?> { ["recovery"] = i == 40 ? "process_again" : "upload_again" };
+                // The name it was first uploaded with: "Find file" starts its search there (the file has since been renamed)
+                if (i != 40) video["originalFilename"] = "seerah-makkan-ep11.mp4";
             }
 
             list.Add(video);

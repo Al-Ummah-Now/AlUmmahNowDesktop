@@ -781,7 +781,7 @@ public sealed partial class App : Application
             {
                 "edit" or "bulk" or "delete" or "search" or "private" or "deleted" or "deleted-open" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videos.Root.IsLoaded,
                 // The owner's channel (73 videos): the status pills and their counts are in
-                "allvideos" or "processing" or "failed" or "drafts" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
+                "allvideos" or "processing" or "failed" or "drafts" or "reupload-find" or "reupload-review" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
                 "scheduled" when pages.Current == StudioPages.Videos => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
                 "captions" or "captions-editor" => captionsVm.Drafts != null,
                 "analytics-video" => !analyticsVm.IsLoading && analyticsVm.TopContent.Count > 0,

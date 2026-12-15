@@ -565,6 +565,10 @@ public sealed class VideosPage
             case "deleted-open":
                 _vm.ShowDeleted();
                 break;
+            case "reupload-find":
+            case "reupload-review":
+                _ = RunReuploadSceneAsync(scene);
+                break;
             case "processing":
             case "failed":
             case "scheduled":
@@ -1004,14 +1008,17 @@ public sealed class VideosPage
     /// "Scan folder to upload again": a folder, the files found in it for the failed videos that need uploading again,
     /// a review, then the checked files go to Uploads with their videos' details.
     /// </summary>
-    private async Task ScanForReuploadAsync()
+    private async Task ScanForReuploadAsync(string? sceneFolder = null)
     {
-        string? folder;
+        string? folder = sceneFolder;
         try
         {
-            var picker = Gtk.FileDialog.New();
-            picker.SetTitle(_l["studio.videos.reupload.pickFolder"]);
-            folder = (await picker.SelectFolderAsync(_window))?.GetPath();
+            if (folder == null)
+            {
+                var picker = Gtk.FileDialog.New();
+                picker.SetTitle(_l["studio.videos.reupload.pickFolder"]);
+                folder = (await picker.SelectFolderAsync(_window))?.GetPath();
+            }
         }
         catch (GLib.GException)
         {
@@ -1145,6 +1152,20 @@ public sealed class VideosPage
         if (path is not { Length: > 0 }) return;
         if (_uploads.QueueReupload(v, path)) _vm.Notify(new NoticePart("studio.videos.reupload.queued", 1));
         OpenUpload?.Invoke();
+    }
+
+    /// <summary>CI (before "Find file"): the Failed list, then Upload again (the system picker) or the folder's review.</summary>
+    private async Task RunReuploadSceneAsync(string scene)
+    {
+        _vm.ShowStatus(StudioContentStatus.Failed);
+        for (var i = 0; i < 100 && (_vm.IsLoading || !_vm.CanScanForReupload || _vm.Items.Count == 0); i++) await Task.Delay(100);
+        var folder = AlUmmahNow.App.Demo.DemoHooks.ReuploadDir;
+        if (folder == null) return;
+        if (scene == "reupload-find")
+        {
+            if (_vm.Items.FirstOrDefault(ReuploadFolderScanner.NeedsUploadAgain) is { } v) await UploadAgainAsync(v);
+        }
+        else await ScanForReuploadAsync(folder);
     }
 
     private async Task ReprocessAllAsync()
