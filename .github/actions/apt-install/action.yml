@@ -30,14 +30,18 @@ runs:
         for attempt in 1 2 3; do
           # shellcheck disable=SC2086 # PACKAGES is a word list (and may hold a glob)
           if bash "$SETUP" && timeout 600 sudo apt-get install -y -qq "${extra[@]}" $PACKAGES; then
-            # The runner image's Adwaita icon cache is stale: GTK trusts it and does not find icons the installed
-            # theme has (emblem-favorite-symbolic, emblem-shared-symbolic), drawing its "image missing" page.
-            # Rebuild it, or without the tool remove it so GTK reads the theme's folders.
-            cache=/usr/share/icons/Adwaita/icon-theme.cache
-            if [ -f "$cache" ]; then
-              ls -la "$cache"
-              if command -v gtk-update-icon-cache >/dev/null; then sudo gtk-update-icon-cache -f -q /usr/share/icons/Adwaita || sudo rm -f "$cache"
-              else sudo rm -f "$cache"; fi
+            # The runner image's Adwaita lacks icons the package has (emblem-favorite-symbolic, emblem-shared-symbolic):
+            # GTK then drew its "image missing" page (the pale likes icon). apt sees the package installed and leaves it,
+            # so put its files back, and rebuild its icon cache (or remove it, so GTK reads the folders).
+            if [[ " $PACKAGES " == *" adwaita-icon-theme "* ]]; then
+              theme=/usr/share/icons/Adwaita
+              echo "Adwaita: $(dpkg-query -W -f='${Version}' adwaita-icon-theme), emblems: $(ls "$theme/symbolic/emblems" 2>/dev/null | wc -l), cache: $(stat -c '%s %y' "$theme/icon-theme.cache" 2>/dev/null || echo none)"
+              if [ ! -f "$theme/symbolic/emblems/emblem-shared-symbolic.svg" ]; then
+                timeout 300 sudo apt-get install --reinstall -y -qq adwaita-icon-theme
+              fi
+              if command -v gtk-update-icon-cache >/dev/null; then sudo gtk-update-icon-cache -f -q "$theme" || sudo rm -f "$theme/icon-theme.cache"
+              else sudo rm -f "$theme/icon-theme.cache"; fi
+              echo "Adwaita after: emblems: $(ls "$theme/symbolic/emblems" 2>/dev/null | wc -l), cache: $(stat -c '%s' "$theme/icon-theme.cache" 2>/dev/null || echo none)"
             fi
             exit 0
           fi
