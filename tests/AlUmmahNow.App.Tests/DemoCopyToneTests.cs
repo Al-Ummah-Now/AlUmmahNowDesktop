@@ -23,6 +23,8 @@ public class DemoCopyToneTests
     // A category keeps its name; this is its id, not copy.
     private static readonly Regex CategoryIds = new(@"\bislamic_lectures\b", RegexOptions.Compiled);
 
+    private static readonly Regex SceneId = new("^\"[a-z0-9]+(-[a-z0-9]+)*\"$", RegexOptions.Compiled);
+
     private static readonly Regex Literal = new("\"(?:[^\"\\\\\\n]|\\\\.)*\"", RegexOptions.Compiled);
 
     [Fact]
@@ -49,11 +51,12 @@ public class DemoCopyToneTests
         Assert.Contains("studio-windows-scenes.ps1", files);
         Assert.Contains("title-cards.py", files);
         Assert.Contains("watch.ar.vtt", files);
+        Assert.Contains("CustomizationPage.cs", files);
     }
 
     /// <summary>
-    /// The text of all demo data: string literals in every Demo folder's C#, the lines of the scripts that make demo files
-    /// and title cards (comments left out), and the text fixtures.
+    /// The text of all demo data: string literals in every Demo folder's C# and in the platform pages' DEMO_HOOKS scenes,
+    /// the lines of the scripts that make demo files and title cards (comments left out), and the text fixtures.
     /// </summary>
     private static IEnumerable<(string File, int Line, string Text)> DemoText(string root)
     {
@@ -67,6 +70,25 @@ public class DemoCopyToneTests
             {
                 if (lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
                 foreach (Match m in Literal.Matches(lines[i])) yield return (file, i + 1, m.Value);
+            }
+        }
+
+        // Review scenes in the platform pages fill in demo data too, inside #if DEMO_HOOKS. Their scene and automation ids
+        // ("library", "profile-edit") are names, not copy.
+        var pages = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !Skipped(f) && !f.Split(Path.DirectorySeparatorChar).Contains("Demo"));
+        foreach (var file in pages)
+        {
+            var lines = File.ReadAllLines(file);
+            var depth = 0;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var t = lines[i].Trim();
+                if (t.StartsWith("#if", StringComparison.Ordinal) && (depth > 0 || t.Contains("DEMO_HOOKS"))) { depth++; continue; }
+                if (depth > 0 && t.StartsWith("#endif", StringComparison.Ordinal)) { depth--; continue; }
+                if (depth == 0 || t.StartsWith("//", StringComparison.Ordinal)) continue;
+                foreach (Match m in Literal.Matches(lines[i]))
+                    if (!SceneId.IsMatch(m.Value)) yield return (file, i + 1, m.Value);
             }
         }
 
