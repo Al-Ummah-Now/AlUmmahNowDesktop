@@ -411,7 +411,7 @@ public sealed class ProfileViewModelTests
         Assert.False(vm.CanAddLink);
         vm.RemoveLink(0);
         Assert.True(vm.CanAddLink);
-        Assert.Equal("Lesson timetable", vm.Draft.Links[0].Title);
+        Assert.Equal("Live stream schedule", vm.Draft.Links[0].Title);
     }
 
     [Fact]

@@ -21,7 +21,7 @@ public static class LivePlanScenes
         {
             case "live-plan":
                 vm.DraftIsPremiere = false;
-                vm.DraftTitle = language == "ar" ? "درس الفجر الأسبوعي" : "Weekly dawn lesson";
+                vm.DraftTitle = language == "ar" ? "بث الفجر الأسبوعي" : "Weekly dawn live stream";
                 vm.DraftStart = SchedulePick.TomorrowMorning(now);
                 vm.DraftEventType = "halqa";
                 vm.SetDraftChat(c => c.SlowModeSeconds = 10);

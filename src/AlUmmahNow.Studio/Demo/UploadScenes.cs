@@ -60,7 +60,7 @@ public static class UploadScenes
         "1\n00:00:01,000 --> 00:00:05,000\nAujourd'hui nous allons parler de la prière de la nuit et de ses mérites.\n";
 
     /// <summary>
-    /// A folder as the Tools importer reads one, in the frame's language: three lessons, a metadata.csv with a row for two
+    /// A folder as the Tools importer reads one, in the frame's language: three videos, a metadata.csv with a row for two
     /// of them (one names a playlist the channel doesn't have), Arabic and English captions and chapters beside the first,
     /// a caption in neither language beside the second, and a thumbnail and its own JSON beside the third.
     /// </summary>
