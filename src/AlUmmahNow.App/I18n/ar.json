@@ -1918,6 +1918,7 @@
   "studio.playlists.selectVideo": "تحديد {0}",
   "studio.playlists.selectedOne": "تم تحديد مرئي واحد",
   "studio.playlists.selectedOther": "تم تحديد {0}",
+  "studio.playlists.pickOrder": "الترتيب {0}",
   "studio.playlists.shortBadge": "قصير",
   "studio.playlists.sortAuto": "تلقائي",
   "studio.playlists.sortAutoHelp": "مرتّب حسب حقل. تأخذ المرئيات الجديدة مكانها تلقائيًا.",

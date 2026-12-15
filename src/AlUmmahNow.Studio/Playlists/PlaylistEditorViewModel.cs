@@ -118,6 +118,20 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     /// <summary>Videos of the playlist that can be its cover.</summary>
     public IReadOnlyList<StudioPlaylistVideo> CoverChoices => Items.Where(i => i.Video != null).Select(i => i.Video!).ToList();
 
+    /// <summary>
+    /// A picker row's second line: "In playlist", "Short" and, once ticked, its place in the order the videos are
+    /// added ("Order 2"); empty when none applies.
+    /// </summary>
+    public string PickerMeta(string videoId, AlUmmahNow.App.I18n.Localizer l)
+    {
+        var meta = new List<string>();
+        if (InPlaylist(videoId)) meta.Add(l["studio.playlists.inPlaylist"]);
+        if (PickerVideos.FirstOrDefault(v => v.Id == videoId) is { IsShort: true }) meta.Add(l["studio.playlists.shortBadge"]);
+        var order = Picked.ToList().IndexOf(videoId);
+        if (order >= 0) meta.Add(l.Format("studio.playlists.pickOrder", order + 1));
+        return l.Join(meta);
+    }
+
     public string Notice(AlUmmahNow.App.I18n.Localizer l) => NoticeKey == null ? "" : l.Format(NoticeKey, NoticeArgs);
 
     private void Say(string key, bool error = false, params object[] args)

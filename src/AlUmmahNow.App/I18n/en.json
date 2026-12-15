@@ -1918,6 +1918,7 @@
   "studio.playlists.selectVideo": "Select {0}",
   "studio.playlists.selectedOne": "1 selected",
   "studio.playlists.selectedOther": "{0} selected",
+  "studio.playlists.pickOrder": "Order {0}",
   "studio.playlists.shortBadge": "Short",
   "studio.playlists.sortAuto": "Automatic",
   "studio.playlists.sortAutoHelp": "Sorted by a field. New videos take their place by themselves.",
