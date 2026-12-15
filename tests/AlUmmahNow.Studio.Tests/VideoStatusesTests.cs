@@ -120,6 +120,8 @@ public sealed class VideoStatusesTests
     public async Task EveryPublishedVideoLoadsPageByPageAndMatchesItsCount()
     {
         var vm = await OwnerAsync();
+        vm.ShowStatus(StudioContentStatus.Published);
+        await vm.LoadAsync();
         var published = vm.CountOf(StudioContentStatus.Published);
         Assert.Equal(64, published);
         for (var i = 0; i < 10 && vm.HasMore; i++) await vm.LoadMoreAsync();

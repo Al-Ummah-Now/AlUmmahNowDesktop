@@ -5,9 +5,12 @@ namespace AlUmmahNow.CoreBridge.Studio
 {
     /// <summary>
     /// A video's place in Studio's Videos list, as api-videos derives it (studioStatus), in the order web Studio shows
-    /// its status pills. Recently deleted is a separate list (<see cref="IStudioApi.ListDeletedAsync"/>).
+    /// its statuses. <see cref="NeedsAttention"/> and <see cref="All"/> are not video statuses but lists of their own:
+    /// every video with a problem the creator can act on, and every video that is not deleted, whatever its status
+    /// (api-videos needs_attention and all; never a video's <c>studioStatus</c>). Recently deleted is a separate list
+    /// (<see cref="IStudioApi.ListDeletedAsync"/>).
     /// </summary>
-    public enum StudioContentStatus { Published, Scheduled, Drafts, Processing, InReview, NotApproved, Failed }
+    public enum StudioContentStatus { Published, Scheduled, Drafts, Processing, InReview, NotApproved, Failed, NeedsAttention, All }
 
     public enum StudioTypeFilter { All, Videos, Shorts }
 
@@ -15,6 +18,9 @@ namespace AlUmmahNow.CoreBridge.Studio
     public enum StudioDurationFilter { All, Short, Medium, Long }
 
     public enum StudioSort { Newest, Oldest, Views, Title }
+
+    /// <summary>"Uploaded": within the last 7, 30 or 90 days or the last year (api-videos UPLOADED_WITHIN_DAYS).</summary>
+    public enum StudioUploadedFilter { All, Last7Days, Last30Days, Last90Days, LastYear }
 
     public static class StudioContent
     {
@@ -41,8 +47,19 @@ namespace AlUmmahNow.CoreBridge.Studio
             StudioContentStatus.InReview => "in_review",
             StudioContentStatus.NotApproved => "not_approved",
             StudioContentStatus.Failed => "failed",
+            StudioContentStatus.NeedsAttention => NeedsAttentionWire,
+            StudioContentStatus.All => AllWire,
             _ => "published",
         };
+
+        /// <summary>The list (and count) of every video that needs attention: a <c>status</c> value, never a video's own.</summary>
+        public const string NeedsAttentionWire = "needs_attention";
+
+        /// <summary>The list (and count) of every video that is not deleted, whatever its status: the owner's default view.</summary>
+        public const string AllWire = "all";
+
+        /// <summary>The summary's count of videos with an open duplicate group (any status), from the same server release.</summary>
+        public const string DuplicatesWire = "duplicates";
 
         public static StudioContentStatus? Parse(string? wire)
         {
@@ -51,8 +68,23 @@ namespace AlUmmahNow.CoreBridge.Studio
                 if (string.Equals(Wire(s), wire, StringComparison.Ordinal)) return s;
             }
 
-            return null;
+            return string.Equals(wire, NeedsAttentionWire, StringComparison.Ordinal) ? StudioContentStatus.NeedsAttention
+                : string.Equals(wire, AllWire, StringComparison.Ordinal) ? StudioContentStatus.All
+                : (StudioContentStatus?)null;
         }
+
+        /// <summary>A list that is not a video's own status (Needs attention, All).</summary>
+        public static bool IsView(StudioContentStatus status) => status == StudioContentStatus.NeedsAttention || status == StudioContentStatus.All;
+
+        /// <summary>The API's <c>uploaded</c> value ("7d"), or null for All (left out, as web leaves it out).</summary>
+        public static string? Wire(StudioUploadedFilter uploaded) => uploaded switch
+        {
+            StudioUploadedFilter.Last7Days => "7d",
+            StudioUploadedFilter.Last30Days => "30d",
+            StudioUploadedFilter.Last90Days => "90d",
+            StudioUploadedFilter.LastYear => "365d",
+            _ => null,
+        };
 
         public static string Wire(StudioSort sort) => sort switch
         {
@@ -83,6 +115,11 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         /// <summary>Only videos with a caption title suggestion waiting (web's hasTitleSuggestion).</summary>
         public bool HasTitleSuggestion { get; set; }
+
+        public StudioUploadedFilter Uploaded { get; set; }
+
+        /// <summary>Only videos with an open duplicate group in the channel (web's duplicates=true).</summary>
+        public bool HasDuplicates { get; set; }
 
         /// <summary>The previous page's cursor (an offset), or null for the first page.</summary>
         public string? Cursor { get; set; }

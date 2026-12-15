@@ -107,6 +107,12 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         /// <summary>"on", "held" or "off".</summary>
         public string? CommentSettings { get; set; }
+
+        /// <summary>Why it needs the creator, most blocking first (empty when nothing does, or from an older server).</summary>
+        public IReadOnlyList<StudioAttentionReason> Attention { get; set; } = Array.Empty<StudioAttentionReason>();
+
+        /// <summary>Its open duplicate group, so "Possible duplicate" opens that comparison.</summary>
+        public string? DuplicateGroupId { get; set; }
     }
 
     public sealed class StudioVideoPage

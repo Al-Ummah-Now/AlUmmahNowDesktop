@@ -155,9 +155,12 @@ jobs:
           # No text field at all on open, on any page (the Videos page has its own search field).
           for n in shell-en shell-ar videos-en videos-ar live-en-dark live-ar-dark; do grep -q "fieldFocused=False" artifacts/studio/$n.log; done
           grep -P "^check box\tHadith of the week" artifacts/studio/videos-en.atspi.txt
-          for n in allvideos-en allvideos-ar; do grep -q "videoStatus=published videos=64/64 hasMore=False.*RESULT PASS" artifacts/studio/$n.log; done
-          grep -P "^toggle button\tPublished \(64\)$" artifacts/studio/allvideos-en.atspi.txt
-          grep -P "^toggle button\tمنشور \(٦٤\)$" artifacts/studio/allvideos-ar.atspi.txt
+          # All is the default list (every video that is not deleted), each page as you scroll; one Filter control holds
+          # every filter (docs/studio/VIDEO-FILTERS.md), so there is no row of status pills
+          for n in allvideos-en allvideos-ar; do grep -q "videoStatus=all videos=73/73 hasMore=False.*RESULT PASS" artifacts/studio/$n.log; done
+          grep -P "\tFilter$" artifacts/studio/allvideos-en.atspi.txt
+          grep -P "\tتصفية$" artifacts/studio/allvideos-ar.atspi.txt
+          ! grep -P "^toggle button\tPublished \(" artifacts/studio/allvideos-en.atspi.txt
           # The rows that open the table and the deleted videos have their names, and say whether they are open, before
           # and after they are pressed.
           for t in "analytics-en:Show as table" "analytics-ar:عرض كجدول"; do
@@ -167,10 +170,10 @@ jobs:
             grep -P "^toggle button\t\Q$n\E$" $f.pressed.atspi.txt
             grep -P "^expandable\texpanded\t\Q$n\E$" $f.pressed.atspi.txt
           done
-          # Recently deleted is a status pill, as web's: named, and its videos can be restored once it is chosen
-          for t in "deleted-en:Recently deleted:Restore" "deleted-ar:المحذوفة مؤخرًا:استعادة"; do
-            IFS=: read -r f n r <<< "$t"
-            grep -P "^toggle button\t\Q$n\E$" artifacts/studio/$f.atspi.txt
+          # Recently deleted is a status in the Filter menu: once chosen it is a named chip, and its videos can be restored
+          for t in "deleted-en|Status: Recently deleted|Restore" "deleted-ar|الحالة: المحذوفة مؤخرًا|استعادة"; do
+            IFS='|' read -r f n r <<< "$t"
+            grep -P "\t\Q$n\E$" artifacts/studio/$f.atspi.txt
             grep -P "^button\t\Q$r\E$" artifacts/studio/$f.pressed.atspi.txt
           done
           grep -P "^button\tUpload 3 videos$" artifacts/studio/upload-staged-en.atspi.txt
@@ -431,6 +434,10 @@ jobs:
             shot encode active $lang $theme 1440x900
             shot videos deleted $lang $theme 1440x900; shot videos deleted-open $lang $theme 1440x900
             shot videos searchfocus $lang $theme 1440x900
+            # The one filter bar (owner 2026-12-15): none set (above), three set, the Filter menu and its Status page,
+            # Needs attention with its reason chips, Has duplicates
+            for s in filters-three filters-menu filters-status attention duplicates-filter; do shot videos $s $lang $theme 1440x900; done
+            shot videos filters-three $lang $theme 1024x1180; shot videos filters-three $lang $theme 1280x800
             # The owner's channel (73 videos): status pills with their counts, and a status's own list (web Studio's names)
             for s in statuses failed drafts; do
               name="linux-videos-owner-$s-$lang-$theme-1440x900"
@@ -443,7 +450,7 @@ jobs:
               AUN_REUPLOAD_DIR=$PWD/reupload AUN_DEMO_CHANNEL=owner AUN_WINDOW_SIZE=1440x900 AUN_THEME=$theme dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" \
                 scripts/studio-scenario.sh $lang videos shell "$name" artifacts/review "" "$s" > "artifacts/review/$name.log" 2>&1 || true
             done
-            n=$((n+33))
+            n=$((n+40))
           done; done
           for lang in $LANG_SHOTS; do shot videos search $lang dark 1440x900; shot videos edit $lang dark 1440x900; shot videos delete $lang dark 1440x900; n=$((n+3)); done
           grep -h AUTOMATION artifacts/review/*.log
@@ -474,11 +481,11 @@ jobs:
           fi
           # Delete beside the selection can be read, outside a dialog too.
           if [ "$LANG_SHOTS" = en ]; then
-          for f in artifacts/review/linux-videos-selected-en-*-1440x900.png; do python3 scripts/initials-contrast.py $f 1079,412; done
+          for f in artifacts/review/linux-videos-selected-en-*-1440x900.png; do python3 scripts/initials-contrast.py $f 1084,258; done
           grep -P "\tActing as$" artifacts/review/linux-uploads-channels-en-light-1440x900.atspi.txt
           grep -P "^button\t.*Masjid Media Team Channel · Editor$" artifacts/review/linux-uploads-channels-en-light-1440x900.atspi.txt
           else
-          for f in artifacts/review/linux-videos-selected-ar-*-1440x900.png; do python3 scripts/initials-contrast.py $f 343,413; done
+          for f in artifacts/review/linux-videos-selected-ar-*-1440x900.png; do python3 scripts/initials-contrast.py $f 343,258; done
           grep -P "\tتتصرّف باسم$" artifacts/review/linux-uploads-channels-ar-light-1440x900.atspi.txt
           grep -P "^button\t.*فريق إعلام المسجد قناة، محرّر$" artifacts/review/linux-uploads-channels-ar-light-1440x900.atspi.txt
           fi

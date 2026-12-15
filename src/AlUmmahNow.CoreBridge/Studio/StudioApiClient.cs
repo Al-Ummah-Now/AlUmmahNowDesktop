@@ -66,6 +66,8 @@ namespace AlUmmahNow.CoreBridge.Studio
             if (!string.IsNullOrEmpty(query.Language)) r.Query["language"] = query.Language!;
             if (!string.IsNullOrWhiteSpace(query.Text)) r.Query["q"] = query.Text!.Trim();
             if (query.HasTitleSuggestion) r.Query["hasTitleSuggestion"] = "true";
+            if (StudioContent.Wire(query.Uploaded) is { } uploaded) r.Query["uploaded"] = uploaded;
+            if (query.HasDuplicates) r.Query["duplicates"] = "true";
             if (!string.IsNullOrEmpty(query.Cursor)) r.Query["cursor"] = query.Cursor!;
             using var doc = await SendAsync(r, cancellationToken).ConfigureAwait(false);
             var result = Unwrap(doc.RootElement);
@@ -74,22 +76,25 @@ namespace AlUmmahNow.CoreBridge.Studio
             return new StudioVideoPage(items, string.IsNullOrEmpty(cursor) ? null : cursor);
         }
 
-        public async Task<IReadOnlyDictionary<StudioContentStatus, int>> ContentCountsAsync(string channelId, CancellationToken cancellationToken = default)
+        public async Task<StudioContentCounts> ContentCountsAsync(string channelId, CancellationToken cancellationToken = default)
         {
             var r = ApiRequest.Path("GET", "/api/channels/{id}/content/summary");
             r.PathParams["id"] = channelId;
             r.Headers["channelId"] = channelId;
             using var doc = await SendAsync(r, cancellationToken).ConfigureAwait(false);
             var counts = new Dictionary<StudioContentStatus, int>();
+            int? duplicates = null;
             if (Unwrap(doc.RootElement) is var result && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("counts", out var c) && c.ValueKind == JsonValueKind.Object)
             {
                 foreach (var p in c.EnumerateObject())
                 {
-                    if (StudioContent.Parse(p.Name) is { } status && p.Value.ValueKind == JsonValueKind.Number && p.Value.TryGetInt32(out var n)) counts[status] = n;
+                    if (p.Value.ValueKind != JsonValueKind.Number || !p.Value.TryGetInt32(out var n)) continue;
+                    if (StudioContent.Parse(p.Name) is { } status) counts[status] = n;
+                    else if (p.Name == StudioContent.DuplicatesWire) duplicates = n;
                 }
             }
 
-            return counts;
+            return new StudioContentCounts(counts, duplicates);
         }
 
         public async Task<StudioVideo> GetVideoAsync(string channelId, string videoId, CancellationToken cancellationToken = default)
@@ -440,7 +445,11 @@ namespace AlUmmahNow.CoreBridge.Studio
                 CreatedAt = DateTimeOffsetOrNull(Str(v, "dateCreated")),
                 ScheduledFor = DateTimeOffsetOrNull(Str(v, "scheduledPublishDate")),
                 IsShort = Bool(v, "isShort"),
-                StudioStatus = StudioContent.Parse(Str(v, "studioStatus")),
+                // needs_attention and all are lists, never a video's own status
+                StudioStatus = StudioContent.Parse(Str(v, "studioStatus")) is { } st && !StudioContent.IsView(st) ? st : (StudioContentStatus?)null,
+                Attention = Array(v, "attention").Where(a => a.ValueKind == JsonValueKind.String).Select(a => StudioAttention.Parse(a.GetString()))
+                    .Where(a => a != null).Select(a => a!.Value).Distinct().OrderBy(a => (int)a).ToList(),
+                DuplicateGroupId = Str(v, "duplicateGroupId"),
                 IsUnlisted = Bool(v, "isUnlisted") || Str(v, "visibility") == "unlisted",
                 OriginalFilename = Str(v, "originalFilename"),
                 FileSize = v.TryGetProperty("fileSize", out var fs) && fs.ValueKind == JsonValueKind.Number && fs.TryGetInt64(out var size) && size > 0 ? size : (long?)null,

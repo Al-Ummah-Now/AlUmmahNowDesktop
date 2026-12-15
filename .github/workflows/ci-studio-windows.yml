@@ -125,16 +125,16 @@ jobs:
             if (-not (Select-String -Quiet -SimpleMatch "pageOnScreen=uploads" "artifacts/studio/$n.txt")) { throw "$n did not end on Upload" }
             if (-not (Select-String -Quiet "RESULT PASS" "artifacts/studio/$n.txt")) { throw "$n failed" }
           }
-          foreach ($t in @(@("allvideos","videoStatus=published videos=64/64 hasMore=False"), @("failed","videoStatus=failed videos=2/2"))) { foreach ($lang in "en","ar") {
+          foreach ($t in @(@("allvideos","videoStatus=all videos=73/73 hasMore=False"), @("failed","videoStatus=failed videos=2/2"))) { foreach ($lang in "en","ar") {
             $n = "$($t[0])-$lang"
             Get-Content "artifacts/studio/$n.txt" -ErrorAction SilentlyContinue
             if (Test-Path "artifacts/studio/$n.txt.crash.txt") { Get-Content "artifacts/studio/$n.txt.crash.txt" | Select-Object -First 20; throw "$n crashed" }
             if (-not (Select-String -Quiet -SimpleMatch $t[1] "artifacts/studio/$n.txt")) { throw "$n did not list $($t[1])" }
             if (-not (Select-String -Quiet "RESULT PASS" "artifacts/studio/$n.txt")) { throw "$n failed" }
           } }
-          # Web's names and counts on the pills, Arabic digits never grouped
-          foreach ($t in @(@("allvideos-en","Published (64)"), @("allvideos-en","Failed (2)"), @("allvideos-en","Recently deleted"), @("allvideos-ar","منشور (٦٤)"), @("allvideos-ar","فشل (٢)"), @("allvideos-ar","المحذوفة مؤخرًا"))) {
-            if (-not (Select-String -Quiet -SimpleMatch "`t$($t[1])" "artifacts/studio/$($t[0]).uia.txt")) { throw "$($t[0]) has no status pill named $($t[1])" }
+          # One filter bar (docs/studio/VIDEO-FILTERS.md): the Filter control and no status pills; a chosen status is a chip
+          foreach ($t in @(@("allvideos-en","Filter_add"), @("allvideos-ar","Filter_add"), @("failed-en","Chip_status"), @("failed-ar","Chip_status"))) {
+            if (-not (Select-String -Quiet -SimpleMatch "`t$($t[1])`t" "artifacts/studio/$($t[0]).uia.txt")) { throw "$($t[0]) has no $($t[1])" }
           }
           $sidebarFiles = @(Get-ChildItem artifacts/studio/sidebar-*.txt | Where-Object { $_.Name -notmatch '\.(uia|crash|hang)\.txt$' })
           if ($sidebarFiles.Count -ne 10) { throw "Expected 10 sidebar result files, got $($sidebarFiles.Count)" }
@@ -408,6 +408,20 @@ jobs:
           } } }
           $env:AUN_REUPLOAD_DIR = ""
           $env:AUN_DEMO_CHANNEL = ""
+          # The one filter bar (owner 2026-12-15): none set, three set, the Filter menu, the Status choices with counts,
+          # Needs attention with its reason chips, Has duplicates
+          foreach ($lang in $langs) { foreach ($theme in "dark","light") { foreach ($scene in "filters-none","filters-three","filters-menu","filters-status","attention","duplicates-filter") {
+            $name = "windows-videos-$scene-$lang-$theme-1440x900"
+            $act = if ($scene -eq "filters-none") { "" } else { $scene }
+            ./scripts/windows-studio-shot.ps1 $exe $lang $theme 1440x900 $act $name $out videos
+            if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+          } } }
+          # Three chips on the one line at 1280 and at the narrowest window (the search gives way first; barOneLine gates it)
+          foreach ($lang in $langs) { foreach ($theme in "dark","light") { foreach ($size in "1280x800","1024x700") {
+            $name = "windows-videos-filters-three-$lang-$theme-$size"
+            ./scripts/windows-studio-shot.ps1 $exe $lang $theme $size filters-three $name $out videos
+            if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+          } } }
           foreach ($lang in $langs) { foreach ($scene in "search","edit","delete") {
             $name = "windows-videos-$scene-$lang-dark-1440x900"
             ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 $scene $name $out videos

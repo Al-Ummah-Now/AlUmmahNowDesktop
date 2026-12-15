@@ -52,7 +52,6 @@ internal sealed class VideosPage
     private readonly Button _bulkDelete;
     private readonly Button _selectMatching;
     private readonly TextBlock _limit = new TextBlock { VerticalAlignment = VerticalAlignment.Center }.Dim(0.8);
-    private readonly ToggleButton _hasSuggestion = new();
     private readonly Button _selectSuggestions;
     private readonly Button _reprocessAll;
     private readonly Button _scanReupload;
@@ -71,19 +70,19 @@ internal sealed class VideosPage
     private readonly StackPanel _deleted = new() { Spacing = 6 };
     private readonly TextBlock _deletedEmpty = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.8);
     private readonly CheckBox _all;
-    private readonly StackPanel _pills = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
-    private readonly List<(ToggleButton Pill, StudioContentStatus? Status)> _pillButtons = new();
-    private readonly Grid _filters = new() { ColumnSpacing = 10, RowSpacing = 10 };
-    private readonly ComboBox _visibility;
-    private readonly ComboBox _type;
-    private readonly ComboBox _duration;
-    private readonly ComboBox _category;
-    private readonly ComboBox _language;
-    private readonly ComboBox _sort;
-    private readonly Button _clear;
+    /// <summary>The one filter bar: Filter, the search, a chip per set filter with Clear all, and Sort at the end.</summary>
+    private readonly FilterBarPanel _bar = new();
+    private readonly Button _filterButton = new();
+    private readonly MenuFlyout _filterMenu = new();
+    private readonly List<FrameworkElement> _chips = new();
+    private readonly Button _clearAll;
+    private readonly Button _sortButton = new();
+    private readonly MenuFlyout _sortMenu = new();
     private ScrollViewer? _scroller;
     private readonly List<(FrameworkElement Card, FrameworkElement Footer)> _cards = new();
     private FrameworkElement? _deletedCard;
+    private bool _attentionRoom;
+    private readonly StackPanel _reprocessRow = Ui.Row();
 
     // Held in a field: a DispatcherQueueTimer referenced only locally can be garbage collected
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _sceneTimer;
@@ -140,82 +139,51 @@ internal sealed class VideosPage
                 _vm.Search.Submit(e.QueryText);
             }
         };
-        var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        // One filter bar, as web Studio's (docs/studio/VIDEO-FILTERS.md): [Filter] [Search] [chip ×…] [Clear all] … [⇅ Newest],
+        // on one line with up to three chips: the search gives way first (96 px at least). No chevrons: a chip is its label
+        // and ×, and every filter, the status first, is in the Filter menu.
+        AutomationProperties.SetName(_bar, l["studio.videos.filters.bar"]);
+        var filterContent = Ui.Row(6);
+        filterContent.Children.Add(new FontIcon { Glyph = "\uE71C", FontSize = 14 });
+        filterContent.Children.Add(new TextBlock { Text = l["studio.videos.filters.add"] });
+        _filterButton.Content = filterContent;
+        _filterButton.Flyout = _filterMenu;
+        _filterButton.MinHeight = BarHeight;
+        AutomationProperties.SetName(_filterButton, l["studio.videos.filters.addMore"]);
+        AutomationProperties.SetAutomationId(_filterButton, "Filter_add");
+        _filterMenu.Opening += (_, _) => BuildFilterMenu();
+
+        _search.MinWidth = 0;
         _search.VerticalAlignment = VerticalAlignment.Center;
-        top.Children.Add(_search);
-        top.Children.Add(_loading);
-        Root.Children.Add(top);
+        _bar.Search = _search;
 
-        // A pill per status with its count, as web Studio's, then Recently deleted. They scroll sideways when the
-        // window is narrow.
-        AutomationProperties.SetName(_pills, l["studio.videos.statusLabel"]);
-        foreach (var status in StudioContent.Statuses) AddPill(status);
-        AddPill(null);
-        Root.Children.Add(new ScrollViewer
-        {
-            Content = _pills,
-            HorizontalScrollMode = ScrollMode.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollMode = ScrollMode.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Padding = new Thickness(0, 0, 0, 6),
-        });
-
-        // Web's filters and sort, with web's names: "Visibility: All" until one is chosen
-        var visibilities = new[] { StudioVisibilityFilter.All, StudioVisibilityFilter.Public, StudioVisibilityFilter.Private };
-        _visibility = Filter("visibility", new[] { l.Format("studio.videos.filters.any", l["studio.videos.filters.visibility"]), l["studio.videos.filters.public"], l["studio.videos.filters.private"] },
-            i => _vm.Visibility = visibilities[i]);
-        var types = new[] { StudioTypeFilter.All, StudioTypeFilter.Videos, StudioTypeFilter.Shorts };
-        _type = Filter("type", new[] { l.Format("studio.videos.filters.any", l["studio.videos.filters.type"]), l["studio.videos.filters.videos"], l["studio.videos.filters.shorts"] },
-            i => _vm.Type = types[i]);
-        var durations = new[] { StudioDurationFilter.All, StudioDurationFilter.Short, StudioDurationFilter.Medium, StudioDurationFilter.Long };
-        _duration = Filter("duration", new[]
-            {
-                l.Format("studio.videos.filters.any", l["studio.videos.filters.duration"]),
-                l.Format("studio.videos.filters.short", StudioContent.MediumMinutes),
-                l.Format("studio.videos.filters.medium", StudioContent.MediumMinutes, StudioContent.LongMinutes),
-                l.Format("studio.videos.filters.long", StudioContent.LongMinutes),
-            },
-            i => _vm.Duration = durations[i]);
-        var categories = new[] { (string?)null }.Concat(StudioCatalog.Categories).ToList();
-        _category = Filter("category", categories.Select(c => c == null ? l.Format("studio.videos.filters.any", l["studio.videos.filters.category"]) : l["studio.category." + c]).ToList(),
-            i => _vm.CategoryFilter = categories[i]);
-        var languages = new[] { (string?)null }.Concat(StudioCatalog.Languages).ToList();
-        _language = Filter("language", languages.Select(c => c == null ? l.Format("studio.videos.filters.any", l["studio.videos.filters.language"]) : l["studio.language." + c]).ToList(),
-            i => _vm.LanguageFilter = languages[i]);
-        var sorts = new[] { StudioSort.Newest, StudioSort.Oldest, StudioSort.Views, StudioSort.Title };
-        _sort = Filter("sort", sorts.Select(o => l["studio.videos.filters." + o.ToString().ToLowerInvariant()]).ToList(), i => _vm.Sort = sorts[i]);
-        _clear = new Button { Content = l["studio.videos.filters.clear"], Visibility = Visibility.Collapsed };
-        _clear.Click += (_, _) =>
+        _clearAll = Ui.Button(l["studio.videos.filters.clearAll"], () =>
         {
             _vm.ClearFilters();
-            foreach (var box in new[] { _visibility, _type, _duration, _category, _language }) box.SelectedIndex = 0;
             _search.Text = "";
-        };
-        for (var c = 0; c < 3; c++) _filters.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        _filters.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        _filters.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var boxes = new[] { _visibility, _type, _duration, _category, _language, _sort };
-        for (var i = 0; i < boxes.Length; i++)
-        {
-            Grid.SetColumn(boxes[i], i % 3);
-            Grid.SetRow(boxes[i], i / 3);
-            _filters.Children.Add(boxes[i]);
-        }
-
-        AutomationProperties.SetName(_filters, l["studio.videos.filters.label"]);
-        Root.Children.Add(_filters);
-        var more = Ui.Row();
-        more.Children.Add(_clear);
-        _hasSuggestion.Content = l["studio.captionTitles.filter"];
-        AutomationProperties.SetAutomationId(_hasSuggestion, "Filter_titleSuggestion");
-        _hasSuggestion.Click += (_, _) =>
-        {
-            if (_vm.TitleSuggestionFilter != (_hasSuggestion.IsChecked == true)) _vm.TitleSuggestionFilter = _hasSuggestion.IsChecked == true;
-        };
-        more.Children.Add(_hasSuggestion);
+        }, id: "Filter_clearAll");
+        _clearAll.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        _clearAll.BorderThickness = new Thickness(0);
+        _clearAll.Foreground = LanternGlass.Res("StudioLinkBrush");
+        _clearAll.MinHeight = BarHeight;
+        _clearAll.Padding = new Thickness(8, 4, 8, 4);
         _selectSuggestions = Ui.Button(l["studio.captionTitles.select"], () => _ = _vm.SelectAllWithSuggestionsAsync());
-        more.Children.Add(_selectSuggestions);
+        _loading.VerticalAlignment = VerticalAlignment.Center;
+        _loading.Margin = new Thickness(0, 8, 0, 0);
+
+        // Sort: a small control apart, at the end: its icon and the order (named in full, "Sort by: Newest")
+        _sortButton.Flyout = _sortMenu;
+        _sortButton.MinHeight = BarHeight;
+        _sortButton.Padding = new Thickness(10, 4, 10, 4);
+        _sortButton.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        _sortButton.BorderThickness = new Thickness(0);
+        AutomationProperties.SetAutomationId(_sortButton, "Filter_sort");
+        _sortMenu.Opening += (_, _) => BuildSortMenu();
+        _bar.End = _sortButton;
+        Root.Children.Add(_bar);
+
+        var more = _reprocessRow;
+        more.Visibility = Visibility.Collapsed;
         _reprocessAll = Ui.Button(l["studio.videos.reprocess.processAll"], () => _ = ReprocessAllAsync(), id: "ReprocessAll");
         _reprocessAll.Visibility = Visibility.Collapsed;
         more.Children.Add(_reprocessAll);
@@ -306,7 +274,6 @@ internal sealed class VideosPage
                 case nameof(VideosViewModel.ScanningFolder):
                     RenderReprocess();
                     break;
-                case nameof(VideosViewModel.TitleSuggestionFilter): _hasSuggestion.IsChecked = _vm.TitleSuggestionFilter; break;
                 case nameof(VideosViewModel.IsLoading):
                     _loading.IsActive = _vm.IsLoading;
                     // A short list (or a tall window) leaves nothing to scroll: fill the window
@@ -318,13 +285,17 @@ internal sealed class VideosPage
                 case nameof(VideosViewModel.Counts):
                 case nameof(VideosViewModel.Status):
                 case nameof(VideosViewModel.CanSeeDeleted):
-                    RenderPills();
+                case nameof(VideosViewModel.DuplicatesCount):
+                case nameof(VideosViewModel.ActiveFilters):
+                case nameof(VideosViewModel.CanClearAll):
+                case nameof(VideosViewModel.Sort):
+                case nameof(VideosViewModel.TitleSuggestionFilter):
+                    RenderBar();
                     break;
                 case nameof(VideosViewModel.ShowingDeleted):
-                    RenderPills();
+                    RenderBar();
                     RenderMode();
                     break;
-                case nameof(VideosViewModel.IsFiltered): _clear.Visibility = _vm.IsFiltered ? Visibility.Visible : Visibility.Collapsed; break;
                 case nameof(VideosViewModel.ErrorKey):
                     Ui.Show(_error, _vm.ErrorKey is { } k ? _l[k] : null);
                     break;
@@ -347,45 +318,169 @@ internal sealed class VideosPage
         RenderList();
         RenderSelection();
         RenderDeleted();
-        RenderPills();
+        RenderBar();
         RenderMode();
     }
 
     public StackPanel Root { get; }
 
-    private void AddPill(StudioContentStatus? status)
+    /// <summary>The chips (the status when set, then each set filter), Clear all while anything is set, and the sort.</summary>
+    private void RenderBar()
     {
-        var pill = new ToggleButton { CornerRadius = new CornerRadius(18), MinHeight = 36, Padding = new Thickness(14, 4, 14, 4) };
-        AutomationProperties.SetAutomationId(pill, "Status_" + (status is { } s ? StudioContent.Wire(s) : "deleted"));
-        pill.Click += (_, _) =>
+        _chips.Clear();
+        if (_vm.StatusIsSet) _chips.Add(Chip("status", _vm.StatusChipText.In(_l), StatusItems, _vm.ClearStatus));
+        foreach (var key in _vm.ActiveFilters)
         {
-            if (status is { } chosen) _vm.ShowStatus(chosen);
-            else _vm.ShowDeleted();
-            RenderPills();
-        };
-        _pillButtons.Add((pill, status));
-        _pills.Children.Add(pill);
+            var k = key;
+            _chips.Add(Chip(k.ToString(), _vm.ChipText(k).In(_l), VideosViewModel.IsToggle(k) ? null : () => FilterItems(k), () => _vm.ClearFilter(k)));
+        }
+
+        // Only what sits between the search and the spinner changes: the search keeps its place (and its focus while typing)
+        if (_bar.Children.Count == 0)
+        {
+            _bar.Children.Add(_filterButton);
+            _bar.Children.Add(_search);
+            _bar.Children.Add(_loading);
+            _bar.Children.Add(_sortButton);
+        }
+
+        while (_bar.Children[2] != _loading) _bar.Children.RemoveAt(2);
+        var at = 2;
+        foreach (var chip in _chips) _bar.Children.Insert(at++, chip);
+        if (_vm.CanClearAll) _bar.Children.Insert(at++, _clearAll);
+        if (_vm.TitleSuggestionFilter && _vm.Can("video.edit")) _bar.Children.Insert(at, _selectSuggestions);
+        var order = Ui.Row(6);
+        order.Children.Add(new FontIcon { Glyph = "\uE8CB", FontSize = 14 });
+        order.Children.Add(new TextBlock { Text = _l[VideosViewModel.SortKey(_vm.Sort)], VerticalAlignment = VerticalAlignment.Center });
+        _sortButton.Content = order;
+        var sort = _vm.SortText.In(_l);
+        AutomationProperties.SetName(_sortButton, sort);
+        ToolTipService.SetToolTip(_sortButton, sort);
     }
 
-    /// <summary>"Published (64)": web's name and the count from the summary (Arabic digits, never grouped); the chosen one is gold.</summary>
-    private void RenderPills()
-    {
-        foreach (var (pill, status) in _pillButtons)
-        {
-            if (status is { } s)
-            {
-                var name = _l["studio.videos.statuses." + StudioContent.Wire(s)];
-                pill.Content = _vm.CountOf(s) is { } n ? _l.Format("studio.videos.statusCount", name, n) : name;
-                pill.IsChecked = !_vm.ShowingDeleted && _vm.Status == s;
-            }
-            else
-            {
-                pill.Content = _l["studio.videos.statuses.deleted"];
-                pill.IsChecked = _vm.ShowingDeleted;
-                pill.Visibility = _vm.CanSeeDeleted ? Visibility.Visible : Visibility.Collapsed;
-            }
+    /// <summary>The bar's controls are one height, so its line reads as one.</summary>
+    private const double BarHeight = 36;
 
-            AutomationProperties.SetName(pill, (string)pill.Content);
+    /// <summary>CI: the bar is one line.</summary>
+    public bool BarIsOneLine => _bar.OneLine;
+
+    /// <summary>
+    /// A set filter: its text opens its choices (none for a yes/no filter), × removes only it. The set look: a 2 px gold
+    /// edge on a gold tint, semibold text.
+    /// </summary>
+    private FrameworkElement Chip(string name, string text, Func<IEnumerable<MenuFlyoutItemBase>>? choices, Action remove)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
+        var transparent = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var label = new TextBlock { Text = text, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        if (choices != null)
+        {
+            // The label reopens that filter's choices; no chevron (the spec's chip is its label and ×)
+            var menu = new MenuFlyout();
+            menu.Opening += (_, _) =>
+            {
+                menu.Items.Clear();
+                foreach (var item in choices()) menu.Items.Add(item);
+            };
+            var open = new Button { Content = label, Flyout = menu, Background = transparent, BorderThickness = new Thickness(0), Padding = new Thickness(12, 2, 2, 2), MinHeight = 32 };
+            AutomationProperties.SetName(open, _l.Format("studio.videos.filters.change", text));
+            AutomationProperties.SetAutomationId(open, "Chip_" + name);
+            row.Children.Add(open);
+        }
+        else
+        {
+            label.Margin = new Thickness(12, 0, 2, 0);
+            AutomationProperties.SetAutomationId(label, "Chip_" + name);
+            row.Children.Add(label);
+        }
+
+        var x = new Button { Content = new FontIcon { Glyph = "\uE711", FontSize = 10 }, Background = transparent, BorderThickness = new Thickness(0), Width = 28, Height = 28, Padding = new Thickness(0), CornerRadius = new CornerRadius(14), VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(x, _l.Format("studio.videos.filters.remove", text));
+        AutomationProperties.SetAutomationId(x, "ChipRemove_" + name);
+        x.Click += (_, _) => remove();
+        row.Children.Add(x);
+        return new Border
+        {
+            Child = row,
+            MinHeight = BarHeight,
+            CornerRadius = new CornerRadius(18),
+            BorderThickness = new Thickness(2),
+            BorderBrush = LanternGlass.Res("StudioPickedEdgeBrush"),
+            Background = LanternGlass.Res("StudioSelectedBrush"),
+            Padding = new Thickness(0, 0, 2, 0),
+        };
+    }
+
+    /// <summary>A menu choice with a check on the chosen one; choosing the chosen one again deselects it.</summary>
+    private static ToggleMenuFlyoutItem Choice(string text, bool chosen, Action pick, string? id = null)
+    {
+        var item = new ToggleMenuFlyoutItem { Text = text, IsChecked = chosen };
+        if (id != null) AutomationProperties.SetAutomationId(item, id);
+        item.Click += (_, _) => pick();
+        return item;
+    }
+
+    private IEnumerable<MenuFlyoutItemBase> StatusItems()
+    {
+        foreach (var choice in _vm.ListChoices)
+        {
+            if (choice.SeparatorBefore) yield return new MenuFlyoutSeparator();
+            var name = _l[choice.LabelKey];
+            var text = choice.Count is { } n ? _l.Format("studio.videos.statusCount", name, n) : name;
+            var c = choice;
+            yield return Choice(text, choice.Selected, () => _vm.ChooseList(c), "Status_" + (choice.Status is { } st ? StudioContent.Wire(st) : "deleted"));
+        }
+    }
+
+    private IEnumerable<MenuFlyoutItemBase> FilterItems(VideoFilterKey key)
+    {
+        var choices = _vm.Choices(key);
+        for (var i = 0; i < choices.Count; i++)
+        {
+            var index = i;
+            yield return Choice(choices[i].Text.In(_l), choices[i].Selected, () => _vm.Choose(key, index));
+        }
+    }
+
+    /// <summary>
+    /// The Filter menu: every category, Status first, each a submenu of its choices (its value beside it while set), then
+    /// the yes/no filters. Choosing applies at once.
+    /// </summary>
+    private void BuildFilterMenu()
+    {
+        _filterMenu.Items.Clear();
+        var status = new MenuFlyoutSubItem
+        {
+            Text = _vm.StatusIsSet ? _vm.StatusChipText.In(_l) : _l["studio.videos.filters.status"],
+        };
+        AutomationProperties.SetAutomationId(status, "Filter_status");
+        foreach (var item in StatusItems()) status.Items.Add(item);
+        _filterMenu.Items.Add(status);
+        var offered = _vm.OfferedFilters;
+        foreach (var key in offered.Where(k => !VideosViewModel.IsToggle(k)))
+        {
+            var sub = new MenuFlyoutSubItem { Text = _vm.IsSet(key) ? _vm.ChipText(key).In(_l) : _l[VideosViewModel.NameKey(key)] };
+            AutomationProperties.SetAutomationId(sub, "Filter_" + key.ToString().ToLowerInvariant());
+            foreach (var item in FilterItems(key)) sub.Items.Add(item);
+            _filterMenu.Items.Add(sub);
+        }
+
+        var toggles = offered.Where(VideosViewModel.IsToggle).ToList();
+        if (toggles.Count > 0) _filterMenu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var key in toggles)
+        {
+            var k = key;
+            _filterMenu.Items.Add(Choice(_vm.MenuText(k).In(_l), _vm.IsSet(k), () => _vm.Choose(k, 0), "Filter_" + k.ToString().ToLowerInvariant()));
+        }
+    }
+
+    private void BuildSortMenu()
+    {
+        _sortMenu.Items.Clear();
+        foreach (var sort in VideosViewModel.Sorts)
+        {
+            var s = sort;
+            _sortMenu.Items.Add(Choice(_l[VideosViewModel.SortKey(s)], s == _vm.Sort, () => _vm.ChooseSort(s)));
         }
     }
 
@@ -393,23 +488,12 @@ internal sealed class VideosPage
     private void RenderMode()
     {
         var list = _vm.ShowingDeleted ? Visibility.Collapsed : Visibility.Visible;
-        _filters.Visibility = list;
-        _clear.Visibility = !_vm.ShowingDeleted && _vm.IsFiltered ? Visibility.Visible : Visibility.Collapsed;
         _list.Visibility = list;
         _all.Visibility = list;
         if (_deletedCard != null) _deletedCard.Visibility = _vm.ShowingDeleted ? Visibility.Visible : Visibility.Collapsed;
         RenderEmpty();
         RenderSelection();
         _more.Visibility = _vm.HasMore && !_vm.ShowingDeleted ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private ComboBox Filter(string name, IReadOnlyList<string> options, Action<int> chosen)
-    {
-        var box = new ComboBox { ItemsSource = options.ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(box, _l["studio.videos.filters." + name]);
-        AutomationProperties.SetAutomationId(box, "Filter_" + name);
-        box.SelectionChanged += (_, _) => chosen(Math.Max(0, box.SelectedIndex));
-        return box;
     }
 
     private void LoadMoreIfNear()
@@ -500,7 +584,7 @@ internal sealed class VideosPage
                 break;
             case "private":
                 // Its first card has one line of details and its second two, at some widths
-                _visibility.SelectedIndex = 2;
+                _vm.Choose(VideoFilterKey.Visibility, 2);
                 break;
             case "deleted":
             case "deleted-open":
@@ -510,6 +594,42 @@ internal sealed class VideosPage
             case "reupload-review":
             case "reupload-review-find":
                 _ = RunReuploadSceneAsync(scene);
+                break;
+            // The filter bar (owner review): three filters set; the Filter menu; Needs attention with its reason chips;
+            // Has duplicates.
+            case "filters-three":
+                _vm.Choose(VideoFilterKey.Visibility, 1);
+                _vm.Choose(VideoFilterKey.Type, 1);
+                _vm.Choose(VideoFilterKey.Uploaded, 3);
+                break;
+            case "filters-menu":
+            case "filters-status":
+            {
+                _sceneTimer = _list.DispatcherQueue.CreateTimer();
+                _sceneTimer.Interval = TimeSpan.FromMilliseconds(1500);
+                _sceneTimer.IsRepeating = false;
+                var status = scene == "filters-status";
+                _sceneTimer.Tick += (_, _) =>
+                {
+                    if (!status)
+                    {
+                        _filterMenu.ShowAt(_filterButton);
+                        return;
+                    }
+
+                    // The Status category's choices with their counts (a submenu opens only from a pointer or keyboard)
+                    var statuses = new MenuFlyout();
+                    foreach (var item in StatusItems()) statuses.Items.Add(item);
+                    statuses.ShowAt(_filterButton);
+                };
+                _sceneTimer.Start();
+                break;
+            }
+            case "attention":
+                _vm.ShowStatus(StudioContentStatus.NeedsAttention);
+                break;
+            case "duplicates-filter":
+                _vm.Choose(VideoFilterKey.Duplicates, 0);
                 break;
             case "processing":
             case "failed":
@@ -535,6 +655,103 @@ internal sealed class VideosPage
             }
         }
     }
+
+    /// <summary>
+    /// The grid gives every card the first card's height, so when any card in the list has reasons each card keeps the
+    /// same room for two rows of them; a video with more than two shows its first and "+N more", a menu of the rest.
+    /// </summary>
+    private const double AttentionRoom = 26 * 2 + 8 + 6;
+
+    private FrameworkElement AttentionChips(StudioVideo v)
+    {
+        var chips = new WrapRow { Margin = new Thickness(28, 6, 0, 0) };
+        var room = new Grid { Height = AttentionRoom, VerticalAlignment = VerticalAlignment.Top };
+        room.Children.Add(chips);
+        if (v.Attention.Count == 0) return room;
+        AutomationProperties.SetName(chips, _l["studio.videos.attention.label"]);
+        var shown = v.Attention.Count > 2 ? v.Attention.Take(1).ToList() : v.Attention.ToList();
+        foreach (var reason in shown)
+        {
+            var r = reason;
+            var text = _l[VideosViewModel.ReasonKey(r)];
+            var chip = AttentionChip(text);
+            AutomationProperties.SetName(chip, _l.Format("studio.videos.attention.fix", text));
+            AutomationProperties.SetAutomationId(chip, "Attention_" + StudioAttention.Wire(r));
+            chip.Click += (_, _) => _ = FixAsync(v, r);
+            chips.Children.Add(chip);
+        }
+
+        if (v.Attention.Count > 2)
+        {
+            var rest = v.Attention.Skip(1).ToList();
+            var menu = new MenuFlyout();
+            foreach (var reason in rest)
+            {
+                var r = reason;
+                var text = _l[VideosViewModel.ReasonKey(r)];
+                var item = new MenuFlyoutItem { Text = text };
+                AutomationProperties.SetName(item, _l.Format("studio.videos.attention.fix", text));
+                AutomationProperties.SetAutomationId(item, "Attention_" + StudioAttention.Wire(r));
+                item.Click += (_, _) => _ = FixAsync(v, r);
+                menu.Items.Add(item);
+            }
+
+            var more = AttentionChip(_l.Format("studio.videos.attention.more", rest.Count));
+            AutomationProperties.SetAutomationId(more, "Attention_more");
+            more.Flyout = menu;
+            chips.Children.Add(more);
+        }
+
+        return room;
+    }
+
+    /// <summary>As web's reason chip: a warning mark and the reason in the text colour, on the page's surface, a primary edge.</summary>
+    private static Button AttentionChip(string text)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        row.Children.Add(new FontIcon { Glyph = "\uE7BA", FontSize = 12, Foreground = LanternGlass.Res("StudioTextBrush"), VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock
+        {
+            Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = LanternGlass.Res("StudioTextBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, VerticalAlignment = VerticalAlignment.Center,
+        });
+        return new Button
+        {
+            Content = row,
+            Padding = new Thickness(8, 2, 10, 3),
+            MinHeight = 26,
+            MaxWidth = 200,
+            CornerRadius = new CornerRadius(13),
+            BorderThickness = new Thickness(1),
+            BorderBrush = LanternGlass.Res("StudioPickedEdgeBrush"),
+            Background = LanternGlass.Res("StudioPageBrush"),
+        };
+    }
+
+    /// <summary>Opens where a reason is fixed (web's attentionHref).</summary>
+    private async Task FixAsync(StudioVideo v, StudioAttentionReason reason)
+    {
+        var fix = AttentionFix.For(reason);
+        switch (fix.Kind)
+        {
+            case AttentionFixKind.ShowList:
+                _vm.ShowStatus(fix.List);
+                break;
+            case AttentionFixKind.Duplicates:
+                OpenDuplicates?.Invoke(v.DuplicateGroupId);
+                break;
+            default:
+                await EditAsync(v);
+                Editor?.ScrollToSection(fix.Section);
+                break;
+        }
+    }
+
+    /// <summary>"Possible duplicate": the window opens Duplicates at that group's comparison (or the list without one).</summary>
+    public Action<string?>? OpenDuplicates { get; set; }
+
+    /// <summary>CI: how many chips the filter bar shows.</summary>
+    public int ChipCount => _vm.ChipCount;
 
     /// <summary>CI: Recently deleted is chosen and the whole of its card is on screen.</summary>
     public bool DeletedIsShown
@@ -566,8 +783,6 @@ internal sealed class VideosPage
         _selectMatching.IsEnabled = !_vm.SelectingAll;
         _selectMatching.Content = _vm.SelectingAll ? _l["studio.bulk.loadingMatching"] : _l.Format("studio.bulk.selectAllMatching", _vm.MatchingCount is { } m ? _l.Number(m) : "…");
         Ui.Status(_limit, over ? _l.Format("studio.bulk.otherActionsLimit", VideosViewModel.MaxOtherSelection) : null);
-        _hasSuggestion.Visibility = Shown(_vm.Can("video.edit") && !_vm.ShowingDeleted);
-        _selectSuggestions.Visibility = Shown(_vm.Can("video.edit") && !_vm.ShowingDeleted);
         _selectSuggestions.IsEnabled = !_vm.SelectingAll;
         RenderReprocess();
     }
@@ -580,6 +795,8 @@ internal sealed class VideosPage
         _reprocessAll.IsEnabled = !_vm.Reprocessing;
         _scanReupload.Visibility = Shown(_vm.CanScanForReupload && PickFolder != null);
         _scanReupload.IsEnabled = !_vm.ScanningFolder;
+        // An empty row would still take the page's spacing: a gap above Select all
+        _reprocessRow.Visibility = _reprocessAll.Visibility == Visibility.Visible || _scanReupload.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
         _scanReupload.Content = _vm.ScanningFolder ? _l["studio.videos.reupload.scanning"] : _l["studio.videos.reupload.scan"];
     }
 
@@ -819,6 +1036,7 @@ internal sealed class VideosPage
     private void RenderList()
     {
         _cards.Clear();
+        _attentionRoom = _vm.Items.Any(v => v.Attention.Count > 0);
         _list.ItemsSource = _vm.Items.Select(Card).ToList();
 
         RenderEmpty();
@@ -846,15 +1064,10 @@ internal sealed class VideosPage
             thumb.Children.Add(LanternGlass.Picture(new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(url) { DecodePixelWidth = 520 }, new CornerRadius(13, 13, 0, 0)));
         }
 
-        var (pillKey, tone) = VideoBadge.Of(v);
+        var (pillKey, _) = VideoBadge.Of(v);
         var pillText = _l[pillKey];
-        var pillColor = tone switch
-        {
-            VideoBadge.Tone.Bad => global::Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x9C, 0x94),
-            VideoBadge.Tone.Busy => global::Windows.UI.Color.FromArgb(0xFF, 0xFB, 0xC6, 0x61),
-            VideoBadge.Tone.Public => global::Windows.UI.Color.FromArgb(0xFF, 0x4A, 0xDE, 0x80),
-            _ => global::Windows.UI.Color.FromArgb(0xFF, 0xD6, 0xDF, 0xE2),
-        };
+        // As web's row: the status in the text colour, never a tone of its own (on the thumbnail, as the duration is)
+        var pillColor = LanternGlass.OnNight;
         thumb.Children.Add(Chip(pillText, pillColor, HorizontalAlignment.Right, VerticalAlignment.Top));
         if (v.DurationSeconds is { } d && d > 0) thumb.Children.Add(Chip(_l.Duration(d), LanternGlass.OnNight, HorizontalAlignment.Right, VerticalAlignment.Bottom, 4));
 
@@ -892,6 +1105,9 @@ internal sealed class VideosPage
             ToolTipService.SetToolTip(metaRoom, string.Join("\n", notes));
             AutomationProperties.SetHelpText(check, string.Join(" ", notes));
         }
+
+        // Why it needs attention: one small chip per reason, most blocking first, each opening where it is fixed
+        if (_attentionRoom) body.Children.Add(AttentionChips(v));
 
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(8, 4, 8, 8) };
         if (actions.Contains(RowAction.ProcessAgain))

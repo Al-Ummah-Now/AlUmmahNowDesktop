@@ -41,6 +41,8 @@ internal sealed class VideoEditPage
     private ScrollViewer? _scroller;
     private bool _syncing;
     private bool _built;
+    private FrameworkElement? _thumbnailSection;
+    private FrameworkElement? _subtitlesSection;
     private bool _redrawPending;
 
     /// <summary>Back was pressed with nothing unsaved in the way, or Save finished: the list comes back.</summary>
@@ -234,7 +236,7 @@ internal sealed class VideoEditPage
 
         _body.Children.Add(Main(Processing));
         _body.Children.Add(Titles());
-        _body.Children.Add(Main(Thumbnail));
+        _body.Children.Add(_thumbnailSection = Main(Thumbnail));
         _body.Children.Add(TagsSection());
         _body.Children.Add(Main(Category));
         _body.Children.Add(Main(Playlists));
@@ -243,7 +245,7 @@ internal sealed class VideoEditPage
         _body.Children.Add(Main(Downloads));
         _body.Children.Add(Main(Format));
         _body.Children.Add(Sub(Schedule, _vm.Schedule));
-        _body.Children.Add(Sub(Subtitles, _vm.Subtitles, _vm.Subtitles.Translate));
+        _body.Children.Add(_subtitlesSection = Sub(Subtitles, _vm.Subtitles, _vm.Subtitles.Translate));
         _body.Children.Add(Sub(Audio, _vm.Audio));
         _body.Children.Add(Sub(Chapters, _vm.Chapters));
         _body.Children.Add(Sub(ShareKit, _vm.ShareKit));
@@ -1430,6 +1432,30 @@ internal sealed class VideoEditPage
     // ---- Scenes --------------------------------------------------------------------------------------------------------
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _sceneTimer;
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _sectionTimer;
+
+    /// <summary>
+    /// Needs attention: the edit page opened at the section that fixes the reason (web's #video-edit-thumbnail and
+    /// #video-edit-subtitles), once the page is built and laid out.
+    /// </summary>
+    public void ScrollToSection(AlUmmahNow.Studio.Videos.EditSection section)
+    {
+        if (section == AlUmmahNow.Studio.Videos.EditSection.Top) return;
+        var tries = 0;
+        _sectionTimer = Root.DispatcherQueue.CreateTimer();
+        _sectionTimer.Interval = TimeSpan.FromMilliseconds(100);
+        _sectionTimer.IsRepeating = true;
+        _sectionTimer.Tick += (_, _) =>
+        {
+            var target = section == AlUmmahNow.Studio.Videos.EditSection.Captions ? _subtitlesSection : _thumbnailSection;
+            if (++tries > 150) _sectionTimer.Stop();
+            if (!_built || target is not { ActualHeight: > 0 }) return;
+            _sectionTimer.Stop();
+            target.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+        };
+        _sectionTimer.Start();
+    }
 
     /// <summary>CI's "edit" scene: change a title, then Back asks whether to discard it (a checked Lantern Glass dialog).</summary>
     public void RunEditScene()

@@ -31,7 +31,8 @@ public sealed partial class VideosViewModel : ObservableObject
     [ObservableProperty] private string? _errorKey;
     [ObservableProperty] private string? _noticeKey;
     [ObservableProperty] private StudioVisibilityFilter _visibility;
-    [ObservableProperty] private StudioContentStatus _status;
+    /// <summary>The list shown: All (every video that is not deleted) unless the server has none, then Published.</summary>
+    [ObservableProperty] private StudioContentStatus _status = StudioContentStatus.All;
     [ObservableProperty] private bool _showingDeleted;
     [ObservableProperty] private StudioTypeFilter _type;
     [ObservableProperty] private StudioDurationFilter _duration;
@@ -140,6 +141,7 @@ public sealed partial class VideosViewModel : ObservableObject
     partial void OnStatusChanged(StudioContentStatus value)
     {
         OnPropertyChanged(nameof(CanScanForReupload));
+        OnPropertyChanged(nameof(StatusIsSet));
         if (!_clearing) _ = LoadAsync();
     }
 
@@ -149,6 +151,8 @@ public sealed partial class VideosViewModel : ObservableObject
     private void FiltersChanged()
     {
         OnPropertyChanged(nameof(IsFiltered));
+        OnPropertyChanged(nameof(ActiveFilters));
+        OnPropertyChanged(nameof(CanClearAll));
         if (!_clearing) _ = LoadAsync();
     }
 
@@ -182,6 +186,8 @@ public sealed partial class VideosViewModel : ObservableObject
             CategoryFilter = null;
             LanguageFilter = null;
             TitleSuggestionFilter = false;
+            Uploaded = StudioUploadedFilter.All;
+            DuplicatesFilter = false;
             Status = target;
         }
         finally
@@ -202,16 +208,23 @@ public sealed partial class VideosViewModel : ObservableObject
     public bool OnlySearched => Query.Length > 0 && !FiltersSet;
 
     private bool FiltersSet => Visibility != StudioVisibilityFilter.All || Type != StudioTypeFilter.All
-        || Duration != StudioDurationFilter.All || CategoryFilter != null || LanguageFilter != null || TitleSuggestionFilter;
+        || Duration != StudioDurationFilter.All || CategoryFilter != null || LanguageFilter != null || TitleSuggestionFilter
+        || Uploaded != StudioUploadedFilter.All || DuplicatesFilter;
 
-    partial void OnQueryChanged(string value) => OnPropertyChanged(nameof(IsFiltered));
+    partial void OnQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsFiltered));
+        OnPropertyChanged(nameof(CanClearAll));
+    }
 
-    /// <summary>"Clear filters": every filter back to All and the search emptied, then one reload.</summary>
+    /// <summary>"Clear all": every filter back to All and the search emptied, then one reload (never the status or the sort).</summary>
     public void ClearFilters()
     {
         _clearing = true;
         try
         {
+            ShowingDeleted = false;
+            Status = DefaultStatus;
             Query = "";
             Search.Text = "";
             Visibility = StudioVisibilityFilter.All;
@@ -220,6 +233,8 @@ public sealed partial class VideosViewModel : ObservableObject
             CategoryFilter = null;
             LanguageFilter = null;
             TitleSuggestionFilter = false;
+            Uploaded = StudioUploadedFilter.All;
+            DuplicatesFilter = false;
         }
         finally
         {
@@ -498,6 +513,8 @@ public sealed partial class VideosViewModel : ObservableObject
                 Language = LanguageFilter,
                 Sort = Sort,
                 HasTitleSuggestion = TitleSuggestionFilter,
+                Uploaded = Uploaded,
+                HasDuplicates = DuplicatesFilter,
                 Cursor = cursor,
             });
             if (gen != _generation) return;
@@ -506,6 +523,12 @@ public sealed partial class VideosViewModel : ObservableObject
             // button was drawn while there was no next page yet and never shown, so the list stopped at 30 (0.1.7).
             Cursor = page.Cursor;
             Items = cursor == null ? fresh.ToList() : Items.Concat(fresh).GroupBy(v => v.Id).Select(g => g.First()).ToList();
+        }
+        catch (StudioApiException ex) when (gen == _generation && ex.Status == 400 && Status == StudioContentStatus.All && !_allUnsupported)
+        {
+            // An older server: no status=all. Published is the default there (and loads at once)
+            Logger.Info("status=all refused: " + ex.Message);
+            AllUnsupported();
         }
         catch (Exception ex) when (gen == _generation && Handle(ex, "studio.videos.loadFailed"))
         {
