@@ -1,6 +1,7 @@
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.CoreBridge.Logging;
+using AlUmmahNow.CoreBridge.PlaylistSuggest;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -18,6 +19,7 @@ public sealed partial class PlaylistsViewModel : ObservableObject
     private readonly IStudioPlaylistsApi _api;
     private readonly IStudioApi _videos;
     private readonly IDuplicatesApi? _duplicatesApi;
+    private readonly IPlaylistSuggestApi? _suggestApi;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private int _generation;
     private CancellationTokenSource? _searchDelay;
@@ -34,29 +36,120 @@ public sealed partial class PlaylistsViewModel : ObservableObject
     [ObservableProperty] private string? _errorKey;
     [ObservableProperty] private PlaylistEditorViewModel? _editor;
 
-    public PlaylistsViewModel(StudioShellViewModel shell, IStudioPlaylistsApi api, IStudioApi videos, Func<TimeSpan, CancellationToken, Task>? delay = null, IDuplicatesApi? duplicatesApi = null)
+    // Studio › Playlists › Suggested (wiki AUN-PLAYLIST-SUGGEST): the banner's count and the Suggested view.
+    [ObservableProperty] private int _suggestionCount;
+    [ObservableProperty] private SuggestedPlaylistsViewModel? _suggested;
+    private int _suggestionGeneration;
+
+    public PlaylistsViewModel(StudioShellViewModel shell, IStudioPlaylistsApi api, IStudioApi videos, Func<TimeSpan, CancellationToken, Task>? delay = null, IDuplicatesApi? duplicatesApi = null,
+        IPlaylistSuggestApi? suggestApi = null)
     {
         _shell = shell;
         _api = api;
         _videos = videos;
         _duplicatesApi = duplicatesApi;
+        _suggestApi = suggestApi;
         _delay = delay ?? ((t, ct) => Task.Delay(t, ct));
         _shell.ChannelChanged += (_, _) =>
         {
             Editor?.Dispose();
             Editor = null;
+            CloseSuggested();
+            SuggestionCount = 0;
             Items = Array.Empty<StudioPlaylistInfo>();
             Cursor = null;
             ErrorKey = null;
             OnPropertyChanged(nameof(IsAvailable));
             if (IsAvailable) _ = LoadAsync();
         };
+        _shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(StudioShellViewModel.Features)) return;
+            OnPropertyChanged(nameof(CanSuggest));
+            if (!CanSuggest)
+            {
+                CloseSuggested();
+                SuggestionCount = 0;
+            }
+            else if (ChannelId != null && Editor == null)
+            {
+                _ = LoadSuggestionCountAsync();
+            }
+        };
+    }
+
+    /// <summary>The playlistSuggestions switch is on for this person and they manage playlists here (D13, D15); hidden otherwise.</summary>
+    public bool CanSuggest => _suggestApi != null && IsAvailable && _shell.Features.IsOn(UserFeatures.PlaylistSuggestions);
+
+    /// <summary>The banner above the list: shown only when open suggestions exist.</summary>
+    public bool ShowSuggestionBanner => CanSuggest && Suggested == null && SuggestionCount > 0;
+
+    partial void OnSuggestionCountChanged(int value) => OnPropertyChanged(nameof(ShowSuggestionBanner));
+
+    partial void OnSuggestedChanged(SuggestedPlaylistsViewModel? value) => OnPropertyChanged(nameof(ShowSuggestionBanner));
+
+    /// <summary>How many open suggestions the channel has (the first 50, like the web's banner). A failure leaves the banner out.</summary>
+    public async Task LoadSuggestionCountAsync()
+    {
+        if (!CanSuggest || ChannelId is not { } channel) return;
+        var generation = ++_suggestionGeneration;
+        try
+        {
+            var page = await _suggestApi!.ListAsync(channel, PlaylistSuggestionStatus.Open, null, PlaylistSuggestText.BannerLimit);
+            if (generation == _suggestionGeneration && channel == ChannelId) SuggestionCount = page.Items.Count;
+        }
+        catch (AuthRequiredException)
+        {
+            _shell.ReportAuthRequired();
+        }
+        catch (Exception ex) when (ex is PlaylistSuggestApiException or OperationCanceledException)
+        {
+            Logger.Warn("playlist suggestion count did not load", ex);
+            if (generation == _suggestionGeneration) SuggestionCount = 0;
+        }
+    }
+
+    /// <summary>Studio › Playlists › Suggested.</summary>
+    public SuggestedPlaylistsViewModel? OpenSuggested()
+    {
+        if (!CanSuggest || ChannelId is not { } channel) return null;
+        Editor?.Dispose();
+        Editor = null;
+        Suggested?.Dispose();
+        var vm = new SuggestedPlaylistsViewModel(_shell, _suggestApi!, _api, channel) { Language = Language, Now = Now };
+        vm.PlaylistCreated += (_, created) =>
+        {
+            Items = new[] { created }.Concat(Items.Where(p => p.Id != created.Id)).ToList();
+            OnPropertyChanged(nameof(IsEmpty));
+        };
+        Suggested = vm;
+        _ = vm.LoadAsync();
+        return vm;
+    }
+
+    /// <summary>Back to Playlists from Suggested; the banner counts again.</summary>
+    public void CloseSuggested()
+    {
+        if (Suggested == null) return;
+        Suggested.Dispose();
+        Suggested = null;
+        _ = LoadSuggestionCountAsync();
+    }
+
+    /// <summary>Open playlist, from the notice after creating one from a suggestion.</summary>
+    public Task OpenCreatedAsync(StudioPlaylistInfo playlist)
+    {
+        CloseSuggested();
+        return EditAsync(playlist);
     }
 
     /// <summary>Asks before deleting: "studio.playlists.deleteConfirm" with the playlist's name.</summary>
     public Func<string, object[], Task<bool>> Confirm { get; set; } = (_, _) => Task.FromResult(false);
 
     public Func<string> Language { get; set; } = () => "en";
+
+    /// <summary>The clock Suggested's "Last checked" counts from (the demo pins it).</summary>
+    public Func<DateTimeOffset> Now { get; set; } = () => DateTimeOffset.UtcNow;
 
     public string? ChannelId => _shell.ActiveChannel?.Id;
 
@@ -93,7 +186,11 @@ public sealed partial class PlaylistsViewModel : ObservableObject
         if (more && (Cursor == null || IsLoadingMore)) return;
         var generation = more ? _generation : ++_generation;
         if (more) IsLoadingMore = true;
-        else IsLoading = true;
+        else
+        {
+            IsLoading = true;
+            if (string.IsNullOrWhiteSpace(Search)) _ = LoadSuggestionCountAsync();
+        }
         LoadFailed = false;
         MoreFailed = false;
         try
@@ -158,7 +255,7 @@ public sealed partial class PlaylistsViewModel : ObservableObject
     public async Task EditAsync(StudioPlaylistInfo playlist)
     {
         if (ChannelId is not { } channel) return;
-        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, playlist, _delay, _duplicatesApi) { Language = Language, Confirm = Confirm };
+        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, playlist, _delay, _duplicatesApi, _suggestApi) { Language = Language, Confirm = Confirm };
         Editor?.Dispose();
         Editor = editor;
         await editor.LoadAsync();
@@ -168,7 +265,7 @@ public sealed partial class PlaylistsViewModel : ObservableObject
     public PlaylistEditorViewModel? New()
     {
         if (ChannelId is not { } channel) return null;
-        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, null, _delay, _duplicatesApi) { Language = Language, Confirm = Confirm };
+        var editor = new PlaylistEditorViewModel(_shell, _api, _videos, channel, null, _delay, _duplicatesApi, _suggestApi) { Language = Language, Confirm = Confirm };
         editor.Created += (_, created) =>
         {
             Items = new[] { created }.Concat(Items.Where(p => p.Id != created.Id)).ToList();

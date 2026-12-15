@@ -332,7 +332,8 @@ public sealed class FeaturesTests
         Assert.True(on.IsOn(UserFeatures.Upload));
         Assert.True(on.IsOn(UserFeatures.Duplicates));
         Assert.True(on.IsOn(UserFeatures.StudioDuplicates));
-        Assert.Equal(23, on.On.Count);
+        Assert.True(on.IsOn(UserFeatures.PlaylistSuggestions));
+        Assert.Equal(24, on.On.Count);
 
         var demo = new DemoTransport(DemoTransport.FeaturesOff(" upload , analytics"));
         var off = await new FeaturesClient(demo).MyFeaturesAsync("demo-c1");

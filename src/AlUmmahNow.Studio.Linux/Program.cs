@@ -4,6 +4,8 @@ using AlUmmahNow.App.Services;
 using AlUmmahNow.App.Updates;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Duplicates;
+using AlUmmahNow.CoreBridge.PlaylistSuggest;
+using AlUmmahNow.CoreBridge.Native.PlaylistSuggest;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.CoreBridge.Native.Duplicates;
@@ -114,6 +116,7 @@ IStudioSiteApi siteApi;
 IStudioChannelSettingsApi channelSettingsApi;
 IStudioProjectsApi projectsApi;
 IDuplicatesApi duplicatesApi;
+IPlaylistSuggestApi playlistSuggestApi;
 // Media work always runs on Core and this machine's GStreamer: probing, the HLS ladder and packaging (D11), whisper
 // models (D10) and the edit list (19.5). Demo mode only swaps the server for canned data.
 var probe = new CoreMediaProbe();
@@ -161,6 +164,7 @@ if (demo)
     projectsApi = new DemoStudioProjects(localizer.Language);
     demoDuplicates = new DemoDuplicatesApi(demoTransport.ThumbnailFor, scene);
     duplicatesApi = demoDuplicates;
+    playlistSuggestApi = new DemoPlaylistSuggestApi(demoTransport.ThumbnailFor, localizer.Language, scene);
     // Screenshots show an installed model without downloading one; AUN_MODELS_DIR uses real models.
     transcriber = DemoHooks.ModelsDir is { Length: > 0 } ? new CoreOnDeviceTranscriber(modelsDir) : new DemoTranscriber();
 }
@@ -188,6 +192,7 @@ else
     channelSettingsApi = new StudioChannelSettingsClient(http);
     projectsApi = new StudioProjectsClient(http);
     duplicatesApi = new CoreDuplicatesApi(coreTransport);
+    playlistSuggestApi = new CorePlaylistSuggestApi(coreTransport);
     captionsApi = services;
     institutionApi = services;
     insightsApi = services;
@@ -383,7 +388,8 @@ app.OnActivate += (_, _) =>
     var comments = new CommentsPage(localizer, commentsVm, window.Window, environment.ShortLinkHost,
         url => new ShellBrowserLauncher().Open(new Uri(url)), demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     videosVm.PlaylistJobs = playlistsApi;
-    var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api, duplicatesApi: duplicatesApi);
+    var playlistsVm = new PlaylistsViewModel(shell, playlistsApi, api, duplicatesApi: duplicatesApi, suggestApi: playlistSuggestApi);
+    if (demo) playlistsVm.Now = () => AlUmmahNow.App.Demo.DemoClock.Now;
     var playlists = new PlaylistsPage(localizer, playlistsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
     var duplicatesVm = new DuplicatesViewModel(shell, duplicatesApi);
     var duplicatesPage = new DuplicatesPage(localizer, duplicatesVm, window.Window);

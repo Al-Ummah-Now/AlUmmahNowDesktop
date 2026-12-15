@@ -2,6 +2,7 @@ using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.CoreBridge.Logging;
+using AlUmmahNow.CoreBridge.PlaylistSuggest;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -21,6 +22,7 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     private readonly IStudioPlaylistsApi _api;
     private readonly IStudioApi _videos;
     private readonly IDuplicatesApi? _duplicatesApi;
+    private readonly IPlaylistSuggestApi? _suggestApi;
     private readonly string _channelId;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly CancellationTokenSource _life = new();
@@ -63,13 +65,22 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     [ObservableProperty] private bool _pickerFailed;
     [ObservableProperty] private IReadOnlyList<string> _picked = Array.Empty<string>();
 
+    // The picker's Suggested rows (wiki AUN-PLAYLIST-SUGGEST D14): the series' next videos, its gaps, then related ones.
+    [ObservableProperty] private IReadOnlyList<SuggestedVideo> _suggestedVideos = Array.Empty<SuggestedVideo>();
+    private readonly HashSet<string> _suggestedShown = new(StringComparer.Ordinal);
+    private CancellationTokenSource? _suggestedDelay;
+    private int _suggestedGeneration;
+    private string? _suggestedSeed;
+
     public PlaylistEditorViewModel(StudioShellViewModel shell, IStudioPlaylistsApi api, IStudioApi videos, string channelId, StudioPlaylistInfo? playlist,
-        Func<TimeSpan, CancellationToken, Task>? delay = null, IDuplicatesApi? duplicatesApi = null)
+        Func<TimeSpan, CancellationToken, Task>? delay = null, IDuplicatesApi? duplicatesApi = null,
+        IPlaylistSuggestApi? suggestApi = null)
     {
         _shell = shell;
         _api = api;
         _videos = videos;
         _duplicatesApi = duplicatesApi;
+        _suggestApi = suggestApi;
         _channelId = channelId;
         _delay = delay ?? ((t, ct) => Task.Delay(t, ct));
         if (playlist != null) Fill(playlist);
@@ -79,6 +90,7 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
             {
                 OnPropertyChanged(nameof(CanFindDuplicates));
                 if (!CanFindDuplicates) CloseDuplicates();
+                if (!CanSuggestVideos) SuggestedVideos = Array.Empty<SuggestedVideo>();
             }
         };
     }
@@ -92,6 +104,9 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
 
     /// <summary>Studio playlist editor › Find duplicates: hidden unless studioDuplicates is on and playlist exists.</summary>
     public bool CanFindDuplicates => !IsNew && _duplicatesApi != null && _shell.Features.IsOn(UserFeatures.StudioDuplicates) && (_shell.ActiveChannel?.Can("playlist.manage") ?? false);
+
+    /// <summary>The picker's Suggested rows exist only when the playlistSuggestions switch is on here (hidden when off).</summary>
+    public bool CanSuggestVideos => _suggestApi != null && _shell.Features.IsOn(UserFeatures.PlaylistSuggestions) && (_shell.ActiveChannel?.Can("playlist.manage") ?? false);
 
     public bool IsManual => SortMode == PlaylistSortMode.Manual;
 
@@ -389,6 +404,79 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     {
         IsPicking = true;
         if (PickerVideos.Count == 0) _ = LoadPickerAsync();
+        _ = LoadSuggestedVideosAsync();
+    }
+
+    partial void OnPickedChanged(IReadOnlyList<string> value)
+    {
+        if (!IsPicking || !CanSuggestVideos) return;
+        _suggestedDelay?.Cancel();
+        var cts = _suggestedDelay = new CancellationTokenSource();
+        _ = SuggestedDebounceAsync(cts.Token);
+    }
+
+    private async Task SuggestedDebounceAsync(CancellationToken ct)
+    {
+        try
+        {
+            await _delay(TimeSpan.FromMilliseconds(400), ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        if (!ct.IsCancellationRequested) await LoadSuggestedVideosAsync();
+    }
+
+    /// <summary>
+    /// The Suggested rows for the playlist and the newest picked videos (the seed). Rows tapped here keep their place
+    /// when the seed changes because of that tap. A failure hides the rows; picking below still works.
+    /// </summary>
+    public async Task LoadSuggestedVideosAsync()
+    {
+        if (!CanSuggestVideos || _suggestApi == null)
+        {
+            SuggestedVideos = Array.Empty<SuggestedVideo>();
+            return;
+        }
+        var seed = PlaylistSuggestText.Seed(Picked);
+        var playlistId = Playlist?.Id;
+        var seedKey = (playlistId ?? "") + "|" + string.Join(",", seed);
+        if (seedKey == _suggestedSeed && SuggestedVideos.Count > 0) return;
+        _suggestedSeed = seedKey;
+        if (playlistId == null && seed.Count == 0)
+        {
+            SuggestedVideos = Array.Empty<SuggestedVideo>();
+            return;
+        }
+        var generation = ++_suggestedGeneration;
+        try
+        {
+            var found = await _suggestApi.SuggestedVideosAsync(_channelId, playlistId, seed, PlaylistSuggestText.SuggestedVideosLimit, _life.Token);
+            if (generation != _suggestedGeneration) return;
+            var keep = SuggestedVideos.Where(s => _suggestedShown.Contains(s.Video.Id)).ToList();
+            var kept = new HashSet<string>(keep.Select(s => s.Video.Id), StringComparer.Ordinal);
+            SuggestedVideos = keep
+                .Concat(found.Where(s => !kept.Contains(s.Video.Id) && !InPlaylist(s.Video.Id)))
+                .Take(PlaylistSuggestText.SuggestedVideosLimit)
+                .ToList();
+        }
+        catch (AuthRequiredException)
+        {
+            _shell.ReportAuthRequired();
+        }
+        catch (Exception ex) when (ex is PlaylistSuggestApiException or OperationCanceledException)
+        {
+            Logger.Warn("suggested videos did not load", ex);
+            if (generation == _suggestedGeneration) SuggestedVideos = Array.Empty<SuggestedVideo>();
+        }
+    }
+
+    /// <summary>Ticking a Suggested row picks the video exactly like ticking it in the list below.</summary>
+    public void ToggleSuggested(string videoId)
+    {
+        _suggestedShown.Add(videoId);
+        TogglePick(videoId);
     }
 
     public void ClosePicker()
@@ -555,6 +643,7 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject, IDisposa
     {
         CloseDuplicates();
         _pickerDelay?.Cancel();
+        _suggestedDelay?.Cancel();
         _life.Cancel();
         _life.Dispose();
     }

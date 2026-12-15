@@ -210,6 +210,14 @@ for lang in ar en; do
   AUN_THEME=dark AUN_WINDOW_SIZE=1024x820 AUN_DEMO_THUMBS="$PWD/tests/fixtures/studio-thumbs" run $lang duplicates shell duplicates-compare-narrow-$lang artifacts/studio "" duplicates-compare
   AUN_THEME=dark AUN_DEMO_THUMBS="$PWD/tests/fixtures/studio-thumbs" run $lang playlists shell playlists-duplicates-$lang artifacts/studio "" playlists-duplicates
 done
+# Suggested playlists (AUN-PLAYLIST-SUGGEST): the list, a review, created, Not now, a running scan, empty, error, and the
+# Suggested rows in the playlist editor's picker.
+for lang in ar en; do
+  for scene in playlists-suggested playlists-suggested-review playlists-suggested-created playlists-suggested-notnow playlists-suggested-scan playlists-suggested-empty playlists-suggested-error playlists-picker-suggested; do
+    AUN_THEME=dark AUN_DEMO_THUMBS="$PWD/tests/fixtures/studio-thumbs" run $lang playlists shell $scene-$lang artifacts/studio "" $scene
+  done
+  AUN_THEME=dark AUN_WINDOW_SIZE=1024x820 AUN_DEMO_THUMBS="$PWD/tests/fixtures/studio-thumbs" run $lang playlists shell playlists-suggested-review-narrow-$lang artifacts/studio "" playlists-suggested-review
+done
 AUN_EXIT_AFTER=60 AUN_EXPORT_TO=$PWD/edited.mp4 run en timeline export editor-export-en artifacts/studio "" editor
 # A titled export: the app checks the lower third's box colour in the exported picture, and that the same
 # place shows the video before the lower third comes in. The checked pictures go in the artifact, pass or fail.
