@@ -40,9 +40,6 @@ public static class StudioStyle
     public static void Apply()
     {
         var display = Gdk.Display.GetDefault()!;
-        // Studio's own symbolic icons (likes: the theme's heart is not on every system, and GTK then drew its
-        // "image missing" page, pale in light mode). Symbolic, so they take the text colour as the theme's do.
-        Gtk.IconTheme.GetForDisplay(display).AddSearchPath(System.IO.Path.Combine(AppContext.BaseDirectory, "icons"));
         var manager = Adw.StyleManager.GetDefault();
         _tokens = Gtk.CssProvider.New();
         _header = Gtk.CssProvider.New();
