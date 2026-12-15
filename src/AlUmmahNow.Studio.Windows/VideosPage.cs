@@ -8,6 +8,7 @@ using AlUmmahNow.Studio.Videos;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
@@ -74,6 +75,7 @@ internal sealed class VideosPage
     private readonly FilterBarPanel _bar = new();
     private readonly Button _filterButton = new();
     private readonly MenuFlyout _filterMenu = new();
+    private MenuFlyoutSubItem? _statusSub;
     private readonly List<FrameworkElement> _chips = new();
     private readonly Button _clearAll;
     private readonly Button _sortButton = new();
@@ -442,6 +444,21 @@ internal sealed class VideosPage
         }
     }
 
+    private void ExpandStatus(object? sender, object e)
+    {
+        _filterMenu.Opened -= ExpandStatus;
+        var timer = _list.DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(300);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (_statusSub == null) return;
+            var peer = FrameworkElementAutomationPeer.FromElement(_statusSub) ?? FrameworkElementAutomationPeer.CreatePeerForElement(_statusSub);
+            (peer?.GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider)?.Expand();
+        };
+        timer.Start();
+    }
+
     /// <summary>
     /// The Filter menu: every category, Status first, each a submenu of its choices (its value beside it while set), then
     /// the yes/no filters. Choosing applies at once.
@@ -456,6 +473,7 @@ internal sealed class VideosPage
         AutomationProperties.SetAutomationId(status, "Filter_status");
         foreach (var item in StatusItems()) status.Items.Add(item);
         _filterMenu.Items.Add(status);
+        _statusSub = status;
         var offered = _vm.OfferedFilters;
         foreach (var key in offered.Where(k => !VideosViewModel.IsToggle(k)))
         {
@@ -611,16 +629,14 @@ internal sealed class VideosPage
                 var status = scene == "filters-status";
                 _sceneTimer.Tick += (_, _) =>
                 {
-                    if (!status)
+                    if (status)
                     {
-                        _filterMenu.ShowAt(_filterButton);
-                        return;
+                        // Open the real Status submenu beside the Filter menu, as a pointer or the keyboard would
+                        // (its automation peer expands it), so the frame shows the menu and submenu side by side.
+                        _filterMenu.Opened += ExpandStatus;
                     }
 
-                    // The Status category's choices with their counts (a submenu opens only from a pointer or keyboard)
-                    var statuses = new MenuFlyout();
-                    foreach (var item in StatusItems()) statuses.Items.Add(item);
-                    statuses.ShowAt(_filterButton);
+                    _filterMenu.ShowAt(_filterButton);
                 };
                 _sceneTimer.Start();
                 break;
