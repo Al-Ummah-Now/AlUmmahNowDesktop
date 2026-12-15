@@ -235,7 +235,7 @@ public sealed class PostsPage
             : RelativeTime.Ago(_l, post.CreatedAt, _vm.Now());
         meta.Append(Meta("x-office-calendar-symbolic", when, null));
         meta.Append(Meta("view-reveal-symbolic", _l.Compact(post.Views), _l["studio.posts.views"]));
-        meta.Append(Meta("aun-likes-symbolic", _l.Compact(post.Likes), _l["studio.posts.likes"]));
+        meta.Append(Meta("emblem-favorite-symbolic", _l.Compact(post.Likes), _l["studio.posts.likes"]));
         meta.Append(Meta("user-available-symbolic", _l.Compact(post.Comments), _l["studio.posts.comments"]));
         body.Append(meta);
         return Ui.Card(body);

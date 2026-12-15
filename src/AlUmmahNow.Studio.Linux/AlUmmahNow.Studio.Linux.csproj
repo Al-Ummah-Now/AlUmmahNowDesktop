@@ -17,7 +17,5 @@
     <Compile Include="..\Shared\Gtk\*.cs" Link="Updates\%(Filename)%(Extension)" />
     <!-- Noto Sans Arabic UI for Arabic text (ArabicFont.cs), with its licence -->
     <None Include="..\Shared\Gtk\Fonts\*" Link="fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Studio's own symbolic icons, found by name beside the theme's (StudioStyle.Apply) -->
-    <None Include="Icons\*.svg" Link="icons\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
