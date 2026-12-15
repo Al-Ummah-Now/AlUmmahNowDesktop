@@ -401,6 +401,17 @@ jobs:
           export AUN_WATCH_DIR=$PWD/watched
           # Title-card thumbnails in the frame's language (tests/fixtures/studio-thumbs, scripts/title-cards.py).
           export AUN_DEMO_THUMBS=$PWD/tests/fixtures/studio-thumbs
+          # The owner's folder of video files for "Find file": the failed video's file renamed since it was uploaded
+          # ("seerah-makkan-ep11.mp4"), its neighbours, and files of other series, some in a subfolder.
+          mkdir -p "reupload/2025 drafts"
+          truncate -s 48234496 "reupload/Seerah Makkan years ep11 FINAL edit.mp4"
+          truncate -s 51380224 "reupload/seerah-makkan-ep10.mp4"
+          truncate -s 39845888 "reupload/2025 drafts/seerah-makkan-ep11 rough cut.mov"
+          truncate -s 30408704 "reupload/seerah-madinah-ep01.mp4"
+          truncate -s 22020096 "reupload/kahf-part-2.mov"
+          truncate -s 27262976 "reupload/khutbah-patience-part-3.mp4"
+          truncate -s 18874368 "reupload/2025 drafts/السيرة المرحلة المكية الحلقة ١٢.mp4"
+          truncate -s 12582912 "reupload/VID_20251104_1830.mp4"
           n=0
           for lang in $LANG_SHOTS; do for theme in dark light; do
             export AUN_STAGE_DIR=$PWD/staged-$lang
@@ -426,7 +437,13 @@ jobs:
               AUN_DEMO_CHANNEL=owner AUN_WINDOW_SIZE=1440x900 AUN_THEME=$theme dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" \
                 scripts/studio-scenario.sh $lang videos shell "$name" artifacts/review "" "$([ $s = statuses ] || echo $s)" > "artifacts/review/$name.log" 2>&1 || true
             done
-            n=$((n+30))
+            # Re-upload (find by name): "Find file" for the failed video, the folder scan's review, and "Find file" in it
+            for s in reupload-find reupload-review reupload-review-find; do
+              name="linux-videos-$s-$lang-$theme-1440x900"
+              AUN_REUPLOAD_DIR=$PWD/reupload AUN_DEMO_CHANNEL=owner AUN_WINDOW_SIZE=1440x900 AUN_THEME=$theme dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" \
+                scripts/studio-scenario.sh $lang videos shell "$name" artifacts/review "" "$s" > "artifacts/review/$name.log" 2>&1 || true
+            done
+            n=$((n+33))
           done; done
           for lang in $LANG_SHOTS; do shot videos search $lang dark 1440x900; shot videos edit $lang dark 1440x900; shot videos delete $lang dark 1440x900; n=$((n+3)); done
           grep -h AUTOMATION artifacts/review/*.log

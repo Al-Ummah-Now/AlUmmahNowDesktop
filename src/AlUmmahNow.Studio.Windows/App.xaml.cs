@@ -394,6 +394,12 @@ public sealed partial class App : Application
             });
         videosVm.ShortLinkHost = environment.ShortLinkHost;
         videosVm.EditServices = editServices;
+        videosVm.ReuploadFolder = settings.ReuploadFolder;
+        videosVm.SaveReuploadFolder = folder =>
+        {
+            settings.ReuploadFolder = folder;
+            settingsStore.Save(settings);
+        };
         var videos = new VideosPage(localizer, videosVm, uploadsVm, () => window.Window.Content?.XamlRoot) { OpenUpload = () => window.ShowPage(StudioPages.Uploads), PickFile = PickFileAsync, PickFolder = PickFolderAsync };
         var analytics = new AnalyticsPage(localizer, analyticsVm);
         // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
@@ -781,7 +787,7 @@ public sealed partial class App : Application
             {
                 "edit" or "bulk" or "delete" or "search" or "private" or "deleted" or "deleted-open" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videos.Root.IsLoaded,
                 // The owner's channel (73 videos): the status pills and their counts are in
-                "allvideos" or "processing" or "failed" or "drafts" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
+                "allvideos" or "processing" or "failed" or "drafts" or "reupload-find" or "reupload-review" or "reupload-review-find" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
                 "scheduled" when pages.Current == StudioPages.Videos => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
                 "captions" or "captions-editor" => captionsVm.Drafts != null,
                 "analytics-video" => !analyticsVm.IsLoading && analyticsVm.TopContent.Count > 0,
@@ -1066,6 +1072,8 @@ public sealed partial class App : Application
                 var (looked, strays) = SystemBrushes.Strays(window.Window.Content);
                 pass = pass && strays.Length == 0 && cutOff.Length == 0 && videos.CardsAreWhole && LanternGlass.Missing == 0 && LanternGlass.IsPainted && LanternGlass.UnreadableDialogs == 0
                     && (act is not ("edit" or "bulk" or "delete") || LanternGlass.CheckedDialogs > 0)
+                    // Re-upload: the review, and "Find file" with the video's file found by name
+                    && (!act.StartsWith("reupload-", StringComparison.Ordinal) || ((act == "reupload-review" ? videos.ReviewShown : videos.FindShown) && LanternGlass.CheckedDialogs > 0))
                     && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown)
                     // Settings pinned at the bottom of the sidebar, every page above it and reachable (0.1.7: pages under Settings)
                     && (act != "sidebar" || window.SidebarProblem == "")

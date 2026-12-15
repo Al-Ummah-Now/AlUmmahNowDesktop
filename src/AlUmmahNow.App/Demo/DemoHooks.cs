@@ -63,6 +63,9 @@ namespace AlUmmahNow.App.Demo
         /// <summary>Studio: the editor scene's source videos, separated by "|".</summary>
         public static string? EditorFiles => V("AUN_EDITOR_FILES");
 
+        /// <summary>CI: the folder "Find file" and "Scan folder to upload again" search (the reupload scenes).</summary>
+        public static string? ReuploadDir => V("AUN_REUPLOAD_DIR");
+
         /// <summary>Studio: the editor scene exports its cut to this file.</summary>
         public static string? ExportTo => V("AUN_EXPORT_TO");
 
@@ -135,6 +138,7 @@ namespace AlUmmahNow.App.Demo
         public static string? ModelsDir => null;
         public static bool RealMedia => false;
         public static string? EditorFiles => null;
+        public static string? ReuploadDir => null;
         public static string? ExportTo => null;
 
         public static ICatalogClient? Catalog(string language) => null;

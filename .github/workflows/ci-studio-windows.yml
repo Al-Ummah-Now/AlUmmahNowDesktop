@@ -392,6 +392,21 @@ jobs:
             ./scripts/windows-studio-shot.ps1 $exe $lang $theme $shot[1] $shot[0] $name $out videos
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
           } } }
+          # Re-upload (find by name): "Find file" for the failed video, the folder scan's review, and "Find file" in it.
+          # The owner's folder of video files: the failed video's file renamed since it was uploaded ("seerah-makkan-ep11.mp4"),
+          # its neighbours, and files of other series, some in a subfolder.
+          $reupload = (New-Item -ItemType Directory -Force review-reupload).FullName
+          New-Item -ItemType Directory -Force "$reupload/2025 drafts" | Out-Null
+          foreach ($f in @(@("Seerah Makkan years ep11 FINAL edit.mp4",48234496), @("seerah-makkan-ep10.mp4",51380224), @("2025 drafts/seerah-makkan-ep11 rough cut.mov",39845888), @("seerah-madinah-ep01.mp4",30408704), @("kahf-part-2.mov",22020096), @("khutbah-patience-part-3.mp4",27262976), @("2025 drafts/السيرة المرحلة المكية الحلقة ١٢.mp4",18874368), @("VID_20251104_1830.mp4",12582912))) {
+            $s = [IO.File]::Create((Join-Path $reupload $f[0])); $s.SetLength($f[1]); $s.Dispose()
+          }
+          $env:AUN_REUPLOAD_DIR = $reupload
+          foreach ($lang in $langs) { foreach ($theme in "dark","light") { foreach ($scene in "reupload-find","reupload-review","reupload-review-find") {
+            $name = "windows-videos-$scene-$lang-$theme-1440x900"
+            ./scripts/windows-studio-shot.ps1 $exe $lang $theme 1440x900 $scene $name $out videos
+            if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+          } } }
+          $env:AUN_REUPLOAD_DIR = ""
           $env:AUN_DEMO_CHANNEL = ""
           foreach ($lang in $langs) { foreach ($scene in "search","edit","delete") {
             $name = "windows-videos-$scene-$lang-dark-1440x900"

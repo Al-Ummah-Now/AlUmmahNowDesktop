@@ -20,6 +20,9 @@ public enum ReuploadMatchReason
 
     /// <summary>Only the file size the server kept is the same.</summary>
     Size,
+
+    /// <summary>The person chose the file themselves (searching the folder by name).</summary>
+    Chosen,
 }
 
 /// <summary>A local file found for a video that needs uploading again.</summary>
@@ -56,6 +59,9 @@ public sealed class ReuploadScanResult
     public IReadOnlyList<StudioVideo> Unmatched { get; }
 
     public int ScannedFileCount { get; }
+
+    /// <summary>Every video file of the folder with its size: what "Find file" searches without reading the folder again.</summary>
+    public IReadOnlyList<(string Path, long Size)> Files { get; init; } = Array.Empty<(string, long)>();
 
     /// <summary>The videos that need uploading again (found, unsure or not found).</summary>
     public int VideoCount => Matched.Count + Ambiguous.Select(a => a.Video.Id).Distinct().Count() + Unmatched.Count;
@@ -128,13 +134,13 @@ public static class ReuploadFolderScanner
     public static ReuploadScanResult Match(string folder, IReadOnlyList<(string Path, long Size)> files, IEnumerable<StudioVideo> videos, string channelId = "")
     {
         var wanted = videos.Where(NeedsUploadAgain).GroupBy(v => v.Id).Select(g => g.First()).ToList();
-        var stems = files.Select(f => Normalize(Path.GetFileNameWithoutExtension(f.Path))).ToList();
+        var stems = files.Select(f => Key(Path.GetFileNameWithoutExtension(f.Path))).ToList();
 
         // Every candidate pairing with its strength
         var candidates = new List<(StudioVideo Video, int File, int Score, ReuploadMatchReason Reason)>();
         foreach (var v in wanted)
         {
-            var original = string.IsNullOrWhiteSpace(v.OriginalFilename) ? "" : Normalize(Path.GetFileNameWithoutExtension(v.OriginalFilename!));
+            var original = string.IsNullOrWhiteSpace(v.OriginalFilename) ? "" : Key(Path.GetFileNameWithoutExtension(v.OriginalFilename!));
             var titles = TitlesOf(v);
             var named = false;
             for (var i = 0; i < files.Count; i++)
@@ -199,7 +205,7 @@ public static class ReuploadFolderScanner
             else ambiguous.Add(match);
         }
 
-        return new ReuploadScanResult(folder, matched, ambiguous, unmatched, files.Count, channelId);
+        return new ReuploadScanResult(folder, matched, ambiguous, unmatched, files.Count, channelId) { Files = files };
     }
 
     /// <summary>
@@ -235,15 +241,40 @@ public static class ReuploadFolderScanner
         return sb.ToString();
     }
 
-    private static HashSet<string> TitlesOf(StudioVideo v)
+    /// <summary>
+    /// A name as it is matched: <see cref="Normalize"/>, then the Arabic letters people write either way folded into one
+    /// (أ إ آ ٱ as ا, ى and ی as ي, ة as ه, ؤ as و, ئ as ي, ک as ك), so "خطبة" finds "خطبه" and "إيمان" finds "ايمان".
+    /// </summary>
+    public static string Key(string? text)
     {
-        var titles = new HashSet<string>(StringComparer.Ordinal) { Normalize(v.Title) };
-        foreach (var t in v.TitleLocalized.Values) titles.Add(Normalize(t));
+        var s = Normalize(text);
+        if (s.Length == 0) return s;
+        var chars = s.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            chars[i] = chars[i] switch
+            {
+                'أ' or 'إ' or 'آ' or 'ٱ' => 'ا',
+                'ى' or 'ی' or 'ئ' => 'ي',
+                'ة' => 'ه',
+                'ؤ' => 'و',
+                'ک' => 'ك',
+                var c => c,
+            };
+        }
+
+        return new string(chars);
+    }
+
+    internal static HashSet<string> TitlesOf(StudioVideo v)
+    {
+        var titles = new HashSet<string>(StringComparer.Ordinal) { Key(v.Title) };
+        foreach (var t in v.TitleLocalized.Values) titles.Add(Key(t));
         titles.Remove("");
         return titles;
     }
 
-    private static long SizeOf(string path)
+    internal static long SizeOf(string path)
     {
         try
         {
