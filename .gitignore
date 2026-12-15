@@ -23,3 +23,6 @@ profiles.xml
 flatpak-repo/
 .nuget-local/*
 !.nuget-local/.gitkeep
+
+# Owner-review frames, kept locally per story/date/head
+review-shots/
