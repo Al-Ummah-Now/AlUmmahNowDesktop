@@ -48,7 +48,7 @@ public sealed class DemoStudioPosts : IStudioPostsApi
             new()
             {
                 Id = "post-3", Kind = PostKind.Image, CreatedAt = t.AddDays(-2), Views = 2310, Likes = 301, Comments = 22, Locale = ar ? "ar" : "en",
-                Content = ar ? "صور من درس الأمس في المسجد." : "Photos from last night's lesson at the masjid.",
+                Content = ar ? "صور من ليلة الأمس في المسجد." : "Photos from last night at the masjid.",
                 Images = new[] { new PostImage { Url = logo.Url, Width = 512, Height = 512, MimeType = "image/png", Size = 40_000 } },
             },
             new()
@@ -65,11 +65,11 @@ public sealed class DemoStudioPosts : IStudioPostsApi
             new()
             {
                 Id = "post-5", Kind = PostKind.Article, CreatedAt = t.AddDays(-6), Views = 3022, Likes = 188, Comments = 41, Locale = ar ? "ar" : "en",
-                Content = ar ? "خلاصة درس الأسبوع." : "This week's lesson, in brief.",
+                Content = ar ? "خلاصة مرئي الأسبوع." : "This week's video, in brief.",
                 Article = new PostArticle
                 {
                     Title = ar ? "آداب طلب العلم" : "The etiquette of seeking knowledge",
-                    Excerpt = ar ? "خلاصة درس الأسبوع." : "This week's lesson, in brief.",
+                    Excerpt = ar ? "خلاصة مرئي الأسبوع." : "This week's video, in brief.",
                     Body = ar ? "## النية\n\nأول ما يبدأ به طالب العلم تصحيح النية.\n\n## الصبر\n\nالعلم لا يُنال إلا بالصبر." : "## Intention\n\nA student of knowledge begins by setting the intention right.\n\n## Patience\n\nKnowledge is reached only with patience.",
                     Cover = logo,
                 },
@@ -77,8 +77,8 @@ public sealed class DemoStudioPosts : IStudioPostsApi
             new()
             {
                 Id = "post-6", Kind = PostKind.Link, CreatedAt = t.AddDays(-8), Views = 540, Likes = 19, Comments = 3, Locale = ar ? "ar" : "en",
-                Content = ar ? "جدول دروس رمضان." : "Our Ramadan class timetable.",
-                Link = new PostLink { Url = "https://example.org/ramadan", Title = ar ? "دروس رمضان" : "Ramadan classes", SiteName = "example.org", Description = ar ? "المواعيد والأماكن." : "Times and places." },
+                Content = ar ? "جدول البث المباشر في رمضان." : "Our Ramadan live stream schedule.",
+                Link = new PostLink { Url = "https://example.org/ramadan", Title = ar ? "البث المباشر في رمضان" : "Ramadan live streams", SiteName = "example.org", Description = ar ? "المواعيد والأماكن." : "Times and places." },
             },
             new()
             {
@@ -98,7 +98,7 @@ public sealed class DemoStudioPosts : IStudioPostsApi
             new()
             {
                 Id = "post-9", Kind = PostKind.Text, State = PostState.Scheduled, CreatedAt = t.AddHours(-1), ScheduledAt = Hour(t.AddDays(2)), Locale = ar ? "ar" : "en",
-                Content = ar ? "درس الليلة بعد صلاة العشاء بإذن الله." : "Tonight's lesson is after Isha, in sha Allah.",
+                Content = ar ? "بث الليلة المباشر بعد صلاة العشاء بإذن الله." : "Tonight's live stream is after Isha, in sha Allah.",
             },
             new()
             {
@@ -212,7 +212,7 @@ public sealed class DemoStudioPosts : IStudioPostsApi
     public Task<LinkPreview?> LinkPreviewAsync(string channelId, string url, CancellationToken cancellationToken = default) =>
         Task.FromResult<LinkPreview?>(url.Contains("fail") ? null : new LinkPreview
         {
-            Url = url, Title = "Ramadan classes", SiteName = new Uri(url).Host, Description = "Times and places for this year's classes.",
+            Url = url, Title = "Ramadan live streams", SiteName = new Uri(url).Host, Description = "Times for this year's live streams.",
         });
 
     /// <summary>An upload's bytes as a temporary file, so its preview shows (file: addresses load from disk).</summary>

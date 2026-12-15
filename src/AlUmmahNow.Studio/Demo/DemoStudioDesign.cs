@@ -28,14 +28,14 @@ public sealed class DemoStudioDesign : IStudioDesignApi
 
         var hero = PageBlocks.Empty("hero", "bdemohero001");
         hero["eyebrow"] = ar ? "قناة نور" : "Noor Channel";
-        hero["title"] = ar ? "علم نافع، كل أسبوع" : "Beneficial knowledge, every week";
-        hero["subtitle"] = ar ? "دروس في السيرة والتفسير والفقه، بالعربية والإنجليزية." : "Lessons in seerah, tafsir and fiqh, in Arabic and English.";
+        hero["title"] = ar ? "مرئيات جديدة كل أسبوع" : "New videos every week";
+        hero["subtitle"] = ar ? "مرئيات في السيرة والتفسير والفقه، بالعربية والإنجليزية." : "Videos on seerah, tafsir and fiqh, in Arabic and English.";
         var text = PageBlocks.Empty("markdown", "bdemotext002");
         text["text"] = ar ? "**جديد هذا الشهر:** سلسلة عن سورة الكهف." : "**New this month:** a series on Surah Al-Kahf.";
         var stats = PageBlocks.Empty("stats", "bdemostat003");
         stats["heading"] = ar ? "لماذا قناة نور" : "Why Noor Channel";
         stats["items"] = new JsonArray(
-            new JsonObject { ["value"] = ar ? "١٢٠" : "120", ["label"] = ar ? "درسًا" : "Lessons", ["text"] = "", ["icon"] = "" },
+            new JsonObject { ["value"] = ar ? "١٢٠" : "120", ["label"] = ar ? "مرئيًا" : "Videos", ["text"] = "", ["icon"] = "" },
             new JsonObject { ["value"] = ar ? "٢" : "2", ["label"] = ar ? "لغتان" : "Languages", ["text"] = "", ["icon"] = "" });
         _draft = _versions[3].With(layout: new[]
         {

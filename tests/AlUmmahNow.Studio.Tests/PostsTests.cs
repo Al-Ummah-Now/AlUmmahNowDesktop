@@ -391,12 +391,12 @@ public sealed class PostsViewModelTests
         c.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
         await c.FetchPreviewAsync(force: true);
         Assert.Null(c.LinkImage);
-        Assert.Equal("Ramadan classes", c.LinkTitle);
-        Assert.Equal("Times and places for this year's classes.", c.LinkDescription);
+        Assert.Equal("Ramadan live streams", c.LinkTitle);
+        Assert.Equal("Times for this year's live streams.", c.LinkDescription);
         // The pages show the filled fields when Done arrives: it comes after every field was written.
         Assert.True(changes.LastIndexOf(nameof(PostComposerViewModel.LinkPreview)) > changes.LastIndexOf(nameof(PostComposerViewModel.LinkTitle)));
         changes.Clear();
-        c.LinkTitle = "Ramadan classes 1448";
+        c.LinkTitle = "Ramadan live streams 1448";
         c.LinkDescription = "";
         Assert.Equal(LinkPreviewState.Done, c.LinkPreview);
         Assert.DoesNotContain(nameof(PostComposerViewModel.LinkPreview), changes);

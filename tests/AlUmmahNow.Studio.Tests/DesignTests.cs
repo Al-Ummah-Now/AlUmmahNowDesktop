@@ -339,7 +339,7 @@ public sealed class DesignViewModelTests
         vm.Undo();
         Assert.Equal("One two", PageBlocks.Str(PageBlocks.BlockOf(vm.Entries[0])!, "title"));
         vm.Undo();
-        Assert.Equal("Beneficial knowledge, every week", PageBlocks.Str(PageBlocks.BlockOf(vm.Entries[0])!, "title"));
+        Assert.Equal("New videos every week", PageBlocks.Str(PageBlocks.BlockOf(vm.Entries[0])!, "title"));
         vm.Undo();
         Assert.Equal("#1f8a70", vm.Draft!.Accent);
         Assert.Equal("#1f8a70", vm.HexInput);
