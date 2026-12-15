@@ -616,6 +616,31 @@ internal static class LanternGlass
         return string.Join("; ", cut);
     }
 
+    /// <summary>
+    /// The switches on screen, and how many are still moving: a ToggleSwitch shows its On or Off words at once but
+    /// slides its knob and fades its track in after (a frame caught "On" beside a switch drawn Off). A switch is still
+    /// when its template's knob and track are fully the state's (opacity 1 or 0); CI's shots wait for all of them.
+    /// </summary>
+    public static (int Switches, int Moving) Switches(DependencyObject root)
+    {
+        var (switches, moving) = (0, 0);
+        foreach (var part in Descendants(root))
+        {
+            if (part is not ToggleSwitch { IsLoaded: true, ActualWidth: > 0, Visibility: Visibility.Visible } toggle) continue;
+            switches++;
+            var on = toggle.IsOn ? 1.0 : 0.0;
+            var parts = Descendants(toggle).OfType<FrameworkElement>().Where(e => e.Name is "SwitchKnobBounds" or "SwitchKnobOn" or "SwitchKnobOff")
+                .ToDictionary(e => e.Name, e => e.Opacity);
+            var still = parts.Count == 3
+                && Math.Abs(parts["SwitchKnobBounds"] - on) < 0.01
+                && Math.Abs(parts["SwitchKnobOn"] - on) < 0.01
+                && Math.Abs(parts["SwitchKnobOff"] - (1 - on)) < 0.01;
+            if (!still) moving++;
+        }
+
+        return (switches, moving);
+    }
+
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)

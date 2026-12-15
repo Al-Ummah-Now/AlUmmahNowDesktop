@@ -70,6 +70,14 @@ internal sealed class YoutubeImportPage
 
     public StackPanel Root { get; }
 
+    /// <summary>
+    /// The page shows the model as it is: no render waiting and the last one drew its load state and step
+    /// (the model can be ready while the page still shows its loading ring; CI's shots wait for this).
+    /// </summary>
+    public bool IsSettled => !_pending && _drawn == (_vm.Load, _vm.Step);
+
+    private (ImportLoad Load, ImportStep Step)? _drawn;
+
     /// <summary>The cancel confirmation is open (review scene).</summary>
     public bool CancelAsked { get; private set; }
 
@@ -94,6 +102,7 @@ internal sealed class YoutubeImportPage
 
     private void Render()
     {
+        _drawn = (_vm.Load, _vm.Step);
         RenderStepper();
         if (_search.Parent is Panel holder) holder.Children.Remove(_search);
         _body.Children.Clear();
