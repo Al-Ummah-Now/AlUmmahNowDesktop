@@ -178,7 +178,7 @@ internal sealed class FindFileView
     {
         var parts = new List<string> { _l.Format("unit.mb", ReuploadReview.Megabytes(hit.Size)) };
         if (hit.Reason is { } reason) parts.Add(_l[ReuploadReview.ReasonKey(reason)]);
-        if (hit.Folder.Length > 0) parts.Add(_l.Format("studio.videos.find.inFolder", Localizer.Isolate(hit.Folder)));
+        if (hit.Folder.Length > 0) parts.Add(_l.Format("studio.videos.find.inFolder", Localizer.IsolateFileName(hit.Folder)));
         return _l.Join(parts);
     }
 }
