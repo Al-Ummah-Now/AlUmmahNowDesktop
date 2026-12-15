@@ -630,7 +630,7 @@ internal sealed class VideosPage
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         };
 
-        Button FindButton(StudioVideo video, string key)
+        ButtonBase FindButton(StudioVideo video, string key)
         {
             var find = new HyperlinkButton { Content = _l[key], Padding = new Thickness(0, 2, 0, 2) };
             AutomationProperties.SetName(find, _l[key] + " " + video.TitleFor(_l.Language));
@@ -1250,23 +1250,6 @@ internal sealed class VideosPage
         }
 
         if (path is not { Length: > 0 }) return;
-        if (_uploads.QueueReupload(v, path)) _vm.Notify(new NoticePart("studio.videos.reupload.queued", 1));
-        OpenUpload?.Invoke();
-    }
-
-    /// <summary>
-    /// "Upload again" on one failed video: the file picked is uploaded into that same video (not a new one), with its
-    /// details. Without a picker it opens the upload page.
-    /// </summary>
-    private async Task UploadAgainAsync(StudioVideo v)
-    {
-        if (PickFile == null)
-        {
-            OpenUpload?.Invoke();
-            return;
-        }
-
-        if (await PickFile(UploadPlanner.VideoExtensions) is not { Length: > 0 } path) return;
         if (_uploads.QueueReupload(v, path)) _vm.Notify(new NoticePart("studio.videos.reupload.queued", 1));
         OpenUpload?.Invoke();
     }
