@@ -116,6 +116,10 @@ public sealed class VideosPage
         Ui.Say(_search, l["studio.videos.search"]);
         // As wide as the line leaves it, from 96 to 256 px (FitSearch), so up to three chips fit on the one line
         _search.SetSizeRequest(SearchMax, -1);
+        // Its own natural width (about 210 px from the placeholder) would win the line's room over the chips: the size
+        // request alone sets its width
+        _search.SetWidthChars(1);
+        _search.SetMaxWidthChars(1);
         _search.SetValign(Gtk.Align.Start);
         _search.SetSearchDelay(0);
         _bar.Append(_search);
@@ -502,12 +506,31 @@ public sealed class VideosPage
     /// <summary>Out of the line or the row below (and its FlowBoxChild), so it can be placed again.</summary>
     private void Detach(Gtk.Widget w)
     {
-        if (w.GetParent() == _chips) _chips.Remove(w);
+        // A FlowBoxChild lets go of its child itself: unparenting it behind its back left the child's pointer in it, and
+        // removing that FlowBoxChild later unparented the (persistent) Clear all from the line it had moved to
+        if (w.GetParent() is Gtk.FlowBoxChild holder) holder.SetChild(null);
+        else if (w.GetParent() == _chips) _chips.Remove(w);
         else if (w.GetParent() != null) w.Unparent();
     }
 
     /// <summary>CI: the bar is one line (every chip beside the search, none in the row below).</summary>
-    public bool BarIsOneLine => !_chipsMore.GetVisible() && _chipItems.All(w => w.GetParent() == _chips);
+    public bool BarIsOneLine => !_chipsMore.GetVisible() && _chipItems.All(w => w.GetParent() == _chips && WhollyOnLine(w));
+
+    /// <summary>Inside the bar, clear of the search and of Sort (not cut by the line's edge).</summary>
+    private bool WhollyOnLine(Gtk.Widget w)
+    {
+        if (!w.TranslateCoordinates(_bar, 0, 0, out var x, out _)) return false;
+        double start = x, end = x + w.GetWidth();
+        if (start < 0 || end > _bar.GetWidth() + 0.5) return false;
+        foreach (var other in new Gtk.Widget[] { _search, _sortButton })
+        {
+            if (!other.TranslateCoordinates(_bar, 0, 0, out var ox, out _)) return false;
+            if (start < ox + other.GetWidth() - 0.5 && ox < end - 0.5) return false;
+        }
+
+        // The line's viewport shows it whole
+        return _chips.GetParent() is not { } view || (w.TranslateCoordinates(view, 0, 0, out var vx, out _) && vx >= -0.5 && vx + w.GetWidth() <= view.GetWidth() + 0.5);
+    }
 
     /// <summary>
     /// A set filter: its text opens its choices (none for a yes/no filter), × removes only it. The chip has the set look
@@ -758,6 +781,7 @@ public sealed class VideosPage
         if (_vm.IsLoading) _spinner.Start();
         else _spinner.Stop();
         _spinner.SetVisible(_vm.IsLoading);
+        FitSearch();
     }
 
     /// <summary>CI screenshots: "search", "edit", "selected", "bulk", "delete", "deleted" (the closed row) or "deleted-open".</summary>
