@@ -334,7 +334,7 @@ public sealed class PostsPage
                 c.Kind = PostKind.Image;
                 var logo = AlUmmahNow.Studio.Demo.DemoStudioServices.LogoBytes();
                 c.AddImages(new[] { new PostFile("masjid-1.png", "image/png", logo), new PostFile("masjid-2.png", "image/png", logo) });
-                c.Images[0].Caption = _l.Language == "ar" ? "درس الأمس" : "Last night's lesson";
+                c.Images[0].Caption = _l.Language == "ar" ? "ليلة الأمس في المسجد" : "Last night at the masjid";
                 _composerView?.Refresh();
                 return c.Images.Count == 2;
             }

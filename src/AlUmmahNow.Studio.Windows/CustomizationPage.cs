@@ -646,7 +646,7 @@ internal sealed class CustomizationPage
         switch (scene)
         {
             case "profile-edit":
-                _vm.SetHandle("noor.lessons");
+                _vm.SetHandle("noor.videos");
                 _vm.AddLink();
                 _vm.SetLink(_vm.Draft.Links.Count - 1, "Telegram", "https://t.me/noorchannel");
                 return await UntilAsync(() => _vm.HandleState == HandleState.Available) && _vm.Changed.Count == 2 && _vm.CanSave;
@@ -659,7 +659,7 @@ internal sealed class CustomizationPage
             case "profile-saved":
                 // The other language's name: its label says which language it is
                 _vm.EditLanguage = _l.IsRtl ? "en" : "ar";
-                _vm.SetName(_l.IsRtl ? "Noor Channel — lessons" : "قناة النور — دروس");
+                _vm.SetName(_l.IsRtl ? "Noor Channel — videos" : "قناة النور — مرئيات");
                 await _vm.SaveAsync();
                 return _vm.JustSaved && !_vm.IsDirty;
             case "profile-crop":
