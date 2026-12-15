@@ -2,6 +2,7 @@ using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.YoutubeImport;
+using AlUmmahNow.Windowing;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -329,7 +330,7 @@ internal sealed class YoutubeImportPage
         if (_vm.CaptionsAvailable)
         {
             var captions = Column(4);
-            var toggle = new ToggleSwitch { Header = _l["studio.youtube.connect.captionsLabel"], IsOn = _vm.Captions };
+            var toggle = new ToggleSwitch { Header = _l["studio.youtube.connect.captionsLabel"], IsOn = _vm.Captions }.Labelled(k => _l[k]);
             toggle.Toggled += (_, _) => _vm.Captions = toggle.IsOn;
             AutomationProperties.SetHelpText(toggle, _l["studio.youtube.connect.captionsHelp"]);
             captions.Children.Add(toggle);

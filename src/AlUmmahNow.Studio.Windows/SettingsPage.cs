@@ -5,6 +5,7 @@ using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Updates.Views;
+using AlUmmahNow.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -89,8 +90,7 @@ internal sealed class SettingsPage
         var reports = new ToggleSwitch
         {
             Header = l["settings.crashReports"], IsOn = settings.SendCrashReports,
-            OnContent = l["updates.on"], OffContent = l["updates.off"],
-        };
+        }.Labelled(k => l[k]);
         AutomationProperties.SetName(reports, l["settings.crashReports"]);
         reports.Toggled += (_, _) =>
         {

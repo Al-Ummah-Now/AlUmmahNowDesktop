@@ -7,6 +7,7 @@ using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Posts;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
+using AlUmmahNow.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -139,6 +140,9 @@ internal sealed class PostsPage
     public FrameworkElement Root { get; }
 
     internal ComposerView? Composer => _composerView;
+
+    /// <summary>The picked post type's tile: its title and help line can be read on its fill; null with no tile picked on screen (CI's scenarios ask).</summary>
+    public bool? TypeTileIsReadable => _composerView?.TypeTileIsReadable;
 
     private void ShowComposer()
     {
@@ -366,6 +370,7 @@ internal sealed class PostsPage
         private readonly StackPanel _scheduleBox = new() { Spacing = 6 };
         private readonly TextBlock _scheduleProblem = Ui.Text("");
         private readonly Dictionary<PostKind, ToggleButton> _typeButtons = new();
+        private readonly Dictionary<PostKind, (TextBlock Title, TextBlock Help)> _typeTexts = new();
         private bool _syncing;
 
         private TextBlock? _imagesProblem;
@@ -426,8 +431,12 @@ internal sealed class PostsPage
                 foreach (var kind in PostComposerViewModel.NewKinds)
                 {
                     var tile = new StackPanel { Spacing = 2 };
-                    tile.Children.Add(new TextBlock { Text = l["studio.posts.kind." + StudioPosts.Key(kind)], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-                    tile.Children.Add(new TextBlock { Text = l["studio.posts.kindHelp." + StudioPosts.Key(kind)], TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = LanternGlass.Res("StudioMutedBrush") });
+                    var title = new TextBlock { Text = l["studio.posts.kind." + StudioPosts.Key(kind)], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = LanternGlass.Res("StudioTextBrush") };
+                    tile.Children.Add(title);
+                    // The tile's ink follows the tile: text and muted, or the on-gold ink once picked (muted text on the gold fill could not be read).
+                    var help = new TextBlock { Text = l["studio.posts.kindHelp." + StudioPosts.Key(kind)], TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = LanternGlass.Res("StudioMutedBrush") };
+                    tile.Children.Add(help);
+                    _typeTexts[kind] = (title, help);
                     var button = new ToggleButton
                     {
                         Content = tile, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
@@ -492,12 +501,23 @@ internal sealed class PostsPage
 
         private static void Shown(UIElement e, bool shown) => e.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
 
+        /// <summary>The picked type's tile: every line of it can be read on what its button draws (CI's scenarios ask).</summary>
+        public bool? TypeTileIsReadable => _typeButtons.FirstOrDefault(b => b.Value.IsChecked == true).Value is not { IsLoaded: true, ActualHeight: > 0 } picked ? null
+            : LanternGlass.Presenter(picked) is { } drawn && ((StackPanel)picked.Content).Children.OfType<TextBlock>()
+                .All(t => LanternGlass.IsReadable(t.Foreground ?? drawn.Foreground, drawn.Background));
+
         private void Status()
         {
             _syncing = true;
             try
             {
-                foreach (var (kind, button) in _typeButtons) button.IsChecked = _vm.Kind == kind;
+                foreach (var (kind, button) in _typeButtons)
+                {
+                    var picked = _vm.Kind == kind;
+                    button.IsChecked = picked;
+                    _typeTexts[kind].Title.Foreground = LanternGlass.Res(picked ? "StudioOnGoldBrush" : "StudioTextBrush");
+                    _typeTexts[kind].Help.Foreground = LanternGlass.Res(picked ? "StudioOnGoldBrush" : "StudioMutedBrush");
+                }
             }
             finally
             {
@@ -581,7 +601,7 @@ internal sealed class PostsPage
             visibility.SelectionChanged += (_, _) => { if (visibility.SelectedIndex >= 0) _vm.Audience = audiences[visibility.SelectedIndex]; };
             _settings.Children.Add(visibility);
 
-            var comments = new ToggleSwitch { Header = _l["studio.postForm.allowComments"], IsOn = _vm.CommentsEnabled, OnContent = _l["updates.on"], OffContent = _l["updates.off"] };
+            var comments = new ToggleSwitch { Header = _l["studio.postForm.allowComments"], IsOn = _vm.CommentsEnabled }.Labelled(k => _l[k]);
             AutomationProperties.SetName(comments, _l["studio.postForm.allowComments"]);
             comments.Toggled += (_, _) => _vm.CommentsEnabled = comments.IsOn;
             _settings.Children.Add(comments);

@@ -378,7 +378,7 @@ internal static class LanternGlass
         _ => null,
     };
 
-    public static ContentPresenter? Presenter(Button button) => Find<ContentPresenter>(button, "ContentPresenter");
+    public static ContentPresenter? Presenter(Microsoft.UI.Xaml.Controls.Primitives.ButtonBase button) => Find<ContentPresenter>(button, "ContentPresenter");
 
     private static T? Find<T>(DependencyObject root, string name)
         where T : FrameworkElement
@@ -459,7 +459,23 @@ internal static class LanternGlass
             CornerRadius = new CornerRadius(radius),
             Child = grid,
         };
-        return WithGlow(card, radius);
+        return GlowingGlass(card, radius);
+    }
+
+    /// <summary>A glass card with the lantern glow around it, the glass laid on the page's own colour.</summary>
+    /// <remarks>The glow fills the card's shape behind it, so glass straight on the glow took its amber (a post in the list
+    /// read amber where Linux and the rest of Studio read the card colour). On the page colour the glass is the card
+    /// colour everywhere, and the glow still shows around it.</remarks>
+    public static FrameworkElement GlowingGlass(FrameworkElement card, double radius = 14, float opacity = 0.32f, float blur = 26f)
+    {
+        // The underlay takes the card's place (alignment, margin), as WithGlow's host does, so it lies exactly under the glass.
+        var under = new Grid { HorizontalAlignment = card.HorizontalAlignment, VerticalAlignment = card.VerticalAlignment, Margin = card.Margin };
+        card.HorizontalAlignment = HorizontalAlignment.Stretch;
+        card.VerticalAlignment = VerticalAlignment.Stretch;
+        card.Margin = new Thickness(0);
+        under.Children.Add(new Border { Background = Res("StudioPageBrush"), CornerRadius = new CornerRadius(radius), IsHitTestVisible = false });
+        under.Children.Add(card);
+        return WithGlow(under, radius, opacity, blur);
     }
 
     private static CompositionPropertySet? _glows;

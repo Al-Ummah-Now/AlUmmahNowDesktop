@@ -942,7 +942,7 @@ internal sealed class VideosPage
             card.BorderBrush = check.IsChecked == true ? gold : LanternGlass.Res("StudioEdgeBrush");
             card.BorderThickness = new Thickness(check.IsChecked == true ? 2 : 1);
         };
-        return LanternGlass.WithGlow(card, 14, 0.22f, 22f);
+        return LanternGlass.GlowingGlass(card, 14, 0.22f, 22f);
     }
 
     private static Button FooterButton(string text, string brush, Action click)

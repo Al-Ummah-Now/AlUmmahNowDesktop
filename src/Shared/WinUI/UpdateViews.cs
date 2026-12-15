@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Updates;
+using AlUmmahNow.Windowing;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -131,8 +132,7 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         _sectionHow = how;
         _autoBox = Part<ToggleSwitch>(body, "AutoBox");
         _autoBox.Header = text["updates.auto"];
-        _autoBox.OnContent = text["updates.on"];
-        _autoBox.OffContent = text["updates.off"];
+        _autoBox.Labelled(k => text[k]);
         Part<TextBlock>(body, "AutoHint").Text = text.AutomaticHint;
         AutomationProperties.SetName(_autoBox, text["updates.auto"]);
         AutomationProperties.SetHelpText(_autoBox, text.AutomaticHint);

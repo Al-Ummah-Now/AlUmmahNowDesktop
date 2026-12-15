@@ -526,7 +526,7 @@ internal sealed class AnalyticsPage
             BorderBrush = LanternGlass.Res("StudioEdgeBrush"),
             BorderThickness = new Thickness(1),
         };
-        var card = LanternGlass.WithGlow(inner, 14, 0.2f, 20f);
+        var card = LanternGlass.GlowingGlass(inner, 14, 0.2f, 20f);
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(card, grid.Children.Count);
         grid.Children.Add(card);
@@ -705,7 +705,7 @@ internal sealed class AnalyticsPage
             AutomationProperties.SetName(inner, label + ": " + value);
         }
 
-        var card = LanternGlass.WithGlow(inner, 14, on ? 0.5f : 0.2f, on ? 30f : 20f);
+        var card = LanternGlass.GlowingGlass(inner, 14, on ? 0.5f : 0.2f, on ? 30f : 20f);
         _totals.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(card, _totals.Children.Count);
         _totals.Children.Add(card);

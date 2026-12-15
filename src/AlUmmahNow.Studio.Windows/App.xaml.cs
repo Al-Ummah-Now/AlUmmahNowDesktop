@@ -1085,6 +1085,8 @@ public sealed partial class App : Application
                     && (scene != "searchhover" || window.SearchIsHovered)
                     && (pages.Current != StudioPages.Analytics || !demo || analyticsVm.IsViewingVideo || (analytics.PickedIsReadable == true && analytics.ChartIsSeen))
                     && (scene != "cardhover" || analytics.PickedIsHovered)
+                    // The picked post type's tile can be read: its help line was muted ink on the gold fill
+                    && (pages.Current != StudioPages.Posts || posts.TypeTileIsReadable != false)
                     && (scene != "avatar" || look.AvatarPictures >= 3)
                     && look.Mirrored == 0 && look.Unreadable == 0
                     && (automation != "shell" || updateViews.IsForced || act == "nochannel" || look.Avatars > 0) && (demo || look.Pictures > 0)

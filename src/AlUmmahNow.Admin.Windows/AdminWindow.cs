@@ -8,6 +8,7 @@ using AlUmmahNow.Admin.Security;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Passkeys;
+using AlUmmahNow.Windowing;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
@@ -405,8 +406,7 @@ internal sealed class AdminWindow
         var reports = new ToggleSwitch
         {
             Header = l["settings.crashReports"], IsOn = settings.SendCrashReports,
-            OnContent = l["updates.on"], OffContent = l["updates.off"],
-        };
+        }.Labelled(k => l[k]);
         AutomationProperties.SetName(reports, l["settings.crashReports"]);
         reports.Toggled += (_, _) =>
         {
