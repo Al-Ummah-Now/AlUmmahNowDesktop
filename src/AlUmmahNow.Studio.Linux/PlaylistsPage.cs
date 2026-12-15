@@ -281,6 +281,9 @@ public sealed class PlaylistsPage
             editor.OpenPicker();
             await editor.LoadPickerAsync();
             foreach (var v in editor.PickerVideos.Where(v => !editor.InPlaylist(v.Id)).Take(2)) editor.TogglePick(v.Id);
+            await Task.Delay(600);
+            _editorView?.RevealPicker();
+            await Task.Delay(400);
             return editor.Picked.Count == 2;
         }
         if (scene == "playlists-job" && demo != null)
@@ -559,10 +562,13 @@ public sealed class PlaylistsPage
 
         private void OnChanged(object? sender, PropertyChangedEventArgs e) => Sync(e.PropertyName);
 
-        /// <summary>A thumbnail made once per video and size, so a re-render does not load it again.</summary>
-        private Gtk.Widget Thumb(string id, string? url, int width, int height)
+        /// <summary>
+        /// A thumbnail made once per video, size and place, so a re-render does not load it again. A GTK widget has one
+        /// parent, so a video shown twice (a Suggested row and the picker's list) needs its own widget in each place.
+        /// </summary>
+        private Gtk.Widget Thumb(string id, string? url, int width, int height, string place = "")
         {
-            var key = id + "|" + width;
+            var key = place + "|" + id + "|" + width;
             if (!_thumbs.TryGetValue(key, out var w)) _thumbs[key] = w = Ui.Thumbnail(url, width, height);
             if (w.GetParent() is Gtk.Box parent) parent.Remove(w);
             else if (w.GetParent() is Gtk.CheckButton button) button.SetChild(null);
@@ -841,22 +847,23 @@ public sealed class PlaylistsPage
                 var already = _vm.InPlaylist(id);
                 row.Check.SetActive(already || _vm.Picked.Contains(id));
                 row.Check.SetSensitive(!already);
-                var meta = new List<string>();
-                if (already) meta.Add(_l["studio.playlists.inPlaylist"]);
-                if (_vm.PickerVideos.FirstOrDefault(v => v.Id == id) is { IsShort: true }) meta.Add(_l["studio.playlists.shortBadge"]);
-                var order = _vm.Picked.ToList().IndexOf(id);
-                if (order >= 0) meta.Add(_l.Number(order + 1));
-                Ui.Status(row.Meta, meta.Count == 0 ? null : _l.Join(meta));
+                var meta = _vm.PickerMeta(id, _l);
+                Ui.Status(row.Meta, meta.Length == 0 ? null : meta);
             }
         }
 
         /// <summary>Scrolls the picker's Suggested rows to the top of the view (CI frames).</summary>
-        public void RevealSuggested()
+        public void RevealSuggested() => Reveal(_suggested);
+
+        /// <summary>Scrolls the video picker to the top of the view (CI frames).</summary>
+        public void RevealPicker() => Reveal(_picker);
+
+        private void Reveal(Gtk.Widget target)
         {
             if (_scroll.GetVadjustment() is not { } v) return;
             GLib.Functions.TimeoutAdd(0, 300, () =>
             {
-                if (_suggested.GetVisible() && _suggested.ComputeBounds(_page, out var at)) v.SetValue(Math.Min(Math.Max(0, at.GetY() - 12), v.GetUpper() - v.GetPageSize()));
+                if (target.GetVisible() && target.ComputeBounds(_page, out var at)) v.SetValue(Math.Min(Math.Max(0, at.GetY() - 12), v.GetUpper() - v.GetPageSize()));
                 return false;
             });
         }
@@ -881,7 +888,7 @@ public sealed class PlaylistsPage
                     _vm.ToggleSuggested(id);
                 };
                 row.Append(check);
-                row.Append(Thumb(id, s.Video.ThumbnailUrl, 80, 45));
+                row.Append(Thumb(id, s.Video.ThumbnailUrl, 80, 45, "suggested"));
                 var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
                 text.SetHexpand(true);
                 text.SetValign(Gtk.Align.Center);
@@ -910,7 +917,7 @@ public sealed class PlaylistsPage
                     _vm.TogglePick(id);
                 };
                 row.Append(check);
-                row.Append(Thumb(v.Id, v.ThumbnailUrl, 80, 45));
+                row.Append(Thumb(v.Id, v.ThumbnailUrl, 80, 45, "picker"));
                 var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
                 text.SetHexpand(true);
                 text.SetValign(Gtk.Align.Center);

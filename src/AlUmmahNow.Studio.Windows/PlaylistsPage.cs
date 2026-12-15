@@ -277,6 +277,9 @@ internal sealed class PlaylistsPage
             editor.OpenPicker();
             await editor.LoadPickerAsync();
             foreach (var v in editor.PickerVideos.Where(v => !editor.InPlaylist(v.Id)).Take(2)) editor.TogglePick(v.Id);
+            await Task.Delay(600);
+            _editorView?.RevealPicker();
+            await Task.Delay(400);
             return editor.Picked.Count == 2;
         }
         if (scene == "playlists-picker-suggested")
@@ -808,18 +811,18 @@ internal sealed class PlaylistsPage
                 var already = _vm.InPlaylist(id);
                 row.Check.IsChecked = already || _vm.Picked.Contains(id);
                 row.Check.IsEnabled = !already;
-                var meta = new List<string>();
-                if (already) meta.Add(_l["studio.playlists.inPlaylist"]);
-                if (_vm.PickerVideos.FirstOrDefault(v => v.Id == id) is { IsShort: true }) meta.Add(_l["studio.playlists.shortBadge"]);
-                var order = _vm.Picked.ToList().IndexOf(id);
-                if (order >= 0) meta.Add(_l.Number(order + 1));
-                Ui.Status(row.Meta, meta.Count == 0 ? null : _l.Join(meta));
+                var meta = _vm.PickerMeta(id, _l);
+                Ui.Status(row.Meta, meta.Length == 0 ? null : meta);
             }
         }
 
         /// <summary>Scrolls the picker's Suggested rows to the top of the view (CI frames).</summary>
         public void RevealSuggested() =>
             _suggested.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+
+        /// <summary>Scrolls the video picker to the top of the view (CI frames).</summary>
+        public void RevealPicker() =>
+            _pickerCard.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
 
         private void RenderSuggestedRows()
         {

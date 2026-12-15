@@ -364,6 +364,30 @@ public sealed class PlaylistsViewModelTests
         Assert.Empty(editor.Picked);
     }
 
+    [Fact]
+    public async Task APickedRowSaysItsPlaceInTheOrderInBothLanguages()
+    {
+        var (shell, api, _) = await ScreensSetup.ShellAsync();
+        var demo = new DemoStudioPlaylists();
+        await demo.AddAsync("c1", "demo-p4", new[] { "demo-v1" });
+        var vm = new PlaylistsViewModel(shell, demo, api, Now);
+        await vm.LoadAsync();
+        await vm.EditAsync(vm.Items.First(p => p.Id == "demo-p4"));
+        var editor = vm.Editor!;
+        editor.OpenPicker();
+        await editor.LoadPickerAsync();
+        var en = new AlUmmahNow.App.I18n.Localizer("en");
+        var ar = new AlUmmahNow.App.I18n.Localizer("ar");
+        Assert.Equal("", editor.PickerMeta("demo-v2", en));
+        Assert.Contains("In playlist", editor.PickerMeta("demo-v1", en));
+
+        editor.TogglePick("demo-v2");
+        Assert.Contains("Order 1", editor.PickerMeta("demo-v2", en));
+        Assert.Contains("الترتيب ١", editor.PickerMeta("demo-v2", ar));
+        Assert.DoesNotMatch("[0-9]", editor.PickerMeta("demo-v2", ar));
+        Assert.DoesNotContain("Order", editor.PickerMeta("demo-v1", en));
+    }
+
     [Theory]
     [InlineData("owner", true)]
     [InlineData("moderator", false)]
