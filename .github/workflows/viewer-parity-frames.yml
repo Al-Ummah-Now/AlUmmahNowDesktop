@@ -60,7 +60,7 @@ jobs:
             feat/viewer-explore) scenes="explore" ;;
             feat/viewer-navigation) scenes="home subscriptions events channel library-duplicates search" ;;
             feat/viewer-ranked-home) scenes="ranked-home search explore" ;;
-            feat/viewer-library-parity) scenes="search explore ranked-home subscriptions events channel library-duplicates history liked watch-later playlist playlist-player shorts shorts-player" ;;
+            feat/viewer-library-parity) scenes="search explore sidebar ranked-home subscriptions events channel library-duplicates history liked watch-later playlist playlist-player shorts shorts-player" ;;
             *) exit 1 ;;
           esac
           printf 'REVIEW_SCENES=%s\n' "$scenes" >> "$GITHUB_ENV"
@@ -74,7 +74,7 @@ jobs:
           read -ra scenes <<< "$REVIEW_SCENES"
           for scene in "${scenes[@]}"; do
             name="$scene-$REVIEW_LANG-$REVIEW_THEME-$REVIEW_WIDTH"
-            dbus-run-session -- xvfb-run -a -s "-screen 0 ${AUN_WINDOW_SIZE}x24" scripts/linux-scenario.sh "$REVIEW_LANG" "$REVIEW_THEME" "$scene" "$name" artifacts/parity | tee "artifacts/parity/$name.log"
+            dbus-run-session -- xvfb-run -a -s "-screen 0 ${AUN_WINDOW_SIZE}x24" scripts/linux-scenario.sh "$REVIEW_LANG" "$REVIEW_THEME" "$scene" "$name" artifacts/parity 2>&1 | tee "artifacts/parity/$name.log"
             test -s "artifacts/parity/$name.png"
             grep -q 'RESULT PASS' "artifacts/parity/$name.log"
           done
