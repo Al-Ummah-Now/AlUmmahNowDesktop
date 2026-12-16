@@ -5,16 +5,21 @@ Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient,
 $env:AUN_DEMO = "1"; $env:AUN_LANG = $Lang; $env:AUN_SCENE = $Scene; $env:AUN_THEME = $Theme; $env:AUN_EXIT_AFTER = "24"
 $env:AUN_DEMO_HELLO = $(if ($Extra -eq "hello") { "ask" } else { "" })
 $env:AUN_RESULT = Join-Path $Out "$Name.txt"
+$launched = Get-Date
 $p = Start-Process -FilePath $Exe -PassThru
 $root = [System.Windows.Automation.AutomationElement]::RootElement
 $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)
-# Wait for the app's window instead of a fixed time: on a busy runner (right after an install) it can take longer than
-# 14 s to show, and the tree read below then found no window and wrote no file. The scene still gets 14 s to settle.
-$deadline = (Get-Date).AddSeconds(60)
+# Read the tree 14 s after launch, as before (scenes time their toasts to it), but never before the app's window is
+# up: on a busy runner (right after an install) it can take longer than 14 s to show, and the read then found no
+# window and wrote no file. A slow start only shifts the read by as long as the window was late.
+$deadline = $launched.AddSeconds(60)
 while (-not $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond) -and (Get-Date) -lt $deadline -and -not $p.HasExited) {
-  Start-Sleep -Milliseconds 500
+  Start-Sleep -Milliseconds 250
 }
-Start-Sleep -Seconds 14
+$shown = Get-Date
+$settle = [Math]::Max(14 - ($shown - $launched).TotalSeconds, 0)
+if (($shown - $launched).TotalSeconds -gt 14) { $settle = 4 }
+Start-Sleep -Milliseconds ([int]($settle * 1000))
 # The window is excluded from capture: a screenshot must not show the queue.
 $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
