@@ -46,14 +46,14 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         Style();
 
         // The bar
-        var info = Gtk.Image.NewFromIconName("help-about-symbolic");
+        var info = Gtk.Image.NewFromIconName("aun-help-about-symbolic");
         info.AddCssClass("update-info");
         info.SetValign(Gtk.Align.Center);
         _barText.SetHexpand(true);
         _barText.SetValign(Gtk.Align.Center);
         _barNotes = Button(text["updates.whatsNew"], ShowNotes, "flat");
         _barDownload = Button(text["updates.download"], service.Begin, "suggested-action");
-        _close = Gtk.Button.NewFromIconName("window-close-symbolic");
+        _close = Gtk.Button.NewFromIconName("aun-window-close-symbolic");
         _close.AddCssClass("flat");
         _close.AddCssClass("circular");
         _close.SetValign(Gtk.Align.Center);

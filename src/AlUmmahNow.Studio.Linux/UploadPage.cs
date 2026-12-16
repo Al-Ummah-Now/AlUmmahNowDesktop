@@ -83,7 +83,7 @@ public sealed class UploadPage
         addMore.Append(Ui.Button(l["studio.upload.watch"], () => _ = PickWatchFolderAsync(rememberWatchFolder)));
         var drop = Gtk.Box.New(Gtk.Orientation.Horizontal, 20);
         drop.AddCssClass("drop-zone");
-        var lantern = Gtk.Image.NewFromIconName("go-up-symbolic");
+        var lantern = Gtk.Image.NewFromIconName("aun-go-up-symbolic");
         lantern.SetPixelSize(30);
         lantern.AddCssClass("lantern-ring");
         lantern.SetValign(Gtk.Align.Center);
@@ -940,7 +940,7 @@ public sealed class UploadPage
                 text.Append(again);
                 if (!check.UploadAnyway) title.SetSensitive(false);
             }
-            var remove = Gtk.Button.NewFromIconName("window-close-symbolic");
+            var remove = Gtk.Button.NewFromIconName("aun-window-close-symbolic");
             remove.SetValign(Gtk.Align.Center);
             remove.AddCssClass("flat");
             Ui.Named(remove, l.Format("studio.upload.removeStaged", Localizer.IsolateFileName(_file)));

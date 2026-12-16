@@ -155,21 +155,21 @@ public sealed class LayoutView
     /// <summary>A section's icon (the web's lucide icon, as an Adwaita one).</summary>
     public static string IconOf(string labelKey) => labelKey switch
     {
-        ChannelSectionTypes.Spotlight => "camera-video-symbolic",
-        ChannelSectionTypes.FeaturedVideos => "starred-symbolic",
-        ChannelSectionTypes.RecentUploads => "document-open-recent-symbolic",
-        ChannelSectionTypes.PopularUploads => "power-profile-performance-symbolic",
-        ChannelSectionTypes.Shorts or "shorts_popular" => "phone-symbolic",
-        ChannelSectionTypes.LiveStreams => "media-record-symbolic",
-        "live_streams_past" => "media-playlist-repeat-symbolic",
-        ChannelSectionTypes.LikedVideos => "emblem-favorite-symbolic",
-        ChannelSectionTypes.SinglePlaylist => "view-list-symbolic",
-        ChannelSectionTypes.MultiplePlaylists => "view-grid-symbolic",
-        ChannelSectionTypes.CreatedPlaylists => "folder-symbolic",
-        ChannelSectionTypes.FeaturedChannels => "video-display-symbolic",
-        ChannelSectionTypes.SubscribedChannels => "system-users-symbolic",
-        ChannelSectionTypes.CommunityPosts => "user-available-symbolic",
-        _ => "starred-symbolic",
+        ChannelSectionTypes.Spotlight => "aun-camera-video-symbolic",
+        ChannelSectionTypes.FeaturedVideos => "aun-starred-symbolic",
+        ChannelSectionTypes.RecentUploads => "aun-document-open-recent-symbolic",
+        ChannelSectionTypes.PopularUploads => "aun-power-profile-performance-symbolic",
+        ChannelSectionTypes.Shorts or "shorts_popular" => "aun-phone-symbolic",
+        ChannelSectionTypes.LiveStreams => "aun-media-record-symbolic",
+        "live_streams_past" => "aun-media-playlist-repeat-symbolic",
+        ChannelSectionTypes.LikedVideos => "aun-emblem-favorite-symbolic",
+        ChannelSectionTypes.SinglePlaylist => "aun-view-list-symbolic",
+        ChannelSectionTypes.MultiplePlaylists => "aun-view-grid-symbolic",
+        ChannelSectionTypes.CreatedPlaylists => "aun-folder-symbolic",
+        ChannelSectionTypes.FeaturedChannels => "aun-video-display-symbolic",
+        ChannelSectionTypes.SubscribedChannels => "aun-system-users-symbolic",
+        ChannelSectionTypes.CommunityPosts => "aun-user-available-symbolic",
+        _ => "aun-starred-symbolic",
     };
 }
 
@@ -293,7 +293,7 @@ public sealed class SectionsList
 
         if (SectionRules.IsPinned(section))
         {
-            var pin = Gtk.Image.NewFromIconName("view-pin-symbolic");
+            var pin = Gtk.Image.NewFromIconName("aun-view-pin-symbolic");
             pin.SetTooltipText(_l["studio.sections.pinnedFirst"]);
             Ui.Say(pin, _l["studio.sections.pinnedFirst"]);
             pin.SetSizeRequest(68, -1);
@@ -302,9 +302,9 @@ public sealed class SectionsList
         else
         {
             var moves = Gtk.Box.New(Gtk.Orientation.Horizontal, 2);
-            var up = Icon("go-up-symbolic", _l.Format("studio.sections.form.moveUp", title), () => _vm.Move(index, -1));
+            var up = Icon("aun-go-up-symbolic", _l.Format("studio.sections.form.moveUp", title), () => _vm.Move(index, -1));
             up.SetSensitive(_vm.CanMove(index, -1));
-            var down = Icon("go-down-symbolic", _l.Format("studio.sections.form.moveDown", title), () => _vm.Move(index, 1));
+            var down = Icon("aun-go-down-symbolic", _l.Format("studio.sections.form.moveDown", title), () => _vm.Move(index, 1));
             down.SetSensitive(_vm.CanMove(index, 1));
             moves.Append(up);
             moves.Append(down);
@@ -347,8 +347,8 @@ public sealed class SectionsList
         }
 
         inner.Append(text);
-        inner.Append(Icon("document-edit-symbolic", _l.Format("studio.sections.editNamed", title), () => _ = EditAsync(section)));
-        var delete = Icon("user-trash-symbolic", _l.Format("studio.sections.deleteNamed", title), () => _ = _vm.DeleteAsync(section));
+        inner.Append(Icon("aun-document-edit-symbolic", _l.Format("studio.sections.editNamed", title), () => _ = EditAsync(section)));
+        var delete = Icon("aun-user-trash-symbolic", _l.Format("studio.sections.deleteNamed", title), () => _ = _vm.DeleteAsync(section));
         delete.AddCssClass("destructive-action");
         inner.Append(delete);
         return row;
@@ -486,7 +486,7 @@ public sealed class SectionDialog
         if (isPrivate)
         {
             var tag = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
-            tag.Append(Gtk.Image.NewFromIconName("channel-secure-symbolic"));
+            tag.Append(Gtk.Image.NewFromIconName("aun-channel-secure-symbolic"));
             var tagText = Gtk.Label.New(_l["studio.sections.privateData"]);
             tagText.AddCssClass("caption");
             tag.Append(tagText);
@@ -909,15 +909,15 @@ public sealed class PickerView
             inner.Append(name);
             if (!_vm.Single)
             {
-                var up = Button("go-up-symbolic", _l.Format("studio.sections.form.moveUp", item.Label), () => _vm.MoveUp(index));
+                var up = Button("aun-go-up-symbolic", _l.Format("studio.sections.form.moveUp", item.Label), () => _vm.MoveUp(index));
                 up.SetSensitive(index > 0);
-                var down = Button("go-down-symbolic", _l.Format("studio.sections.form.moveDown", item.Label), () => _vm.MoveDown(index));
+                var down = Button("aun-go-down-symbolic", _l.Format("studio.sections.form.moveDown", item.Label), () => _vm.MoveDown(index));
                 down.SetSensitive(index < _vm.Selected.Count - 1);
                 inner.Append(up);
                 inner.Append(down);
             }
 
-            inner.Append(Button("window-close-symbolic", _l.Format("studio.sections.form.remove", item.Label), () => _vm.Remove(index)));
+            inner.Append(Button("aun-window-close-symbolic", _l.Format("studio.sections.form.remove", item.Label), () => _vm.Remove(index)));
             row.Append(inner);
             _selected.Append(row);
         }
@@ -964,7 +964,7 @@ public sealed class PickerView
             row.Append(text);
             if (selected)
             {
-                var check = Gtk.Image.NewFromIconName("object-select-symbolic");
+                var check = Gtk.Image.NewFromIconName("aun-object-select-symbolic");
                 check.AddCssClass("accent");
                 row.Append(check);
             }
@@ -1102,9 +1102,9 @@ public sealed class TabsList
         inner.SetMarginTop(8);
         inner.SetMarginBottom(8);
         inner.SetHexpand(true);
-        var up = Button("go-up-symbolic", _l.Format("studio.sections.form.moveUp", name), () => _vm.Move(index, -1));
+        var up = Button("aun-go-up-symbolic", _l.Format("studio.sections.form.moveUp", name), () => _vm.Move(index, -1));
         up.SetSensitive(_vm.CanMove(index, -1));
-        var down = Button("go-down-symbolic", _l.Format("studio.sections.form.moveDown", name), () => _vm.Move(index, 1));
+        var down = Button("aun-go-down-symbolic", _l.Format("studio.sections.form.moveDown", name), () => _vm.Move(index, 1));
         down.SetSensitive(_vm.CanMove(index, 1));
         inner.Append(up);
         inner.Append(down);
@@ -1133,12 +1133,12 @@ public sealed class TabsList
 
         inner.Append(text);
         var canHide = _vm.CanHide(tab.Id);
-        var eye = Button(tab.Visible ? "view-reveal-symbolic" : "view-conceal-symbolic",
+        var eye = Button(tab.Visible ? "aun-view-reveal-symbolic" : "aun-view-conceal-symbolic",
             _l.Format(tab.Visible ? "studio.tabs.hideNamed" : "studio.tabs.showNamed", name), () => _vm.ToggleVisibility(tab.Id));
         eye.SetTooltipText(canHide || !tab.Visible ? _l["studio.tabs.toggleVisibility"] : _l["studio.tabs.cannotHideLast"]);
         eye.SetSensitive(canHide || !tab.Visible);
         inner.Append(eye);
-        var star = Button(isDefault ? "starred-symbolic" : "non-starred-symbolic", _l.Format("studio.tabs.setDefaultNamed", name), () => _vm.SetDefault(tab.Id));
+        var star = Button(isDefault ? "aun-starred-symbolic" : "aun-non-starred-symbolic", _l.Format("studio.tabs.setDefaultNamed", name), () => _vm.SetDefault(tab.Id));
         star.SetSensitive(tab.Visible && !isDefault);
         if (isDefault) star.AddCssClass("accent");
         star.SetTooltipText(tab.Visible ? _l.Format("studio.tabs.setDefaultNamed", name) : _l["studio.tabs.defaultMustBeVisible"]);

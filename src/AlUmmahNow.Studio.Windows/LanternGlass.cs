@@ -540,13 +540,43 @@ internal static class LanternGlass
     }
 
     /// <summary>A picture with rounded corners. It never mirrors: a right-to-left layout would flip the brush.</summary>
-    public static Border Picture(ImageSource source, CornerRadius corners) => new()
+    public static Border Picture(ImageSource source, CornerRadius corners)
     {
-        Tag = "art",
-        CornerRadius = corners,
-        FlowDirection = FlowDirection.LeftToRight,
-        Background = new ImageBrush { ImageSource = source, Stretch = Stretch.UniformToFill },
-    };
+        Track(source);
+        return new Border
+        {
+            Tag = "art",
+            CornerRadius = corners,
+            FlowDirection = FlowDirection.LeftToRight,
+            Background = new ImageBrush { ImageSource = source, Stretch = Stretch.UniformToFill },
+        };
+    }
+
+    private enum PictureLoad { Loading, Opened, Failed }
+
+    /// <summary>Each downloaded picture's load: loading until it opens or definitively fails.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapImage, System.Runtime.CompilerServices.StrongBox<PictureLoad>> Loads = new();
+    private static long _frames;
+    private static long _openedAtFrame;
+    private static bool _countingFrames;
+
+    /// <summary>Follows a downloaded picture from the moment it is made (a picture shown again keeps its state).</summary>
+    private static void Track(ImageSource source)
+    {
+        if (source is not BitmapImage { UriSource: not null } bitmap || Loads.TryGetValue(bitmap, out _)) return;
+        var load = new System.Runtime.CompilerServices.StrongBox<PictureLoad>(bitmap.PixelWidth > 0 ? PictureLoad.Opened : PictureLoad.Loading);
+        Loads.Add(bitmap, load);
+        bitmap.ImageOpened += (_, _) =>
+        {
+            load.Value = PictureLoad.Opened;
+            _openedAtFrame = _frames;
+        };
+        bitmap.ImageFailed += (_, _) => load.Value = PictureLoad.Failed;
+    }
+
+    /// <summary>A picture is done: opened, or definitively failed (its placeholder then stays, as it should).</summary>
+    private static bool IsDone(BitmapImage bitmap) =>
+        Loads.TryGetValue(bitmap, out var load) ? load.Value != PictureLoad.Loading : bitmap.PixelWidth > 0;
 
     private const string AvatarTag = "avatar";
 
@@ -581,13 +611,20 @@ internal static class LanternGlass
         {
             foreach (var part in Descendants(tree))
             {
-                if (part is Border { Background: ImageBrush { ImageSource: BitmapImage { PixelWidth: 0 } }, ActualWidth: > 0, Visibility: Visibility.Visible })
+                if (part is Border { Background: ImageBrush { ImageSource: BitmapImage brushed }, ActualWidth: > 0, Visibility: Visibility.Visible } && !IsDone(brushed))
                     return false;
-                if (part is Image { Source: BitmapImage { PixelWidth: 0 }, ActualWidth: > 0, Visibility: Visibility.Visible })
+                if (part is Image { Source: BitmapImage shown, ActualWidth: > 0, Visibility: Visibility.Visible } && !IsDone(shown))
                     return false;
             }
 
             return true;
+        }
+
+        // Frames drawn since asked: an opened picture is decoded, and is on screen a few frames after
+        if (!_countingFrames)
+        {
+            _countingFrames = true;
+            CompositionTarget.Rendering += (_, _) => _frames++;
         }
 
         if (!TreeReady(root)) return false;
@@ -599,7 +636,8 @@ internal static class LanternGlass
             }
         }
 
-        return true;
+        // The last picture to open has been drawn: three frames since
+        return _frames - _openedAtFrame >= 3;
     }
 
     /// <summary>The texts and buttons of a page that are not wholly within its width, and by how much (CI's scenarios ask).</summary>

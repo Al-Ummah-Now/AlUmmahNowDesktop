@@ -65,7 +65,7 @@ public sealed class PlaylistsPage
 
         // Suggested playlists (wiki AUN-PLAYLIST-SUGGEST): "3 suggested playlists" with Review when open ones exist.
         _banner.AddCssClass("pls-banner");
-        var spark = Gtk.Image.NewFromIconName("starred-symbolic");
+        var spark = Gtk.Image.NewFromIconName("aun-starred-symbolic");
         spark.SetPixelSize(16);
         spark.SetValign(Gtk.Align.Center);
         _banner.Append(spark);
@@ -493,7 +493,7 @@ public sealed class PlaylistsPage
             // Suggested (wiki AUN-PLAYLIST-SUGGEST): rows in the picker's own style, under its help line.
             _suggested.AddCssClass("pls-suggested");
             var suggestedHead = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
-            var spark = Gtk.Image.NewFromIconName("starred-symbolic");
+            var spark = Gtk.Image.NewFromIconName("aun-starred-symbolic");
             spark.SetPixelSize(16);
             suggestedHead.Append(spark);
             suggestedHead.Append(Ui.Heading(l["playlistSuggest.pickerSuggested"]));
@@ -791,13 +791,13 @@ public sealed class PlaylistsPage
                     if (badges.Count > 0) text.Append(Ui.Label(_l.Join(badges), dim: true));
                 }
                 row.Append(text);
-                var up = IconButton("go-up-symbolic", _l.Format("studio.playlists.moveUpTitle", title), () => _ = _vm.MoveUpAsync(item));
+                var up = IconButton("aun-go-up-symbolic", _l.Format("studio.playlists.moveUpTitle", title), () => _ = _vm.MoveUpAsync(item));
                 up.SetSensitive(_vm.CanMoveUp(item));
                 up.SetVisible(_vm.IsManual);
-                var down = IconButton("go-down-symbolic", _l.Format("studio.playlists.moveDownTitle", title), () => _ = _vm.MoveDownAsync(item));
+                var down = IconButton("aun-go-down-symbolic", _l.Format("studio.playlists.moveDownTitle", title), () => _ = _vm.MoveDownAsync(item));
                 down.SetSensitive(_vm.CanMoveDown(item));
                 down.SetVisible(_vm.IsManual);
-                var remove = IconButton("user-trash-symbolic", _l.Format("studio.playlists.removeTitle", title), () => _ = _vm.RemoveAsync(item));
+                var remove = IconButton("aun-user-trash-symbolic", _l.Format("studio.playlists.removeTitle", title), () => _ = _vm.RemoveAsync(item));
                 remove.SetSensitive(!_vm.IsBusy);
                 row.Append(up);
                 row.Append(down);

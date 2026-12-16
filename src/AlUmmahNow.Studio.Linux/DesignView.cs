@@ -538,15 +538,15 @@ public sealed class DesignView
             return b;
         }
 
-        Icon("go-up-symbolic", _l["studio.design.layoutMoveUp"], () => _vm.Move(index, index - 1), index > 0);
-        Icon("go-down-symbolic", _l["studio.design.layoutMoveDown"], () => _vm.Move(index, index + 1), index < total - 1);
+        Icon("aun-go-up-symbolic", _l["studio.design.layoutMoveUp"], () => _vm.Move(index, index - 1), index > 0);
+        Icon("aun-go-down-symbolic", _l["studio.design.layoutMoveDown"], () => _vm.Move(index, index + 1), index < total - 1);
         var block = PageBlocks.BlockOf(entry);
         if (block != null)
         {
-            var edit = Icon("document-edit-symbolic", _l["studio.design.layoutEdit"], () => _vm.ToggleOpen(id));
+            var edit = Icon("aun-document-edit-symbolic", _l["studio.design.layoutEdit"], () => _vm.ToggleOpen(id));
             if (_vm.OpenEntry == id) edit.AddCssClass("accent");
-            Icon("edit-copy-symbolic", _l["studio.design.layoutDuplicate"], () => _vm.Duplicate(index), !_vm.LayoutFull);
-            Icon("user-trash-symbolic", _l["studio.design.layoutRemove"], () => _vm.Remove(index));
+            Icon("aun-edit-copy-symbolic", _l["studio.design.layoutDuplicate"], () => _vm.Duplicate(index), !_vm.LayoutFull);
+            Icon("aun-user-trash-symbolic", _l["studio.design.layoutRemove"], () => _vm.Remove(index));
         }
 
         card.Append(row);
@@ -633,7 +633,7 @@ public sealed class DesignView
             pair.SetXalign(_l.IsRtl ? 1 : 0);
             row.Append(pair);
             row.Append(Ui.Label(_l.Format("studio.design.contrastRatio", _vm.Ratio(check.Ratio), _vm.Ratio(check.Min)), dim: true));
-            var pass = Gtk.Image.NewFromIconName("object-select-symbolic");
+            var pass = Gtk.Image.NewFromIconName("aun-object-select-symbolic");
             pass.SetTooltipText(_l["studio.design.contrastPass"]);
             Ui.Say(pass, _l["studio.design.contrastPass"]);
             pass.AddCssClass("success");

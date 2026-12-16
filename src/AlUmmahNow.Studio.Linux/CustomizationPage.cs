@@ -569,7 +569,7 @@ public sealed class CustomizationPage
         }
         title.OnChanged += (_, _) => Changed();
         url.OnChanged += (_, _) => Changed();
-        var remove = Gtk.Button.NewFromIconName("user-trash-symbolic");
+        var remove = Gtk.Button.NewFromIconName("aun-user-trash-symbolic");
         remove.AddCssClass("flat");
         Ui.Named(remove, _l.Format("studio.profile.removeLink", index + 1));
         Ui.Say(remove, _l.Format("studio.profile.removeLink", index + 1));

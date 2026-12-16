@@ -233,10 +233,10 @@ public sealed class PostsPage
         var when = post.State == PostState.Scheduled && post.ScheduledAt is { } at
             ? _l.Format("studio.posts.scheduledFor", _l.DateTime(at))
             : RelativeTime.Ago(_l, post.CreatedAt, _vm.Now());
-        meta.Append(Meta("x-office-calendar-symbolic", when, null));
-        meta.Append(Meta("view-reveal-symbolic", _l.Compact(post.Views), _l["studio.posts.views"]));
-        meta.Append(Meta("emblem-favorite-symbolic", _l.Compact(post.Likes), _l["studio.posts.likes"]));
-        meta.Append(Meta("user-available-symbolic", _l.Compact(post.Comments), _l["studio.posts.comments"]));
+        meta.Append(Meta("aun-x-office-calendar-symbolic", when, null));
+        meta.Append(Meta("aun-view-reveal-symbolic", _l.Compact(post.Views), _l["studio.posts.views"]));
+        meta.Append(Meta("aun-emblem-favorite-symbolic", _l.Compact(post.Likes), _l["studio.posts.likes"]));
+        meta.Append(Meta("aun-user-available-symbolic", _l.Compact(post.Comments), _l["studio.posts.comments"]));
         body.Append(meta);
         return Ui.Card(body);
     }
@@ -263,7 +263,7 @@ public sealed class PostsPage
     private Gtk.Widget Actions(StudioPost post, bool busy)
     {
         var button = Gtk.MenuButton.New();
-        button.SetIconName("view-more-symbolic");
+        button.SetIconName("aun-view-more-symbolic");
         button.AddCssClass("flat");
         button.SetValign(Gtk.Align.Center);
         button.SetTooltipText(_l["studio.posts.postActions"]);
@@ -820,7 +820,7 @@ public sealed class PostsPage
                 var card = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
                 var frame = Gtk.Overlay.New();
                 frame.SetChild(Picture(image.File.Data, null, 260, 160));
-                var remove = Gtk.Button.NewFromIconName("window-close-symbolic");
+                var remove = Gtk.Button.NewFromIconName("aun-window-close-symbolic");
                 remove.AddCssClass("osd");
                 remove.AddCssClass("circular");
                 remove.SetHalign(Gtk.Align.End);
@@ -848,7 +848,7 @@ public sealed class PostsPage
             {
                 var frame = Gtk.Overlay.New();
                 frame.SetChild(Picture(gif.Data, null, 320, 200));
-                var remove = Gtk.Button.NewFromIconName("window-close-symbolic");
+                var remove = Gtk.Button.NewFromIconName("aun-window-close-symbolic");
                 remove.AddCssClass("osd");
                 remove.AddCssClass("circular");
                 remove.SetHalign(Gtk.Align.End);
@@ -907,7 +907,7 @@ public sealed class PostsPage
                 row.Append(column);
                 if (options.Count > 2)
                 {
-                    var remove = Gtk.Button.NewFromIconName("window-close-symbolic");
+                    var remove = Gtk.Button.NewFromIconName("aun-window-close-symbolic");
                     remove.AddCssClass("flat");
                     remove.SetValign(Gtk.Align.Start);
                     Ui.Named(remove, _l["studio.postForm.removeOption"] + ": " + _l.Format("studio.postForm.option", i + 1));
@@ -1019,9 +1019,9 @@ public sealed class PostsPage
                 title.AddCssClass("heading");
                 title.SetHexpand(true);
                 head.Append(title);
-                head.Append(Icon("go-up-symbolic", _l["studio.posts.moveCardUp"] + ": " + name, () => _vm.MoveCard(card, -1), i > 0));
-                head.Append(Icon("go-down-symbolic", _l["studio.posts.moveCardDown"] + ": " + name, () => _vm.MoveCard(card, 1), i < _vm.Cards.Count - 1));
-                head.Append(Icon("user-trash-symbolic", _l["studio.posts.removeCard"] + ": " + name, () => _vm.RemoveCard(card), _vm.Cards.Count > 1));
+                head.Append(Icon("aun-go-up-symbolic", _l["studio.posts.moveCardUp"] + ": " + name, () => _vm.MoveCard(card, -1), i > 0));
+                head.Append(Icon("aun-go-down-symbolic", _l["studio.posts.moveCardDown"] + ": " + name, () => _vm.MoveCard(card, 1), i < _vm.Cards.Count - 1));
+                head.Append(Icon("aun-user-trash-symbolic", _l["studio.posts.removeCard"] + ": " + name, () => _vm.RemoveCard(card), _vm.Cards.Count > 1));
                 box.Append(head);
                 box.Append(Ui.Label(_l["studio.posts.cardImage"] + " *"));
                 if (card.Image is { } image)

@@ -1049,10 +1049,30 @@ internal sealed class VideosPage
         return grid;
     }
 
+    /// <summary>
+    /// Each thumbnail decoded once: the list is rebuilt on every change (select, filter, delete), and a new
+    /// picture per rebuild put the placeholder film back on every card until it downloaded again.
+    /// </summary>
+    private readonly Dictionary<Uri, Microsoft.UI.Xaml.Media.Imaging.BitmapImage> _thumbnails = new();
+
+    private Microsoft.UI.Xaml.Media.Imaging.BitmapImage Thumbnail(Uri url)
+    {
+        if (!_thumbnails.TryGetValue(url, out var image))
+        {
+            image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(url) { DecodePixelWidth = 520 };
+            _thumbnails[url] = image;
+        }
+
+        return image;
+    }
+
     private void RenderList()
     {
         _cards.Clear();
         _attentionRoom = _vm.Items.Any(v => v.Attention.Count > 0);
+        // Keep only the thumbnails still on the list
+        var shown = _vm.Items.Select(v => Uri.TryCreate(v.ThumbnailUrl, UriKind.Absolute, out var u) ? u : null).OfType<Uri>().ToHashSet();
+        foreach (var gone in _thumbnails.Keys.Where(u => !shown.Contains(u)).ToList()) _thumbnails.Remove(gone);
         _list.ItemsSource = _vm.Items.Select(Card).ToList();
 
         RenderEmpty();
@@ -1077,7 +1097,7 @@ internal sealed class VideosPage
         });
         if (Uri.TryCreate(v.ThumbnailUrl, UriKind.Absolute, out var url))
         {
-            thumb.Children.Add(LanternGlass.Picture(new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(url) { DecodePixelWidth = 520 }, new CornerRadius(13, 13, 0, 0)));
+            thumb.Children.Add(LanternGlass.Picture(Thumbnail(url), new CornerRadius(13, 13, 0, 0)));
         }
 
         var (pillKey, _) = VideoBadge.Of(v);

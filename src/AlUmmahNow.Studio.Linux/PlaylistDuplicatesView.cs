@@ -148,7 +148,7 @@ public sealed class PlaylistDuplicatesView
                 var badge = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
                 badge.AddCssClass("dup-kept-status");
                 badge.SetValign(Gtk.Align.Center);
-                var icon = Gtk.Image.NewFromIconName("object-select-symbolic");
+                var icon = Gtk.Image.NewFromIconName("aun-object-select-symbolic");
                 icon.SetPixelSize(14);
                 badge.Append(icon);
                 badge.Append(Gtk.Label.New(_l["duplicates.playlist.keptEntry"]));

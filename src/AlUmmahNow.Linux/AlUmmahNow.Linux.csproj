@@ -19,5 +19,7 @@
     <Compile Include="..\Shared\Gtk\*.cs" Link="Updates\%(Filename)%(Extension)" />
     <!-- Noto Sans Arabic UI for Arabic text (ArabicFont.cs), with its licence -->
     <None Include="..\Shared\Gtk\Fonts\*" Link="fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The app's own symbolic icons (Icons.cs), with their licence -->
+    <None Include="..\Shared\Gtk\Icons\*" Link="icons\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

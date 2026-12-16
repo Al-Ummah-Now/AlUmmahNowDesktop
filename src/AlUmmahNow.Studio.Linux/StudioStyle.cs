@@ -16,30 +16,10 @@ public static class StudioStyle
     private static Gtk.CssProvider? _tokens;
     private static Gtk.CssProvider? _header;
 
-    /// <summary>
-    /// The icon names on screen under <paramref name="root"/> that the icon theme does not have: GTK draws its
-    /// "image missing" page for them (CI's scenes fail on any).
-    /// </summary>
-    public static string MissingIcons(Gtk.Widget root)
-    {
-        var theme = Gtk.IconTheme.GetForDisplay(root.GetDisplay());
-        var missing = new SortedSet<string>(StringComparer.Ordinal);
-        void Walk(Gtk.Widget widget)
-        {
-            if (!widget.GetMapped()) return;
-            if (widget is Gtk.Image image && image.GetStorageType() == Gtk.ImageType.IconName && image.GetIconName() is { Length: > 0 } name
-                && !theme.HasIcon(name))
-                missing.Add(name);
-            for (var child = widget.GetFirstChild(); child != null; child = child.GetNextSibling()) Walk(child);
-        }
-
-        Walk(root);
-        return string.Join(",", missing);
-    }
-
     public static void Apply()
     {
         var display = Gdk.Display.GetDefault()!;
+        AlUmmahNow.Updates.Views.Icons.Register(display);
         var manager = Adw.StyleManager.GetDefault();
         _tokens = Gtk.CssProvider.New();
         _header = Gtk.CssProvider.New();
