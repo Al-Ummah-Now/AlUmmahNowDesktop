@@ -92,8 +92,8 @@ internal sealed class BulkEditDialog
         Render();
     }
 
-    /// <summary>Shows the dialog until it is closed.</summary>
-    public Task ShowAsync() => DialogAvailability.ShowAsync(_dialog, _root);
+    /// <summary>Returns whether the dialog opened, after it closes.</summary>
+    public Task<bool> ShowAsync() => DialogAvailability.WasShownAsync(_dialog, _root);
 
     /// <summary>The dialog's own buttons for a step; an empty text hides one.</summary>
     private void Buttons(string primary, string secondary, string close, bool primaryOn = true)

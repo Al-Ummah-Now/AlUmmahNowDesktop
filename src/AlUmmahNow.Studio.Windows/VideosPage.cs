@@ -988,7 +988,7 @@ internal sealed class VideosPage
         Func<FindFileView?> findView = () => finder;
         dialog.Opened += (_, _) =>
         {
-            _reviewShown = true;
+            _reviewDialog = dialog;
             _findView = findView;
             if (sceneFind && (review.Missing.FirstOrDefault() ?? review.Result.Ambiguous.FirstOrDefault()?.Video) is { } first) Find(first);
         };
@@ -999,11 +999,8 @@ internal sealed class VideosPage
         }
         finally
         {
-            if (ReferenceEquals(_findView, findView))
-            {
-                _reviewShown = false;
-                _findView = null;
-            }
+            if (ReferenceEquals(_reviewDialog, dialog)) _reviewDialog = null;
+            if (ReferenceEquals(_findView, findView)) _findView = null;
         }
         if (result != ContentDialogResult.Primary) return;
         var queued = _uploads.QueueReuploads(review.Checked, review.Result.ChannelId);
@@ -1012,11 +1009,11 @@ internal sealed class VideosPage
         OpenUpload?.Invoke();
     }
 
-    private bool _reviewShown;
+    private ContentDialog? _reviewDialog;
     private Func<FindFileView?>? _findView;
 
     /// <summary>CI: the scan's review is shown.</summary>
-    public bool ReviewShown => _reviewShown;
+    public bool ReviewShown => _reviewDialog != null;
 
     /// <summary>CI: a "Find file" list is shown, with the likeliest file first.</summary>
     public bool FindShown => _findView?.Invoke() is { HasResults: true };
@@ -1436,8 +1433,7 @@ internal sealed class VideosPage
     {
         if (_root() is not { } root || _vm.CreateBulkEdit(_l.Language) is not { } bulk) return;
         var dialog = new BulkEditDialog(_l, bulk, _vm.Can("playlist.manage") ? _uploads.Playlists : Array.Empty<StudioPlaylist>(), _vm.CreatePlaylistAsync, root);
-        await dialog.ShowAsync();
-        await _vm.LoadAsync();
+        if (await dialog.ShowAsync()) await _vm.LoadAsync();
     }
 
     /// <summary>"Replace titles with suggestions" for the selection.</summary>
@@ -1446,7 +1442,6 @@ internal sealed class VideosPage
         if (_root() is not { } root || _vm.CreateCaptionTitles() is not { } titles) return;
         var labels = _vm.SelectedVideos.ToDictionary(v => v.Id, v => v.TitleFor(_l.Language));
         var dialog = new CaptionTitlesDialog(_l, titles, id => labels.TryGetValue(id, out var t) ? t : id, root);
-        Ui.Observe(titles.LoadAsync(), "LoadAsync");
         await dialog.ShowAsync();
     }
 

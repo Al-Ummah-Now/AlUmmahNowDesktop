@@ -70,7 +70,7 @@ public sealed partial class Shell
         navigator.Changed += (_, _) =>
         {
             Render();
-            if (navigator.Current is not Route.Watch && navigator.Current is not Route.Live) _ = RefreshLiveAsync();
+            if (navigator.Current is not Route.Watch && navigator.Current is not Route.Live) CrashLog.Observe(RefreshLiveAsync(), "refresh viewer live streams");
         };
         localizer.LanguageChanged += (_, _) => Render();
         // Every brush follows high contrast itself: no box behind a text on a highlight
@@ -184,7 +184,7 @@ public sealed partial class Shell
         var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer);
         _page.After(() =>
         {
-            if (ReferenceEquals(vm, _watch)) _ = LoadWatchAsync(vm, id);
+            if (ReferenceEquals(vm, _watch)) CrashLog.Observe(LoadWatchAsync(vm, id), "load viewer video");
         });
     }
 
@@ -275,10 +275,10 @@ public sealed partial class Shell
         var button = new Button { Content = _localizer[_auth.IsSignedIn ? "auth.signOut" : "auth.signIn"] };
         var tip = _auth.Failed ? _localizer["auth.failed"] : Localizer.Isolate(_auth.AccountName);
         if (tip.Length > 2) ToolTipService.SetToolTip(button, tip);
-        button.Click += async (_, _) =>
+        button.Click += (_, _) =>
         {
             if (_auth.IsSignedIn) _auth.SignOut();
-            else await _auth.SignInAsync();
+            else CrashLog.Observe(_auth.SignInAsync(), "sign in to viewer");
         };
         return button;
     }
@@ -295,12 +295,14 @@ public sealed partial class Shell
         if (retry != null)
         {
             var button = new Button { Content = _localizer["action.retry"], HorizontalAlignment = HorizontalAlignment.Center };
-            button.Click += async (_, _) =>
+            button.Click += (_, _) => CrashLog.Observe(RetryAsync(), "retry viewer page");
+            panel.Children.Add(button);
+
+            async Task RetryAsync()
             {
                 await retry();
                 Render();
-            };
-            panel.Children.Add(button);
+            }
         }
 
         return panel;
@@ -527,7 +529,7 @@ public sealed partial class Shell
             vm.Qualities.IndexOf(vm.Quality!), i => vm.SelectQuality(vm.Qualities[i])));
         var tracks = vm.SubtitleTracks.ToList();
         options.Children.Add(Selector("player.subtitles", new[] { _localizer["player.subtitles.off"] }.Concat(tracks.Select(t => t.Label)).ToList(),
-            vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1, i => _ = vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1])));
+            vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1, i => CrashLog.Observe(vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1]), "select subtitles")));
         Grid.SetColumn(options, 2);
         controls.Children.Add(options);
         Grid.SetRow(controls, 3);
