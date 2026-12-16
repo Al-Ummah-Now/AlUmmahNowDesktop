@@ -651,7 +651,7 @@ internal sealed class SocialPage
             var frame = PreviewFrame();
             AutomationProperties.SetAutomationId(frame, "SocialPreviewPhoto-" + socialEvent + "-" + lang);
             var inside = new StackPanel();
-            inside.Children.Add(PreviewPhoto(photo.Image!, 240, _l["studio.social.templates.shape.cover"]));
+            inside.Children.Add(PreviewPhoto(photo.Image!, _l["studio.social.templates.shape.cover"]));
             if (!photo.Reply)
             {
                 var caption = TextBody();
@@ -679,7 +679,7 @@ internal sealed class SocialPage
         if (shape is { Kind: SocialPreviewShape.Images, Image: { } first })
         {
             var frame = PreviewFrame();
-            frame.Child = PreviewPhoto(first, 240, "");
+            frame.Child = PreviewPhoto(first, "");
             box.Children.Add(frame);
         }
         var foot = new Grid { ColumnSpacing = 8 };
@@ -769,9 +769,13 @@ internal sealed class SocialPage
     }
 
     /// <summary>A preview photo, whole (never cropped); hidden when it doesn't load (a cover still being made).</summary>
-    private static FrameworkElement PreviewPhoto(string url, double maxHeight, string name)
+    /// <summary>
+    /// The photo as wide as its frame, whole, at its own shape (a cover 16:9), as Telegram shows it: no bands. A tall
+    /// picture (an album's portrait image) stops at 480 px high.
+    /// </summary>
+    private static FrameworkElement PreviewPhoto(string url, string name)
     {
-        var image = new Image { Stretch = Stretch.Uniform, MaxHeight = maxHeight, FlowDirection = FlowDirection.LeftToRight };
+        var image = new Image { Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Stretch, MaxHeight = 480, FlowDirection = FlowDirection.LeftToRight };
         if (name.Length > 0) AutomationProperties.SetName(image, name);
         if (!Uri.TryCreate(url, UriKind.Absolute, out var source))
         {
@@ -1014,6 +1018,13 @@ internal sealed class SocialPage
             "webhooks" => _webhooksCard,
             _ => null,
         };
-        card?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, VerticalOffset = section is "templates-post" or "templates-video" ? -72 : 0, AnimationDesired = false });
+        card?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, VerticalOffset = section switch
+        {
+            // WinUI moves the target by this much: the post's template goes just out of view so its long reply fits, the
+            // new videos' template stays in view above its preview
+            "templates-post" => -72,
+            "templates-video" => 72,
+            _ => 0,
+        }, AnimationDesired = false });
     }
 }

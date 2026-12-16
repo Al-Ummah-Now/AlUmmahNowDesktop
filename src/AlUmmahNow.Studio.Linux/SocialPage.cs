@@ -794,7 +794,8 @@ public sealed class SocialPage
             lastWidth = width;
             var ratio = card ? 630.0 / 1200.0
                 : paintable.GetIntrinsicWidth() > 0 ? (double)paintable.GetIntrinsicHeight() / paintable.GetIntrinsicWidth() : 9.0 / 16.0;
-            picture.SetSizeRequest(-1, (int)Math.Round(width * ratio));
+            // A tall picture (an album's portrait image) stops at 480 px high
+            picture.SetSizeRequest(-1, (int)Math.Min(480, Math.Round(width * ratio)));
             return true;
         });
         if (name.Length > 0) picture.SetAlternativeText(name);
