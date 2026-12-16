@@ -60,12 +60,28 @@ public sealed class EncodeQueue
     private bool _paused;
 
     private readonly Func<DateTimeOffset> _now;
+    private readonly TimeSpan _hardwareStartsWithin;
 
-    public EncodeQueue(IEncodeBackend backend, Func<DateTimeOffset>? now = null)
+    /// <param name="hardwareStartsWithin">
+    /// How long a hardware encoder may run without reporting any progress before it is given up for the next encoder
+    /// (default <see cref="HardwareStartsWithin"/>; zero or less never gives up).
+    /// </param>
+    public EncodeQueue(IEncodeBackend backend, Func<DateTimeOffset>? now = null, TimeSpan? hardwareStartsWithin = null)
     {
         _backend = backend;
         _now = now ?? (() => DateTimeOffset.UtcNow);
+        _hardwareStartsWithin = hardwareStartsWithin ?? HardwareStartsWithin;
     }
+
+    /// <summary>
+    /// A hardware encoder that has reported no progress by then is stuck (a GPU-less machine's Media Foundation
+    /// hardware path can sit at 0% for good without failing), so the job moves on to the software encoder. Once it
+    /// reports progress it is never timed: a long file is slow, not stuck.
+    /// </summary>
+    public static readonly TimeSpan HardwareStartsWithin = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long a given-up encoder gets to let go of the output before the next one writes it.</summary>
+    private static readonly TimeSpan LetGoWithin = TimeSpan.FromSeconds(2);
 
     /// <summary>The estimate needs this much progress first (the first moments say little about the pace).</summary>
     public const double EstimateFrom = 0.02;
@@ -347,7 +363,10 @@ public sealed class EncodeQueue
             {
                 // Canceled before it began, it does not touch the output
                 cancellationToken.ThrowIfCancellationRequested();
-                await _backend.EncodeAsync(job.Request, encoder, progress, cancellationToken).ConfigureAwait(false);
+                if (encoder.Kind == EncoderKind.Hardware && _hardwareStartsWithin > TimeSpan.Zero)
+                    await EncodeUntilStuckAsync(job.Request, encoder, progress, cancellationToken).ConfigureAwait(false);
+                else
+                    await _backend.EncodeAsync(job.Request, encoder, progress, cancellationToken).ConfigureAwait(false);
                 job.Status = EncodeStatus.Completed;
                 job.Progress = 1;
                 break;
@@ -374,6 +393,37 @@ public sealed class EncodeQueue
 
         job.Remaining = null;
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Runs a hardware encoder, and gives it up (throwing <see cref="EncoderStuckException"/>) when it reports no
+    /// progress within the window. Cancelling the job still cancels it as before.
+    /// </summary>
+    private async Task EncodeUntilStuckAsync(EncodeRequest request, EncoderChoice encoder, IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var watched = new Progress(p =>
+        {
+            if (p > 0) started.TrySetResult();
+            progress.Report(p);
+        });
+        var encode = _backend.EncodeAsync(request, encoder, watched, attempt.Token);
+        // Disposed only once the attempt is over, whenever that is: a stuck encoder may still hold its token.
+        _ = encode.ContinueWith(t => attempt.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        var window = Task.Delay(_hardwareStartsWithin, cancellationToken);
+        var first = await Task.WhenAny(encode, started.Task, window).ConfigureAwait(false);
+        if (first != window || cancellationToken.IsCancellationRequested)
+        {
+            await encode.ConfigureAwait(false);
+            return;
+        }
+
+        attempt.Cancel();
+        await Task.WhenAny(encode, Task.Delay(LetGoWithin, CancellationToken.None)).ConfigureAwait(false);
+        // Observed, so a late failure of the given-up attempt is never an unobserved task exception.
+        _ = encode.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        throw new EncoderStuckException(encoder.Name, _hardwareStartsWithin);
     }
 
     private sealed class Progress : IProgress<double>
@@ -432,4 +482,11 @@ public static class GstPipeline
         if (value.IndexOfAny(new[] { '\0', '\r', '\n' }) >= 0) throw new ArgumentException("Path contains control characters.", nameof(value));
         return "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
     }
+}
+
+/// <summary>A hardware encoder that reported no progress in time: the job moves on to the next encoder.</summary>
+internal sealed class EncoderStuckException : Exception
+{
+    public EncoderStuckException(string encoder, TimeSpan within)
+        : base(string.Create(CultureInfo.InvariantCulture, $"{encoder} reported no progress in {within.TotalSeconds:0} s")) { }
 }

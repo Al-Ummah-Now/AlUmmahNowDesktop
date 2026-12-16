@@ -39,12 +39,26 @@ public class EncodeTests
         public TaskCompletionSource? Stuck { get; init; }
 
         public TaskCompletionSource HasBegun { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Encoders that report no progress and run until cancelled (a hardware path stuck at 0%).</summary>
+        public HashSet<string> Silent = new();
+
+        /// <summary>Encoders that report a little progress at once, then take this long.</summary>
+        public Dictionary<string, TimeSpan> SlowAfterStart = new();
+
         public IReadOnlyList<EncoderChoice> AvailableEncoders() => Encoders;
 
         public async Task EncodeAsync(EncodeRequest r, EncoderChoice e, IProgress<double> p, CancellationToken ct)
         {
             Tried.Add(e.Name);
             HasBegun.TrySetResult();
+            if (Silent.Contains(e.Name)) await Task.Delay(Timeout.Infinite, ct);
+            if (SlowAfterStart.TryGetValue(e.Name, out var slow))
+            {
+                p.Report(0.01);
+                await Task.Delay(slow, ct);
+            }
+
             if (Stuck != null) await Stuck.Task;
             if (Gate != null) await Gate.Task.WaitAsync(ct);
             if (Failing.Contains(e.Name)) throw new InvalidOperationException(e.Name + " failed");
@@ -64,6 +78,57 @@ public class EncodeTests
         Assert.Equal(EncodeStatus.Completed, job.Status);
         Assert.Equal("sw", job.UsedEncoder!.Name);
         Assert.Equal(new[] { "hw", "sw" }, b.Tried);
+    }
+
+    [Fact]
+    public async Task A_hardware_encoder_with_no_progress_in_time_falls_back_to_software()
+    {
+        var b = new Backend { Silent = { "hw" } };
+        var q = new EncodeQueue(b, hardwareStartsWithin: TimeSpan.FromMilliseconds(100));
+        var job = q.Add(R);
+        await q.WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(EncodeStatus.Completed, job.Status);
+        Assert.Equal("sw", job.UsedEncoder!.Name);
+        Assert.Null(job.Error);
+        Assert.Equal(new[] { "hw", "sw" }, b.Tried);
+    }
+
+    [Fact]
+    public async Task A_hardware_encoder_that_has_started_is_never_timed()
+    {
+        var b = new Backend { SlowAfterStart = { ["hw"] = TimeSpan.FromMilliseconds(400) } };
+        var q = new EncodeQueue(b, hardwareStartsWithin: TimeSpan.FromMilliseconds(100));
+        var job = q.Add(R);
+        await q.WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(EncodeStatus.Completed, job.Status);
+        Assert.Equal("hw", job.UsedEncoder!.Name);
+        Assert.Equal(new[] { "hw" }, b.Tried);
+    }
+
+    [Fact]
+    public async Task Cancelling_while_hardware_has_not_started_cancels_without_fallback()
+    {
+        var b = new Backend { Silent = { "hw" } };
+        var q = new EncodeQueue(b, hardwareStartsWithin: TimeSpan.FromSeconds(30));
+        var job = q.Add(R);
+        await b.HasBegun.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(q.Cancel(job));
+        await q.WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(EncodeStatus.Canceled, job.Status);
+        Assert.Equal(new[] { "hw" }, b.Tried);
+    }
+
+    [Fact]
+    public async Task Software_is_never_given_up_for_being_slow_to_start()
+    {
+        var b = new Backend { Encoders = new[] { new EncoderChoice("sw", EncoderKind.Software) }, Gate = new TaskCompletionSource() };
+        var q = new EncodeQueue(b, hardwareStartsWithin: TimeSpan.FromMilliseconds(50));
+        var job = q.Add(R);
+        await Task.Delay(300);
+        Assert.Equal(EncodeStatus.Running, job.Status);
+        b.Gate.SetResult();
+        await q.WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(EncodeStatus.Completed, job.Status);
     }
 
     [Fact]
