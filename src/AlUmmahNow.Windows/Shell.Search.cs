@@ -86,7 +86,7 @@ public sealed partial class Shell
     {
         var token = (_searchView = new CancellationTokenSource()).Token;
         var state = new ViewerSearchResults(_search!, route.Query, token);
-        var page = new StackPanel { Padding = new Thickness(24), Spacing = 12, MaxWidth = 960 };
+        var page = new StackPanel { Padding = new Thickness(24), Spacing = 12 };
         page.Children.Add(new TextBlock
         {
             Text = string.IsNullOrEmpty(route.Query.Text) ? _localizer["viewer.search.results"]
@@ -130,7 +130,13 @@ public sealed partial class Shell
                     () => CrashLog.Observe(state.LoadAsync(), "load viewer search")));
         };
         _page.After(() => CrashLog.Observe(state.LoadAsync(), "load viewer search"));
-        return new ScrollViewer { Content = page };
+        return new ScrollViewer
+        {
+            Content = page,
+            HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
     }
 
     private static Button SearchButton(string label, Action action)
