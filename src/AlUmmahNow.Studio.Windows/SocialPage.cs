@@ -1008,10 +1008,12 @@ internal sealed class SocialPage
             "templates" => _templatesCard,
             // The community posts' template (the last), with its heading
             "templates-post" => _cells["post|en"].Box,
+            // The new videos' template (the first)
+            "templates-video" => _cells["video|en"].Box,
             "deliveries" => _deliveriesCard,
             "webhooks" => _webhooksCard,
             _ => null,
         };
-        card?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, VerticalOffset = section == "templates-post" ? -72 : 0, AnimationDesired = false });
+        card?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, VerticalOffset = section is "templates-post" or "templates-video" ? -72 : 0, AnimationDesired = false });
     }
 }

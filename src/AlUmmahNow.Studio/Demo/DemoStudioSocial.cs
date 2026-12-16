@@ -282,7 +282,9 @@ public static class SocialScenes
     /// <summary>The card the frame shows: accounts, templates, deliveries or webhooks.</summary>
     public static string Section(string? scene) => scene switch
     {
-        "social-templates" or "social-cover" or "social-cover-bluesky" or "social-cover-mastodon" => "templates",
+        "social-templates" => "templates",
+        // The new videos' template, so its whole preview (picture, notes) is in the frame
+        "social-cover" or "social-cover-bluesky" or "social-cover-mastodon" => "templates-video",
         "social-cover-reply" => "templates-post",
         "social-deliveries" => "deliveries",
         "social-webhooks" => "webhooks",
