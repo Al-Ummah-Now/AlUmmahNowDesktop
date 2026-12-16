@@ -16,6 +16,12 @@ namespace AlUmmahNow.App.Navigation
         /// <summary>Everything on air and coming.</summary>
         public sealed class LiveList : Route { }
 
+        public sealed class Search : Route
+        {
+            public Search(AlUmmahNow.CoreBridge.ViewerSearchQuery query) => Query = query;
+            public AlUmmahNow.CoreBridge.ViewerSearchQuery Query { get; }
+        }
+
         public sealed class Settings : Route { }
 
         /// <summary>Signed-in viewer library (Watch later and personal playlists).</summary>

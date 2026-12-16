@@ -22,6 +22,8 @@ namespace AlUmmahNow.App.Services
         /// <summary>Studio: the folder last searched for files to upload again ("Find file", "Scan folder").</summary>
         public string? ReuploadFolder { get; set; }
 
+        public List<string>? ViewerRecentSearches { get; set; }
+
         /// <summary>Studio search history, newest first (local only).</summary>
         public List<string>? RecentSearches { get; set; }
 

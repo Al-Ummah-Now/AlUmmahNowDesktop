@@ -72,6 +72,8 @@ namespace AlUmmahNow.App.Demo
         /// <summary>The canned catalog of review frames, or null in a normal launch.</summary>
         public static ICatalogClient? Catalog(string language) => Demo ? new DemoCatalogClient(Thumbs, language) : null;
 
+        public static IViewerSearchClient? ViewerSearch() => Demo ? new DemoViewerSearchClient() : null;
+
         /// <summary>CI's watch scenario plays a local fixture, never a remote stream.</summary>
         public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) =>
             FixtureMedia is { Length: > 0 } folder ? new FixtureMediaCatalog(catalog, folder, language) : catalog;
@@ -142,6 +144,7 @@ namespace AlUmmahNow.App.Demo
         public static string? ExportTo => null;
 
         public static ICatalogClient? Catalog(string language) => null;
+        public static IViewerSearchClient? ViewerSearch() => null;
         public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) => catalog;
         public static IAuthSession? Auth() => null;
         public static ILiveClient? Live(string language) => null;

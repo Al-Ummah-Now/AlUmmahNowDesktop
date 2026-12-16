@@ -98,7 +98,9 @@ public sealed partial class App : Application
         if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang;
         if (Enum.TryParse<ThemePreference>(DemoHooks.Theme, true, out var theme)) settings.Theme = theme;
         var automation = DemoHooks.Automation;
-        if (DemoHooks.Demo && automation == "diagnostics")
+        if (DemoHooks.Demo && automation == "search")
+            navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
+        else if (DemoHooks.Demo && automation == "diagnostics")
             settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
         var exitAfter = DemoHooks.ExitAfter;
 
@@ -141,7 +143,8 @@ public sealed partial class App : Application
         var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowWindows/" + version, authSession, () => localizer.Language) : null;
         IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
         IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
-        var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, libraryApi, duplicatesApi);
+        var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, libraryApi, duplicatesApi,
+            new ViewerSearchViewModel(DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi), settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher()));
         var closing = new CancellationTokenSource();
 
         var window = _window = new Window();

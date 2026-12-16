@@ -31,6 +31,38 @@ public class HttpCatalogClientTests
     }
 
     [Fact]
+    public async Task Viewer_search_parses_index_payloads_and_preserves_cursor()
+    {
+        var (catalog, handler) = Make("""
+        {"results":[{"type":"video","id":"v","video":{"title":"Short","isShort":true,"views":1200}},
+        {"type":"playlist","id":"p","playlist":{"name":"Saved","titleLocalized":{"ar":"مختارات"}}},
+        {"type":"channel","id":"c","channel":{"name":"Channel","handle":"example"}},
+        {"type":"post","id":"x","post":{"content":"Post"}}],"nextCursor":"next+page"}
+        """);
+        var client = new HttpViewerSearchClient(catalog, new Uri("https://api.test"));
+        var page = await client.SearchAsync(new ViewerSearchQuery("a & b", "video", "short", Cursor: "a+b"), default);
+        Assert.Equal("/api/search?q=a%20%26%20b&type=video&format=short&cursor=a%2Bb&limit=20", handler.Last!.PathAndQuery);
+        Assert.Equal("next+page", page.NextCursor);
+        Assert.True(page.Items[0].IsShort);
+        Assert.Equal("مختارات", page.Items[1].Title.For("ar"));
+        Assert.Equal("Channel", page.Items[2].Title.Fallback);
+        Assert.Equal("Post", page.Items[3].Title.Fallback);
+    }
+
+    [Theory]
+    [InlineData("""[{"type":"video","text":"Example","id":"v"}]""")]
+    [InlineData("""{"data":[{"type":"video","text":"Example","id":"v"}]}""")]
+    public async Task Viewer_suggestions_accept_both_public_response_shapes(string body)
+    {
+        var (catalog, handler) = Make(body);
+        var client = new HttpViewerSearchClient(catalog, new Uri("https://api.test"));
+        var item = Assert.Single(await client.SuggestAsync("a & b", default));
+        Assert.Equal("/api/search/suggestions?q=a%20%26%20b&limit=8", handler.Last!.PathAndQuery);
+        Assert.Equal("Example", item.Title.Fallback);
+        Assert.Equal("v", item.Id);
+    }
+
+    [Fact]
     public async Task List_builds_query_and_parses_qa_shape()
     {
         var (c, h) = Make("""

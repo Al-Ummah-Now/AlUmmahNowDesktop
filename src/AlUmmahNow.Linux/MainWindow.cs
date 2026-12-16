@@ -39,9 +39,10 @@ public sealed partial class MainWindow
     private readonly UpdateService _updates;
     private readonly ITelemetryService _telemetry;
 
-    public MainWindow(Adw.Application app, ICatalogClient catalog, Localizer localizer, Navigator navigator, GstMediaPlayer player, IMediaSession session, HttpClient http, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null)
+    public MainWindow(Adw.Application app, ICatalogClient catalog, Localizer localizer, Navigator navigator, GstMediaPlayer player, IMediaSession session, HttpClient http, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null, ViewerSearchViewModel? search = null)
     {
         _updates = updates;
+        _search = search;
         _telemetry = telemetry;
         _auth = auth;
         InitLibrary(libraryApi ?? FailClosedViewerLibraryApi.Instance, duplicatesApi ?? FailClosedViewerLibraryApi.Instance);
@@ -123,6 +124,7 @@ public sealed partial class MainWindow
 
     private void Build()
     {
+        ResetSearchView();
         var direction = _localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
         Gtk.Widget.SetDefaultDirection(direction);
         _window.SetDirection(direction);
@@ -148,6 +150,7 @@ public sealed partial class MainWindow
         }
 
         root.Append(Updates.Bar);
+        if (_searchSuggestions != null) root.Append(_searchSuggestions);
         if (_navigator.Current is not Route.Live) _livePage.Close();
         if (_navigator.Current is not Route.Watch) CloseWatch();
         switch (_navigator.Current)
@@ -164,6 +167,9 @@ public sealed partial class MainWindow
                 break;
             case Route.Settings:
                 root.Append(BuildSettings());
+                break;
+            case Route.Search searchRoute when _search != null:
+                root.Append(BuildSearchResults(searchRoute));
                 break;
             case Route.Library libraryRoute:
                 root.Append(BuildLibrary(libraryRoute));
@@ -204,6 +210,7 @@ public sealed partial class MainWindow
     private Gtk.Widget BuildHeader()
     {
         var header = Adw.HeaderBar.New();
+        if (!Updates.IsForced && _search != null) header.SetTitleWidget(BuildSearchBox());
         if (_navigator.CanGoBack && !Updates.IsForced)
         {
             var back = Gtk.Button.NewFromIconName(_localizer.IsRtl ? "aun-go-next-symbolic" : "aun-go-previous-symbolic");

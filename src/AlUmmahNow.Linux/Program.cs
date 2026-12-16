@@ -76,7 +76,9 @@ AlUmmahNow.CoreBridge.ILiveClient live = DemoHooks.Live(settings.Language) ?? ne
 var coreVersion = CoreRuntime.VersionOrNone();
 // The check for a new version: none in a demo, or in a build that is no release.
 var isDemo = DemoHooks.Demo;
-if (isDemo && automation == "diagnostics") settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
+if (isDemo && automation == "search")
+    navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
+else if (isDemo && automation == "diagnostics") settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
 var updateInstall = isDemo ? UpdateInstall.Development : UpdateInstalls.OnLinux(UpdateInstalls.IsReleaseBuild, File.Exists("/.flatpak-info"), AppContext.BaseDirectory, UpdateApp.Viewer);
 MainWindow? viewer = null;
 bool IsBusy() => viewer?.LiveWatch?.DefersUpdate == true;
@@ -124,7 +126,8 @@ app.OnActivate += async (_, _) =>
     var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowLinux/" + version, authSession, () => localizer.Language) : null;
     IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
     IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
-    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, libraryApi, duplicatesApi);
+    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, libraryApi, duplicatesApi,
+            new ViewerSearchViewModel(DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi), settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher()));
     viewer = window;
     try
     {

@@ -46,9 +46,10 @@ public sealed partial class Shell
     private readonly Action _quit;
     private readonly ITelemetryService _telemetry;
 
-    public Shell(ICatalogClient catalog, Localizer localizer, Navigator navigator, WindowsMediaPlayer player, SmtcSession session, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, Action quit, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null)
+    public Shell(ICatalogClient catalog, Localizer localizer, Navigator navigator, WindowsMediaPlayer player, SmtcSession session, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, Action quit, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null, ViewerSearchViewModel? search = null)
     {
         _updates = updates;
+        _search = search;
         _quit = quit;
         _telemetry = telemetry;
         _live = live;
@@ -100,6 +101,8 @@ public sealed partial class Shell
         accelerator.Invoked += (_, a) =>
         {
             if (FocusManager.GetFocusedElement(_root.XamlRoot) is HyperlinkButton { Name: "QuranCaptionCreditLink" }) return;
+            if (FocusManager.GetFocusedElement(_root.XamlRoot) is TextBox) return;
+            if (Watch == null) return;
             action();
             a.Handled = true;
         };
@@ -117,6 +120,7 @@ public sealed partial class Shell
 
     private void Build()
     {
+        ResetSearchView();
         _unbind?.Invoke();
         _unbind = null;
         _root.FlowDirection = _localizer.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
@@ -163,6 +167,9 @@ public sealed partial class Shell
                 break;
             case Route.Settings:
                 content = BuildSettings();
+                break;
+            case Route.Search searchRoute when _search != null:
+                content = BuildSearchResults(searchRoute);
                 break;
             case Route.Library libraryRoute:
                 content = BuildLibrary(libraryRoute);
@@ -220,6 +227,12 @@ public sealed partial class Shell
 
         start.Children.Add(new TextBlock { Text = _localizer["app.name"], FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         bar.Children.Add(start);
+        if (!Updates.IsForced && _search != null)
+        {
+            var search = BuildSearchBox();
+            Grid.SetColumn(search, 1);
+            bar.Children.Add(search);
+        }
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (!Updates.IsForced) actions.Children.Add(BuildAccount());
