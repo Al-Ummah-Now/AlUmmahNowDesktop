@@ -374,6 +374,13 @@ jobs:
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
           } } }
           $env:AUN_STAGE_DIR = $stage
+          # Social → Post text, the cover each network gets (#2590), dark: Telegram's photo with its caption, the photo then
+          # the text as a reply, Bluesky's uploaded card and Mastodon's card from the page's link preview.
+          foreach ($lang in $langs) { foreach ($scene in "social-cover","social-cover-reply","social-cover-bluesky","social-cover-mastodon") {
+            $name = "windows-social-$scene-$lang-dark-1440x900"
+            ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 $scene $name $out social
+            if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+          } }
           # The sidebar on the owner's laptops (1366x768 at 150% and 125%): the pages scroll above Settings, pinned at the bottom
           $env:AUN_DEMO_FEATURES_DELAY = "2500"
           foreach ($lang in $langs) { foreach ($theme in "dark","light") { foreach ($area in "911x480","1093x576") {

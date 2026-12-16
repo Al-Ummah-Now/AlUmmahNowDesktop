@@ -737,7 +737,13 @@ internal sealed class SocialPage
         {
             var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(source) { DecodePixelWidth = 960 };
             var picture = LanternGlass.Picture(bitmap, new CornerRadius(8, 8, 0, 0));
+            // A page's card is 1200x630 on every network: the picture keeps that shape at the card's width
             picture.Height = 200;
+            picture.SizeChanged += (_, e) =>
+            {
+                var height = Math.Round(e.NewSize.Width * 630 / 1200);
+                if (e.NewSize.Width > 0 && Math.Abs(picture.Height - height) >= 1) picture.Height = height;
+            };
             bitmap.ImageFailed += (_, _) => picture.Visibility = Visibility.Collapsed;
             inside.Children.Add(picture);
         }

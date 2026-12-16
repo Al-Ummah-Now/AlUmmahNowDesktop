@@ -671,7 +671,7 @@ public sealed class SocialPage
             var frame = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
             frame.AddCssClass("card");
             frame.SetOverflow(Gtk.Overflow.Hidden);
-            frame.Append(PreviewPicture(photo.Image!, 220, false, _l["studio.social.templates.shape.cover"]));
+            frame.Append(PreviewPicture(photo.Image!, _l["studio.social.templates.shape.cover"]));
             if (!photo.Reply)
             {
                 var caption = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
@@ -700,7 +700,7 @@ public sealed class SocialPage
             var frame = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
             frame.AddCssClass("card");
             frame.SetOverflow(Gtk.Overflow.Hidden);
-            frame.Append(PreviewPicture(first, 220, false, ""));
+            frame.Append(PreviewPicture(first, ""));
             box.Append(frame);
         }
         var foot = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -737,7 +737,7 @@ public sealed class SocialPage
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
         card.AddCssClass("card");
         card.SetOverflow(Gtk.Overflow.Hidden);
-        if (image != null) card.Append(PreviewPicture(image, 200, true, ""));
+        if (image != null) card.Append(PreviewPicture(image, ""));
         var words = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
         words.AddCssClass("aun-pad");
         var host = SocialViewModel.LinkHost(url);
@@ -763,13 +763,17 @@ public sealed class SocialPage
 
     private static readonly Dictionary<string, Gdk.Texture> Pictures = new(StringComparer.Ordinal);
 
-    /// <summary>A preview picture: shown once it loads, never as a broken or empty box (a cover still being made).</summary>
-    private static Gtk.Widget PreviewPicture(string url, int height, bool cover, string name)
+    /// <summary>
+    /// A preview picture, whole and as wide as its card: it takes the height its own shape gives at that width (a cover
+    /// 16:9, a page's card 1200x630), as the networks show it. Shown once it loads, never as a broken or empty box (a
+    /// cover still being made).
+    /// </summary>
+    private static Gtk.Widget PreviewPicture(string url, string name)
     {
         var picture = Gtk.Picture.New();
-        picture.SetContentFit(cover ? Gtk.ContentFit.Cover : Gtk.ContentFit.Contain);
+        picture.SetContentFit(Gtk.ContentFit.Contain);
         picture.SetCanShrink(true);
-        picture.SetSizeRequest(-1, height);
+        picture.SetHexpand(true);
         if (name.Length > 0) picture.SetAlternativeText(name);
         if (Pictures.TryGetValue(url, out var known))
         {
