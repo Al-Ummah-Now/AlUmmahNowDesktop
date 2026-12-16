@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Studio.Demo;
@@ -247,12 +248,145 @@ public sealed class StudioSocialTests : IDisposable
         Assert.Equal("studio.social.deliveries.reasons.generic", SocialViewModel.ReasonKey(new SocialDelivery { Error = "network_not_configured" }));
     }
 
+    // ---------------------------------------------------------------- The cover each network gets (#2590)
+
+    private const string Cover = "https://v.example/thumb/v1.jpg";
+    private const string PageCard = "https://v.example/og/v/v1.jpg";
+
+    private static SocialPreview CoverPreview(string title = "Tafsir of al-Fatiha") => new()
+    {
+        Channel = new Dictionary<string, string> { ["en"] = "Noor", ["ar"] = "نور" },
+        ChannelUrl = new Dictionary<string, string> { ["en"] = "https://v.example/en/@noor", ["ar"] = "https://v.example/ar/@noor" },
+        ChannelCard = new Dictionary<string, string> { ["en"] = "https://v.example/og/c/c1.jpg", ["ar"] = "https://v.example/og/c/c1.jpg?lang=ar" },
+        Items = new Dictionary<string, SocialPreviewItem>
+        {
+            ["video"] = new()
+            {
+                Title = new Dictionary<string, string> { ["en"] = title, ["ar"] = "تفسير الفاتحة" },
+                Url = new Dictionary<string, string> { ["en"] = "https://s.example/v/1", ["ar"] = "https://s.example/v/1?lang=ar" },
+                Cover = Cover,
+                Card = new Dictionary<string, string> { ["en"] = PageCard, ["ar"] = PageCard },
+            },
+        },
+    };
+
+    private static SocialPreviewShape ShapeFor(string network, SocialPreview? preview, string socialEvent = "video", string lang = "en", string format = "link", string template = "{title}\n\n{url}")
+    {
+        var values = SocialRules.PreviewValues(socialEvent, lang, preview, "Your new video", out var fromSample);
+        var target = new SocialPreviewTarget(network, format, false, null);
+        var text = SocialRules.ComposePostText(template, values, network, socialEvent, format, false).Text;
+        return SocialRules.PreviewShape(target, socialEvent, lang, text, values["url"], preview, fromSample);
+    }
+
+    [Fact]
+    public void TelegramSendsTheCoverAsAPhotoWithTheTextAsItsCaption()
+    {
+        var shape = ShapeFor("telegram", CoverPreview());
+        Assert.Equal((SocialPreviewShape.Photo, Cover, false, 1024), (shape.Kind, shape.Image, shape.Reply, shape.CaptionLimit));
+        Assert.Equal("Tafsir of al-Fatiha\n\nhttps://s.example/v/1".Length, shape.CaptionLength);
+        var l = new Localizer("en");
+        Assert.Equal("Caption: 42/1,024", l.Format("studio.social.templates.shape.captionCount", shape.CaptionLength, shape.CaptionLimit));
+        Assert.Equal("Sent as the cover photo, with the text as its caption.", SocialViewModel.ShapeNote(shape, "telegram", l));
+    }
+
+    [Fact]
+    public void TelegramSendsTheTextAsAReplyWhenLongerThanACaption()
+    {
+        var shape = ShapeFor("telegram", CoverPreview(new string('a', 1100)));
+        Assert.Equal((SocialPreviewShape.Photo, true), (shape.Kind, shape.Reply));
+        Assert.True(shape.CaptionLength > 1024);
+        Assert.Equal("The text is longer than a photo caption (1,024), so it follows the photo as a reply.", SocialViewModel.ShapeNote(shape, "telegram", new Localizer("en")));
+    }
+
+    [Fact]
+    public void ArabicNamesThePhotoTextNotAComment()
+    {
+        var shape = ShapeFor("telegram", CoverPreview(), lang: "ar");
+        var l = new Localizer("ar");
+        var count = l.Format("studio.social.templates.shape.captionCount", shape.CaptionLength, shape.CaptionLimit);
+        Assert.StartsWith("نص الصورة: ", count);
+        Assert.EndsWith("/١٠٢٤", count);
+        Assert.DoesNotMatch("[0-9]", count);
+        Assert.Equal("يُرسَل الغلاف صورةً، والنص مكتوبًا تحتها.", SocialViewModel.ShapeNote(shape, "telegram", l));
+        foreach (var key in new[] { "photo", "photoThenReply", "captionCount" }) Assert.DoesNotContain("تعليق", l["studio.social.templates.shape." + key]);
+    }
+
+    [Fact]
+    public void BlueskyUploadsACardWithTheCoverAndXAndMastodonUseThePagesCard()
+    {
+        var bluesky = ShapeFor("bluesky", CoverPreview());
+        Assert.Equal((SocialPreviewShape.UploadedCard, Cover), (bluesky.Kind, bluesky.Image));
+        foreach (var network in new[] { "x", "mastodon" })
+        {
+            var shape = ShapeFor(network, CoverPreview());
+            Assert.Equal((SocialPreviewShape.PageCard, PageCard), (shape.Kind, shape.Image));
+        }
+        Assert.Equal("Mastodon makes this card from the page’s link preview.", SocialViewModel.ShapeNote(ShapeFor("mastodon", CoverPreview()), "mastodon", new Localizer("en")));
+        Assert.Equal("alummahnow.link", SocialViewModel.LinkHost("https://alummahnow.link/v/kahf?lang=ar"));
+        Assert.Equal("", SocialViewModel.LinkHost("javascript:alert(1)"));
+    }
+
+    [Fact]
+    public void ANativeVideoShowsItsOwnFrameAndALinklessTextNoPicture()
+    {
+        Assert.Equal(SocialPreviewShape.Video, ShapeFor("telegram", CoverPreview(), format: "video").Kind);
+        Assert.Equal(SocialPreviewShape.None, ShapeFor("mastodon", CoverPreview(), template: "{title}").Kind);
+        // Telegram without a link has nothing to preview, but its photo goes all the same
+        Assert.Equal(SocialPreviewShape.Photo, ShapeFor("telegram", CoverPreview(), template: "{title}").Kind);
+    }
+
+    [Fact]
+    public void ASampleShowsTheChannelsCardAndNeverAnotherItemsCover()
+    {
+        var telegram = ShapeFor("telegram", CoverPreview(), socialEvent: "live", lang: "ar");
+        Assert.Equal((SocialPreviewShape.PageCard, "https://v.example/og/c/c1.jpg?lang=ar"), (telegram.Kind, telegram.Image));
+        Assert.Equal("Telegram’s link preview of the page: no cover to send.", SocialViewModel.ShapeNote(telegram, "telegram", new Localizer("en")));
+        Assert.Null(ShapeFor("bluesky", CoverPreview(), socialEvent: "live").Image);
+    }
+
+    [Fact]
+    public async Task APostInTwoLanguagesPreviewsEachCopyWithItsOwnPicture()
+    {
+        var json = "{\"channel\":{\"en\":\"Noor\",\"ar\":\"نور\"},\"channelUrl\":{\"en\":\"https://v.example/en/@noor\",\"ar\":\"https://v.example/ar/@noor\"},"
+            + "\"channelCard\":{\"en\":\"https://v.example/og/c/c1.jpg\",\"ar\":\"https://v.example/og/c/c1.jpg?lang=ar\"},"
+            + "\"items\":{\"post\":{\"title\":{\"en\":\"Ten sayings\",\"ar\":\"Ten sayings\"},\"text\":\"Ten sayings on patience\",\"images\":0,"
+            + "\"url\":{\"en\":\"https://s.example/p/1\",\"ar\":\"https://s.example/p/2?lang=ar\"},\"cover\":\"https://v.example/en.jpg\",\"card\":{\"en\":\"https://v.example/og/p1.jpg\",\"ar\":\"https://v.example/og/p1.jpg\"},"
+            + "\"byLanguage\":{\"ar\":{\"text\":\"عشرة أقوال في الصبر\",\"images\":4,\"cover\":\"https://v.example/ar.jpg\",\"card\":{\"en\":\"https://v.example/og/p2.jpg\",\"ar\":\"https://v.example/og/p2.jpg\"}}}}}}";
+        _server.On("GET /v1/api/social/channel/c1", 200, "{\"accounts\":[],\"templates\":[],\"deliveries\":[],\"webhooks\":[],\"preview\":" + json + "}");
+        var preview = (await _api.OverviewAsync("c1")).Preview!;
+        Assert.Equal("https://v.example/og/c/c1.jpg?lang=ar", preview.ChannelCard["ar"]);
+        var en = ShapeFor("telegram", preview, socialEvent: "post", template: "{text}\n\n{url}");
+        Assert.Equal((SocialPreviewShape.Photo, "https://v.example/en.jpg"), (en.Kind, en.Image));
+        var ar = ShapeFor("telegram", preview, socialEvent: "post", lang: "ar", template: "{text}\n\n{url}");
+        // The Arabic copy has 4 cards: its first image, the rest in order
+        Assert.Equal((SocialPreviewShape.Images, "https://v.example/ar.jpg"), (ar.Kind, ar.Image));
+        Assert.Equal("عشرة أقوال في الصبر", SocialRules.PreviewValues("post", "ar", preview, "", out _)["text"]);
+        Assert.Equal("https://v.example/og/p1.jpg", ShapeFor("x", preview, socialEvent: "post", template: "{text}\n\n{url}").Image);
+    }
+
+    [Fact]
+    public async Task TheDemoPreviewCarriesItsCoverAndTheLongPostFollowsThePhotoAsAReply()
+    {
+        var (_, vm, _) = await CreateAsync();
+        vm.PickPreview("video", "en", "telegram");
+        var video = vm.PostPreview("video", "en", "Sample");
+        Assert.Equal(SocialPreviewShape.Photo, video.Shape!.Kind);
+        Assert.False(video.Shape.Reply);
+        Assert.Equal("Reflections on Surah Al-Kahf, part one", video.Values["title"]);
+        vm.PickPreview("post", "en", "telegram");
+        var post = vm.PostPreview("post", "en", "Sample");
+        Assert.True(post.Shape!.Reply);
+        Assert.False(post.Composed!.Cut);
+        vm.PickPreview("video", "en", "bluesky");
+        Assert.Equal(SocialPreviewShape.UploadedCard, vm.PostPreview("video", "en", "Sample").Shape!.Kind);
+    }
+
     // ---------------------------------------------------------------- View model
 
     private async Task<(StudioShellViewModel Shell, SocialViewModel Vm, Scripted Api)> CreateAsync(string language = "en", Func<string, object[], Task<bool>>? confirm = null, Gate? gate = null)
     {
         var shell = new StudioShellViewModel(_accounts, new StudioApiClient(_transport), new FeaturesClient(_transport));
-        var api = new Scripted(new DemoStudioSocial(language, () => Now));
+        var api = new Scripted(new DemoStudioSocial(language, () => Now, i => "file:///demo/thumb-" + (i + 1) + ".jpg"));
         var vm = new SocialViewModel(shell, api, gate != null ? gate.WaitAsync : (_, _) => Task.CompletedTask)
         {
             Confirm = confirm ?? ((_, _) => Task.FromResult(true)),
@@ -275,7 +409,7 @@ public sealed class StudioSocialTests : IDisposable
         var (_, vm, _) = await CreateAsync("ar");
         Assert.True(vm.IsAvailable);
         Assert.False(vm.IsLoading);
-        Assert.Equal(new[] { "x", "telegram", "mastodon" }, vm.Accounts.Select(a => a.Network));
+        Assert.Equal(new[] { "x", "telegram", "mastodon", "bluesky" }, vm.Accounts.Select(a => a.Network));
         Assert.Equal("warn", SocialViewModel.StatusTone(vm.Accounts[2]));
         Assert.Equal(4, vm.Available.Count);
         Assert.Equal("ar", vm.FeedLanguage);
@@ -356,7 +490,7 @@ public sealed class StudioSocialTests : IDisposable
             return Task.FromResult(answer);
         });
         await vm.DisconnectAsync(vm.Accounts[1]);
-        Assert.Equal(3, vm.Accounts.Count);
+        Assert.Equal(4, vm.Accounts.Count);
         Assert.Equal("studio.social.accounts.disconnectConfirm", asked[0].Key);
         Assert.Equal(new object[] { "@noorchannel", "studio.social.networks.telegram" }, asked[0].Args);
         answer = true;
@@ -489,12 +623,12 @@ public sealed class StudioSocialTests : IDisposable
     {
         var (_, vm, _) = await CreateAsync();
         var p = vm.PostPreview("post", "en", "Sample");
-        // X, Telegram and Mastodon are connected; X comes first
-        Assert.Equal(new[] { "x", "telegram", "mastodon" }, p.Targets.Select(t => t.Network));
+        // X, Telegram, Bluesky and Mastodon are connected, in the site's order; X comes first
+        Assert.Equal(new[] { "x", "telegram", "bluesky", "mastodon" }, p.Targets.Select(t => t.Network));
         Assert.Equal("x", p.Target!.Network);
         Assert.False(p.FromSample);
         Assert.True(p.Composed!.Cut);
-        Assert.EndsWith("https://qa.alummahnow.com/en/post/week", p.Text);
+        Assert.EndsWith("https://alummahnow.link/p/week", p.Text);
         vm.PickPreview("post", "en", "telegram");
         p = vm.PostPreview("post", "en", "Sample");
         Assert.Equal("telegram", p.Target!.Network);
@@ -505,7 +639,7 @@ public sealed class StudioSocialTests : IDisposable
         // Nothing of the kind yet: the sample, linking to the channel
         var live = vm.PostPreview("live", "ar", "بثك المباشر");
         Assert.True(live.FromSample);
-        Assert.Equal("بثك المباشر\n\nhttps://qa.alummahnow.com/ar/channel/noor", live.Text);
+        Assert.Equal("بثك المباشر\n\nhttps://alummahnow.link/@noor?lang=ar", live.Text);
         // X posts a video without the link only when "Add the link" is off
         var video = vm.PostPreview("short", "en", "Sample");
         Assert.Equal("x", video.Target!.Network);

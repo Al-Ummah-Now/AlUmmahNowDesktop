@@ -654,15 +654,65 @@ public sealed class SocialPage
         }
         else if (p.Target != null) head.Append(Muted(Network(p.Target.Network)));
         box.Append(head);
-        var text = Ui.Label(p.Text);
-        text.SetSelectable(true);
-        Ui.SetTextDirection(text, lang == "ar");
-        box.Append(text);
+        var rtl = lang == "ar";
+        Gtk.Label TextLabel()
+        {
+            var text = Ui.Label(p.Text);
+            text.SetSelectable(true);
+            Ui.SetTextDirection(text, rtl);
+            return text;
+        }
+        // The picture this network shows with the post, where it shows it (SocialRules.PreviewShape)
+        var shape = p.Shape;
+        var photo = shape is { Kind: SocialPreviewShape.Photo, Image: { } } ? shape : null;
+        if (photo != null)
+        {
+            // Telegram: the cover is the post's photo; the text is its caption, or a reply after it when too long
+            var frame = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+            frame.AddCssClass("card");
+            frame.SetOverflow(Gtk.Overflow.Hidden);
+            frame.Append(PreviewPicture(photo.Image!, 220, false, _l["studio.social.templates.shape.cover"]));
+            if (!photo.Reply)
+            {
+                var caption = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+                caption.AddCssClass("aun-pad");
+                caption.Append(TextLabel());
+                frame.Append(caption);
+            }
+            box.Append(frame);
+            if (photo.Reply)
+            {
+                var reply = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+                reply.AddCssClass("card");
+                reply.AddCssClass("aun-pad");
+                reply.Append(Muted(_l["studio.social.templates.shape.reply"]));
+                reply.Append(TextLabel());
+                box.Append(reply);
+            }
+        }
+        else box.Append(TextLabel());
+        if (shape is { Kind: SocialPreviewShape.PageCard or SocialPreviewShape.UploadedCard })
+        {
+            box.Append(LinkCard(shape.Image, Value(p, "url"), Value(p, "title"), Value(p, "channel"), rtl));
+        }
+        if (shape is { Kind: SocialPreviewShape.Images, Image: { } first })
+        {
+            var frame = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+            frame.AddCssClass("card");
+            frame.SetOverflow(Gtk.Overflow.Hidden);
+            frame.Append(PreviewPicture(first, 220, false, ""));
+            box.Append(frame);
+        }
         var foot = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         var source = Muted(_l[p.FromSample ? "studio.social.templates.fromSample" : "studio.social.templates.fromLatest"]);
         source.SetHexpand(true);
         foot.Append(source);
-        if (p.Composed is { } composed)
+        if (photo != null)
+        {
+            // A photo's caption has its own limit (1,024); a longer text is not cut, it follows as a reply
+            foot.Append(Muted(_l.Format("studio.social.templates.shape.captionCount", photo.CaptionLength, photo.CaptionLimit)));
+        }
+        else if (p.Composed is { } composed)
         {
             var count = Muted(_l.Format("studio.social.templates.count", composed.Length, composed.Limit));
             Ui.SetTextDirection(count, false);
@@ -670,11 +720,80 @@ public sealed class SocialPage
             foot.Append(count);
         }
         box.Append(foot);
+        if (shape != null && p.Target != null) box.Append(Muted(SocialViewModel.ShapeNote(shape, p.Target.Network, _l)));
         if (p.Composed is { Cut: true } cut && p.Target != null)
         {
             var line = Muted(_l.Format("studio.social.templates.cut", Network(p.Target.Network), cut.FullLength, cut.Limit));
             line.AddCssClass("error");
             box.Append(line);
+        }
+    }
+
+    private static string Value(SocialPostPreview p, string key) => p.Values.TryGetValue(key, out var v) ? v : "";
+
+    /// <summary>A link card the way X, Mastodon, Bluesky and Telegram's link preview show one: picture, site, title, channel.</summary>
+    private static Gtk.Widget LinkCard(string? image, string url, string title, string channel, bool rtl)
+    {
+        var card = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+        card.AddCssClass("card");
+        card.SetOverflow(Gtk.Overflow.Hidden);
+        if (image != null) card.Append(PreviewPicture(image, 200, true, ""));
+        var words = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        words.AddCssClass("aun-pad");
+        var host = SocialViewModel.LinkHost(url);
+        Gtk.Label? hostLabel = host.Length > 0 ? Muted(host) : null;
+        if (hostLabel != null) words.Append(hostLabel);
+        var heading = Ui.Label(title);
+        heading.AddCssClass("heading");
+        heading.SetLines(2);
+        heading.SetEllipsize(Pango.EllipsizeMode.End);
+        words.Append(heading);
+        if (channel.Length > 0) words.Append(Muted(channel));
+        card.Append(words);
+        Ui.SetTextDirection(card, rtl);
+        if (hostLabel != null)
+        {
+            // The host reads left to right but sits at the card's start (the right on an Arabic card)
+            hostLabel.SetDirection(Gtk.TextDirection.Ltr);
+            hostLabel.SetHalign(rtl ? Gtk.Align.End : Gtk.Align.Start);
+            hostLabel.SetXalign(rtl ? 1 : 0);
+        }
+        return card;
+    }
+
+    private static readonly Dictionary<string, Gdk.Texture> Pictures = new(StringComparer.Ordinal);
+
+    /// <summary>A preview picture: shown once it loads, never as a broken or empty box (a cover still being made).</summary>
+    private static Gtk.Widget PreviewPicture(string url, int height, bool cover, string name)
+    {
+        var picture = Gtk.Picture.New();
+        picture.SetContentFit(cover ? Gtk.ContentFit.Cover : Gtk.ContentFit.Contain);
+        picture.SetCanShrink(true);
+        picture.SetSizeRequest(-1, height);
+        if (name.Length > 0) picture.SetAlternativeText(name);
+        if (Pictures.TryGetValue(url, out var known))
+        {
+            picture.SetPaintable(known);
+            return picture;
+        }
+        picture.SetVisible(false);
+        _ = LoadAsync();
+        return picture;
+
+        async Task LoadAsync()
+        {
+            try
+            {
+                var data = await Ui.ThumbnailBytesAsync(url);
+                var texture = Gdk.Texture.NewFromBytes(GLib.Bytes.New(data));
+                Pictures[url] = texture;
+                picture.SetPaintable(texture);
+                picture.SetVisible(true);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or InvalidOperationException or UriFormatException or GLib.GException)
+            {
+                // Hidden: the note under the preview still says how the network carries the picture.
+            }
         }
     }
 
@@ -902,18 +1021,21 @@ public sealed class SocialPage
     /// <summary>The card a CI frame shows, at the top of the page.</summary>
     public void ScrollTo(string section)
     {
-        var card = section switch
+        Gtk.Widget? card = section switch
         {
             "accounts" => _accountsCard,
             "templates" => _templatesCard,
+            // The community posts' template (the last), with its heading
+            "templates-post" => _cells["post|en"].View,
             "deliveries" => _deliveriesCard,
             "webhooks" => _webhooksCard,
             _ => null,
         };
         if (card == null || Root.GetVadjustment() is not { } v) return;
+        var above = section == "templates-post" ? 72 : 12;
         GLib.Functions.TimeoutAdd(0, 300, () =>
         {
-            if (card.ComputeBounds(_page, out var at)) v.SetValue(Math.Min(Math.Max(0, at.GetY() - 12), v.GetUpper() - v.GetPageSize()));
+            if (card.ComputeBounds(_page, out var at)) v.SetValue(Math.Min(Math.Max(0, at.GetY() - above), v.GetUpper() - v.GetPageSize()));
             return false;
         });
     }

@@ -281,12 +281,13 @@ namespace AlUmmahNow.CoreBridge.Studio
             {
                 fromSample = false;
                 var title = item.Title.TryGetValue(language, out var t) ? t : "";
+                var side = item.ByLanguage.TryGetValue(language, out var own) ? own : null;
                 return new Dictionary<string, string>
                 {
                     ["title"] = title,
                     ["channel"] = channel,
                     ["url"] = item.Url.TryGetValue(language, out var u) ? u : "",
-                    ["text"] = item.Text ?? title,
+                    ["text"] = side?.Text ?? item.Text ?? title,
                 };
             }
             fromSample = true;
@@ -298,6 +299,51 @@ namespace AlUmmahNow.CoreBridge.Studio
                 ["text"] = sampleTitle,
             };
         }
+
+        /// <summary>How many images the newest post goes out with (its cards or photos); none for a sample or another kind.</summary>
+        public static int PreviewImageCount(string socialEvent, string language, SocialPreview? preview, bool fromSample)
+        {
+            if (socialEvent != "post" || fromSample || preview == null || !preview.Items.TryGetValue("post", out var item)) return 0;
+            return item.ByLanguage.TryGetValue(language, out var side) && side.Images is int own ? own : item.Images;
+        }
+
+        /// <summary>
+        /// The picture the network shows with the post, and where (as the sender posts it, wiki AUN-SOCIAL "The cover goes
+        /// with the post"): a native video shows its own frame; Telegram sends the cover as a photo with the text as its
+        /// caption, or the photo alone and the text as a reply when longer than a caption (1,024), else its link preview of
+        /// the page; Bluesky uploads a link card with the cover; X and Mastodon build a card from the page's link preview.
+        /// </summary>
+        /// <param name="text">The text as composed for the target.</param>
+        /// <param name="url">The link the text would carry ({url} filled in).</param>
+        public static SocialPreviewShape PreviewShape(SocialPreviewTarget target, string socialEvent, string language, string text, string url, SocialPreview? preview, bool fromSample)
+        {
+            if (target.Format == "video" && (socialEvent == "video" || socialEvent == "short")) return new SocialPreviewShape(SocialPreviewShape.Video);
+            SocialPreviewItem? item = null;
+            if (!fromSample) preview?.Items.TryGetValue(socialEvent, out item);
+            SocialPreviewSide? side = null;
+            if (item != null) item.ByLanguage.TryGetValue(language, out side);
+            var cover = fromSample ? null : NonEmpty(side?.Cover ?? item?.Cover);
+            string? card = null;
+            if (fromSample) { if (preview != null && preview.ChannelCard.TryGetValue(language, out var cc)) card = cc; }
+            else if ((side?.Card ?? item?.Card) is { } cards && cards.TryGetValue(language, out var c)) card = c;
+            card = NonEmpty(card);
+            if (PreviewImageCount(socialEvent, language, preview, fromSample) > 0) return new SocialPreviewShape(SocialPreviewShape.Images, cover);
+            var hasLink = url.Length > 0 && text.Contains(url);
+            if (target.Network == "telegram")
+            {
+                if (cover != null)
+                {
+                    var rule = RuleFor("telegram");
+                    var length = MeasureText(rule.Count, text.Trim());
+                    return new SocialPreviewShape(SocialPreviewShape.Photo, cover, length > rule.MaxCaption, length, rule.MaxCaption);
+                }
+                return hasLink ? new SocialPreviewShape(SocialPreviewShape.PageCard, card) : new SocialPreviewShape(SocialPreviewShape.None);
+            }
+            if (!hasLink) return new SocialPreviewShape(SocialPreviewShape.None);
+            return target.Network == "bluesky" ? new SocialPreviewShape(SocialPreviewShape.UploadedCard, cover) : new SocialPreviewShape(SocialPreviewShape.PageCard, card);
+        }
+
+        private static string? NonEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
     }
 
     public sealed class SocialPostText
@@ -316,6 +362,43 @@ namespace AlUmmahNow.CoreBridge.Studio
         public int Limit { get; }
         public int FullLength { get; }
         public bool Cut { get; }
+    }
+
+    /// <summary>The picture a network shows with the post (<see cref="SocialRules.PreviewShape"/>).</summary>
+    public sealed class SocialPreviewShape
+    {
+        /// <summary>Posted as the video itself: the network shows its own frame from it.</summary>
+        public const string Video = "video";
+        /// <summary>A post with cards or photos: its first image, the rest in order.</summary>
+        public const string Images = "images";
+        /// <summary>Telegram: the cover as a photo, the text its caption (or a reply after it).</summary>
+        public const string Photo = "photo";
+        /// <summary>Bluesky: a link card with the cover, uploaded with the post.</summary>
+        public const string UploadedCard = "uploadedCard";
+        /// <summary>The card a network builds from the page's own link preview (its og:image).</summary>
+        public const string PageCard = "pageCard";
+        /// <summary>No picture: the text has no link.</summary>
+        public const string None = "none";
+
+        public SocialPreviewShape(string kind, string? image = null, bool reply = false, int captionLength = 0, int captionLimit = 0)
+        {
+            Kind = kind;
+            Image = image;
+            Reply = reply;
+            CaptionLength = captionLength;
+            CaptionLimit = captionLimit;
+        }
+
+        public string Kind { get; }
+
+        /// <summary>The picture's URL; null when there is none to show (the note still says how the network carries it).</summary>
+        public string? Image { get; }
+
+        /// <summary>Photo: the text is longer than a caption, so the photo goes alone and the text follows as a reply.</summary>
+        public bool Reply { get; }
+
+        public int CaptionLength { get; }
+        public int CaptionLimit { get; }
     }
 
     public sealed class SocialPreviewTarget
@@ -505,6 +588,27 @@ namespace AlUmmahNow.CoreBridge.Studio
         public IReadOnlyDictionary<string, string> Title { get; set; } = new Dictionary<string, string>();
         public string? Text { get; set; }
         public IReadOnlyDictionary<string, string> Url { get; set; } = new Dictionary<string, string>();
+
+        /// <summary>A community post's images or cards, which go out with it as images.</summary>
+        public int Images { get; set; }
+
+        /// <summary>The picture the post carries: Telegram's photo and Bluesky's card picture (the sender uploads it).</summary>
+        public string? Cover { get; set; }
+
+        /// <summary>The page's own link-preview image (og:image, 1200x630) per language: X and Mastodon's card.</summary>
+        public IReadOnlyDictionary<string, string>? Card { get; set; }
+
+        /// <summary>Community posts: each language's newest post, when it is not the same post for both.</summary>
+        public IReadOnlyDictionary<string, SocialPreviewSide> ByLanguage { get; set; } = new Dictionary<string, SocialPreviewSide>();
+    }
+
+    /// <summary>One language's copy of a community post in the preview.</summary>
+    public sealed class SocialPreviewSide
+    {
+        public string? Text { get; set; }
+        public int? Images { get; set; }
+        public string? Cover { get; set; }
+        public IReadOnlyDictionary<string, string>? Card { get; set; }
     }
 
     /// <summary>The channel's newest items, for the Post text preview.</summary>
@@ -512,6 +616,10 @@ namespace AlUmmahNow.CoreBridge.Studio
     {
         public IReadOnlyDictionary<string, string> Channel { get; set; } = new Dictionary<string, string>();
         public IReadOnlyDictionary<string, string> ChannelUrl { get; set; } = new Dictionary<string, string>();
+
+        /// <summary>The channel page's link-preview image per language: the sample's card (the sample links to the channel).</summary>
+        public IReadOnlyDictionary<string, string> ChannelCard { get; set; } = new Dictionary<string, string>();
+
         public IReadOnlyDictionary<string, SocialPreviewItem> Items { get; set; } = new Dictionary<string, SocialPreviewItem>();
 
         internal static IReadOnlyDictionary<string, string> Langs(JsonElement e, string name)
@@ -527,6 +635,9 @@ namespace AlUmmahNow.CoreBridge.Studio
             return map;
         }
 
+        private static IReadOnlyDictionary<string, string>? LangsOrNull(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var o) && o.ValueKind == JsonValueKind.Object ? Langs(e, name) : null;
+
         internal static SocialPreview? Read(JsonElement e)
         {
             if (e.ValueKind != JsonValueKind.Object) return null;
@@ -536,10 +647,28 @@ namespace AlUmmahNow.CoreBridge.Studio
                 foreach (var p in all.EnumerateObject())
                 {
                     if (p.Value.ValueKind != JsonValueKind.Object) continue;
-                    items[p.Name] = new SocialPreviewItem { Title = Langs(p.Value, "title"), Text = J.Str(p.Value, "text"), Url = Langs(p.Value, "url") };
+                    var sides = new Dictionary<string, SocialPreviewSide>();
+                    if (p.Value.TryGetProperty("byLanguage", out var by) && by.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var l in by.EnumerateObject())
+                        {
+                            if (l.Value.ValueKind != JsonValueKind.Object) continue;
+                            sides[l.Name] = new SocialPreviewSide { Text = J.Str(l.Value, "text"), Images = (int?)J.LongOrNull(l.Value, "images"), Cover = J.Str(l.Value, "cover"), Card = LangsOrNull(l.Value, "card") };
+                        }
+                    }
+                    items[p.Name] = new SocialPreviewItem
+                    {
+                        Title = Langs(p.Value, "title"),
+                        Text = J.Str(p.Value, "text"),
+                        Url = Langs(p.Value, "url"),
+                        Images = (int)J.Long(p.Value, "images"),
+                        Cover = J.Str(p.Value, "cover"),
+                        Card = LangsOrNull(p.Value, "card"),
+                        ByLanguage = sides,
+                    };
                 }
             }
-            return new SocialPreview { Channel = Langs(e, "channel"), ChannelUrl = Langs(e, "channelUrl"), Items = items };
+            return new SocialPreview { Channel = Langs(e, "channel"), ChannelUrl = Langs(e, "channelUrl"), ChannelCard = Langs(e, "channelCard"), Items = items };
         }
     }
 

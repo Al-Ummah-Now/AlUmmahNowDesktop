@@ -130,6 +130,13 @@ for theme in dark light; do
   # Social: accounts, a Telegram code, a browser connection, the Post text cut for X, recent posts, a new webhook.
   shot social "" $lang $theme 1440x900; shot social social-telegram $lang $theme 1440x900; shot social social-browser $lang $theme 1440x900
   shot social social-templates $lang $theme 1440x900; shot social social-deliveries $lang $theme 1440x900; shot social social-webhooks $lang $theme 1440x900
+  # Post text, the cover each network gets (#2590), dark: Telegram's photo with its caption, the photo then the text as
+  # a reply (a post longer than a caption), Bluesky's uploaded card and Mastodon's card from the page's link preview.
+  if [[ $theme == dark ]]; then
+    shot social social-cover $lang $theme 1440x900; shot social social-cover-reply $lang $theme 1440x900
+    shot social social-cover-bluesky $lang $theme 1440x900; shot social social-cover-mastodon $lang $theme 1440x900
+    shot social social-cover-reply $lang $theme 1024x820
+  fi
   shot social "" $lang $theme 1024x820
   # Site: the settings, the menu, search engines with a new redirect, a new page, own domains, the page editor.
   shot site "" $lang $theme 1440x900; shot site site-menu $lang $theme 1440x900; shot site site-seo $lang $theme 1440x900
