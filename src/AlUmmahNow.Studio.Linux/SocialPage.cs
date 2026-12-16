@@ -671,7 +671,7 @@ public sealed class SocialPage
             var frame = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
             frame.AddCssClass("card");
             frame.SetOverflow(Gtk.Overflow.Hidden);
-            frame.Append(PreviewPicture(photo.Image!, _l["studio.social.templates.shape.cover"]));
+            frame.Append(PreviewPicture(photo.Image!, _l["studio.social.templates.shape.cover"], card: false));
             if (!photo.Reply)
             {
                 var caption = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
@@ -700,7 +700,7 @@ public sealed class SocialPage
             var frame = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
             frame.AddCssClass("card");
             frame.SetOverflow(Gtk.Overflow.Hidden);
-            frame.Append(PreviewPicture(first, ""));
+            frame.Append(PreviewPicture(first, "", card: false));
             box.Append(frame);
         }
         var foot = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -737,7 +737,7 @@ public sealed class SocialPage
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
         card.AddCssClass("card");
         card.SetOverflow(Gtk.Overflow.Hidden);
-        if (image != null) card.Append(PreviewPicture(image, ""));
+        if (image != null) card.Append(PreviewPicture(image, "", card: true));
         var words = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
         words.AddCssClass("aun-pad");
         var host = SocialViewModel.LinkHost(url);
@@ -764,16 +764,30 @@ public sealed class SocialPage
     private static readonly Dictionary<string, Gdk.Texture> Pictures = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// A preview picture, whole and as wide as its card: it takes the height its own shape gives at that width (a cover
-    /// 16:9, a page's card 1200x630), as the networks show it. Shown once it loads, never as a broken or empty box (a
-    /// cover still being made).
+    /// A preview picture as wide as its card, its height following that width the way the networks show it: a photo
+    /// whole at its own shape (a cover 16:9), a link card at 1200x630. Shown once it loads, never as a broken or empty
+    /// box (a cover still being made).
     /// </summary>
-    private static Gtk.Widget PreviewPicture(string url, string name)
+    private static Gtk.Widget PreviewPicture(string url, string name, bool card)
     {
         var picture = Gtk.Picture.New();
-        picture.SetContentFit(Gtk.ContentFit.Contain);
+        picture.SetContentFit(card ? Gtk.ContentFit.Cover : Gtk.ContentFit.Contain);
         picture.SetCanShrink(true);
         picture.SetHexpand(true);
+        // GtkPicture that can shrink asks for no height of its own, so a box gives it none: the height is set from the
+        // width it gets, each frame (the same pattern as the Videos grid's thumbnails).
+        var lastWidth = 0;
+        picture.AddTickCallback((_, _) =>
+        {
+            var width = picture.GetWidth();
+            var paintable = picture.GetPaintable();
+            if (width <= 0 || width == lastWidth || paintable == null) return true;
+            lastWidth = width;
+            var ratio = card ? 630.0 / 1200.0
+                : paintable.GetIntrinsicWidth() > 0 ? (double)paintable.GetIntrinsicHeight() / paintable.GetIntrinsicWidth() : 9.0 / 16.0;
+            picture.SetSizeRequest(-1, (int)Math.Round(width * ratio));
+            return true;
+        });
         if (name.Length > 0) picture.SetAlternativeText(name);
         if (Pictures.TryGetValue(url, out var known))
         {
