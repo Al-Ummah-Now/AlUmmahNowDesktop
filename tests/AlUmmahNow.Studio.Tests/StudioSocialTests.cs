@@ -395,12 +395,27 @@ public sealed class StudioSocialTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task EachDemoColumnShowsItsOwnLanguagesTextAndCoverWhateverStudiosLanguage()
+    {
+        // Studio in Arabic: the English column still previews the English post on the English cover, as the API sends it
+        var (_, vm, _) = await CreateAsync("ar");
+        vm.PickPreview("post", "en", "telegram");
+        var en = vm.PostPreview("post", "en", "Sample");
+        Assert.Equal("file:///demo/thumb-1.jpg", en.Shape!.Image);
+        Assert.StartsWith("This week's question", en.Values["text"]);
+        vm.PickPreview("video", "ar", "mastodon");
+        Assert.Equal("file:///demo/thumb-1.ar.jpg", vm.PostPreview("video", "ar", "Sample").Shape!.Image);
+        vm.PickPreview("post", "ar", "telegram");
+        Assert.StartsWith("سؤال هذا الأسبوع", vm.PostPreview("post", "ar", "Sample").Values["text"]);
+    }
+
     // ---------------------------------------------------------------- View model
 
     private async Task<(StudioShellViewModel Shell, SocialViewModel Vm, Scripted Api)> CreateAsync(string language = "en", Func<string, object[], Task<bool>>? confirm = null, Gate? gate = null)
     {
         var shell = new StudioShellViewModel(_accounts, new StudioApiClient(_transport), new FeaturesClient(_transport));
-        var api = new Scripted(new DemoStudioSocial(language, () => Now, i => "file:///demo/thumb-" + (i + 1) + ".jpg"));
+        var api = new Scripted(new DemoStudioSocial(language, () => Now, (i, l) => "file:///demo/thumb-" + (i + 1) + (l == "ar" ? ".ar" : "") + ".jpg"));
         var vm = new SocialViewModel(shell, api, gate != null ? gate.WaitAsync : (_, _) => Task.CompletedTask)
         {
             Confirm = confirm ?? ((_, _) => Task.FromResult(true)),

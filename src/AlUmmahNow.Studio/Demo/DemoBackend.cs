@@ -122,7 +122,7 @@ public sealed class DemoTransport : IApiTransport
         _off = new HashSet<string>(featuresOff ?? Array.Empty<string>(), StringComparer.Ordinal);
         _thumbs = thumbnailFolder;
         _language = language;
-        Avatar = withAvatars ? Thumbnail(0) : null;
+        Avatar = withAvatars ? Thumbnail(0, _language) : null;
         // A hand-made library, like a real channel's: original title plus the creator's per-language titles (the API's
         // titleLocalized), the category the subject belongs to, and uneven views, lengths and upload days. The second
         // video was just uploaded and is still processing, so it has no views yet.
@@ -162,11 +162,11 @@ public sealed class DemoTransport : IApiTransport
             ["likesCount"] = v.Likes,
             ["commentsCount"] = v.Comments,
             ["duration"] = v.Seconds,
-            ["thumbnailUrl"] = Thumbnail(i),
+            ["thumbnailUrl"] = Thumbnail(i, _language),
             ["dateCreated"] = v.Created,
         }).ToList();
         _owner = owner;
-        if (owner) _videos = DemoOwnerChannel.Videos(Ago, s => Thumbnail(s % videos.Length), _today);
+        if (owner) _videos = DemoOwnerChannel.Videos(Ago, s => Thumbnail(s % videos.Length, _language), _today);
         if (!withDeleted) return;
         var deleted = new[]
         {
@@ -555,14 +555,17 @@ public sealed class DemoTransport : IApiTransport
     public string? Avatar { get; }
 
     /// <summary>The demo video's thumbnail (0-based), shared with the demo playlists.</summary>
-    public string? ThumbnailFor(int index) => Thumbnail(index);
+    public string? ThumbnailFor(int index) => Thumbnail(index, _language);
 
-    private string? Thumbnail(int index)
+    /// <summary>The demo video's thumbnail in a given language, whatever language Studio is in (Social's preview columns).</summary>
+    public string? ThumbnailFor(int index, string language) => Thumbnail(index, language);
+
+    private string? Thumbnail(int index, string language)
     {
         if (string.IsNullOrEmpty(_thumbs)) return null;
-        var localized = Path.Combine(_thumbs, $"thumb-{index + 1}.{_language}.jpg");
+        var localized = Path.Combine(_thumbs, $"thumb-{index + 1}.{language}.jpg");
         var english = Path.Combine(_thumbs, $"thumb-{index + 1}.jpg");
-        var path = _language != "en" && File.Exists(localized) ? localized : english;
+        var path = language != "en" && File.Exists(localized) ? localized : english;
         return File.Exists(path) ? new Uri(Path.GetFullPath(path)).AbsoluteUri : null;
     }
 
