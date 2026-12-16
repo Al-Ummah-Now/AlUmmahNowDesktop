@@ -67,23 +67,23 @@ internal sealed class DuplicatesPage
         _tabs.SelectionChanged += (_, _) =>
         {
             if (!_syncing && _tabs.SelectedItem?.Tag is DuplicatesTab tab && tab != _vm.Tab)
-                _ = _vm.SetTabAsync(tab);
+                Ui.Observe(_vm.SetTabAsync(tab), "SetTabAsync");
         };
         topBar.Children.Add(_tabs);
 
         _lastScanned.VerticalAlignment = VerticalAlignment.Center;
         topBar.Children.Add(_lastScanned);
 
-        _scanBtn = Ui.Button(l["duplicates.scanNow"], () => _ = _vm.StartScanAsync(), id: "DuplicatesScanNow");
+        _scanBtn = Ui.Button(l["duplicates.scanNow"], () => _vm.StartScanAsync(), id: "DuplicatesScanNow");
         topBar.Children.Add(_scanBtn);
 
-        _bulkBtn = Ui.Button(l["duplicates.removeAllExact"], () => _ = _vm.OpenBulkPreviewAsync(), accent: true, id: "DuplicatesBulkExact");
+        _bulkBtn = Ui.Button(l["duplicates.removeAllExact"], () => _vm.OpenBulkPreviewAsync(), accent: true, id: "DuplicatesBulkExact");
         topBar.Children.Add(_bulkBtn);
         _page.Children.Add(topBar);
 
         _page.Children.Add(_jobs);
         _page.Children.Add(_error);
-        _retryList = Ui.Button(l["duplicates.retry"], () => _ = _vm.Tab == DuplicatesTab.Trash ? _vm.LoadTrashAsync() : _vm.LoadGroupsAsync(), id: "DuplicatesRetry");
+        _retryList = Ui.Button(l["duplicates.retry"], () => _vm.Tab == DuplicatesTab.Trash ? _vm.LoadTrashAsync() : _vm.LoadGroupsAsync(), id: "DuplicatesRetry");
         _page.Children.Add(_retryList);
         _page.Children.Add(_bulkHost);
 
@@ -99,7 +99,7 @@ internal sealed class DuplicatesPage
         _confidenceDrop.SelectionChanged += (_, _) =>
         {
             if (_syncing || _confidenceDrop.SelectedIndex < 0 || _confidenceDrop.SelectedIndex >= Confidences.Length) return;
-            _ = _vm.SetConfidenceFilterAsync(Confidences[_confidenceDrop.SelectedIndex]);
+            Ui.Observe(_vm.SetConfidenceFilterAsync(Confidences[_confidenceDrop.SelectedIndex]), "SetConfidenceFilterAsync");
         };
         _filters.Children.Add(_confidenceDrop);
 
@@ -109,7 +109,7 @@ internal sealed class DuplicatesPage
         _channelDrop.SelectionChanged += (_, _) =>
         {
             if (_syncing || _channelDrop.SelectedIndex < 0 || _channelDrop.SelectedIndex >= _channelFilterIds.Count) return;
-            _ = _vm.SetChannelFilterAsync(_channelFilterIds[_channelDrop.SelectedIndex]);
+            Ui.Observe(_vm.SetChannelFilterAsync(_channelFilterIds[_channelDrop.SelectedIndex]), "SetChannelFilterAsync");
         };
         _filters.Children.Add(_channelDrop);
         _page.Children.Add(_filters);
@@ -117,7 +117,7 @@ internal sealed class DuplicatesPage
         _page.Children.Add(_status);
         _page.Children.Add(_contentHost);
 
-        _loadMore = Ui.Button(l["duplicates.loadMore"], () => _ = _vm.Tab == DuplicatesTab.Trash ? _vm.LoadTrashAsync(more: true) : _vm.LoadGroupsAsync(more: true), id: "DuplicatesLoadMore");
+        _loadMore = Ui.Button(l["duplicates.loadMore"], () => _vm.Tab == DuplicatesTab.Trash ? _vm.LoadTrashAsync(more: true) : _vm.LoadGroupsAsync(more: true), id: "DuplicatesLoadMore");
         _loadMore.HorizontalAlignment = HorizontalAlignment.Center;
         _page.Children.Add(_loadMore);
 
@@ -235,7 +235,7 @@ internal sealed class DuplicatesPage
             row.Children.Add(bar);
             if (_vm.CanRetryFailedJob)
             {
-                var retry = Ui.Button(_l["duplicates.retry"], () => _ = _vm.RetryFailedJobAsync(), id: "DuplicatesJobRetry");
+                var retry = Ui.Button(_l["duplicates.retry"], () => _vm.RetryFailedJobAsync(), id: "DuplicatesJobRetry");
                 retry.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetColumn(retry, 1);
                 row.Children.Add(retry);
@@ -276,7 +276,7 @@ internal sealed class DuplicatesPage
 
         var footer = Ui.Row();
         footer.Children.Add(Ui.Button(_l["common.cancel"], () => _vm.CloseBulkPreview(), id: "DuplicatesBulkCancel"));
-        var confirm = Ui.Button(_l["duplicates.moveToTrash"], () => _ = _vm.ConfirmBulkRemoveAsync(), accent: true, id: "DuplicatesBulkConfirm");
+        var confirm = Ui.Button(_l["duplicates.moveToTrash"], () => _vm.ConfirmBulkRemoveAsync(), accent: true, id: "DuplicatesBulkConfirm");
         confirm.IsEnabled = _vm.CanConfirmBulkRemove;
         footer.Children.Add(confirm);
 
@@ -312,7 +312,7 @@ internal sealed class DuplicatesPage
         var actions = Ui.Row();
         actions.Children.Add(Ui.Button(
             _l["duplicates.compareVideos"],
-            () => _ = _vm.OpenGroupAsync(group.Id),
+            () => _vm.OpenGroupAsync(group.Id),
             accent: true,
             name: _l["duplicates.compareVideos"] + ": " + group.Keeper.TitleFor(_l.Language),
             id: "DuplicateCompare-" + group.Id));
@@ -329,14 +329,14 @@ internal sealed class DuplicatesPage
         signalText.VerticalAlignment = VerticalAlignment.Center;
         bar.Children.Add(signalText);
 
-        var dismiss = Ui.Button(_l["duplicates.notDuplicates"], () => _ = _vm.DismissAsync(), id: "DuplicatesNotDuplicates");
+        var dismiss = Ui.Button(_l["duplicates.notDuplicates"], () => _vm.DismissAsync(), id: "DuplicatesNotDuplicates");
         dismiss.IsEnabled = _vm.CanDismiss;
         bar.Children.Add(dismiss);
 
         var removeLabel = _vm.SelectedRemoveCount > 0
             ? _l["duplicates.moveToTrash"] + " (" + _l.Number(_vm.SelectedRemoveCount) + ")"
             : _l["duplicates.moveToTrash"];
-        var removeBtn = Ui.Button(removeLabel, () => _ = _vm.RemoveSelectedAsync(), accent: true, name: _l["duplicates.moveToTrash"], id: "DuplicatesMoveToTrash");
+        var removeBtn = Ui.Button(removeLabel, () => _vm.RemoveSelectedAsync(), accent: true, name: _l["duplicates.moveToTrash"], id: "DuplicatesMoveToTrash");
         removeBtn.IsEnabled = _vm.CanRemoveSelected;
         bar.Children.Add(removeBtn);
         box.Children.Add(bar);
@@ -463,12 +463,12 @@ internal sealed class DuplicatesPage
 
             if (isPinned && _vm.CanKeepOrDismiss)
             {
-                footer.Children.Add(Ui.Button(_l["duplicates.clearPin"], () => _ = _vm.ClearPinAsync(), id: "DuplicateClearPin-" + member.Id));
+                footer.Children.Add(Ui.Button(_l["duplicates.clearPin"], () => _vm.ClearPinAsync(), id: "DuplicateClearPin-" + member.Id));
             }
         }
         else if (_vm.CanKeepOrDismiss)
         {
-            footer.Children.Add(Ui.Button(_l["duplicates.keepThisOne"], () => _ = _vm.KeepAsync(member.Id), name: _l["duplicates.keepThisOne"] + ": " + member.TitleFor(_l.Language), id: "DuplicateKeep-" + member.Id));
+            footer.Children.Add(Ui.Button(_l["duplicates.keepThisOne"], () => _vm.KeepAsync(member.Id), name: _l["duplicates.keepThisOne"] + ": " + member.TitleFor(_l.Language), id: "DuplicateKeep-" + member.Id));
         }
 
         if (!isKeeper)
@@ -569,7 +569,7 @@ internal sealed class DuplicatesPage
         grid.Children.Add(info);
 
         var actions = Ui.Row();
-        var restore = Ui.Button(_l["duplicates.restore"], () => _ = _vm.RestoreAsync(item), accent: true, name: _l["duplicates.restore"] + ": " + item.Video.TitleFor(_l.Language), id: "DuplicateRestore-" + item.Video.Id);
+        var restore = Ui.Button(_l["duplicates.restore"], () => _vm.RestoreAsync(item), accent: true, name: _l["duplicates.restore"] + ": " + item.Video.TitleFor(_l.Language), id: "DuplicateRestore-" + item.Video.Id);
         restore.IsEnabled = item.CanRestore && _vm.RestoringVideoId == null;
         actions.Children.Add(restore);
         return LanternGlass.Card(grid, actions);

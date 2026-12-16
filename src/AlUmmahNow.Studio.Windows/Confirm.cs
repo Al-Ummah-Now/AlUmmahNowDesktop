@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -14,7 +15,6 @@ public static class Confirm
     {
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = direction,
             Title = title,
             Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap },
@@ -22,7 +22,7 @@ public static class Confirm
             CloseButtonText = cancelLabel,
             DefaultButton = ContentDialogButton.Close,
         };
-        return await LanternGlass.Dialog(dialog, destructive).ShowAsync() == ContentDialogResult.Primary;
+        return await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive), root) == ContentDialogResult.Primary;
     }
 
     /// <summary>A message with one button.</summary>
@@ -30,14 +30,13 @@ public static class Confirm
     {
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = direction,
             Title = title,
             Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap },
             CloseButtonText = closeLabel,
             DefaultButton = ContentDialogButton.Close,
         };
-        await LanternGlass.Dialog(dialog, destructive: false).ShowAsync();
+        await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root);
     }
 }
 

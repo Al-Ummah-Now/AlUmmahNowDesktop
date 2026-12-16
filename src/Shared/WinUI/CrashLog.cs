@@ -28,6 +28,16 @@ internal static class CrashLog
 
     public static void Capture(Exception exception) => _reports?.Capture(exception);
 
+    public static void Observe(Task? task, string operation)
+    {
+        if (task == null) return;
+        _ = TaskObservation.Observe(task, fault =>
+        {
+            Capture(fault);
+            Log.For("task").Error(operation, fault);
+        });
+    }
+
     public static void Write(string what, string? detail)
     {
         if (_path is not { } path) return;

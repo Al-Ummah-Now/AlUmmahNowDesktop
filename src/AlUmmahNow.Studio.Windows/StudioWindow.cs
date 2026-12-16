@@ -723,9 +723,9 @@ internal sealed class StudioWindow
         name.TextChanged += (_, _) => a.NewName = name.Text;
         form.Children.Add(name);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
-        var create = Action(_l["studio.noChannel.create"], () => _ = a.CreateAsync(), primary: true, id: "FirstChannelCreate");
+        var create = Action(_l["studio.noChannel.create"], () => Ui.Observe(a.CreateAsync(), "CreateAsync"), primary: true, id: "FirstChannelCreate");
         row.Children.Add(create);
-        row.Children.Add(Action(_l["studio.shell.retry"], () => _ = _shell.RetryAsync()));
+        row.Children.Add(Action(_l["studio.shell.retry"], () => Ui.Observe(_shell.RetryAsync(), "RetryAsync")));
         form.Children.Add(row);
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Foreground = LanternGlass.Res("StudioDangerBrush"), Visibility = Visibility.Collapsed };
         form.Children.Add(error);
@@ -739,7 +739,7 @@ internal sealed class StudioWindow
         a.PropertyChanged += (_, _) => Sync();
         name.KeyDown += (_, e) =>
         {
-            if (e.Key == global::Windows.System.VirtualKey.Enter && a.CanCreate) _ = a.CreateAsync();
+            if (e.Key == global::Windows.System.VirtualKey.Enter && a.CanCreate) Ui.Observe(a.CreateAsync(), "CreateAsync");
         };
         Sync();
         return form;
@@ -748,7 +748,7 @@ internal sealed class StudioWindow
     /// <summary>For CI screenshots: show the sign-out confirmation for the active account.</summary>
     public void AskSignOut()
     {
-        if (_shell.ActiveAccount is { } a) _ = SignOutAsync(a);
+        if (_shell.ActiveAccount is { } a) Ui.Observe(SignOutAsync(a), "SignOutAsync");
     }
 
     private void Render()
@@ -761,8 +761,8 @@ internal sealed class StudioWindow
             ShellState.Loading => Status(_l["studio.shell.loading"], null, new ProgressRing { IsActive = true }),
             ShellState.NoChannel => _channelActions != null
                 ? _noChannelView ??= Status(_l["studio.noChannel.title"], _l["studio.noChannel.body"], FirstChannelForm(_channelActions))
-                : Status(_l["studio.shell.noChannelTitle"], _l["studio.shell.noChannelBody"], Action(_l["studio.shell.retry"], () => _ = _shell.RetryAsync())),
-            ShellState.Error => Status(_l["studio.shell.errorTitle"], _shell.ErrorKey is { } e ? _l[e] : null, Action(_l["studio.shell.retry"], () => _ = _shell.RetryAsync())),
+                : Status(_l["studio.shell.noChannelTitle"], _l["studio.shell.noChannelBody"], Action(_l["studio.shell.retry"], () => Ui.Observe(_shell.RetryAsync(), "RetryAsync"))),
+            ShellState.Error => Status(_l["studio.shell.errorTitle"], _shell.ErrorKey is { } e ? _l[e] : null, Action(_l["studio.shell.retry"], () => Ui.Observe(_shell.RetryAsync(), "RetryAsync"))),
             ShellState.NeedsReauth => Status(_l["studio.shell.reauthTitle"], _l.Format("studio.shell.reauthBody", Localizer.Isolate(_shell.ActiveAccountName ?? "")), SignInActions()),
             _ => _studio,
         });
@@ -837,15 +837,15 @@ internal sealed class StudioWindow
     /// </summary>
     private FrameworkElement SignInActions()
     {
-        if (!_shell.PasskeysAvailable) return Action(_l["auth.signIn"], () => _ = _shell.SignInAsync(SignInMode.Default), primary: true, id: "SignIn");
-        var passkey = Action(_l["passkey.signIn"], () => _ = SignInWithPasskeyAsync(), primary: true, id: "SignInPasskey");
+        if (!_shell.PasskeysAvailable) return Action(_l["auth.signIn"], () => Ui.Observe(_shell.SignInAsync(SignInMode.Default), "SignInAsync"), primary: true, id: "SignIn");
+        var passkey = Action(_l["passkey.signIn"], () => Ui.Observe(SignInWithPasskeyAsync(), "SignInWithPasskeyAsync"), primary: true, id: "SignInPasskey");
         passkey.IsEnabled = !_shell.PasskeyBusy;
         passkey.HorizontalAlignment = HorizontalAlignment.Center;
         passkey.Loaded += (_, _) => passkey.Focus(FocusState.Programmatic);
         var other = new HyperlinkButton { Content = _l["passkey.otherWay"], HorizontalAlignment = HorizontalAlignment.Center, IsEnabled = !_shell.PasskeyBusy };
         AutomationProperties.SetAutomationId(other, "SignIn");
         AutomationProperties.SetName(other, _l["passkey.otherWay"]);
-        other.Click += (_, _) => _ = _shell.SignInAsync(SignInMode.Default);
+        other.Click += (_, _) => Ui.Observe(_shell.SignInAsync(SignInMode.Default), "SignInAsync");
         // In the card's footer, in Windows order: the passkey (primary) first, the other way after it, as
         // ContentDialog places Primary before Close. The root's FlowDirection mirrors this in Arabic, so the
         // passkey is on the left in English and on the right in Arabic.
@@ -966,25 +966,25 @@ internal sealed class StudioWindow
             menu.Children.Add(MenuHeading(_l[IdentityMenu.AccountsHeadingKey]));
             foreach (var r in people)
             {
-                var row = MenuRow(r, () => _ = _shell.SwitchAccountAsync(r.Id));
+                var row = MenuRow(r, () => Ui.Observe(_shell.SwitchAccountAsync(r.Id), "SwitchAccountAsync"));
                 AutomationProperties.SetName(row, _l.Join(_l.Format("studio.shell.switchTo", r.Name), r.Tag));
                 menu.Children.Add(row);
             }
         }
 
         menu.Children.Add(Separator());
-        menu.Children.Add(MenuAction(_l["studio.shell.addAccount"], "", null, () => _ = _shell.SignInAsync(SignInMode.AddAccount)));
+        menu.Children.Add(MenuAction(_l["studio.shell.addAccount"], "", null, () => Ui.Observe(_shell.SignInAsync(SignInMode.AddAccount), "SignInAsync")));
         var active = _shell.ActiveAccount;
         if (_shell.PasskeysAvailable && active != null && !active.NeedsReauth)
         {
-            var passkey = MenuAction(_l["passkey.add"], "", "AddPasskey", () => _ = AddPasskeyAsync());
+            var passkey = MenuAction(_l["passkey.add"], "", "AddPasskey", () => Ui.Observe(AddPasskeyAsync(), "AddPasskeyAsync"));
             passkey.IsEnabled = !_shell.PasskeyBusy;
             menu.Children.Add(passkey);
         }
 
         if (active != null)
         {
-            var signOut = MenuAction(_l.Format("studio.shell.signOutOf", _shell.NameOf(active)), "", "SignOut", () => _ = SignOutAsync(active));
+            var signOut = MenuAction(_l.Format("studio.shell.signOutOf", _shell.NameOf(active)), "", "SignOut", () => Ui.Observe(SignOutAsync(active), "SignOutAsync"));
             signOut.Foreground = LanternGlass.Res("StudioDangerBrush");
             menu.Children.Add(signOut);
         }

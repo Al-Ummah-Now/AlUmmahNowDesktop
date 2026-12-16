@@ -27,9 +27,9 @@ internal static class UpdateTestWatch
             Log(now);
             if (v.Step != UpdateStep.Ready || _wasReady || Hook("AUN_UPDATE_TEST_RECHECK") != "1") return;
             _wasReady = true;
-            _ = RecheckAsync(service);
+            CrashLog.Observe(RecheckAsync(service), "recheck updates in test watch");
         };
-        _ = BeginAsync(service);
+        CrashLog.Observe(BeginAsync(service), "begin update test watch");
     }
 
     private static async Task BeginAsync(UpdateService service)

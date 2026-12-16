@@ -130,34 +130,32 @@ public sealed class DesktopCrashReports
         var shown = exception;
         while (shown is AggregateException { InnerExceptions.Count: > 0 } aggregate) shown = aggregate.InnerExceptions[0];
 
-        if (exception is AggregateException)
+        (string Kind, string Message, string Stack)? aggregateFallback = null;
+        foreach (var fault in TaskFaults(exception))
         {
-            // A task can carry several exceptions. Search past stackless exceptions and wrappers.
-            foreach (var fault in TaskFaults(exception))
-            {
-                var faultStack = new StackTrace(fault, false);
-                if (faultStack.FrameCount > 0)
-                    return (fault.GetType().FullName ?? "Exception", fault.Message, faultStack.ToString());
-            }
+            var stack = new StackTrace(fault, false);
+            if (stack.FrameCount == 0) continue;
+            var description = (fault.GetType().FullName ?? "Exception", fault.Message, stack.ToString());
+            if (fault is not AggregateException) return description;
+            aggregateFallback ??= description;
         }
 
-        return (shown.GetType().FullName ?? "Exception", shown.Message, new StackTrace(exception, false).ToString());
+        return aggregateFallback ?? (shown.GetType().FullName ?? "Exception", shown.Message, "");
     }
 
     private static IEnumerable<Exception> TaskFaults(Exception exception)
     {
+        yield return exception;
         if (exception is AggregateException aggregate)
         {
             foreach (var child in aggregate.InnerExceptions)
                 foreach (var fault in TaskFaults(child))
                     yield return fault;
         }
-        else
+        else if (exception.InnerException is { } inner)
         {
-            yield return exception;
-            if (exception.InnerException is { } inner)
-                foreach (var fault in TaskFaults(inner))
-                    yield return fault;
+            foreach (var fault in TaskFaults(inner))
+                yield return fault;
         }
     }
 

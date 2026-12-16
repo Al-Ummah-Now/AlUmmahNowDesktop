@@ -230,7 +230,7 @@ internal sealed class UploadPage
         RenderError();
         RenderTemplates();
         RenderCategoryNote();
-        _ = _vm.LoadTemplatesAsync();
+        Ui.Observe(_vm.LoadTemplatesAsync(), "LoadTemplatesAsync");
     }
 
     public Grid Root { get; }
@@ -355,7 +355,7 @@ internal sealed class UploadPage
 
         if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         if (id != null) AutomationProperties.SetAutomationId(b, id);
-        b.Click += async (_, _) => await click();
+        b.Click += (_, _) => Ui.Observe(click(), id ?? "upload button action");
         return b;
     }
 
@@ -954,7 +954,7 @@ internal sealed class UploadPage
                 AutomationProperties.SetName(button, l.Format("studio.upload.thumbnail.useFrame", l.Percent(position / 100.0)));
                 AutomationProperties.SetAutomationId(button, "ThumbnailFrame" + position);
                 ToolTipService.SetToolTip(button, l.Format("studio.upload.thumbnail.frameAt", l.Percent(position / 100.0)));
-                button.Click += (_, _) => _ = vm.PickFrameAsync(_path, percent);
+                button.Click += (_, _) => Ui.Observe(vm.PickFrameAsync(_path, percent), "PickFrameAsync");
                 _frameButtons[position] = button;
                 frames.Children.Add(button);
             }
@@ -968,7 +968,7 @@ internal sealed class UploadPage
                 VerticalScrollMode = ScrollMode.Disabled,
             });
             var actions = new WrapRow();
-            actions.Children.Add(Ui.Button(l["studio.upload.thumbnail.choose"], () => _ = PickImageAsync(), id: "ThumbnailImage"));
+            actions.Children.Add(Ui.Button(l["studio.upload.thumbnail.choose"], () => PickImageAsync(), id: "ThumbnailImage"));
             actions.Children.Add(Ui.Button(l["studio.upload.thumbnail.clear"], () => vm.ClearThumbnail(_path), id: "ThumbnailClear"));
             details.Children.Add(actions);
             details.Children.Add(Ui.Text(l["studio.upload.thumbnail.requirements"], dim: true));
@@ -1076,8 +1076,14 @@ internal sealed class UploadPage
         private async Task ShowFramesAsync()
         {
             Ui.Status(_framesNote, _page._l["studio.upload.thumbnail.reading"]);
-            await Task.WhenAll(_frameButtons.Select(b => ShowFrameAsync(b.Key, b.Value)));
-            Ui.Status(_framesNote, null);
+            try
+            {
+                await Task.WhenAll(_frameButtons.Select(b => ShowFrameAsync(b.Key, b.Value)));
+            }
+            finally
+            {
+                Ui.Status(_framesNote, null);
+            }
         }
 
         private async Task ShowFrameAsync(int position, ToggleButton button)
@@ -1297,14 +1303,14 @@ internal sealed class UploadPage
             var l = _page._l;
             var b = new Button { Content = l["studio.upload.cancel"] };
             AutomationProperties.SetName(b, l["studio.upload.cancel"] + ": " + item.Title);
-            b.Click += async (_, _) =>
+            b.Click += (_, _) => Ui.Observe(async () =>
             {
                 if (_page._root() is not { } root) return;
                 if (await Confirm.AskAsync(root, _page._direction, l.Format("studio.upload.cancelTitle", Localizer.Isolate(item.Title)), l["studio.upload.cancelBody"], l["studio.upload.cancelConfirm"], l["studio.upload.keepUploading"]))
                 {
                     await _page._vm.CancelAsync(_id);
                 }
-            };
+            }, "confirm upload cancellation");
             return b;
         }
     }

@@ -89,7 +89,7 @@ internal sealed class DesignView
         _loading = Ui.Text(l["state.loading"], dim: true);
         page.Children.Add(_loading);
         _failed.Children.Add(Ui.Text(l["studio.design.loadFailed"]));
-        _failed.Children.Add(Ui.Button(l["studio.design.retry"], () => _ = vm.LoadAsync(true)));
+        _failed.Children.Add(Ui.Button(l["studio.design.retry"], () => vm.LoadAsync(true)));
         page.Children.Add(_failed);
 
         // Without the entitlement: what the Upgrade page offers
@@ -124,7 +124,7 @@ internal sealed class DesignView
         ToolTipService.SetToolTip(_undo, l["studio.design.undoChange"]);
         Grid.SetColumn(_undo, 1);
         barRow.Children.Add(_undo);
-        _publish = Ui.Button(l["studio.design.publish"], () => _ = vm.PublishAsync(), accent: true, id: "DesignPublish");
+        _publish = Ui.Button(l["studio.design.publish"], () => vm.PublishAsync(), accent: true, id: "DesignPublish");
         Grid.SetColumn(_publish, 2);
         barRow.Children.Add(_publish);
         _bar = new Border
@@ -138,11 +138,11 @@ internal sealed class DesignView
         };
         _ready.Children.Add(_bar);
 
-        _conflict.ActionButton = Ui.Button(l["studio.design.reload"], () => _ = vm.LoadAsync(true));
+        _conflict.ActionButton = Ui.Button(l["studio.design.reload"], () => vm.LoadAsync(true));
         _ready.Children.Add(_conflict);
 
         // "Your channel design is published", with Undo publish for ten seconds
-        _undoPublish = Ui.Button(l["studio.design.undoPublish"], () => _ = vm.UndoPublishAsync(), id: "DesignUndoPublish");
+        _undoPublish = Ui.Button(l["studio.design.undoPublish"], () => vm.UndoPublishAsync(), id: "DesignUndoPublish");
         _published.ActionButton = _undoPublish;
         _published.IsClosable = true;
         _published.CloseButtonClick += (_, _) => vm.DismissPublished();
@@ -779,7 +779,7 @@ internal sealed class DesignView
             else
             {
                 var version = h.Version;
-                var restore = Ui.Button(_l["studio.design.restore"], () => _ = _vm.RestoreAsync(version), name: _l["studio.design.restore"] + " " + _l.Format("studio.design.historyVersion", version));
+                var restore = Ui.Button(_l["studio.design.restore"], () => _vm.RestoreAsync(version), name: _l["studio.design.restore"] + " " + _l.Format("studio.design.historyVersion", version));
                 restore.IsEnabled = !_vm.IsPublishing;
                 action = restore;
             }

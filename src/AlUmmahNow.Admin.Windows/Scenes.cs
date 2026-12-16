@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 #if DEMO_HOOKS
 using AlUmmahNow.Admin.Review;
 
@@ -59,10 +60,10 @@ internal static class Scenes
             case "reason":
                 await w.OpenAsync("rev-001");
                 // Opens the reason dialog and leaves it up for the screenshot.
-                _ = w.RunAsync(ReviewCommand.Reject);
+                CrashLog.Observe(w.RunAsync(ReviewCommand.Reject), "RunAsync");
                 return "reason=open";
             case "keys":
-                _ = w.RunAsync(ReviewCommand.Help);
+                CrashLog.Observe(w.RunAsync(ReviewCommand.Help), "RunAsync");
                 return "keys=open";
             case "signedout":
                 // The sign-in screen: "Sign in with a passkey" and "Sign in another way".
@@ -70,7 +71,7 @@ internal static class Scenes
                 return "signedout";
             case "addpasskey":
                 // Leaves the "Passkey added" dialog up for the screenshot.
-                _ = w.AddPasskeyAsync();
+                CrashLog.Observe(w.AddPasskeyAsync(), "AddPasskeyAsync");
                 return "addpasskey=open";
             case "notstaff":
             case "locked":

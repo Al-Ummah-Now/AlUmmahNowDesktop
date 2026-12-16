@@ -87,11 +87,11 @@ internal sealed class StudioPermissionsPage
         {
             if (_syncing) return;
             _vm.InviteWho = _who.Text;
-            _ = _vm.TypedAsync(_who.Text);
+            Ui.Observe(_vm.TypedAsync(_who.Text), "TypedAsync");
         };
         _who.KeyDown += (_, e) =>
         {
-            if (e.Key == global::Windows.System.VirtualKey.Enter) _ = _vm.InviteAsync();
+            if (e.Key == global::Windows.System.VirtualKey.Enter) Ui.Observe(_vm.InviteAsync(), "InviteAsync");
         };
         _inviteRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _inviteRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -253,7 +253,7 @@ internal sealed class StudioPermissionsPage
         roleField.Children.Add(Roles(_vm.Grantable, _vm.InviteRole, _l["studio.team.roleLabel"], "TeamInviteRole", r => _vm.InviteRole = r));
         Grid.SetColumn(roleField, 1);
         _inviteRow.Children.Add(roleField);
-        _send = Ui.Button(_vm.Busy == "invite" ? _l["studio.team.inviting"] : _l["studio.team.invite"], () => _ = _vm.InviteAsync(), accent: true, id: "TeamInviteSend");
+        _send = Ui.Button(_vm.Busy == "invite" ? _l["studio.team.inviting"] : _l["studio.team.invite"], () => _vm.InviteAsync(), accent: true, id: "TeamInviteSend");
         _send.VerticalAlignment = VerticalAlignment.Bottom;
         _send.IsEnabled = _vm.CanInvite;
         Grid.SetColumn(_send, 2);
@@ -302,7 +302,7 @@ internal sealed class StudioPermissionsPage
         if (_vm.LoadErrorKey is { } error)
         {
             _team.Children.Add(Error(_l[error]));
-            _team.Children.Add(Ui.Button(_l["studio.team.retry"], () => _ = _vm.LoadAsync(), id: "TeamRetry"));
+            _team.Children.Add(Ui.Button(_l["studio.team.retry"], () => _vm.LoadAsync(), id: "TeamRetry"));
             return;
         }
 
@@ -331,7 +331,7 @@ internal sealed class StudioPermissionsPage
                 var face = LanternGlass.Avatar(Initials.For(who), null, 36, person: true);
                 if (_vm.CanCancel(invite))
                 {
-                    var cancel = Ui.Button(_l["studio.team.cancelInvite"], () => _ = _vm.CancelInviteAsync(invite),
+                    var cancel = Ui.Button(_l["studio.team.cancelInvite"], () => _vm.CancelInviteAsync(invite),
                         name: _l.Format("studio.team.cancelInviteLabel", who), id: "TeamInviteCancel-" + invite.Id);
                     cancel.IsEnabled = _vm.Busy == null;
                     pending.Children.Add(Row(face, text, cancel));
@@ -349,7 +349,7 @@ internal sealed class StudioPermissionsPage
 
         if (!_vm.IsOwner && team.Members.Any(m => m.IsYou))
         {
-            var leave = Ui.Button(_l["studio.team.leave"], () => _ = _vm.LeaveAsync(), id: "TeamLeave");
+            var leave = Ui.Button(_l["studio.team.leave"], () => _vm.LeaveAsync(), id: "TeamLeave");
             leave.Foreground = Ui.Brush("SystemFillColorCriticalBrush");
             leave.IsEnabled = _vm.Busy == null;
             _team.Children.Add(leave);
@@ -397,10 +397,10 @@ internal sealed class StudioPermissionsPage
         {
             var role = Roles(_vm.Grantable, member.Role, _l.Format("studio.team.changeRole", name), "TeamMemberRole-" + member.UserId, r =>
             {
-                if (r != member.Role) _ = _vm.ChangeRoleAsync(member, r);
+                if (r != member.Role) Ui.Observe(_vm.ChangeRoleAsync(member, r), "ChangeRoleAsync");
             });
             role.IsEnabled = _vm.Busy == null;
-            var remove = Ui.Button(_l["studio.team.remove"], () => _ = _vm.RemoveAsync(member, _l), name: _l.Format("studio.team.removeLabel", name), id: "TeamMemberRemove-" + member.UserId);
+            var remove = Ui.Button(_l["studio.team.remove"], () => _vm.RemoveAsync(member, _l), name: _l.Format("studio.team.removeLabel", name), id: "TeamMemberRemove-" + member.UserId);
             remove.Foreground = Ui.Brush("SystemFillColorCriticalBrush");
             remove.IsEnabled = _vm.Busy == null;
             row = Row(face, text, role, remove);
@@ -427,7 +427,7 @@ internal sealed class StudioPermissionsPage
         else if (_vm.ActivityFailed && _vm.Activity.Count == 0)
         {
             card.Children.Add(Error(_l["studio.team.error.loadFailed"]));
-            card.Children.Add(Ui.Button(_l["studio.team.retry"], () => _ = _vm.LoadActivityAsync(null), id: "ActivityRetry"));
+            card.Children.Add(Ui.Button(_l["studio.team.retry"], () => _vm.LoadActivityAsync(null), id: "ActivityRetry"));
         }
         else if (_vm.ActivityLoaded && _vm.Activity.Count == 0)
         {
@@ -447,7 +447,7 @@ internal sealed class StudioPermissionsPage
             if (_vm.ActivityFailed) card.Children.Add(Error(_l["studio.team.error.loadFailed"]));
             if (_vm.ActivityCursor != null)
             {
-                var more = Ui.Button(_vm.ActivityLoading ? _l["studio.team.activityLoading"] : _l["studio.team.loadMore"], () => _ = _vm.MoreActivityAsync(), id: "ActivityMore");
+                var more = Ui.Button(_vm.ActivityLoading ? _l["studio.team.activityLoading"] : _l["studio.team.loadMore"], () => _vm.MoreActivityAsync(), id: "ActivityMore");
                 more.IsEnabled = !_vm.ActivityLoading;
                 card.Children.Add(more);
             }

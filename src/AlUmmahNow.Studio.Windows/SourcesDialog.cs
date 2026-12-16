@@ -45,10 +45,10 @@ internal sealed class SourcesDialog
         {
             if (e.Key != global::Windows.System.VirtualKey.Enter) return;
             e.Handled = true;
-            _ = vm.SearchAsync();
+            Ui.Observe(vm.SearchAsync(), "SearchAsync");
         };
         row.Children.Add(topic);
-        _search = Ui.Button(l["studio.sources.search"], () => _ = vm.SearchAsync(), accent: true, id: "SourcesSearch");
+        _search = Ui.Button(l["studio.sources.search"], () => vm.SearchAsync(), accent: true, id: "SourcesSearch");
         _search.VerticalAlignment = VerticalAlignment.Bottom;
         Grid.SetColumn(_search, 1);
         row.Children.Add(_search);
@@ -156,10 +156,10 @@ internal sealed class SourcesDialog
         {
             if (e.Key != global::Windows.System.VirtualKey.Enter) return;
             e.Handled = true;
-            _ = _vm.LookUpAsync(field);
+            Ui.Observe(_vm.LookUpAsync(field), "LookUpAsync");
         };
         row.Children.Add(entry);
-        var button = Ui.Button(_l["studio.sources.lookup"], () => _ = _vm.LookUpAsync(field));
+        var button = Ui.Button(_l["studio.sources.lookup"], () => _vm.LookUpAsync(field));
         button.VerticalAlignment = VerticalAlignment.Bottom;
         Grid.SetColumn(button, 1);
         row.Children.Add(button);
@@ -276,7 +276,7 @@ internal sealed class SourcesDialog
         actions.Children.Add(insert);
         if (result.HasTurath) actions.Children.Add(Ui.Button(_l["studio.sources.readInTurath"], () => _open(result.Passage.TurathUrl)));
         var toggle = Ui.Button(result.IsLoading ? _l["studio.sources.searching"] : _l[result.IsExpanded ? "studio.sources.closeContext" : "studio.sources.context"],
-            () => _ = _vm.ToggleContextAsync(result), id: "SourceContext");
+            () => _vm.ToggleContextAsync(result), id: "SourceContext");
         toggle.IsEnabled = !result.IsLoading;
         actions.Children.Add(toggle);
         card.Children.Add(actions);

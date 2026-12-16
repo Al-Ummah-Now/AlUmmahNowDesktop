@@ -84,7 +84,7 @@ internal sealed class YoutubeImportPage
     /// <summary>The review scene <c>youtube-cancel</c>: the confirmation over the Import step.</summary>
     public void RunScene(string scene)
     {
-        if (scene == "youtube-cancel") _ = CancelAsync();
+        if (scene == "youtube-cancel") Ui.Observe(CancelAsync(), "CancelAsync");
     }
 
     private void Later()
@@ -115,7 +115,7 @@ internal sealed class YoutubeImportPage
                 if (_vm.IsHidden) return;
                 var failed = new StackPanel { Spacing = 10 };
                 failed.Children.Add(Error(_vm.LoadErrorKey ?? "studio.youtube.errors.load"));
-                failed.Children.Add(Ui.Button(_l["studio.shell.retry"], () => _ = _vm.LoadAsync()));
+                failed.Children.Add(Ui.Button(_l["studio.shell.retry"], () => _vm.LoadAsync()));
                 _body.Children.Add(LanternGlass.Card(failed));
                 return;
         }
@@ -349,7 +349,7 @@ internal sealed class YoutubeImportPage
 
         if (_vm.ConnectErrorKey is { } error) start.Children.Add(Error("studio.youtube.errors." + error));
         var connect = Ui.Button(_l[_vm.IsConnecting ? "studio.youtube.connect.connecting" : _vm.ConnectErrorKey != null ? "studio.youtube.connect.again" : "studio.youtube.connect.button"],
-            () => _ = _vm.ConnectAsync(), accent: true, id: "YtConnect");
+            () => _vm.ConnectAsync(), accent: true, id: "YtConnect");
         connect.IsEnabled = !_vm.IsConnecting;
         start.Children.Add(connect);
         split.Children.Add(At(start, 0));
@@ -405,7 +405,7 @@ internal sealed class YoutubeImportPage
         var footer = Split(Fill, Auto, Auto);
         footer.Children.Add(At(Plain(_l.Format("studio.youtube.pick.selectedCount", _vm.SelectedItems.Count, _vm.PickableTotal)), 0));
         if ((_vm.NothingSelectedHint ? "studio.youtube.pick.nothingSelected" : _vm.StepErrorKey) is { } hint) footer.Children.Add(At(Error(hint), 1));
-        var next = Ui.Button(_l["studio.youtube.pick.next"], () => _ = _vm.ToFilesAsync(), accent: true, id: "YtPickNext");
+        var next = Ui.Button(_l["studio.youtube.pick.next"], () => _vm.ToFilesAsync(), accent: true, id: "YtPickNext");
         next.IsEnabled = !_vm.IsSaving;
         footer.Children.Add(At(next, 2));
         panel.Children.Add(footer);
@@ -534,7 +534,7 @@ internal sealed class YoutubeImportPage
 
         var files = Column(8);
         var choose = Split(Auto, Fill);
-        var button = Ui.Button(_l["studio.youtube.files.choose"], () => _ = ChooseAsync(), accent: true, id: "YtChooseFiles");
+        var button = Ui.Button(_l["studio.youtube.files.choose"], () => ChooseAsync(), accent: true, id: "YtChooseFiles");
         button.IsEnabled = _vm.Reading == null;
         button.VerticalAlignment = VerticalAlignment.Top;
         choose.Children.Add(At(button, 0));
@@ -619,7 +619,7 @@ internal sealed class YoutubeImportPage
 
         if (_vm.LeftOut > 0) panel.Children.Add(Bar(InfoBarSeverity.Warning, _l.Format("studio.youtube.review.leftOut", _vm.LeftOut)));
         if (_vm.StepErrorKey is { } error) panel.Children.Add(Error(error));
-        var start = Ui.Button(_l[_vm.IsSaving ? "studio.youtube.review.starting" : "studio.youtube.review.start"], () => _ = _vm.StartAsync(), accent: true, id: "YtStart");
+        var start = Ui.Button(_l[_vm.IsSaving ? "studio.youtube.review.starting" : "studio.youtube.review.start"], () => _vm.StartAsync(), accent: true, id: "YtStart");
         start.IsEnabled = _vm.CanStart;
         panel.Children.Add(Footer(Ui.Button(_l["studio.youtube.review.back"], _vm.Back), start));
         _body.Children.Add(LanternGlass.Card(panel));
@@ -676,7 +676,7 @@ internal sealed class YoutubeImportPage
             var actions = Row(8);
             actions.Children.Add(Ui.Button(_l["studio.youtube.done.viewChannel"], _links.OpenChannel, accent: true, id: "YtViewChannel"));
             actions.Children.Add(Ui.Button(_l["studio.youtube.done.viewContent"], _showVideos));
-            actions.Children.Add(Ui.Button(_l["studio.youtube.done.newImport"], () => _ = _vm.NewImportAsync()));
+            actions.Children.Add(Ui.Button(_l["studio.youtube.done.newImport"], () => _vm.NewImportAsync()));
             panel.Children.Add(actions);
         }
         else
@@ -750,11 +750,11 @@ internal sealed class YoutubeImportPage
                 linkBack.Children.Add(row);
             }
 
-            linkBack.Children.Add(Ui.Button(_l["studio.youtube.done.downloadCsv"], () => _ = SaveCsvAsync(), id: "YtDownloadCsv"));
+            linkBack.Children.Add(Ui.Button(_l["studio.youtube.done.downloadCsv"], () => SaveCsvAsync(), id: "YtDownloadCsv"));
             panel.Children.Add(LanternGlass.Card(linkBack));
         }
 
-        if (!done && _vm.Current?.Status == "importing") panel.Children.Add(Footer(Ui.Button(_l["studio.youtube.progress.cancel"], () => _ = CancelAsync(), id: "YtCancel")));
+        if (!done && _vm.Current?.Status == "importing") panel.Children.Add(Footer(Ui.Button(_l["studio.youtube.progress.cancel"], () => CancelAsync(), id: "YtCancel")));
         _body.Children.Add(LanternGlass.Card(panel));
     }
 
@@ -813,7 +813,7 @@ internal sealed class YoutubeImportPage
         }
         else if (phase == LivePhase.Failed)
         {
-            var retry = Ui.Button(_l["studio.youtube.progress.tryAgain"], () => _ = _vm.RetryAsync(item.Id));
+            var retry = Ui.Button(_l["studio.youtube.progress.tryAgain"], () => _vm.RetryAsync(item.Id));
             retry.IsEnabled = !_vm.IsRetrying(item.Id);
             action = retry;
         }

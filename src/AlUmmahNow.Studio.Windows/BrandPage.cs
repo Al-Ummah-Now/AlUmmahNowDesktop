@@ -148,7 +148,7 @@ internal sealed class BrandPage
         Root.Children.Add(split);
 
         var actions = Ui.Row();
-        _save = Ui.Button(l["studio.brand.save"], () => _ = _vm.SaveAsync(), accent: true);
+        _save = Ui.Button(l["studio.brand.save"], () => _vm.SaveAsync(), accent: true);
         _revert = Ui.Button(l["studio.brand.revert"], () => _vm.Revert());
         actions.Children.Add(_save);
         actions.Children.Add(_revert);
@@ -158,7 +158,7 @@ internal sealed class BrandPage
         assetsHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         assetsHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         assetsHead.Children.Add(Ui.Heading(l["studio.assets.title"]));
-        _add = Ui.Button(l["studio.assets.add"], () => _ = PickAssetAsync());
+        _add = Ui.Button(l["studio.assets.add"], () => PickAssetAsync());
         _add.VerticalAlignment = VerticalAlignment.Bottom;
         Grid.SetColumn(_add, 1);
         assetsHead.Children.Add(_add);
@@ -207,8 +207,8 @@ internal sealed class BrandPage
         }, id: "ChannelView"));
         _channelActions.Children.Add(Ui.ShareButton(_l, () => _vm.Active is { } c ? StudioShareLinks.Channel(c, shortLinkHost, _l.Language) : null,
             id: "ChannelShare"));
-        _channelActions.Children.Add(Ui.Button(_l["studio.switcher.createChannel"], () => _ = CreateAsync(), id: "ChannelCreate"));
-        _leave = Ui.Button(_l["studio.switcher.leave"], () => _ = actions.LeaveAsync(), id: "ChannelLeave");
+        _channelActions.Children.Add(Ui.Button(_l["studio.switcher.createChannel"], () => CreateAsync(), id: "ChannelCreate"));
+        _leave = Ui.Button(_l["studio.switcher.leave"], () => actions.LeaveAsync(), id: "ChannelLeave");
         _leave.Foreground = LanternGlass.Res("StudioDangerBrush");
         _channelActions.Children.Add(_leave);
         _channelActions.Visibility = Visibility.Visible;
@@ -257,15 +257,22 @@ internal sealed class BrandPage
             dialog.IsPrimaryButtonEnabled = a.CanCreate;
             Ui.Show(error, null);
         };
-        dialog.PrimaryButtonClick += async (_, e) =>
+        dialog.PrimaryButtonClick += (_, e) => Ui.Observe(async () =>
         {
             var deferral = e.GetDeferral();
-            dialog.IsPrimaryButtonEnabled = false;
-            e.Cancel = !await a.CreateAsync();
-            dialog.IsPrimaryButtonEnabled = a.CanCreate;
-            Ui.Show(error, a.CreateError(_l));
-            deferral.Complete();
-        };
+            try
+            {
+                e.Cancel = true;
+                dialog.IsPrimaryButtonEnabled = false;
+                e.Cancel = !await a.CreateAsync();
+                dialog.IsPrimaryButtonEnabled = a.CanCreate;
+                Ui.Show(error, a.CreateError(_l));
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        }, "create channel from dialog");
         CreateShown = true;
         try
         {
@@ -400,13 +407,13 @@ internal sealed class BrandPage
                 Grid.SetColumn(size, 3);
                 row.Children.Add(size);
                 var file = a;
-                var download = Ui.Button(_l["studio.assets.download"], () => _ = DownloadAsync(file), name: _l.Format("studio.assets.downloadName", a.Name), id: "AssetDownload-" + a.Id);
+                var download = Ui.Button(_l["studio.assets.download"], () => DownloadAsync(file), name: _l.Format("studio.assets.downloadName", a.Name), id: "AssetDownload-" + a.Id);
                 Grid.SetColumn(download, 4);
                 row.Children.Add(download);
                 if (_vm.CanEdit)
                 {
                     var asset = a;
-                    var delete = Ui.Button(_l["studio.assets.delete"], () => _ = _vm.DeleteAssetAsync(asset), name: _l.Format("studio.assets.deleteName", a.Name));
+                    var delete = Ui.Button(_l["studio.assets.delete"], () => _vm.DeleteAssetAsync(asset), name: _l.Format("studio.assets.deleteName", a.Name));
                     Grid.SetColumn(delete, 5);
                     row.Children.Add(delete);
                 }
@@ -527,7 +534,7 @@ internal sealed class BrandPage
         _logoBytes = bytes;
         var image = new BitmapImage();
         _logoImage = image;
-        _ = LoadAsync();
+        Ui.Observe(LoadAsync(), "LoadAsync");
         return image;
 
         async Task LoadAsync()

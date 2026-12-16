@@ -82,7 +82,7 @@ internal sealed class SettingsPage
         accountsBody.Children.Add(Heading(l[IdentityMenu.AccountsHeadingKey]));
         accountsBody.Children.Add(_accounts);
         var add = new Button { Content = l["studio.shell.addAccount"] };
-        add.Click += (_, _) => _ = _shell.SignInAsync(SignInMode.AddAccount);
+        add.Click += (_, _) => Ui.Observe(_shell.SignInAsync(SignInMode.AddAccount), "SignInAsync");
         right.Children.Add(LanternGlass.Card(accountsBody, Footer(add)));
 
         var crashBody = new StackPanel { Spacing = 8 };
@@ -117,7 +117,7 @@ internal sealed class SettingsPage
             passkeyBody.Children.Add(new TextBlock { Text = l["passkey.intro"], TextWrapping = TextWrapping.Wrap, Foreground = LanternGlass.Res("StudioMutedBrush") });
             var addPasskeyButton = new Button { Content = l["passkey.add"], Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
             AutomationProperties.SetAutomationId(addPasskeyButton, "SettingsAddPasskey");
-            addPasskeyButton.Click += (_, _) => _ = addPasskey();
+            addPasskeyButton.Click += (_, _) => Ui.Observe(addPasskey(), "addPasskey");
             _passkeyCard = LanternGlass.Card(passkeyBody, Footer(addPasskeyButton));
             right.Children.Add(_passkeyCard);
         }
@@ -133,13 +133,13 @@ internal sealed class SettingsPage
             store.Save(settings);
         };
         var choose = new Button { Content = l["studio.settings.chooseFolder"] };
-        choose.Click += async (_, _) =>
+        choose.Click += (_, _) => Ui.Observe(async () =>
         {
             if (await chooseFolder() is not { } path) return;
             _uploads.Watch(path);
             settings.WatchFolder = path;
             store.Save(settings);
-        };
+        }, "choose upload watch folder");
         right.Children.Add(LanternGlass.Card(watchBody, Footer(_stopWatching, choose)));
         var about = new StackPanel { Spacing = 6 };
         about.Children.Add(Heading(l["studio.settings.about"]));
@@ -291,7 +291,7 @@ internal sealed class SettingsPage
             row.Children.Add(text);
             var signOut = new Button { Content = _l["auth.signOut"], Foreground = LanternGlass.Res("StudioDangerBrush"), Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(signOut, _l.Format("studio.shell.signOutOf", r.Name));
-            signOut.Click += (_, _) => _ = _signOut(account);
+            signOut.Click += (_, _) => Ui.Observe(_signOut(account), "_signOut");
             Grid.SetColumn(signOut, 2);
             row.Children.Add(signOut);
             _accounts.Children.Add(row);

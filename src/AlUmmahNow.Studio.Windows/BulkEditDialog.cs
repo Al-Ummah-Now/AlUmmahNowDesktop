@@ -53,7 +53,7 @@ internal sealed class BulkEditDialog
                     break;
                 case BulkStep.Confirm:
                     e.Cancel = true;
-                    _ = _vm.ApplyAsync();
+                    Ui.Observe(_vm.ApplyAsync(), "ApplyAsync");
                     break;
             }
         };
@@ -556,10 +556,10 @@ internal sealed class BulkEditDialog
         if (_vm.TermsRequired) _body.Children.Add(new TextBlock { Text = _l["studio.terms.required"], TextWrapping = TextWrapping.Wrap, Foreground = LanternGlass.Res("StudioDangerBrush") });
 
         var actions = Ui.Row();
-        if (_vm.RetryCount > 0) actions.Children.Add(Ui.Button(_l.Format("studio.bulk.retryFailed", _vm.RetryCount), () => _ = _vm.RetryFailedAsync()));
+        if (_vm.RetryCount > 0) actions.Children.Add(Ui.Button(_l.Format("studio.bulk.retryFailed", _vm.RetryCount), () => _vm.RetryFailedAsync()));
         if (_vm.CanUndo)
         {
-            var undo = Ui.Button(_vm.Undoing ? _l["studio.bulk.undoing"] : _l["studio.bulk.undo"], () => _ = _vm.UndoAsync());
+            var undo = Ui.Button(_vm.Undoing ? _l["studio.bulk.undoing"] : _l["studio.bulk.undo"], () => _vm.UndoAsync());
             undo.IsEnabled = !_vm.Undoing;
             actions.Children.Add(undo);
         }

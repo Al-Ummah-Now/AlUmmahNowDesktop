@@ -63,8 +63,8 @@ internal sealed class VideoEditPage
         var back = _back = new Button { Content = BackContent(), Background = LanternGlass.Res("StudioPageBrush") };
         AutomationProperties.SetName(back, l["studio.edit.back"]);
         AutomationProperties.SetAutomationId(back, "VideoEditBack");
-        back.Click += (_, _) => _ = BackAsync();
-        _save = Ui.Button(l["studio.edit.save"], () => _ = SaveAsync(), accent: true, id: "VideoEditSave");
+        back.Click += (_, _) => Ui.Observe(BackAsync(), "BackAsync");
+        _save = Ui.Button(l["studio.edit.save"], () => SaveAsync(), accent: true, id: "VideoEditSave");
         _unsaved = new TextBlock { Text = l["studio.edit.unsaved"], VerticalAlignment = VerticalAlignment.Center, Foreground = LanternGlass.Res("StudioMutedBrush"), HorizontalAlignment = HorizontalAlignment.Right };
         _bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -230,7 +230,7 @@ internal sealed class VideoEditPage
         if (OpenTimeline != null && _vm.Data is { } data && !data.IsLive && (string.IsNullOrEmpty(data.UploadStatus) || data.UploadStatus == "ready"))
         {
             var actions = Ui.Row();
-            actions.Children.Add(Ui.Button(_l["studio.editor.server.openFromEdit"], () => _ = OpenTimelineAsync(), id: "VideoEditOpenTimeline"));
+            actions.Children.Add(Ui.Button(_l["studio.editor.server.openFromEdit"], () => OpenTimelineAsync(), id: "VideoEditOpenTimeline"));
             _body.Children.Add(actions);
         }
 
@@ -408,7 +408,7 @@ internal sealed class VideoEditPage
             var actions = Ui.Row();
             if (_vm.CanProcessAgain)
             {
-                var again = Ui.Button(_vm.Reprocessing ? _l["studio.videos.reprocess.queueing"] : _l["studio.videos.reprocess.processAgain"], () => _ = _vm.ProcessAgainAsync());
+                var again = Ui.Button(_vm.Reprocessing ? _l["studio.videos.reprocess.queueing"] : _l["studio.videos.reprocess.processAgain"], () => _vm.ProcessAgainAsync());
                 again.IsEnabled = !_vm.Reprocessing;
                 actions.Children.Add(again);
             }
@@ -486,7 +486,7 @@ internal sealed class VideoEditPage
 
             if (_vm.InlineTranslateOn)
             {
-                var translate = Flat(_l[language == "ar" ? "studio.bulk.translateFromEnglish" : "studio.bulk.translateFromArabic"], () => _ = _vm.TranslateAsync(field, language));
+                var translate = Flat(_l[language == "ar" ? "studio.bulk.translateFromEnglish" : "studio.bulk.translateFromArabic"], () => Ui.Observe(_vm.TranslateAsync(field, language), "TranslateAsync"));
                 _translateButtons[key] = translate;
                 cell.Children.Add(translate);
             }
@@ -564,7 +564,7 @@ internal sealed class VideoEditPage
             var actions = Ui.Row();
             if (_vm.SuggestionPair is not { IsEmpty: false })
             {
-                var suggest = Ui.Button(_l[_vm.SuggestionBusy ? "studio.edit.suggestion.loading" : "studio.edit.suggestion.suggest"], () => _ = _vm.SuggestTitleAsync());
+                var suggest = Ui.Button(_l[_vm.SuggestionBusy ? "studio.edit.suggestion.loading" : "studio.edit.suggestion.suggest"], () => _vm.SuggestTitleAsync());
                 suggest.IsEnabled = !_vm.SuggestionBusy;
                 actions.Children.Add(suggest);
             }
@@ -575,7 +575,7 @@ internal sealed class VideoEditPage
                 actions.Children.Add(accept);
             }
 
-            var dismiss = Flat(_l["studio.edit.suggestion.dismiss"], () => _ = _vm.DismissSuggestionAsync());
+            var dismiss = Flat(_l["studio.edit.suggestion.dismiss"], () => Ui.Observe(_vm.DismissSuggestionAsync(), "DismissSuggestionAsync"));
             dismiss.IsEnabled = !_vm.SuggestionBusy;
             actions.Children.Add(dismiss);
             card.Children.Add(actions);
@@ -596,7 +596,7 @@ internal sealed class VideoEditPage
         current.Children.Add(Muted(_vm.ThumbnailSelection.Show(_l)));
         row.Children.Add(current);
         var side = Stack(6);
-        var upload = Ui.Button(_vm.ThumbnailUploading ? _l["studio.edit.loading"] : _l["studio.edit.thumbnail.upload"], () => _ = UploadThumbnailAsync());
+        var upload = Ui.Button(_vm.ThumbnailUploading ? _l["studio.edit.loading"] : _l["studio.edit.thumbnail.upload"], () => UploadThumbnailAsync());
         upload.IsEnabled = !_vm.ThumbnailUploading;
         side.Children.Add(upload);
         side.Children.Add(Muted(_l["studio.edit.thumbnail.requirements"]));
@@ -751,7 +751,7 @@ internal sealed class VideoEditPage
         foreach (var tick in _vm.Playlists)
         {
             var check = new CheckBox { Content = tick.Playlist.TitleFor(_l.Language), IsChecked = tick.Contains, IsEnabled = _vm.PlaylistBusy == null };
-            check.Click += (_, _) => _ = _vm.TogglePlaylistAsync(tick.Playlist.Id);
+            check.Click += (_, _) => Ui.Observe(_vm.TogglePlaylistAsync(tick.Playlist.Id), "TogglePlaylistAsync");
             box.Children.Add(check);
         }
 
@@ -759,7 +759,7 @@ internal sealed class VideoEditPage
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var name = new TextBox { Header = _l["studio.edit.playlists.new"], PlaceholderText = _l["studio.edit.playlists.name"] };
-        var create = Ui.Button(_l["studio.edit.playlists.create"], () => _ = _vm.CreatePlaylistAsync(name.Text));
+        var create = Ui.Button(_l["studio.edit.playlists.create"], () => _vm.CreatePlaylistAsync(name.Text));
         create.IsEnabled = _vm.PlaylistBusy == null;
         create.VerticalAlignment = VerticalAlignment.Bottom;
         Grid.SetColumn(create, 1);
@@ -857,20 +857,20 @@ internal sealed class VideoEditPage
             var submit = Ui.Button(_l[s.IsScheduled ? "studio.edit.schedule.update" : "studio.edit.schedule.schedule"], () =>
             {
                 s.At ??= pick.Value;
-                _ = s.ScheduleAsync();
+                Ui.Observe(s.ScheduleAsync(), "ScheduleAsync");
             }, accent: true);
             submit.IsEnabled = !s.Busy;
             actions.Children.Add(submit);
             if (s.CanPublishNow)
             {
-                var now = Ui.Button(_l["studio.edit.schedule.publishNow"], () => _ = s.PublishNowAsync());
+                var now = Ui.Button(_l["studio.edit.schedule.publishNow"], () => s.PublishNowAsync());
                 now.IsEnabled = !s.Busy;
                 actions.Children.Add(now);
             }
 
             if (s.CanCancel)
             {
-                var cancel = Ui.Button(_l["studio.edit.schedule.cancel"], () => _ = s.CancelAsync());
+                var cancel = Ui.Button(_l["studio.edit.schedule.cancel"], () => s.CancelAsync());
                 cancel.IsEnabled = !s.Busy;
                 actions.Children.Add(cancel);
             }
@@ -910,12 +910,12 @@ internal sealed class VideoEditPage
             row.Children.Add(info);
             if (track.Status == SubtitleStatus.Active && !track.IsDefault)
             {
-                var makeDefault = Flat(_l["studio.edit.subtitles.setDefault"], () => _ = s.SetDefaultAsync(track), _l.Join(_l["studio.edit.subtitles.setDefault"], which));
+                var makeDefault = Flat(_l["studio.edit.subtitles.setDefault"], () => Ui.Observe(s.SetDefaultAsync(track), "SetDefaultAsync"), _l.Join(_l["studio.edit.subtitles.setDefault"], which));
                 makeDefault.IsEnabled = s.Busy == null;
                 row.Children.Add(makeDefault);
             }
 
-            var delete = Flat(_l["studio.edit.subtitles.delete"], () => _ = s.DeleteAsync(track), _l.Join(_l["studio.edit.subtitles.delete"], which));
+            var delete = Flat(_l["studio.edit.subtitles.delete"], () => Ui.Observe(s.DeleteAsync(track), "DeleteAsync"), _l.Join(_l["studio.edit.subtitles.delete"], which));
             delete.IsEnabled = s.Busy == null;
             row.Children.Add(delete);
             // Translate once a language, on its first track
@@ -943,7 +943,7 @@ internal sealed class VideoEditPage
 
         if (s.CanAdd)
         {
-            var add = Ui.Button(_l["studio.edit.subtitles.add"], () => _ = UploadSubtitleAsync());
+            var add = Ui.Button(_l["studio.edit.subtitles.add"], () => UploadSubtitleAsync());
             add.IsEnabled = s.Busy == null;
             box.Children.Add(add);
             box.Children.Add(Muted(_l["studio.edit.subtitles.supportedFormats"]));
@@ -969,8 +969,8 @@ internal sealed class VideoEditPage
             pending.AddedAt is { } at ? _l.Format("studio.edit.subtitles.pending.imported", _l.Date(at)) : null,
             SubtitlesViewModel.PendingLines(pending).Show(_l))));
         var actions = Ui.Row();
-        var use = Ui.Button(_l["studio.edit.subtitles.pending.use"], () => _ = s.DecideAsync(pending, use: true));
-        var keep = Flat(_l["studio.edit.subtitles.pending.keep"], () => _ = s.DecideAsync(pending, use: false));
+        var use = Ui.Button(_l["studio.edit.subtitles.pending.use"], () => s.DecideAsync(pending, use: true));
+        var keep = Flat(_l["studio.edit.subtitles.pending.keep"], () => Ui.Observe(s.DecideAsync(pending, use: false), "DecideAsync"));
         use.IsEnabled = s.Busy == null;
         keep.IsEnabled = s.Busy == null;
         actions.Children.Add(use);
@@ -1031,7 +1031,7 @@ internal sealed class VideoEditPage
                 var chip = Line(_l.Format("studio.edit.translateCaptions.chip", name, CaptionTranslateViewModel.StepText(job).Show(_l)));
                 chip.VerticalAlignment = VerticalAlignment.Center;
                 row.Children.Add(chip);
-                var cancel = Flat(_l["studio.edit.translateCaptions.cancelJob"], () => _ = t.CancelJobAsync(job));
+                var cancel = Flat(_l["studio.edit.translateCaptions.cancelJob"], () => Ui.Observe(t.CancelJobAsync(job), "CancelJobAsync"));
                 cancel.IsEnabled = !t.Busy && job.Status != CaptionJobStatus.Postprocessing;
                 row.Children.Add(cancel);
                 box.Children.Add(row);
@@ -1063,7 +1063,7 @@ internal sealed class VideoEditPage
         card.Children.Add(Text(t.CostText));
         card.Children.Add(Note(t.Note));
         var actions = Ui.Row();
-        var go = Ui.Button(_l["studio.edit.translateCaptions.confirm"], () => _ = t.StartAsync(), accent: true);
+        var go = Ui.Button(_l["studio.edit.translateCaptions.confirm"], () => t.StartAsync(), accent: true);
         go.IsEnabled = t.CanTranslate;
         actions.Children.Add(go);
         actions.Children.Add(Flat(_l["studio.edit.translateCaptions.cancel"], t.Close));
@@ -1098,10 +1098,10 @@ internal sealed class VideoEditPage
             if (AudioTracksViewModel.Detail(track) is { } detail) lines.Children.Add(Muted(detail.Show(_l)));
             row.Children.Add(lines);
             var buttons = new List<Button>();
-            if (track.State == "ready" && !track.IsDefault) buttons.Add(Flat(_l["studio.edit.audio.makeDefault"], () => _ = a.MakeDefaultAsync(track)));
-            if (track.State == "failed") buttons.Add(Flat(_l["studio.edit.audio.retry"], () => _ = a.RetryAsync(track)));
-            buttons.Add(Flat(_l["studio.edit.audio.edit"], () => _ = EditTrackAsync(track)));
-            if (track.Source != "original") buttons.Add(Flat(_l["studio.edit.audio.delete"], () => _ = a.DeleteAsync(track)));
+            if (track.State == "ready" && !track.IsDefault) buttons.Add(Flat(_l["studio.edit.audio.makeDefault"], () => Ui.Observe(a.MakeDefaultAsync(track), "MakeDefaultAsync")));
+            if (track.State == "failed") buttons.Add(Flat(_l["studio.edit.audio.retry"], () => Ui.Observe(a.RetryAsync(track), "RetryAsync")));
+            buttons.Add(Flat(_l["studio.edit.audio.edit"], () => Ui.Observe(EditTrackAsync(track), "EditTrackAsync")));
+            if (track.Source != "original") buttons.Add(Flat(_l["studio.edit.audio.delete"], () => Ui.Observe(a.DeleteAsync(track), "DeleteAsync")));
             foreach (var b in buttons)
             {
                 b.IsEnabled = a.Busy == null;
@@ -1114,7 +1114,7 @@ internal sealed class VideoEditPage
         if (a.Empty) box.Children.Add(Muted(_l["studio.edit.audio.empty"]));
         if (a.On)
         {
-            var add = Ui.Button(_l["studio.edit.audio.add"], () => _ = AddTrackAsync());
+            var add = Ui.Button(_l["studio.edit.audio.add"], () => AddTrackAsync());
             add.IsEnabled = a.CanAdd;
             box.Children.Add(add);
             box.Children.Add(Text(a.WhyNot));
@@ -1138,7 +1138,7 @@ internal sealed class VideoEditPage
         if (streams.Count == 0)
         {
             form.Children.Add(Muted(_l[a.Looking ? "studio.edit.audio.form.looking" : a.View?.Detected != null ? "studio.edit.audio.form.noneFound" : "studio.edit.audio.form.look"]));
-            form.Children.Add(Ui.Button(_l["studio.edit.audio.form.look"], () => _ = a.LookAsync()));
+            form.Children.Add(Ui.Button(_l["studio.edit.audio.form.look"], () => a.LookAsync()));
             await FormAsync(_l["studio.edit.audio.form.addTitle"], form, null);
             return;
         }
@@ -1306,7 +1306,7 @@ internal sealed class VideoEditPage
         }
 
         var actions = Ui.Row();
-        var save = Ui.Button(_l[c.Saving ? "studio.edit.saving" : "studio.edit.chapters.save"], () => _ = c.SaveManualAsync(), accent: true);
+        var save = Ui.Button(_l[c.Saving ? "studio.edit.saving" : "studio.edit.chapters.save"], () => c.SaveManualAsync(), accent: true);
         save.IsEnabled = !c.Saving;
         actions.Children.Add(save);
         actions.Children.Add(Flat(_l["studio.edit.cancel"], c.Close));
@@ -1342,7 +1342,7 @@ internal sealed class VideoEditPage
             card.Children.Add(Line(_l["studio.edit.chapters.fileHint"]));
             card.Children.Add(Muted(_l["studio.edit.chapters.fileSupported"]));
             card.Children.Add(Muted(_l["studio.edit.chapters.fileFormatNames"]));
-            card.Children.Add(Ui.Button(_l["studio.edit.chapters.selectFile"], () => _ = PickChaptersAsync()));
+            card.Children.Add(Ui.Button(_l["studio.edit.chapters.selectFile"], () => PickChaptersAsync()));
         }
 
         if (c.ParseErrors.Count > 0)
@@ -1358,7 +1358,7 @@ internal sealed class VideoEditPage
         }
 
         var actions = Ui.Row();
-        var import = Ui.Button(_l["studio.edit.chapters.parse"], () => _ = c.ImportAsync(), accent: true);
+        var import = Ui.Button(_l["studio.edit.chapters.parse"], () => c.ImportAsync(), accent: true);
         import.IsEnabled = c.CanImport;
         actions.Children.Add(import);
         actions.Children.Add(Flat(_l["studio.edit.cancel"], c.Close));
@@ -1468,7 +1468,7 @@ internal sealed class VideoEditPage
             if (!_built || _root() == null) return;
             _sceneTimer.Stop();
             _vm.TitleEn += " ";
-            _ = BackAsync();
+            Ui.Observe(BackAsync(), "BackAsync");
         };
         _sceneTimer.Start();
     }

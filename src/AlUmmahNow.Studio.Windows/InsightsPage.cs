@@ -58,17 +58,17 @@ internal sealed class InsightsPage
         Root.Children.Add(_status);
         Root.Children.Add(_cards);
 
-        Root.Children.Add(Header(l["studio.analytics.daily"], Ui.Button(l["studio.insights.exportDaily"], () => _ = SaveAsync(_vm.ExportDaily(DailyHeader())))));
+        Root.Children.Add(Header(l["studio.analytics.daily"], Ui.Button(l["studio.insights.exportDaily"], () => SaveAsync(_vm.ExportDaily(DailyHeader())))));
         Root.Children.Add(_daily.View);
         Root.Children.Add(_dailySummary);
         Root.Children.Add(new Expander { Header = l["studio.analytics.table"], Content = _dailyTable, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left });
 
-        Root.Children.Add(Header(l["studio.insights.videos"], Ui.Button(l["studio.insights.exportVideos"], () => _ = SaveAsync(_vm.ExportVideos(VideosHeader())))));
+        Root.Children.Add(Header(l["studio.insights.videos"], Ui.Button(l["studio.insights.exportVideos"], () => SaveAsync(_vm.ExportVideos(VideosHeader())))));
         Root.Children.Add(_videos);
 
         _exportRetention = Ui.Button(l["studio.insights.exportRetention"], () =>
         {
-            if (_vm.ExportRetention(new[] { l["studio.insights.csv.percent"], l["studio.insights.csv.share"] }) is { } file) _ = SaveAsync(file);
+            if (_vm.ExportRetention(new[] { l["studio.insights.csv.percent"], l["studio.insights.csv.share"] }) is { } file) Ui.Observe(SaveAsync(file), "SaveAsync");
         });
         _retentionBox.Children.Add(Header(l["studio.insights.retention"], _exportRetention));
         _retentionBox.Children.Add(_retention.View);

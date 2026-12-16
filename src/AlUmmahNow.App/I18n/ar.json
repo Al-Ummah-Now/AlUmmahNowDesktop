@@ -2718,6 +2718,7 @@
   "studio.posts.errorUpload": "تعذّر رفع الصورة. حاول مرة أخرى.",
   "studio.posts.imageTooLarge": "حجم {0} هو {1}، والحد الأقصى لحجم الصورة {2}.",
   "studio.posts.gifTooLarge": "حجم {0} هو {1}، والحد الأقصى لحجم صورة GIF هو {2}.",
+  "studio.posts.imageUnreadable": "تعذّرت قراءة هذه الصورة.",
   "studio.posts.imageUploadHint": "JPG وPNG وGIF وWEBP – حتى {0}",
   "studio.posts.viewPost": "عرض",
   "studio.posts.editPost": "تعديل",

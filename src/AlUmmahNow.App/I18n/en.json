@@ -2718,6 +2718,7 @@
   "studio.posts.errorUpload": "The image could not be uploaded. Try again.",
   "studio.posts.imageTooLarge": "{0} is {1}. Images can be up to {2}.",
   "studio.posts.gifTooLarge": "{0} is {1}. GIFs can be up to {2}.",
+  "studio.posts.imageUnreadable": "This picture could not be read.",
   "studio.posts.imageUploadHint": "JPG, PNG, GIF, WEBP – up to {0}",
   "studio.posts.viewPost": "View",
   "studio.posts.editPost": "Edit",

@@ -62,6 +62,44 @@ public class CrashReportDescribeTests
     }
 
     [Fact]
+    public async Task A_nested_aggregate_supplies_the_stack_when_its_leaf_has_no_frames()
+    {
+        var stackless = Task.FromException(new InvalidOperationException("stackless"));
+        var task = Task.Run(() => WaitForFault(stackless));
+        await Task.WhenAny(task);
+
+        var (kind, _, stack) = DesktopCrashReports.Describe(task.Exception!);
+
+        Assert.Equal("System.AggregateException", kind);
+        Assert.Contains(nameof(WaitForFault), stack);
+    }
+
+    [Fact]
+    public void A_stackless_non_aggregate_wrapper_uses_the_inner_stack()
+    {
+        var wrapper = new InvalidOperationException("wrapper", Thrown(ThrowArgument));
+
+        var (kind, _, stack) = DesktopCrashReports.Describe(wrapper);
+
+        Assert.Equal("System.ArgumentException", kind);
+        Assert.Contains(nameof(ThrowArgument), stack);
+    }
+
+    [Fact]
+    public void An_aggregate_with_no_frames_reports_an_empty_stack()
+    {
+        var aggregate = new AggregateException(new InvalidOperationException("first"), new ArgumentException("second"));
+
+        var (kind, message, stack) = DesktopCrashReports.Describe(aggregate);
+
+        Assert.Equal("System.InvalidOperationException", kind);
+        Assert.Equal("first", message);
+        Assert.Empty(stack);
+    }
+
+    private static void WaitForFault(Task task) => task.Wait();
+
+    [Fact]
     public async Task A_faulted_task_nested_in_another_names_the_innermost_exception()
     {
         var task = Task.Run(() => Task.Run(ThrowArgument));

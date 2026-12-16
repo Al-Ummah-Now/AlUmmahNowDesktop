@@ -99,12 +99,12 @@ internal sealed class PlaylistsPage
         page.Children.Add(_search);
         page.Children.Add(_status);
         page.Children.Add(_error);
-        _retryList = Ui.Button(l["studio.playlists.tryAgain"], () => _ = _vm.LoadAsync());
+        _retryList = Ui.Button(l["studio.playlists.tryAgain"], () => _vm.LoadAsync());
         page.Children.Add(_retryList);
         page.Children.Add(_list);
         _moreFailed.Foreground = Ui.Brush("SystemFillColorCriticalBrush");
         page.Children.Add(_moreFailed);
-        _more = Ui.Button(l["studio.playlist.showMorePlaylists"], () => _ = _vm.LoadAsync(more: true), id: "PlaylistsMore");
+        _more = Ui.Button(l["studio.playlist.showMorePlaylists"], () => _vm.LoadAsync(more: true), id: "PlaylistsMore");
         _more.HorizontalAlignment = HorizontalAlignment.Center;
         page.Children.Add(_more);
         _listView = new ScrollViewer { Content = page };
@@ -142,7 +142,7 @@ internal sealed class PlaylistsPage
         _suggestedVm = suggested;
         _editor = null;
         _editorView = null;
-        SuggestedView = new SuggestedPlaylistsView(_l, suggested, () => _vm.CloseSuggested(), p => _ = _vm.OpenCreatedAsync(p));
+        SuggestedView = new SuggestedPlaylistsView(_l, suggested, () => _vm.CloseSuggested(), p => Ui.Observe(_vm.OpenCreatedAsync(p), "OpenCreatedAsync"));
         _host.Children.Clear();
         _host.Children.Add(SuggestedView.Root);
     }
@@ -199,7 +199,7 @@ internal sealed class PlaylistsPage
         grid.Children.Add(text);
 
         var actions = Ui.Row();
-        actions.Children.Add(Ui.Button(_l["studio.playlist.editPlaylist"], () => _ = _vm.EditAsync(p), name: _l["studio.playlist.editPlaylist"] + ": " + title, id: "PlaylistEdit-" + p.Id));
+        actions.Children.Add(Ui.Button(_l["studio.playlist.editPlaylist"], () => _vm.EditAsync(p), name: _l["studio.playlist.editPlaylist"] + ": " + title, id: "PlaylistEdit-" + p.Id));
         if (ShortLinks.Playlist(p.Id, _shortLinkHost, _l.Language) is { } link)
         {
             actions.Children.Add(Ui.Button(_l["studio.playlist.viewPlaylist"], () => _open(link), name: _l["studio.playlist.viewPlaylist"] + ": " + title));
@@ -208,7 +208,7 @@ internal sealed class PlaylistsPage
         {
             actions.Children.Add(Ui.ShareButton(_l, () => share, name: _l.Format("studio.share.named", title), id: "PlaylistShare-" + p.Id));
         }
-        var delete = Ui.Button(_l["studio.playlists.delete"], () => _ = _vm.DeleteAsync(p), name: _l["studio.playlist.deletePlaylist"] + ": " + title, id: "PlaylistDelete-" + p.Id);
+        var delete = Ui.Button(_l["studio.playlists.delete"], () => _vm.DeleteAsync(p), name: _l["studio.playlist.deletePlaylist"] + ": " + title, id: "PlaylistDelete-" + p.Id);
         delete.IsEnabled = _vm.DeletingId != p.Id;
         actions.Children.Add(delete);
         return LanternGlass.Card(grid, actions);
@@ -409,7 +409,7 @@ internal sealed class PlaylistsPage
             head.Children.Add(titles);
             var headActions = Ui.Row(8);
             headActions.VerticalAlignment = VerticalAlignment.Center;
-            _findDuplicates = Ui.Button(l["duplicates.findDuplicates"], () => _ = _vm.OpenDuplicatesAsync(), id: "PlaylistFindDuplicates");
+            _findDuplicates = Ui.Button(l["duplicates.findDuplicates"], () => _vm.OpenDuplicatesAsync(), id: "PlaylistFindDuplicates");
             headActions.Children.Add(_findDuplicates);
             _view = Ui.Button(l["studio.playlist.viewPlaylist"], () =>
             {
@@ -452,7 +452,7 @@ internal sealed class PlaylistsPage
             AutomationProperties.SetName(_modes, l["studio.playlists.sortLabel"]);
             _modes.SelectionChanged += (_, _) =>
             {
-                if (!_syncing && _modes.SelectedItem?.Tag is PlaylistSortMode mode && mode != _vm.SortMode) _ = _vm.SetSortAsync(mode, _vm.SortField, _vm.SortDirection);
+                if (!_syncing && _modes.SelectedItem?.Tag is PlaylistSortMode mode && mode != _vm.SortMode) Ui.Observe(_vm.SetSortAsync(mode, _vm.SortField, _vm.SortDirection), "SetSortAsync");
             };
             details.Children.Add(_modes);
             details.Children.Add(_sortHelp);
@@ -463,13 +463,13 @@ internal sealed class PlaylistsPage
                 if (_syncing || _field.SelectedIndex < 0) return;
                 var field = StudioPlaylists.Fields[_field.SelectedIndex];
                 // Each field starts with its natural order: newest, A to Z, most views, longest.
-                _ = _vm.SetSortAsync(PlaylistSortMode.Auto, field, field == PlaylistSortField.Title ? PlaylistSortDirection.Asc : PlaylistSortDirection.Desc);
+                Ui.Observe(_vm.SetSortAsync(PlaylistSortMode.Auto, field, field == PlaylistSortField.Title ? PlaylistSortDirection.Asc : PlaylistSortDirection.Desc), "SetSortAsync");
             };
             _direction.Header = l["studio.playlists.sortDirectionLabel"];
             _direction.SelectionChanged += (_, _) =>
             {
                 if (_syncing || _direction.SelectedIndex < 0) return;
-                _ = _vm.SetSortAsync(PlaylistSortMode.Auto, _vm.SortField, _direction.SelectedIndex == 0 ? PlaylistSortDirection.Asc : PlaylistSortDirection.Desc);
+                Ui.Observe(_vm.SetSortAsync(PlaylistSortMode.Auto, _vm.SortField, _direction.SelectedIndex == 0 ? PlaylistSortDirection.Asc : PlaylistSortDirection.Desc), "SetSortAsync");
             };
             _autoRow.Children.Add(_field);
             _autoRow.Children.Add(_direction);
@@ -478,7 +478,7 @@ internal sealed class PlaylistsPage
             details.Children.Add(Section(l["studio.playlists.coverLabel"]));
             details.Children.Add(Ui.Text(l["studio.playlists.coverHelp"], dim: true));
             details.Children.Add(_coverBox);
-            _save = Ui.Button("", () => _ = _vm.SaveAsync(), accent: true, id: "PlaylistSave");
+            _save = Ui.Button("", () => _vm.SaveAsync(), accent: true, id: "PlaylistSave");
             page.Children.Add(LanternGlass.Card(details, _save));
 
             // Videos.
@@ -492,10 +492,10 @@ internal sealed class PlaylistsPage
             videosHead.Children.Add(_addVideos);
             videos.Children.Add(videosHead);
             videos.Children.Add(_itemsStatus);
-            _itemsRetry = Ui.Button(l["studio.playlists.tryAgain"], () => _ = _vm.LoadAsync());
+            _itemsRetry = Ui.Button(l["studio.playlists.tryAgain"], () => _vm.LoadAsync());
             videos.Children.Add(_itemsRetry);
             videos.Children.Add(_items);
-            _itemsMore = Ui.Button(l["studio.playlist.loadLater"], () => _ = _vm.LoadAsync(more: true));
+            _itemsMore = Ui.Button(l["studio.playlist.loadLater"], () => _vm.LoadAsync(more: true));
             _itemsMore.HorizontalAlignment = HorizontalAlignment.Center;
             videos.Children.Add(_itemsMore);
             _videosCard = LanternGlass.Card(videos);
@@ -544,17 +544,17 @@ internal sealed class PlaylistsPage
             bulk.Children.Add(_picked);
             picker.Children.Add(bulk);
             picker.Children.Add(_pickerStatus);
-            _pickerRetry = Ui.Button(l["studio.playlists.tryAgain"], () => _ = _vm.LoadPickerAsync(), id: "PlaylistPickerRetry");
+            _pickerRetry = Ui.Button(l["studio.playlists.tryAgain"], () => _vm.LoadPickerAsync(), id: "PlaylistPickerRetry");
             _pickerRetry.Visibility = Visibility.Collapsed;
             picker.Children.Add(_pickerRetry);
             picker.Children.Add(_pickerList);
-            _pickerMore = Ui.Button(l["studio.playlist.loadLater"], () => _ = _vm.LoadPickerAsync(more: true));
+            _pickerMore = Ui.Button(l["studio.playlist.loadLater"], () => _vm.LoadPickerAsync(more: true));
             _pickerMore.HorizontalAlignment = HorizontalAlignment.Center;
             picker.Children.Add(_pickerMore);
             var pickerActions = Ui.Row();
             _pickerCancel = Ui.Button(l["common.cancel"], () => _vm.ClosePicker());
             pickerActions.Children.Add(_pickerCancel);
-            _addPicked = Ui.Button("", () => _ = _vm.IsNew ? _vm.SaveAsync() : _vm.AddPickedAsync(), accent: true, id: "PlaylistAddPicked");
+            _addPicked = Ui.Button("", () => _vm.IsNew ? _vm.SaveAsync() : _vm.AddPickedAsync(), accent: true, id: "PlaylistAddPicked");
             pickerActions.Children.Add(_addPicked);
             _pickerCard = LanternGlass.Card(picker, pickerActions);
             page.Children.Add(_pickerCard);
@@ -685,7 +685,7 @@ internal sealed class PlaylistsPage
             if (job.IsFailed) _job.Children.Add(Ui.Text(_l.Format("studio.playlists.errorRef", job.Job.Id), dim: true));
             if (job.IsFailed || job.ReadFailed)
             {
-                var retry = Ui.Button(_l["studio.playlists.retry"], () => _ = job.RetryAsync(), id: "PlaylistJobRetry");
+                var retry = Ui.Button(_l["studio.playlists.retry"], () => job.RetryAsync(), id: "PlaylistJobRetry");
                 retry.IsEnabled = !job.IsRetrying;
                 _job.Children.Add(retry);
             }
@@ -762,14 +762,14 @@ internal sealed class PlaylistsPage
                 actions.VerticalAlignment = VerticalAlignment.Center;
                 if (_vm.IsManual)
                 {
-                    var up = IconButton("", _l.Format("studio.playlists.moveUpTitle", title), () => _ = _vm.MoveUpAsync(item));
+                    var up = IconButton("", _l.Format("studio.playlists.moveUpTitle", title), () => Ui.Observe(_vm.MoveUpAsync(item), "MoveUpAsync"));
                     up.IsEnabled = _vm.CanMoveUp(item);
                     actions.Children.Add(up);
-                    var down = IconButton("", _l.Format("studio.playlists.moveDownTitle", title), () => _ = _vm.MoveDownAsync(item));
+                    var down = IconButton("", _l.Format("studio.playlists.moveDownTitle", title), () => Ui.Observe(_vm.MoveDownAsync(item), "MoveDownAsync"));
                     down.IsEnabled = _vm.CanMoveDown(item);
                     actions.Children.Add(down);
                 }
-                var remove = IconButton("", _l.Format("studio.playlists.removeTitle", title), () => _ = _vm.RemoveAsync(item));
+                var remove = IconButton("", _l.Format("studio.playlists.removeTitle", title), () => Ui.Observe(_vm.RemoveAsync(item), "RemoveAsync"));
                 remove.IsEnabled = !_vm.IsBusy;
                 actions.Children.Add(remove);
                 Grid.SetColumn(actions, 3);

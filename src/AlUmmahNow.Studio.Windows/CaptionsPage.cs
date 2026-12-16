@@ -80,7 +80,7 @@ internal sealed class CaptionsPage
         serverCard.Children.Add(new TextBlock { Text = l["studio.captions.server.title"], Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
         serverCard.Children.Add(Ui.Text(l["studio.captions.server.body"], dim: true));
         serverCard.Children.Add(_minutes);
-        _server = Ui.Button(l["studio.captions.server.start"], () => _ = _vm.StartServerJobAsync(), accent: true);
+        _server = Ui.Button(l["studio.captions.server.start"], () => _vm.StartServerJobAsync(), accent: true);
         AutomationProperties.SetAutomationId(_server, "CaptionsServerStart");
         serverCard.Children.Add(_server);
         cards.Children.Add(serverCard);
@@ -96,7 +96,7 @@ internal sealed class CaptionsPage
         };
         _device.Children.Add(_model);
         var deviceActions = Ui.Row();
-        _transcribe = Ui.Button(l["studio.captions.device.start"], () => _ = PickAndTranscribeAsync());
+        _transcribe = Ui.Button(l["studio.captions.device.start"], () => PickAndTranscribeAsync());
         _cancelDevice = Ui.Button(l["common.cancel"], () => _vm.CancelOnDevice());
         deviceActions.Children.Add(_transcribe);
         deviceActions.Children.Add(_cancelDevice);
@@ -128,7 +128,7 @@ internal sealed class CaptionsPage
     /// <summary>CI screenshots: open the first draft in the editor.</summary>
     public void RunScene(string scene)
     {
-        if (scene == "captions-editor" && _vm.Drafts?.Drafts.FirstOrDefault() is { } d) _ = _vm.OpenDraftAsync(d.Language);
+        if (scene == "captions-editor" && _vm.Drafts?.Drafts.FirstOrDefault() is { } d) Ui.Observe(_vm.OpenDraftAsync(d.Language), "OpenDraftAsync");
     }
 
     private void Render()
@@ -200,7 +200,7 @@ internal sealed class CaptionsPage
             row.Children.Add(label);
             var modelId = model.Id;
             var removeName = _l.Format("studio.captions.device.removeModel", modelId);
-            var remove = Ui.Button(_l["studio.captions.device.remove"], () => _ = _vm.DeleteModelAsync(modelId), name: removeName, id: "CaptionsRemoveModel-" + modelId);
+            var remove = Ui.Button(_l["studio.captions.device.remove"], () => _vm.DeleteModelAsync(modelId), name: removeName, id: "CaptionsRemoveModel-" + modelId);
             remove.IsEnabled = !busy;
             remove.VerticalAlignment = VerticalAlignment.Center;
             ToolTipService.SetToolTip(remove, removeName);
@@ -231,7 +231,7 @@ internal sealed class CaptionsPage
 
             if (j.IsActive)
             {
-                var cancel = Ui.Button(_l["common.cancel"], () => _ = _vm.CancelJobAsync(j.Id), name: _l.Format("studio.captions.cancelJob", lang));
+                var cancel = Ui.Button(_l["common.cancel"], () => _vm.CancelJobAsync(j.Id), name: _l.Format("studio.captions.cancelJob", lang));
                 Grid.SetColumn(cancel, 2);
                 row.Children.Add(cancel);
             }
@@ -260,7 +260,7 @@ internal sealed class CaptionsPage
         text.Children.Add(Ui.Text(_l.Format("studio.captions.draftLine", _l[CaptionJson.OriginKey(d.Origin)], _l.Number(d.CueCount), state), dim: true));
         if (d.PendingQuran > 0) text.Children.Add(Ui.Text(_l.Format("studio.captions.pendingQuran", _l.Number(d.PendingQuran)), dim: true));
         card.Children.Add(text);
-        var edit = Ui.Button(_l["studio.captions.edit"], () => _ = _vm.OpenDraftAsync(d.Language), name: _l.Format("studio.captions.editLang", lang));
+        var edit = Ui.Button(_l["studio.captions.edit"], () => _vm.OpenDraftAsync(d.Language), name: _l.Format("studio.captions.editLang", lang));
         edit.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(edit, 1);
         card.Children.Add(edit);
@@ -321,16 +321,16 @@ internal sealed class CueEditorView
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var back = Ui.Button(l["studio.captions.editor.back"], () => _ = _vm.CloseAsync());
+        var back = Ui.Button(l["studio.captions.editor.back"], () => _vm.CloseAsync());
         bar.Children.Add(back);
         Grid.SetColumn(_title, 1);
         bar.Children.Add(_title);
         var buttons = Ui.Row();
         _undo = Ui.Button(l["studio.captions.editor.undo"], () => _vm.Undo());
         _redo = Ui.Button(l["studio.captions.editor.redo"], () => _vm.Redo());
-        _save = Ui.Button(l["studio.captions.editor.save"], () => _ = _vm.SaveAsync());
-        _publish = Ui.Button(l["studio.captions.editor.publish"], () => _ = _vm.PublishAsync(), accent: true);
-        var delete = Ui.Button(l["studio.captions.editor.delete"], () => _ = _vm.DeleteDraftAsync());
+        _save = Ui.Button(l["studio.captions.editor.save"], () => _vm.SaveAsync());
+        _publish = Ui.Button(l["studio.captions.editor.publish"], () => _vm.PublishAsync(), accent: true);
+        var delete = Ui.Button(l["studio.captions.editor.delete"], () => _vm.DeleteDraftAsync());
         delete.Foreground = Ui.Brush("SystemFillColorCriticalBrush");
         foreach (var b in new[] { _undo, _redo, _save, _publish, delete }) buttons.Children.Add(b);
         Grid.SetColumn(buttons, 2);
@@ -344,7 +344,7 @@ internal sealed class CueEditorView
         Accelerator(outer, VirtualKey.Z, VirtualKeyModifiers.Control, () => _vm.Undo());
         Accelerator(outer, VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _vm.Redo());
         Accelerator(outer, VirtualKey.Y, VirtualKeyModifiers.Control, () => _vm.Redo());
-        Accelerator(outer, VirtualKey.S, VirtualKeyModifiers.Control, () => _ = _vm.SaveAsync());
+        Accelerator(outer, VirtualKey.S, VirtualKeyModifiers.Control, () => Ui.Observe(_vm.SaveAsync(), "SaveAsync"));
 
         _vm.PropertyChanged += (_, e) =>
         {

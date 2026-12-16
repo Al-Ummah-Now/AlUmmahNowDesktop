@@ -72,7 +72,7 @@ internal sealed class SuggestedPlaylistsView
         titles.Children.Add(Ui.Text(l["playlistSuggest.intro"], dim: true));
         titles.Children.Add(_lastChecked);
         head.Children.Add(titles);
-        _find = Ui.Button(l["playlistSuggest.find"], () => _ = _vm.FindAsync(), id: "SuggestedPlaylistsFind");
+        _find = Ui.Button(l["playlistSuggest.find"], () => _vm.FindAsync(), id: "SuggestedPlaylistsFind");
         _find.VerticalAlignment = VerticalAlignment.Top;
         Grid.SetColumn(_find, 1);
         head.Children.Add(_find);
@@ -85,13 +85,13 @@ internal sealed class SuggestedPlaylistsView
         AutomationProperties.SetAutomationId(_tabs, "SuggestedPlaylistsFilter");
         _tabs.SelectionChanged += (_, _) =>
         {
-            if (!_syncing && _tabs.SelectedItem?.Tag is PlaylistSuggestionStatus status && status != _vm.Status) _ = _vm.SetStatusAsync(status);
+            if (!_syncing && _tabs.SelectedItem?.Tag is PlaylistSuggestionStatus status && status != _vm.Status) Ui.Observe(_vm.SetStatusAsync(status), "SetStatusAsync");
         };
         _page.Children.Add(_tabs);
 
         _page.Children.Add(_notices);
         _page.Children.Add(_error);
-        _retry = Ui.Button(l["playlistSuggest.tryAgain"], () => _ = _vm.LoadAsync(), id: "SuggestedPlaylistsRetry");
+        _retry = Ui.Button(l["playlistSuggest.tryAgain"], () => _vm.LoadAsync(), id: "SuggestedPlaylistsRetry");
         _page.Children.Add(_retry);
         _page.Children.Add(_status);
         _empty = Ui.Card(4);
@@ -99,7 +99,7 @@ internal sealed class SuggestedPlaylistsView
         _empty.Children.Add(_emptyBody);
         _page.Children.Add(_empty);
         _page.Children.Add(_cards);
-        _loadMore = Ui.Button(l["playlistSuggest.loadMore"], () => _ = _vm.LoadAsync(more: true), id: "SuggestedPlaylistsMore");
+        _loadMore = Ui.Button(l["playlistSuggest.loadMore"], () => _vm.LoadAsync(more: true), id: "SuggestedPlaylistsMore");
         _loadMore.HorizontalAlignment = HorizontalAlignment.Center;
         _page.Children.Add(_loadMore);
 
@@ -169,7 +169,7 @@ internal sealed class SuggestedPlaylistsView
     {
         _notices.Children.Clear();
         if (_vm.IsScanning) _notices.Children.Add(Notice(InfoBarSeverity.Informational, _l["playlistSuggest.searching"], null, null, "SuggestedPlaylistsScanning"));
-        if (_vm.ScanFailed) _notices.Children.Add(Notice(InfoBarSeverity.Error, _l["playlistSuggest.scanFailed"], _l["playlistSuggest.tryAgain"], () => _ = _vm.FindAsync(), "SuggestedPlaylistsScanFailed"));
+        if (_vm.ScanFailed) _notices.Children.Add(Notice(InfoBarSeverity.Error, _l["playlistSuggest.scanFailed"], _l["playlistSuggest.tryAgain"], () => Ui.Observe(_vm.FindAsync(), "FindAsync"), "SuggestedPlaylistsScanFailed"));
         if (_vm.Created is { } created)
         {
             var name = created.TitleIn(_l.Language);
@@ -233,15 +233,15 @@ internal sealed class SuggestedPlaylistsView
         var title = s.TitleFor(_l.Language);
         if (s.Dismissed)
         {
-            var again = Ui.Button(_l["playlistSuggest.showAgain"], () => _ = _vm.RestoreAsync(s), accent: true, name: _l["playlistSuggest.showAgain"] + ": " + title, id: "SuggestionShowAgain-" + s.Id);
+            var again = Ui.Button(_l["playlistSuggest.showAgain"], () => _vm.RestoreAsync(s), accent: true, name: _l["playlistSuggest.showAgain"] + ": " + title, id: "SuggestionShowAgain-" + s.Id);
             again.IsEnabled = !busy;
             actions.Children.Add(again);
         }
         else
         {
             var label = _l[_vm.ReviewingId == s.Id ? "playlistSuggest.hide" : "playlistSuggest.review"];
-            actions.Children.Add(Ui.Button(label, () => _ = _vm.ReviewAsync(s.Id), accent: true, name: label + ": " + title, id: "SuggestionReview-" + s.Id));
-            var notNow = Ui.Button(_l["playlistSuggest.notNow"], () => _ = _vm.DismissAsync(s), name: _l["playlistSuggest.notNow"] + ": " + title, id: "SuggestionNotNow-" + s.Id);
+            actions.Children.Add(Ui.Button(label, () => _vm.ReviewAsync(s.Id), accent: true, name: label + ": " + title, id: "SuggestionReview-" + s.Id));
+            var notNow = Ui.Button(_l["playlistSuggest.notNow"], () => _vm.DismissAsync(s), name: _l["playlistSuggest.notNow"] + ": " + title, id: "SuggestionNotNow-" + s.Id);
             notNow.IsEnabled = !busy && !_vm.IsCreating;
             actions.Children.Add(notNow);
         }
@@ -309,7 +309,7 @@ internal sealed class SuggestedPlaylistsView
             {
                 var id = _vm.ReviewingId;
                 _vm.CloseReview();
-                if (id != null) _ = _vm.ReviewAsync(id);
+                if (id != null) Ui.Observe(_vm.ReviewAsync(id), "ReviewAsync");
             }));
             return box;
         }
@@ -377,7 +377,7 @@ internal sealed class SuggestedPlaylistsView
 
         var create = Ui.Button(
             _vm.IsCreating ? _l["playlistSuggest.creating"] : _l.Format("playlistSuggest.createCount", _vm.TickedCount),
-            () => _ = _vm.CreateAsync(),
+            () => _vm.CreateAsync(),
             accent: true,
             name: _l["playlistSuggest.create"],
             id: "SuggestionCreate");
