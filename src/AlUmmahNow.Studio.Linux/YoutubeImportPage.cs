@@ -309,7 +309,7 @@ public sealed class YoutubeImportPage
         for (var i = 0; i < 3; i++)
         {
             var read = Row(8);
-            var tick = Gtk.Image.NewFromIconName("object-select-symbolic");
+            var tick = Gtk.Image.NewFromIconName("aun-object-select-symbolic");
             tick.AddCssClass("success");
             read.Append(tick);
             read.Append(Ui.Label(_l["studio.youtube.connect.reads." + i]));
@@ -347,7 +347,7 @@ public sealed class YoutubeImportPage
         var note = Row(8);
         note.SetValign(Gtk.Align.Start);
         note.SetSizeRequest(300, -1);
-        note.Append(Gtk.Image.NewFromIconName("security-high-symbolic"));
+        note.Append(Gtk.Image.NewFromIconName("aun-security-high-symbolic"));
         var noteText = Ui.Label(_l["studio.youtube.connect.revokeNote"], dim: true);
         noteText.SetMaxWidthChars(36);
         note.Append(noteText);
@@ -498,7 +498,7 @@ public sealed class YoutubeImportPage
         {
             var card = Column(8);
             var head = Row(10);
-            head.Append(Gtk.Image.NewFromIconName("view-list-symbolic"));
+            head.Append(Gtk.Image.NewFromIconName("aun-view-list-symbolic"));
             var text = Column(2);
             text.Append(Title(playlist.Title));
             var meta = Row(8);
@@ -593,7 +593,7 @@ public sealed class YoutubeImportPage
                 row.SetMarginEnd(6);
                 row.SetMarginTop(4);
                 row.SetMarginBottom(4);
-                row.Append(Gtk.Image.NewFromIconName(takeout.IsZip(name) ? "package-x-generic-symbolic" : "video-x-generic-symbolic"));
+                row.Append(Gtk.Image.NewFromIconName(takeout.IsZip(name) ? "aun-package-x-generic-symbolic" : "aun-video-x-generic-symbolic"));
                 var text = Column(2);
                 text.SetHexpand(true);
                 var file = Ui.Label(Localizer.Isolate(name));
@@ -601,7 +601,7 @@ public sealed class YoutubeImportPage
                 text.Append(file);
                 if (takeout.IsZip(name)) text.Append(Ui.Label(_l.Format("studio.youtube.files.inZip", takeout.InZip(name)), dim: true));
                 row.Append(text);
-                var remove = Gtk.Button.NewFromIconName("window-close-symbolic");
+                var remove = Gtk.Button.NewFromIconName("aun-window-close-symbolic");
                 remove.AddCssClass("flat");
                 var picked = name;
                 remove.OnClicked += (_, _) => _vm.RemoveFile(picked);
@@ -789,7 +789,7 @@ public sealed class YoutubeImportPage
         if (_vm.QuotaWaiting)
         {
             var quota = Row(8);
-            quota.Append(Gtk.Image.NewFromIconName("alarm-symbolic"));
+            quota.Append(Gtk.Image.NewFromIconName("aun-alarm-symbolic"));
             quota.Append(Ui.Label(_l["studio.youtube.progress.quotaNote"], dim: true));
             panel.Append(quota);
         }
@@ -869,11 +869,11 @@ public sealed class YoutubeImportPage
         var state = Row(4);
         state.Append(Gtk.Image.NewFromIconName(phase switch
         {
-            LivePhase.Ready => "object-select-symbolic",
-            LivePhase.Failed or LivePhase.NeedsFile => "dialog-warning-symbolic",
-            LivePhase.Uploading => "send-to-symbolic",
-            LivePhase.Preparing or LivePhase.Processing => "content-loading-symbolic",
-            _ => "alarm-symbolic",
+            LivePhase.Ready => "aun-object-select-symbolic",
+            LivePhase.Failed or LivePhase.NeedsFile => "aun-dialog-warning-symbolic",
+            LivePhase.Uploading => "aun-send-to-symbolic",
+            LivePhase.Preparing or LivePhase.Processing => "aun-content-loading-symbolic",
+            _ => "aun-alarm-symbolic",
         }));
         var stateText = Gtk.Label.New(label);
         if (phase == LivePhase.Ready) stateText.AddCssClass("success");

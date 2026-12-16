@@ -92,6 +92,8 @@ var exitCode = 0;
 
 app.OnActivate += async (_, _) =>
 {
+    // The viewer's own symbolic icons, never the system theme's (Icons.cs)
+    AlUmmahNow.Updates.Views.Icons.Register(Gdk.Display.GetDefault()!);
     var provider = Gtk.CssProvider.New();
     provider.LoadFromString(Css);
     Gtk.StyleContext.AddProviderForDisplay(Gdk.Display.GetDefault()!, provider, 600);
@@ -158,10 +160,13 @@ app.OnActivate += async (_, _) =>
                 ? asAsked
                 : window.Home.Rails.Count > 0;
             pass = pass && window.LiveTitlesAreWhole;
+            // No icon on screen is GTK's "image missing" page
+            var missingIcons = AlUmmahNow.Updates.Views.Icons.Missing(window.Root);
+            pass = pass && missingIcons.Length == 0;
             var updateWrong = updateScene?.Wrong(window.Updates);
             pass = pass && updateWrong == null;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
-            Log.For("automation").Info($"AUTOMATION {automation} core={coreVersion} rails={window.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} titlesWhole={window.LiveTitlesAreWhole} RESULT {(pass ? "PASS" : "FAIL")}");
+            Log.For("automation").Info($"AUTOMATION {automation} core={coreVersion} rails={window.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} titlesWhole={window.LiveTitlesAreWhole} missingIcons='{missingIcons}' RESULT {(pass ? "PASS" : "FAIL")}");
             exitCode = pass ? 0 : 3;
             app.Quit();
             return false;

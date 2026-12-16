@@ -128,7 +128,7 @@ public sealed partial class MainWindow
         thumb.SetHexpand(true);
         thumb.SetValign(Gtk.Align.Start);
         // A stream without a picture of its own shows what it is
-        var icon = Gtk.Image.NewFromIconName("camera-video-symbolic");
+        var icon = Gtk.Image.NewFromIconName("aun-camera-video-symbolic");
         icon.SetPixelSize(32);
         icon.AddCssClass("dim-label");
         thumb.SetChild(icon);
@@ -404,7 +404,7 @@ public sealed partial class MainWindow
                 pinned.SetVisible(vm.Pinned != null);
                 if (vm.Pinned is { } p)
                 {
-                    var icon = Gtk.Image.NewFromIconName("view-pin-symbolic");
+                    var icon = Gtk.Image.NewFromIconName("aun-view-pin-symbolic");
                     icon.SetTooltipText(_localizer["live.chat.pinned"]);
                     icon.SetValign(Gtk.Align.Start);
                     pinned.Append(icon);

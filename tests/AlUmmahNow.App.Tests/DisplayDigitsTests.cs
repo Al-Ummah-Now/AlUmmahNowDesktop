@@ -111,7 +111,7 @@ public class DisplayDigitsTests
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root != null && !File.Exists(Path.Combine(root.FullName, "AlUmmahNow.sln"))) root = root.Parent;
         Assert.NotNull(root);
-        var arrow = new Regex(@"IsRtl \? ""(go-(next|previous)|pan-(start|end))-symbolic""", RegexOptions.Compiled);
+        var arrow = new Regex(@"IsRtl \? ""aun-(go-(next|previous)|pan-(start|end))-symbolic""", RegexOptions.Compiled);
         var found = 0;
         foreach (var project in new[] { "AlUmmahNow.Linux", "AlUmmahNow.Studio.Linux" })
         foreach (var file in Directory.EnumerateFiles(Path.Combine(root!.FullName, "src", project), "*.cs"))

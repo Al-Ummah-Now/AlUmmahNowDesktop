@@ -447,7 +447,7 @@ public sealed class DuplicatesPage
             var keptPill = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
             keptPill.AddCssClass("dup-kept-status");
             keptPill.SetValign(Gtk.Align.Center);
-            var icon = Gtk.Image.NewFromIconName("object-select-symbolic");
+            var icon = Gtk.Image.NewFromIconName("aun-object-select-symbolic");
             icon.SetPixelSize(14);
             keptPill.Append(icon);
             var keptLabel = Gtk.Label.New(_l["duplicates.playlist.keptEntry"]);

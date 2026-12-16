@@ -471,27 +471,27 @@ app.OnActivate += (_, _) =>
     var general = new StudioGeneralPage(localizer, generalVm, window.Window, () => window.ShowPage(StudioPages.Permissions));
     var permissions = new StudioPermissionsPage(localizer, teamVm, window.Window, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, Customization, Social, Site, desktop tools, General, Permissions, Brand, Settings.
-    window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], "go-home-symbolic", dashboard.Root);
-    window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "document-send-symbolic", uploads.Root);
-    window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], "view-list-symbolic", videos.Root);
+    window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], "aun-go-home-symbolic", dashboard.Root);
+    window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "aun-document-send-symbolic", uploads.Root);
+    window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], "aun-view-list-symbolic", videos.Root);
     var youtubePage = new YoutubeImportPage(localizer, youtubeVm, window.Window, youtubeLinks, () => window.ShowPage(StudioPages.Videos));
-    window.AddPage(StudioPages.Live, localizer["studio.tab.live"], "camera-video-symbolic", livePage.Root);
-    window.AddPage(StudioPages.YoutubeImport, localizer["studio.tab.youtube"], "folder-download-symbolic", youtubePage.Root);
-    window.AddPage(StudioPages.Posts, localizer["studio.tab.posts"], "mail-message-new-symbolic", posts.Root);
-    window.AddPage(StudioPages.Duplicates, localizer["studio.tab.duplicates"], "edit-copy-symbolic", duplicatesPage.Root);
-    window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], "power-profile-performance-symbolic", analytics.Root);
-    window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], "x-office-spreadsheet-symbolic", reports.Root);
-    window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], "mail-unread-symbolic", comments.Root);
-    window.AddPage(StudioPages.Playlists, localizer["studio.tab.playlists"], "view-list-bullet-symbolic", playlists.Root);
-    window.AddPage(StudioPages.Customization, localizer["studio.tab.customization"], "applications-graphics-symbolic", customization.Root);
-    window.AddPage(StudioPages.Social, localizer["studio.tab.social"], "emblem-shared-symbolic", social.Root);
-    window.AddPage(StudioPages.Site, localizer["studio.tab.site"], "web-browser-symbolic", site.Root);
-    window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "media-view-subtitles-symbolic", captions.Root);
-    window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], "video-x-generic-symbolic", encodePage.Root);
-    window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], "edit-cut-symbolic", timeline.Root);
-    window.AddPage(StudioPages.General, localizer["studio.tab.general"], "preferences-system-symbolic", general.Root);
-    window.AddPage(StudioPages.Permissions, localizer["studio.tab.permissions"], "system-users-symbolic", permissions.Root);
-    window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], "applications-graphics-symbolic", brand.Root);
+    window.AddPage(StudioPages.Live, localizer["studio.tab.live"], "aun-camera-video-symbolic", livePage.Root);
+    window.AddPage(StudioPages.YoutubeImport, localizer["studio.tab.youtube"], "aun-folder-download-symbolic", youtubePage.Root);
+    window.AddPage(StudioPages.Posts, localizer["studio.tab.posts"], "aun-mail-message-new-symbolic", posts.Root);
+    window.AddPage(StudioPages.Duplicates, localizer["studio.tab.duplicates"], "aun-edit-copy-symbolic", duplicatesPage.Root);
+    window.AddPage(StudioPages.Analytics, localizer["studio.tab.analytics"], "aun-power-profile-performance-symbolic", analytics.Root);
+    window.AddPage(StudioPages.Reports, localizer["studio.tab.reports"], "aun-x-office-spreadsheet-symbolic", reports.Root);
+    window.AddPage(StudioPages.Comments, localizer["studio.tab.comments"], "aun-mail-unread-symbolic", comments.Root);
+    window.AddPage(StudioPages.Playlists, localizer["studio.tab.playlists"], "aun-view-list-bullet-symbolic", playlists.Root);
+    window.AddPage(StudioPages.Customization, localizer["studio.tab.customization"], "aun-applications-graphics-symbolic", customization.Root);
+    window.AddPage(StudioPages.Social, localizer["studio.tab.social"], "aun-emblem-shared-symbolic", social.Root);
+    window.AddPage(StudioPages.Site, localizer["studio.tab.site"], "aun-web-browser-symbolic", site.Root);
+    window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], "aun-media-view-subtitles-symbolic", captions.Root);
+    window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], "aun-video-x-generic-symbolic", encodePage.Root);
+    window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], "aun-edit-cut-symbolic", timeline.Root);
+    window.AddPage(StudioPages.General, localizer["studio.tab.general"], "aun-preferences-system-symbolic", general.Root);
+    window.AddPage(StudioPages.Permissions, localizer["studio.tab.permissions"], "aun-system-users-symbolic", permissions.Root);
+    window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], "aun-applications-graphics-symbolic", brand.Root);
     async Task<string?> ChooseFolderAsync()
     {
         try
@@ -516,7 +516,7 @@ app.OnActivate += (_, _) =>
     var updateViews = new UpdateViews(updates, new UpdateText(localizer, UpdateApp.Studio, updates), window.Window, UpdateText.Icon(UpdateApp.Studio), app.Quit);
     window.UseUpdates(updateViews);
     var settingsPage = new SettingsPage(localizer, settings, settingsStore, shell, uploadsVm, ChooseFolderAsync, window.SignOut, updates.InstalledVersion, updateViews, telemetry);
-    window.AddPage(StudioPages.Settings, localizer["studio.tab.settings"], "emblem-system-symbolic", settingsPage.Root);
+    window.AddPage(StudioPages.Settings, localizer["studio.tab.settings"], "aun-emblem-system-symbolic", settingsPage.Root);
     window.UsePages(pages);
     window.SearchRequested += (_, q) => videos.SearchFor(q);
 
@@ -824,7 +824,7 @@ app.OnActivate += (_, _) =>
             var updateWrong = updateScene?.Wrong(updateViews);
             pass = pass && updateWrong == null;
             // No icon on screen is the theme's "image missing" page (the likes heart was, pale in light mode).
-            var missingIcons = StudioStyle.MissingIcons(window.Window);
+            var missingIcons = AlUmmahNow.Updates.Views.Icons.Missing(window.Window);
             pass = pass && missingIcons.Length == 0;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
             Log.For("automation").Info($"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={items.Count} uploadsDone={uploadsDone} encode={automationJob?.Status} encoder={automationJob?.UsedEncoder?.Name} error={automationJob?.Error} schedule={uploads.ScheduleIs(scene)} everyText={uploads.ScheduleEveryText} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} rail={window.IsRail} railCentered={window.RailIsCentered} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} chips={videos.ChipCount} barOneLine={videos.BarIsOneLine} sidebar='{sidebarProblem}' missingIcons='{missingIcons}' RESULT {(pass ? "PASS" : "FAIL")}");

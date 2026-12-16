@@ -407,7 +407,7 @@ public sealed class SocialPage
         // Render the same symbolic glyph statically in demo frames and spin normally for users.
         if (AlUmmahNow.App.Demo.DemoHooks.Demo)
         {
-            var icon = Gtk.Image.NewFromIconName("process-working-symbolic");
+            var icon = Gtk.Image.NewFromIconName("aun-process-working-symbolic");
             icon.SetPixelSize(16);
             return icon;
         }

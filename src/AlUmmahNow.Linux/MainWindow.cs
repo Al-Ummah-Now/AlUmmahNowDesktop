@@ -19,6 +19,9 @@ public sealed partial class MainWindow
     private const uint KeySpace = 0x20, KeyLeft = 0xff51, KeyRight = 0xff53;
 
     private readonly Adw.ApplicationWindow _window;
+
+    /// <summary>The window's widgets (CI's scenarios look for icons GTK cannot find).</summary>
+    public Gtk.Widget Root => _window;
     private readonly ICatalogClient _catalog;
     private readonly Localizer _localizer;
     private readonly Navigator _navigator;
@@ -203,7 +206,7 @@ public sealed partial class MainWindow
         var header = Adw.HeaderBar.New();
         if (_navigator.CanGoBack && !Updates.IsForced)
         {
-            var back = Gtk.Button.NewFromIconName(_localizer.IsRtl ? "go-next-symbolic" : "go-previous-symbolic");
+            var back = Gtk.Button.NewFromIconName(_localizer.IsRtl ? "aun-go-next-symbolic" : "aun-go-previous-symbolic");
             // The icon has its own direction, which would turn the arrow once more: it is drawn as named
             back.GetChild()?.SetDirection(Gtk.TextDirection.Ltr);
             back.SetTooltipText(_localizer["nav.back"]);
@@ -235,14 +238,14 @@ public sealed partial class MainWindow
         }
         if (!Updates.IsForced && _navigator.Current is not Route.Settings)
         {
-            var settings = Gtk.Button.NewFromIconName("emblem-system-symbolic");
+            var settings = Gtk.Button.NewFromIconName("aun-emblem-system-symbolic");
             settings.SetTooltipText(_localizer["updates.settings"]);
             settings.OnClicked += (_, _) => _navigator.Push(new Route.Settings());
             header.PackEnd(settings);
         }
 
         var dark = _settings.Theme != ThemePreference.Light;
-        var theme = Gtk.Button.NewFromIconName(dark ? "weather-clear-symbolic" : "weather-clear-night-symbolic");
+        var theme = Gtk.Button.NewFromIconName(dark ? "aun-weather-clear-symbolic" : "aun-weather-clear-night-symbolic");
         theme.SetTooltipText(_localizer["settings.theme"] + ": " + _localizer[dark ? "settings.theme.light" : "settings.theme.dark"]);
         theme.OnClicked += (_, _) =>
         {
@@ -591,13 +594,13 @@ public sealed partial class MainWindow
         chapter.AddCssClass("dim-label");
 
         var controls = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var play = Gtk.Button.NewFromIconName(vm.IsPlaying ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
+        var play = Gtk.Button.NewFromIconName(vm.IsPlaying ? "aun-media-playback-pause-symbolic" : "aun-media-playback-start-symbolic");
         play.SetTooltipText(_localizer[vm.IsPlaying ? "player.pause" : "player.play"]);
         play.OnClicked += (_, _) => vm.TogglePlay();
-        var back10 = Gtk.Button.NewFromIconName("media-seek-backward-symbolic");
+        var back10 = Gtk.Button.NewFromIconName("aun-media-seek-backward-symbolic");
         back10.SetTooltipText(_localizer["player.seekBack"]);
         back10.OnClicked += (_, _) => vm.SkipBack();
-        var forward10 = Gtk.Button.NewFromIconName("media-seek-forward-symbolic");
+        var forward10 = Gtk.Button.NewFromIconName("aun-media-seek-forward-symbolic");
         forward10.SetTooltipText(_localizer["player.seekForward"]);
         forward10.OnClicked += (_, _) => vm.SkipForward();
         // Media time never mirrors (Apple HIG, Material; our web and mobile players): the transport and the
@@ -655,7 +658,7 @@ public sealed partial class MainWindow
             captionBox.SetVisible(vm.Caption.Length > 0 || vm.CaptionCredit != null);
             chapter.SetText(vm.CurrentChapter?.Title.For(_localizer.Language) ?? "");
             time.SetText(_localizer.Duration(vm.Position) + " / " + _localizer.Duration(vm.Duration));
-            play.SetIconName(vm.IsPlaying ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
+            play.SetIconName(vm.IsPlaying ? "aun-media-playback-pause-symbolic" : "aun-media-playback-start-symbolic");
             play.GetChild()?.SetDirection(Gtk.TextDirection.Ltr);
             if (speeds.IndexOf(vm.Speed) is var at && at >= 0 && (int)speed.GetSelected() != at) speed.SetSelected((uint)at);
             syncing = true;

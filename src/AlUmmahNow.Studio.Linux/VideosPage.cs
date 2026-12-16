@@ -735,7 +735,7 @@ public sealed class VideosPage
             box.SetMarginEnd(8);
             box.SetMarginTop(4);
             box.SetMarginBottom(4);
-            box.Append(Gtk.Image.NewFromIconName(s.Kind == SuggestionKind.Query ? "document-open-recent-symbolic" : "video-x-generic-symbolic"));
+            box.Append(Gtk.Image.NewFromIconName(s.Kind == SuggestionKind.Query ? "aun-document-open-recent-symbolic" : "aun-video-x-generic-symbolic"));
             var label = Ui.Label(s.Text);
             label.SetHexpand(true);
             box.Append(label);
@@ -1748,7 +1748,7 @@ public sealed class VideosPage
         var shown = actions.Where(a => a is not (RowAction.Edit or RowAction.Delete or RowAction.ProcessAgain or RowAction.RetryUpload)).ToList();
         if (shown.Count == 0) return null;
         var button = Gtk.MenuButton.New();
-        button.SetIconName("view-more-symbolic");
+        button.SetIconName("aun-view-more-symbolic");
         button.AddCssClass("flat");
         Ui.Named(button, _l.Format("studio.videos.rowActions", v.TitleFor(_l.Language)));
         var menu = Gtk.Box.New(Gtk.Orientation.Vertical, 2);

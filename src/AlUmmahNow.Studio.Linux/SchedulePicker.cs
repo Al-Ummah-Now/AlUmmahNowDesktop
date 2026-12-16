@@ -37,11 +37,11 @@ internal sealed class SchedulePicker
         var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         _value.SetHexpand(true);
         row.Append(_value);
-        row.Append(Gtk.Image.NewFromIconName("x-office-calendar-symbolic"));
+        row.Append(Gtk.Image.NewFromIconName("aun-x-office-calendar-symbolic"));
         Field.SetChild(row);
 
-        _back = Turn("go-previous-symbolic", "studio.upload.scheduleMonthBack", pick.Back);
-        _next = Turn("go-next-symbolic", "studio.upload.scheduleMonthNext", pick.Next);
+        _back = Turn("aun-go-previous-symbolic", "studio.upload.scheduleMonthBack", pick.Back);
+        _next = Turn("aun-go-next-symbolic", "studio.upload.scheduleMonthNext", pick.Next);
         _month.AddCssClass("heading");
         _month.SetHexpand(true);
         _month.SetWrap(false);

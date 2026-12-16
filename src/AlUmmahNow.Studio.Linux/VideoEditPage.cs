@@ -48,7 +48,7 @@ public sealed class VideoEditPage
 
         var back = _back = Gtk.Button.New();
         var backRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
-        backRow.Append(Gtk.Image.NewFromIconName("go-previous-symbolic"));
+        backRow.Append(Gtk.Image.NewFromIconName("aun-go-previous-symbolic"));
         backRow.Append(Gtk.Label.New(l["studio.edit.back"]));
         back.SetChild(backRow);
         back.AddCssClass("flat");
@@ -653,7 +653,7 @@ public sealed class VideoEditPage
             var name = Gtk.Label.New(tag);
             name.SetMarginStart(8);
             chip.Append(name);
-            var remove = Gtk.Button.NewFromIconName("window-close-symbolic");
+            var remove = Gtk.Button.NewFromIconName("aun-window-close-symbolic");
             remove.AddCssClass("flat");
             remove.AddCssClass("circular");
             Ui.Say(remove, _l["studio.edit.tags.remove"] + " " + tag);
@@ -1356,15 +1356,15 @@ public sealed class VideoEditPage
             Ui.Say(name, _l["studio.edit.chapters.chapterTitle"]);
             name.OnChanged += (_, _) => c.SetTitle(chapter.Id, name.GetText());
             row.Append(name);
-            var up = Gtk.Button.NewFromIconName("go-up-symbolic");
+            var up = Gtk.Button.NewFromIconName("aun-go-up-symbolic");
             up.SetSensitive(i > 0);
             Ui.Say(up, _l["studio.edit.chapters.moveUp"]);
             up.OnClicked += (_, _) => c.Move(index, true);
-            var down = Gtk.Button.NewFromIconName("go-down-symbolic");
+            var down = Gtk.Button.NewFromIconName("aun-go-down-symbolic");
             down.SetSensitive(i < c.Draft.Count - 1);
             Ui.Say(down, _l["studio.edit.chapters.moveDown"]);
             down.OnClicked += (_, _) => c.Move(index, false);
-            var delete = Gtk.Button.NewFromIconName("user-trash-symbolic");
+            var delete = Gtk.Button.NewFromIconName("aun-user-trash-symbolic");
             Ui.Say(delete, _l["studio.edit.chapters.delete"]);
             delete.OnClicked += (_, _) => c.Remove(chapter.Id);
             row.Append(up);

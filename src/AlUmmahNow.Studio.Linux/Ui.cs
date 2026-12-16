@@ -113,7 +113,7 @@ public static class Ui
         // The glyph expands to centre itself in the tile; without this, GTK passes that expansion up through every
         // parent, and a list of files stretched to the height of the card beside it (rows ~150 px apart on Upload).
         tile.SetVexpand(false);
-        var icon = Gtk.Image.NewFromIconName("video-x-generic-symbolic");
+        var icon = Gtk.Image.NewFromIconName("aun-video-x-generic-symbolic");
         icon.SetPixelSize(height * 2 / 5);
         icon.SetVexpand(true);
         icon.SetValign(Gtk.Align.Center);

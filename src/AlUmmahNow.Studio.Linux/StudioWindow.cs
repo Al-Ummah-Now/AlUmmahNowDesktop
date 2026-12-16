@@ -50,8 +50,8 @@ public sealed class StudioWindow
     private readonly Gtk.Box _columns = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
     private UpdateViews? _updates;
     // Back and Forward beside the app's name (owner 2026-12-07); they follow StudioPages.History.
-    private readonly Gtk.Button _back = Gtk.Button.NewFromIconName("go-previous-symbolic");
-    private readonly Gtk.Button _forward = Gtk.Button.NewFromIconName("go-next-symbolic");
+    private readonly Gtk.Button _back = Gtk.Button.NewFromIconName("aun-go-previous-symbolic");
+    private readonly Gtk.Button _forward = Gtk.Button.NewFromIconName("aun-go-next-symbolic");
     private readonly Gtk.Box _history = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
 
     public StudioWindow(Adw.Application app, Localizer l, StudioShellViewModel shell, string? banner)
@@ -320,7 +320,7 @@ public sealed class StudioWindow
         text.SetHexpand(true);
         text.SetValign(Gtk.Align.Center);
         Ui.Named(text, label);
-        var go = Gtk.Button.NewFromIconName("system-search-symbolic");
+        var go = Gtk.Button.NewFromIconName("aun-system-search-symbolic");
         Ui.Named(go, label);
         void Submit()
         {
@@ -629,7 +629,7 @@ public sealed class StudioWindow
         }
         else
         {
-            var chevron = Gtk.Image.NewFromIconName("pan-down-symbolic");
+            var chevron = Gtk.Image.NewFromIconName("aun-pan-down-symbolic");
             chevron.SetHexpand(true);
             chevron.SetHalign(Gtk.Align.End);
             chevron.AddCssClass("dim-label");
@@ -662,10 +662,10 @@ public sealed class StudioWindow
         }
 
         _identityMenu.Append(Gtk.Separator.New(Gtk.Orientation.Horizontal));
-        _identityMenu.Append(MenuAction(_l["studio.shell.addAccount"], "list-add-symbolic", () => _ = _shell.SignInAsync(SignInMode.AddAccount)));
+        _identityMenu.Append(MenuAction(_l["studio.shell.addAccount"], "aun-list-add-symbolic", () => _ = _shell.SignInAsync(SignInMode.AddAccount)));
         if (_shell.ActiveAccount is { } active)
         {
-            var signOut = MenuAction(_l.Format("studio.shell.signOutOf", _shell.NameOf(active).Replace(' ', '\u00A0')), "system-log-out-symbolic", () => _ = SignOutAsync(active));
+            var signOut = MenuAction(_l.Format("studio.shell.signOutOf", _shell.NameOf(active).Replace(' ', '\u00A0')), "aun-system-log-out-symbolic", () => _ = SignOutAsync(active));
             signOut.AddCssClass("danger");
             _identityMenu.Append(signOut);
         }
@@ -687,7 +687,7 @@ public sealed class StudioWindow
     private Gtk.Button MenuRow(IdentityRow r, Action pick)
     {
         var row = Row(r, 32);
-        var check = Gtk.Image.NewFromIconName("object-select-symbolic");
+        var check = Gtk.Image.NewFromIconName("aun-object-select-symbolic");
         check.AddCssClass("check");
         check.SetOpacity(r.IsActive ? 1 : 0);
         check.SetHexpand(true);

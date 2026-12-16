@@ -12,7 +12,7 @@ public sealed class Disclosure
 
     public Disclosure(Localizer l, string title, Gtk.Widget content)
     {
-        var closedIcon = l.IsRtl ? "pan-start-symbolic" : "pan-end-symbolic";
+        var closedIcon = l.IsRtl ? "aun-pan-start-symbolic" : "aun-pan-end-symbolic";
         var arrow = Gtk.Image.NewFromIconName(closedIcon);
         // The icon has its own direction, which would turn the arrow once more: it is drawn as named
         arrow.SetDirection(Gtk.TextDirection.Ltr);
@@ -29,7 +29,7 @@ public sealed class Disclosure
         Toggle.OnToggled += (_, _) =>
         {
             var open = Toggle.GetActive();
-            arrow.SetFromIconName(open ? "pan-down-symbolic" : closedIcon);
+            arrow.SetFromIconName(open ? "aun-pan-down-symbolic" : closedIcon);
             reveal.SetRevealChild(open);
             SayExpanded(open);
             if (open) Opened?.Invoke();

@@ -260,8 +260,8 @@ public sealed class CommentsPage
         name.AddCssClass("heading");
         meta.Append(name);
         meta.Append(Muted(RelativeTime.Ago(_l, c.CreatedAt, _now())));
-        if (c.IsPinned) meta.Append(Chip("view-pin-symbolic", _l["studio.comments.pinned"]));
-        if (c.IsHearted) meta.Append(Chip("emblem-favorite-symbolic", _l["studio.comments.hearted"]));
+        if (c.IsPinned) meta.Append(Chip("aun-view-pin-symbolic", _l["studio.comments.pinned"]));
+        if (c.IsHearted) meta.Append(Chip("aun-emblem-favorite-symbolic", _l["studio.comments.hearted"]));
         main.Append(meta);
 
         var on = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -322,7 +322,7 @@ public sealed class CommentsPage
     private Gtk.MenuButton MoreMenu(StudioComment c)
     {
         var more = Gtk.MenuButton.New();
-        more.SetIconName("view-more-symbolic");
+        more.SetIconName("aun-view-more-symbolic");
         Ui.Named(more, _l["studio.comments.actions.label"]);
         Ui.Say(more, _l["studio.comments.actions.label"]);
         var items = Gtk.Box.New(Gtk.Orientation.Vertical, 2);

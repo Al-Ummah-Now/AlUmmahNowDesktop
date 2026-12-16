@@ -292,7 +292,7 @@ public sealed partial class MainWindow
                         var kept = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
                         kept.AddCssClass("aun-status-badge");
                         kept.SetValign(Gtk.Align.Center);
-                        var icon = Gtk.Image.NewFromIconName("object-select-symbolic");
+                        var icon = Gtk.Image.NewFromIconName("aun-object-select-symbolic");
                         icon.SetPixelSize(14);
                         kept.Append(icon);
                         kept.Append(Gtk.Label.New(_localizer["duplicates.playlist.keptEntry"]));

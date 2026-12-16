@@ -467,7 +467,7 @@ public sealed class TimelinePage : IDisposable
     {
         if (AlUmmahNow.App.Demo.DemoHooks.Demo)
         {
-            var icon = Gtk.Image.NewFromIconName("process-working-symbolic");
+            var icon = Gtk.Image.NewFromIconName("aun-process-working-symbolic");
             icon.SetPixelSize(16);
             return icon;
         }
@@ -488,7 +488,7 @@ public sealed class TimelinePage : IDisposable
             var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
             row.SetMarginTop((int)Math.Round(lane.Top - y));
             row.SetSizeRequest(-1, (int)lane.Height);
-            var icon = Gtk.Image.NewFromIconName(lane.Kind switch { LaneKind.Video => "video-x-generic-symbolic", LaneKind.Audio => "audio-x-generic-symbolic", _ => "insert-text-symbolic" });
+            var icon = Gtk.Image.NewFromIconName(lane.Kind switch { LaneKind.Video => "aun-video-x-generic-symbolic", LaneKind.Audio => "aun-audio-x-generic-symbolic", _ => "aun-insert-text-symbolic" });
             icon.SetValign(Gtk.Align.Center);
             row.Append(icon);
             var name = Gtk.Label.New(_l[lane.Kind switch { LaneKind.Video => "studio.timeline.video", LaneKind.Audio => "studio.timeline.audio", _ => "studio.editor.titles" }]);

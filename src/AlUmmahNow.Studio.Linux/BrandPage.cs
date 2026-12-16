@@ -386,7 +386,7 @@ public sealed class BrandPage
             foreach (var a in lib.Assets)
             {
                 var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
-                var icon = Gtk.Image.NewFromIconName(a.Kind switch { StudioAssetKind.Video => "video-x-generic-symbolic", StudioAssetKind.Audio => "audio-x-generic-symbolic", _ => "image-x-generic-symbolic" });
+                var icon = Gtk.Image.NewFromIconName(a.Kind switch { StudioAssetKind.Video => "aun-video-x-generic-symbolic", StudioAssetKind.Audio => "aun-audio-x-generic-symbolic", _ => "aun-image-x-generic-symbolic" });
                 icon.SetTooltipText(_l["studio.assets.kind." + a.Kind.ToString().ToLowerInvariant()]);
                 row.Append(icon);
                 var name = Ui.Label(a.Name);
