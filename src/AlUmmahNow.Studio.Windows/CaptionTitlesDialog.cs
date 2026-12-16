@@ -45,6 +45,7 @@ internal sealed class CaptionTitlesDialog
             if (e.PropertyName is nameof(CaptionTitlesViewModel.Preview) or nameof(CaptionTitlesViewModel.Job) or nameof(CaptionTitlesViewModel.Busy)
                 or nameof(CaptionTitlesViewModel.Error) or nameof(CaptionTitlesViewModel.Page)) Render();
         };
+        _dialog.Opened += (_, _) => Ui.Observe(_vm.LoadAsync(), "load caption titles");
         _dialog.Closed += (_, _) => _vm.Close();
         Render();
     }

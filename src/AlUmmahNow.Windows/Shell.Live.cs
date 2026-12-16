@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.Contrast;
@@ -270,12 +271,14 @@ public sealed partial class Shell
         back.Click += (_, _) => vm.ReturnToLive();
         actions.Children.Add(back);
         var remind = new Button { HorizontalAlignment = HorizontalAlignment.Right };
-        remind.Click += async (_, _) =>
+        remind.Click += (_, _) => CrashLog.Observe(ToggleReminderAsync(), "toggle live reminder");
+
+        async Task ToggleReminderAsync()
         {
             remind.IsEnabled = false;
-            await vm.ToggleReminderAsync(_auth);
-            remind.IsEnabled = true;
-        };
+            try { await vm.ToggleReminderAsync(_auth); }
+            finally { remind.IsEnabled = true; }
+        }
         actions.Children.Add(remind);
         var note = new TextBlock { TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Right }.Dim(0.7);
         actions.Children.Add(note);

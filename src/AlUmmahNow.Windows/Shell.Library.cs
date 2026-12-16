@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.Theme;
@@ -36,7 +37,7 @@ public sealed partial class Shell
         if (!_libraryLoaded)
         {
             _libraryLoaded = true;
-            _page.After(() => _ = LoadLibraryForRouteAsync(route));
+            _page.After(() => CrashLog.Observe(LoadLibraryForRouteAsync(route), "load viewer library route"));
         }
 
         var column = new StackPanel { Spacing = 16, Padding = new Thickness(24, 18, 24, 24) };
@@ -53,7 +54,7 @@ public sealed partial class Shell
                 Foreground = ViewerTheme.Brush("TextMuted", IsDark, HighContrastRole.Text),
             });
             var signIn = new Button { Content = _localizer["auth.signIn"] };
-            signIn.Click += async (_, _) => await _auth.SignInAsync();
+            signIn.Click += (_, _) => CrashLog.Observe(_auth.SignInAsync(), "sign in to viewer library");
             column.Children.Add(signIn);
             return new ScrollViewer { Content = column };
         }
@@ -72,7 +73,7 @@ public sealed partial class Shell
         {
             column.Children.Add(new TextBlock { Text = _localizer["duplicates.error.unknown"], TextWrapping = TextWrapping.Wrap });
             var retry = new Button { Content = _localizer["duplicates.retry"] };
-            retry.Click += (_, _) => _ = _library.LoadAsync();
+            retry.Click += (_, _) => CrashLog.Observe(_library.LoadAsync(), "retry loading viewer library");
             column.Children.Add(retry);
             return new ScrollViewer { Content = column };
         }
@@ -131,7 +132,6 @@ public sealed partial class Shell
         var heading = DuplicateText.ConfirmHeading(_localizer, key, args);
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = _localizer.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Title = heading,
             Content = new TextBlock { Text = _localizer[key], TextWrapping = TextWrapping.Wrap },
@@ -139,7 +139,7 @@ public sealed partial class Shell
             CloseButtonText = _localizer["common.cancel"],
             DefaultButton = ContentDialogButton.Close,
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await DialogAvailability.ShowAsync(dialog, root) == ContentDialogResult.Primary;
     }
 
     private FrameworkElement BuildCollectionRow(ViewerLibraryCollection col)
@@ -173,7 +173,7 @@ public sealed partial class Shell
             var btn = new Button { Content = _localizer["duplicates.removeDuplicates"], VerticalAlignment = VerticalAlignment.Center };
             AutomationName(btn, _localizer["duplicates.removeDuplicates"] + ": " + titleText);
             AutomationProperties.SetAutomationId(btn, "LibraryRemoveDuplicates-" + col.Id);
-            btn.Click += (_, _) => _ = OpenLibraryCleanupAsync(col);
+            btn.Click += (_, _) => CrashLog.Observe(OpenLibraryCleanupAsync(col), "open library cleanup");
             Grid.SetColumn(btn, 1);
             grid.Children.Add(btn);
         }
@@ -229,7 +229,7 @@ public sealed partial class Shell
             if (vm.CanRetryFailedJob)
             {
                 var retry = new Button { Content = _localizer["duplicates.retry"] };
-                retry.Click += (_, _) => _ = vm.RetryFailedJobAsync();
+                retry.Click += (_, _) => CrashLog.Observe(vm.RetryFailedJobAsync(), "retry library cleanup");
                 row.Children.Add(retry);
             }
             body.Children.Add(row);
@@ -360,7 +360,7 @@ public sealed partial class Shell
             };
             AutomationName(remove, _localizer["duplicates.removeDuplicates"]);
             AutomationProperties.SetAutomationId(remove, "LibraryDuplicatesConfirmRemove");
-            remove.Click += (_, _) => _ = vm.RemoveSelectedAsync();
+            remove.Click += (_, _) => CrashLog.Observe(vm.RemoveSelectedAsync(), "remove library duplicates");
             body.Children.Add(remove);
         }
 

@@ -230,7 +230,7 @@ public sealed partial class App : Application
 #endif
 
         var started = shell.StartAsync();
-        _ = updates.RunAsync(closing.Token);
+        CrashLog.Observe(updates.RunAsync(closing.Token), "run viewer update checks");
         if (updateScene != null)
         {
             var act = _updateTimer = ui.CreateTimer();
@@ -240,7 +240,7 @@ public sealed partial class App : Application
             {
                 if (updateScene.IsInSettings && updates.IsSectionVisible) navigator.Push(new Route.Settings());
                 // The page's controls are there a moment later
-                ui.TryEnqueue(DispatcherQueuePriority.Low, () => _ = updateScene.ActAsync(shell.Updates));
+                ui.TryEnqueue(DispatcherQueuePriority.Low, () => CrashLog.Observe(updateScene.ActAsync(shell.Updates), "run viewer update scenario"));
             };
             act.Start();
         }
@@ -255,7 +255,7 @@ public sealed partial class App : Application
         if (DemoHooks.LiveRoute(automation) is { } route)
         {
             navigator.Push(route);
-            _ = DemoHooks.LiveActAsync(automation, () => shell.LiveWatch, auth);
+            CrashLog.Observe(DemoHooks.LiveActAsync(automation, () => shell.LiveWatch, auth), "run viewer live scenario");
         }
 
         await started;

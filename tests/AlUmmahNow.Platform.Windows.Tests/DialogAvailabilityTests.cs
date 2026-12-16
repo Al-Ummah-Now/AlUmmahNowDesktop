@@ -49,6 +49,33 @@ namespace AlUmmahNow.Platform.Windows.Tests
             Assert.Equal(ContentDialogResult.None, await DialogAvailability.ShowAsync(dialog, new XamlRoot { Content = new object() }));
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task A_closed_root_during_show_is_handled(bool managedException)
+        {
+            Exception fault = managedException
+                ? new ObjectDisposedException("root")
+                : new COMException("closed", unchecked((int)0x80000013));
+            var dialog = new ContentDialog { ShowFailure = fault };
+
+            Assert.Equal(ContentDialogResult.None, await DialogAvailability.ShowAsync(dialog, new XamlRoot { Content = new object() }));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Bulk_edit_can_distinguish_a_suppressed_dialog_from_a_cancelled_dialog(bool opens)
+        {
+            var dialog = new ContentDialog
+            {
+                ShowResult = ContentDialogResult.None,
+                ShowFailure = opens ? null : new COMException("already open", unchecked((int)0x80000019)),
+            };
+
+            Assert.Equal(opens, await DialogAvailability.WasShownAsync(dialog, new XamlRoot { Content = new object() }));
+        }
+
         [Fact]
         public async Task Unexpected_dialog_faults_reach_the_caller()
         {
@@ -74,10 +101,15 @@ namespace Microsoft.UI.Xaml.Controls
 {
     internal enum ContentDialogResult { None, Primary }
 
+    internal sealed class ContentDialogOpenedEventArgs : EventArgs;
+
     internal sealed class ContentDialog
     {
         private XamlRoot? _root;
 
+        public event Action<ContentDialog, ContentDialogOpenedEventArgs>? Opened;
+
+        public ContentDialogResult ShowResult { get; init; } = ContentDialogResult.Primary;
         public Exception? AssignFailure { get; init; }
         public Exception? ShowFailure { get; init; }
         public bool WasShown { get; private set; }
@@ -95,9 +127,9 @@ namespace Microsoft.UI.Xaml.Controls
         public Task<ContentDialogResult> ShowAsync()
         {
             WasShown = true;
-            return ShowFailure == null
-                ? Task.FromResult(ContentDialogResult.Primary)
-                : Task.FromException<ContentDialogResult>(ShowFailure);
+            if (ShowFailure != null) return Task.FromException<ContentDialogResult>(ShowFailure);
+            Opened?.Invoke(this, new ContentDialogOpenedEventArgs());
+            return Task.FromResult(ShowResult);
         }
     }
 }
