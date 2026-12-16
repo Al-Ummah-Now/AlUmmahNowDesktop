@@ -167,8 +167,15 @@ public sealed partial class App : Application
             shell.Rebuild();
         };
         Title();
-        _window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1280, 800));
-        if (_window.AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
+        var reviewSize = (DemoHooks.WindowSize ?? "").Split('x');
+        var sizedForReview = reviewSize.Length == 2 && int.TryParse(reviewSize[0], out _) && int.TryParse(reviewSize[1], out _);
+        if (sizedForReview)
+            _window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(int.Parse(reviewSize[0]), int.Parse(reviewSize[1])));
+        else
+        {
+            _window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1280, 800));
+            if (_window.AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
+        }
         var leaving = Task.CompletedTask;
         WindowsEnd.Attach(_window, updates, new Action[] { closing.Cancel, player.Stop, () => leaving = shell.LeaveLive() },
             stop => Task.WhenAny(leaving, Task.Delay(TimeSpan.FromSeconds(2), stop)), allowRestart: updateScene == null);
