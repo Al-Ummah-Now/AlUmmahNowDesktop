@@ -781,6 +781,8 @@ public sealed class StudioSocialTests : IDisposable
         }
         Assert.False(SocialScenes.Is("social"));
         Assert.Equal("templates", SocialScenes.Section("social-templates"));
+        Assert.Equal("templates-video", SocialScenes.Section("social-cover"));
+        Assert.Equal("templates-post", SocialScenes.Section("social-cover-reply"));
     }
 
     /// <summary>A poll delay the test lets through one round at a time.</summary>

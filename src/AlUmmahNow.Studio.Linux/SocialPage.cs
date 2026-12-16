@@ -548,7 +548,14 @@ public sealed class SocialPage
     {
         var cell = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         cell.Append(Muted(_l["studio.social.languages." + lang]));
-        var chips = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+        // The placeholders wrap: four of them (a post's) are wider than a column of a narrow window, and a row that
+        // could not wrap pushed the second language's column out of the window
+        var chips = Gtk.FlowBox.New();
+        chips.SetSelectionMode(Gtk.SelectionMode.None);
+        chips.SetMaxChildrenPerLine(8);
+        chips.SetColumnSpacing(6);
+        chips.SetRowSpacing(6);
+        chips.SetHomogeneous(false);
         Ui.Say(chips, _l.Join(new[] { _l["studio.social.events." + socialEvent], _l["studio.social.languages." + lang] }));
         var view = Gtk.TextView.New();
         var buffer = view.GetBuffer();
@@ -566,6 +573,8 @@ public sealed class SocialPage
                 view.GrabFocus();
             };
             chips.Append(chip);
+            // Tab goes from button to button, not through the FlowBox's own child holders
+            if (chip.GetParent() is Gtk.FlowBoxChild holder) holder.SetFocusable(false);
         }
         cell.Append(chips);
         view.SetWrapMode(Gtk.WrapMode.WordChar);
@@ -1045,12 +1054,14 @@ public sealed class SocialPage
             "templates" => _templatesCard,
             // The community posts' template (the last), with its heading
             "templates-post" => _cells["post|en"].View,
+            // The new videos' template (the first)
+            "templates-video" => _cells["video|en"].View,
             "deliveries" => _deliveriesCard,
             "webhooks" => _webhooksCard,
             _ => null,
         };
         if (card == null || Root.GetVadjustment() is not { } v) return;
-        var above = section == "templates-post" ? 72 : 12;
+        var above = section is "templates-post" or "templates-video" ? 72 : 12;
         GLib.Functions.TimeoutAdd(0, 300, () =>
         {
             if (card.ComputeBounds(_page, out var at)) v.SetValue(Math.Min(Math.Max(0, at.GetY() - above), v.GetUpper() - v.GetPageSize()));
