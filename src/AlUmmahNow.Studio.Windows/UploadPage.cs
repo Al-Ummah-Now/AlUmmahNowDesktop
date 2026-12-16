@@ -1070,7 +1070,7 @@ internal sealed class UploadPage
         {
             if (_framesShown) return;
             _framesShown = true;
-            _ = ShowFramesAsync();
+            Ui.Observe(ShowFramesAsync(), "load upload preview frames");
         }
 
         private async Task ShowFramesAsync()
@@ -1103,9 +1103,9 @@ internal sealed class UploadPage
                 picture.Height = 57;
                 button.Content = picture;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Not a picture this computer can show: the tile stays.
+                AlUmmahNow.CoreBridge.Logging.Log.For("upload").Warn("could not display a preview frame", ex);
             }
         }
 

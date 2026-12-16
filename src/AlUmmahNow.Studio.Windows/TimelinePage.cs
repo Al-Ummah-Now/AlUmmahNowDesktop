@@ -117,7 +117,7 @@ internal sealed class TimelinePage
         _frameTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
         _frameTimer.Interval = TimeSpan.FromMilliseconds(150);
         _frameTimer.IsRepeating = false;
-        _frameTimer.Tick += (_, _) => _ = GrabFrameAsync();
+        _frameTimer.Tick += (_, _) => Ui.Observe(GrabFrameAsync(), "read timeline preview frame");
         _pickVideos = pickVideos;
         _pickProject = pickProject;
         _pickSave = pickSave;
@@ -564,7 +564,7 @@ internal sealed class TimelinePage
         }
 
         Draw();
-        _ = DrawOverlayAsync();
+        Ui.Observe(DrawOverlayAsync(), "draw timeline titles");
         RequestFrame();
     }
 
@@ -787,7 +787,8 @@ internal sealed class TimelinePage
         bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png);
         png.Position = 0;
         var image = new BitmapImage();
-        await image.SetSourceAsync(png.AsRandomAccessStream());
+        using var stream = png.AsRandomAccessStream();
+        await image.SetSourceAsync(stream);
         if (key == _overlayKey) _overlay.Source = image;
     }
 
@@ -835,7 +836,7 @@ internal sealed class TimelinePage
             _frameBusy = false;
         }
 
-        if (_frameWanted is { } wanted && wanted != _frameKey) _ = GrabFrameAsync();
+        if (_frameWanted is { } wanted && wanted != _frameKey) Ui.Observe(GrabFrameAsync(), "read timeline preview frame");
     }
 
     private TimelineViewport Viewport() => TimelineViewport.Fit(_vm.Timeline.DurationMs, Math.Max(1, _canvas.ActualWidth), EditorTime.TimeIsRtl);

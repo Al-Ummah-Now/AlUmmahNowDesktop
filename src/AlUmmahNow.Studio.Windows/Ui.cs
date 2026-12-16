@@ -1,14 +1,47 @@
+using AlUmmahNow.CoreBridge.Logging;
+using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace AlUmmahNow.Studio.WindowsApp;
 
 /// <summary>Small builders shared by the Studio pages. Colours are theme brushes, so light, dark and high contrast apply.</summary>
 internal static class Ui
 {
+    // The caller starts the work on the UI thread. Only fault reporting can run off that thread.
+    public static void Observe(Task task, string operation) => _ = ObserveAsync(task, operation);
+
+    private static async Task ObserveAsync(Task task, string operation)
+    {
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (task.IsCanceled)
+        {
+            // The operation was canceled.
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Capture(ex);
+            Log.For("studio").Error(operation, ex);
+        }
+    }
+
+    public static void LoadBitmap(BitmapImage image, Func<Stream> open, string operation) =>
+        Observe(LoadBitmapAsync(image, open), operation);
+
+    private static async Task LoadBitmapAsync(BitmapImage image, Func<Stream> open)
+    {
+        using var input = open();
+        using var stream = input.AsRandomAccessStream();
+        await image.SetSourceAsync(stream);
+    }
+
     public static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
 
     public static TextBlock Heading(string text)
