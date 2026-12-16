@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -385,7 +386,6 @@ internal sealed class CommentsPage
         Fill();
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             Title = _l["studio.comments.blocks.title"],
             Content = new ScrollViewer { Content = list, MaxHeight = 420 },
             CloseButtonText = _l["studio.comments.blocks.close"],
@@ -394,7 +394,7 @@ internal sealed class CommentsPage
         Ui.Observe(_vm.LoadBlocksAsync(), "LoadBlocksAsync");
         try
         {
-            await LanternGlass.Dialog(dialog, destructive: false).ShowAsync();
+            await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root);
         }
         finally
         {
@@ -428,7 +428,6 @@ internal sealed class CommentsPage
         form.Children.Add(Ui.Text(_l["studio.report.reviewNotice"], dim: true));
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             Title = _l["studio.report.title"],
             Content = new ScrollViewer { Content = form, MaxHeight = 480 },
             PrimaryButtonText = _l["studio.report.submit"],
@@ -442,7 +441,7 @@ internal sealed class CommentsPage
             dialog.IsPrimaryButtonEnabled = reasons.SelectedIndex >= 0;
             custom.Visibility = reasons.SelectedIndex == StudioComments.ReportReasons.Count - 1 ? Visibility.Visible : Visibility.Collapsed;
         };
-        if (await LanternGlass.Dialog(dialog, destructive: false).ShowAsync() != ContentDialogResult.Primary || reasons.SelectedIndex < 0) return;
+        if (await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root) != ContentDialogResult.Primary || reasons.SelectedIndex < 0) return;
         await _vm.ReportAsync(c, StudioComments.ReportReasons[reasons.SelectedIndex], custom.Text, details.Text);
     }
 

@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
@@ -19,6 +20,7 @@ internal sealed class SourcesDialog
     private readonly SourcePickerViewModel _vm;
     private readonly Action<string> _open;
     private readonly ContentDialog _dialog;
+    private readonly XamlRoot _root;
     private readonly Button _search;
     private readonly TextBlock _error = Ui.Text("");
     private readonly TextBlock _insertError = Ui.Text("");
@@ -93,9 +95,9 @@ internal sealed class SourcesDialog
         page.Children.Add(_empty);
         page.Children.Add(_results);
 
+        _root = root;
         _dialog = LanternGlass.Dialog(new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Title = l["studio.sources.find"],
             Content = new ScrollViewer { Content = page, MaxHeight = 620, Padding = new Thickness(0, 0, 12, 0) },
@@ -122,17 +124,7 @@ internal sealed class SourcesDialog
     }
 
     /// <summary>Opens the dialog; a dialog already open (another ContentDialog) keeps this one from showing.</summary>
-    public async Task ShowAsync()
-    {
-        try
-        {
-            await _dialog.ShowAsync();
-        }
-        catch (System.Runtime.InteropServices.COMException)
-        {
-            // Only one ContentDialog can be open at a time.
-        }
-    }
+    public Task ShowAsync() => DialogAvailability.ShowAsync(_dialog, _root);
 
     private static TextBox YearBox(string header, Action<string> set)
     {

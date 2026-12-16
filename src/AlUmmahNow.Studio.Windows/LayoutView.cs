@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -366,6 +367,7 @@ internal sealed class SectionDialog
     private readonly Localizer _l;
     private readonly SectionsViewModel _vm;
     private readonly ContentDialog _dialog;
+    private readonly XamlRoot _root;
     private readonly StackPanel _body = new() { Spacing = 16 };
     private readonly TextBlock _lede = Ui.Text("", dim: true);
     private readonly bool _editing;
@@ -378,9 +380,9 @@ internal sealed class SectionDialog
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(_lede);
         content.Children.Add(_body);
+        _root = root;
         _dialog = LanternGlass.Dialog(new ContentDialog
         {
-            XamlRoot = root,
             Content = new ScrollViewer { Content = content, MaxHeight = 560, Padding = new Thickness(0, 0, 12, 0) },
             CloseButtonText = l["common.cancel"],
             FlowDirection = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
@@ -392,6 +394,7 @@ internal sealed class SectionDialog
             var deferral = args.GetDeferral();
             try
             {
+                args.Cancel = true;
                 args.Cancel = !await _vm.SubmitAsync(form);
             }
             finally
@@ -415,17 +418,7 @@ internal sealed class SectionDialog
     /// <summary>The form on screen (review scenes and tests).</summary>
     public SectionFormViewModel? Form { get; private set; }
 
-    public async Task ShowAsync()
-    {
-        try
-        {
-            await _dialog.ShowAsync();
-        }
-        catch (System.Runtime.InteropServices.COMException)
-        {
-            // Another dialog is open
-        }
-    }
+    public Task ShowAsync() => DialogAvailability.ShowAsync(_dialog, _root);
 
     private void Cards()
     {

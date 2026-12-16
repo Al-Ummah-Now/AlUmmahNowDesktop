@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.CoreBridge.Studio;
@@ -31,6 +32,7 @@ internal sealed class CropDialog
     private readonly Localizer _l;
     private readonly byte[] _file;
     private readonly ContentDialog _dialog;
+    private readonly XamlRoot _root;
     private readonly Canvas _frame;
     private readonly Image _image = new() { Stretch = Stretch.Fill };
     private readonly Slider _zoom;
@@ -137,9 +139,9 @@ internal sealed class CropDialog
         Ui.Status(_error, null);
         body.Children.Add(_error);
 
+        _root = root;
         _dialog = LanternGlass.Dialog(new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Title = l[Vm.TitleKey],
             Content = body,
@@ -203,18 +205,8 @@ internal sealed class CropDialog
     }
 
     /// <summary>The JPEG once applied, or null when cancelled (or when another dialog is open).</summary>
-    public async Task<byte[]?> ShowAsync()
-    {
-        try
-        {
-            return await _dialog.ShowAsync() == ContentDialogResult.Primary ? _result : null;
-        }
-        catch (System.Runtime.InteropServices.COMException)
-        {
-            // Only one ContentDialog can be open at a time.
-            return null;
-        }
-    }
+    public async Task<byte[]?> ShowAsync() =>
+        await DialogAvailability.ShowAsync(_dialog, _root) == ContentDialogResult.Primary ? _result : null;
 
     private static string KeyName(VirtualKey key, bool shift) => key switch
     {

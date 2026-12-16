@@ -208,7 +208,10 @@ public sealed partial class App : Application
             _sceneTimer = ui.CreateTimer();
             _sceneTimer.Interval = TimeSpan.FromSeconds(4);
             _sceneTimer.IsRepeating = false;
-            _sceneTimer.Tick += async (_, _) =>
+            _sceneTimer.Tick += (_, _) => CrashLog.Observe(RunSceneAsync(), "run Admin scene");
+            _sceneTimer.Start();
+
+            async Task RunSceneAsync()
             {
                 try
                 {
@@ -218,8 +221,7 @@ public sealed partial class App : Application
                 {
                     _sceneResult = "scene error " + ex.GetType().Name;
                 }
-            };
-            _sceneTimer.Start();
+            }
         }
 
         if (exitAfter > 0 && ResultPath is { } result)

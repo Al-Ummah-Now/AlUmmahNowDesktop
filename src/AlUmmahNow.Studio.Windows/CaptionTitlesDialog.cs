@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Videos;
@@ -15,6 +16,7 @@ internal sealed class CaptionTitlesDialog
     private readonly CaptionTitlesViewModel _vm;
     private readonly Func<string, string> _label;
     private readonly ContentDialog _dialog;
+    private readonly XamlRoot _root;
     private readonly StackPanel _body = new() { Spacing = 10 };
     private readonly StackPanel _footer = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
     private bool _details;
@@ -31,9 +33,9 @@ internal sealed class CaptionTitlesDialog
         content.Children.Add(new ScrollViewer { Content = _body, MaxHeight = 560, Padding = new Thickness(0, 0, 12, 0) });
         Grid.SetRow(_footer, 1);
         content.Children.Add(_footer);
+        _root = root;
         _dialog = LanternGlass.Dialog(new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Content = content,
         }, destructive: false);
@@ -47,7 +49,7 @@ internal sealed class CaptionTitlesDialog
         Render();
     }
 
-    public async Task ShowAsync() => await _dialog.ShowAsync();
+    public Task ShowAsync() => DialogAvailability.ShowAsync(_dialog, _root);
 
     private void Render()
     {

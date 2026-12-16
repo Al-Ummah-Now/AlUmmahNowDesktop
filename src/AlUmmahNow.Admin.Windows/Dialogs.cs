@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Admin.Review;
 using AlUmmahNow.App.I18n;
 using Microsoft.UI.Xaml;
@@ -15,12 +16,11 @@ internal static class Dialogs
 {
     private static bool _open;
 
-    public static async Task<bool> ConfirmAsync(XamlRoot root, FlowDirection direction, string title, string body, string confirm, string cancel)
+    public static async Task<bool> ConfirmAsync(XamlRoot? root, FlowDirection direction, string title, string body, string confirm, string cancel)
     {
         if (_open) return false;
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = direction,
             Title = title,
             Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap },
@@ -28,27 +28,26 @@ internal static class Dialogs
             CloseButtonText = cancel,
             DefaultButton = ContentDialogButton.Close,
         };
-        return await ShowAsync(dialog) == ContentDialogResult.Primary;
+        return await ShowAsync(dialog, root) == ContentDialogResult.Primary;
     }
 
     /// <summary>A message with one button (passkey results).</summary>
-    public static async Task MessageAsync(XamlRoot root, FlowDirection direction, string title, string body, string close)
+    public static async Task MessageAsync(XamlRoot? root, FlowDirection direction, string title, string body, string close)
     {
         if (_open) return;
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = direction,
             Title = title,
             Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap },
             CloseButtonText = close,
             DefaultButton = ContentDialogButton.Close,
         };
-        await ShowAsync(dialog);
+        await ShowAsync(dialog, root);
     }
 
     /// <summary>Reason (required for reject and request changes, optional for escalate) and a note to the creator.</summary>
-    public static async Task<(string? Code, string? Note)?> ReasonAsync(XamlRoot root, FlowDirection direction, Localizer l, string title, bool required, string confirm)
+    public static async Task<(string? Code, string? Note)?> ReasonAsync(XamlRoot? root, FlowDirection direction, Localizer l, string title, bool required, string confirm)
     {
         if (_open) return null;
         var reasons = new ComboBox { Header = l["admin.reason.title"], PlaceholderText = l["admin.reason.pick"], HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -65,7 +64,6 @@ internal static class Dialogs
         panel.Children.Add(error);
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = direction,
             Title = title,
             Content = panel,
@@ -83,12 +81,12 @@ internal static class Dialogs
             }
         };
         dialog.Opened += (_, _) => reasons.Focus(FocusState.Programmatic);
-        if (await ShowAsync(dialog) != ContentDialogResult.Primary) return null;
+        if (await ShowAsync(dialog, root) != ContentDialogResult.Primary) return null;
         var code = (reasons.SelectedItem as ComboBoxItem)?.Tag as string;
         return (code, string.IsNullOrWhiteSpace(note.Text) ? null : note.Text);
     }
 
-    public static async Task ShortcutsAsync(XamlRoot root, FlowDirection direction, Localizer l)
+    public static async Task ShortcutsAsync(XamlRoot? root, FlowDirection direction, Localizer l)
     {
         if (_open) return;
         var grid = new Grid { ColumnSpacing = 24, RowSpacing = 6 };
@@ -109,16 +107,16 @@ internal static class Dialogs
             row++;
         }
 
-        var dialog = new ContentDialog { XamlRoot = root, FlowDirection = direction, Title = l["admin.keys.title"], Content = grid, CloseButtonText = l["admin.keys.close"], DefaultButton = ContentDialogButton.Close };
-        await ShowAsync(dialog);
+        var dialog = new ContentDialog { FlowDirection = direction, Title = l["admin.keys.title"], Content = grid, CloseButtonText = l["admin.keys.close"], DefaultButton = ContentDialogButton.Close };
+        await ShowAsync(dialog, root);
     }
 
-    private static async Task<ContentDialogResult> ShowAsync(ContentDialog dialog)
+    private static async Task<ContentDialogResult> ShowAsync(ContentDialog dialog, XamlRoot? root)
     {
         _open = true;
         try
         {
-            return await dialog.ShowAsync();
+            return await DialogAvailability.ShowAsync(dialog, root);
         }
         finally
         {
