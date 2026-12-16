@@ -555,7 +555,7 @@ app.OnActivate += (_, _) =>
             "comments-reply" => commentsVm.ReplyingTo != null && commentsVm.ReplyText.Length > 0,
             "comments-bulk" => commentsVm.Selected.Count == 2,
             "comments-filtered" => commentsVm.Target != null,
-            "comments-blocks" => comments.BlocksShown && commentsVm.Blocks?.Count > 0,
+            "comments-blocks" => comments.BlocksShown && commentsVm.Blocks?.Count > 0 && comments.BlocksFit,
             _ => commentsVm.Tab == StudioCommentTab.Inbox,
         }),
         StudioPages.Site => site.IsSettled && SiteScenes.Ok(siteVm, scene),

@@ -431,9 +431,12 @@ public sealed class CommentsPage
         _vm.PropertyChanged += Changed;
         Fill();
         var scroll = Gtk.ScrolledWindow.New();
+        // Scrolls down only: sideways it showed the end of each row and cut off the avatar and the start of the text
+        scroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         scroll.SetPropagateNaturalHeight(true);
         scroll.SetMaxContentHeight(420);
         scroll.SetChild(list);
+        _blocksScroll = scroll;
         var dialog = Adw.AlertDialog.New(_l["studio.comments.blocks.title"], null);
         dialog.SetExtraChild(scroll);
         dialog.AddResponse("close", _l["studio.comments.blocks.close"]);
@@ -451,6 +454,19 @@ public sealed class CommentsPage
 
     /// <summary>The Blocked people dialog was opened (CI frames).</summary>
     public bool BlocksShown { get; private set; }
+
+    private Gtk.ScrolledWindow? _blocksScroll;
+
+    /// <summary>The Blocked people list fits the dialog's width, with nothing cut off at either side (CI frames).</summary>
+    public bool BlocksFit
+    {
+        get
+        {
+            if (_blocksScroll == null) return false;
+            var across = _blocksScroll.GetHadjustment();
+            return across.GetPageSize() > 0 && across.GetUpper() <= across.GetPageSize() + 0.5 && across.GetValue() <= 0.5;
+        }
+    }
 
     /// <summary>The web's report form: a reason (Other asks what), optional details up to 500 characters.</summary>
     private Task ShowReportAsync(StudioComment c)
