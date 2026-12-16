@@ -101,7 +101,7 @@ public sealed class VideosPage
         // No row of dropdowns or toggles: every filter, the status first, is in the Filter menu, and only what is set shows.
         _bar.AddCssClass("filter-bar");
         Ui.Named(_bar, l["studio.videos.filters.bar"]);
-        _filterButton.SetChild(IconLabel("view-list-symbolic", l["studio.videos.filters.add"]));
+        _filterButton.SetChild(IconLabel("aun-view-list-symbolic", l["studio.videos.filters.add"]));
         Ui.Named(_filterButton, l["studio.videos.filters.addMore"]);
         Ui.Say(_filterButton, l["studio.videos.filters.addMore"]);
         _filterButton.SetName("Filter_add");
@@ -431,7 +431,7 @@ public sealed class VideosPage
         _chipsMore.SetVisible(_chipItems.Count > 0);
         // Sort: its icon and the order only, named in full ("Sort by: Newest")
         var sort = _vm.SortText.In(_l);
-        _sortButton.SetChild(IconLabel("view-sort-descending-symbolic", _l[VideosViewModel.SortKey(_vm.Sort)]));
+        _sortButton.SetChild(IconLabel("aun-view-sort-descending-symbolic", _l[VideosViewModel.SortKey(_vm.Sort)]));
         _sortButton.SetAlwaysShowArrow(false);
         Ui.Named(_sortButton, sort);
         Ui.Say(_sortButton, sort);
@@ -567,7 +567,7 @@ public sealed class VideosPage
             chip.Append(Gtk.Label.New(text));
         }
 
-        var x = Gtk.Button.NewFromIconName("window-close-symbolic");
+        var x = Gtk.Button.NewFromIconName("aun-window-close-symbolic");
         x.AddCssClass("chip-remove");
         Ui.Named(x, _l.Format("studio.videos.filters.remove", text));
         Ui.Say(x, _l.Format("studio.videos.filters.remove", text));
@@ -580,7 +580,7 @@ public sealed class VideosPage
     private Gtk.Button Row(string text, bool chosen, Action pick, Gtk.Popover? close)
     {
         var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var check = Gtk.Image.NewFromIconName("object-select-symbolic");
+        var check = Gtk.Image.NewFromIconName("aun-object-select-symbolic");
         check.SetOpacity(chosen ? 1 : 0);
         row.Append(check);
         var label = Gtk.Label.New(text);
@@ -665,7 +665,7 @@ public sealed class VideosPage
         }
 
         // GTK turns this arrow itself in a right-to-left page
-        row.Append(Gtk.Image.NewFromIconName("go-next-symbolic"));
+        row.Append(Gtk.Image.NewFromIconName("aun-go-next-symbolic"));
         var b = Gtk.MenuButton.New();
         b.SetChild(row);
         b.SetHasFrame(false);
@@ -1112,7 +1112,7 @@ public sealed class VideosPage
         {
             var text = _l[VideosViewModel.ReasonKey(reason)];
             var chip = Gtk.Button.New();
-            chip.SetChild(IconLabel("dialog-warning-symbolic", text));
+            chip.SetChild(IconLabel("aun-dialog-warning-symbolic", text));
             chip.AddCssClass("attention-chip");
             chip.SetName("Attention_" + StudioAttention.Wire(reason));
             Ui.Named(chip, _l.Format("studio.videos.attention.fix", text));
