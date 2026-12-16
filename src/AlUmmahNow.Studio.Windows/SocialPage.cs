@@ -87,7 +87,7 @@ internal sealed class SocialPage
         Root.Children.Add(Ui.Text(l["studio.social.intro"], dim: true));
         Root.Children.Add(_loading);
         _error.Children.Add(Ui.Text(l["studio.social.loadFailed"]));
-        _error.Children.Add(Ui.Button(l["studio.social.retry"], () => _ = _vm.LoadAsync()));
+        _error.Children.Add(Ui.Button(l["studio.social.retry"], () => _vm.LoadAsync()));
         Root.Children.Add(_error);
         Root.Children.Add(_content);
 
@@ -100,7 +100,7 @@ internal sealed class SocialPage
         body.Children.Add(_accountList);
 
         // Post text
-        _saveTemplates = Ui.Button(l["studio.social.templates.save"], () => _ = _vm.SaveTemplatesAsync(), accent: true, id: "SocialTemplatesSave");
+        _saveTemplates = Ui.Button(l["studio.social.templates.save"], () => _vm.SaveTemplatesAsync(), accent: true, id: "SocialTemplatesSave");
         (_templatesCard, body) = Section("studio.social.templates.heading", "studio.social.templates.intro", null, "SocialTemplates");
         body.Children.Add(Ui.Text(l["studio.social.templates.hint"], dim: true));
         foreach (var e in SocialRules.Events) body.Children.Add(TemplateGroup(e));
@@ -336,7 +336,7 @@ internal sealed class SocialPage
                 var name = new TextBlock { Text = Network(network), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(name, 1);
                 tile.Children.Add(name);
-                var connect = Ui.Button(_l["studio.social.accounts.connect"], () => _ = _vm.ConnectAsync(network),
+                var connect = Ui.Button(_l["studio.social.accounts.connect"], () => _vm.ConnectAsync(network),
                     name: _l.Format("studio.social.accounts.connectNetwork", Network(network)), id: "SocialConnect-" + network);
                 connect.IsEnabled = !_vm.IsBusyWith("connect-" + network);
                 connect.VerticalAlignment = VerticalAlignment.Center;
@@ -373,7 +373,7 @@ internal sealed class SocialPage
         form.Children.Add(entry);
         form.Children.Add(Muted(_l[network == "bluesky" ? "studio.social.accounts.blueskyHandleHint" : "studio.social.accounts.mastodonInstanceHint"]));
         var row = Ui.Row();
-        var go = Ui.Button(_l["studio.social.accounts.continue"], () => _ = _vm.ContinueAsync(), accent: true, id: "SocialConnectContinue");
+        var go = Ui.Button(_l["studio.social.accounts.continue"], () => _vm.ContinueAsync(), accent: true, id: "SocialConnectContinue");
         go.IsEnabled = _vm.CanContinue;
         row.Children.Add(go);
         row.Children.Add(Ui.Button(_l["studio.social.accounts.cancel"], _vm.CancelConnect));
@@ -385,7 +385,7 @@ internal sealed class SocialPage
         };
         entry.KeyDown += (_, e) =>
         {
-            if (e.Key == global::Windows.System.VirtualKey.Enter) _ = _vm.ContinueAsync();
+            if (e.Key == global::Windows.System.VirtualKey.Enter) Ui.Observe(_vm.ContinueAsync(), "ContinueAsync");
         };
         entry.Loaded += (_, _) => entry.Focus(FocusState.Programmatic);
         return form;
@@ -464,7 +464,7 @@ internal sealed class SocialPage
         var language = Choice(new[] { _l["studio.social.languages.en"], _l["studio.social.languages.ar"] }, account.Language == "ar" ? 1 : 0, _l["studio.social.accounts.postsIn"]);
         language.Header = _l["studio.social.accounts.postsIn"];
         language.IsEnabled = !busy;
-        language.SelectionChanged += (_, _) => _ = _vm.SetLanguageAsync(account, language.SelectedIndex == 1 ? "ar" : "en");
+        language.SelectionChanged += (_, _) => Ui.Observe(_vm.SetLanguageAsync(account, language.SelectedIndex == 1 ? "ar" : "en"), "SetLanguageAsync");
         body.Children.Add(language);
 
         var rules = new StackPanel { Spacing = 6 };
@@ -475,9 +475,9 @@ internal sealed class SocialPage
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         if (!account.IsActive && _vm.IsAvailableNetwork(account.Network))
         {
-            footer.Children.Add(Ui.Button(_l["studio.social.accounts.reconnect"], () => _ = _vm.ConnectAsync(account.Network), accent: true, id: "SocialReconnect"));
+            footer.Children.Add(Ui.Button(_l["studio.social.accounts.reconnect"], () => _vm.ConnectAsync(account.Network), accent: true, id: "SocialReconnect"));
         }
-        var disconnect = Ui.Button(_l["studio.social.accounts.disconnect"], () => _ = _vm.DisconnectAsync(account), id: "SocialDisconnect");
+        var disconnect = Ui.Button(_l["studio.social.accounts.disconnect"], () => _vm.DisconnectAsync(account), id: "SocialDisconnect");
         disconnect.IsEnabled = !busy;
         footer.Children.Add(disconnect);
         var card = LanternGlass.Card(body, footer);
@@ -492,7 +492,7 @@ internal sealed class SocialPage
         var line = new WrapRow();
         var on = new CheckBox { Content = _l["studio.social.events." + socialEvent], IsChecked = rule?.Enabled == true, IsEnabled = !busy && account.IsActive };
         AutomationProperties.SetAutomationId(on, "SocialRule-" + socialEvent);
-        on.Click += (_, _) => _ = _vm.SetRuleAsync(account, socialEvent, enabled: on.IsChecked == true);
+        on.Click += (_, _) => Ui.Observe(_vm.SetRuleAsync(account, socialEvent, enabled: on.IsChecked == true), "SetRuleAsync");
         line.Children.Add(on);
         var formats = SocialRules.FormatsFor(socialEvent);
         if (formats.Count > 1 && rule?.Enabled == true)
@@ -502,7 +502,7 @@ internal sealed class SocialPage
             format.IsEnabled = !busy;
             format.SelectionChanged += (_, _) =>
             {
-                if (format.SelectedIndex >= 0) _ = _vm.SetRuleAsync(account, socialEvent, format: formats[format.SelectedIndex]);
+                if (format.SelectedIndex >= 0) Ui.Observe(_vm.SetRuleAsync(account, socialEvent, format: formats[format.SelectedIndex]), "SetRuleAsync");
             };
             line.Children.Add(format);
         }
@@ -510,7 +510,7 @@ internal sealed class SocialPage
         if (account.Network == "x" && rule?.Enabled == true && rule.Format == "video")
         {
             var link = new CheckBox { Content = _l["studio.social.accounts.includeLink"], IsChecked = rule.IncludeLink, IsEnabled = !busy };
-            link.Click += (_, _) => _ = _vm.SetRuleAsync(account, socialEvent, includeLink: link.IsChecked == true);
+            link.Click += (_, _) => Ui.Observe(_vm.SetRuleAsync(account, socialEvent, includeLink: link.IsChecked == true), "SetRuleAsync");
             row.Children.Add(link);
         }
         return row;
@@ -833,7 +833,7 @@ internal sealed class SocialPage
             if (SocialViewModel.CanRetry(d))
             {
                 var asLink = SocialViewModel.RetriesAsLink(d);
-                var retry = Ui.Button(_l[asLink ? "studio.social.deliveries.retryAsLink" : "studio.social.deliveries.retry"], () => _ = _vm.RetryAsync(d, asLink),
+                var retry = Ui.Button(_l[asLink ? "studio.social.deliveries.retryAsLink" : "studio.social.deliveries.retry"], () => _vm.RetryAsync(d, asLink),
                     id: asLink ? "SocialDeliveryRetryLink" : "SocialDeliveryRetry");
                 retry.IsEnabled = !_vm.IsBusyWith(d.Id);
                 actions.Children.Add(retry);
@@ -896,7 +896,7 @@ internal sealed class SocialPage
         };
         _webhookUrl.KeyDown += (_, e) =>
         {
-            if (e.Key == global::Windows.System.VirtualKey.Enter) _ = _vm.CreateWebhookAsync();
+            if (e.Key == global::Windows.System.VirtualKey.Enter) Ui.Observe(_vm.CreateWebhookAsync(), "CreateWebhookAsync");
         };
         _webhookForm.Children.Add(_webhookUrl);
         _webhookForm.Children.Add(Muted(_l["studio.social.webhooks.urlHint"]));
@@ -914,7 +914,7 @@ internal sealed class SocialPage
         AutomationProperties.SetAutomationId(_webhookError, "SocialWebhookError");
         _webhookForm.Children.Add(_webhookError);
         var row = Ui.Row();
-        _createWebhook = Ui.Button(_l["studio.social.webhooks.create"], () => _ = _vm.CreateWebhookAsync(), accent: true, id: "SocialWebhookCreate");
+        _createWebhook = Ui.Button(_l["studio.social.webhooks.create"], () => _vm.CreateWebhookAsync(), accent: true, id: "SocialWebhookCreate");
         row.Children.Add(_createWebhook);
         row.Children.Add(Ui.Button(_l["studio.social.accounts.cancel"], _vm.CancelAddingWebhook));
         _webhookForm.Children.Add(row);
@@ -973,7 +973,7 @@ internal sealed class SocialPage
         head.Children.Add(url);
         var on = new CheckBox { Content = _l["studio.social.webhooks.enabled"], IsChecked = hook.Enabled, IsEnabled = !busy, MinWidth = 0 };
         AutomationProperties.SetAutomationId(on, "SocialWebhookEnabled");
-        on.Click += (_, _) => _ = _vm.ToggleWebhookAsync(hook, on.IsChecked == true);
+        on.Click += (_, _) => Ui.Observe(_vm.ToggleWebhookAsync(hook, on.IsChecked == true), "ToggleWebhookAsync");
         Grid.SetColumn(on, 1);
         head.Children.Add(on);
         body.Children.Add(head);
@@ -987,13 +987,13 @@ internal sealed class SocialPage
             body.Children.Add(status);
         }
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var test = Ui.Button(_l["studio.social.webhooks.test"], () => _ = _vm.TestWebhookAsync(hook), id: "SocialWebhookTest");
+        var test = Ui.Button(_l["studio.social.webhooks.test"], () => _vm.TestWebhookAsync(hook), id: "SocialWebhookTest");
         test.IsEnabled = !busy && hook.Enabled;
         footer.Children.Add(test);
-        var rotate = Ui.Button(_l["studio.social.webhooks.rotate"], () => _ = _vm.RotateSecretAsync(hook), id: "SocialWebhookRotate");
+        var rotate = Ui.Button(_l["studio.social.webhooks.rotate"], () => _vm.RotateSecretAsync(hook), id: "SocialWebhookRotate");
         rotate.IsEnabled = !busy;
         footer.Children.Add(rotate);
-        var remove = Ui.Button(_l["studio.social.webhooks.remove"], () => _ = _vm.RemoveWebhookAsync(hook), id: "SocialWebhookRemove");
+        var remove = Ui.Button(_l["studio.social.webhooks.remove"], () => _vm.RemoveWebhookAsync(hook), id: "SocialWebhookRemove");
         remove.IsEnabled = !busy;
         footer.Children.Add(remove);
         var card = LanternGlass.Card(body, footer);

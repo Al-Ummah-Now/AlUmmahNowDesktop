@@ -96,7 +96,7 @@ internal sealed class CustomizationPage
         _loading = Ui.Text(l["state.loading"], dim: true);
         _profileView.Children.Add(_loading);
         _failed.Children.Add(Ui.Text(l["studio.profile.loadFailed"]));
-        _failed.Children.Add(Ui.Button(l["studio.shell.retry"], () => _ = vm.RetryAsync()));
+        _failed.Children.Add(Ui.Button(l["studio.shell.retry"], () => vm.RetryAsync()));
         _profileView.Children.Add(_failed);
         _profileView.Children.Add(_profile);
         page.Children.Add(_profileView);
@@ -155,7 +155,7 @@ internal sealed class CustomizationPage
         barRow.Children.Add(_barStatus);
         _viewSaved = Ui.Button(l["studio.profile.viewChannel"], ViewChannel);
         _discard = Ui.Button(l["studio.profile.discard"], vm.Discard, id: "ProfileDiscard");
-        _save = Ui.Button(l["studio.profile.saveChanges"], () => _ = vm.SaveAsync(), accent: true, id: "ProfileSave");
+        _save = Ui.Button(l["studio.profile.saveChanges"], () => vm.SaveAsync(), accent: true, id: "ProfileSave");
         Grid.SetColumn(_viewSaved, 1);
         Grid.SetColumn(_discard, 2);
         Grid.SetColumn(_save, 3);
@@ -181,8 +181,8 @@ internal sealed class CustomizationPage
         var coverButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12) };
         _coverUploading = Ui.Text(l["studio.profile.uploading"]);
         _coverUploading.VerticalAlignment = VerticalAlignment.Center;
-        _coverChange = Ui.Button(l["studio.profile.changeBanner"], () => _ = PickAsync(ChannelImageKind.Cover), id: "ProfileChangeBanner");
-        _coverRemove = Ui.Button(l["studio.profile.removeBanner"], () => _ = vm.RemoveImageAsync(ChannelImageKind.Cover));
+        _coverChange = Ui.Button(l["studio.profile.changeBanner"], () => PickAsync(ChannelImageKind.Cover), id: "ProfileChangeBanner");
+        _coverRemove = Ui.Button(l["studio.profile.removeBanner"], () => vm.RemoveImageAsync(ChannelImageKind.Cover));
         coverButtons.Children.Add(_coverUploading);
         coverButtons.Children.Add(_coverChange);
         coverButtons.Children.Add(_coverRemove);
@@ -196,8 +196,8 @@ internal sealed class CustomizationPage
         picture.Children.Add(_avatar);
         _avatarUploading = Ui.Text(l["studio.profile.uploading"], dim: true);
         picture.Children.Add(_avatarUploading);
-        _avatarChange = Ui.Button(l["studio.profile.changePicture"], () => _ = PickAsync(ChannelImageKind.Avatar), name: l["studio.profile.changeChannelPicture"], id: "ProfileChangePicture");
-        _avatarRemove = Ui.Button(l["studio.profile.removePicture"], () => _ = vm.RemoveImageAsync(ChannelImageKind.Avatar));
+        _avatarChange = Ui.Button(l["studio.profile.changePicture"], () => PickAsync(ChannelImageKind.Avatar), name: l["studio.profile.changeChannelPicture"], id: "ProfileChangePicture");
+        _avatarRemove = Ui.Button(l["studio.profile.removePicture"], () => vm.RemoveImageAsync(ChannelImageKind.Avatar));
         picture.Children.Add(_avatarChange);
         picture.Children.Add(_avatarRemove);
         identity.Children.Add(picture);
@@ -478,10 +478,10 @@ internal sealed class CustomizationPage
             _coverShown = coverKey;
             _cover.Child = null;
             // LanternGlass.Picture: a picture never mirrors in a right-to-left layout
-            if (coverKey != null) _ = LoadAsync(coverKey, source =>
+            if (coverKey != null) Ui.Observe(LoadAsync(coverKey, source =>
             {
                 if (Equals(_coverShown, coverKey)) _cover.Child = LanternGlass.Picture(source, new CornerRadius(8, 8, 0, 0));
-            });
+            }), "LoadAsync");
         }
 
         Shown(_avatarChange, edit && !_vm.UploadingAvatar);
@@ -494,14 +494,14 @@ internal sealed class CustomizationPage
             _avatar.Children.Clear();
             var name = draft.NameAr.Trim().Length > 0 && _l.IsRtl ? draft.NameAr : draft.NameEn.Trim().Length > 0 ? draft.NameEn : draft.NameAr;
             _avatar.Children.Add(LanternGlass.Avatar(Initials.For(name), avatarKey as string, 96, person: false));
-            if (avatarKey is byte[]) _ = LoadAsync(avatarKey, source =>
+            if (avatarKey is byte[]) Ui.Observe(LoadAsync(avatarKey, source =>
             {
                 if (!Equals(_avatarShown, avatarKey)) return;
                 var crop = LanternGlass.Picture(source, new CornerRadius(48));
                 crop.Width = crop.Height = 92;
                 crop.Margin = new Thickness(2);
                 _avatar.Children.Add(crop);
-            });
+            }), "LoadAsync");
         }
     }
 
@@ -713,7 +713,7 @@ internal sealed class TranslationCard
         AutomationProperties.SetHelpText(_viewerTitles, l["studio.translation.viewerTitlesHint"]);
         _viewerTitles.Click += (_, _) =>
         {
-            if (!_syncing) _ = vm.SetViewerTitlesAsync(_viewerTitles.IsChecked == true);
+            if (!_syncing) Ui.Observe(vm.SetViewerTitlesAsync(_viewerTitles.IsChecked == true), "SetViewerTitlesAsync");
         };
         _titles.Children.Add(_viewerTitles);
         var hint = Ui.Text(l["studio.translation.viewerTitlesHint"], dim: true);
@@ -837,7 +837,7 @@ internal sealed class TranslationCard
                     if (i >= 0 && i < list.Count && list[i].Id != row.Picked) row.Picked = list[i].Id;
                 };
                 line.Children.Add(choose);
-                var save = Ui.Button(_l["studio.translation.save"], () => _ = row.SaveAsync(), accent: true);
+                var save = Ui.Button(_l["studio.translation.save"], () => row.SaveAsync(), accent: true);
                 save.VerticalAlignment = VerticalAlignment.Bottom;
                 save.IsEnabled = row.CanSave;
                 saveButton = save;
@@ -845,7 +845,7 @@ internal sealed class TranslationCard
                 line.Children.Add(save);
                 if (row.Source == QuranEditionSource.Channel)
                 {
-                    var reset = Ui.Button(_l["studio.translation.reset"], () => _ = row.ResetAsync());
+                    var reset = Ui.Button(_l["studio.translation.reset"], () => row.ResetAsync());
                     reset.VerticalAlignment = VerticalAlignment.Bottom;
                     reset.IsEnabled = row.CanReset;
                     Grid.SetColumn(reset, 2);

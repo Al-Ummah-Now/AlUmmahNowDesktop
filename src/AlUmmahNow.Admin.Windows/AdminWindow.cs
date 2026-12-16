@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.Services;
 using System.ComponentModel;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -371,7 +372,7 @@ internal sealed class AdminWindow
         if (_c.Lock.Shown())
         {
             SetState(AdminState.Locked);
-            _ = UnlockAsync();
+            CrashLog.Observe(UnlockAsync(), "UnlockAsync");
         }
         else
         {
@@ -495,13 +496,13 @@ internal sealed class AdminWindow
             {
                 var addPasskey = new MenuFlyoutItem { Text = L["passkey.add"], Icon = new FontIcon { Glyph = "\uE8D7" } };
                 AutomationProperties.SetAutomationId(addPasskey, "AddPasskey");
-                addPasskey.Click += (_, _) => _ = AddPasskeyAsync();
+                addPasskey.Click += (_, _) => CrashLog.Observe(AddPasskeyAsync(), "AddPasskeyAsync");
                 menu.Items.Add(addPasskey);
                 menu.Items.Add(new MenuFlyoutSeparator());
             }
 
             var signOut = new MenuFlyoutItem { Text = L["admin.signout"] };
-            signOut.Click += (_, _) => _ = SignOutAsync();
+            signOut.Click += (_, _) => CrashLog.Observe(SignOutAsync(), "SignOutAsync");
             menu.Items.Add(signOut);
             var account = new DropDownButton { Content = _c.Auth.DisplayName ?? "", Flyout = menu };
             AutomationProperties.SetName(account, L.Format("admin.account", _c.Auth.DisplayName ?? ""));
@@ -536,10 +537,10 @@ internal sealed class AdminWindow
         {
             if (e.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
             s.ItemsSource = _queue.Suggestions(s.Text);
-            _ = _queue.SearchAsync(s.Text);
+            CrashLog.Observe(_queue.SearchAsync(s.Text), "SearchAsync");
         };
         _search.SuggestionChosen += (s, e) => s.Text = e.SelectedItem as string ?? s.Text;
-        _search.QuerySubmitted += (s, e) => _ = _queue.SearchAsync(e.ChosenSuggestion as string ?? e.QueryText);
+        _search.QuerySubmitted += (s, e) => CrashLog.Observe(_queue.SearchAsync(e.ChosenSuggestion as string ?? e.QueryText), "SearchAsync");
 
         _offline = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false, Message = L["admin.offline"] };
         AutomationProperties.SetAutomationId(_offline, "Offline");
@@ -552,7 +553,7 @@ internal sealed class AdminWindow
         _list.SelectionChanged += (_, _) =>
         {
             if (_renderingList) return;
-            if (_list.SelectedItem is FrameworkElement { Tag: string id } && _session.Detail?.Item.Id != id) _ = OpenAsync(id);
+            if (_list.SelectedItem is FrameworkElement { Tag: string id } && _session.Detail?.Item.Id != id) CrashLog.Observe(OpenAsync(id), "OpenAsync");
         };
     }
 
@@ -586,17 +587,17 @@ internal sealed class AdminWindow
         switch (_state)
         {
             case AdminState.Locked:
-                _body.Children.Add(Centered(L["admin.lock.title"], _signInError ?? L["admin.lock.body"], (L["admin.lock.unlock"], "Unlock", () => _ = UnlockAsync())));
+                _body.Children.Add(Centered(L["admin.lock.title"], _signInError ?? L["admin.lock.body"], (L["admin.lock.unlock"], "Unlock", () => CrashLog.Observe(UnlockAsync(), "UnlockAsync"))));
                 break;
             case AdminState.SignedOut:
                 if (_c.Auth.PasskeysAvailable)
                 {
                     // Passkey first (no browser); the browser sign-in stays one click away.
-                    _body.Children.Add(Centered(L["admin.signin.title"], _signInError ?? L["passkey.intro"], (L["passkey.signIn"], "SignInPasskey", () => _ = SignInWithPasskeyAsync()), secondary: (L["passkey.otherWay"], "SignIn", () => _ = SignInAsync())));
+                    _body.Children.Add(Centered(L["admin.signin.title"], _signInError ?? L["passkey.intro"], (L["passkey.signIn"], "SignInPasskey", () => CrashLog.Observe(SignInWithPasskeyAsync(), "SignInWithPasskeyAsync")), secondary: (L["passkey.otherWay"], "SignIn", () => CrashLog.Observe(SignInAsync(), "SignInAsync"))));
                 }
                 else
                 {
-                    _body.Children.Add(Centered(L["admin.signin.title"], _signInError ?? L["admin.signin.body"], (L["admin.signin.button"], "SignIn", () => _ = SignInAsync())));
+                    _body.Children.Add(Centered(L["admin.signin.title"], _signInError ?? L["admin.signin.body"], (L["admin.signin.button"], "SignIn", () => CrashLog.Observe(SignInAsync(), "SignInAsync"))));
                 }
 
                 break;
@@ -605,7 +606,7 @@ internal sealed class AdminWindow
                 _body.Children.Add(Centered(L["admin.signin.title"], _passkeySheet ? L["passkey.adding"] : L["admin.signin.waiting"], null, busy: true));
                 break;
             case AdminState.NotStaff:
-                _body.Children.Add(Centered(L["admin.notstaff.title"], L.Format("admin.notstaff.body", _c.Auth.Email ?? _c.Auth.DisplayName ?? ""), (L["admin.signout"], "SignOut", () => _ = SignOutAsync(ask: false))));
+                _body.Children.Add(Centered(L["admin.notstaff.title"], L.Format("admin.notstaff.body", _c.Auth.Email ?? _c.Auth.DisplayName ?? ""), (L["admin.signout"], "SignOut", () => CrashLog.Observe(SignOutAsync(ask: false), "SignOutAsync"))));
                 break;
             default:
                 RenderReady();
@@ -725,7 +726,7 @@ internal sealed class AdminWindow
             if (_queue.HasMore)
             {
                 var more = new Button { Content = L["admin.queue.more"], HorizontalAlignment = HorizontalAlignment.Stretch };
-                more.Click += (_, _) => _ = _queue.LoadMoreAsync();
+                more.Click += (_, _) => CrashLog.Observe(_queue.LoadMoreAsync(), "LoadMoreAsync");
                 _list.Items.Add(new ListViewItem { Content = more });
             }
 
@@ -848,12 +849,12 @@ internal sealed class AdminWindow
         _detail.Children.Add(DecisionBar());
 
         _detail.Children.Add(_media);
-        _ = _player!.LoadAsync(item.IsOpen ? detail.Stream : null);
+        CrashLog.Observe(_player!.LoadAsync(item.IsOpen ? detail.Stream : null), "LoadAsync");
         RenderMedia();
 
         _detail.Children.Add(Section("admin.detail.frames"));
         _detail.Children.Add(_framesScroll);
-        _ = RenderFramesAsync(detail);
+        CrashLog.Observe(RenderFramesAsync(detail), "RenderFramesAsync");
 
         _detail.Children.Add(Section("admin.detail.findings"));
         foreach (var f in detail.Findings.OrderByDescending(f => f.Score))
@@ -932,7 +933,7 @@ internal sealed class AdminWindow
             AutomationProperties.SetName(b, L[key]);
             AutomationProperties.SetAcceleratorKey(b, shortcut);
             AutomationProperties.SetAutomationId(b, id);
-            b.Click += (_, _) => _ = DecideAsync(d);
+            b.Click += (_, _) => CrashLog.Observe(DecideAsync(d), "DecideAsync");
             _decisionButtons[d] = b;
             bar.Children.Add(b);
         }
@@ -971,7 +972,7 @@ internal sealed class AdminWindow
             AutomationProperties.SetName(show, L["admin.media.show"]);
             AutomationProperties.SetAcceleratorKey(show, "S");
             AutomationProperties.SetAutomationId(show, "ShowMedia");
-            show.Click += (_, _) => _ = ShowAsync();
+            show.Click += (_, _) => CrashLog.Observe(ShowAsync(), "ShowAsync");
             cover.Children.Add(text);
             cover.Children.Add(show);
             AutomationProperties.SetAutomationId(cover, "BlurredMedia");
@@ -979,7 +980,7 @@ internal sealed class AdminWindow
         }
 
         // Frames follow the same rule: re-decoded tiny (a blur) until shown.
-        _ = RenderFramesAsync(detail);
+        CrashLog.Observe(RenderFramesAsync(detail), "RenderFramesAsync");
     }
 
     private static Windows.UI.Color Color(byte r, byte g, byte b) => Windows.UI.Color.FromArgb(255, r, g, b);
@@ -1147,7 +1148,7 @@ internal sealed class AdminWindow
             AutomationProperties.SetName(b, L["admin.undo"]);
             AutomationProperties.SetAcceleratorKey(b, "U");
             AutomationProperties.SetAutomationId(b, "Undo");
-            b.Click += (_, _) => _ = UndoAsync();
+            b.Click += (_, _) => CrashLog.Observe(UndoAsync(), "UndoAsync");
             _toast.ActionButton = b;
         }
         else
@@ -1180,7 +1181,7 @@ internal sealed class AdminWindow
         var command = ReviewShortcuts.For(name, ctrl, shift);
         if (command == ReviewCommand.None) return;
         e.Handled = true;
-        _ = RunAsync(command);
+        CrashLog.Observe(RunAsync(command), "RunAsync");
     }
 
     public async Task RunAsync(ReviewCommand command)

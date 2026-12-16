@@ -71,7 +71,7 @@ internal sealed class CaptionTitlesDialog
         else
         {
             if (_vm.Error == null) _body.Children.Add(Ui.Text(_l["studio.captionTitles.loading"]));
-            else _footer.Children.Add(Ui.Button(_l["studio.captionTitles.retry"], () => _ = _vm.LoadAsync()));
+            else _footer.Children.Add(Ui.Button(_l["studio.captionTitles.retry"], () => _vm.LoadAsync()));
             _footer.Children.Add(Ui.Button(_l["studio.captionTitles.cancel"], () => _dialog.Hide()));
         }
     }
@@ -127,7 +127,7 @@ internal sealed class CaptionTitlesDialog
 
         Pagination();
         _footer.Children.Add(Ui.Button(_l["studio.captionTitles.cancel"], () => _dialog.Hide()));
-        var confirm = Ui.Button(_l["studio.captionTitles.confirm"], () => _ = _vm.ApplyAsync(), accent: true, id: "CaptionTitlesConfirm");
+        var confirm = Ui.Button(_l["studio.captionTitles.confirm"], () => _vm.ApplyAsync(), accent: true, id: "CaptionTitlesConfirm");
         confirm.IsEnabled = _vm.CanApply;
         _footer.Children.Add(confirm);
     }
@@ -180,7 +180,7 @@ internal sealed class CaptionTitlesDialog
                 FrameworkElement end;
                 if (item.Status == "replaced" && !_vm.IsUndone(item.VideoId))
                 {
-                    var undo = Ui.Button(_l["studio.captionTitles.undo"], () => _ = _vm.UndoAsync(item.VideoId), name: _l.JoinWrapped(_l["studio.captionTitles.undo"], _label(item.VideoId)));
+                    var undo = Ui.Button(_l["studio.captionTitles.undo"], () => _vm.UndoAsync(item.VideoId), name: _l.JoinWrapped(_l["studio.captionTitles.undo"], _label(item.VideoId)));
                     undo.IsEnabled = !_vm.Busy;
                     end = undo;
                 }
@@ -199,7 +199,7 @@ internal sealed class CaptionTitlesDialog
 
         if (_vm.CanRetry)
         {
-            var retry = Ui.Button(_l["studio.captionTitles.retry"], () => _ = _vm.RetryAsync());
+            var retry = Ui.Button(_l["studio.captionTitles.retry"], () => _vm.RetryAsync());
             retry.IsEnabled = !_vm.Busy;
             _footer.Children.Add(retry);
         }

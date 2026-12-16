@@ -187,7 +187,7 @@ internal sealed partial class LivePage
 
         BuildPlanForms(l);
         createBody.Children.Add(_streamExtras);
-        _createButton = Ui.Button(l["studio.live.create"], () => _ = _vm.CreateStreamAsync(), accent: true, id: "LiveCreateStream");
+        _createButton = Ui.Button(l["studio.live.create"], () => _vm.CreateStreamAsync(), accent: true, id: "LiveCreateStream");
         _createCard = LanternGlass.Card(createBody, _createButton);
         Root.Children.Add(_kindChoice);
         Root.Children.Add(_createCard);
@@ -199,7 +199,7 @@ internal sealed partial class LivePage
         streamsHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         streamsHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         streamsHeader.Children.Add(CardHeading(l["studio.live.streams"]));
-        _retryStreams = Ui.Button(l["studio.live.retry"], () => _ = _vm.LoadAsync(), id: "LiveRetryStreams");
+        _retryStreams = Ui.Button(l["studio.live.retry"], () => _vm.LoadAsync(), id: "LiveRetryStreams");
         Grid.SetColumn(_retryStreams, 1);
         streamsHeader.Children.Add(_retryStreams);
         streamsBody.Children.Add(streamsHeader);
@@ -210,7 +210,7 @@ internal sealed partial class LivePage
         streamsBody.Children.Add(_emptyStreams);
         streamsBody.Children.Add(_streamsBox);
 
-        _loadMoreButton = Ui.Button(l["studio.live.loadMore"], () => _ = _vm.LoadMoreAsync(), id: "LiveLoadMore");
+        _loadMoreButton = Ui.Button(l["studio.live.loadMore"], () => _vm.LoadMoreAsync(), id: "LiveLoadMore");
         streamsBody.Children.Add(_loadMoreButton);
         Root.Children.Add(LanternGlass.Card(streamsBody));
         BuildPlanCards(l);
@@ -243,8 +243,8 @@ internal sealed partial class LivePage
         _recordingStatus = MutedLine();
         healthBody.Children.Add(_recordingStatus);
 
-        _goLiveButton = Ui.Button(l["studio.live.goLive"], () => _ = _vm.GoLiveAsync(), accent: true, id: "LiveGoLive");
-        _endStreamButton = Ui.Button(l["studio.live.endStream"], () => _ = _vm.EndStreamAsync(), id: "LiveEndStream");
+        _goLiveButton = Ui.Button(l["studio.live.goLive"], () => _vm.GoLiveAsync(), accent: true, id: "LiveGoLive");
+        _endStreamButton = Ui.Button(l["studio.live.endStream"], () => _vm.EndStreamAsync(), id: "LiveEndStream");
         _endStreamButton.Background = LanternGlass.Res("StudioDangerFillBrush");
         _endStreamButton.Foreground = LanternGlass.Res("StudioOnDangerFillBrush");
         _endStreamButton.BorderBrush = LanternGlass.Res("StudioDangerEdgeBrush");
@@ -284,8 +284,8 @@ internal sealed partial class LivePage
         _credentialsBox.Children.Add(_protocolHelp);
         encoderBody.Children.Add(_credentialsBox);
 
-        _saveServiceButton = Ui.Button(l["studio.live.obs.saveService"], () => _ = _vm.SaveObsServiceFileAsync(), id: "LiveSaveObsService");
-        _exportObsButton = Ui.Button(l["studio.live.obs.export"], () => _ = _vm.ExportToObsAsync(), accent: true, id: "LiveExportObs");
+        _saveServiceButton = Ui.Button(l["studio.live.obs.saveService"], () => _vm.SaveObsServiceFileAsync(), id: "LiveSaveObsService");
+        _exportObsButton = Ui.Button(l["studio.live.obs.export"], () => _vm.ExportToObsAsync(), accent: true, id: "LiveExportObs");
         _obsActions.Children.Add(_saveServiceButton);
         _obsActions.Children.Add(_exportObsButton);
         encoderBody.Children.Add(_obsActions);
@@ -306,7 +306,7 @@ internal sealed partial class LivePage
         pinnedGrid.Children.Add(pinnedStack);
         _unpinBannerButton = Ui.Button(l["studio.live.chat.unpin"], () =>
         {
-            if (_chat.PinnedMessage is { } p) _ = _chat.PinOrUnpinAsync(p);
+            if (_chat.PinnedMessage is { } p) Ui.Observe(_chat.PinOrUnpinAsync(p), "PinOrUnpinAsync");
         }, id: "LiveChatUnpinBanner");
         _unpinBannerButton.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(_unpinBannerButton, 1);
@@ -319,11 +319,11 @@ internal sealed partial class LivePage
         _heldSection.Children.Add(_heldList);
         chatBody.Children.Add(_heldSection);
 
-        _loadOlderChatButton = Ui.Button(l["studio.live.chat.older"], () => _ = _chat.LoadOlderAsync(), id: "LiveChatLoadOlder");
+        _loadOlderChatButton = Ui.Button(l["studio.live.chat.older"], () => _chat.LoadOlderAsync(), id: "LiveChatLoadOlder");
         chatBody.Children.Add(_loadOlderChatButton);
 
         _chatStatusText = MutedLine();
-        _retryChatButton = Ui.Button(l["studio.live.retry"], () => _ = _chat.ReloadAsync(), id: "LiveChatRetry");
+        _retryChatButton = Ui.Button(l["studio.live.retry"], () => _chat.ReloadAsync(), id: "LiveChatRetry");
         chatBody.Children.Add(_chatStatusText);
         chatBody.Children.Add(_retryChatButton);
         chatBody.Children.Add(_chatMessagesBox);
@@ -332,7 +332,7 @@ internal sealed partial class LivePage
         _chatNoticeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _chatNoticeText = AccentLine();
         _chatNoticeText.VerticalAlignment = VerticalAlignment.Center;
-        _undoRemoveButton = Ui.Button(l["studio.live.chat.undo"], () => _ = _chat.UndoRemoveAsync(), id: "LiveChatUndo");
+        _undoRemoveButton = Ui.Button(l["studio.live.chat.undo"], () => _chat.UndoRemoveAsync(), id: "LiveChatUndo");
         Grid.SetColumn(_undoRemoveButton, 1);
         _chatNoticeRow.Children.Add(_chatNoticeText);
         _chatNoticeRow.Children.Add(_undoRemoveButton);
@@ -360,9 +360,9 @@ internal sealed partial class LivePage
         {
             if (e.Key != global::Windows.System.VirtualKey.Enter) return;
             e.Handled = true;
-            _ = _chat.SendMessageAsync();
+            Ui.Observe(_chat.SendMessageAsync(), "SendMessageAsync");
         };
-        _chatSendButton = Ui.Button(l["studio.live.chat.send"], () => _ = _chat.SendMessageAsync(), accent: true, id: "LiveChatSend");
+        _chatSendButton = Ui.Button(l["studio.live.chat.send"], () => _chat.SendMessageAsync(), accent: true, id: "LiveChatSend");
         Grid.SetColumn(_chatSendButton, 1);
         inputGrid.Children.Add(_chatInput);
         inputGrid.Children.Add(_chatSendButton);
@@ -436,7 +436,7 @@ internal sealed partial class LivePage
         _settingsNoticeText = AccentLine();
         settingsBody.Children.Add(_settingsNoticeText);
 
-        _saveSettingsButton = Ui.Button(l["studio.live.chat.saveSettings"], () => _ = _chat.SaveSettingsAsync(), id: "LiveChatSaveSettings");
+        _saveSettingsButton = Ui.Button(l["studio.live.chat.saveSettings"], () => _chat.SaveSettingsAsync(), id: "LiveChatSaveSettings");
         _chatSettingsCard = LanternGlass.Card(settingsBody, _saveSettingsButton);
         Root.Children.Add(_chatSettingsCard);
 
@@ -694,7 +694,7 @@ internal sealed partial class LivePage
                 var target = stream;
                 actions.Children.Add(Ui.Button(
                     _l["studio.live.select"],
-                    () => _ = _vm.SelectStreamAsync(target),
+                    () => _vm.SelectStreamAsync(target),
                     name: _l.Format("studio.live.selectName", stream.Title),
                     id: "LiveOpen_" + stream.Id));
             }
@@ -713,7 +713,7 @@ internal sealed partial class LivePage
                 var target = stream;
                 actions.Children.Add(Ui.Button(
                     _l["studio.live.delete"],
-                    () => _ = _vm.DeleteStreamAsync(target),
+                    () => _vm.DeleteStreamAsync(target),
                     name: _l.Format("studio.live.deleteName", stream.Title),
                     id: "LiveDelete_" + stream.Id));
             }
@@ -823,12 +823,12 @@ internal sealed partial class LivePage
                 var actions = new WrapRow();
                 actions.Children.Add(Ui.Button(
                     _l["studio.live.chat.heldShow"],
-                    () => _ = _chat.ApproveHeldAsync(target),
+                    () => _chat.ApproveHeldAsync(target),
                     name: _l.Format("studio.live.chat.heldShowFor", held.AuthorName),
                     id: "LiveChatHeldShow_" + held.Id));
                 actions.Children.Add(Ui.Button(
                     _l["studio.live.chat.heldRemove"],
-                    () => _ = _chat.RemoveHeldAsync(target),
+                    () => _chat.RemoveHeldAsync(target),
                     name: _l.Format("studio.live.chat.heldRemoveFor", held.AuthorName),
                     id: "LiveChatHeldRemove_" + held.Id));
                 itemStack.Children.Add(actions);
@@ -866,7 +866,7 @@ internal sealed partial class LivePage
                 var isPinned = _chat.PinnedMessage?.Id == msg.Id;
                 actions.Children.Add(Ui.Button(
                     _l[isPinned ? "studio.live.chat.unpin" : "studio.live.chat.pin"],
-                    () => _ = _chat.PinOrUnpinAsync(target),
+                    () => _chat.PinOrUnpinAsync(target),
                     name: _l.Format(isPinned ? "studio.live.chat.unpinFor" : "studio.live.chat.pinFor", msg.AuthorName),
                     id: "LiveChatPin_" + msg.Id));
             }
@@ -875,7 +875,7 @@ internal sealed partial class LivePage
             {
                 actions.Children.Add(Ui.Button(
                     _l["studio.live.chat.remove"],
-                    () => _ = _chat.RemoveMessageAsync(target),
+                    () => _chat.RemoveMessageAsync(target),
                     name: _l.Format("studio.live.chat.removeFor", msg.AuthorName),
                     id: "LiveChatRemove_" + msg.Id));
             }
@@ -884,7 +884,7 @@ internal sealed partial class LivePage
             {
                 actions.Children.Add(Ui.Button(
                     _l["studio.live.chat.block"],
-                    () => _ = _chat.BlockAuthorAsync(target),
+                    () => _chat.BlockAuthorAsync(target),
                     name: _l.Format("studio.live.chat.blockFor", msg.AuthorName),
                     id: "LiveChatBlock_" + msg.Id));
             }

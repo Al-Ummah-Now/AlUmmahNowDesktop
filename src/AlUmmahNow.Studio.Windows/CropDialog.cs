@@ -148,7 +148,7 @@ internal sealed class CropDialog
             DefaultButton = ContentDialogButton.Primary,
         }, destructive: false);
         _dialog.Resources["ContentDialogMaxWidth"] = (double)Math.Max(fw + 96, 548);
-        _dialog.PrimaryButtonClick += async (_, args) =>
+        _dialog.PrimaryButtonClick += (_, args) => Ui.Observe(async () =>
         {
             var deferral = args.GetDeferral();
             try
@@ -164,7 +164,7 @@ internal sealed class CropDialog
             {
                 deferral.Complete();
             }
-        };
+        }, "encode cropped image");
         _dialog.Opened += (_, _) => _frame.Focus(FocusState.Programmatic);
         Vm.PropertyChanged += (_, _) => Place();
         Place();

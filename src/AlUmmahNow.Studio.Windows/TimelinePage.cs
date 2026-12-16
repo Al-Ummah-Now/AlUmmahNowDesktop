@@ -133,10 +133,10 @@ internal sealed class TimelinePage
         projectButtons.Children.Add(Icon("undo", Symbol.Undo, l["studio.editor.undo"], _vm.Undo));
         projectButtons.Children.Add(Icon("redo", Symbol.Redo, l["studio.editor.redo"], _vm.Redo));
         projectButtons.Children.Add(Add("new", Ui.Button(l["studio.editor.new"], _vm.New)));
-        projectButtons.Children.Add(Add("open", Ui.Button(l["studio.editor.open"], () => _ = OpenAsync())));
-        projectButtons.Children.Add(Add("save", Ui.Button(l["studio.editor.save"], () => _ = SaveAsync())));
-        projectButtons.Children.Add(Add("export", Ui.Button(l["studio.editor.export"], () => _ = ExportAsync())));
-        projectButtons.Children.Add(Add("add", Ui.Button(l["studio.editor.addVideos"], () => _ = AddVideosAsync(), accent: true, id: "EditorAddVideos")));
+        projectButtons.Children.Add(Add("open", Ui.Button(l["studio.editor.open"], () => OpenAsync())));
+        projectButtons.Children.Add(Add("save", Ui.Button(l["studio.editor.save"], () => SaveAsync())));
+        projectButtons.Children.Add(Add("export", Ui.Button(l["studio.editor.export"], () => ExportAsync())));
+        projectButtons.Children.Add(Add("add", Ui.Button(l["studio.editor.addVideos"], () => AddVideosAsync(), accent: true, id: "EditorAddVideos")));
         Grid.SetColumn(projectButtons, 1);
         project.Children.Add(projectButtons);
 
@@ -164,7 +164,7 @@ internal sealed class TimelinePage
         if (_server != null)
         {
             _appendVideoCombo.Header = l["studio.editor.server.appendSource"];
-            var appendBtn = Add("appendChannel", Ui.Button(l["studio.editor.server.appendClip"], () => _ = AppendChannelVideoAsync(), id: "EditorAppendChannel"));
+            var appendBtn = Add("appendChannel", Ui.Button(l["studio.editor.server.appendClip"], () => AppendChannelVideoAsync(), id: "EditorAppendChannel"));
             appendBtn.VerticalAlignment = VerticalAlignment.Bottom;
             _appendRow.Children.Add(_appendVideoCombo);
             _appendRow.Children.Add(appendBtn);
@@ -356,14 +356,14 @@ internal sealed class TimelinePage
         head.Children.Add(heading);
         var headButtons = Ui.Row();
         headButtons.Children.Add(Add("serverLocal", Ui.Button(_l["studio.editor.server.localProject"], () => _server?.CloseServerProject(), id: "EditorServerLocal")));
-        headButtons.Children.Add(Add("serverSave", Ui.Button(_l["studio.editor.server.save"], () => _ = _server!.SaveProjectAsync(), id: "EditorServerSave")));
-        headButtons.Children.Add(Add("serverExport", Ui.Button(_l["studio.editor.server.export"], () => _ = _server!.StartExportAsync(), accent: true, id: "EditorServerExport")));
+        headButtons.Children.Add(Add("serverSave", Ui.Button(_l["studio.editor.server.save"], () => _server!.SaveProjectAsync(), id: "EditorServerSave")));
+        headButtons.Children.Add(Add("serverExport", Ui.Button(_l["studio.editor.server.export"], () => _server!.StartExportAsync(), accent: true, id: "EditorServerExport")));
         Grid.SetColumn(headButtons, 1);
         head.Children.Add(headButtons);
         _serverCard.Children.Add(head);
 
         _serverVideoCombo.Header = _l["studio.editor.server.pickVideo"];
-        var openBtn = Add("serverOpen", Ui.Button(_l["studio.editor.server.openVideo"], () => _ = OpenSelectedServerVideoAsync(), id: "EditorServerOpen"));
+        var openBtn = Add("serverOpen", Ui.Button(_l["studio.editor.server.openVideo"], () => OpenSelectedServerVideoAsync(), id: "EditorServerOpen"));
         openBtn.VerticalAlignment = VerticalAlignment.Bottom;
         var picker = Ui.Row();
         picker.Children.Add(_serverVideoCombo);
@@ -377,7 +377,7 @@ internal sealed class TimelinePage
         var reviewText = Ui.Text(_l["studio.editor.server.reviewCaptions"]);
         reviewText.VerticalAlignment = VerticalAlignment.Center;
         _captionReviewBanner.Children.Add(reviewText);
-        _captionReviewBanner.Children.Add(Add("dismissCaptionReview", Ui.Button(_l["studio.editor.server.dismissCaptionReview"], () => _ = _server!.DismissCaptionReviewAsync(), id: "EditorDismissCaptionReview")));
+        _captionReviewBanner.Children.Add(Add("dismissCaptionReview", Ui.Button(_l["studio.editor.server.dismissCaptionReview"], () => _server!.DismissCaptionReviewAsync(), id: "EditorDismissCaptionReview")));
         _serverCard.Children.Add(_captionReviewBanner);
 
         // Revision conflict notice + Reload latest button.
@@ -385,7 +385,7 @@ internal sealed class TimelinePage
         conflictText.Foreground = LanternGlass.Res("StudioDangerBrush");
         conflictText.VerticalAlignment = VerticalAlignment.Center;
         _conflictRow.Children.Add(conflictText);
-        _conflictRow.Children.Add(Add("serverReload", Ui.Button(_l["studio.editor.server.reload"], () => _ = _server!.ReloadProjectAsync(), id: "EditorServerReload")));
+        _conflictRow.Children.Add(Add("serverReload", Ui.Button(_l["studio.editor.server.reload"], () => _server!.ReloadProjectAsync(), id: "EditorServerReload")));
         _serverCard.Children.Add(_conflictRow);
 
         _serverCard.Children.Add(_serverErrorNotice);
@@ -393,11 +393,11 @@ internal sealed class TimelinePage
 
         // Server MP4 export & publish status + actions (two compact rows so nothing clips at 1024px).
         _serverExportBox.Children.Add(_serverExportStatusRow);
-        _serverExportActions.Children.Add(Add("serverRetryExport", Ui.Button(_l["studio.editor.server.retry"], () => _ = _server!.RetryExportAsync(), id: "EditorServerRetry")));
-        _serverExportActions.Children.Add(Add("serverDownload", Ui.Button(_l["studio.editor.server.download"], () => _ = DownloadServerExportAsync(), id: "EditorServerDownload")));
-        _serverPublishActions.Children.Add(Add("serverReplace", Ui.Button(_l["studio.editor.server.replace"], () => _ = _server!.PublishAsync(StudioPublishMode.Replace), id: "EditorServerReplace")));
-        _serverPublishActions.Children.Add(Add("serverSaveDraft", Ui.Button(_l["studio.editor.server.saveDraft"], () => _ = _server!.PublishAsync(StudioPublishMode.Draft), id: "EditorServerSaveDraft")));
-        _serverPublishActions.Children.Add(Add("serverRestore", Ui.Button(_l["studio.editor.server.restore"], () => _ = _server!.PublishAsync(StudioPublishMode.Revert), id: "EditorServerRestore")));
+        _serverExportActions.Children.Add(Add("serverRetryExport", Ui.Button(_l["studio.editor.server.retry"], () => _server!.RetryExportAsync(), id: "EditorServerRetry")));
+        _serverExportActions.Children.Add(Add("serverDownload", Ui.Button(_l["studio.editor.server.download"], () => DownloadServerExportAsync(), id: "EditorServerDownload")));
+        _serverPublishActions.Children.Add(Add("serverReplace", Ui.Button(_l["studio.editor.server.replace"], () => _server!.PublishAsync(StudioPublishMode.Replace), id: "EditorServerReplace")));
+        _serverPublishActions.Children.Add(Add("serverSaveDraft", Ui.Button(_l["studio.editor.server.saveDraft"], () => _server!.PublishAsync(StudioPublishMode.Draft), id: "EditorServerSaveDraft")));
+        _serverPublishActions.Children.Add(Add("serverRestore", Ui.Button(_l["studio.editor.server.restore"], () => _server!.PublishAsync(StudioPublishMode.Revert), id: "EditorServerRestore")));
         _serverExportBox.Children.Add(_serverExportActions);
         _serverExportBox.Children.Add(_serverPublishActions);
         _serverExportBox.Children.Add(_serverPublishRow);

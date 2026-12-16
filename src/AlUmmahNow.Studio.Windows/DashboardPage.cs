@@ -174,7 +174,7 @@ internal sealed class DashboardPage
         body.Children.Add(CardHeading(_l["studio.dashboard.tasks.title"]));
         if (_vm.TasksFailed || _vm.Counts == null)
         {
-            body.Children.Add(FailedBlock(() => _ = _vm.RetryTasksAsync()));
+            body.Children.Add(FailedBlock(() => Ui.Observe(_vm.RetryTasksAsync(), "RetryTasksAsync")));
         }
         else if (_vm.Counts.AttentionCount == 0)
         {
@@ -220,7 +220,7 @@ internal sealed class DashboardPage
         body.Children.Add(CardHeading(_l["studio.dashboard.recent.title"]));
         if (_vm.RecentFailed || _vm.Recent == null)
         {
-            body.Children.Add(FailedBlock(() => _ = _vm.RetryRecentAsync()));
+            body.Children.Add(FailedBlock(() => Ui.Observe(_vm.RetryRecentAsync(), "RetryRecentAsync")));
         }
         else if (_vm.Recent.Count == 0)
         {
@@ -362,7 +362,7 @@ internal sealed class DashboardPage
         body.Children.Add(CardHeading(_l["studio.dashboard.held.title"]));
         if (_vm.HeldFailed || _vm.Held == null)
         {
-            body.Children.Add(FailedBlock(() => _ = _vm.RetryHeldAsync()));
+            body.Children.Add(FailedBlock(() => Ui.Observe(_vm.RetryHeldAsync(), "RetryHeldAsync")));
         }
         else if (_vm.Held.Items.Count == 0)
         {
@@ -426,7 +426,7 @@ internal sealed class DashboardPage
         body.Children.Add(CardHeading(_l["studio.dashboard.drafts.title"]));
         if (_vm.DraftsFailed || _vm.Drafts == null || _vm.Scheduled == null)
         {
-            body.Children.Add(FailedBlock(() => _ = _vm.RetryDraftsAsync()));
+            body.Children.Add(FailedBlock(() => Ui.Observe(_vm.RetryDraftsAsync(), "RetryDraftsAsync")));
         }
         else if (_vm.Drafts.Count == 0 && _vm.Scheduled.Count == 0)
         {
@@ -528,7 +528,7 @@ internal sealed class DashboardPage
         body.Children.Add(CardHeading(_l["studio.dashboard.totals.title"]));
         if (_vm.TotalsFailed || _vm.Overview == null)
         {
-            body.Children.Add(FailedBlock(() => _ = _vm.RetryTotalsAsync()));
+            body.Children.Add(FailedBlock(() => Ui.Observe(_vm.RetryTotalsAsync(), "RetryTotalsAsync")));
         }
         else
         {
@@ -577,7 +577,7 @@ internal sealed class DashboardPage
         }
         else if (_vm.RecentCommentsFailed || _vm.CommentSummary == null)
         {
-            body.Children.Add(FailedBlock(() => _ = _vm.RetryRecentCommentsAsync()));
+            body.Children.Add(FailedBlock(() => Ui.Observe(_vm.RetryRecentCommentsAsync(), "RetryRecentCommentsAsync")));
         }
         else
         {

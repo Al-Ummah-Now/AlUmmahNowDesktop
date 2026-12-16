@@ -139,13 +139,13 @@ internal sealed class LayoutView
             case "layout-moved":
                 return LayoutScenes.Moved(_vm.Sections);
             case "layout-add":
-                _ = _sections.AddAsync();
+                Ui.Observe(_sections.AddAsync(), "AddAsync");
                 await Task.Delay(150);
                 return _sections.Dialog is { Form: null };
             case "layout-form":
             case "layout-errors":
             {
-                _ = _sections.AddAsync();
+                Ui.Observe(_sections.AddAsync(), "AddAsync");
                 await Task.Delay(150);
                 var form = _sections.Dialog?.Choose(scene == "layout-form" ? ChannelSectionTypes.FeaturedChannels : ChannelSectionTypes.MultiplePlaylists);
                 return form != null && await (scene == "layout-form" ? LayoutScenes.FormAsync(form, _l.IsRtl) : LayoutScenes.ErrorsAsync(_vm.Sections, form));
@@ -154,7 +154,7 @@ internal sealed class LayoutView
             {
                 var section = _vm.Sections.Sections.FirstOrDefault(s => s.Type == ChannelSectionTypes.FeaturedVideos);
                 if (section == null) return false;
-                _ = _sections.EditAsync(section);
+                Ui.Observe(_sections.EditAsync(section), "EditAsync");
                 await Task.Delay(150);
                 return _sections.Dialog?.Form is { } form && await LayoutScenes.EditAsync(form);
             }
@@ -191,7 +191,7 @@ internal sealed class SectionsList
         _loading = Ui.Text(l["state.loading"], dim: true);
         panel.Children.Add(_loading);
         _failed.Children.Add(Ui.Text(l["studio.sections.loadFailed"]));
-        _failed.Children.Add(Ui.Button(l["studio.shell.retry"], () => _ = vm.RetryAsync()));
+        _failed.Children.Add(Ui.Button(l["studio.shell.retry"], () => vm.RetryAsync()));
         panel.Children.Add(_failed);
         panel.Children.Add(_ready);
 
@@ -202,7 +202,7 @@ internal sealed class SectionsList
         text.Children.Add(Ui.Heading(l["studio.sections.title"]));
         text.Children.Add(Ui.Text(l.Format("studio.sections.description", l.Plural("studio.sections.sectionCount", SectionRules.MaxSections)), dim: true));
         head.Children.Add(text);
-        _publish = Ui.Button(l["studio.sections.publish"], () => _ = vm.PublishAsync(), id: "SectionsPublish");
+        _publish = Ui.Button(l["studio.sections.publish"], () => vm.PublishAsync(), id: "SectionsPublish");
         _publish.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(_publish, 1);
         head.Children.Add(_publish);
@@ -213,7 +213,7 @@ internal sealed class SectionsList
         _ready.Children.Add(_error);
         _ready.Children.Add(_count);
         _ready.Children.Add(_list);
-        _add = Ui.Button(l["studio.sections.addSection"], () => _ = AddAsync(), id: "SectionsAdd");
+        _add = Ui.Button(l["studio.sections.addSection"], () => AddAsync(), id: "SectionsAdd");
         _add.HorizontalAlignment = HorizontalAlignment.Stretch;
         _ready.Children.Add(_add);
         _max = Ui.Text(l["studio.sections.maxReached"]);
@@ -334,8 +334,8 @@ internal sealed class SectionsList
         Grid.SetColumn(text, 2);
         row.Children.Add(text);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        actions.Children.Add(LayoutView.IconButton("", _l.Format("studio.sections.editNamed", title), () => _ = EditAsync(section)));
-        var delete = LayoutView.IconButton("", _l.Format("studio.sections.deleteNamed", title), () => _ = _vm.DeleteAsync(section));
+        actions.Children.Add(LayoutView.IconButton("", _l.Format("studio.sections.editNamed", title), () => Ui.Observe(EditAsync(section), "EditAsync")));
+        var delete = LayoutView.IconButton("", _l.Format("studio.sections.deleteNamed", title), () => Ui.Observe(_vm.DeleteAsync(section), "DeleteAsync"));
         ((FontIcon)delete.Content).Foreground = Ui.Brush("SystemFillColorCriticalBrush");
         actions.Children.Add(delete);
         Grid.SetColumn(actions, 3);
@@ -386,7 +386,7 @@ internal sealed class SectionDialog
             FlowDirection = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Resources = { ["ContentDialogMaxWidth"] = 720.0 },
         }, destructive: false);
-        _dialog.PrimaryButtonClick += async (_, args) =>
+        _dialog.PrimaryButtonClick += (_, args) => Ui.Observe(async () =>
         {
             if (Form is not { } form) return;
             var deferral = args.GetDeferral();
@@ -398,7 +398,7 @@ internal sealed class SectionDialog
             {
                 deferral.Complete();
             }
-        };
+        }, "submit channel layout section");
         _dialog.CloseButtonClick += (_, args) =>
         {
             // Back from a new section's settings: the cards again
@@ -526,7 +526,7 @@ internal sealed class SectionDialog
         };
         _body.Children.Clear();
         _body.Children.Add(new SectionFormView(_l, form).Root);
-        foreach (var picker in form.Pickers) _ = picker.OpenAsync();
+        foreach (var picker in form.Pickers) Ui.Observe(picker.OpenAsync(), "OpenAsync");
     }
 }
 
@@ -750,9 +750,9 @@ internal sealed class PickerView
         _empty = Ui.Text(l[vm.EmptyKey], dim: true);
         list.Children.Add(_empty);
         _failed.Children.Add(Ui.Text(l["studio.sections.form.loadFailed"]));
-        _failed.Children.Add(Ui.Button(l["studio.shell.retry"], () => _ = vm.ReloadAsync()));
+        _failed.Children.Add(Ui.Button(l["studio.shell.retry"], () => vm.ReloadAsync()));
         list.Children.Add(_failed);
-        _more = Ui.Button(l["studio.sections.form.loadMore"], () => _ = vm.MoreAsync());
+        _more = Ui.Button(l["studio.sections.form.loadMore"], () => vm.MoreAsync());
         list.Children.Add(_more);
         root.Children.Add(new Border
         {
@@ -774,10 +774,10 @@ internal sealed class PickerView
                 if (e.Key == global::Windows.System.VirtualKey.Enter)
                 {
                     e.Handled = true;
-                    _ = vm.AddPastedAsync();
+                    Ui.Observe(vm.AddPastedAsync(), "AddPastedAsync");
                 }
             };
-            _addPasted = Ui.Button(l["studio.sections.form.addPasted"], () => _ = vm.AddPastedAsync());
+            _addPasted = Ui.Button(l["studio.sections.form.addPasted"], () => vm.AddPastedAsync());
             _addPasted.VerticalAlignment = VerticalAlignment.Bottom;
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -947,7 +947,7 @@ internal sealed class TabsList
         _loading = Ui.Text(l["state.loading"], dim: true);
         panel.Children.Add(_loading);
         _failed.Children.Add(Ui.Text(l["studio.tabs.loadFailed"]));
-        _failed.Children.Add(Ui.Button(l["studio.shell.retry"], () => _ = vm.RetryAsync()));
+        _failed.Children.Add(Ui.Button(l["studio.shell.retry"], () => vm.RetryAsync()));
         panel.Children.Add(_failed);
         panel.Children.Add(_ready);
         var head = new Grid { ColumnSpacing = 12 };
@@ -957,7 +957,7 @@ internal sealed class TabsList
         text.Children.Add(Ui.Heading(l["studio.tabs.title"]));
         text.Children.Add(Ui.Text(l["studio.tabs.description"], dim: true));
         head.Children.Add(text);
-        _save = Ui.Button(l["studio.tabs.saveChanges"], () => _ = vm.SaveAsync(), id: "TabsSave");
+        _save = Ui.Button(l["studio.tabs.saveChanges"], () => vm.SaveAsync(), id: "TabsSave");
         _save.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(_save, 1);
         head.Children.Add(_save);

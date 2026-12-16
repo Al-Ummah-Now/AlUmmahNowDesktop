@@ -109,7 +109,7 @@ internal sealed class StudioSitePage
         _settings.Children.Add(Ui.Text(l["studio.site.intro"], dim: true));
         _settings.Children.Add(_loading);
         _error.Children.Add(Ui.Text(l["studio.site.loadFailed"]));
-        _error.Children.Add(Ui.Button(l["studio.site.retry"], () => _ = _vm.LoadAsync(), id: "SiteRetry"));
+        _error.Children.Add(Ui.Button(l["studio.site.retry"], () => _vm.LoadAsync(), id: "SiteRetry"));
         _settings.Children.Add(_error);
         _settings.Children.Add(_content);
 
@@ -119,10 +119,10 @@ internal sealed class StudioSitePage
         _content.Children.Add(_form);
 
         // Save and Preview: after the settings, before Pages, as on the web
-        _save = Ui.Button(l["studio.site.save"], () => _ = _vm.SaveAsync(), accent: true, id: "SiteSave");
-        _preview = Ui.Button(l["studio.site.preview"], () => _ = _vm.PreviewAsync(), id: "SitePreview");
+        _save = Ui.Button(l["studio.site.save"], () => _vm.SaveAsync(), accent: true, id: "SiteSave");
+        _preview = Ui.Button(l["studio.site.preview"], () => _vm.PreviewAsync(), id: "SitePreview");
         ToolTipService.SetToolTip(_preview, l["studio.site.previewHint"]);
-        _reload = Ui.Button(l["studio.site.reload"], () => _ = _vm.LoadAsync(), id: "SiteReload");
+        _reload = Ui.Button(l["studio.site.reload"], () => _vm.LoadAsync(), id: "SiteReload");
         var bar = new Grid { ColumnSpacing = 8 };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -408,7 +408,7 @@ internal sealed class StudioSitePage
             image.Source = known;
             return image;
         }
-        _ = LoadImageAsync(url!, image);
+        Ui.Observe(LoadImageAsync(url!, image), "LoadImageAsync");
         return image;
     }
 
@@ -589,7 +589,7 @@ internal sealed class StudioSitePage
         row.Children.Add(titles);
         if (!string.IsNullOrEmpty(url)) row.Children.Add(Picture(url, 48, 48));
         var id = kind == "favicon" ? "SiteFavicon" : "SiteLogo";
-        row.Children.Add(BusyButton(_l["studio.site.upload"], kind, _l["studio.site.uploading"], () => _ = UploadAsync(kind), _l.Join(_l["studio.site.upload"], _l[titleKey]), id + "Upload"));
+        row.Children.Add(BusyButton(_l["studio.site.upload"], kind, _l["studio.site.uploading"], () => Ui.Observe(UploadAsync(kind), "UploadAsync"), _l.Join(_l["studio.site.upload"], _l[titleKey]), id + "Upload"));
         if (!string.IsNullOrEmpty(url)) row.Children.Add(Push(_l["studio.site.remove"], () => _vm.RemoveImage(kind), _l.Join(_l["studio.site.remove"], _l[titleKey]), id + "Remove"));
         return row;
     }
@@ -758,7 +758,7 @@ internal sealed class StudioSitePage
         _newSlugHint.HorizontalAlignment = _l.IsRtl ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         slug.Children.Add(_newSlugHint);
         _newPage.Children.Add(slug);
-        var create = Push(_l["studio.site.pages.create"], () => _ = _vm.CreatePageAsync(), id: "SiteNewPageCreate", accent: true);
+        var create = Push(_l["studio.site.pages.create"], () => Ui.Observe(_vm.CreatePageAsync(), "CreatePageAsync"), id: "SiteNewPageCreate", accent: true);
         create.HorizontalAlignment = HorizontalAlignment.Left;
         _newPage.Children.Add(create);
         return create;
@@ -783,7 +783,7 @@ internal sealed class StudioSitePage
             var pill = Pill(_l[page.IsPublished ? "studio.site.pages.published" : "studio.site.pages.draft"], page.IsPublished ? "good" : "quiet", "SitePageStatus-" + page.Id);
             Grid.SetColumn(pill, 1);
             head.Children.Add(pill);
-            var edit = Push(_l["studio.site.pages.edit"], () => _ = _vm.OpenPageAsync(page.Id), _l.Format("studio.site.pages.editPage", page.Title(_vm.Lang)), "SitePageEdit-" + page.Id);
+            var edit = Push(_l["studio.site.pages.edit"], () => Ui.Observe(_vm.OpenPageAsync(page.Id), "OpenPageAsync"), _l.Format("studio.site.pages.editPage", page.Title(_vm.Lang)), "SitePageEdit-" + page.Id);
             edit.IsEnabled = _vm.Busy == null;
             Grid.SetColumn(edit, 2);
             head.Children.Add(edit);
@@ -823,7 +823,7 @@ internal sealed class StudioSitePage
             if (!_syncing) _vm.DomainHost = _domainHost.Text;
         };
         row.Children.Add(_domainHost);
-        var add = Push(_l["studio.site.domains.add"], () => _ = _vm.AddDomainAsync(), id: "SiteDomainAdd", accent: true);
+        var add = Push(_l["studio.site.domains.add"], () => Ui.Observe(_vm.AddDomainAsync(), "AddDomainAsync"), id: "SiteDomainAdd", accent: true);
         row.Children.Add(add);
         _addDomain.Children.Add(row);
         _addDomain.Children.Add(_domainLimit);
@@ -859,7 +859,7 @@ internal sealed class StudioSitePage
                 }
                 else
                 {
-                    var make = Push(_l["studio.site.domains.makePrimary"], () => _ = _vm.MakePrimaryAsync(h.Host), _l.Format("studio.site.domains.makePrimaryNamed", h.Host), "SiteMakePrimary-" + h.Host);
+                    var make = Push(_l["studio.site.domains.makePrimary"], () => Ui.Observe(_vm.MakePrimaryAsync(h.Host), "MakePrimaryAsync"), _l.Format("studio.site.domains.makePrimaryNamed", h.Host), "SiteMakePrimary-" + h.Host);
                     make.IsEnabled = !busy;
                     row.Children.Add(make);
                 }
@@ -938,11 +938,11 @@ internal sealed class StudioSitePage
         var actions = Ui.Row();
         if (!d.IsLive)
         {
-            var check = Push(_vm.IsBusyWith("check:" + d.Host) ? _l["studio.site.domains.checking"] : _l["studio.site.domains.checkNow"], () => _ = _vm.RefreshDomainAsync(d.Host), id: "SiteDomainCheck-" + d.Host);
+            var check = Push(_vm.IsBusyWith("check:" + d.Host) ? _l["studio.site.domains.checking"] : _l["studio.site.domains.checkNow"], () => Ui.Observe(_vm.RefreshDomainAsync(d.Host), "RefreshDomainAsync"), id: "SiteDomainCheck-" + d.Host);
             check.IsEnabled = !busy;
             actions.Children.Add(check);
         }
-        var remove = Push(_l["studio.site.domains.remove"], () => _ = _vm.RemoveDomainAsync(d.Host), _l.Format("studio.site.domains.removeNamed", d.Host), "SiteDomainRemove-" + d.Host);
+        var remove = Push(_l["studio.site.domains.remove"], () => Ui.Observe(_vm.RemoveDomainAsync(d.Host), "RemoveDomainAsync"), _l.Format("studio.site.domains.removeNamed", d.Host), "SiteDomainRemove-" + d.Host);
         remove.IsEnabled = !busy;
         actions.Children.Add(remove);
         card.Children.Add(actions);
@@ -1064,7 +1064,7 @@ internal sealed class StudioSitePage
                 var row = Ui.Row();
                 var when = r.SavedAt is { } at ? _l.DateTime(at) : "";
                 row.Children.Add(new TextBlock { Text = when, VerticalAlignment = VerticalAlignment.Center });
-                var restore = Push(_l["studio.site.pages.restore"], () => _ = ed.RestoreAsync(index), _l.Format("studio.site.pages.blockAction", _l["studio.site.pages.restore"], when), "SitePageRestore-" + i);
+                var restore = Push(_l["studio.site.pages.restore"], () => Ui.Observe(ed.RestoreAsync(index), "RestoreAsync"), _l.Format("studio.site.pages.blockAction", _l["studio.site.pages.restore"], when), "SitePageRestore-" + i);
                 restore.IsEnabled = ed.Busy == null;
                 row.Children.Add(restore);
                 revisions.Children.Add(row);
@@ -1111,7 +1111,7 @@ internal sealed class StudioSitePage
             {
                 var row = Ui.Row(12);
                 if (!string.IsNullOrEmpty(b.Url)) row.Children.Add(Picture(b.Url, 160, 90));
-                var upload = Push(ed.IsBusyWith("img:" + i) ? _l["studio.site.uploading"] : _l["studio.site.upload"], () => _ = UploadBlockImageAsync(ed, i), _l.Format("studio.site.pages.blockAction", _l["studio.site.upload"], named));
+                var upload = Push(ed.IsBusyWith("img:" + i) ? _l["studio.site.uploading"] : _l["studio.site.upload"], () => Ui.Observe(UploadBlockImageAsync(ed, i), "UploadBlockImageAsync"), _l.Format("studio.site.pages.blockAction", _l["studio.site.upload"], named));
                 upload.IsEnabled = ed.Busy == null;
                 row.Children.Add(upload);
                 card.Children.Add(Field(_l["studio.site.pages.imageUrl"], row));
@@ -1162,16 +1162,16 @@ internal sealed class StudioSitePage
     {
         _editorBar.Children.Clear();
         if (_editor is not { } ed) return;
-        var save = Push(ed.IsBusyWith("save") ? _l["studio.site.pages.saving"] : _l["studio.site.pages.save"], () => _ = ed.SaveAsync(), id: "SitePageSave", accent: true);
+        var save = Push(ed.IsBusyWith("save") ? _l["studio.site.pages.saving"] : _l["studio.site.pages.save"], () => Ui.Observe(ed.SaveAsync(), "SaveAsync"), id: "SitePageSave", accent: true);
         save.IsEnabled = ed.CanSave;
         _editorBar.Children.Add(save);
-        var publish = Push(_l[ed.IsPublished ? "studio.site.pages.unpublish" : "studio.site.pages.publish"], () => _ = ed.TogglePublishAsync(), id: "SitePagePublish");
+        var publish = Push(_l[ed.IsPublished ? "studio.site.pages.unpublish" : "studio.site.pages.publish"], () => Ui.Observe(ed.TogglePublishAsync(), "TogglePublishAsync"), id: "SitePagePublish");
         publish.IsEnabled = ed.CanPublish;
         _editorBar.Children.Add(publish);
-        var preview = Push(_l["studio.site.pages.preview"], () => _ = ed.PreviewAsync(), id: "SitePagePreview");
+        var preview = Push(_l["studio.site.pages.preview"], () => Ui.Observe(ed.PreviewAsync(), "PreviewAsync"), id: "SitePagePreview");
         preview.IsEnabled = ed.Busy == null;
         _editorBar.Children.Add(preview);
-        var delete = Push(_l["studio.site.pages.delete"], () => _ = ed.DeleteAsync(), id: "SitePageDelete");
+        var delete = Push(_l["studio.site.pages.delete"], () => Ui.Observe(ed.DeleteAsync(), "DeleteAsync"), id: "SitePageDelete");
         delete.IsEnabled = ed.Busy == null;
         _editorBar.Children.Add(delete);
         if (ed.Problem is { } problem)

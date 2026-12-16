@@ -468,13 +468,13 @@ public sealed partial class App : Application
             {
                 if (shell.ActiveChannel is not { } ch) return;
                 window.ShowPage(StudioPages.Videos);
-                _ = videos.EditAsync(api, ch.Id, id);
+                Ui.Observe(videos.EditAsync(api, ch.Id, id), "EditAsync");
             },
         };
         videos.OpenTimeline = video =>
         {
             window.ShowPage(StudioPages.Timeline);
-            _ = serverProjectVm.OpenVideoAsync(video);
+            Ui.Observe(serverProjectVm.OpenVideoAsync(video), "OpenVideoAsync");
         };
         var timeline = new TimelinePage(localizer, editorVm, uploadsVm, PickFilesAsync, () => PickFileAsync(new[] { EditorTime.ProjectExtension, ".json" }), PickSaveAsAsync, titlePainter, serverProjectVm, () => window.Window.Content?.XamlRoot);
         var captionsVm = new CaptionsViewModel(shell, api, captionsApi, transcriber);
@@ -494,7 +494,7 @@ public sealed partial class App : Application
         videos.OpenDuplicates = groupId =>
         {
             window.ShowPage(StudioPages.Duplicates);
-            if (groupId != null) _ = duplicatesVm.OpenGroupAsync(groupId);
+            if (groupId != null) Ui.Observe(duplicatesVm.OpenGroupAsync(groupId), "OpenGroupAsync");
         };
         var socialVm = new SocialViewModel(shell, socialApi)
         {
@@ -542,7 +542,7 @@ public sealed partial class App : Application
         {
             if (shell.ActiveChannel is not { } ch) return;
             window.ShowPage(StudioPages.Videos);
-            _ = videos.EditAsync(api, ch.Id, id);
+            Ui.Observe(videos.EditAsync(api, ch.Id, id), "EditAsync");
         };
         var livePage = new LivePage(localizer, liveVm, () => window.Window.Content?.XamlRoot, PickFolderAsync,
             suggested => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggested), localizer["studio.live.obs.fileType"], ".json"));
@@ -769,13 +769,13 @@ public sealed partial class App : Application
             {
                 if (updateScene.IsInSettings) window.ShowPage(StudioPages.Settings);
                 // The page's controls are there a moment later
-                ui.TryEnqueue(DispatcherQueuePriority.Low, async () =>
+                ui.TryEnqueue(DispatcherQueuePriority.Low, () => Ui.Observe(async () =>
                 {
                     await updateScene.ActAsync(updateViews);
 #if DEMO_HOOKS
                     updateActed = true;
 #endif
-                });
+                }, "run update scenario"));
             };
             _updateTimer.Start();
         }
@@ -833,7 +833,7 @@ public sealed partial class App : Application
                 else if (act == "signout") window.AskSignOut();
                 else if (act == "searchfocus") window.FocusSearch();
                 else if (act == "sidebar") await window.CheckSidebarAsync();
-                else if (act == "addpasskey") _ = window.AddPasskeyAsync();
+                else if (act == "addpasskey") Ui.Observe(window.AddPasskeyAsync(), "AddPasskeyAsync");
                 else if (act is "schedulepick" or "schedulesoon" or "schedulesoonpick" || (act == "scheduled" && pages.Current == StudioPages.Uploads)) uploads.RunScene(act);
                 else if (act == "active")
                 {
@@ -877,11 +877,11 @@ public sealed partial class App : Application
                 }
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
-                else if (act == "channel-create") _ = brand.CreateAsync();
+                else if (act == "channel-create") Ui.Observe(brand.CreateAsync(), "CreateAsync");
                 else if (act == "channel-leave" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } helped)
                 {
                     institutionVm.Switch(helped);
-                    _ = channelActions.LeaveAsync();
+                    Ui.Observe(channelActions.LeaveAsync(), "LeaveAsync");
                 }
                 else if (LivePlanScenes.Is(act)) await LivePlanScenes.RunAsync(liveVm, act, localizer.Language, liveVm.Now);
                 else if (act == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
@@ -949,7 +949,7 @@ public sealed partial class App : Application
 
                 sceneStarted = true;
                 _sceneTimer.Stop();
-                _ = ApplySceneAsync();
+                Ui.Observe(ApplySceneAsync(), "ApplySceneAsync");
             };
             _sceneTimer.Start();
         }

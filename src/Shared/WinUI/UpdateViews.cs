@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Updates;
 using AlUmmahNow.Windowing;
@@ -94,7 +93,7 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         forced.FlowDirection = direction;
         Forced = forced;
         var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage { DecodePixelWidth = 192 };
-        _ = LoadAsync(image, icon);
+        CrashLog.Observe(LoadAsync(image, icon), "load update icon");
         Part<Border>(forced, "Icon").Background = new Microsoft.UI.Xaml.Media.ImageBrush { ImageSource = image, Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill };
         Part<TextBlock>(forced, "Title").Text = text["updates.forced.title"];
         _forcedBody = Part<TextBlock>(forced, "Body");
@@ -152,8 +151,8 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         SectionActions = actions;
 
         _close.Click += (_, _) => service.Dismiss();
-        _barNotes.Click += (_, _) => _ = ShowNotesAsync();
-        _sectionNotes.Click += (_, _) => _ = ShowNotesAsync();
+        _barNotes.Click += (_, _) => CrashLog.Observe(ShowNotesAsync(), "show update notes");
+        _sectionNotes.Click += (_, _) => CrashLog.Observe(ShowNotesAsync(), "show update notes");
         foreach (var b in new[] { _barDownload, _forcedDownload, _sectionDownload }) b.Click += (_, _) => service.Begin();
         // Not Click: a screen reader toggles it without one
         RoutedEventHandler chosen = (_, _) =>
@@ -161,7 +160,7 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
             if (!_isRendering && service.CanInstall) service.InstallsAutomatically = _autoBox.IsOn;
         };
         _autoBox.Toggled += chosen;
-        _checkNow.Click += (_, _) => _ = service.CheckNowAsync();
+        _checkNow.Click += (_, _) => CrashLog.Observe(service.CheckNowAsync(), "check for updates");
         quitButton.Click += (_, _) => quit();
         SectionBody.Loaded += (_, _) => _barText.Text = _text.Bar(_service.View, settingsOpen: true);
         SectionBody.Unloaded += (_, _) => _barText.Text = _text.Bar(_service.View);
@@ -333,7 +332,6 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
               </ScrollViewer>
             </ContentDialog>
             """);
-        dialog.XamlRoot = root;
         // A dialog is outside the page: it takes the theme and the direction of the app's window from it
         dialog.RequestedTheme = Bar.ActualTheme;
         dialog.FlowDirection = Bar.FlowDirection;
@@ -343,14 +341,7 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         Part<TextBlock>(dialog, "Text").Text = notes;
         dialog.Opened += (_, _) => _openNotes = notes;
         dialog.Closed += (_, _) => _openNotes = "";
-        try
-        {
-            await dialog.ShowAsync();
-        }
-        catch (COMException)
-        {
-            // Another dialog is open
-        }
+        await DialogAvailability.ShowAsync(dialog, root);
     }
 
     private static T Part<T>(FrameworkElement root, string name)

@@ -49,7 +49,7 @@ internal sealed class FindFileView
         _folder.TextTrimming = TextTrimming.CharacterEllipsis;
         _folder.VerticalAlignment = VerticalAlignment.Center;
         folderRow.Children.Add(_folder);
-        _changeFolder = Ui.Button(l["studio.videos.find.changeFolder"], () => _ = ChooseFolderAsync(), id: "FindFileFolder");
+        _changeFolder = Ui.Button(l["studio.videos.find.changeFolder"], () => ChooseFolderAsync(), id: "FindFileFolder");
         _changeFolder.Visibility = pickFolder == null ? Visibility.Collapsed : Visibility.Visible;
         Grid.SetColumn(_changeFolder, 1);
         folderRow.Children.Add(_changeFolder);

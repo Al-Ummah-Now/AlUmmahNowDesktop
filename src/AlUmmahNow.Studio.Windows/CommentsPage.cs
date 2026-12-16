@@ -72,7 +72,7 @@ internal sealed class CommentsPage
         var heading = Ui.Heading(l["studio.comments.heading"]);
         heading.Margin = new Thickness(0);
         head.Children.Add(heading);
-        var blocks = Ui.Button(l["studio.comments.blocks.open"], () => _ = ShowBlocksAsync(), id: "CommentsBlocked");
+        var blocks = Ui.Button(l["studio.comments.blocks.open"], () => ShowBlocksAsync(), id: "CommentsBlocked");
         Grid.SetColumn(blocks, 1);
         head.Children.Add(blocks);
         Root.Children.Add(head);
@@ -121,9 +121,9 @@ internal sealed class CommentsPage
 
         var bulkRow = new WrapRow();
         bulkRow.Children.Add(_bulkCount);
-        _bulkApprove = Ui.Button(l["studio.comments.actions.approve"], () => _ = _vm.BulkApproveAsync(), id: "CommentsBulkApprove");
-        _bulkRemove = Ui.Button(l["studio.comments.actions.remove"], () => _ = _vm.BulkRemoveAsync(), id: "CommentsBulkRemove");
-        _bulkRestore = Ui.Button(l["studio.comments.actions.restore"], () => _ = _vm.BulkRestoreAsync(), id: "CommentsBulkRestore");
+        _bulkApprove = Ui.Button(l["studio.comments.actions.approve"], () => _vm.BulkApproveAsync(), id: "CommentsBulkApprove");
+        _bulkRemove = Ui.Button(l["studio.comments.actions.remove"], () => _vm.BulkRemoveAsync(), id: "CommentsBulkRemove");
+        _bulkRestore = Ui.Button(l["studio.comments.actions.restore"], () => _vm.BulkRestoreAsync(), id: "CommentsBulkRestore");
         bulkRow.Children.Add(_bulkApprove);
         bulkRow.Children.Add(_bulkRemove);
         bulkRow.Children.Add(_bulkRestore);
@@ -146,12 +146,12 @@ internal sealed class CommentsPage
         Root.Children.Add(_selectAll);
 
         _error.Children.Add(Ui.Text(l["studio.comments.loadFailed"]));
-        _error.Children.Add(Ui.Button(l["studio.comments.retry"], () => _ = _vm.LoadAsync()));
+        _error.Children.Add(Ui.Button(l["studio.comments.retry"], () => _vm.LoadAsync()));
         Root.Children.Add(_loading);
         Root.Children.Add(_error);
         Root.Children.Add(_empty);
         Root.Children.Add(_list);
-        _more = Ui.Button(l["studio.comments.loadMore"], () => _ = _vm.LoadAsync(more: true), id: "CommentsMore");
+        _more = Ui.Button(l["studio.comments.loadMore"], () => _vm.LoadAsync(more: true), id: "CommentsMore");
         _more.HorizontalAlignment = HorizontalAlignment.Center;
         Root.Children.Add(_more);
 
@@ -290,7 +290,7 @@ internal sealed class CommentsPage
 
     private Button Action(string key, Func<Task> run, bool accent = false, string? id = null)
     {
-        var b = Ui.Button(_l[key], () => _ = run(), accent, id: id);
+        var b = Ui.Button(_l[key], () => run(), accent, id: id);
         b.IsEnabled = !_vm.IsBusy;
         return b;
     }
@@ -305,14 +305,14 @@ internal sealed class CommentsPage
             item.Click += (_, _) => run();
             menu.Items.Add(item);
         }
-        if (_vm.CanPin(c)) Add(c.IsPinned ? "studio.comments.actions.unpin" : "studio.comments.actions.pin", () => _ = _vm.TogglePinAsync(c));
-        if (_vm.CanHeart(c)) Add(c.IsHearted ? "studio.comments.actions.unheart" : "studio.comments.actions.heart", () => _ = _vm.ToggleHeartAsync(c));
-        if (_vm.CanHold(c)) Add("studio.comments.actions.hide", () => _ = _vm.HoldAsync(c));
+        if (_vm.CanPin(c)) Add(c.IsPinned ? "studio.comments.actions.unpin" : "studio.comments.actions.pin", () => Ui.Observe(_vm.TogglePinAsync(c), "TogglePinAsync"));
+        if (_vm.CanHeart(c)) Add(c.IsHearted ? "studio.comments.actions.unheart" : "studio.comments.actions.heart", () => Ui.Observe(_vm.ToggleHeartAsync(c), "ToggleHeartAsync"));
+        if (_vm.CanHold(c)) Add("studio.comments.actions.hide", () => Ui.Observe(_vm.HoldAsync(c), "HoldAsync"));
         Add("studio.comments.filters.onlyThis", () => _vm.ShowOnlyThis(c, _l.Language));
         Add("studio.comments.actions.open", () => OpenTarget(c));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add("studio.comments.actions.report", () => _ = ShowReportAsync(c));
-        if (_vm.CanBlock(c)) Add("studio.comments.actions.block", () => _ = _vm.BlockAsync(c, _l.Language), danger: true);
+        Add("studio.comments.actions.report", () => Ui.Observe(ShowReportAsync(c), "ShowReportAsync"));
+        if (_vm.CanBlock(c)) Add("studio.comments.actions.block", () => Ui.Observe(_vm.BlockAsync(c, _l.Language), "BlockAsync"), danger: true);
         var more = new DropDownButton { Content = new FontIcon { Glyph = "", FontSize = 14 }, Flyout = menu };
         AutomationProperties.SetName(more, _l["studio.comments.actions.label"]);
         AutomationProperties.SetAutomationId(more, "CommentMore");
@@ -333,7 +333,7 @@ internal sealed class CommentsPage
         box.TextChanged += (_, _) => _vm.ReplyText = box.Text;
         form.Children.Add(box);
         var row = Ui.Row();
-        _sendReply = Ui.Button(_l["studio.comments.reply.send"], () => _ = _vm.SendReplyAsync(), accent: true, id: "CommentReplySend");
+        _sendReply = Ui.Button(_l["studio.comments.reply.send"], () => _vm.SendReplyAsync(), accent: true, id: "CommentReplySend");
         _sendReply.IsEnabled = _vm.CanSendReply;
         row.Children.Add(_sendReply);
         row.Children.Add(Ui.Button(_l["studio.comments.reply.cancel"], _vm.CancelReply));
@@ -369,7 +369,7 @@ internal sealed class CommentsPage
                     who.Children.Add(Muted(_l.Format("studio.comments.blocks.since", RelativeTime.Ago(_l, person.BlockedAt, _now()))));
                     Grid.SetColumn(who, 1);
                     row.Children.Add(who);
-                    var unblock = Ui.Button(_l["studio.comments.blocks.unblock"], () => _ = _vm.UnblockAsync(person), id: "CommentsUnblock");
+                    var unblock = Ui.Button(_l["studio.comments.blocks.unblock"], () => _vm.UnblockAsync(person), id: "CommentsUnblock");
                     unblock.IsEnabled = _vm.Unblocking != person.UserId;
                     Grid.SetColumn(unblock, 2);
                     row.Children.Add(unblock);
@@ -391,7 +391,7 @@ internal sealed class CommentsPage
             CloseButtonText = _l["studio.comments.blocks.close"],
             FlowDirection = _l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
         };
-        _ = _vm.LoadBlocksAsync();
+        Ui.Observe(_vm.LoadBlocksAsync(), "LoadBlocksAsync");
         try
         {
             await LanternGlass.Dialog(dialog, destructive: false).ShowAsync();
@@ -475,7 +475,7 @@ internal sealed class CommentsPage
                 await Task.Delay(100);
                 break;
             case "blocks":
-                _ = ShowBlocksAsync();
+                Ui.Observe(ShowBlocksAsync(), "ShowBlocksAsync");
                 await Task.Delay(400);
                 break;
         }

@@ -45,16 +45,16 @@ internal sealed class PlaylistDuplicatesView
 
         body.Children.Add(_jobs);
         body.Children.Add(_error);
-        _retryLoad = Ui.Button(l["duplicates.retry"], () => _ = _vm.LoadAsync(), id: "PlaylistDuplicatesRetry");
+        _retryLoad = Ui.Button(l["duplicates.retry"], () => _vm.LoadAsync(), id: "PlaylistDuplicatesRetry");
         body.Children.Add(_retryLoad);
         body.Children.Add(_status);
         body.Children.Add(_list);
 
-        _more = Ui.Button(l["duplicates.loadMore"], () => _ = _vm.LoadAsync(more: true));
+        _more = Ui.Button(l["duplicates.loadMore"], () => _vm.LoadAsync(more: true));
         _more.HorizontalAlignment = HorizontalAlignment.Center;
         body.Children.Add(_more);
 
-        _remove = Ui.Button(l["duplicates.removeDuplicates"], () => _ = _vm.RemoveSelectedAsync(), accent: true, id: "PlaylistDuplicatesRemove");
+        _remove = Ui.Button(l["duplicates.removeDuplicates"], () => _vm.RemoveSelectedAsync(), accent: true, id: "PlaylistDuplicatesRemove");
         var footer = Ui.Row();
         footer.Children.Add(_remove);
 
@@ -85,7 +85,7 @@ internal sealed class PlaylistDuplicatesView
             row.Children.Add(bar);
             if (_vm.CanRetryFailedJob)
             {
-                var retry = Ui.Button(_l["duplicates.retry"], () => _ = _vm.RetryFailedJobAsync(), id: "PlaylistDuplicatesJobRetry");
+                var retry = Ui.Button(_l["duplicates.retry"], () => _vm.RetryFailedJobAsync(), id: "PlaylistDuplicatesJobRetry");
                 retry.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetColumn(retry, 1);
                 row.Children.Add(retry);

@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using System.Reflection;
 using AlUmmahNow.Admin.Auth;
 #if DEMO_HOOKS
@@ -148,7 +149,7 @@ public sealed partial class App : Application
         HandleActivation(_instance.GetActivatedEventArgs());
 
         _window.Window.Activate();
-        _ = _window.StartAsync();
+        CrashLog.Observe(_window.StartAsync(), "StartAsync");
 #if DEMO_HOOKS
         StartAutomation(demo, settings);
 #endif
@@ -164,7 +165,7 @@ public sealed partial class App : Application
         }
         else if (e.Kind == ExtendedActivationKind.Launch && e.Data is ILaunchActivatedEventArgs l && PushActivation.Parse(l.Arguments) is { } a)
         {
-            _ = _window?.ActivateReviewAsync(a.ReviewId);
+            CrashLog.Observe(_window?.ActivateReviewAsync(a.ReviewId), "ActivateReviewAsync");
         }
     }
 

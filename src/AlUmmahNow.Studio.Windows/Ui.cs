@@ -1,4 +1,3 @@
-using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -12,25 +11,10 @@ namespace AlUmmahNow.Studio.WindowsApp;
 /// <summary>Small builders shared by the Studio pages. Colours are theme brushes, so light, dark and high contrast apply.</summary>
 internal static class Ui
 {
-    // The caller starts the work on the UI thread. Only fault reporting can run off that thread.
-    public static void Observe(Task task, string operation) => _ = ObserveAsync(task, operation);
+    // Start the work on the caller's UI thread; only fault reporting can run off it.
+    public static void Observe(Task? task, string operation) => CrashLog.Observe(task, operation);
 
-    private static async Task ObserveAsync(Task task, string operation)
-    {
-        try
-        {
-            await task.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (task.IsCanceled)
-        {
-            // The operation was canceled.
-        }
-        catch (Exception ex)
-        {
-            CrashLog.Capture(ex);
-            Log.For("studio").Error(operation, ex);
-        }
-    }
+    public static void Observe(Func<Task> start, string operation) => Observe(start(), operation);
 
     public static void LoadBitmap(BitmapImage image, Func<Stream> open, string operation) =>
         Observe(LoadBitmapAsync(image, open), operation);
@@ -85,6 +69,9 @@ internal static class Ui
         b.Click += (_, _) => click();
         return b;
     }
+
+    public static Button Button(string text, Func<Task> click, bool accent = false, string? name = null, string? id = null) =>
+        Button(text, () => Observe(click(), id ?? "Studio button action"), accent, name, id);
 
     /// <summary>
     /// Share, as the web's ShareLinkButton: copies the short link <paramref name="link"/> gives (null: nothing happens)

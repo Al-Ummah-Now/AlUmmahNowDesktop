@@ -1,9 +1,11 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.Studio.Posts;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
@@ -110,7 +112,7 @@ internal sealed class PostsPage
         var failedText = Ui.Text(l["studio.posts.loadFailed"]);
         failedText.Foreground = LanternGlass.Res("StudioDangerBrush");
         _failed.Children.Add(failedText);
-        _failed.Children.Add(Ui.Button(l["action.retry"], () => _ = _vm.LoadAsync(), id: "PostsRetry"));
+        _failed.Children.Add(Ui.Button(l["action.retry"], () => _vm.LoadAsync(), id: "PostsRetry"));
         page.Children.Add(_failed);
         _emptyText.HorizontalAlignment = HorizontalAlignment.Center;
         _empty.Children.Add(_emptyText);
@@ -119,7 +121,7 @@ internal sealed class PostsPage
         _empty.Children.Add(_createFirst);
         page.Children.Add(_empty);
         page.Children.Add(_list);
-        _more = Ui.Button(l["studio.posts.loadMore"], () => _ = _vm.LoadAsync(more: true), id: "PostsMore");
+        _more = Ui.Button(l["studio.posts.loadMore"], () => _vm.LoadAsync(more: true), id: "PostsMore");
         _more.HorizontalAlignment = HorizontalAlignment.Center;
         page.Children.Add(_more);
         _listView = new ScrollViewer { Content = page };
@@ -132,7 +134,7 @@ internal sealed class PostsPage
         };
         _host.Loaded += (_, _) =>
         {
-            if (_vm.Items.Count == 0 && !_vm.IsLoading && !_vm.LoadFailed) _ = _vm.LoadAsync();
+            if (_vm.Items.Count == 0 && !_vm.IsLoading && !_vm.LoadFailed) Ui.Observe(_vm.LoadAsync(), "LoadAsync");
         };
         Render();
     }
@@ -178,7 +180,7 @@ internal sealed class PostsPage
         _notice.Severity = _vm.NoticeIsError ? InfoBarSeverity.Error : InfoBarSeverity.Success;
         if (_vm.CanUndo)
         {
-            var undo = Ui.Button(_vm.IsUndoing ? _l["studio.posts.undoing"] : _l["studio.posts.undo"], () => _ = _vm.UndoAsync(), id: "PostsUndo");
+            var undo = Ui.Button(_vm.IsUndoing ? _l["studio.posts.undoing"] : _l["studio.posts.undo"], () => _vm.UndoAsync(), id: "PostsUndo");
             undo.IsEnabled = !_vm.IsUndoing;
             _notice.ActionButton = undo;
         }
@@ -217,7 +219,7 @@ internal sealed class PostsPage
         var busy = _vm.BusyId == post.Id;
         if (post.State == PostState.Scheduled && post.ScheduledAt != null)
         {
-            var now = Ui.Button(_l["studio.posts.publishNow"], () => _ = _vm.PublishNowAsync(post), id: "PostPublishNow");
+            var now = Ui.Button(_l["studio.posts.publishNow"], () => _vm.PublishNowAsync(post), id: "PostPublishNow");
             now.IsEnabled = !busy;
             Grid.SetColumn(now, 1);
             top.Children.Add(now);
@@ -308,7 +310,7 @@ internal sealed class PostsPage
         edit.Click += (_, _) => _vm.Edit(post);
         flyout.Items.Add(edit);
         var delete = new MenuFlyoutItem { Text = busy ? _l["studio.posts.deleting"] : _l["studio.posts.deletePost"], Icon = new FontIcon { Glyph = "" }, IsEnabled = !busy };
-        delete.Click += (_, _) => _ = _vm.DeleteAsync(post);
+        delete.Click += (_, _) => Ui.Observe(_vm.DeleteAsync(post), "DeleteAsync");
         flyout.Items.Add(delete);
         var button = new Button { Content = new FontIcon { Glyph = "", FontSize = 14 }, Flyout = flyout, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(button, _l["studio.posts.postActions"]);
@@ -451,11 +453,11 @@ internal sealed class PostsPage
             var heading = Ui.Heading(l[vm.IsEditing ? "studio.posts.editHeading" : "studio.posts.newPost"]);
             heading.Margin = new Thickness(0);
             head.Children.Add(heading);
-            _publishNow = Ui.Button(l["studio.posts.publishNow"], () => _ = _vm.SaveAsync(publishNow: true), id: "PostEditPublishNow");
+            _publishNow = Ui.Button(l["studio.posts.publishNow"], () => _vm.SaveAsync(publishNow: true), id: "PostEditPublishNow");
             _publishNow.Visibility = vm.IsScheduledPost ? Visibility.Visible : Visibility.Collapsed;
             Grid.SetColumn(_publishNow, 1);
             head.Children.Add(_publishNow);
-            _primary = Ui.Button("", () => _ = _vm.IsEditing ? _vm.SaveAsync() : _vm.PublishAsync(), accent: true, id: vm.IsEditing ? "PostSave" : "PostPublish");
+            _primary = Ui.Button("", () => _vm.IsEditing ? _vm.SaveAsync() : _vm.PublishAsync(), accent: true, id: vm.IsEditing ? "PostSave" : "PostPublish");
             Grid.SetColumn(_primary, 2);
             head.Children.Add(_primary);
             page.Children.Add(head);
@@ -795,15 +797,34 @@ internal sealed class PostsPage
             return box;
         }
 
-        private static FrameworkElement Picture(byte[]? data, string? url, double width, double height)
+        private FrameworkElement Picture(byte[] data, double width, double height)
         {
-            if (data == null) return Thumb(url, width, height);
             var bitmap = new BitmapImage { DecodePixelWidth = (int)(width * 2) };
-            Ui.LoadBitmap(bitmap, () => new MemoryStream(data), "load post preview image");
             var picture = LanternGlass.Picture(bitmap, new CornerRadius(8));
-            picture.Width = width;
-            picture.Height = height;
-            return picture;
+            var unreadable = Ui.Text(_l["studio.posts.imageUnreadable"]);
+            unreadable.HorizontalAlignment = HorizontalAlignment.Center;
+            unreadable.VerticalAlignment = VerticalAlignment.Center;
+            unreadable.Visibility = Visibility.Collapsed;
+            var frame = new Grid { Width = width, Height = height, Children = { picture, unreadable } };
+            Ui.Observe(LoadPictureAsync(), "load post preview image");
+            return frame;
+
+            async Task LoadPictureAsync()
+            {
+                try
+                {
+                    if (data.Length == 0) throw new InvalidDataException("The preview image is empty.");
+                    using var input = new MemoryStream(data);
+                    using var stream = input.AsRandomAccessStream();
+                    await bitmap.SetSourceAsync(stream);
+                }
+                catch (Exception ex) when (ex is ArgumentException or COMException or IOException or InvalidOperationException or NotSupportedException)
+                {
+                    Log.For("posts").Warn("could not decode a post preview image", ex);
+                    picture.Visibility = Visibility.Collapsed;
+                    unreadable.Visibility = Visibility.Visible;
+                }
+            }
         }
 
         private static FrameworkElement Thumb(string? url, double width, double height)
@@ -834,7 +855,7 @@ internal sealed class PostsPage
             head.Children.Add(Ui.Text(_l["studio.postForm.images"] + " " + _l.Format("studio.posts.count", _vm.Images.Count, StudioPosts.MaxImages)));
             if (_vm.Images.Count < StudioPosts.MaxImages)
             {
-                var upload = Ui.Button(_l["studio.postForm.uploadImages"], () => _ = PickAsync(multiple: true, gif: false, files => { _vm.AddImages(files); return Task.CompletedTask; }), id: "PostImagesUpload");
+                var upload = Ui.Button(_l["studio.postForm.uploadImages"], () => PickAsync(multiple: true, gif: false, files => { _vm.AddImages(files); return Task.CompletedTask; }), id: "PostImagesUpload");
                 Grid.SetColumn(upload, 1);
                 head.Children.Add(upload);
             }
@@ -855,7 +876,7 @@ internal sealed class PostsPage
             {
                 var card = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 10, 10) };
                 var frame = new Grid();
-                frame.Children.Add(Picture(image.File.Data, null, 270, 160));
+                frame.Children.Add(Picture(image.File.Data, 270, 160));
                 frame.Children.Add(RemoveButton(_l["studio.posts.removeImage"] + ": " + image.File.Name, () => _vm.RemoveImage(image)));
                 card.Children.Add(frame);
                 var caption = Field(_l["studio.postForm.caption"], image.Caption, v => image.Caption = v, ImageDraft.MaxCaption, _l["studio.postForm.captionPlaceholder"], _l.IsRtl);
@@ -874,13 +895,13 @@ internal sealed class PostsPage
             if (_vm.Gif is { } gif)
             {
                 var frame = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
-                frame.Children.Add(Picture(gif.Data, null, 320, 200));
+                frame.Children.Add(Picture(gif.Data, 320, 200));
                 frame.Children.Add(RemoveButton(_l["studio.posts.removeImage"], () => _vm.RemoveGif()));
                 _content.Children.Add(frame);
             }
             else
             {
-                _content.Children.Add(Ui.Button(_l["studio.postForm.uploadGif"], () => _ = PickAsync(multiple: false, gif: true, files =>
+                _content.Children.Add(Ui.Button(_l["studio.postForm.uploadGif"], () => PickAsync(multiple: false, gif: true, files =>
                 {
                     if (files.FirstOrDefault() is { } f) _vm.SetGif(f);
                     return Task.CompletedTask;
@@ -965,9 +986,9 @@ internal sealed class PostsPage
             var url = Field(_l["studio.posts.linkUrl"] + " *", _vm.LinkUrl, v => _vm.LinkUrl = v, PostComposerViewModel.MaxUrl, "https://", rtl: false);
             url.InputScope = new Microsoft.UI.Xaml.Input.InputScope { Names = { new Microsoft.UI.Xaml.Input.InputScopeName(Microsoft.UI.Xaml.Input.InputScopeNameValue.Url) } };
             // Leaving the address field reads the page once
-            url.LostFocus += (_, _) => _ = _vm.FetchPreviewAsync(force: false);
+            url.LostFocus += (_, _) => Ui.Observe(_vm.FetchPreviewAsync(force: false), "FetchPreviewAsync");
             row.Children.Add(url);
-            _linkFetch = Ui.Button(_l["studio.posts.linkFetch"], () => _ = _vm.FetchPreviewAsync(force: true), id: "PostLinkFetch");
+            _linkFetch = Ui.Button(_l["studio.posts.linkFetch"], () => _vm.FetchPreviewAsync(force: true), id: "PostLinkFetch");
             _linkFetch.VerticalAlignment = VerticalAlignment.Bottom;
             Grid.SetColumn(_linkFetch, 1);
             row.Children.Add(_linkFetch);
@@ -1001,7 +1022,7 @@ internal sealed class PostsPage
                 box.Children.Add(row);
             }
             var uploading = _vm.UploadingSlot == slot;
-            var upload = Ui.Button(uploading ? _l["studio.posts.uploading"] : _l["studio.posts.uploadImage"], () => _ = PickAsync(multiple: false, gif: false, async files =>
+            var upload = Ui.Button(uploading ? _l["studio.posts.uploading"] : _l["studio.posts.uploadImage"], () => PickAsync(multiple: false, gif: false, async files =>
             {
                 if (files.FirstOrDefault() is { } f) await _vm.SetSlotImageAsync(slot, f);
             }), id: "PostSlotUpload");
@@ -1042,7 +1063,7 @@ internal sealed class PostsPage
                     box.Children.Add(Thumb(image.Url, 160, 160));
                     box.Children.Add(Field(_l["studio.posts.cardAlt"] + " *", image.Alt ?? "", v => image.Alt = v.Length == 0 ? null : v, PostComposerViewModel.MaxAlt, rtl: _l.IsRtl));
                 }
-                var upload = Ui.Button(card.IsUploading ? _l["studio.posts.uploading"] : _l["studio.posts.uploadImage"], () => _ = PickAsync(multiple: false, gif: false, async files =>
+                var upload = Ui.Button(card.IsUploading ? _l["studio.posts.uploading"] : _l["studio.posts.uploadImage"], () => PickAsync(multiple: false, gif: false, async files =>
                 {
                     if (files.FirstOrDefault() is { } f)
                     {

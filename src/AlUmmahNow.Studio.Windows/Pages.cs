@@ -76,7 +76,7 @@ internal sealed class EncodePage
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_preset, l["studio.encode.preset"]);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(_preset, "EncodePreset");
-        var addFile = Ui.Button(l["studio.encode.addFile"], () => _ = PickAndAddAsync(), accent: true, id: "EncodeAddFile");
+        var addFile = Ui.Button(l["studio.encode.addFile"], () => PickAndAddAsync(), accent: true, id: "EncodeAddFile");
         addFile.VerticalAlignment = VerticalAlignment.Center;
         controls.Children.Add(presetLabel);
         controls.Children.Add(_preset);

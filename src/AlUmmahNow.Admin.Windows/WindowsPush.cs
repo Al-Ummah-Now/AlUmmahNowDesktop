@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Admin.Push;
 using AlUmmahNow.Admin.Review;
 using AlUmmahNow.App.I18n;
@@ -65,7 +66,7 @@ internal sealed class WindowsPush
         {
             AppNotificationManager.Default.NotificationInvoked += (sender, args) =>
             {
-                if (PushActivation.Parse(args.Argument) is { } a) _ = _activate(a);
+                if (PushActivation.Parse(args.Argument) is { } a) CrashLog.Observe(_activate(a), "_activate");
             };
             AppNotificationManager.Default.Register();
         }

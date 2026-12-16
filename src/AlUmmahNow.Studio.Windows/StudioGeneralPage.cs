@@ -323,7 +323,7 @@ internal sealed class StudioGeneralPage
         if (_vm.CanMove)
         {
             _ownership.Children.Add(Ui.Text(_l["studio.move.description"], dim: true));
-            if (!_vm.MoveOpen) _ownership.Children.Add(Ui.Button(_l["studio.move.title"], () => _ = _vm.OpenMoveAsync(), id: "GeneralMoveOpen"));
+            if (!_vm.MoveOpen) _ownership.Children.Add(Ui.Button(_l["studio.move.title"], () => _vm.OpenMoveAsync(), id: "GeneralMoveOpen"));
         }
         else
         {
@@ -366,7 +366,7 @@ internal sealed class StudioGeneralPage
         if (_vm.MoveLoadErrorKey is { } error)
         {
             _move.Children.Add(Ui.Text(_l[error]));
-            _move.Children.Add(Ui.Button(_l["studio.move.retry"], () => _ = _vm.LoadMoveAsync(), id: "MoveRetry"));
+            _move.Children.Add(Ui.Button(_l["studio.move.retry"], () => _vm.LoadMoveAsync(), id: "MoveRetry"));
             return;
         }
 
@@ -390,7 +390,7 @@ internal sealed class StudioGeneralPage
             _move.Children.Add(row);
             if (!starting)
             {
-                var withdraw = Ui.Button(_vm.MoveBusy == "withdraw" ? _l["studio.move.sending"] : _l["studio.move.withdraw"], () => _ = _vm.WithdrawAsync(), id: "MoveWithdraw");
+                var withdraw = Ui.Button(_vm.MoveBusy == "withdraw" ? _l["studio.move.sending"] : _l["studio.move.withdraw"], () => _vm.WithdrawAsync(), id: "MoveWithdraw");
                 withdraw.IsEnabled = _vm.MoveBusy == null;
                 withdraw.HorizontalAlignment = HorizontalAlignment.Right;
                 _move.Children.Add(withdraw);
@@ -428,7 +428,7 @@ internal sealed class StudioGeneralPage
         else
         {
             _move.Children.Add(Muted(_l["studio.move.receiverHelp"]));
-            var search = Entry(_vm.ReceiverQuery, text => _ = _vm.SearchReceiversAsync(text), _l["studio.move.receiverPlaceholder"], max: 200, id: "MoveReceiverSearch");
+            var search = Entry(_vm.ReceiverQuery, text => Ui.Observe(_vm.SearchReceiversAsync(text), "SearchReceiversAsync"), _l["studio.move.receiverPlaceholder"], max: 200, id: "MoveReceiverSearch");
             AutomationProperties.SetName(search, _l["studio.move.receiver"]);
             _move.Children.Add(search);
             _move.Children.Add(_receivers);
@@ -454,7 +454,7 @@ internal sealed class StudioGeneralPage
         var typed = Entry(_vm.MoveTyped, text => _vm.MoveTyped = text, direction: FlowDirection.LeftToRight, max: 200, id: "MoveConfirm");
         _move.Children.Add(Field(_l.Format("studio.move.confirm", handle), typed));
 
-        _send = Ui.Button(_vm.MoveBusy == "send" ? _l["studio.move.sending"] : _l["studio.move.send"], () => _ = _vm.SendOfferAsync(), accent: true, id: "MoveSend");
+        _send = Ui.Button(_vm.MoveBusy == "send" ? _l["studio.move.sending"] : _l["studio.move.send"], () => _vm.SendOfferAsync(), accent: true, id: "MoveSend");
         _send.IsEnabled = _vm.CanSendOffer;
         _send.HorizontalAlignment = HorizontalAlignment.Right;
         _move.Children.Add(_send);
@@ -513,7 +513,7 @@ internal sealed class StudioGeneralPage
         if (_uploads.LoadFailed)
         {
             _templates.Children.Add(Error(_l["studio.uploadDefaults.loadFailed"]));
-            _templates.Children.Add(Ui.Button(_l["studio.uploadDefaults.retry"], () => _ = _uploads.LoadAsync(force: true), id: "TemplatesRetry"));
+            _templates.Children.Add(Ui.Button(_l["studio.uploadDefaults.retry"], () => _uploads.LoadAsync(force: true), id: "TemplatesRetry"));
             return;
         }
 
@@ -556,12 +556,12 @@ internal sealed class StudioGeneralPage
         actions.Children.Add(Ui.Button(_l["studio.uploadDefaults.edit"], () => _uploads.Edit(template), name: _l.Format("studio.uploadDefaults.editName", name), id: "TemplateEdit-" + template.Id));
         if (!_uploads.IsDefault(template))
         {
-            var makeDefault = Ui.Button(_l["studio.uploadDefaults.setDefault"], () => _ = _uploads.SetDefaultAsync(template), id: "TemplateDefault-" + template.Id);
+            var makeDefault = Ui.Button(_l["studio.uploadDefaults.setDefault"], () => _uploads.SetDefaultAsync(template), id: "TemplateDefault-" + template.Id);
             makeDefault.IsEnabled = _uploads.Busy == null;
             actions.Children.Add(makeDefault);
         }
 
-        var delete = Ui.Button(_l["studio.uploadDefaults.delete"], () => _ = _uploads.DeleteAsync(template), name: _l.Format("studio.uploadDefaults.deleteName", name), id: "TemplateDelete-" + template.Id);
+        var delete = Ui.Button(_l["studio.uploadDefaults.delete"], () => _uploads.DeleteAsync(template), name: _l.Format("studio.uploadDefaults.deleteName", name), id: "TemplateDelete-" + template.Id);
         delete.Foreground = Ui.Brush("SystemFillColorCriticalBrush");
         delete.IsEnabled = _uploads.Busy == null;
         actions.Children.Add(delete);
@@ -632,7 +632,7 @@ internal sealed class StudioGeneralPage
         var bar = Ui.Row(8);
         bar.HorizontalAlignment = HorizontalAlignment.Right;
         bar.Children.Add(Ui.Button(_l["studio.uploadDefaults.cancel"], _uploads.CancelEdit, id: "TemplateCancel"));
-        _editorSave = Ui.Button(_uploads.Saving ? _l["studio.uploadDefaults.saving"] : _l["studio.uploadDefaults.save"], () => _ = _uploads.SaveAsync(), accent: true, id: "TemplateSave");
+        _editorSave = Ui.Button(_uploads.Saving ? _l["studio.uploadDefaults.saving"] : _l["studio.uploadDefaults.save"], () => _uploads.SaveAsync(), accent: true, id: "TemplateSave");
         _editorSave.IsEnabled = !_uploads.Saving;
         bar.Children.Add(_editorSave);
         card.Children.Add(bar);
@@ -750,7 +750,7 @@ internal sealed class StudioGeneralPage
             // Enter deletes once the name is typed (as on Linux and the web's dialog)
             if (e.Key != global::Windows.System.VirtualKey.Enter || !_vm.CanConfirmDelete) return;
             e.Handled = true;
-            _ = _vm.DeleteAsync();
+            Ui.Observe(_vm.DeleteAsync(), "DeleteAsync");
         };
         _danger.Children.Add(Field(_l.Format("studio.general.delete.confirmLabel", name), typed));
         _deleteFailed = Error(_l["studio.general.delete.failed"]);
@@ -762,7 +762,7 @@ internal sealed class StudioGeneralPage
         var cancel = Ui.Button(_l["studio.general.delete.cancel"], _vm.CancelDelete, id: "DeleteCancel");
         cancel.IsEnabled = !_vm.Deleting;
         bar.Children.Add(cancel);
-        _confirmDelete = Ui.Button(_l[_vm.Deleting ? "studio.general.delete.deleting" : "studio.general.delete.confirm"], () => _ = _vm.DeleteAsync(), id: "DeleteConfirm");
+        _confirmDelete = Ui.Button(_l[_vm.Deleting ? "studio.general.delete.deleting" : "studio.general.delete.confirm"], () => _vm.DeleteAsync(), id: "DeleteConfirm");
         _confirmDelete.Foreground = Ui.Brush("SystemFillColorCriticalBrush");
         _confirmDelete.IsEnabled = _vm.CanConfirmDelete;
         bar.Children.Add(_confirmDelete);

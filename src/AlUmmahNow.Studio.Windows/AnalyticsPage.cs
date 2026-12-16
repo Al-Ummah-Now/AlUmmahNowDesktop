@@ -148,7 +148,7 @@ internal sealed class AnalyticsPage
         _videoView.Children.Add(_videoLoading);
 
         _videoError.Children.Add(Ui.Text(l["studio.analytics.failed"]));
-        _videoError.Children.Add(Ui.Button(l["studio.analytics.retry"], () => _ = _vm.LoadSelectedVideoAsync()));
+        _videoError.Children.Add(Ui.Button(l["studio.analytics.retry"], () => _vm.LoadSelectedVideoAsync()));
         _videoView.Children.Add(_videoError);
 
         _videoContent.Children.Add(_videoTiles);
@@ -273,7 +273,7 @@ internal sealed class AnalyticsPage
         {
             _overviewError.Visibility = Visibility.Visible;
             _overviewError.Children.Add(Ui.Text(_l[_vm.ErrorKey ?? "studio.analytics.failed"]));
-            _overviewError.Children.Add(Ui.Button(_l["studio.analytics.retry"], () => _ = _vm.LoadAsync()));
+            _overviewError.Children.Add(Ui.Button(_l["studio.analytics.retry"], () => _vm.LoadAsync()));
         }
         else
         {
@@ -327,7 +327,7 @@ internal sealed class AnalyticsPage
         if (_vm.TopFailed)
         {
             _top.Children.Add(Ui.Text(_l["studio.analytics.failed"], dim: true));
-            _top.Children.Add(Ui.Button(_l["studio.analytics.retry"], () => _ = _vm.LoadTopAsync()));
+            _top.Children.Add(Ui.Button(_l["studio.analytics.retry"], () => _vm.LoadTopAsync()));
             return;
         }
 
@@ -404,14 +404,14 @@ internal sealed class AnalyticsPage
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(4, 2, 4, 2),
             };
-            btn.Click += (_, _) => _ = _vm.OpenVideoAsync(item.VideoId, item.TitleFor(_l.Language));
+            btn.Click += (_, _) => Ui.Observe(_vm.OpenVideoAsync(item.VideoId, item.TitleFor(_l.Language)), "OpenVideoAsync");
             AutomationProperties.SetName(btn, title);
             _top.Children.Add(btn);
         }
 
         if (!string.IsNullOrEmpty(_vm.TopCursor))
         {
-            var more = Ui.Button(_l["studio.analytics.loadMore"], () => _ = _vm.LoadMoreTopAsync(), id: "AnalyticsTopLoadMore");
+            var more = Ui.Button(_l["studio.analytics.loadMore"], () => _vm.LoadMoreTopAsync(), id: "AnalyticsTopLoadMore");
             more.IsEnabled = !_vm.IsLoadingMoreTop;
             more.Margin = new Thickness(0, 8, 0, 0);
             _top.Children.Add(more);
@@ -421,7 +421,7 @@ internal sealed class AnalyticsPage
     private void AddSortChip(TopContentSort sort, string label)
     {
         var active = _vm.TopSort == sort;
-        var b = Ui.Button(label, () => _ = _vm.ChangeTopSortAsync(sort), accent: active);
+        var b = Ui.Button(label, () => _vm.ChangeTopSortAsync(sort), accent: active);
         b.FontSize = 12;
         b.Padding = new Thickness(8, 4, 8, 4);
         _topSortBar.Children.Add(b);

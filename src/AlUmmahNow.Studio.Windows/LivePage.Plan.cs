@@ -240,7 +240,7 @@ internal sealed partial class LivePage
         _kindPremiere.Click += (_, _) =>
         {
             _vm.DraftIsPremiere = true;
-            if (_vm.PremiereCandidates.Count == 0) _ = _vm.FindPremiereVideosAsync("");
+            if (_vm.PremiereCandidates.Count == 0) Ui.Observe(_vm.FindPremiereVideosAsync(""), "FindPremiereVideosAsync");
         };
         _kindChoice = Ui.Row(8);
         _kindChoice.Children.Add(_kindStream);
@@ -269,7 +269,7 @@ internal sealed partial class LivePage
         _videoSearch = new TextBox { PlaceholderText = l["studio.live.videoPick"] };
         AutomationProperties.SetName(_videoSearch, l["studio.live.videoSearch"]);
         AutomationProperties.SetAutomationId(_videoSearch, "LivePremiereSearch");
-        _videoSearch.TextChanged += (_, _) => { if (!_syncing) _ = _vm.FindPremiereVideosAsync(_videoSearch.Text); };
+        _videoSearch.TextChanged += (_, _) => { if (!_syncing) Ui.Observe(_vm.FindPremiereVideosAsync(_videoSearch.Text), "FindPremiereVideosAsync"); };
         _pickBox = new StackPanel { Spacing = 6 };
         _pickBox.Children.Add(_videoSearch);
         _noCandidates = MutedLine(l["studio.live.videoEmpty"]);
@@ -292,7 +292,7 @@ internal sealed partial class LivePage
         premiere.Children.Add(_premiereOptions.Root);
         _premiereError = DangerLine();
         premiere.Children.Add(_premiereError);
-        _schedule = Ui.Button(l["studio.live.schedule"], () => _ = _vm.SchedulePremiereAsync(), accent: true, id: "LivePremiereSchedule");
+        _schedule = Ui.Button(l["studio.live.schedule"], () => _vm.SchedulePremiereAsync(), accent: true, id: "LivePremiereSchedule");
         _premiereCard = LanternGlass.Card(premiere, _schedule);
     }
 
@@ -309,10 +309,10 @@ internal sealed partial class LivePage
         manage.Children.Add(_manageStatus);
         manage.Children.Add(_reminded);
         manage.Children.Add(_manageNotice);
-        _startNow = Ui.Button(l["studio.live.startNow"], () => _ = _vm.StartPremiereNowAsync(), accent: true, id: "LivePremiereStartNow");
+        _startNow = Ui.Button(l["studio.live.startNow"], () => _vm.StartPremiereNowAsync(), accent: true, id: "LivePremiereStartNow");
         _swap = Ui.Button(l["studio.live.swap"], _vm.ToggleSwap, id: "LivePremiereSwap");
-        _cancelPremiere = Ui.Button(l["studio.live.cancelPremiere"], () => _ = _vm.CancelPremiereAsync(), id: "LivePremiereCancel");
-        _endPremiere = Ui.Button(l["studio.live.endPremiere"], () => _ = _vm.EndPremiereAsync(), id: "LivePremiereEnd");
+        _cancelPremiere = Ui.Button(l["studio.live.cancelPremiere"], () => _vm.CancelPremiereAsync(), id: "LivePremiereCancel");
+        _endPremiere = Ui.Button(l["studio.live.endPremiere"], () => _vm.EndPremiereAsync(), id: "LivePremiereEnd");
         _watchPage = Ui.Button(l["studio.live.watchPage"], () => { if (_vm.SelectedStream is { } s) _vm.OpenWatch(s); }, id: "LivePremiereWatch");
         _openVideo = Ui.Button(l["studio.live.videoOpen"], () => { if (_vm.SelectedStream?.PremiereVideoId is { } id) _vm.OpenVideo?.Invoke(id); }, id: "LivePremiereVideo");
         var wrap = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -331,7 +331,7 @@ internal sealed partial class LivePage
         settings.Children.Add(_settingsOptions.Root);
         _planSettingsNotice = AccentLine();
         settings.Children.Add(_planSettingsNotice);
-        _saveSettings = Ui.Button(l["studio.live.save"], () => _ = _vm.SaveSettingsAsync(), id: "LiveSettingsSave");
+        _saveSettings = Ui.Button(l["studio.live.save"], () => _vm.SaveSettingsAsync(), id: "LiveSettingsSave");
         _settingsCard = LanternGlass.Card(settings, _saveSettings);
     }
 
@@ -442,7 +442,7 @@ internal sealed partial class LivePage
         _openVideo.Visibility = Shown(s.PremiereVideoId != null && _vm.OpenVideo != null);
         foreach (var b in new[] { _startNow, _swap, _cancelPremiere, _endPremiere }) b.IsEnabled = !_vm.IsChangingPremiere;
         _swapBox.Visibility = Shown(_vm.IsSwapping && scheduled);
-        if (_vm.IsSwapping) RenderCandidates(_swapBox, v => _ = _vm.SwapPremiereAsync(v));
+        if (_vm.IsSwapping) RenderCandidates(_swapBox, v => Ui.Observe(_vm.SwapPremiereAsync(v), "SwapPremiereAsync"));
     }
 
     private void RenderPlanSettings(LiveOffers offers)
