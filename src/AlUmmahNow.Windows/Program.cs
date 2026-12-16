@@ -168,9 +168,9 @@ public sealed partial class App : Application
         };
         Title();
         var reviewSize = (DemoHooks.WindowSize ?? "").Split('x');
-        var sizedForReview = reviewSize.Length == 2 && int.TryParse(reviewSize[0], out _) && int.TryParse(reviewSize[1], out _);
-        if (sizedForReview)
-            _window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(int.Parse(reviewSize[0]), int.Parse(reviewSize[1])));
+        if (reviewSize.Length == 2 && int.TryParse(reviewSize[0], out var reviewWidth)
+            && int.TryParse(reviewSize[1], out var reviewHeight) && reviewWidth > 0 && reviewHeight > 0)
+            _window.AppWindow.MoveAndResize(new global::Windows.Graphics.RectInt32(20, 20, reviewWidth, reviewHeight));
         else
         {
             _window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1280, 800));
