@@ -322,7 +322,11 @@ internal sealed class AdminWindow
     private Task<bool> OnUiAsync(Func<Task<bool>> show)
     {
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var queued = _ui.TryEnqueue(async () =>
+        var queued = _ui.TryEnqueue(() => CrashLog.Observe(ShowOnUiAsync(), "show passkey confirmation"));
+        if (!queued) tcs.TrySetResult(false);
+        return tcs.Task;
+
+        async Task ShowOnUiAsync()
         {
             try
             {
@@ -332,9 +336,7 @@ internal sealed class AdminWindow
             {
                 tcs.TrySetException(ex);
             }
-        });
-        if (!queued) tcs.TrySetResult(false);
-        return tcs.Task;
+        }
     }
 
     public async Task SignOutAsync(bool ask = true)

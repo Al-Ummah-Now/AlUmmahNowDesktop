@@ -16,9 +16,11 @@ public sealed class ContentDialogSourceTests
         }
         namespace Microsoft.UI.Xaml.Controls
         {
+            public enum ContentDialogPlacement { Popup, InPlace }
             public class ContentDialog : FrameworkElement
             {
                 public System.Threading.Tasks.Task ShowAsync() => null;
+                public System.Threading.Tasks.Task ShowAsync(ContentDialogPlacement placement) => null;
             }
         }
         """;
@@ -34,8 +36,8 @@ public sealed class ContentDialogSourceTests
         {
             var trees = WindowsSource.Read(project, options).ToArray();
             var dependencies = project == WindowsSource.Shared ? [] : WindowsSource.Read(WindowsSource.Shared, options);
-            var compilation = Build(trees.Concat(dependencies), options);
-            return trees.Where(tree => tree.FilePath.Replace(Path.DirectorySeparatorChar, '/') != "src/Shared/WinUI/DialogAvailability.cs")
+            var compilation = WindowsSource.Build(trees.Concat(dependencies), options, DialogApi);
+            return trees.Where(tree => WindowsSource.NormalizedPath(tree) != "src/Shared/WinUI/DialogAvailability.cs")
                 .SelectMany(tree => FindDirectCalls(compilation.GetSemanticModel(tree))
                     .Select(node => $"{tree.FilePath}:{WindowsSource.Line(node)}"));
         }).Distinct().ToList();
@@ -49,6 +51,7 @@ public sealed class ContentDialogSourceTests
     [InlineData("await new ContentDialog { XamlRoot = root }.ShowAsync();", 2)]
     [InlineData("ContentDialog dialog = new(); await dialog.ShowAsync();", 1)]
     [InlineData("var dialog = new ContentDialog(); await dialog?.ShowAsync();", 1)]
+    [InlineData("var dialog = new ContentDialog(); await dialog.ShowAsync(ContentDialogPlacement.InPlace);", 1)]
     [InlineData("var panel = new FrameworkElement { XamlRoot = root }; await new OtherDialog().ShowAsync();", 0)]
     public void Guard_checks_the_native_receiver(string statement, int expected)
     {
@@ -62,13 +65,8 @@ public sealed class ContentDialogSourceTests
                 async System.Threading.Tasks.Task Show(XamlRoot root)
                 {
             """ + "\n" + statement + "\n} }", options);
-        Assert.Equal(expected, FindDirectCalls(Build([tree], options).GetSemanticModel(tree)).Count());
+        Assert.Equal(expected, FindDirectCalls(WindowsSource.Build([tree], options, DialogApi).GetSemanticModel(tree)).Count());
     }
-
-    private static CSharpCompilation Build(IEnumerable<SyntaxTree> trees, CSharpParseOptions options) =>
-        CSharpCompilation.Create("DialogSourceCheck", trees.Append(WindowsSource.Parse(DialogApi, options)),
-            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
     private static IEnumerable<SyntaxNode> FindDirectCalls(SemanticModel model) =>
         model.SyntaxTree.GetRoot().DescendantNodes().Where(node => node switch

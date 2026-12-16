@@ -96,12 +96,15 @@ public sealed partial class Shell
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             row.Children.Add(new TextBlock { Text = _localizer["live.event"], VerticalAlignment = VerticalAlignment.Center });
             var events = new LiveEventType?[] { null, LiveEventType.Jumuah, LiveEventType.Taraweeh, LiveEventType.Conference, LiveEventType.Halqa };
-            row.Children.Add(Selector("live.event", events.Select(e => LiveText.Event(_localizer, e)).ToList(), Array.IndexOf(events, LiveList.Event), async i =>
+            row.Children.Add(Selector("live.event", events.Select(e => LiveText.Event(_localizer, e)).ToList(),
+                Array.IndexOf(events, LiveList.Event), i => CrashLog.Observe(ChooseEventAsync(i), "choose live event filter")));
+            column.Children.Add(row);
+
+            async Task ChooseEventAsync(int i)
             {
                 await LiveList.ChooseAsync(events[i]);
                 Render();
-            }));
-            column.Children.Add(row);
+            }
         }
 
         if (LiveList.All.Count == 0)

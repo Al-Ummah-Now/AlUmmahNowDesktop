@@ -890,7 +890,11 @@ internal sealed class StudioWindow
     private Task<bool> OnUiAsync(Func<Task<bool>> show)
     {
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var queued = Window.DispatcherQueue.TryEnqueue(async () =>
+        var queued = Window.DispatcherQueue.TryEnqueue(() => Ui.Observe(ShowOnUiAsync(), "show passkey confirmation"));
+        if (!queued) tcs.TrySetResult(false);
+        return tcs.Task;
+
+        async Task ShowOnUiAsync()
         {
             try
             {
@@ -900,9 +904,7 @@ internal sealed class StudioWindow
             {
                 tcs.TrySetException(ex);
             }
-        });
-        if (!queued) tcs.TrySetResult(false);
-        return tcs.Task;
+        }
     }
 
     private static Button Action(string text, Action click, bool primary = false, string? id = null)
