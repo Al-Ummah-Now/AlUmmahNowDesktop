@@ -281,10 +281,10 @@ internal sealed class PostsPage
     {
         // Anchored to its ⋯ button: it opens below it, and WinUI flips it above only when there is no room below. Left
         // to the default it opened above the first row, over the toolbar and New post. It hangs from the button's
-        // outer edge into the page (WinUI does not mirror edge alignment in Arabic), and stays inside the window.
+        // outer edge into the page (WinUI does not mirror edge alignment in Arabic), so it stays inside the window. Its
+        // own popup window, not one inside Studio's: inside, the next row's ⋯ button drew over the menu.
         var flyout = new MenuFlyout
         {
-            ShouldConstrainToRootBounds = true,
             Placement = _l.IsRtl ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.BottomEdgeAlignedRight,
         };
         if (ShortLinks.Post(post.Id, _shortLinkHost, _l.Language) is { } link)
