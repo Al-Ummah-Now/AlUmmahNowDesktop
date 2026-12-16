@@ -233,6 +233,13 @@ jobs:
           grep -P "^button\tTry again$" artifacts/studio/social-deliveries-en.atspi.txt
           grep -P "^button\tCopy secret$" artifacts/studio/social-webhooks-en.atspi.txt
           grep -P "^button\tنسخ السرّ$" artifacts/studio/social-webhooks-ar.atspi.txt
+          # The cover each network gets (#2590): Telegram's photo with its caption, or the text as a reply; Bluesky's and Mastodon's cards
+          grep -q "Sent as the cover photo, with the text as its caption." artifacts/studio/social-cover-en.atspi.txt
+          grep -q "يُرسَل الغلاف صورةً، والنص مكتوبًا تحتها." artifacts/studio/social-cover-ar.atspi.txt
+          grep -q "so it follows the photo as a reply." artifacts/studio/social-cover-reply-en.atspi.txt
+          grep -q "النص أطول من حد نص الصورة" artifacts/studio/social-cover-reply-ar.atspi.txt
+          grep -q "Link card with the cover, uploaded with the post." artifacts/studio/social-cover-bluesky-en.atspi.txt
+          grep -q "Mastodon makes this card from the page’s link preview." artifacts/studio/social-cover-mastodon-en.atspi.txt
           # Site: the settings, pages, domains and page editor controls are named for screen readers in both languages.
           grep -P "^button\tSave$" artifacts/studio/site-en.atspi.txt
           grep -P "^button\tحفظ$" artifacts/studio/site-ar.atspi.txt

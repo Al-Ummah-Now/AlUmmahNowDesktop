@@ -15,16 +15,22 @@ public sealed class DemoStudioSocial : IStudioSocialApi
     private readonly object _gate = new();
     private readonly Func<DateTimeOffset> _now;
     private readonly bool _ar;
+    private readonly Func<int, string?>? _thumbnail;
     private List<SocialAccount> _accounts;
     private List<SocialTemplate> _templates = new();
     private List<SocialDelivery> _deliveries;
     private List<SocialWebhook> _webhooks;
     private int _secrets;
 
-    public DemoStudioSocial(string language = "en", Func<DateTimeOffset>? now = null)
+    /// <param name="thumbnail">
+    /// The demo library's title cards (<c>DemoTransport.ThumbnailFor</c>): the newest video's cover and its page's card in
+    /// the Post text preview. Without it the preview shows no picture, only how each network would carry one.
+    /// </param>
+    public DemoStudioSocial(string language = "en", Func<DateTimeOffset>? now = null, Func<int, string?>? thumbnail = null)
     {
         _now = now ?? (() => AlUmmahNow.App.Demo.DemoClock.Now);
         _ar = language == "ar";
+        _thumbnail = thumbnail;
         var lang = _ar ? "ar" : "en";
         var at = _now();
         SocialRule R(string e, bool on, string format, bool link = false) => new(e, on, format, link);
@@ -47,6 +53,12 @@ public sealed class DemoStudioSocial : IStudioSocialApi
                 Id = "sa-md", Network = "mastodon", Handle = "@noor@mastodon.social", DisplayName = _ar ? "نور" : "Noor", Instance = "mastodon.social",
                 ProfileUrl = "https://mastodon.social/@noor", Language = "en", Status = "needs_reconnect", ConnectedAt = at.AddDays(-90), MaxChars = 500,
                 Rules = new[] { R("video", true, "link"), R("short", false, "video"), R("live", false, "link"), R("post", true, "link") },
+            },
+            new()
+            {
+                Id = "sa-bs", Network = "bluesky", Handle = "@noorchannel.bsky.social", DisplayName = _ar ? "قناة نور" : "Noor Channel",
+                ProfileUrl = "https://bsky.app/profile/noorchannel.bsky.social", Language = lang, Status = "active", ConnectedAt = at.AddDays(-7),
+                Rules = new[] { R("video", true, "link"), R("short", true, "video"), R("live", true, "link"), R("post", true, "link") },
             },
         };
         var kahf = _ar ? "تأملات في سورة الكهف" : "Reflections on Surat al-Kahf";
@@ -77,28 +89,52 @@ public sealed class DemoStudioSocial : IStudioSocialApi
         };
     }
 
-    /// <summary>The newest items the Post text preview fills in; the post is long, so X cuts it.</summary>
-    private SocialPreview Preview() => new()
+    /// <summary>
+    /// The newest items the Post text preview fills in, with their production short links. The post shares the Al-Kahf
+    /// video, so it carries the video's cover; it is longer than a Telegram photo caption (1,024), so Telegram sends the
+    /// photo alone and the text as a reply, and X cuts it.
+    /// </summary>
+    private SocialPreview Preview()
     {
-        Channel = new Dictionary<string, string> { ["en"] = "Noor Channel", ["ar"] = "قناة نور" },
-        ChannelUrl = new Dictionary<string, string> { ["en"] = Site + "/en/channel/noor", ["ar"] = Site + "/ar/channel/noor" },
-        Items = new Dictionary<string, SocialPreviewItem>
+        // The first title card is the newest video's ("Reflections on Surah Al-Kahf, part one"), in the frame's language
+        var cover = _thumbnail?.Invoke(0);
+        Dictionary<string, string>? Card() => cover == null ? null : new Dictionary<string, string> { ["en"] = cover, ["ar"] = cover };
+        return new SocialPreview
         {
-            ["video"] = new()
+            Channel = new Dictionary<string, string> { ["en"] = "Noor Channel", ["ar"] = "قناة نور" },
+            ChannelUrl = new Dictionary<string, string> { ["en"] = Short + "/@noor", ["ar"] = Short + "/@noor?lang=ar" },
+            Items = new Dictionary<string, SocialPreviewItem>
             {
-                Title = new Dictionary<string, string> { ["en"] = "Reflections on Surat al-Kahf", ["ar"] = "تأملات في سورة الكهف" },
-                Url = new Dictionary<string, string> { ["en"] = Site + "/en/video/kahf", ["ar"] = Site + "/ar/video/kahf" },
+                ["video"] = new()
+                {
+                    Title = new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Kahf, part one", ["ar"] = "تأملات في سورة الكهف — الجزء الأول" },
+                    Url = new Dictionary<string, string> { ["en"] = Short + "/v/kahf", ["ar"] = Short + "/v/kahf?lang=ar" },
+                    Cover = cover,
+                    Card = Card(),
+                },
+                ["post"] = new()
+                {
+                    Title = new Dictionary<string, string> { ["en"] = "Question of the week", ["ar"] = "سؤال الأسبوع" },
+                    Text = _ar ? PostAr : PostEn,
+                    Url = new Dictionary<string, string> { ["en"] = Short + "/p/week", ["ar"] = Short + "/p/week?lang=ar" },
+                    Cover = cover,
+                    Card = Card(),
+                },
             },
-            ["post"] = new()
-            {
-                Title = new Dictionary<string, string> { ["en"] = "Question of the week", ["ar"] = "سؤال الأسبوع" },
-                Text = _ar
-                    ? "سؤال هذا الأسبوع: ما الآية التي غيّرت نظرتك إلى الصبر؟ اكتبوا الآية وكيف أثّرت فيكم، وسنجمع أجمل المشاركات في حلقة الجمعة القادمة بإذن الله. شاركونا أيضًا كيف تحفظون أبناءكم القرآن في البيت، وما الذي ساعدكم على الثبات في الورد اليومي طوال الأسبوع، وأي التفاسير تقرؤونها معهم، وكيف تجعلون وقت الحفظ ممتعًا ولطيفًا للصغار قبل النوم وبعد صلاة الفجر."
-                    : "This week's question: which verse changed how you see patience? Write the verse and how it moved you, and we will gather the most beautiful answers in next Friday's episode, in sha Allah. Tell us too how you help your children memorise the Qur'an at home, and what has kept you steady with your daily portion through the week.",
-                Url = new Dictionary<string, string> { ["en"] = Site + "/en/post/week", ["ar"] = Site + "/ar/post/week" },
-            },
-        },
-    };
+        };
+    }
+
+    private const string Short = "https://alummahnow.link";
+
+    private const string PostEn =
+        "This week's question: which verse changed how you see patience? Write the verse and how it moved you, and we will gather the most beautiful answers in next Friday's episode, in sha Allah. Tell us too how you help your children memorise the Qur'an at home, and what has kept you steady with your daily portion through the week.\n\n"
+        + "Last Friday's video on Surah Al-Kahf brought many of your answers together: the young men of the cave who held to their faith, the owner of the two gardens who forgot who gave him everything, Musa and al-Khidr and the patience to wait for what we cannot see yet, and Dhul-Qarnayn, who used his strength to protect others. Several of you wrote that reading the surah every Friday has become a quiet moment for the whole family, after Fajr or before Jumu'ah. Others shared how they read one story a week with their children and ask them what they would have said in the garden.\n\n"
+        + "Share your answer in the comments under this post. We read every answer, and we name you in the episode only if you agree. If you missed last Friday's video, watch it first: the link is below.";
+
+    private const string PostAr =
+        "سؤال هذا الأسبوع: ما الآية التي غيّرت نظرتك إلى الصبر؟ اكتبوا الآية وكيف أثّرت فيكم، وسنجمع أجمل المشاركات في حلقة الجمعة القادمة بإذن الله. شاركونا أيضًا كيف تحفظون أبناءكم القرآن في البيت، وما الذي ساعدكم على الثبات في الورد اليومي طوال الأسبوع.\n\n"
+        + "جمعت حلقة الجمعة الماضية عن سورة الكهف كثيرًا من مشاركاتكم: الفتية الذين ثبتوا على إيمانهم، وصاحب الجنتين الذي نسي من أعطاه كل شيء، وموسى والخضر والصبر على ما لا نعلمه بعد، وذو القرنين الذي سخّر قوته لحماية الناس. وكتب كثير منكم أن قراءة السورة كل جمعة صارت وقتًا هادئًا للأسرة كلها، بعد الفجر أو قبل صلاة الجمعة، وشاركنا آخرون كيف يقرؤون مع أبنائهم قصة واحدة كل أسبوع ويسألونهم: ماذا كنتم ستقولون في الجنة؟\n\n"
+        + "اكتبوا إجابتكم في التعليقات تحت هذا المنشور، فنحن نقرأ كل إجابة، ولا نذكر اسم أحد في الحلقة إلا بإذنه. وإن فاتكم مرئي الجمعة الماضية فشاهدوه أولًا من الرابط أدناه.";
 
     private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Feeds() =>
         SocialRules.FeedKinds.ToDictionary(k => k, k => (IReadOnlyDictionary<string, string>)new Dictionary<string, string>
@@ -220,14 +256,29 @@ public sealed class DemoStudioSocial : IStudioSocialApi
 /// </summary>
 public static class SocialScenes
 {
-    public static readonly IReadOnlyList<string> All = new[] { "social-telegram", "social-browser", "social-templates", "social-deliveries", "social-webhooks" };
+    public static readonly IReadOnlyList<string> All = new[]
+    {
+        "social-telegram", "social-browser", "social-templates", "social-deliveries", "social-webhooks",
+        "social-cover", "social-cover-reply", "social-cover-bluesky", "social-cover-mastodon",
+    };
+
+    /// <summary>The cover scenes (#2590): the template, the network previewed in both of its columns, and the picture it shows.</summary>
+    private static (string Event, string Network, string Kind, bool Reply)? Cover(string? scene) => scene switch
+    {
+        "social-cover" => ("video", "telegram", SocialPreviewShape.Photo, false),
+        "social-cover-reply" => ("post", "telegram", SocialPreviewShape.Photo, true),
+        "social-cover-bluesky" => ("video", "bluesky", SocialPreviewShape.UploadedCard, false),
+        "social-cover-mastodon" => ("video", "mastodon", SocialPreviewShape.PageCard, false),
+        _ => null,
+    };
 
     public static bool Is(string? scene) => scene != null && All.Contains(scene);
 
     /// <summary>The card the frame shows: accounts, templates, deliveries or webhooks.</summary>
     public static string Section(string? scene) => scene switch
     {
-        "social-templates" => "templates",
+        "social-templates" or "social-cover" or "social-cover-bluesky" or "social-cover-mastodon" => "templates",
+        "social-cover-reply" => "templates-post",
         "social-deliveries" => "deliveries",
         "social-webhooks" => "webhooks",
         _ => "accounts",
@@ -246,6 +297,9 @@ public static class SocialScenes
             case "social-templates":
                 vm.PickPreview("post", language == "ar" ? "ar" : "en", "x");
                 break;
+            case var _ when Cover(scene) is { } cover:
+                foreach (var lang in SocialRules.Languages) vm.PickPreview(cover.Event, lang, cover.Network);
+                break;
             case "social-webhooks":
                 vm.StartAddingWebhook();
                 vm.WebhookUrl = "https://hook.eu1.make.com/demo-noor";
@@ -261,6 +315,8 @@ public static class SocialScenes
         "social-templates" => vm.PostPreview("post", vm.Language() == "ar" ? "ar" : "en", "").Composed?.Cut == true,
         "social-deliveries" => vm.Deliveries.Count > 0,
         "social-webhooks" => vm.Secret != null && vm.Webhooks.Count == 2,
+        _ when Cover(scene) is { } cover => SocialRules.Languages.All(lang => vm.PostPreview(cover.Event, lang, "") is { Shape: { } shape } p
+            && p.Target?.Network == cover.Network && shape.Kind == cover.Kind && shape.Reply == cover.Reply && shape.Image != null),
         _ => true,
     };
 }

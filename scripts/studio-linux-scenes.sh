@@ -175,6 +175,10 @@ for lang in ar en; do
   for scene in social-telegram social-browser social-templates social-deliveries social-webhooks; do
     run $lang social shell $scene-$lang artifacts/studio "" $scene
   done
+  # The cover each network gets in the Post text preview (#2590), from the demo's title cards
+  for scene in social-cover social-cover-reply social-cover-bluesky social-cover-mastodon; do
+    AUN_THEME=dark AUN_DEMO_THUMBS="$PWD/tests/fixtures/studio-thumbs" run $lang social shell $scene-$lang artifacts/studio "" $scene
+  done
 done
 # Site (E19 §13): the settings with the menu, search engines with a new redirect, a new page being named,
 # own domains with a domain waiting for DNS, and a page in the block editor.

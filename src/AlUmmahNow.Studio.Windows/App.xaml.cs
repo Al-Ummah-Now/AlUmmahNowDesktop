@@ -216,7 +216,7 @@ public sealed partial class App : Application
             demoYoutube = new DemoYoutubeImport(localizer.Language, scene, DemoHooks.Thumbs, DemoClock.Now);
             youtubeApi = demoYoutube;
             youtubeUploads = demoYoutube;
-            socialApi = new AlUmmahNow.Studio.Demo.DemoStudioSocial(localizer.Language);
+            socialApi = new AlUmmahNow.Studio.Demo.DemoStudioSocial(localizer.Language, thumbnail: canned.ThumbnailFor);
             siteApi = new AlUmmahNow.Studio.Demo.DemoStudioSite(localizer.Language);
             channelSettingsApi = new DemoStudioChannelSettings(localizer.Language);
             projectsApi = new DemoStudioProjects(localizer.Language);

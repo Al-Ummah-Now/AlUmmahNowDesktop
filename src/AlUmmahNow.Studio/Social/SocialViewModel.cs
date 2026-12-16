@@ -12,8 +12,16 @@ public sealed record SocialNotice(string Key, bool IsError, params object[] Args
     public string Text(Localizer l) => Args.Length == 0 ? l[Key] : l.Format(Key, Args);
 }
 
-/// <summary>One preview under a template: the tabs, the network shown, the text and its count.</summary>
-public sealed record SocialPostPreview(IReadOnlyList<SocialPreviewTarget> Targets, SocialPreviewTarget? Target, string Text, SocialPostText? Composed, bool FromSample);
+/// <summary>
+/// One preview under a template: the tabs, the network shown, the text and its count, and the picture that network
+/// shows with the post (<see cref="SocialRules.PreviewShape"/>; null without a network) with the values it was filled
+/// in with (the link card's title, channel and link).
+/// </summary>
+public sealed record SocialPostPreview(IReadOnlyList<SocialPreviewTarget> Targets, SocialPreviewTarget? Target, string Text, SocialPostText? Composed, bool FromSample)
+{
+    public SocialPreviewShape? Shape { get; init; }
+    public IReadOnlyDictionary<string, string> Values { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>
 /// Studio → Social, as on the web (<c>components/studio/social/SocialStudio.tsx</c>, wiki AUN-SOCIAL, SOC-1): connected
@@ -163,6 +171,24 @@ public sealed partial class SocialViewModel : ObservableObject
     public static bool RetriesAsLink(SocialDelivery d) => d.Status == "failed" && d.Format == "video" && SocialRules.LinkFixes(d.Error);
 
     public static string ReasonKey(SocialDelivery d) => "studio.social.deliveries.reasons." + (SocialRules.FailureReason(d.Error) == "network_not_configured" ? "generic" : SocialRules.FailureReason(d.Error));
+
+    /// <summary>One line under the preview: how <paramref name="network"/> carries the picture.</summary>
+    public static string ShapeNote(SocialPreviewShape shape, string network, Localizer l)
+    {
+        var name = l["studio.social.networks." + network];
+        return shape.Kind switch
+        {
+            SocialPreviewShape.Video => l.Format("studio.social.templates.shape.asVideo", name),
+            SocialPreviewShape.Images => l["studio.social.templates.shape.images"],
+            SocialPreviewShape.Photo => shape.Reply ? l.Format("studio.social.templates.shape.photoThenReply", shape.CaptionLimit) : l["studio.social.templates.shape.photo"],
+            SocialPreviewShape.UploadedCard => l["studio.social.templates.shape.uploadedCard"],
+            SocialPreviewShape.PageCard => network == "telegram" ? l["studio.social.templates.shape.linkPreview"] : l.Format("studio.social.templates.shape.pageCard", name),
+            _ => l["studio.social.templates.shape.noLink"],
+        };
+    }
+
+    /// <summary>A link card's site line: the link's host, or empty.</summary>
+    public static string LinkHost(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? uri.Host : "";
 
     /// <summary>The feed URL of <paramref name="kind"/> in the chosen feed language, or null.</summary>
     public string? FeedUrl(string kind) => Feeds.TryGetValue(kind, out var byLang) && byLang.TryGetValue(FeedLanguage, out var url) && !string.IsNullOrEmpty(url) ? url : null;
@@ -622,7 +648,9 @@ public sealed partial class SocialViewModel : ObservableObject
         var target = targets.FirstOrDefault(t => t.Network == picked) ?? targets.FirstOrDefault();
         var values = SocialRules.PreviewValues(socialEvent, lang, Preview, sampleTitle, out var fromSample);
         var composed = target == null ? null : SocialRules.ComposePostText(template, values, target.Network, socialEvent, target.Format, target.IncludeLink, target.Limit);
-        return new SocialPostPreview(targets, target, composed?.Text ?? SocialRules.RenderTemplate(template, values), composed, fromSample);
+        var text = composed?.Text ?? SocialRules.RenderTemplate(template, values);
+        var shape = target == null ? null : SocialRules.PreviewShape(target, socialEvent, lang, text, values.TryGetValue("url", out var url) ? url : "", Preview, fromSample);
+        return new SocialPostPreview(targets, target, text, composed, fromSample) { Shape = shape, Values = values };
     }
 
     partial void OnTemplatesChanged(IReadOnlyList<SocialTemplate> value) => DraftVersion++;

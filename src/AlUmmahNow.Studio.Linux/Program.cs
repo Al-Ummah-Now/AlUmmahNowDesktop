@@ -158,7 +158,7 @@ if (demo)
     demoYoutube = new DemoYoutubeImport(localizer.Language, scene, DemoHooks.Thumbs, DemoClock.Now);
     youtubeApi = demoYoutube;
     youtubeUploads = demoYoutube;
-    socialApi = new DemoStudioSocial(localizer.Language);
+    socialApi = new DemoStudioSocial(localizer.Language, thumbnail: demoTransport.ThumbnailFor);
     siteApi = new DemoStudioSite(localizer.Language);
     channelSettingsApi = new DemoStudioChannelSettings(localizer.Language);
     projectsApi = new DemoStudioProjects(localizer.Language);

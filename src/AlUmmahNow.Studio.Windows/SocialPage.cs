@@ -636,16 +636,65 @@ internal sealed class SocialPage
         }
         else if (p.Target != null) head.Children.Add(Muted(Network(p.Target.Network)));
         box.Children.Add(head);
-        box.Children.Add(new TextBlock
+        var rtl = lang == "ar";
+        TextBlock TextBody() => new()
         {
             Text = p.Text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, TextReadingOrder = TextReadingOrder.DetectFromContent,
-            FlowDirection = lang == "ar" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
-        });
+            FlowDirection = rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+        };
+        // The picture this network shows with the post, where it shows it (SocialRules.PreviewShape)
+        var shape = p.Shape;
+        var photo = shape is { Kind: SocialPreviewShape.Photo, Image: { } } ? shape : null;
+        if (photo != null)
+        {
+            // Telegram: the cover is the post's photo; the text is its caption, or a reply after it when too long
+            var frame = PreviewFrame();
+            AutomationProperties.SetAutomationId(frame, "SocialPreviewPhoto-" + socialEvent + "-" + lang);
+            var inside = new StackPanel();
+            inside.Children.Add(PreviewPhoto(photo.Image!, 240, _l["studio.social.templates.shape.cover"]));
+            if (!photo.Reply)
+            {
+                var caption = TextBody();
+                caption.Margin = new Thickness(12, 8, 12, 10);
+                inside.Children.Add(caption);
+            }
+            frame.Child = inside;
+            box.Children.Add(frame);
+            if (photo.Reply)
+            {
+                var reply = Ui.Card(4);
+                AutomationProperties.SetAutomationId(reply, "SocialPreviewReply-" + socialEvent + "-" + lang);
+                reply.Children.Add(Muted(_l["studio.social.templates.shape.reply"]));
+                reply.Children.Add(TextBody());
+                box.Children.Add(reply);
+            }
+        }
+        else box.Children.Add(TextBody());
+        if (shape is { Kind: SocialPreviewShape.PageCard or SocialPreviewShape.UploadedCard })
+        {
+            var card = LinkCard(shape.Image, Value(p, "url"), Value(p, "title"), Value(p, "channel"), rtl);
+            AutomationProperties.SetAutomationId(card, "SocialPreviewCard-" + socialEvent + "-" + lang);
+            box.Children.Add(card);
+        }
+        if (shape is { Kind: SocialPreviewShape.Images, Image: { } first })
+        {
+            var frame = PreviewFrame();
+            frame.Child = PreviewPhoto(first, 240, "");
+            box.Children.Add(frame);
+        }
         var foot = new Grid { ColumnSpacing = 8 };
         foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         foot.Children.Add(Muted(_l[p.FromSample ? "studio.social.templates.fromSample" : "studio.social.templates.fromLatest"]));
-        if (p.Composed is { } composed)
+        if (photo != null)
+        {
+            // A photo's caption has its own limit (1,024); a longer text is not cut, it follows as a reply
+            var count = Muted(_l.Format("studio.social.templates.shape.captionCount", photo.CaptionLength, photo.CaptionLimit));
+            AutomationProperties.SetAutomationId(count, "SocialPreviewCaptionCount-" + socialEvent + "-" + lang);
+            Grid.SetColumn(count, 1);
+            foot.Children.Add(count);
+        }
+        else if (p.Composed is { } composed)
         {
             var count = Muted(_l.Format("studio.social.templates.count", composed.Length, composed.Limit));
             count.FlowDirection = FlowDirection.LeftToRight;
@@ -654,6 +703,12 @@ internal sealed class SocialPage
             foot.Children.Add(count);
         }
         box.Children.Add(foot);
+        if (shape != null && p.Target != null)
+        {
+            var note = Muted(SocialViewModel.ShapeNote(shape, p.Target.Network, _l));
+            AutomationProperties.SetAutomationId(note, "SocialPreviewShape-" + socialEvent + "-" + lang);
+            box.Children.Add(note);
+        }
         if (p.Composed is { Cut: true } cut && p.Target != null)
         {
             var line = Muted(_l.Format("studio.social.templates.cut", Network(p.Target.Network), cut.FullLength, cut.Limit));
@@ -661,6 +716,66 @@ internal sealed class SocialPage
             AutomationProperties.SetAutomationId(line, "SocialPreviewCut-" + socialEvent + "-" + lang);
             box.Children.Add(line);
         }
+    }
+
+    private static string Value(SocialPostPreview p, string key) => p.Values.TryGetValue(key, out var v) ? v : "";
+
+    private static Border PreviewFrame() => new()
+    {
+        Background = Ui.Brush("CardBackgroundFillColorDefaultBrush"),
+        BorderBrush = Ui.Brush("CardStrokeColorDefaultBrush"),
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(8),
+    };
+
+    /// <summary>A link card the way X, Mastodon, Bluesky and Telegram's link preview show one: picture, site, title, channel.</summary>
+    private static Border LinkCard(string? image, string url, string title, string channel, bool rtl)
+    {
+        var frame = PreviewFrame();
+        var inside = new StackPanel();
+        if (image != null && Uri.TryCreate(image, UriKind.Absolute, out var source))
+        {
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(source) { DecodePixelWidth = 960 };
+            var picture = LanternGlass.Picture(bitmap, new CornerRadius(8, 8, 0, 0));
+            picture.Height = 200;
+            bitmap.ImageFailed += (_, _) => picture.Visibility = Visibility.Collapsed;
+            inside.Children.Add(picture);
+        }
+        var words = new StackPanel { Spacing = 2, Padding = new Thickness(12, 8, 12, 10), FlowDirection = rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
+        var host = SocialViewModel.LinkHost(url);
+        if (host.Length > 0)
+        {
+            // The host reads left to right but sits at the card's start (the right on an Arabic card)
+            var site = Muted(host);
+            site.FlowDirection = FlowDirection.LeftToRight;
+            site.HorizontalAlignment = rtl ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            words.Children.Add(site);
+        }
+        words.Children.Add(new TextBlock
+        {
+            Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxLines = 2,
+            TextTrimming = TextTrimming.CharacterEllipsis, TextReadingOrder = TextReadingOrder.DetectFromContent,
+        });
+        if (channel.Length > 0) words.Children.Add(Muted(channel));
+        inside.Children.Add(words);
+        frame.Child = inside;
+        return frame;
+    }
+
+    /// <summary>A preview photo, whole (never cropped); hidden when it doesn't load (a cover still being made).</summary>
+    private static FrameworkElement PreviewPhoto(string url, double maxHeight, string name)
+    {
+        var image = new Image { Stretch = Stretch.Uniform, MaxHeight = maxHeight, FlowDirection = FlowDirection.LeftToRight };
+        if (name.Length > 0) AutomationProperties.SetName(image, name);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var source))
+        {
+            image.Visibility = Visibility.Collapsed;
+            return image;
+        }
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(source) { DecodePixelWidth = 960 };
+        bitmap.ImageFailed += (_, _) => image.Visibility = Visibility.Collapsed;
+        image.Source = bitmap;
+        return image;
     }
 
     // ---------------------------------------------------------------- Recent posts
@@ -881,14 +996,16 @@ internal sealed class SocialPage
     /// <summary>The card a CI frame shows, at the top of the page.</summary>
     public void ScrollTo(string section)
     {
-        var card = section switch
+        FrameworkElement? card = section switch
         {
             "accounts" => _accountsCard,
             "templates" => _templatesCard,
+            // The community posts' template (the last), with its heading
+            "templates-post" => _cells["post|en"].Box,
             "deliveries" => _deliveriesCard,
             "webhooks" => _webhooksCard,
             _ => null,
         };
-        card?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+        card?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, VerticalOffset = section == "templates-post" ? -72 : 0, AnimationDesired = false });
     }
 }
