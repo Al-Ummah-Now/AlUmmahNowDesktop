@@ -76,9 +76,7 @@ AlUmmahNow.CoreBridge.ILiveClient live = DemoHooks.Live(settings.Language) ?? ne
 var coreVersion = CoreRuntime.VersionOrNone();
 // The check for a new version: none in a demo, or in a build that is no release.
 var isDemo = DemoHooks.Demo;
-if (isDemo && automation == "search")
-    navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
-else if (isDemo && automation == "diagnostics") settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
+if (isDemo && automation == "diagnostics") settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
 var updateInstall = isDemo ? UpdateInstall.Development : UpdateInstalls.OnLinux(UpdateInstalls.IsReleaseBuild, File.Exists("/.flatpak-info"), AppContext.BaseDirectory, UpdateApp.Viewer);
 MainWindow? viewer = null;
 bool IsBusy() => viewer?.LiveWatch?.DefersUpdate == true;
@@ -188,7 +186,9 @@ app.OnActivate += async (_, _) =>
         });
     }
 
-    if (isDemo && automation == "diagnostics") navigator.Push(new Route.Settings());
+    if (isDemo && automation == "search")
+        navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
+    else if (isDemo && automation == "diagnostics") navigator.Push(new Route.Settings());
     else if (isDemo && (automation == "library" || automation == "library-duplicates"))
     {
         await auth.SignInAsync();

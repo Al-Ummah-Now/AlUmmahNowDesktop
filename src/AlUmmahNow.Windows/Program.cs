@@ -98,9 +98,7 @@ public sealed partial class App : Application
         if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang;
         if (Enum.TryParse<ThemePreference>(DemoHooks.Theme, true, out var theme)) settings.Theme = theme;
         var automation = DemoHooks.Automation;
-        if (DemoHooks.Demo && automation == "search")
-            navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
-        else if (DemoHooks.Demo && automation == "diagnostics")
+        if (DemoHooks.Demo && automation == "diagnostics")
             settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
         var exitAfter = DemoHooks.ExitAfter;
 
@@ -248,7 +246,9 @@ public sealed partial class App : Application
             act.Start();
         }
 
-        if (DemoHooks.Demo && automation == "diagnostics") navigator.Push(new Route.Settings());
+        if (DemoHooks.Demo && automation == "search")
+            navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
+        else if (DemoHooks.Demo && automation == "diagnostics") navigator.Push(new Route.Settings());
         else if (DemoHooks.Demo && (automation == "library" || automation == "library-duplicates"))
         {
             await auth.SignInAsync();
