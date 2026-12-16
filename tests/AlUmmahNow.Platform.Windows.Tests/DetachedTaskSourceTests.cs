@@ -7,6 +7,29 @@ namespace AlUmmahNow.Platform.Windows.Tests;
 
 public sealed class DetachedTaskSourceTests
 {
+    private const string ViewerProgram = "src/AlUmmahNow.Windows/Program.cs";
+
+    // Bind dispatcher callbacks without requiring WinUI at test runtime.
+    private const string DispatcherApi = """
+        namespace Microsoft.UI.Dispatching
+        {
+            public delegate void DispatcherQueueHandler();
+            public enum DispatcherQueuePriority { Low, Normal, High }
+            public class DispatcherQueue
+            {
+                public bool TryEnqueue(DispatcherQueueHandler callback) => true;
+                public bool TryEnqueue(DispatcherQueuePriority priority, DispatcherQueueHandler callback) => true;
+            }
+        }
+        namespace Microsoft.UI.Xaml
+        {
+            public class Window
+            {
+                public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; }
+            }
+        }
+        """;
+
     [Theory]
     [InlineData(WindowsSource.Studio)]
     [InlineData(WindowsSource.Admin)]
@@ -14,10 +37,14 @@ public sealed class DetachedTaskSourceTests
     [InlineData(WindowsSource.Shared)]
     public void Windows_ui_observes_detached_async_calls(string project)
     {
-        var offenders = WindowsSource.Configurations.SelectMany(options => WindowsSource.Read(project, options))
-            .SelectMany(tree => DetachedTasks(tree, allowViewerLaunch: project == WindowsSource.Viewer && Path.GetFileName(tree.FilePath) == "Program.cs")
-                .Select(node => $"{tree.FilePath}:{WindowsSource.Line(node)}"))
-            .Distinct().ToList();
+        var offenders = WindowsSource.Configurations.SelectMany(options =>
+        {
+            var trees = WindowsSource.Read(project, options).ToArray();
+            var dependencies = project == WindowsSource.Shared ? [] : WindowsSource.Read(WindowsSource.Shared, options);
+            var compilation = WindowsSource.Build(trees.Concat(dependencies), options, DispatcherApi);
+            return trees.SelectMany(tree => DetachedTasks(compilation.GetSemanticModel(tree))
+                .Select(node => $"{tree.FilePath}:{WindowsSource.Line(node)}"));
+        }).Distinct().ToList();
 
         Assert.True(offenders.Count == 0, "Observe detached tasks explicitly: " + string.Join(", ", offenders));
     }
@@ -25,6 +52,15 @@ public sealed class DetachedTaskSourceTests
     [Theory]
     [InlineData("button.Click += async (_, _) => await LoadAsync();", true)]
     [InlineData("button.Click += async delegate { await LoadAsync(); };", true)]
+    [InlineData("unknown.Click += async (_, _) => await LoadAsync();", true)]
+    [InlineData("taskEvent += async () => await LoadAsync();", false)]
+    [InlineData("Selector(async i => { await LoadAsync(); });", true)]
+    [InlineData("dispatcher.TryEnqueue(async () => await LoadAsync());", true)]
+    [InlineData("dispatcher.TryEnqueue(DispatcherQueuePriority.Low, async () => await LoadAsync());", true)]
+    [InlineData("Action click = async () => await LoadAsync();", true)]
+    [InlineData("Action click; click = async delegate { await LoadAsync(); };", true)]
+    [InlineData("Func<Task> run = async () => await LoadAsync();", false)]
+    [InlineData("Run(async () => await LoadAsync());", false)]
     [InlineData("_ = service.LoadAsync<Dictionary<string, int>>();", true)]
     [InlineData("_ = new ContentDialog { XamlRoot = root }.ShowAsync();", true)]
     [InlineData("_ = Task.Run(() => LoadAsync());", true)]
@@ -41,12 +77,30 @@ public sealed class DetachedTaskSourceTests
     [InlineData("// _ = LoadAsync();", false)]
     public void Guard_recognizes_detached_work(string statement, bool isDetached)
     {
-        var tree = WindowsSource.Parse("async Task Example() {\n" + statement + "\n}", WindowsSource.Configurations[0]);
-        Assert.Equal(isDetached, DetachedTasks(tree).Any(node => WindowsSource.Line(node) == 2));
+        const string fixture = """
+            using Microsoft.UI.Dispatching;
+            class Example
+            {
+                event EventHandler Click;
+                event Func<Task> taskEvent;
+                static Task LoadAsync() => Task.CompletedTask;
+                static void Selector(Action<int> change) { }
+                static void Run(Func<Task> action) { }
+                async Task Run()
+                {
+                    var button = this;
+                    var dispatcher = new DispatcherQueue();
+            """;
+        var options = WindowsSource.Configurations[0];
+        var tree = WindowsSource.Parse(fixture + "\n" + statement + "\n} }", options);
+        Assert.Equal(isDetached, DetachedTasks(WindowsSource.Build([tree], options, DispatcherApi).GetSemanticModel(tree)).Any());
     }
 
-    [Fact]
-    public void Only_the_viewer_framework_launch_override_is_exempt()
+    [Theory]
+    [InlineData(ViewerProgram, false)]
+    [InlineData("src/another/Program.cs", true)]
+    [InlineData("src/AlUmmahNow.Windows/Another.cs", true)]
+    public void Only_the_viewer_framework_launch_override_is_exempt(string path, bool isDetached)
     {
         const string source = """
             class App
@@ -54,20 +108,35 @@ public sealed class DetachedTaskSourceTests
                 protected override async void OnLaunched(LaunchActivatedEventArgs args) => await LaunchAsync();
             }
             """;
-        var tree = WindowsSource.Parse(source, WindowsSource.Configurations[0]);
-        Assert.Empty(DetachedTasks(tree, allowViewerLaunch: true));
-        Assert.Single(DetachedTasks(tree));
+        var options = WindowsSource.Configurations[0];
+        var tree = WindowsSource.Parse(source, options, path);
+        Assert.Equal(isDetached, DetachedTasks(WindowsSource.Build([tree], options, DispatcherApi).GetSemanticModel(tree)).Any());
     }
 
-    private static IEnumerable<SyntaxNode> DetachedTasks(SyntaxTree tree, bool allowViewerLaunch = false) =>
-        tree.GetRoot().DescendantNodes().Where(node => node switch
+    private static IEnumerable<SyntaxNode> DetachedTasks(SemanticModel model) =>
+        model.SyntaxTree.GetRoot().DescendantNodes().Where(node => node switch
         {
+            AnonymousFunctionExpressionSyntax handler when handler.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword) =>
+                RunsAsAsyncVoid(model, handler),
             AssignmentExpressionSyntax assignment => IsDetached(assignment),
             MethodDeclarationSyntax method => IsAsyncVoid(method.Modifiers, method.ReturnType)
-                && !(allowViewerLaunch && IsViewerLaunchOverride(method)),
+                && !(WindowsSource.NormalizedPath(model.SyntaxTree) == ViewerProgram && IsViewerLaunchOverride(method)),
             LocalFunctionStatementSyntax method => IsAsyncVoid(method.Modifiers, method.ReturnType),
             _ => false,
         });
+
+    private static bool RunsAsAsyncVoid(SemanticModel model, AnonymousFunctionExpressionSyntax handler)
+    {
+        if (model.GetTypeInfo(handler).ConvertedType is INamedTypeSymbol { DelegateInvokeMethod: { } invoke })
+            return invoke.ReturnsVoid;
+
+        // The portable compilation only stubs part of WinUI. Keep guarding event subscriptions
+        // when the event's declaration is on a WinUI type the compilation cannot bind.
+        SyntaxNode expression = handler;
+        while (expression.Parent is ParenthesizedExpressionSyntax parentheses) expression = parentheses;
+        return expression.Parent is AssignmentExpressionSyntax subscription
+            && subscription.IsKind(SyntaxKind.AddAssignmentExpression) && subscription.Right == expression;
+    }
 
     private static bool IsAsyncVoid(SyntaxTokenList modifiers, TypeSyntax returnType) =>
         modifiers.Any(SyntaxKind.AsyncKeyword) && returnType is PredefinedTypeSyntax type && type.Keyword.IsKind(SyntaxKind.VoidKeyword);
@@ -78,9 +147,6 @@ public sealed class DetachedTaskSourceTests
 
     private static bool IsDetached(AssignmentExpressionSyntax assignment)
     {
-        if (assignment.IsKind(SyntaxKind.AddAssignmentExpression))
-            return Unwrap(assignment.Right) is AnonymousFunctionExpressionSyntax handler && !handler.AsyncKeyword.IsKind(SyntaxKind.None);
-
         return assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)
             && assignment.Left is IdentifierNameSyntax { Identifier.ValueText: "_" }
             && IsAsyncCall(assignment.Right);

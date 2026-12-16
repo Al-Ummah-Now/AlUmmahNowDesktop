@@ -391,7 +391,7 @@ internal sealed class CommentsPage
             CloseButtonText = _l["studio.comments.blocks.close"],
             FlowDirection = _l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
         };
-        Ui.Observe(_vm.LoadBlocksAsync(), "LoadBlocksAsync");
+        dialog.Opened += (_, _) => Ui.Observe(_vm.LoadBlocksAsync(), "load blocked commenters");
         try
         {
             await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root);
