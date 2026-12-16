@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -383,7 +384,6 @@ internal sealed class VideoEditPage
         if (_root() is not { } root) return false;
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = _direction,
             Title = title,
             Content = new ScrollViewer { Content = form },
@@ -391,7 +391,7 @@ internal sealed class VideoEditPage
             DefaultButton = ContentDialogButton.Close,
         };
         if (action != null) dialog.PrimaryButtonText = action;
-        return await LanternGlass.Dialog(dialog, destructive: false).ShowAsync() == ContentDialogResult.Primary;
+        return await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root) == ContentDialogResult.Primary;
     }
 
     // ---- Processing ----------------------------------------------------------------------------------------------------

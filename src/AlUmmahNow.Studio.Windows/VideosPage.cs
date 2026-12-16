@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Contrast;
 using AlUmmahNow.App.Theme;
 using System.Globalization;
@@ -837,7 +838,6 @@ internal sealed class VideosPage
         var scroll = new ScrollViewer { Content = body, MaxHeight = 520 };
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = _direction,
             Title = _l["studio.videos.reupload.title"],
             Content = scroll,
@@ -985,13 +985,26 @@ internal sealed class VideosPage
             Back();
         };
         Render();
-        var showing = LanternGlass.Dialog(dialog, destructive: false).ShowAsync();
-        _reviewShown = true;
-        if (sceneFind && (review.Missing.FirstOrDefault() ?? review.Result.Ambiguous.FirstOrDefault()?.Video) is { } first) Find(first);
-        _findView = () => finder;
-        var result = await showing;
-        _reviewShown = false;
-        _findView = null;
+        Func<FindFileView?> findView = () => finder;
+        dialog.Opened += (_, _) =>
+        {
+            _reviewShown = true;
+            _findView = findView;
+            if (sceneFind && (review.Missing.FirstOrDefault() ?? review.Result.Ambiguous.FirstOrDefault()?.Video) is { } first) Find(first);
+        };
+        ContentDialogResult result;
+        try
+        {
+            result = await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root);
+        }
+        finally
+        {
+            if (ReferenceEquals(_findView, findView))
+            {
+                _reviewShown = false;
+                _findView = null;
+            }
+        }
         if (result != ContentDialogResult.Primary) return;
         var queued = _uploads.QueueReuploads(review.Checked, review.Result.ChannelId);
         if (queued == 0) return;
@@ -1318,7 +1331,6 @@ internal sealed class VideosPage
         if (_root() is not { } root) return false;
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = _direction,
             Title = title,
             Content = new ScrollViewer { Content = form },
@@ -1327,7 +1339,7 @@ internal sealed class VideosPage
             DefaultButton = ContentDialogButton.Close,
         };
         // Edit and bulk edit: Apply/Save is the gold default.
-        return await LanternGlass.Dialog(dialog, destructive: false).ShowAsync() == ContentDialogResult.Primary;
+        return await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root) == ContentDialogResult.Primary;
     }
 
     /// <summary>The full editor while it is open (web Studio's edit page), in place of the list.</summary>
@@ -1471,7 +1483,6 @@ internal sealed class VideosPage
         var view = new FindFileView(_l, search, PickFolder, _vm.RememberReuploadFolder);
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = _direction,
             Title = _l["studio.videos.find.title"],
             Content = view.Root,
@@ -1489,12 +1500,22 @@ internal sealed class VideosPage
             dialog.Hide();
         };
         Enable();
-        var showing = LanternGlass.Dialog(dialog, destructive: false).ShowAsync();
-        _findView = () => view;
-        view.FocusSearch();
-        Ui.Observe(view.StartAsync(_vm.FindFileFolder()), "StartAsync");
-        var result = await showing;
-        _findView = null;
+        Func<FindFileView?> findView = () => view;
+        dialog.Opened += (_, _) =>
+        {
+            _findView = findView;
+            view.FocusSearch();
+            Ui.Observe(view.StartAsync(_vm.FindFileFolder()), "StartAsync");
+        };
+        ContentDialogResult result;
+        try
+        {
+            result = await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root);
+        }
+        finally
+        {
+            if (ReferenceEquals(_findView, findView)) _findView = null;
+        }
         string? path = null;
         if (result == ContentDialogResult.Primary || activated) path = view.Selected?.Path;
         else if (result == ContentDialogResult.Secondary)

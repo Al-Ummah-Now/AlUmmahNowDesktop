@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Upload;
@@ -20,6 +21,7 @@ internal sealed class BulkEditDialog
     private readonly IReadOnlyList<StudioPlaylist> _playlists;
     private readonly Func<string, Task<StudioPlaylist?>> _createPlaylist;
     private readonly ContentDialog _dialog;
+    private readonly XamlRoot _root;
     private readonly StackPanel _body = new() { Spacing = 12 };
     private readonly StackPanel _preview = new() { Spacing = 4 };
     private readonly TextBlock _summary = Ui.Text("", dim: true);
@@ -32,9 +34,9 @@ internal sealed class BulkEditDialog
         _vm = vm;
         _playlists = playlists.ToList();
         _createPlaylist = createPlaylist;
+        _root = root;
         _dialog = LanternGlass.Dialog(new ContentDialog
         {
-            XamlRoot = root,
             FlowDirection = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Title = l.Format("studio.bulk.panelTitle", vm.Count),
             Content = new ScrollViewer { Content = _body, MinWidth = 560, MaxHeight = 560, Padding = new Thickness(0, 0, 12, 0) },
@@ -91,7 +93,7 @@ internal sealed class BulkEditDialog
     }
 
     /// <summary>Shows the dialog until it is closed.</summary>
-    public async Task ShowAsync() => await _dialog.ShowAsync();
+    public Task ShowAsync() => DialogAvailability.ShowAsync(_dialog, _root);
 
     /// <summary>The dialog's own buttons for a step; an empty text hides one.</summary>
     private void Buttons(string primary, string secondary, string close, bool primaryOn = true)

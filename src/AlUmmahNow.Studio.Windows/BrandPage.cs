@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.CoreBridge.Studio;
@@ -242,7 +243,6 @@ internal sealed class BrandPage
         form.Children.Add(error);
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             Title = _l["studio.switcher.createChannel"],
             Content = form,
             PrimaryButtonText = _l["studio.noChannel.create"],
@@ -265,18 +265,18 @@ internal sealed class BrandPage
                 e.Cancel = true;
                 dialog.IsPrimaryButtonEnabled = false;
                 e.Cancel = !await a.CreateAsync();
-                dialog.IsPrimaryButtonEnabled = a.CanCreate;
                 Ui.Show(error, a.CreateError(_l));
             }
             finally
             {
-                deferral.Complete();
+                try { dialog.IsPrimaryButtonEnabled = a.CanCreate; }
+                finally { deferral.Complete(); }
             }
         }, "create channel from dialog");
-        CreateShown = true;
+        dialog.Opened += (_, _) => CreateShown = true;
         try
         {
-            await LanternGlass.Dialog(dialog, destructive: false).ShowAsync();
+            await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root);
         }
         finally
         {

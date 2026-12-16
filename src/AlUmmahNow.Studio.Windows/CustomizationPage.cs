@@ -616,7 +616,11 @@ internal sealed class CustomizationPage
         }
 
         var shown = dialog.ShowAsync();
-        if (!wait) return dialog;
+        if (!wait)
+        {
+            Ui.Observe(shown, "show customization crop");
+            return dialog;
+        }
         var jpeg = await shown;
         if (jpeg != null) await _vm.UploadImageAsync(kind, jpeg, dialog.Vm.OutputName);
         return dialog;
