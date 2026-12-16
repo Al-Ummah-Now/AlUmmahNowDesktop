@@ -15,7 +15,7 @@ public sealed class DemoStudioSocial : IStudioSocialApi
     private readonly object _gate = new();
     private readonly Func<DateTimeOffset> _now;
     private readonly bool _ar;
-    private readonly Func<int, string?>? _thumbnail;
+    private readonly Func<int, string, string?>? _thumbnail;
     private List<SocialAccount> _accounts;
     private List<SocialTemplate> _templates = new();
     private List<SocialDelivery> _deliveries;
@@ -23,10 +23,10 @@ public sealed class DemoStudioSocial : IStudioSocialApi
     private int _secrets;
 
     /// <param name="thumbnail">
-    /// The demo library's title cards (<c>DemoTransport.ThumbnailFor</c>): the newest video's cover and its page's card in
-    /// the Post text preview. Without it the preview shows no picture, only how each network would carry one.
+    /// The demo library's title cards by index and language (<c>DemoTransport.ThumbnailFor</c>): the newest video's cover and
+    /// its page's card in the Post text preview, each language's own. Without it the preview shows no picture, only how each network would carry one.
     /// </param>
-    public DemoStudioSocial(string language = "en", Func<DateTimeOffset>? now = null, Func<int, string?>? thumbnail = null)
+    public DemoStudioSocial(string language = "en", Func<DateTimeOffset>? now = null, Func<int, string, string?>? thumbnail = null)
     {
         _now = now ?? (() => AlUmmahNow.App.Demo.DemoClock.Now);
         _ar = language == "ar";
@@ -96,9 +96,13 @@ public sealed class DemoStudioSocial : IStudioSocialApi
     /// </summary>
     private SocialPreview Preview()
     {
-        // The first title card is the newest video's ("Reflections on Surah Al-Kahf, part one"), in the frame's language
-        var cover = _thumbnail?.Invoke(0);
-        Dictionary<string, string>? Card() => cover == null ? null : new Dictionary<string, string> { ["en"] = cover, ["ar"] = cover };
+        // The first title card is the newest video's ("Reflections on Surah Al-Kahf, part one"). Like the API, each
+        // language has its own copy: its text, its cover and its page's card, whatever language Studio is in.
+        var covers = SocialRules.Languages.ToDictionary(l => l, l => _thumbnail?.Invoke(0, l));
+        Dictionary<string, string>? Card(string lang) => covers[lang] is { } c ? new Dictionary<string, string> { [lang] = c } : null;
+        Dictionary<string, SocialPreviewSide> Sides(Func<string, string?> text) => SocialRules.Languages.ToDictionary(
+            l => l, l => new SocialPreviewSide { Text = text(l), Cover = covers[l], Card = Card(l) });
+        var cover = covers[_ar ? "ar" : "en"];
         return new SocialPreview
         {
             Channel = new Dictionary<string, string> { ["en"] = "Noor Channel", ["ar"] = "قناة نور" },
@@ -110,7 +114,7 @@ public sealed class DemoStudioSocial : IStudioSocialApi
                     Title = new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Kahf, part one", ["ar"] = "تأملات في سورة الكهف — الجزء الأول" },
                     Url = new Dictionary<string, string> { ["en"] = Short + "/v/kahf", ["ar"] = Short + "/v/kahf?lang=ar" },
                     Cover = cover,
-                    Card = Card(),
+                    ByLanguage = Sides(_ => null),
                 },
                 ["post"] = new()
                 {
@@ -118,7 +122,7 @@ public sealed class DemoStudioSocial : IStudioSocialApi
                     Text = _ar ? PostAr : PostEn,
                     Url = new Dictionary<string, string> { ["en"] = Short + "/p/week", ["ar"] = Short + "/p/week?lang=ar" },
                     Cover = cover,
-                    Card = Card(),
+                    ByLanguage = Sides(l => l == "ar" ? PostAr : PostEn),
                 },
             },
         };
