@@ -381,6 +381,20 @@ public sealed class StudioSocialTests : IDisposable
         Assert.Equal(SocialPreviewShape.UploadedCard, vm.PostPreview("video", "en", "Sample").Shape!.Kind);
     }
 
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    public async Task TheDemoPostIsLongerThanACaptionInBothLanguages(string language)
+    {
+        // The social-cover-reply frames show the photo, then the text as a reply, in each column of each language
+        var (_, vm, _) = await CreateAsync(language);
+        foreach (var lang in SocialRules.Languages)
+        {
+            vm.PickPreview("post", lang, "telegram");
+            Assert.True(vm.PostPreview("post", lang, "Sample").Shape!.Reply, language + "/" + lang);
+        }
+    }
+
     // ---------------------------------------------------------------- View model
 
     private async Task<(StudioShellViewModel Shell, SocialViewModel Vm, Scripted Api)> CreateAsync(string language = "en", Func<string, object[], Task<bool>>? confirm = null, Gate? gate = null)
