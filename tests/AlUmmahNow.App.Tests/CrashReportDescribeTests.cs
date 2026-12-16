@@ -46,6 +46,22 @@ public class CrashReportDescribeTests
     }
 
     [Fact]
+    public async Task An_unobserved_task_report_skips_stackless_faults_and_wrappers()
+    {
+        var first = Task.FromException(new InvalidOperationException("stackless"));
+        var second = Task.Run(ThrowArgument);
+        var both = Task.WhenAll(first, second);
+        await Task.WhenAny(both); // Wait for completion without rethrowing the first fault.
+        Assert.Null(first.Exception!.InnerException!.StackTrace);
+
+        var aggregate = new AggregateException(new InvalidOperationException("wrapper", both.Exception));
+        var (kind, _, stack) = DesktopCrashReports.Describe(aggregate);
+
+        Assert.Equal("System.ArgumentException", kind);
+        Assert.Contains(nameof(ThrowArgument), stack);
+    }
+
+    [Fact]
     public async Task A_faulted_task_nested_in_another_names_the_innermost_exception()
     {
         var task = Task.Run(() => Task.Run(ThrowArgument));

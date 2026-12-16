@@ -745,7 +745,7 @@ internal sealed class PostsPage
         /// <summary>Find a source (shown while source search is on): the selected text, else the draft, is the topic.</summary>
         private void FindSources(PostSourceField field, TextBox area)
         {
-            var button = Ui.Button(_l["studio.sources.find"], () => _ = OpenSources(field, area.SelectedText), id: "PostFindSource");
+            var button = Ui.Button(_l["studio.sources.find"], () => Ui.Observe(OpenSources(field, area.SelectedText), "open post sources"), id: "PostFindSource");
             button.Content = new StackPanel
             {
                 Orientation = Orientation.Horizontal, Spacing = 6,
@@ -771,7 +771,7 @@ internal sealed class PostsPage
             for (var i = 0; i < 200 && (!_vm.SourcesEnabled || Root.XamlRoot == null); i++) await Task.Delay(25);
             if (_vm.FindSources(PostSourceField.Text) is not { } picker || Root.XamlRoot is not { } root) return false;
             picker.Inserted += (_, _) => BuildContent();
-            _ = new SourcesDialog(_l, picker, _open, root).ShowAsync();
+            Ui.Observe(new SourcesDialog(_l, picker, _open, root).ShowAsync(), "open post sources scene");
             await picker.SearchAsync();
             if (picker.Results.FirstOrDefault() is { } first) await picker.ToggleContextAsync(first);
             return picker.Results.Count > 0;
@@ -799,7 +799,7 @@ internal sealed class PostsPage
         {
             if (data == null) return Thumb(url, width, height);
             var bitmap = new BitmapImage { DecodePixelWidth = (int)(width * 2) };
-            _ = bitmap.SetSourceAsync(new MemoryStream(data).AsRandomAccessStream());
+            Ui.LoadBitmap(bitmap, () => new MemoryStream(data), "load post preview image");
             var picture = LanternGlass.Picture(bitmap, new CornerRadius(8));
             picture.Width = width;
             picture.Height = height;

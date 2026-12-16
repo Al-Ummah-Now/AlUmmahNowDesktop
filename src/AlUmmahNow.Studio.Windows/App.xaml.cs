@@ -694,7 +694,7 @@ public sealed partial class App : Application
         {
             windowActive = e.WindowActivationState != WindowActivationState.Deactivated;
             SyncLiveActive();
-            if (windowActive) _ = shell.RefreshFeaturesAsync();
+            if (windowActive) Ui.Observe(shell.RefreshFeaturesAsync(), "refresh Studio features");
         };
         static Task ClearSecretBoundedAsync(StudioLiveViewModel vm, CancellationToken stop)
         {
@@ -722,7 +722,7 @@ public sealed partial class App : Application
         }
 
         var closing = new CancellationTokenSource();
-        _ = updates.RunAsync(closing.Token);
+        Ui.Observe(updates.RunAsync(closing.Token), "run Studio update checks");
         WindowsEnd.Attach(window.Window, updates, new Action[] { closing.Cancel, () => _refresh?.Stop(), serverProjectVm.Dispose, liveVm.ClearCopiedSecret },
             // Uploads (and the details of finished ones), encodes, and bounded secret cleanup, at once and within the end's limit
             stop => Task.WhenAll(uploadsVm.StopAsync(stop), encode.StopAsync(stop), ClearSecretBoundedAsync(liveVm, stop)), allowRestart: updateScene == null);
@@ -737,7 +737,7 @@ public sealed partial class App : Application
         };
         _refresh.Start();
 
-        _ = shell.InitializeAsync();
+        Ui.Observe(shell.InitializeAsync(), "initialize Studio");
         // CI screenshots: stage a folder on the Upload page.
         if (DemoHooks.StageDir is { Length: > 0 } stageDir) uploadsVm.AddFolder(stageDir, recursive: false);
 

@@ -319,7 +319,7 @@ internal sealed class StudioWindow
         // The videos app's icon (the owner's art, as is).
         var icon = new Image { Width = 22, Height = 22 };
         var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage { DecodePixelWidth = 44 };
-        _ = bitmap.SetSourceAsync(StudioTheme.AppIcon().AsRandomAccessStream());
+        Ui.LoadBitmap(bitmap, StudioTheme.AppIcon, "load title bar icon");
         icon.Source = bitmap;
         app.Children.Add(icon);
         app.Children.Add(new TextBlock { Text = _l["studio.name"], Foreground = LanternGlass.Brush(LanternGlass.C(_header.Text), HighContrastRole.Text), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
@@ -786,7 +786,7 @@ internal sealed class StudioWindow
     {
         var panel = new StackPanel { Spacing = 14, HorizontalAlignment = HorizontalAlignment.Stretch };
         var icon = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage { DecodePixelWidth = 224 };
-        _ = icon.SetSourceAsync(StudioTheme.AppIcon().AsRandomAccessStream());
+        Ui.LoadBitmap(icon, StudioTheme.AppIcon, "load status icon");
         var lantern = LanternGlass.Picture(icon, new CornerRadius(56));
         lantern.Width = 112;
         lantern.Height = 112;
@@ -824,7 +824,7 @@ internal sealed class StudioWindow
         // The owner's lantern string hangs over the sign-in stage (the header itself has no art, as on the web).
         var art = new Image { Stretch = Stretch.UniformToFill, VerticalAlignment = VerticalAlignment.Top, Height = 150, Opacity = 0.9, IsHitTestVisible = false };
         var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-        _ = bitmap.SetSourceAsync(StudioTheme.LanternString().AsRandomAccessStream());
+        Ui.LoadBitmap(bitmap, StudioTheme.LanternString, "load sign-in artwork");
         art.Source = bitmap;
         stage.Children.Add(art);
         stage.Children.Add(card);

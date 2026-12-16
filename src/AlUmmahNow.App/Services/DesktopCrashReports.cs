@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -58,7 +59,12 @@ public sealed class DesktopCrashReports
         {
             if (args.ExceptionObject is Exception ex) reports.Capture(ex);
         };
-        TaskScheduler.UnobservedTaskException += (_, args) => reports.Capture(args.Exception);
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            // Keep the aggregate here so Describe can find the originating stack across its children.
+            reports.Capture(args.Exception);
+            Log.For("crash").Error("unobserved task exception", args.Exception);
+        };
         _current = reports;
         reports.Spawn();
         return reports;
@@ -118,20 +124,41 @@ public sealed class DesktopCrashReports
         }
     }
 
-    /// <summary>
-    /// What a report names: the exception's type, message and stack. A task's unobserved exception arrives as an
-    /// <see cref="AggregateException"/> rethrown by the finalizer, with no stack of its own: the report names the first
-    /// exception inside it, whose stack shows where it was thrown (Studio 0.1.7 sent only "A Task's exception(s) were not
-    /// observed … (Value does not fall within the expected range.)").
-    /// </summary>
+    /// <summary>Returns the fault's type, message and stack without source file paths.</summary>
     public static (string Kind, string Message, string Stack) Describe(Exception exception)
     {
         var shown = exception;
         while (shown is AggregateException { InnerExceptions.Count: > 0 } aggregate) shown = aggregate.InnerExceptions[0];
-        var stack = new StackTrace(shown, false).ToString();
-        // The rethrown wrapper's own stack, when the inner one has none (rare)
-        if (stack.Length == 0 && !ReferenceEquals(shown, exception)) stack = new StackTrace(exception, false).ToString();
-        return (shown.GetType().FullName ?? "Exception", shown.Message, stack);
+
+        if (exception is AggregateException)
+        {
+            // A task can carry several exceptions. Search past stackless exceptions and wrappers.
+            foreach (var fault in TaskFaults(exception))
+            {
+                var faultStack = new StackTrace(fault, false);
+                if (faultStack.FrameCount > 0)
+                    return (fault.GetType().FullName ?? "Exception", fault.Message, faultStack.ToString());
+            }
+        }
+
+        return (shown.GetType().FullName ?? "Exception", shown.Message, new StackTrace(exception, false).ToString());
+    }
+
+    private static IEnumerable<Exception> TaskFaults(Exception exception)
+    {
+        if (exception is AggregateException aggregate)
+        {
+            foreach (var child in aggregate.InnerExceptions)
+                foreach (var fault in TaskFaults(child))
+                    yield return fault;
+        }
+        else
+        {
+            yield return exception;
+            if (exception.InnerException is { } inner)
+                foreach (var fault in TaskFaults(inner))
+                    yield return fault;
+        }
     }
 
     /// <summary>Discard unsent crash reports after saving the disabled setting.</summary>
