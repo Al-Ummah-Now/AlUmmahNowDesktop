@@ -279,7 +279,9 @@ internal sealed class PostsPage
 
     private FrameworkElement Actions(StudioPost post, bool busy)
     {
-        var flyout = new MenuFlyout();
+        // Anchored to its ⋯ button: it opens below it (as the comment menus do), and WinUI flips it above only when
+        // there is no room below. Left to the default it opened above the first row, over the toolbar and New post.
+        var flyout = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         if (ShortLinks.Post(post.Id, _shortLinkHost, _l.Language) is { } link)
         {
             var view = new MenuFlyoutItem { Text = _l["studio.posts.viewPost"], Icon = new FontIcon { Glyph = "" } };
@@ -331,7 +333,18 @@ internal sealed class PostsPage
                 for (var i = 0; i < 200 && !_menus.ContainsKey(first.Id); i++) await Task.Delay(25);
                 if (!_menus.TryGetValue(first.Id, out var menu) || menu.Flyout is not { } flyout) return false;
                 flyout.ShowAt(menu);
-                return true;
+                // The menu hangs from its button: its top is at or below the button's bottom (room below on 1440x900).
+                for (var i = 0; i < 200 && menu.XamlRoot is { } r && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(r).Count == 0; i++)
+                    await Task.Delay(25);
+                if (menu.XamlRoot is not { } root) return false;
+                var button = menu.TransformToVisual(null).TransformBounds(new global::Windows.Foundation.Rect(0, 0, menu.ActualWidth, menu.ActualHeight));
+                foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root))
+                {
+                    if (popup.Child is not FrameworkElement child) continue;
+                    var open = child.TransformToVisual(null).TransformBounds(new global::Windows.Foundation.Rect(0, 0, child.ActualWidth, child.ActualHeight));
+                    if (open.Height > 0) return open.Top >= button.Bottom - 1;
+                }
+                return false;
             }
             case "posts-deleted":
                 if (_vm.Items.ElementAtOrDefault(1) is not { } second) return false;
