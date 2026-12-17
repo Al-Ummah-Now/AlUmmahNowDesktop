@@ -295,11 +295,11 @@ public sealed class UploadPage
                 // The options are low in the form: bring them into view
                 _comments?.GrabFocus();
                 break;
-            case UploadScenes.DubsProgress or UploadScenes.PausedNew:
+            case UploadScenes.DubsProgress or UploadScenes.PausedNew or UploadScenes.QueueRunning:
                 GLib.Functions.TimeoutAdd(0, 200, () =>
                 {
                     if (Root.GetVadjustment() is { } v && _queue.ComputeBounds(_page, out var at))
-                        v.SetValue(Math.Clamp(at.GetY() - (scene == UploadScenes.PausedNew ? 130 : 70), 0, Math.Max(0, v.GetUpper() - v.GetPageSize())));
+                        v.SetValue(Math.Clamp(at.GetY() - (UploadScenes.IsQueue(scene) ? 130 : 70), 0, Math.Max(0, v.GetUpper() - v.GetPageSize())));
                     return false;
                 });
                 break;
@@ -1179,8 +1179,9 @@ public sealed class UploadPage
         var paused = _vm.NewUploadsPaused;
         _holdToggle.SetLabel(_l[paused ? "studio.upload.resumeNew" : "studio.upload.pauseNew"]);
         _holdToggle.SetTooltipText(_l[paused ? "studio.upload.resumeNewHint" : "studio.upload.pauseNewHint"]);
-        if (paused) _holdToggle.AddCssClass("suggested-action");
-        else _holdToggle.RemoveCssClass("suggested-action");
+        // On: an outlined toggle in gold (glass.css), not the filled primary action
+        if (paused) _holdToggle.AddCssClass("on-toggle");
+        else _holdToggle.RemoveCssClass("on-toggle");
         _heldNote.SetText(_l["studio.upload.newPaused"]);
         _heldNote.SetVisible(paused);
         // The rows' buttons and text say "waiting" for the held ones

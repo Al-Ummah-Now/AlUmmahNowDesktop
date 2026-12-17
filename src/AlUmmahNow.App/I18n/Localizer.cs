@@ -402,6 +402,9 @@ namespace AlUmmahNow.App.I18n
         /// </summary>
         public string Bytes(long bytes, int? decimals = null) => FormatBytes(bytes, decimals, fixedDecimals: true);
 
+        /// <summary>Joins a size's number and its unit.</summary>
+        public const char NoBreakSpace = '\u00A0';
+
         /// <summary>Whole bytes and up to the given number of decimals for larger units.</summary>
         public string BytesUpTo(long bytes, int decimals) => FormatBytes(bytes, decimals, fixedDecimals: false);
 
@@ -419,7 +422,8 @@ namespace AlUmmahNow.App.I18n
             var digits = u == 0 && !fixedDecimals ? 0 : decimals ?? (u == 0 ? 0 : 1);
             var format = digits > 0 ? "#,0." + new string(fixedDecimals && decimals != null ? '0' : '#', digits) : "#,0";
             var unit = u == 0 && (v != 1 || digits > 0) ? "unit.b.plural" : units[u];
-            return Format(unit, Figure(v.ToString(format, CultureInfo.InvariantCulture)));
+            // A size never breaks away from its unit: "21.5 MB", «٢١٫٥ ميغابايت» stay on one line (#226)
+            return Format(unit, Figure(v.ToString(format, CultureInfo.InvariantCulture))).Replace(' ', NoBreakSpace);
         }
 
         /// <summary>

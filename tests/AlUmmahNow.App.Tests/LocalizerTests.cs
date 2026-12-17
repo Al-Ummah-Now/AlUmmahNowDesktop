@@ -150,8 +150,8 @@ public class LocalizerTests
     {
         var l = new Localizer(language);
         var (direction, separator, size, status) = l.IsRtl
-            ? ("\u200F", "، ", "١٫٤٣ ميغابايت", "قيد الانتظار")
-            : ("\u200E", "\u00A0· ", "1.43 MB", "Queued");
+            ? ("\u200F", "، ", "١٫٤٣\u00A0ميغابايت", "قيد الانتظار")
+            : ("\u200E", "\u00A0· ", "1.43\u00A0MB", "Queued");
 
         // An Arabic name in a first-strong isolate (right to left); a Latin one in an LTR isolate and embedding.
         var expected = direction + (displayName.StartsWith("clip", StringComparison.Ordinal) || displayName.StartsWith("lecture", StringComparison.Ordinal) || displayName.StartsWith("archive", StringComparison.Ordinal)
@@ -181,23 +181,23 @@ public class LocalizerTests
 
     // The website's formatBytes (Intl short units, 1024 steps); the expected text is what the web shows.
     [Theory]
-    [InlineData("en", 0, null, "0 bytes")]
-    [InlineData("en", 1, null, "1 byte")]
-    [InlineData("en", 1, 2, "1.00 bytes")]
-    [InlineData("en", 2, null, "2 bytes")]
-    [InlineData("en", 512, null, "512 bytes")]
-    [InlineData("ar", 0, null, "٠ بايت")]
-    [InlineData("ar", 1, null, "١ بايت")]
-    [InlineData("ar", 2, null, "٢ بايت")]
-    [InlineData("ar", 512, null, "٥١٢ بايت")]
-    [InlineData("en", 1536, null, "1.5 kB")]
-    [InlineData("en", 2 * 1024 * 1024, null, "2 MB")]
-    [InlineData("en", 1_500_000, 2, "1.43 MB")]
-    [InlineData("en", 1_536_000, 2, "1.46 MB")]
-    [InlineData("ar", 1_500_000, 2, "١٫٤٣ ميغابايت")]
-    [InlineData("ar", 1536, null, "١٫٥ كيلوبايت")]
-    [InlineData("ar", 3L * 1024 * 1024 * 1024, null, "٣ غيغابايت")]
-    [InlineData("ar", 2L * 1024 * 1024 * 1024 * 1024, null, "٢ تيرابايت")]
+    [InlineData("en", 0, null, "0\u00A0bytes")]
+    [InlineData("en", 1, null, "1\u00A0byte")]
+    [InlineData("en", 1, 2, "1.00\u00A0bytes")]
+    [InlineData("en", 2, null, "2\u00A0bytes")]
+    [InlineData("en", 512, null, "512\u00A0bytes")]
+    [InlineData("ar", 0, null, "٠\u00A0بايت")]
+    [InlineData("ar", 1, null, "١\u00A0بايت")]
+    [InlineData("ar", 2, null, "٢\u00A0بايت")]
+    [InlineData("ar", 512, null, "٥١٢\u00A0بايت")]
+    [InlineData("en", 1536, null, "1.5\u00A0kB")]
+    [InlineData("en", 2 * 1024 * 1024, null, "2\u00A0MB")]
+    [InlineData("en", 1_500_000, 2, "1.43\u00A0MB")]
+    [InlineData("en", 1_536_000, 2, "1.46\u00A0MB")]
+    [InlineData("ar", 1_500_000, 2, "١٫٤٣\u00A0ميغابايت")]
+    [InlineData("ar", 1536, null, "١٫٥\u00A0كيلوبايت")]
+    [InlineData("ar", 3L * 1024 * 1024 * 1024, null, "٣\u00A0غيغابايت")]
+    [InlineData("ar", 2L * 1024 * 1024 * 1024 * 1024, null, "٢\u00A0تيرابايت")]
     public void File_sizes_read_as_the_website(string language, long bytes, int? decimals, string expected) =>
         Assert.Equal(expected, new Localizer(language).Bytes(bytes, decimals));
 }
@@ -205,8 +205,8 @@ public class LocalizerTests
 public sealed class FanousThemeTests
 {
     [Theory]
-    [InlineData("en", "4 bytes", "1.5 kB", "1.43 MB")]
-    [InlineData("ar", "٤ بايت", "١٫٥ كيلوبايت", "١٫٤٣ ميغابايت")]
+    [InlineData("en", "4\u00A0bytes", "1.5\u00A0kB", "1.43\u00A0MB")]
+    [InlineData("ar", "٤\u00A0بايت", "١٫٥\u00A0كيلوبايت", "١٫٤٣\u00A0ميغابايت")]
     public void Upload_sizes_keep_whole_bytes_and_trim_extra_decimals(string locale, string bytes, string kb, string mb)
     {
         var l = new Localizer(locale);

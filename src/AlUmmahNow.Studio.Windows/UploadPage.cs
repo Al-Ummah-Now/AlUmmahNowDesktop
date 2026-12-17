@@ -303,7 +303,7 @@ internal sealed class UploadPage
                 box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                     () => box.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false }));
                 break;
-            case UploadScenes.Transcribing or UploadScenes.PausedNew:
+            case UploadScenes.Transcribing or UploadScenes.PausedNew or UploadScenes.QueueRunning:
                 ShowQueue();
                 break;
         }
@@ -1176,7 +1176,17 @@ internal sealed class UploadPage
         row.Children.Add(new FontIcon { Glyph = paused ? "\uE768" : "\uE769", FontSize = 14 });
         row.Children.Add(new TextBlock { Text = text });
         _holdToggle.Content = row;
-        _holdToggle.Style = paused ? (Style)Application.Current.Resources["AccentButtonStyle"] : null;
+        // On: an outlined toggle in gold, not the filled primary action
+        if (paused)
+        {
+            _holdToggle.BorderBrush = LanternGlass.Res("StudioPickedEdgeBrush");
+            _holdToggle.BorderThickness = new Thickness(2);
+        }
+        else
+        {
+            _holdToggle.ClearValue(Control.BorderBrushProperty);
+            _holdToggle.ClearValue(Control.BorderThicknessProperty);
+        }
         AutomationProperties.SetName(_holdToggle, text);
         AutomationProperties.SetHelpText(_holdToggle, hint);
         ToolTipService.SetToolTip(_holdToggle, hint);

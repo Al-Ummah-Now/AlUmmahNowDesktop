@@ -165,5 +165,10 @@ public sealed partial class UploadsViewModel
         OnPropertyChanged(nameof(HeldCount));
     }
 
+#if DEMO_HOOKS
+    /// <summary>The review frames' simulated queue, when it is one.</summary>
+    internal AlUmmahNow.Studio.Demo.SimulatedUploadService? DemoQueue => _service as AlUmmahNow.Studio.Demo.SimulatedUploadService;
+#endif
+
     private string HoldPath(string accountId) => Path.Combine(_stateDir, "hold-" + Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(accountId)) + ".json");
 }
