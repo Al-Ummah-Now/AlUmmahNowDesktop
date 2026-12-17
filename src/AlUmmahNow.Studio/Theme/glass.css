@@ -103,6 +103,13 @@ button.suggested-action:disabled {
 }
 button.suggested-action:disabled label { color: @fanous_on_primary_disabled; }
 
+/* A control that is on ("Resume new uploads" while new uploads are paused): outlined in gold, not filled like a primary
+   action. The text keeps the button's own colour, so it reads in Light and Dark. */
+button.on-toggle {
+  border: 1px solid @fanous_primary_edge;
+  box-shadow: inset 0 0 0 1px @fanous_primary_edge;
+}
+
 /* A destructive action, in a dialog or not: filled, as on Windows. The toolkit's red text on its own tint is under 4.5:1 in dark. */
 button.destructive, button.destructive-action {
   background-color: @fanous_error_fill;

@@ -58,11 +58,11 @@ public class DisplayDigitsTests
         Assert.Equal("١٢٫٥", ar.Decimal(12.5));
         Assert.Equal("٢٥٪", ar.Percent(0.25));
         Assert.Equal("١٢٫٦٩ دولار أمريكي", ar.Money(12.69m, "USD"));
-        Assert.Equal("١٢٫٣ ميغابايت", ar.Bytes(12_900_000));
-        Assert.Equal("٥١٢ بايت", ar.Bytes(512));
-        Assert.Equal("١٫٥ كيلوبايت", ar.Bytes(1536));
-        Assert.Equal("٣ غيغابايت", ar.Bytes(3L * 1024 * 1024 * 1024));
-        Assert.Equal("٢ تيرابايت", ar.Bytes(2L * 1024 * 1024 * 1024 * 1024));
+        Assert.Equal("١٢٫٣\u00A0ميغابايت", ar.Bytes(12_900_000));
+        Assert.Equal("٥١٢\u00A0بايت", ar.Bytes(512));
+        Assert.Equal("١٫٥\u00A0كيلوبايت", ar.Bytes(1536));
+        Assert.Equal("٣\u00A0غيغابايت", ar.Bytes(3L * 1024 * 1024 * 1024));
+        Assert.Equal("٢\u00A0تيرابايت", ar.Bytes(2L * 1024 * 1024 * 1024 * 1024));
         Assert.Equal("⁨١:٠٢:٠٥⁩", ar.Duration(3725));
         // The web player's menu
         Assert.Equal(new[] { "٠٫٥×", "٠٫٧٥×", "عادي", "١٫٢٥×", "١٫٥×", "٢×" }, new[] { 0.5, 0.75, 1, 1.25, 1.5, 2 }.Select(ar.Speed));
@@ -148,8 +148,8 @@ public class DisplayDigitsTests
         Assert.Equal("25%", en.Percent(0.25));
         Assert.Equal("$12.69", en.Money(12.69m, "USD"));
         Assert.Equal("EUR 1,500.00", en.Money(1500m, "EUR"));
-        Assert.Equal("12.3 MB", en.Bytes(12_900_000));
-        Assert.Equal("512 bytes", en.Bytes(512));
+        Assert.Equal("12.3\u00A0MB", en.Bytes(12_900_000));
+        Assert.Equal("512\u00A0bytes", en.Bytes(512));
         Assert.Equal("⁨1:02:05⁩", en.Duration(3725));
         Assert.Equal(new[] { "0.5×", "Normal", "1.5×", "2×" }, new[] { 0.5, 1, 1.5, 2 }.Select(en.Speed));
         Assert.Equal("1080p", en.Quality(1080, 0));

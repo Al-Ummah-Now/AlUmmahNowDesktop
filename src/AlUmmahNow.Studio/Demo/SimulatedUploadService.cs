@@ -40,6 +40,18 @@ public sealed class SimulatedUploadService : IUploadService
     public void Resume(string id) => Set(id, i => { if (i.Phase == UploadPhase.Paused) i.Phase = UploadPhase.Queued; });
     public void Retry(string id) => Set(id, i => { if (i.Phase == UploadPhase.Failed) i.Phase = UploadPhase.Queued; });
 
+    /// <summary>
+    /// Review frames: the upload stands at exactly <paramref name="sentBytes"/>, sending, and moves no further, so a frame
+    /// shows the same amounts in every language whenever it is taken.
+    /// </summary>
+    public void Pin(string id, long sentBytes) => Set(id, i =>
+    {
+        i.Phase = UploadPhase.Uploading;
+        i.VideoId ??= "sim-" + i.Id[..8];
+        i.Sent = Math.Min(i.Total, sentBytes);
+        i.Pinned = true;
+    });
+
     public Task CancelAsync(string id)
     {
         Set(id, i => i.Phase = UploadPhase.Cancelled);
@@ -74,6 +86,7 @@ public sealed class SimulatedUploadService : IUploadService
             // Three at a time, like the real queue.
             foreach (var i in _items.Where(i => i.Phase is UploadPhase.Queued or UploadPhase.Uploading).Take(3))
             {
+                if (i.Pinned) continue;
                 i.Phase = UploadPhase.Uploading;
                 // Like the real service, the server creates the video when the upload starts.
                 i.VideoId ??= "sim-" + i.Id[..8];
@@ -96,6 +109,7 @@ public sealed class SimulatedUploadService : IUploadService
         public long Sent;
         public UploadPhase Phase = UploadPhase.Queued;
         public string? VideoId;
+        public bool Pinned;
 
         public UploadSnapshot Snapshot() => new(Id, Path, Title, Phase, Sent, Total, VideoId, null);
     }
