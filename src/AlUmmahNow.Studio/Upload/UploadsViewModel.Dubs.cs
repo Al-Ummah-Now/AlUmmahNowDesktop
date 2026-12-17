@@ -107,7 +107,8 @@ public sealed partial class UploadsViewModel
 
     private void TickDubs()
     {
-        if (DubUpload is not { } api || !DubsOn) return;
+        // "Pause new uploads": a dub track not yet sent waits too; the ones being sent go on
+        if (DubUpload is not { } api || !DubsOn || _hold.IsOn) return;
         foreach (var (key, entry) in _steps.Entries())
         {
             if (_sendingDubs.Count >= Speeds.Upload) break;

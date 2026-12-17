@@ -263,6 +263,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
                 // Its earlier upload never finished: the file goes on in that same video, as the server's claim would
                 if (plan.Check is { State: FileCheckState.Unfinished, VideoId: { } unfinished }) spec.ReuploadVideoId = unfinished;
                 var id = service.Enqueue(spec);
+                HoldIfOn(service, id);
                 QueueDubs(plan, id, channel.Id, null);
                 if (PreEncode && PreEncoder != null) PreEncoder.Want(id, plan.FilePath, channel.Id);
                 if (FinishFor(plan, channel.Id, id) is { } step) _steps.Add(id, step);
@@ -293,13 +294,23 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     }
 
     public void Pause(string id) => Act(s => s.Pause(id));
-    public void Resume(string id) => Act(s => s.Resume(id));
-    public void Retry(string id) => Act(s => s.Retry(id));
+    public void Resume(string id)
+    {
+        LetGo(id);
+        Act(s => s.Resume(id));
+    }
+
+    public void Retry(string id)
+    {
+        LetGo(id);
+        Act(s => s.Retry(id));
+    }
 
     /// <summary>The UI confirms first: the partial upload is discarded on the server.</summary>
     public async Task CancelAsync(string id)
     {
         if (_service is { } s) await s.CancelAsync(id);
+        ForgetHeld(id);
         Interlocked.Exchange(ref _dirty, 1);
     }
 
@@ -319,6 +330,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         {
             var row = snapshot ?? s.List().FirstOrDefault(i => i.Id == id);
             s.Remove(id);
+            ForgetHeld(id);
             lock (_transcribing)
             {
                 if (_steps.Remove(id)) _steps.Save();
@@ -413,6 +425,8 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
             Logger.Warn("upload list unavailable", ex);
             return;
         }
+
+        list = ApplyHold(_service, list);
 
         Items = WithDubRows(list);
         OnPropertyChanged(nameof(ActiveCount));
@@ -658,6 +672,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         _service?.Dispose();
         _service = null;
         _steps = new FinishSteps(null);
+        SwitchHold(null);
         _uploaded = new UploadedFiles(null);
         Items = Array.Empty<UploadSnapshot>();
         // Upload defaults are the account's own
@@ -675,6 +690,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
             _service = _serviceFor(account.UserId);
             _service.Changed += (_, _) => Interlocked.Exchange(ref _dirty, 1);
             ApplyUploadSpeed();
+            SwitchHold(account.UserId);
             if (!_stepsOf.TryGetValue(account.UserId, out var steps)) steps = _stepsOf[account.UserId] = new FinishSteps(StepsPath(account.UserId));
             _steps = steps;
             _uploaded = UploadedFor(account.UserId);

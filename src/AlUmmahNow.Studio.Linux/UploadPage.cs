@@ -33,6 +33,8 @@ public sealed class UploadPage
     private readonly Gtk.Box _watchRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
     private readonly Gtk.Box _stagedActions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
     private readonly Gtk.Label _queueEmpty;
+    private readonly Gtk.Label _heldNote = Ui.Label("", dim: true);
+    private readonly Gtk.Button _holdToggle = Gtk.Button.NewWithLabel("");
     private readonly Gtk.Label _error = Ui.Label("");
     private readonly Gtk.Label _watching = Ui.Label("", dim: true);
     private readonly Gtk.Button _stopWatching;
@@ -152,9 +154,15 @@ public sealed class UploadPage
         var queueBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
         queueBody.Append(Ui.CardTitle(l["studio.upload.queue"]));
         _queueEmpty = Ui.Label(l["studio.upload.queueEmpty"], dim: true);
+        queueBody.Append(_heldNote);
         queueBody.Append(_queueEmpty);
         queueBody.Append(_queue);
-        left.Append(Ui.Card(queueBody, Ui.Button(l["studio.upload.clearFinished"], () => _vm.ClearFinished(), "flat")));
+        // "Pause new uploads" ⇄ "Resume uploads": what is sending finishes, what has not started waits
+        var queueFooter = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        _holdToggle.OnClicked += (_, _) => _vm.ToggleNewUploads();
+        queueFooter.Append(_holdToggle);
+        queueFooter.Append(Ui.Button(l["studio.upload.clearFinished"], () => _vm.ClearFinished(), "flat"));
+        left.Append(Ui.Card(queueBody, queueFooter));
 
         // Set for all.
         var forAll = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
@@ -178,6 +186,10 @@ public sealed class UploadPage
                     _picker?.Render();
                     break;
                 case nameof(UploadsViewModel.Items): RenderQueue(); break;
+                case nameof(UploadsViewModel.NewUploadsPaused):
+                case nameof(UploadsViewModel.HeldCount):
+                    RenderHold();
+                    break;
                 case nameof(UploadsViewModel.Playlists): RenderPlaylists(); break;
                 case nameof(UploadsViewModel.ErrorKey):
                     _error.SetText(_vm.ErrorKey is { } k ? _l[k] : "");
@@ -210,6 +222,7 @@ public sealed class UploadPage
         _shell.ChannelChanged += (_, _) => RenderStaged();
         RenderStaged();
         RenderQueue();
+        RenderHold();
         RenderPlaylists();
         RenderWatching();
         RenderTemplates();
@@ -282,7 +295,7 @@ public sealed class UploadPage
                 // The options are low in the form: bring them into view
                 _comments?.GrabFocus();
                 break;
-            case UploadScenes.DubsProgress:
+            case UploadScenes.DubsProgress or UploadScenes.PausedNew:
                 GLib.Functions.TimeoutAdd(0, 200, () =>
                 {
                     if (Root.GetVadjustment() is { } v && _queue.ComputeBounds(_page, out var at))
@@ -1160,6 +1173,20 @@ public sealed class UploadPage
         }
     }
 
+    /// <summary>The queue's one control and its note: "Pause new uploads", or "Resume uploads" while files wait.</summary>
+    private void RenderHold()
+    {
+        var paused = _vm.NewUploadsPaused;
+        _holdToggle.SetLabel(_l[paused ? "studio.upload.resumeNew" : "studio.upload.pauseNew"]);
+        _holdToggle.SetTooltipText(_l[paused ? "studio.upload.resumeNewHint" : "studio.upload.pauseNewHint"]);
+        if (paused) _holdToggle.AddCssClass("suggested-action");
+        else _holdToggle.RemoveCssClass("suggested-action");
+        _heldNote.SetText(_l["studio.upload.newPaused"]);
+        _heldNote.SetVisible(paused);
+        // The rows' buttons and text say "waiting" for the held ones
+        RenderQueue();
+    }
+
     private void RenderQueue()
     {
         var items = _vm.Items;
@@ -1271,6 +1298,7 @@ public sealed class UploadPage
         private Gtk.Widget _tile = Ui.FileTile(80, 45);
         private bool _posted;
         private bool _preRunning;
+        private bool _held;
 
         public QueueRow(UploadPage page, string id)
         {
@@ -1332,7 +1360,8 @@ public sealed class UploadPage
             }
             _bar.SetVisible(!_page._vm.IsExistingDubRow(_id));
             _bar.SetFraction(item.Fraction);
-            var phase = _page._vm.IsExistingDubRow(_id) ? l["studio.upload.dub.existingVideo"] : l["studio.phase." + item.Phase.ToString().ToLowerInvariant()];
+            var held = _page._vm.IsHeld(_id) && item.Phase == UploadPhase.Paused;
+            var phase = _page._vm.IsExistingDubRow(_id) ? l["studio.upload.dub.existingVideo"] : l["studio.phase." + (held ? "held" : item.Phase.ToString().ToLowerInvariant())];
             var amount = l.Format("studio.upload.progress", l.BytesUpTo(item.SentBytes, 2), l.BytesUpTo(item.TotalBytes, 2));
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : PreEncodeText(l, pre);
@@ -1340,15 +1369,17 @@ public sealed class UploadPage
             _status.SetText(l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText, transcribe));
             Ui.Named(_bar, l.Join(Localizer.Isolate(item.Title), phase));
             var preRunning = pre is { IsRunning: true };
-            if (_phase == item.Phase && _preRunning == preRunning) return;
+            if (_phase == item.Phase && _preRunning == preRunning && _held == held) return;
             _phase = item.Phase;
             _preRunning = preRunning;
+            _held = held;
             Ui.Clear(_buttons);
             var vm = _page._vm;
             switch (item.Phase)
             {
                 case UploadPhase.Paused:
-                    _buttons.Append(Ui.Button(l["studio.upload.resume"], () => vm.Resume(_id)));
+                    // Held by "Pause new uploads": it can still be started on its own
+                    _buttons.Append(Ui.Button(l[held ? "studio.upload.startNow" : "studio.upload.resume"], () => vm.Resume(_id)));
                     _buttons.Append(Cancel(item));
                     break;
                 case UploadPhase.Failed:
