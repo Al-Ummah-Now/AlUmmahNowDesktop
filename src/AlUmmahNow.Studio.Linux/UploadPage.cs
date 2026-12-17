@@ -299,7 +299,7 @@ public sealed class UploadPage
                 GLib.Functions.TimeoutAdd(0, 200, () =>
                 {
                     if (Root.GetVadjustment() is { } v && _queue.ComputeBounds(_page, out var at))
-                        v.SetValue(Math.Clamp(at.GetY() - 70, 0, Math.Max(0, v.GetUpper() - v.GetPageSize())));
+                        v.SetValue(Math.Clamp(at.GetY() - (scene == UploadScenes.PausedNew ? 130 : 70), 0, Math.Max(0, v.GetUpper() - v.GetPageSize())));
                     return false;
                 });
                 break;
