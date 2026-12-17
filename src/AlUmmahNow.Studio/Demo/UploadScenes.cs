@@ -203,6 +203,8 @@ public static class UploadScenes
             vm.Tick();
         }
 
+        // Each row its own title, in the frame's language (not the channel's upload default)
+        for (var i = 0; i < names.Length; i++) vm.RenameStaged(files[i], names[i]);
         vm.Start();
         for (var i = 0; i < 200 && vm.Items.Count(row => row is { Phase: UploadPhase.Uploading, SentBytes: > 0 }) < 3; i++)
         {
