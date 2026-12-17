@@ -13,6 +13,7 @@ namespace AlUmmahNow.Studio.Demo;
 /// and a caption whose language the scan could not tell) and <c>upload-already</c> (one of its files uploaded before).
 /// These two stage their own folder. The transcription step: <c>upload-transcribe</c> (the batch transcribed on this
 /// computer, with the server's translation) and <c>upload-transcribing</c> (uploaded, and being transcribed).
+/// "Pause new uploads": <c>upload-paused-new</c> (three files sending, three that had not started waiting for Resume uploads).
 /// </summary>
 public static class UploadScenes
 {
@@ -28,6 +29,7 @@ public static class UploadScenes
     public const string DubsFailure = "upload-dubs-failure";
     public const string DubsNotes = "upload-dubs-notes";
     public const string DubsExisting = "upload-dubs-existing";
+    public const string PausedNew = "upload-paused-new";
 
     /// <summary>The scene has the page's "Transcribe on this computer" and the server's translation on.</summary>
     public static bool TranscribesOnDevice(string? scene) => scene is Transcribe or Transcribing;
@@ -41,12 +43,12 @@ public static class UploadScenes
     public const string ArabicTitle = "حديث الأسبوع: الرفق في دقيقة";
     public const string EnglishDescription = "A one-minute reminder on gentleness, from this week's hadith.";
 
-    public static bool Is(string scene) => IsDubs(scene) || scene is Details or Template or TemplateApplied or Options or Sidecars or Already or Transcribe or Transcribing;
+    public static bool Is(string scene) => IsDubs(scene) || scene is PausedNew or Details or Template or TemplateApplied or Options or Sidecars or Already or Transcribe or Transcribing;
 
     private static bool IsDubs(string scene) => scene is DubsProgress or DubsFailure or DubsNotes or DubsExisting;
 
     /// <summary>The scene stages its own files (no AUN_STAGE_DIR).</summary>
-    public static bool StagesItsOwn(string scene) => IsDubs(scene) || scene is Sidecars or Already;
+    public static bool StagesItsOwn(string scene) => IsDubs(scene) || scene is PausedNew or Sidecars or Already;
 
     private const string ArabicSrt =
         "1\n00:00:01,000 --> 00:00:04,000\nبسم الله الرحمن الرحيم، الحمد لله رب العالمين\n\n" +
@@ -110,6 +112,9 @@ public static class UploadScenes
             case DubsProgress or DubsFailure or DubsNotes or DubsExisting:
                 await RunDubsAsync(vm, scene, language);
                 break;
+            case PausedNew:
+                await RunPausedNewAsync(vm, language);
+                break;
             case Transcribe or Transcribing:
             {
                 // The page turned them on as it was made; the same here, should it come later
@@ -165,6 +170,52 @@ public static class UploadScenes
                 // The AI answers after the text settles and one poll
                 for (var i = 0; i < 100 && !vm.CategoryAiApplied; i++) await Task.Delay(100);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Six files queued: the simulated queue sends three at once, and once they are under way "Pause new uploads" holds
+    /// the other three. The files are sparse and large, so the three keep sending while the frame is taken.
+    /// </summary>
+    private static async Task RunPausedNewAsync(UploadsViewModel vm, string language)
+    {
+        vm.Watch(null);
+        vm.ClearStaged();
+        var dir = Path.Combine(Path.GetTempPath(), "aun-demo-paused-" + language);
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        Directory.CreateDirectory(dir);
+        string[] names = language == "ar"
+            ? new[] { "خطبة الجمعة كاملة", "السيرة، الجزء الرابع", "أسئلة المجتمع وأجوبتها", "تذكير رمضان، اليوم الأول", "تذكير رمضان، اليوم الثاني", "يوم مفتوح في المسجد" }
+            : new[] { "Friday khutbah, full", "Seerah, part four", "Community questions and answers", "Ramadan reminder, day one", "Ramadan reminder, day two", "Masjid open day" };
+        long[] sizes = { 184_000_000, 262_000_000, 321_000_000, 148_000_000, 96_000_000, 212_000_000 };
+        var files = new List<string>();
+        for (var i = 0; i < names.Length; i++)
+        {
+            var path = Path.Combine(dir, names[i] + ".mp4");
+            using (var file = File.Create(path)) file.SetLength(sizes[i]);
+            files.Add(path);
+        }
+
+        vm.AddFiles(files);
+        for (var i = 0; i < 100 && vm.IsChecking; i++)
+        {
+            await Task.Delay(20);
+            vm.Tick();
+        }
+
+        vm.Start();
+        for (var i = 0; i < 200 && vm.Items.Count(row => row is { Phase: UploadPhase.Uploading, SentBytes: > 0 }) < 3; i++)
+        {
+            await Task.Delay(50);
+            vm.Tick();
+        }
+
+        vm.PauseNewUploads();
+        // A few more steps, so the three that send show how far they are
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(100);
+            vm.Tick();
         }
     }
 
@@ -273,6 +324,8 @@ public static class UploadScenes
     {
         DubsProgress => vm.Items.SelectMany(row => vm.DubsFor(row.Id)).Count() >= 4,
         DubsFailure or DubsExisting => DubReviewReady(vm, scene),
+        PausedNew => vm.NewUploadsPaused && vm.HeldCount == 3 && vm.Items.Count(row => vm.IsHeld(row.Id) && row.Phase == UploadPhase.Paused) == 3
+            && vm.Items.Count(row => row.Phase == UploadPhase.Uploading) == 3,
         DubsNotes => Enum.GetValues<SidecarNoteCode>().Where(code => code is SidecarNoteCode.DubOriginalLanguage or SidecarNoteCode.DubWithoutVideo or SidecarNoteCode.DubDuplicate)
             .All(code => vm.Staged.Any(row => row.Sidecars?.Notes.Any(note => note.Code == code) == true)),
         Details => vm.Staged.FirstOrDefault() is { Thumbnail: { Kind: ThumbnailKind.Frame, Position: 25 } },

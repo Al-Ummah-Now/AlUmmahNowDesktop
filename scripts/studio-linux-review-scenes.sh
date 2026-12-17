@@ -143,6 +143,10 @@ for theme in dark light; do
   shot site site-pages $lang $theme 1440x900; shot site site-domains $lang $theme 1440x900; shot site site-page $lang $theme 1440x900
   shot site "" $lang $theme 1024x820
   dub_shots "$theme"
+  # Pause new uploads: three files sending, three that had not started waiting for Resume uploads (wide and narrow).
+  if [[ $theme == dark ]]; then
+    shot uploads upload-paused-new $lang $theme 1440x900; shot uploads upload-paused-new $lang $theme 1024x820
+  fi
   shot uploads preencode $lang $theme 1440x900
   # Upload parity (§15): a file's details and thumbnail, a template's inputs and its values, and the options.
   shot uploads upload-details $lang $theme 1440x900; shot uploads upload-template $lang $theme 1440x900

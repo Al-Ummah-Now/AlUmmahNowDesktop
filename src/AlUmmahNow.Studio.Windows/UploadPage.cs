@@ -46,6 +46,8 @@ internal sealed class UploadPage
     private readonly Grid _watchRow = new() { ColumnSpacing = 8 };
     private readonly StackPanel _stagedActions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly TextBlock _queueEmpty;
+    private readonly TextBlock _heldNote = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.8);
+    private readonly Button _holdToggle = new();
     private readonly InfoBar _error = new() { Severity = InfoBarSeverity.Error, IsClosable = true };
     private readonly TextBlock _watching = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextReadingOrder = TextReadingOrder.UseFlowDirection }.Dim(0.8);
     private readonly Button _stopWatching;
@@ -169,9 +171,15 @@ internal sealed class UploadPage
         var queueBody = new StackPanel { Spacing = 10 };
         queueBody.Children.Add(queueTitle);
         _queueEmpty = new TextBlock { Text = l["studio.upload.queueEmpty"], TextWrapping = TextWrapping.Wrap }.Dim(0.8);
+        AutomationProperties.SetLiveSetting(_heldNote, AutomationLiveSetting.Polite);
+        queueBody.Children.Add(_heldNote);
         queueBody.Children.Add(_queueEmpty);
         queueBody.Children.Add(_queue);
-        var queueFooter = new StackPanel { Orientation = Orientation.Horizontal };
+        var queueFooter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        // "Pause new uploads" ⇄ "Resume uploads": what is sending finishes, what has not started waits
+        AutomationProperties.SetAutomationId(_holdToggle, "PauseNewUploads");
+        _holdToggle.Click += (_, _) => _vm.ToggleNewUploads();
+        queueFooter.Children.Add(_holdToggle);
         queueFooter.Children.Add(Button(l["studio.upload.clearFinished"], () =>
         {
             _vm.ClearFinished();
@@ -200,6 +208,10 @@ internal sealed class UploadPage
                     _picker?.Render();
                     break;
                 case nameof(UploadsViewModel.Items): RenderQueue(); break;
+                case nameof(UploadsViewModel.NewUploadsPaused):
+                case nameof(UploadsViewModel.HeldCount):
+                    RenderHold();
+                    break;
                 case nameof(UploadsViewModel.Playlists): RenderPlaylists(); break;
                 case nameof(UploadsViewModel.ErrorKey): RenderError(); break;
                 case nameof(UploadsViewModel.WatchFolder): RenderWatching(); break;
@@ -225,6 +237,7 @@ internal sealed class UploadPage
         _shell.ChannelChanged += (_, _) => RenderStaged();
         RenderStaged();
         RenderQueue();
+        RenderHold();
         RenderPlaylists();
         RenderWatching();
         RenderError();
@@ -290,7 +303,7 @@ internal sealed class UploadPage
                 box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                     () => box.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false }));
                 break;
-            case UploadScenes.Transcribing:
+            case UploadScenes.Transcribing or UploadScenes.PausedNew:
                 ShowQueue();
                 break;
         }
@@ -1153,6 +1166,26 @@ internal sealed class UploadPage
         Child = new FontIcon { Glyph = "\uE8B2", FontSize = height * 0.4, Foreground = LanternGlass.Brush(LanternGlass.Gold, HighContrastRole.Highlight) },
     };
 
+    /// <summary>The queue's one control and its note: "Pause new uploads", or "Resume uploads" while files wait.</summary>
+    private void RenderHold()
+    {
+        var paused = _vm.NewUploadsPaused;
+        var text = _l[paused ? "studio.upload.resumeNew" : "studio.upload.pauseNew"];
+        var hint = _l[paused ? "studio.upload.resumeNewHint" : "studio.upload.pauseNewHint"];
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        row.Children.Add(new FontIcon { Glyph = paused ? "\uE768" : "\uE769", FontSize = 14 });
+        row.Children.Add(new TextBlock { Text = text });
+        _holdToggle.Content = row;
+        _holdToggle.Style = paused ? (Style)Application.Current.Resources["AccentButtonStyle"] : null;
+        AutomationProperties.SetName(_holdToggle, text);
+        AutomationProperties.SetHelpText(_holdToggle, hint);
+        ToolTipService.SetToolTip(_holdToggle, hint);
+        _heldNote.Text = _l["studio.upload.newPaused"];
+        _heldNote.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
+        // The rows' buttons and text say "waiting" for the held ones
+        RenderQueue();
+    }
+
     private void RenderQueue()
     {
         var items = _vm.Items;
@@ -1201,6 +1234,7 @@ internal sealed class UploadPage
         private readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
         private UploadPhase? _phase;
         private bool _preRunning;
+        private bool _held;
 
         public QueueRow(UploadPage page, string id)
         {
@@ -1248,7 +1282,8 @@ internal sealed class UploadPage
             }
             _bar.Visibility = _page._vm.IsExistingDubRow(_id) ? Visibility.Collapsed : Visibility.Visible;
             _bar.Value = item.Fraction;
-            var phase = _page._vm.IsExistingDubRow(_id) ? l["studio.upload.dub.existingVideo"] : l["studio.phase." + item.Phase.ToString().ToLowerInvariant()];
+            var held = _page._vm.IsHeld(_id) && item.Phase == UploadPhase.Paused;
+            var phase = _page._vm.IsExistingDubRow(_id) ? l["studio.upload.dub.existingVideo"] : l["studio.phase." + (held ? "held" : item.Phase.ToString().ToLowerInvariant())];
             var amount = l.Format("studio.upload.progress", l.BytesUpTo(item.SentBytes, 2), l.BytesUpTo(item.TotalBytes, 2));
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : l.Format(pre.LabelKey, l.Number(pre.Percent));
@@ -1256,15 +1291,17 @@ internal sealed class UploadPage
             _status.Text = l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText, transcribe);
             AutomationProperties.SetName(_bar, l.Join(Localizer.Isolate(item.Title), phase));
             var preRunning = pre is { IsRunning: true };
-            if (_phase == item.Phase && _preRunning == preRunning) return;
+            if (_phase == item.Phase && _preRunning == preRunning && _held == held) return;
             _phase = item.Phase;
             _preRunning = preRunning;
+            _held = held;
             _buttons.Children.Clear();
             var vm = _page._vm;
             switch (item.Phase)
             {
                 case UploadPhase.Paused:
-                    _buttons.Children.Add(Act(l["studio.upload.resume"], () => vm.Resume(_id)));
+                    // Held by "Pause new uploads": it can still be started on its own
+                    _buttons.Children.Add(Act(l[held ? "studio.upload.startNow" : "studio.upload.resume"], () => vm.Resume(_id)));
                     _buttons.Children.Add(Cancel(item));
                     break;
                 case UploadPhase.Failed:
