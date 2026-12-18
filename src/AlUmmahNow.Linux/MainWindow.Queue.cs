@@ -127,7 +127,7 @@ public sealed partial class MainWindow
                 {
                     var line = Gtk.Label.New(message);
                     line.SetWrap(true);
-                    line.SetXalign(_localizer.IsRtl ? 1 : 0);
+                    line.SetXalign(0);
                     results.Append(line);
                 }
             }

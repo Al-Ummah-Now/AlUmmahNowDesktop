@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         menu.SetMarginStart(6);
         menu.SetMarginEnd(6);
         var heading = Gtk.Label.New(_localizer[ActingAs.HeadingKey]);
-        heading.SetXalign(_localizer.IsRtl ? 1 : 0);
+        heading.SetXalign(0);
         heading.AddCssClass("heading");
         heading.AddCssClass("dim-label");
         heading.SetMarginStart(8);
@@ -47,7 +47,7 @@ public sealed partial class MainWindow
         menu.Append(separator);
         var signOut = Gtk.Button.NewWithLabel(_localizer["auth.signOut"]);
         signOut.AddCssClass("flat");
-        (signOut.GetChild() as Gtk.Label)?.SetXalign(_localizer.IsRtl ? 1 : 0);
+        (signOut.GetChild() as Gtk.Label)?.SetXalign(0);
         signOut.OnClicked += (_, _) =>
         {
             popover.Popdown();
@@ -77,13 +77,13 @@ public sealed partial class MainWindow
         var name = Gtk.Label.New(row.Name);
         name.AddCssClass("heading");
         name.SetEllipsize(Pango.EllipsizeMode.End);
-        name.SetXalign(_localizer.IsRtl ? 1 : 0);
+        name.SetXalign(0);
         text.Append(name);
         var tag = Gtk.Label.New(row.Tag);
         tag.AddCssClass("caption");
         tag.AddCssClass("dim-label");
         tag.SetEllipsize(Pango.EllipsizeMode.End);
-        tag.SetXalign(_localizer.IsRtl ? 1 : 0);
+        tag.SetXalign(0);
         text.Append(tag);
         line.Append(text);
         if (row.IsActive) line.Append(Gtk.Image.NewFromIconName("aun-object-select-symbolic"));

@@ -54,7 +54,7 @@ namespace AlUmmahNow.App.Demo
                     ChannelAvatarUrl = DemoHooks.Thumbs is { } thumbs
                         ? new Uri(Path.GetFullPath(Path.Combine(thumbs, "channel-avatar.jpg"))).AbsoluteUri : null,
                     LikesCount = id == ShortId ? 124 : null,
-                    CommentsCount = id == ShortId ? 0 : null,
+                    CommentsCount = id == ShortId ? 3 : null,
                     SharesCount = id == ShortId ? 18 : null,
                     PlayUrl = id == ShortId ? _short : _video,
                     DurationSeconds = id == ShortId ? 16 : 40,
