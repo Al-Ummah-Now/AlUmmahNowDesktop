@@ -60,7 +60,8 @@ public sealed partial class MainWindow
         _http = http;
         _settings = settings;
         _store = store;
-        _home = new HomeViewModel(catalog, localizer, navigator);
+        var discovery = DemoHooks.RankedHome(catalog) ?? search?.DiscoveryHome;
+        _home = new HomeViewModel(catalog, localizer, navigator, discovery);
         _window = Adw.ApplicationWindow.New(app);
         // Review frames ask for a size ("WIDTHxHEIGHT", AUN_WINDOW_SIZE), such as a full-page capture; else 1280x800.
         var size = (DemoHooks.WindowSize ?? "").Split('x');
@@ -83,7 +84,11 @@ public sealed partial class MainWindow
             Render();
             if (navigator.Current is not Route.Watch && navigator.Current is not Route.Live) _ = RefreshLiveAsync();
         };
-        localizer.LanguageChanged += (_, _) => Render();
+        localizer.LanguageChanged += (_, _) =>
+        {
+            Render();
+            if (discovery != null) _ = ReloadLocalizedHomeAsync();
+        };
         auth.PropertyChanged += (_, _) => Render();
     }
 
@@ -100,6 +105,12 @@ public sealed partial class MainWindow
         _window.Present();
         await Task.WhenAll(_home.LoadAsync(), _liveList.LoadAsync(), _browseNavigation?.RefreshFeaturesAsync() ?? Task.CompletedTask);
         Render();
+    }
+
+    private async Task ReloadLocalizedHomeAsync()
+    {
+        await _home.LoadAsync();
+        if (_navigator.Current is Route.Home) Render();
     }
 
     private bool OnKey(uint key)
@@ -414,6 +425,16 @@ public sealed partial class MainWindow
         column.SetMarginStart(20);
         column.SetMarginEnd(20);
 
+        if (_home.HasRankedRails && _home.Featured is { } featured)
+        {
+            column.Append(ExploreHeading(_localizer["home.featured"]));
+            var hero = Adw.Clamp.New();
+            hero.SetMaximumSize(480);
+            hero.SetSizeRequest(400, -1);
+            hero.SetHalign(Gtk.Align.Start);
+            hero.SetChild(BuildCard(featured, containImage: featured.Video.IsUpright));
+            column.Append(hero);
+        }
         if (_liveList.All.Count > 0) AppendLiveRail(column);
         foreach (var rail in _home.Rails)
         {
@@ -424,7 +445,14 @@ public sealed partial class MainWindow
             // English one, and by the last rail the Arabic page sat 27 px higher.
             title.SetSizeRequest(-1, RailHeadingLine);
             title.SetValign(Gtk.Align.Start);
-            column.Append(title);
+            if (_home.HasRankedRails)
+            {
+                var heading = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
+                heading.Append(title);
+                heading.Append(SearchButton(_localizer["home.rank.all"], () => OpenHomeRail(rail)));
+                column.Append(heading);
+            }
+            else column.Append(title);
 
             // One row of RailColumns whole cards that share the width (a short rail keeps the same card size): never a
             // card cut off at the window edge, as a horizontally scrolled rail had.
@@ -445,6 +473,26 @@ public sealed partial class MainWindow
         return page;
     }
 
+    private void OpenHomeRail(RailViewModel rail)
+    {
+        var info = rail.Discovery;
+        switch (info?.Key)
+        {
+            case "trending":
+                _navigator.Push(new Route.Explore());
+                break;
+            case "categories" when info.Category is { } category:
+                _navigator.Push(new Route.Search(new ViewerSearchQuery("", "video", Category: category)));
+                break;
+            case "featured" or "popular":
+                _search?.OpenSite("sections");
+                break;
+            default:
+                _navigator.Push(new Route.Search(new ViewerSearchQuery("", "video", Sort: "date")));
+                break;
+        }
+    }
+
     /// <summary>Cards per home rail: four, sharing the width.</summary>
     private const int RailColumns = 4;
 
@@ -452,7 +500,7 @@ public sealed partial class MainWindow
     /// Latin and Arabic (with any fallback glyph), so a card and a rail are the same height in either language.</summary>
     private const int RailHeadingLine = 36, TitleLine = 32, TitleTextLine = 24, MetaLine = 26;
 
-    private Gtk.Widget BuildCard(VideoCardViewModel card)
+    private Gtk.Widget BuildCard(VideoCardViewModel card, bool containImage = false)
     {
         const int cardMinWidth = 170;
         var box = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
@@ -460,7 +508,7 @@ public sealed partial class MainWindow
 
         var picture = Gtk.Picture.New();
         picture.SetSizeRequest(cardMinWidth, cardMinWidth * 9 / 16);
-        picture.SetContentFit(Gtk.ContentFit.Cover);
+        picture.SetContentFit(containImage ? Gtk.ContentFit.Contain : Gtk.ContentFit.Cover);
         // Full cell width and exactly 16:9 of it, so every card in every rail and language is the same size: the picture's
         // own height-for-width came out 3 px shorter in English than in Arabic, where the row was measured differently.
         picture.SetHexpand(true);

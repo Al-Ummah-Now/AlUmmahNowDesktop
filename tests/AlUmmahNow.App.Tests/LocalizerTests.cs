@@ -84,6 +84,8 @@ public class LocalizerTests
         Assert.Equal("0.1", en.Decimal(0.05));
         var ar = new Localizer("ar");
         Assert.Equal("١٫٢ ألف", ar.Compact(1200));
+        Assert.Equal("١٫٢ مليون", ar.Compact(1_200_000, spellOutMillion: true));
+        Assert.Equal("١٫٢ مليون مشاهدة", ar.Views(1_200_000, spellOutMillion: true));
     }
 
     [Fact]

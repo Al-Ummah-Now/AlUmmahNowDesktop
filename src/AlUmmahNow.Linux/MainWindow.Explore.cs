@@ -112,6 +112,6 @@ public sealed partial class MainWindow
     {
         if (items.Count == 0) return;
         slot.Append(ExploreHeading(label));
-        foreach (var item in items) slot.Append(SearchButton(_search!.Display(item), () => _search.Open(item)));
+        foreach (var item in items) slot.Append(SearchItemButton(item));
     }
 }

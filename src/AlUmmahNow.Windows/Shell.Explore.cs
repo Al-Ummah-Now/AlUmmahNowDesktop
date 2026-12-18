@@ -105,6 +105,6 @@ public sealed partial class Shell
     {
         if (items.Count == 0) return;
         slot.Children.Add(ExploreHeading(label));
-        foreach (var item in items) slot.Children.Add(SearchButton(_search!.Display(item), () => _search.Open(item)));
+        foreach (var item in items) slot.Children.Add(SearchItemButton(item));
     }
 }

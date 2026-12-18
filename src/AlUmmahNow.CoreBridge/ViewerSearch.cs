@@ -8,7 +8,7 @@ namespace AlUmmahNow.CoreBridge
         string? Sort = null, string? Category = null, string? Cursor = null, string? Language = null, string? Date = null, int Limit = 20, string? Duration = null, bool Verified = false, string? ChannelId = null);
 
     public sealed record ViewerSearchItem(string Type, string? Id, LocalizedText Title, string? Subtitle,
-        bool IsShort = false, long? Views = null);
+        bool IsShort = false, long? Views = null, string? ThumbnailUrl = null);
 
     public sealed record ViewerSearchPage(IReadOnlyList<ViewerSearchItem> Items, string? NextCursor);
 

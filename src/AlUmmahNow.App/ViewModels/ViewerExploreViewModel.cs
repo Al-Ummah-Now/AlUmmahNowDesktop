@@ -42,7 +42,7 @@ namespace AlUmmahNow.App.ViewModels
         }
 
         public string CategoryLabel(ExploreCategory item) =>
-            _localizer.Join(item.Title.For(_localizer.Language), _localizer.Compact(item.Count));
+            _localizer.Join(item.Title.For(_localizer.Language), _localizer.Compact(item.Count, spellOutMillion: true));
 
         public void Browse(ExploreCategory item) => _navigator.Push(new Route.Search(
             new ViewerSearchQuery("", "video", Category: item.Value, Language: _language)));

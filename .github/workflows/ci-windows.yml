@@ -111,7 +111,7 @@ jobs:
           } }
           $env:AUN_DEMO_LIVE = ""
           $env:AUN_DEMO_AUTH = "in"; $env:AUN_DEMO_LIVE = "off"
-          foreach ($scene in "channel","events","subscriptions") { foreach ($lang in "ar","en") { foreach ($theme in "light","dark") {
+          foreach ($scene in "channel","events","subscriptions","ranked-home") { foreach ($lang in "ar","en") { foreach ($theme in "light","dark") {
             $name = "$scene-$lang-$theme"
             ./scripts/windows-scenario.ps1 $exe $lang $theme $scene $name $out 5 8 "" -CropWindow
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt") -or -not (Test-Path "$out/$name.png")) { throw "review $name failed" }

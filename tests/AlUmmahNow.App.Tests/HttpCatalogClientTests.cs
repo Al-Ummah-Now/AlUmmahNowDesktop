@@ -91,6 +91,21 @@ public class HttpCatalogClientTests
     }
 
     [Fact]
+    public async Task Discovery_home_preserves_server_order_and_fallback_labels()
+    {
+        var (catalog, handler) = Make("""
+        {"data":{"rails":[{"key":"trending","info":{"label":"new_this_week"},"data":[{"id":"v1","title":"First"}]},
+        {"key":"popular","info":{"label":"featured"},"data":[{"id":"v2","title":"Second"}]},
+        {"key":"new","info":{"label":"latest"},"data":[]}]}}
+        """);
+        var client = new HttpViewerSearchClient(catalog, new Uri("https://api.test"));
+        var rails = await client.HomeRailsAsync("ar", default);
+        Assert.Equal("/api/discovery/home?language=ar&limit=12", handler.Last!.PathAndQuery);
+        Assert.Equal(new[] { "new_this_week", "featured" }, rails.Select(r => r.Label));
+        Assert.Equal("v1", Assert.Single(rails[0].Videos).Id);
+    }
+
+    [Fact]
     public async Task List_builds_query_and_parses_qa_shape()
     {
         var (c, h) = Make("""

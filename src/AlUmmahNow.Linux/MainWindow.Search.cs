@@ -1,6 +1,7 @@
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.CoreBridge;
 
 namespace AlUmmahNow.Linux;
 
@@ -143,7 +144,7 @@ public sealed partial class MainWindow
         {
             ClearSearchBox(results);
             foreach (var item in state.Items)
-                results.Append(SearchButton(_search!.Display(item), () => _search.Open(item)));
+                results.Append(SearchItemButton(item));
             if (state.Loading || state.Failed || state.Items.Count == 0)
                 results.Append(Gtk.Label.New(_localizer[state.Loading ? "viewer.search.loading" :
                     state.Failed ? "viewer.search.error" : "viewer.search.empty"]));
@@ -162,6 +163,31 @@ public sealed partial class MainWindow
     private static void ClearSearchBox(Gtk.Box box)
     {
         while (box.GetFirstChild() is { } child) box.Remove(child);
+    }
+
+    private Gtk.Button SearchItemButton(ViewerSearchItem item)
+    {
+        var button = SearchButton(_search!.Display(item), () => _search.Open(item));
+        if (string.IsNullOrEmpty(item.ThumbnailUrl) || button.GetChild() is not Gtk.Label label) return button;
+        button.SetChild(null);
+        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
+        var thumbnail = Gtk.Picture.New();
+        thumbnail.SetCanShrink(true);
+        thumbnail.SetContentFit(item.IsShort ? Gtk.ContentFit.Contain : Gtk.ContentFit.Cover);
+        var frame = Gtk.Overlay.New();
+        var size = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        size.SetSizeRequest(96, 54);
+        frame.SetChild(size);
+        frame.AddOverlay(thumbnail);
+        frame.SetMeasureOverlay(thumbnail, false);
+        label.SetHexpand(true);
+        label.SetLines(2);
+        label.SetEllipsize(Pango.EllipsizeMode.End);
+        row.Append(frame);
+        row.Append(label);
+        button.SetChild(row);
+        _ = LoadThumbnailAsync(thumbnail, item.ThumbnailUrl);
+        return button;
     }
 
     private static Gtk.Button SearchButton(string text, Action action)

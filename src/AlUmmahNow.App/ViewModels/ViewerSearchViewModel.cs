@@ -33,6 +33,8 @@ namespace AlUmmahNow.App.ViewModels
             _browser = browser;
         }
 
+        public IDiscoveryHomeClient? DiscoveryHome => _client as IDiscoveryHomeClient;
+
         public IViewerBrowseClient? Browse => _client as IViewerBrowseClient;
 
         public IViewerExploreClient? Explore => _client as IViewerExploreClient;
@@ -79,7 +81,7 @@ namespace AlUmmahNow.App.ViewModels
 
         public string Display(ViewerSearchItem item) => _localizer.JoinWrapped(item.Title.For(_localizer.Language),
             item.Type is "video" or "channel" or "playlist" or "post" ? _localizer["viewer.search.kind." + (item.IsShort ? "short" : item.Type)] : null,
-            item.Subtitle, item.Views is { } views ? _localizer.Views(views) : null);
+            item.Subtitle, item.Views is { } views ? _localizer.Views(views, spellOutMillion: true) : null);
 
         public void OpenSite(string path) =>
             _browser.Open(new Uri(_site, _localizer.Language + "/" + path));

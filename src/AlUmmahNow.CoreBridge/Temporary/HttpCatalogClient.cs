@@ -98,10 +98,14 @@ namespace AlUmmahNow.CoreBridge.Temporary
         private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken cancellationToken) =>
             SharedHttpHelper.ParseJson(await GetTextAsync(url, cancellationToken).ConfigureAwait(false));
 
-        private static Video ParseVideo(JsonElement e)
+        internal static Video ParseVideo(JsonElement e)
         {
             var isPublic = e.TryGetProperty("isPublic", out var p) && p.ValueKind == JsonValueKind.True;
             var isLive = e.TryGetProperty("isLive", out var l) && l.ValueKind == JsonValueKind.True;
+            var width = Num(e, "width");
+            var height = Num(e, "height");
+            var shortFlag = e.TryGetProperty("isShort", out var shortValue) && shortValue.ValueKind == JsonValueKind.True;
+            var featured = e.TryGetProperty("isFeatured", out var featuredValue) && featuredValue.ValueKind == JsonValueKind.True;
             return new Video
             {
                 Id = Str(e, "id") ?? "",
@@ -116,6 +120,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 PublishedAt = Date(e, "publishedAt") ?? Date(e, "dateCreated"),
                 Category = Str(e, "category"),
                 IsLive = isLive,
+                IsFeatured = featured,
+                IsUpright = shortFlag || width > 0 && height > 0 && height > width,
                 IsPublic = isPublic,
                 UploadStatus = Str(e, "uploadStatus") ?? "",
                 Chapters = ParseChapters(e),

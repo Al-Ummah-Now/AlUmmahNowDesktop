@@ -5,6 +5,8 @@ using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace AlUmmahNow.Windows;
 
@@ -141,9 +143,8 @@ public sealed partial class Shell
             results.Children.Clear();
             foreach (var item in state.Items)
             {
-                var result = SearchButton(_search!.Display(item), () => _search.Open(item));
+                var result = SearchItemButton(item);
                 result.HorizontalAlignment = HorizontalAlignment.Stretch;
-                result.HorizontalContentAlignment = HorizontalAlignment.Left;
                 results.Children.Add(result);
             }
             if (state.Loading || state.Failed || state.Items.Count == 0)
@@ -161,6 +162,32 @@ public sealed partial class Shell
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
+    }
+
+    private Button SearchItemButton(ViewerSearchItem item)
+    {
+        var button = SearchButton(_search!.Display(item), () => _search.Open(item));
+        if (!Uri.TryCreate(item.ThumbnailUrl, UriKind.Absolute, out var thumbnail))
+        {
+            button.HorizontalContentAlignment = HorizontalAlignment.Left;
+            return button;
+        }
+        var label = (TextBlock)button.Content;
+        button.Content = null;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var row = new Grid { ColumnSpacing = 12 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.Children.Add(new Image
+        {
+            Source = new BitmapImage(thumbnail), Width = 96, Height = 54,
+            Stretch = item.IsShort ? Stretch.Uniform : Stretch.UniformToFill
+        });
+        Grid.SetColumn(label, 1);
+        row.Children.Add(label);
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        button.Content = row;
+        return button;
     }
 
     private static Button SearchButton(string label, Action action)

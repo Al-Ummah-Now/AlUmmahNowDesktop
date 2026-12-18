@@ -116,7 +116,7 @@ jobs:
               test -s "artifacts/review/$name.png"
             done
           done
-          for scene in channel events subscriptions; do
+          for scene in channel events subscriptions ranked-home; do
             for lang in ar en; do
               for theme in light dark; do
                 name="$scene-$lang-$theme"
@@ -125,7 +125,7 @@ jobs:
               done
             done
           done
-          test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = 26
+          test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = 30
           cp artifacts/linux/watch-*.png artifacts/review/
       - name: Live scenarios (fixture streams; every page in both languages and modes when run by hand)
         env:

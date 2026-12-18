@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,13 +14,26 @@ namespace AlUmmahNow.App.Demo
             bool shortVideo = false, long? views = null) => new(type, id,
                 new LocalizedText(en, new Dictionary<string, string> { ["ar"] = ar }), null, shortVideo, views);
 
-        private static readonly ViewerSearchItem[] Items =
+        private static readonly ViewerSearchItem[] Fixtures =
         {
-            Item("video", "demo-01", "Morning recitation", "تلاوة الصباح", views: 18400),
+            Item("video", "demo-v1", "Surah Al-Mulk, full recitation", "سورة الملك كاملة", views: 18400),
             Item("channel", "demo-channel", "Recitation and reflection", "تلاوة وتدبر"),
             Item("playlist", "demo-playlist", "Selected recitations", "تلاوات مختارة"),
-            Item("video", "demo-02", "A minute of recitation", "دقيقة من التلاوة", shortVideo: true, views: 1245000)
+            Item("video", "demo-v4", "The meaning of Al-Fatiha", "معاني سورة الفاتحة", shortVideo: true, views: 1245000)
         };
+
+        private readonly ViewerSearchItem[] Items;
+
+        public DemoViewerSearchClient(string? folder, string? language)
+        {
+            Items = Fixtures.Select((item, index) =>
+            {
+                if (string.IsNullOrEmpty(folder) || item.Type != "video") return item;
+                var path = Path.Combine(folder!, "thumb-" + (index == 0 ? "1" : "4")
+                    + (language == "ar" ? ".ar.jpg" : ".jpg"));
+                return File.Exists(path) ? item with { ThumbnailUrl = new Uri(Path.GetFullPath(path)).AbsoluteUri } : item;
+            }).ToArray();
+        }
 
         public Task<ViewerExplorePage> ExploreAsync(string? language, CancellationToken cancellationToken) =>
             Task.FromResult(new ViewerExplorePage(

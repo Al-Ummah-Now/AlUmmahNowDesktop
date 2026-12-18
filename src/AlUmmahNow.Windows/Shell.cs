@@ -1,3 +1,4 @@
+using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.Contrast;
 using System.ComponentModel;
@@ -68,13 +69,18 @@ public sealed partial class Shell
         _session = session;
         _settings = settings;
         _store = store;
-        Home = new HomeViewModel(catalog, localizer, navigator);
+        var discovery = DemoHooks.RankedHome(catalog) ?? search?.DiscoveryHome;
+        Home = new HomeViewModel(catalog, localizer, navigator, discovery);
         navigator.Changed += (_, _) =>
         {
             Render();
             if (navigator.Current is not Route.Watch && navigator.Current is not Route.Live) CrashLog.Observe(RefreshLiveAsync(), "refresh viewer live streams");
         };
-        localizer.LanguageChanged += (_, _) => Render();
+        localizer.LanguageChanged += (_, _) =>
+        {
+            Render();
+            if (discovery != null) CrashLog.Observe(ReloadLocalizedHomeAsync(), "reload localized home rails");
+        };
         // Every brush follows high contrast itself: no box behind a text on a highlight
         _root.HighContrastAdjustment = ElementHighContrastAdjustment.None;
         AddKey(VirtualKey.Space, () => Watch?.TogglePlay());
@@ -94,6 +100,12 @@ public sealed partial class Shell
         Render();
         await Task.WhenAll(Home.LoadAsync(), LiveList.LoadAsync(), _browseNavigation?.RefreshFeaturesAsync() ?? Task.CompletedTask);
         Render();
+    }
+
+    private async Task ReloadLocalizedHomeAsync()
+    {
+        await Home.LoadAsync();
+        if (_navigator.Current is Route.Home) Render();
     }
 
     private void AddKey(VirtualKey key, Action action)
@@ -401,10 +413,21 @@ public sealed partial class Shell
         }
 
         var column = new StackPanel { Spacing = 20, Padding = new Thickness(20, 8, 20, 24) };
+        if (Home.HasRankedRails && Home.Featured is { } featured)
+        {
+            column.Children.Add(ExploreHeading(_localizer["home.featured"]));
+            var hero = BuildCard(featured, containImage: featured.Video.IsUpright);
+            hero.MaxWidth = 480;
+            column.Children.Add(hero);
+        }
         if (LiveList.All.Count > 0) AppendLiveRail(column);
         foreach (var rail in Home.Rails)
         {
-            column.Children.Add(new TextBlock { Text = rail.Title, FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            heading.Children.Add(new TextBlock { Text = rail.Title, FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            if (Home.HasRankedRails)
+                heading.Children.Add(SearchButton(_localizer["home.rank.all"], () => OpenHomeRail(rail)));
+            column.Children.Add(heading);
             // One row of RailColumns whole cards that share the width (a short rail keeps the same card size): never a
             // card cut off at the window edge, as a horizontally scrolled rail had.
             var grid = new Grid { ColumnSpacing = 14 };
@@ -423,13 +446,33 @@ public sealed partial class Shell
         return new ScrollViewer { Content = column };
     }
 
+    private void OpenHomeRail(RailViewModel rail)
+    {
+        var info = rail.Discovery;
+        switch (info?.Key)
+        {
+            case "trending":
+                _navigator.Push(new Route.Explore());
+                break;
+            case "categories" when info.Category is { } category:
+                _navigator.Push(new Route.Search(new ViewerSearchQuery("", "video", Category: category)));
+                break;
+            case "featured" or "popular":
+                _search?.OpenSite("sections");
+                break;
+            default:
+                _navigator.Push(new Route.Search(new ViewerSearchQuery("", "video", Sort: "date")));
+                break;
+        }
+    }
+
     /// <summary>Cards per home rail: four, sharing the width.</summary>
     private const int RailColumns = 4;
 
-    private FrameworkElement BuildCard(VideoCardViewModel card)
+    private FrameworkElement BuildCard(VideoCardViewModel card, bool containImage = false)
     {
         var panel = new StackPanel { Spacing = 4 };
-        var image = new Image { Height = 146, Stretch = Stretch.UniformToFill };
+        var image = new Image { Height = 146, Stretch = containImage ? Stretch.Uniform : Stretch.UniformToFill };
         // 16:9 at the card's width (the cards share the rail's width).
         panel.SizeChanged += (_, e) => image.Height = e.NewSize.Width * 9 / 16;
         if (!string.IsNullOrEmpty(card.ThumbnailUrl)) image.Source = new BitmapImage(new Uri(card.ThumbnailUrl));

@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace AlUmmahNow.CoreBridge.Temporary
 {
-    public sealed class HttpViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient
+    public sealed class HttpViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IDiscoveryHomeClient
     {
         private readonly ICatalogClient _catalog;
         private readonly Uri _api;
@@ -57,7 +57,32 @@ namespace AlUmmahNow.CoreBridge.Temporary
             var subtitle = type == "channel" ? String(payload, "handle") : String(payload, "channelName");
             var isShort = payload.TryGetProperty("isShort", out var format) && format.ValueKind == JsonValueKind.True;
             long? views = ReadCount(payload, "views");
-            return new ViewerSearchItem(type, id, title, subtitle, isShort, views);
+            var thumbnail = String(payload, type == "channel" ? "avatarUrl" : "thumbnailUrl");
+            if (string.IsNullOrWhiteSpace(thumbnail) && payload.TryGetProperty("cover", out var cover))
+                thumbnail = String(cover, "thumbnailUrl");
+            if (!Uri.TryCreate(thumbnail, UriKind.Absolute, out var image) || image.Scheme != Uri.UriSchemeHttps)
+                thumbnail = null;
+            return new ViewerSearchItem(type, id, title, subtitle, isShort, views, thumbnail);
+        }
+
+        public async Task<IReadOnlyList<DiscoveryHomeRail>> HomeRailsAsync(string language, CancellationToken cancellationToken)
+        {
+            using var doc = await GetAsync("/api/discovery/home", cancellationToken,
+                ("language", language), ("limit", "12")).ConfigureAwait(false);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("data", out var data)) throw new CatalogException("Invalid home discovery response");
+            var rails = new List<DiscoveryHomeRail>();
+            foreach (var rail in Rows(data, "rails"))
+            {
+                var key = String(rail, "key");
+                if (key is not ("featured" or "trending" or "new" or "popular" or "categories")
+                    || !rail.TryGetProperty("info", out var info) || String(info, "label") is not { } label) continue;
+                var videos = Rows(rail, "data").Where(row => !string.IsNullOrEmpty(String(row, "id")))
+                    .Select(HttpCatalogClient.ParseVideo).ToArray();
+                if (videos.Length > 0)
+                    rails.Add(new DiscoveryHomeRail(key, label, String(rail, "category"), MapTitle(rail, "categoryLabel"), videos));
+            }
+            return rails;
         }
 
         public async Task<ViewerExplorePage> ExploreAsync(string? language, CancellationToken cancellationToken)

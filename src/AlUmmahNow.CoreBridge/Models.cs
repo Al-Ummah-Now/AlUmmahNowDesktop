@@ -49,6 +49,8 @@ namespace AlUmmahNow.CoreBridge
         public DateTimeOffset? PublishedAt { get; set; }
         public string? Category { get; set; }
         public bool IsLive { get; set; }
+        public bool IsFeatured { get; set; }
+        public bool IsUpright { get; set; }
         public bool IsPublic { get; set; }
         public string UploadStatus { get; set; } = "";
         public IReadOnlyList<Chapter> Chapters { get; set; } = Array.Empty<Chapter>();

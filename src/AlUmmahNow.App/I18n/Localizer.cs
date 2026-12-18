@@ -175,13 +175,13 @@ namespace AlUmmahNow.App.I18n
         /// (100, any decimal) the singular («١٠٠ ألف», «١٫٥ ألف»). Millions are always «{n} م»
         /// («١ م», «١٫٢ م»; owner 2026-11-21).
         /// </summary>
-        public string Compact(double value)
+        public string Compact(double value, bool spellOutMillion = false)
         {
             var abs = Math.Abs(value);
             if (abs < 1_000) return Decimal(value);
             var sign = value < 0 ? "-" : "";
             var (key, number) = Scaled((long)Math.Floor(abs));
-            return sign + Format("num." + key, number);
+            return sign + CompactScale(key, number, spellOutMillion);
         }
 
         /// <summary>
@@ -192,16 +192,21 @@ namespace AlUmmahNow.App.I18n
         /// («١٢ ألف مشاهدة», «١٫٣ ألف مشاهدة»); millions
         /// «١٫٢ م مشاهدة» / "1K views", "1.3K views", "1.2M views".
         /// </summary>
-        public string Views(long count)
+        public string Views(long count, bool spellOutMillion = false)
         {
             if (count < 0) count = 0;
             if (count < 1_000) return Format("views." + PluralCategory(count), Number(count));
             var (key, number) = Scaled(count);
-            if (key.EndsWith("_one", StringComparison.Ordinal) || key.EndsWith("_two", StringComparison.Ordinal))
+            if (!(spellOutMillion && IsRtl && key.StartsWith("million", StringComparison.Ordinal))
+                && (key.EndsWith("_one", StringComparison.Ordinal) || key.EndsWith("_two", StringComparison.Ordinal)))
                 return Format("views." + key, number);
             // Before a noun a whole 11–99 is the singular («١٢ ألف مشاهدة»), not the standalone accusative.
-            return Format("views.compact", Format("num." + key.Replace("_tamyiz", ""), number));
+            return Format("views.compact", CompactScale(key.Replace("_tamyiz", ""), number, spellOutMillion));
         }
+
+        private string CompactScale(string key, string number, bool spellOutMillion) =>
+            Format(spellOutMillion && IsRtl && key.StartsWith("million", StringComparison.Ordinal)
+                ? "num.million.spelledOut" : "num." + key, number);
 
         /// <summary>
         /// A count of 1,000 or more truncated to one decimal: the scale key ("thousand", "million_one",
