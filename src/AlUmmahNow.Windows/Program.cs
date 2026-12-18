@@ -108,7 +108,8 @@ public sealed partial class App : Application
         var localizer = new Localizer(settings.Language);
         var navigator = new Navigator();
         var secureStore = new DpapiSecureStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "secure"));
-        IAuthSession authSession = DemoHooks.Auth()
+        var demoAuth = DemoHooks.Auth();
+        IAuthSession authSession = demoAuth
             ?? new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, secureStore, new ShellBrowserLauncher(), localizer["auth.browser.done"]);
         var auth = new AuthViewModel(authSession);
         ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
@@ -143,18 +144,31 @@ public sealed partial class App : Application
         var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowWindows/" + version, authSession, () => localizer.Language) : null;
         IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
         IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
+        var notificationClientFor = NotificationsSession.ClientFactory(http, environment.VideosApi, authSession);
+#if DEMO_HOOKS
+        if (DemoHooks.Demo || demoAuth != null)
+            notificationClientFor = _ => new DemoNotifications(localizer.Language, automation, DemoHooks.FeaturesOff);
+#endif
+        var notifications = new NotificationsSession(auth, () => authSession.Account?.Subject, notificationClientFor, localizer);
+        var browser = new ShellBrowserLauncher();
+        void OpenNotification(NotificationEntry item)
+        {
+            if (!DemoHooks.Demo && NotificationLinks.Link(item.ActionUrl, environment.Site, localizer.Language) is { } link)
+                browser.Open(link);
+        }
         // Act as: one choice in the account menu; card actions send it as the website does
         var identity = new ViewerIdentityViewModel(auth, settings, store, localizer);
         var searchClient = DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession, identity);
         identity.Client = searchClient as IViewerIdentityClient;
         var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
-        var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, libraryApi, duplicatesApi, search,
+        var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, notifications, OpenNotification, libraryApi, duplicatesApi, search,
             DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession)));
         shell.UseIdentity(identity);
         CrashLog.Observe(identity.RefreshAsync(), "load viewer identities");
         var closing = new CancellationTokenSource();
 
         var window = _window = new Window();
+        window.Closed += (_, _) => notifications.Dispose();
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         void ApplyCaptionLanguage()
         {
@@ -239,15 +253,18 @@ public sealed partial class App : Application
                 var title = titleBar.PreferredTheme;
                 var (looked, strays) = SystemBrushes.Strays(shell.Root);
                 pass = pass && (!waitsForLive || WaitingDuringPlayback()) && updateWrong == null && shell.IsBuiltOnce && shell.LiveTitlesAreWhole && wrong.Length == 0 && title == TitleTheme() && strays.Length == 0
+                    && (automation != "notifications-badge" || shell.NotificationsVisible)
+                    && (automation != "notifications-open" || shell.NotificationsInboxLoaded)
                     && (!DemoHooks.ExpectHighContrast || (SystemBrushes.IsHighContrast && looked > 0));
                 var mediaPlayerCreated = player.CreatedPlayer != null;
                 if (automation == "home") pass = pass && !mediaPlayerCreated;
                 if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
                 if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && shell.Watch != null;
+                var notificationLine = automation.StartsWith("notifications-", StringComparison.Ordinal) ? $" notifications={shell.NotificationsCaptureState}" : "";
                 var resultPath = DemoHooks.Result ?? "aun-result.txt";
                 if (player.StartupTrace is { Length: > 0 } trace) File.WriteAllText(resultPath + ".media.txt", trace);
                 File.WriteAllText(resultPath,
-                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole} RESULT {(pass ? "PASS" : "FAIL")}");
+                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole}{notificationLine} RESULT {(pass ? "PASS" : "FAIL")}");
                 player.Stop();
                 Exit();
             };
@@ -271,6 +288,15 @@ public sealed partial class App : Application
             act.Start();
         }
 
+        if (DemoHooks.Demo && automation.StartsWith("notifications-", StringComparison.Ordinal))
+        {
+            await auth.SignInAsync();
+            if (automation == "notifications-open")
+            {
+                await started;
+                ui.TryEnqueue(DispatcherQueuePriority.Low, shell.OpenNotifications);
+            }
+        }
         if (DemoHooks.Demo && automation == "search")
             navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
         else if (DemoHooks.Demo && automation == "explore") navigator.Push(new Route.Explore());

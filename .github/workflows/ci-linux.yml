@@ -23,7 +23,7 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: >-
-            libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox dbus-x11 libglib2.0-bin python3-pyatspi at-spi2-core
+            libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox xcompmgr dbus-x11 libglib2.0-bin python3-pyatspi at-spi2-core
             gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
             gstreamer1.0-libav gstreamer1.0-gtk4 fonts-noto-core libgl1-mesa-dri adwaita-icon-theme libsecret-1-0
       - run: dotnet build src/AlUmmahNow.Linux -c Release
@@ -127,6 +127,38 @@ jobs:
           done
           test "$(cat artifacts/review/*.log | grep -c 'RESULT PASS')" = 30
           cp artifacts/linux/watch-*.png artifacts/review/
+      - name: Viewer notification bell review frames
+        env:
+          GDK_BACKEND: x11
+          GSK_RENDERER: cairo
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          AUN_DEMO: "1"
+          AUN_DEMO_AUTH: in
+          AUN_DEMO_LIVE: "off"
+          AUN_SHOT_AFTER: "6"
+          AUN_EXIT_AFTER: "9"
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/notifications
+          export AUN_DEMO_THUMBS=$PWD/tests/fixtures/viewer-thumbs
+          for lang in en ar; do
+            for theme in dark light; do
+              for size in 1440x900 1024x820; do
+                for state in badge open; do
+                  scene=notifications-$state
+                  name=linux-viewer-$scene-$lang-$theme-$size
+                  AUN_WINDOW_SIZE=$size dbus-run-session -- xvfb-run -a -s "-screen 0 ${size}x24" scripts/linux-scenario.sh "$lang" "$theme" "$scene" "$name" artifacts/notifications 2>&1 | tee "artifacts/notifications/$name.log"
+                  grep -q 'RESULT PASS' "artifacts/notifications/$name.log"
+                  test -s "artifacts/notifications/$name.png"
+                done
+              done
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-viewer-notifications
+          path: artifacts/notifications/
       - name: Live scenarios (fixture streams; every page in both languages and modes when run by hand)
         env:
           AUN_DEMO_TODAY: "2026-11-21"

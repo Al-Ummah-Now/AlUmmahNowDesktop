@@ -5,6 +5,10 @@ lang=$1 theme=$2 automation=$3 name=$4 out=$5
 export AUN_LANG=$lang AUN_THEME=$theme AUN_AUTOMATION=$automation AUN_EXIT_AFTER=${AUN_EXIT_AFTER:-24}
 export XDG_CONFIG_HOME=$(mktemp -d)
 openbox &
+# Notification popovers use alpha corners on composited desktops.
+if [[ $automation == notifications-* ]] && command -v xcompmgr >/dev/null; then
+  xcompmgr -n &
+fi
 sleep 2
 dotnet src/AlUmmahNow.Linux/bin/Release/net9.0/alummahnow.dll &
 app=$!

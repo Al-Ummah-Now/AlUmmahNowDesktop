@@ -1,3 +1,5 @@
+using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.Notifications;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.Contrast;
 using System.Runtime.InteropServices;
@@ -32,6 +34,30 @@ internal sealed class StudioWindow
     private static readonly Logger Logger = Log.For("ui");
     private const double SidebarWidth = 264;
     private const double RailWidth = 72;
+
+    private readonly Grid _headerRow = new() { Padding = new Thickness(14, 0, 0, 0) };
+
+    public void AttachNotifications(NotificationsSession notifications, Action<AlUmmahNow.CoreBridge.NotificationEntry> open)
+    {
+        var button = HistoryButton("\uEA8F", _l["notifications.title"], _l["notifications.title"], "NotificationsBell", "", null);
+        button.Width = 64;
+        button.Margin = new Thickness(4, 0, 6, 0);
+        button.HorizontalAlignment = HorizontalAlignment.Right;
+        button.VerticalAlignment = VerticalAlignment.Center;
+        button.IsEnabled = true;
+        _notifications = new NotificationsView(button, notifications, _l, open);
+        Grid.SetColumn(button, 2);
+        _headerRow.Children.Add(button);
+        button.SizeChanged += (_, _) => UpdatePassthrough();
+        notifications.Changed += UpdatePassthrough;
+    }
+
+    private NotificationsView? _notifications;
+    public bool NotificationsVisible => _notifications?.Button.Visibility == Visibility.Visible;
+    public bool NotificationsInboxLoaded => _notifications?.IsInboxLoaded == true;
+    public bool CanOpenNotifications => _notifications?.CanShow == true;
+    public string NotificationsCaptureState => _notifications?.CaptureState ?? "missing";
+    public void OpenNotifications() => _notifications?.Show();
 
     private readonly Localizer _l;
     private readonly StudioShellViewModel _shell;
@@ -309,7 +335,7 @@ internal sealed class StudioWindow
     private void BuildTitleBar()
     {
         _titleBar.Children.Add(LanternGlass.NightBand(_header));
-        var row = new Grid { Padding = new Thickness(14, 0, 0, 0) };
+        var row = _headerRow;
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -346,7 +372,7 @@ internal sealed class StudioWindow
     /// with the reading direction (in Arabic Back points right). Disabled, the arrow is the icon colour at 40 % alpha,
     /// and the system's GrayText in high contrast: no opacity, which high contrast does not allow.
     /// </summary>
-    private Button HistoryButton(string glyph, string name, string tip, string id, string keys, Action click)
+    private Button HistoryButton(string glyph, string name, string tip, string id, string keys, Action? click)
     {
         var h = _header;
         var clear = new SolidColorBrush(Colors.Transparent);
@@ -376,7 +402,7 @@ internal sealed class StudioWindow
         AutomationProperties.SetAutomationId(button, id);
         AutomationProperties.SetAcceleratorKey(button, keys);
         ToolTipService.SetToolTip(button, tip);
-        button.Click += (_, _) => click();
+        if (click != null) button.Click += (_, _) => click();
         return button;
     }
 
@@ -504,6 +530,7 @@ internal sealed class StudioWindow
         var rects = new List<global::Windows.Graphics.RectInt32>();
         // Only what is shown takes clicks: on the sign-in screen the search, Back and Forward are hidden and the band drags.
         var shown = _search.Visibility == Visibility.Visible ? new FrameworkElement[] { _search, _back, _forward } : Array.Empty<FrameworkElement>();
+        if (_notifications?.Button is { Visibility: Visibility.Visible } bell) shown = shown.Append(bell).ToArray();
         foreach (var element in shown)
         {
             if (element is not { ActualWidth: > 0 } || element.XamlRoot == null) continue;

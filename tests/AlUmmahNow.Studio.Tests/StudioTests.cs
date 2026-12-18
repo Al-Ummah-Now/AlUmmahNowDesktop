@@ -34,6 +34,8 @@ public class EncodeTests
         public List<string> Tried = new();
         public IReadOnlyList<EncoderChoice> Encoders = new[] { new EncoderChoice("hw", EncoderKind.Hardware), new EncoderChoice("sw", EncoderKind.Software) };
         public TaskCompletionSource? Gate;
+        public TaskCompletionSource? SoftwareGate;
+        public TaskCompletionSource SoftwareStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>Does not look at being cancelled.</summary>
         public TaskCompletionSource? Stuck { get; init; }
@@ -52,6 +54,11 @@ public class EncodeTests
         {
             Tried.Add(e.Name);
             HasBegun.TrySetResult();
+            if (e.Kind == EncoderKind.Software)
+            {
+                SoftwareStarted.TrySetResult();
+                if (SoftwareGate != null) await SoftwareGate.Task.WaitAsync(ct);
+            }
             if (Silent.Contains(e.Name)) await Task.Delay(Timeout.Infinite, ct);
             if (SlowAfterStart.TryGetValue(e.Name, out var slow))
             {
@@ -71,10 +78,20 @@ public class EncodeTests
     [Fact]
     public async Task Hardware_failure_falls_back_to_software()
     {
-        var b = new Backend { Failing = { "hw" } };
+        var b = new Backend { Failing = { "hw" }, SoftwareGate = new TaskCompletionSource() };
         var q = new EncodeQueue(b);
         var job = q.Add(R);
-        await q.WhenIdleAsync();
+        await b.SoftwareStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            Assert.Equal(EncodeStatus.Running, job.Status);
+            Assert.Null(job.Error);
+        }
+        finally
+        {
+            b.SoftwareGate.SetResult();
+        }
+        await q.WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(EncodeStatus.Completed, job.Status);
         Assert.Equal("sw", job.UsedEncoder!.Name);
         Assert.Equal(new[] { "hw", "sw" }, b.Tried);

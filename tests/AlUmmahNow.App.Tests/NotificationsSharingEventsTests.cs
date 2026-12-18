@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
@@ -92,6 +93,117 @@ public class NotificationsSharingEventsTests
         Assert.Equal("\u206812:00 AM\u2069", en.MinuteOfDay(0));
         Assert.Equal("\u2068١٢:٣٠ م\u2069", ar.MinuteOfDay(750));
         Assert.Equal("\u206811:59 PM\u2069", en.MinuteOfDay(-1));
+    }
+
+    [Theory]
+    [InlineData("seen", "٣", true)]
+    [InlineData("read", "٩+", false)]
+    public async Task Bell_localizes_counts_and_applies_the_server_menu_open_mode(string mode, string badge, bool remainsUnread)
+    {
+        var counts = $$"""{"unreadCount":12,"unseenCount":3,"menuOpen":"{{mode}}"}""";
+        var seen = $$$"""{"result":{"unreadCount":{{{(remainsUnread ? 12 : 11)}}},"unseenCount":0,"menuOpen":"{{{mode}}}"}}""";
+        var paths = new List<string>();
+        using var http = new HttpClient(new StubHandler(req =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            paths.Add(path);
+            return path switch
+            {
+                "/api/notifications/unread-count" => counts,
+                "/api/me/features" => """{"features":{"quietHours":false}}""",
+                "/api/notifications" => """{"result":{"items":[{"id":"n1","notificationKey":"uploadReady","actionUrl":"/studio/video/v1/edit"}]}}""",
+                "/api/notifications/seen" => seen,
+                "/api/notifications/read" => """{"result":{"unreadCount":11,"unseenCount":0}}""",
+                _ => throw new InvalidOperationException(path),
+            };
+        }));
+        var l = new Localizer("ar");
+        using var vm = new NotificationsViewModel(new HttpNotificationsClient(http, new Uri("https://example.test"), _ => Task.FromResult<string?>("tok")), l);
+        Assert.False(vm.IsAvailable);
+        await vm.RefreshBadgeAsync();
+        Assert.True(vm.IsAvailable);
+        Assert.True(vm.HasBadge);
+        Assert.Equal(badge, vm.BadgeText);
+        Assert.Contains(badge, vm.BellLabel);
+
+        await vm.OpenInboxAsync();
+        Assert.Equal(remainsUnread, vm.HasUnread);
+        Assert.Equal(!remainsUnread, vm.HasBadge);
+        var row = Assert.Single(vm.Items);
+        Assert.Equal("/studio/video/v1/edit", row.ActionUrl);
+        Assert.Equal(remainsUnread ? vm.TitleFor(row) + "، غير مقروء" : vm.TitleFor(row), vm.AccessibleTitleFor(row));
+        await vm.MarkReadAsync(row);
+        Assert.False(vm.HasUnread);
+        var read = Assert.Single(vm.Items);
+        Assert.Equal(row.ActionUrl, read.ActionUrl);
+        Assert.Equal(vm.TitleFor(read), vm.AccessibleTitleFor(read));
+        Assert.Equal(remainsUnread, paths.Contains("/api/notifications/read"));
+    }
+
+    [Fact]
+    public async Task Bell_is_hidden_when_the_notifications_endpoint_is_unavailable()
+    {
+        using var http = new HttpClient(new StatusStubHandler(_ => (HttpStatusCode.ServiceUnavailable, "{\"error\":\"notifications_unavailable\"}")));
+        using var vm = new NotificationsViewModel(new HttpNotificationsClient(http, new Uri("https://example.test"), _ => Task.FromResult<string?>("tok")), new Localizer("en"));
+        await vm.RefreshBadgeAsync();
+        Assert.False(vm.IsAvailable);
+        Assert.False(vm.HasBadge);
+    }
+
+    [Fact]
+    public async Task Shared_notification_session_only_loads_an_inbox_for_the_signed_in_account()
+    {
+        var account = new NotificationAccount();
+        using var http = new HttpClient(new StubHandler(_ => """{"unreadCount":4,"unseenCount":4}"""));
+        var requests = new List<string>();
+        using var session = new NotificationsSession(account, () => account.Id, id =>
+        {
+            requests.Add(id);
+            return new HttpNotificationsClient(http, new Uri("https://example.test"), _ => Task.FromResult<string?>("tok"));
+        }, new Localizer("en"));
+        Assert.Null(session.Inbox);
+        Assert.Empty(requests);
+
+        var available = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Changed += () =>
+        {
+            if (session.Inbox?.IsAvailable == true) available.TrySetResult(true);
+        };
+
+        account.Set("first");
+        await available.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var previousInbox = Assert.IsType<NotificationsViewModel>(session.Inbox);
+        Assert.Equal("4", previousInbox.BadgeText);
+
+        account.Set(null);
+        Assert.Null(session.Inbox);
+        Assert.Equal(new[] { "first" }, requests);
+
+        account.Set("second");
+        Assert.NotSame(previousInbox, session.Inbox);
+        Assert.Equal(new[] { "first", "second" }, requests);
+    }
+
+    [Theory]
+    [InlineData("/en/watch/v?t=8#comment", "https://example.test/ar/watch/v?t=8#comment")]
+    [InlineData("/studio/video/v/edit", "https://example.test/ar/studio/video/v/edit")]
+    [InlineData("//other.test/watch/x", null)]
+    [InlineData("https://example.test.evil.test/ar/watch/x", null)]
+    public void Shared_notification_links_stay_on_the_configured_site(string action, string? expected)
+    {
+        Assert.Equal(expected, NotificationLinks.Link(action, new Uri("https://example.test"), "ar")?.AbsoluteUri);
+    }
+
+    private sealed class NotificationAccount : System.ComponentModel.INotifyPropertyChanged
+    {
+        public string? Id { get; private set; }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+        public void Set(string? id)
+        {
+            Id = id;
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Id)));
+        }
     }
 
     [Fact]

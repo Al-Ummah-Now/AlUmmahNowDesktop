@@ -1,3 +1,4 @@
+using AlUmmahNow.Notifications;
 using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Live;
@@ -22,6 +23,15 @@ public sealed partial class MainWindow
 
     /// <summary>The window's widgets (CI's scenarios look for icons GTK cannot find).</summary>
     public Gtk.Widget Root => _window;
+    private readonly NotificationsView _notifications;
+    private Adw.HeaderBar? _notificationsHeader;
+    internal bool NotificationsVisible => _notifications.Button.GetVisible();
+    internal bool NotificationsInboxLoaded => _notifications.IsInboxLoaded;
+    internal void OpenNotifications()
+    {
+        if (NotificationsVisible) _notifications.Button.Popup();
+    }
+
     private readonly ICatalogClient _catalog;
     private readonly Localizer _localizer;
     private readonly Navigator _navigator;
@@ -41,13 +51,14 @@ public sealed partial class MainWindow
     private readonly UpdateService _updates;
     private readonly ITelemetryService _telemetry;
 
-    public MainWindow(Adw.Application app, ICatalogClient catalog, Localizer localizer, Navigator navigator, GstMediaPlayer player, IMediaSession session, HttpClient http, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null, ViewerSearchViewModel? search = null, IEventsClient? events = null)
+    public MainWindow(Adw.Application app, ICatalogClient catalog, Localizer localizer, Navigator navigator, GstMediaPlayer player, IMediaSession session, HttpClient http, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, ITelemetryService telemetry, NotificationsSession notifications, Action<NotificationEntry> openNotification, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null, ViewerSearchViewModel? search = null, IEventsClient? events = null)
     {
         _updates = updates;
         _search = search;
         _browseNavigation = search != null && events != null ? new ViewerNavigationViewModel(navigator, search, events) : null;
         _telemetry = telemetry;
         _auth = auth;
+        _notifications = new NotificationsView(notifications, localizer, openNotification);
         InitLibrary(libraryApi ?? FailClosedViewerLibraryApi.Instance, duplicatesApi ?? FailClosedViewerLibraryApi.Instance);
         _live = live;
         _shortLinkHost = shortLinkHost;
@@ -307,6 +318,17 @@ public sealed partial class MainWindow
         };
         header.PackEnd(language);
 
+        if (_notificationsHeader != null)
+        {
+            _notifications.Close();
+            _notificationsHeader.Remove(_notifications.Button);
+            _notificationsHeader = null;
+        }
+        if (!Updates.IsForced)
+        {
+            header.PackEnd(_notifications.Button);
+            _notificationsHeader = header;
+        }
         if (!Updates.IsForced) header.PackEnd(BuildAccount());
         if (!Updates.IsForced && _navigator.Current is not Route.Settings)
         {

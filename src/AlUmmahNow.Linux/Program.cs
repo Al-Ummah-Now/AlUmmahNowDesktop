@@ -69,7 +69,8 @@ http.DefaultRequestHeaders.UserAgent.ParseAdd("AlUmmahNowLinux/0.1");
 // AUN_DEMO=1: the fixture catalog for review frames and store screenshots (no network, never in a normal launch).
 var localizer = new Localizer(settings.Language);
 var navigator = new Navigator();
-AlUmmahNow.CoreBridge.IAuthSession authSession = DemoHooks.Auth()
+var demoAuth = DemoHooks.Auth();
+AlUmmahNow.CoreBridge.IAuthSession authSession = demoAuth
     ?? new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, new LibSecretStore("alummahnow"), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
 var auth = new AuthViewModel(authSession);
 AlUmmahNow.CoreBridge.ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
@@ -128,16 +129,29 @@ app.OnActivate += async (_, _) =>
     var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowLinux/" + version, authSession, () => localizer.Language) : null;
     IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
     IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
+    var notificationClientFor = NotificationsSession.ClientFactory(http, environment.VideosApi, authSession);
+#if DEMO_HOOKS
+    if (DemoHooks.Demo || demoAuth != null)
+        notificationClientFor = _ => new DemoNotifications(localizer.Language, automation, DemoHooks.FeaturesOff);
+#endif
+    var notifications = new NotificationsSession(auth, () => authSession.Account?.Subject, notificationClientFor, localizer);
+    var browser = new ShellBrowserLauncher();
+    void OpenNotification(NotificationEntry item)
+    {
+        if (!DemoHooks.Demo && NotificationLinks.Link(item.ActionUrl, environment.Site, localizer.Language) is { } link)
+            browser.Open(link);
+    }
     // Act as: one choice in the account menu; card actions send it as the website does
     var identity = new ViewerIdentityViewModel(auth, settings, store, localizer);
     var searchClient = DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession, identity);
     identity.Client = searchClient as IViewerIdentityClient;
     var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
-    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, libraryApi, duplicatesApi, search,
+    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, notifications, OpenNotification, libraryApi, duplicatesApi, search,
         DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession)));
     viewer = window;
     window.UseIdentity(identity);
     _ = identity.RefreshAsync();
+    app.OnShutdown += (_, _) => notifications.Dispose();
     try
     {
         auth.Restore();
@@ -173,7 +187,9 @@ app.OnActivate += async (_, _) =>
                 : DemoHooks.LivePassed(automation, window.LiveList, window.LiveWatch, auth, furthest) is { } asAsked
                 ? asAsked
                 : window.Home.Rails.Count > 0;
-            pass = pass && window.LiveTitlesAreWhole;
+            pass = pass && window.LiveTitlesAreWhole
+                && (automation != "notifications-badge" || window.NotificationsVisible)
+                && (automation != "notifications-open" || window.NotificationsInboxLoaded);
             if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
             if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && window.Watch != null;
             // No icon on screen is GTK's "image missing" page
@@ -201,6 +217,16 @@ app.OnActivate += async (_, _) =>
         });
     }
 
+    if (isDemo && automation.StartsWith("notifications-", StringComparison.Ordinal))
+    {
+        await auth.SignInAsync();
+        if (automation == "notifications-open")
+        {
+            await started;
+            // The final home render replaces the header. Open only after that anchor is laid out.
+            GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_LOW, () => { window.OpenNotifications(); return false; });
+        }
+    }
     if (isDemo && automation == "search")
         navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
     else if (isDemo && automation == "explore") navigator.Push(new Route.Explore());

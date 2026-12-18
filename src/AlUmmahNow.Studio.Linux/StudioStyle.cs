@@ -118,9 +118,10 @@ headerbar.night {{
 }}
 headerbar.night label, headerbar.night .title {{ color: {h.Text.Css}; }}
 headerbar.night .subtitle, headerbar.night .dim-label {{ color: {h.Icon.Css}; opacity: 1; }}
-headerbar.night button, headerbar.night windowcontrols button {{ color: {h.Icon.Css}; background-color: transparent; background-image: none; box-shadow: none; }}
-headerbar.night button:hover, headerbar.night windowcontrols button:hover {{ color: {h.Text.Css}; background-color: {h.Hover.Css}; }}
-headerbar.night button:active, headerbar.night button:checked, headerbar.night windowcontrols button:active {{ color: {h.ActiveText.Css}; background-color: {h.ActiveBackground.Css}; }}
+headerbar.night button:not(.notification-row), headerbar.night windowcontrols button {{ color: {h.Icon.Css}; background-color: transparent; background-image: none; box-shadow: none; }}
+headerbar.night button:not(.notification-row):hover, headerbar.night windowcontrols button:hover {{ color: {h.Text.Css}; background-color: {h.Hover.Css}; }}
+headerbar.night button:not(.notification-row):active, headerbar.night button:not(.notification-row):checked, headerbar.night windowcontrols button:active {{ color: {h.ActiveText.Css}; background-color: {h.ActiveBackground.Css}; }}
+headerbar.night popover.notifications label {{ color: @popover_fg_color; }}
 /* Back and Forward: square icon buttons, dimmed while there is no page to go to (high contrast keeps the shape). */
 headerbar.night .history button {{ min-width: 32px; min-height: 32px; padding: 0; border-radius: 6px; }}
 headerbar.night .history button:disabled {{ color: {h.Icon.Css}; background-color: transparent; opacity: 0.4; }}

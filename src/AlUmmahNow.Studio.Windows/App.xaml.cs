@@ -1,3 +1,4 @@
+using AlUmmahNow.App.ViewModels;
 using Path = System.IO.Path;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Demo;
@@ -182,6 +183,7 @@ public sealed partial class App : Application
         var modelsDir = DemoHooks.ModelsDir is { Length: > 0 } md ? md : Path.Combine(dataRoot, "models");
         // AUN_REAL_MEDIA=1 runs a demo pre-encode on the real encoder and packaging (CI); otherwise demo media is simulated.
         var realMedia = !demo || DemoHooks.RealMedia;
+        Func<string, INotificationsClient> notificationClientFor;
         #if DEMO_HOOKS
         DemoStudioServices? demoLiveServices = null;
         DemoStudioPlaylists? demoPlaylists = null;
@@ -190,6 +192,7 @@ public sealed partial class App : Application
         DemoDuplicatesApi? demoDuplicates = null;
         if (demo)
         {
+            notificationClientFor = _ => new DemoNotifications(localizer.Language, scene, DemoHooks.FeaturesOff);
             var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar", owner: DemoHooks.DemoChannel == "owner", noChannels: scene == "nochannel");
             transport = canned;
             accounts = new DemoAccounts(localizer.Language, canned.Avatar);
@@ -236,6 +239,9 @@ public sealed partial class App : Application
             transport = coreTransport;
             uploadServiceFor = account => new CoreUploadService(core, environment.VideosApi, userAgent, Path.Combine(dataRoot, "uploads"), account);
             var session = new AccountsAuthSession(core);
+            var notificationsHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            notificationsHttp.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+            notificationClientFor = NotificationsSession.ClientFactory(notificationsHttp, environment.VideosApi, session);
             var http = new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language);
             var services = new StudioServicesClient(http);
             commentsApi = new StudioCommentsClient(http);
@@ -312,7 +318,9 @@ public sealed partial class App : Application
 #if DEMO_HOOKS
         var encode = demo && scene == "active"
             ? new EncodeQueue(new AlUmmahNow.Studio.Demo.DemoEncodeBackend("Media Foundation H.264"), AlUmmahNow.Studio.Demo.DemoEncodeBackend.Clock())
-            : new EncodeQueue(new MediaFoundationEncodeBackend());
+            // The headless CI runner tests the real encode with Media Foundation's
+            // software encoder. The queue's hardware fallback has its own tests.
+            : new EncodeQueue(new MediaFoundationEncodeBackend(tryHardware: !automation.StartsWith("encode:", StringComparison.Ordinal)));
 #else
         var encode = new EncodeQueue(new MediaFoundationEncodeBackend());
 #endif
@@ -544,6 +552,15 @@ public sealed partial class App : Application
             window.ShowPage(StudioPages.Videos);
             Ui.Observe(videos.EditAsync(api, ch.Id, id), "EditAsync");
         };
+        var notifications = new NotificationsSession(shell, () => shell.ActiveAccount is { NeedsReauth: false } account ? account.UserId : null, notificationClientFor, localizer);
+        window.AttachNotifications(notifications, item => Ui.Observe(NotificationNavigation.OpenAsync(
+            item, webHost, localizer.Language, shell, window.ShowPage, liveVm.OpenVideo!, async id =>
+            {
+                await liveVm.LoadAsync();
+                if (liveVm.Streams.FirstOrDefault(stream => stream.Id == id) is { } stream)
+                    await liveVm.SelectStreamAsync(stream);
+            }, openBrowser), "notification navigation"));
+        window.Window.Closed += (_, _) => notifications.Dispose();
         var livePage = new LivePage(localizer, liveVm, () => window.Window.Content?.XamlRoot, PickFolderAsync,
             suggested => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggested), localizer["studio.live.obs.fileType"], ".json"));
         var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
@@ -622,7 +639,9 @@ public sealed partial class App : Application
         // Studio screens (E19): the scene's data actually rendered, not only the shell.
         bool SceneOk() => tabName switch
         {
-            StudioPages.Dashboard => dashboardVm.HasLoaded && !dashboardVm.IsLoading,
+            StudioPages.Dashboard => dashboardVm.HasLoaded && !dashboardVm.IsLoading
+                && (scene != "notifications-open" || window.NotificationsInboxLoaded)
+                && (scene != "notifications-badge" || window.NotificationsVisible),
             StudioPages.Live => (scene.StartsWith("highcontrast-", StringComparison.Ordinal) ? scene["highcontrast-".Length..] : scene) switch
             {
                 "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
@@ -817,6 +836,8 @@ public sealed partial class App : Application
                 _ when SettingsScenes.Is(act) => !generalVm.IsLoading && !teamVm.IsLoading && (SettingsScenes.PageOf(act) != StudioPages.General || uploadDefaultsVm.Loaded)
                     && window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0 },
                 "searchfocus" => window.CanFocusSearch,
+                "notifications-open" => window.CanOpenNotifications,
+                "notifications-badge" => window.NotificationsVisible,
                 "pageswitch" => pages.IsVisible(StudioPages.Uploads) && window.PageOnScreen == StudioPages.Uploads,
                 // Once the account's features are in (CI sends them late, as production does: the sidebar is rebuilt then)
                 "sidebar" => shell.State == ShellState.Ready && pages.IsVisible(StudioPages.Uploads) && window.Window.Content is FrameworkElement { IsLoaded: true, ActualHeight: > 0 },
@@ -830,6 +851,7 @@ public sealed partial class App : Application
             {
                 if (act == "accounts") window.OpenAccountMenu();
                 else if (act == "channels") window.OpenChannelPicker();
+                else if (act == "notifications-open") window.OpenNotifications();
                 else if (act == "signout") window.AskSignOut();
                 else if (act == "searchfocus") window.FocusSearch();
                 else if (act == "sidebar") await window.CheckSidebarAsync();
@@ -1130,7 +1152,7 @@ public sealed partial class App : Application
                         && (act != "sidebar" || window.SidebarProblem != null)
                         && (!demo || pages.Current switch
                         {
-                            StudioPages.Dashboard => dashboardVm.HasLoaded && !dashboardVm.IsLoading,
+                            StudioPages.Dashboard => sceneOk,
                             StudioPages.Analytics => !analyticsVm.IsLoading && (act != "analytics-video" || (analyticsVm.IsViewingVideo && !analyticsVm.IsVideoLoading && analyticsVm.VideoAnalytics != null)),
                             StudioPages.Uploads => (string.IsNullOrEmpty(DemoHooks.WatchDir) || uploadsDone)
                                 && (act != "preencode" || ((string.IsNullOrEmpty(DemoHooks.StageDir) || snapshot.Count >= 5) && uploadsDone)),
@@ -1193,9 +1215,10 @@ public sealed partial class App : Application
                 }
 
                 var updateLine = updateScene == null ? "" : $" update={updateScene.Name}:{updateWrong ?? "ok"}";
+                var notificationLine = act.StartsWith("notifications-", StringComparison.Ordinal) ? $" notifications={window.NotificationsCaptureState}" : "";
                 var shotLine = captureShot ? $" settled={settled} switches={switches.Switches} movingSwitches={switches.Moving} timedOut={timedOut} readyMs={Environment.TickCount64 - (placedAt ?? launchedAt)}" : "";
                 var captureLine = captureUpdate ? $" pid={Environment.ProcessId} hwnd={hwnd.ToInt64()} lang={localizer.Language} updatesScrolled={triedUpdateScroll}" : "";
-                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} chips={videos.ChipCount} barOneLine={videos.BarIsOneLine} sidebar='{window.SidebarProblem}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
+                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk}{notificationLine} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} chips={videos.ChipCount} barOneLine={videos.BarIsOneLine} sidebar='{window.SidebarProblem}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
                 if (captureHold)
                 {
                     // Publish the completed validation before letting the capture script release the window.

@@ -10,6 +10,10 @@ export XDG_CONFIG_HOME=$(mktemp -d) XDG_STATE_HOME=$(mktemp -d) AUN_SIMULATE_UPL
 # channel's name). Paint every frame whole.
 export GSK_DEBUG=${GSK_DEBUG:-full-redraw}
 openbox &
+# Notification popovers use alpha corners on composited desktops.
+if [[ $AUN_SCENE == notifications-* ]] && command -v xcompmgr >/dev/null; then
+  xcompmgr -n &
+fi
 sleep 2
 # Xvfb starts the pointer at the screen's centre, over whatever control the layout puts there, and GTK then shows that
 # control's tooltip in the frame. Park it in the bottom corner (the window's edge) before the window opens.

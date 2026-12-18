@@ -6,13 +6,12 @@ using Windows.Storage;
 namespace AlUmmahNow.Studio.WindowsApp;
 
 /// <summary>Encodes through Media Foundation via MediaTranscoder, hardware first.</summary>
-public sealed class MediaFoundationEncodeBackend : IEncodeBackend
+public sealed class MediaFoundationEncodeBackend(bool tryHardware = true) : IEncodeBackend
 {
-    public IReadOnlyList<EncoderChoice> AvailableEncoders() => new[]
-    {
-        new EncoderChoice("mediafoundation-hardware", EncoderKind.Hardware),
-        new EncoderChoice("mediafoundation-software", EncoderKind.Software),
-    };
+    private static readonly EncoderChoice Hardware = new("mediafoundation-hardware", EncoderKind.Hardware);
+    private static readonly EncoderChoice Software = new("mediafoundation-software", EncoderKind.Software);
+
+    public IReadOnlyList<EncoderChoice> AvailableEncoders() => tryHardware ? [Hardware, Software] : [Software];
 
     public async Task EncodeAsync(EncodeRequest request, EncoderChoice encoder, IProgress<double> progress, CancellationToken cancellationToken)
     {
