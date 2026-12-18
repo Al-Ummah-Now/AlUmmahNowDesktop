@@ -22,6 +22,12 @@ namespace AlUmmahNow.App.Navigation
             public AlUmmahNow.CoreBridge.ViewerSearchQuery Query { get; }
         }
 
+        public sealed class Explore : Route
+        {
+            public Explore(string? language = null) => Language = language;
+            public string? Language { get; }
+        }
+
         public sealed class Settings : Route { }
 
         /// <summary>Signed-in viewer library (Watch later and personal playlists).</summary>

@@ -168,6 +168,9 @@ public sealed partial class Shell
             case Route.Settings:
                 content = BuildSettings();
                 break;
+            case Route.Explore exploreRoute when _search?.Explore != null:
+                content = BuildExplore(exploreRoute);
+                break;
             case Route.Search searchRoute when _search != null:
                 content = BuildSearchResults(searchRoute);
                 break;
@@ -226,6 +229,8 @@ public sealed partial class Shell
         }
 
         start.Children.Add(new TextBlock { Text = _localizer["app.name"], FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        if (!Updates.IsForced && _search?.Explore != null)
+            start.Children.Add(SearchButton(_localizer["viewer.explore"], () => _navigator.Push(new Route.Explore())));
         bar.Children.Add(start);
         if (!Updates.IsForced && _search != null)
         {

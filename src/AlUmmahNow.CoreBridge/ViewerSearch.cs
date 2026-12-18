@@ -5,12 +5,24 @@ using System.Threading.Tasks;
 namespace AlUmmahNow.CoreBridge
 {
     public sealed record ViewerSearchQuery(string Text, string? Type = null, string? Format = null,
-        string? Sort = null, string? Category = null, string? Cursor = null);
+        string? Sort = null, string? Category = null, string? Cursor = null, string? Language = null, string? Date = null, int Limit = 20);
 
     public sealed record ViewerSearchItem(string Type, string? Id, LocalizedText Title, string? Subtitle,
         bool IsShort = false, long? Views = null);
 
     public sealed record ViewerSearchPage(IReadOnlyList<ViewerSearchItem> Items, string? NextCursor);
+
+    public sealed record ExploreCategory(string Value, LocalizedText Title, long Count);
+    public sealed record ExploreRail(LocalizedText Title, IReadOnlyList<ViewerSearchItem> Items);
+    public sealed record ViewerExplorePage(IReadOnlyList<ExploreCategory> Categories,
+        IReadOnlyList<ExploreRail> Seasonal, IReadOnlyList<ViewerSearchItem> NewChannels);
+    public sealed record ExploreTrending(string Label, IReadOnlyList<ViewerSearchItem> Videos);
+
+    public interface IViewerExploreClient
+    {
+        Task<ViewerExplorePage> ExploreAsync(string? language, CancellationToken cancellationToken);
+        Task<ExploreTrending> TrendingAsync(string? language, CancellationToken cancellationToken);
+    }
 
     public interface IViewerSearchClient
     {

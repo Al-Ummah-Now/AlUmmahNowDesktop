@@ -168,6 +168,9 @@ public sealed partial class MainWindow
             case Route.Settings:
                 root.Append(BuildSettings());
                 break;
+            case Route.Explore exploreRoute when _search?.Explore != null:
+                root.Append(BuildExplore(exploreRoute));
+                break;
             case Route.Search searchRoute when _search != null:
                 root.Append(BuildSearchResults(searchRoute));
                 break;
@@ -221,6 +224,8 @@ public sealed partial class MainWindow
             header.PackStart(back);
         }
 
+        if (!Updates.IsForced && _search?.Explore != null)
+            header.PackStart(SearchButton(_localizer["viewer.explore"], () => _navigator.Push(new Route.Explore())));
         var language = Gtk.Button.NewWithLabel(_localizer[_localizer.IsRtl ? "settings.language.en" : "settings.language.ar"]);
         language.SetTooltipText(_localizer["settings.language"]);
         language.OnClicked += (_, _) =>

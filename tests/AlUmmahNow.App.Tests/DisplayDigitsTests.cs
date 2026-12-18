@@ -259,6 +259,7 @@ public class DisplayDigitsTests
         ["src/AlUmmahNow.CoreBridge/Studio/StudioProfile.cs"] = "Quran edition id in the request body",
         ["src/AlUmmahNow.CoreBridge/Studio/StudioLayout.cs"] = "search limit and offset on the wire",
         ["src/AlUmmahNow.Studio/Customization/PickerViewModel.cs"] = "the channel list's offset cursor, never shown",
+        ["src/AlUmmahNow.CoreBridge/Temporary/HttpViewerSearchClient.cs"] = "the public Search API limit on the wire",
         ["src/AlUmmahNow.CoreBridge/ShortLinks.cs"] = "short-link URL query values on the wire",
         ["src/AlUmmahNow.CoreBridge/Temporary/HttpCatalogClient.cs"] = "API query values",
         ["src/AlUmmahNow.CoreBridge/Temporary/HttpLiveClient.cs"] = "API query values",

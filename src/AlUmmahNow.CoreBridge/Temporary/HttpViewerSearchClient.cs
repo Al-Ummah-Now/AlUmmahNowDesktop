@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Globalization;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace AlUmmahNow.CoreBridge.Temporary
 {
-    public sealed class HttpViewerSearchClient : IViewerSearchClient
+    public sealed class HttpViewerSearchClient : IViewerSearchClient, IViewerExploreClient
     {
         private readonly ICatalogClient _catalog;
         private readonly Uri _api;
@@ -23,7 +24,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
             using var document = await GetAsync("/api/search", cancellationToken,
                 ("q", query.Text), ("type", query.Type), ("format", query.Format),
                 ("sort", query.Sort), ("category", query.Category), ("cursor", query.Cursor),
-                ("limit", "20")).ConfigureAwait(false);
+                ("language", query.Language), ("date", query.Date), ("limit", query.Limit.ToString(CultureInfo.InvariantCulture))).ConfigureAwait(false);
             var root = document.RootElement;
             var items = new List<ViewerSearchItem>();
             if (!root.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
@@ -37,18 +38,69 @@ namespace AlUmmahNow.CoreBridge.Temporary
                     || !row.TryGetProperty(type, out var payload) || payload.ValueKind != JsonValueKind.Object)
                     continue;
 
-                var field = type switch { "channel" or "playlist" => "name", "post" => "content", _ => "title" };
-                var title = Title(payload, field, type == "playlist" ? "titleLocalized" : field + "Localized");
-
-                var subtitle = type == "channel" ? String(payload, "handle") : String(payload, "channelName");
-                var isShort = payload.TryGetProperty("isShort", out var format) && format.ValueKind == JsonValueKind.True;
-                long? views = payload.TryGetProperty("views", out var count) && count.ValueKind == JsonValueKind.Number
-                    && count.TryGetInt64(out var value) ? value : null;
-                items.Add(new ViewerSearchItem(type, id, title, subtitle, isShort, views));
+                items.Add(ParseItem(type, id!, payload));
             }
 
             return new ViewerSearchPage(items, String(root, "nextCursor"));
         }
+
+        private static ViewerSearchItem ParseItem(string type, string id, JsonElement payload)
+        {
+            var field = type switch { "channel" or "playlist" => "name", "post" => "content", _ => "title" };
+            var title = Title(payload, field, type == "playlist" ? "titleLocalized" : field + "Localized");
+            var subtitle = type == "channel" ? String(payload, "handle") : String(payload, "channelName");
+            var isShort = payload.TryGetProperty("isShort", out var format) && format.ValueKind == JsonValueKind.True;
+            long? views = ReadCount(payload, "views");
+            return new ViewerSearchItem(type, id, title, subtitle, isShort, views);
+        }
+
+        public async Task<ViewerExplorePage> ExploreAsync(string? language, CancellationToken cancellationToken)
+        {
+            using var document = await GetAsync("/api/explore", cancellationToken, ("language", language)).ConfigureAwait(false);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("categories", out _)) throw new CatalogException("Invalid Explore response");
+            var categories = Rows(root, "categories")
+                .Select(row => new ExploreCategory(String(row, "value") ?? "", MapTitle(row, "label"), ReadCount(row, "count") ?? 0))
+                .Where(item => item.Count > 0 && item.Value.Length > 0).ToArray();
+            var seasonal = Rows(root, "seasonal").Select(row => new ExploreRail(MapTitle(row, "title"),
+                ReadItems(row, "videos", "video"))).Where(rail => rail.Items.Count > 0).ToArray();
+            return new ViewerExplorePage(categories, seasonal, ReadItems(root, "newChannels", "channel"));
+        }
+
+        public async Task<ExploreTrending> TrendingAsync(string? language, CancellationToken cancellationToken)
+        {
+            try
+            {
+                using var doc = await GetAsync("/api/trending", cancellationToken, ("period", "week"),
+                    ("limit", "12"), ("language", language)).ConfigureAwait(false);
+                var root = doc.RootElement;
+                var videos = ReadItems(root, "data", "video");
+                var label = root.TryGetProperty("rail", out var rail) ? String(rail, "label") : null;
+                if (videos.Length > 0) return new ExploreTrending(label ?? "trending_this_week", videos);
+            }
+            catch (CatalogException) { }
+            var fallback = await SearchAsync(new ViewerSearchQuery("", "video", Sort: "popular", Date: "month",
+                Language: language, Limit: 12), cancellationToken).ConfigureAwait(false);
+            return new ExploreTrending("popular_this_month", fallback.Items);
+        }
+
+        private static IEnumerable<JsonElement> Rows(JsonElement element, string field) =>
+            element.ValueKind == JsonValueKind.Object && element.TryGetProperty(field, out var list)
+                && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToArray() : Array.Empty<JsonElement>();
+
+        private static ViewerSearchItem[] ReadItems(JsonElement element, string field, string type) =>
+            Rows(element, field).Where(row => !string.IsNullOrEmpty(String(row, "id")))
+                .Select(row => ParseItem(type, String(row, "id")!, row)).ToArray();
+
+        private static long? ReadCount(JsonElement row, string field) =>
+            row.ValueKind == JsonValueKind.Object && row.TryGetProperty(field, out var count)
+                && count.ValueKind == JsonValueKind.Number && count.TryGetInt64(out var value) ? value : null;
+
+        private static LocalizedText MapTitle(JsonElement row, string field) =>
+            row.ValueKind == JsonValueKind.Object && row.TryGetProperty(field, out var map)
+                ? new LocalizedText(String(map, "en") ?? String(map, "ar") ?? "",
+                    new Dictionary<string, string> { ["ar"] = String(map, "ar") ?? "" })
+                : new LocalizedText("");
 
         public async Task<IReadOnlyList<ViewerSearchItem>> SuggestAsync(string text, CancellationToken cancellationToken)
         {

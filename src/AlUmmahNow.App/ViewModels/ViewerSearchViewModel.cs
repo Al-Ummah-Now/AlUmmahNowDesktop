@@ -33,6 +33,8 @@ namespace AlUmmahNow.App.ViewModels
             _browser = browser;
         }
 
+        public IViewerExploreClient? Explore => _client as IViewerExploreClient;
+
         public IReadOnlyList<string> Recent => (IReadOnlyList<string>?)_settings.ViewerRecentSearches ?? Array.Empty<string>();
 
         public void ClearRecent()

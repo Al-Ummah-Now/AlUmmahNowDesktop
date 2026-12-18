@@ -255,6 +255,7 @@ public sealed partial class App : Application
 
         if (DemoHooks.Demo && automation == "search")
             navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
+        else if (DemoHooks.Demo && automation == "explore") navigator.Push(new Route.Explore());
         else if (DemoHooks.Demo && automation == "diagnostics") navigator.Push(new Route.Settings());
         else if (DemoHooks.Demo && (automation == "library" || automation == "library-duplicates"))
         {

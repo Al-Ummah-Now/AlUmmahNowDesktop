@@ -188,6 +188,7 @@ app.OnActivate += async (_, _) =>
 
     if (isDemo && automation == "search")
         navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
+    else if (isDemo && automation == "explore") navigator.Push(new Route.Explore());
     else if (isDemo && automation == "diagnostics") navigator.Push(new Route.Settings());
     else if (isDemo && (automation == "library" || automation == "library-duplicates"))
     {

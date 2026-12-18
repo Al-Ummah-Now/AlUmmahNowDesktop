@@ -104,6 +104,11 @@ jobs:
             ./scripts/windows-scenario.ps1 $exe $lang $theme search $name $out 5 8 "" -CropWindow
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt") -or -not (Test-Path "$out/$name.png")) { throw "review $name failed" }
           } }
+          foreach ($lang in "ar","en") { foreach ($theme in "light","dark") {
+            $name = "explore-$lang-$theme"
+            ./scripts/windows-scenario.ps1 $exe $lang $theme explore $name $out 5 8 "" -CropWindow
+            if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt") -or -not (Test-Path "$out/$name.png")) { throw "review $name failed" }
+          } }
           $env:AUN_DEMO_LIVE = ""
           Copy-Item artifacts/windows/watch-*.png $out
       - name: Live scenarios (fixture streams; every page in both languages and modes when run by hand)
