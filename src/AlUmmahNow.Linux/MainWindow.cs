@@ -16,7 +16,7 @@ namespace AlUmmahNow.Linux;
 /// <summary>Renders the current route. Views are rebuilt on navigation and language change.</summary>
 public sealed partial class MainWindow
 {
-    private const uint KeySpace = 0x20, KeyLeft = 0xff51, KeyRight = 0xff53;
+    private const uint KeySpace = 0x20, KeyLeft = 0xff51, KeyUp = 0xff52, KeyRight = 0xff53, KeyDown = 0xff54;
 
     private readonly Adw.ApplicationWindow _window;
 
@@ -34,14 +34,18 @@ public sealed partial class MainWindow
     private readonly AuthViewModel _auth;
     private readonly PageRenderer _page;
     private WatchViewModel? _watch;
-    private string? _watchId;
+    private Route.Watch? _watchRoute;
+    private string? _watchSubject;
+    private ViewerHistoryRecorder? _historyRecorder;
     private Action? _unbindWatch;
     private readonly UpdateService _updates;
     private readonly ITelemetryService _telemetry;
 
-    public MainWindow(Adw.Application app, ICatalogClient catalog, Localizer localizer, Navigator navigator, GstMediaPlayer player, IMediaSession session, HttpClient http, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null)
+    public MainWindow(Adw.Application app, ICatalogClient catalog, Localizer localizer, Navigator navigator, GstMediaPlayer player, IMediaSession session, HttpClient http, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null, ViewerSearchViewModel? search = null, IEventsClient? events = null)
     {
         _updates = updates;
+        _search = search;
+        _browseNavigation = search != null && events != null ? new ViewerNavigationViewModel(navigator, search, events) : null;
         _telemetry = telemetry;
         _auth = auth;
         InitLibrary(libraryApi ?? FailClosedViewerLibraryApi.Instance, duplicatesApi ?? FailClosedViewerLibraryApi.Instance);
@@ -54,11 +58,18 @@ public sealed partial class MainWindow
         _localizer = localizer;
         _navigator = navigator;
         _player = player;
+        _player.StateChanged += OnQueuePlayerStateChanged;
+        _player.PositionChanged += (_, _) => SampleHistory();
+        _player.StateChanged += (_, _) =>
+        {
+            if (_player.State is PlayerState.Ended or PlayerState.Paused) SampleHistory(flush: true);
+        };
         _session = session;
         _http = http;
         _settings = settings;
         _store = store;
-        _home = new HomeViewModel(catalog, localizer, navigator);
+        var discovery = DemoHooks.RankedHome(catalog) ?? search?.DiscoveryHome;
+        _home = new HomeViewModel(catalog, localizer, navigator, discovery);
         _window = Adw.ApplicationWindow.New(app);
         // Review frames ask for a size ("WIDTHxHEIGHT", AUN_WINDOW_SIZE), such as a full-page capture; else 1280x800.
         var size = (DemoHooks.WindowSize ?? "").Split('x');
@@ -81,8 +92,18 @@ public sealed partial class MainWindow
             Render();
             if (navigator.Current is not Route.Watch && navigator.Current is not Route.Live) _ = RefreshLiveAsync();
         };
-        localizer.LanguageChanged += (_, _) => Render();
-        auth.PropertyChanged += (_, _) => Render();
+        localizer.LanguageChanged += (_, _) =>
+        {
+            Render();
+            if (discovery != null) _ = ReloadLocalizedHomeAsync();
+        };
+        auth.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AuthViewModel.IsSignedIn) && _browseNavigation != null)
+                _ = RefreshEventVisibilityAsync();
+            else
+                Render();
+        };
     }
 
     /// <summary>The update bar, screen and section of the page that is there.</summary>
@@ -91,18 +112,42 @@ public sealed partial class MainWindow
     public HomeViewModel Home => _home;
     public WatchViewModel? Watch => _watch ?? LiveWatch?.Watch;
 
+    private async Task RefreshEventVisibilityAsync()
+    {
+        var refresh = _browseNavigation!.RefreshFeaturesAsync();
+        Render();
+        await refresh;
+        Render();
+    }
+
     public async Task StartAsync()
     {
         ApplyTheme();
         Render();
         _window.Present();
-        await Task.WhenAll(_home.LoadAsync(), _liveList.LoadAsync());
+        await Task.WhenAll(_home.LoadAsync(), _liveList.LoadAsync(), _browseNavigation?.RefreshFeaturesAsync() ?? Task.CompletedTask);
         Render();
+    }
+
+    private async Task ReloadLocalizedHomeAsync()
+    {
+        await _home.LoadAsync();
+        if (_navigator.Current is Route.Home) Render();
     }
 
     private bool OnKey(uint key)
     {
-        if (Watch is not { } watch || _window.GetFocus()?.HasCssClass("caption-credit") == true) return false;
+        var focus = _window.GetFocus();
+        if (Watch is not { } watch || focus is Gtk.Text or Gtk.Entry || focus?.HasCssClass("caption-credit") == true) return false;
+        if (_navigator.Current is Route.PlaybackQueue { IsShorts: true } queue)
+        {
+            if (key == KeyDown) { _ = AdvanceQueueAsync(queue); return true; }
+            if (key == KeyUp)
+            {
+                if (queue.Index > 0) _navigator.Replace(queue.At(queue.Index - 1));
+                return true;
+            }
+        }
         if (key == KeySpace) watch.TogglePlay();
         else if (key is KeyLeft or KeyRight) watch.SkipByArrow(right: key == KeyRight);
         else return false;
@@ -123,6 +168,7 @@ public sealed partial class MainWindow
 
     private void Build()
     {
+        ResetSearchView();
         var direction = _localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
         Gtk.Widget.SetDefaultDirection(direction);
         _window.SetDirection(direction);
@@ -148,62 +194,98 @@ public sealed partial class MainWindow
         }
 
         root.Append(Updates.Bar);
+        if (_searchSuggestions != null) root.Append(_searchSuggestions);
         if (_navigator.Current is not Route.Live) _livePage.Close();
         if (_navigator.Current is not Route.Watch) CloseWatch();
+        Gtk.Widget content;
         switch (_navigator.Current)
         {
             case Route.Watch route:
-                EnsureWatch(route.VideoId);
-                root.Append(BuildWatch(_watch!));
+                EnsureWatch(route);
+                content = route is Route.PlaybackQueue queue
+                    ? BuildQueuePlayer(queue, BuildWatch(_watch!, shorts: queue.IsShorts)) : BuildWatch(_watch!);
                 break;
             case Route.Live route:
-                root.Append(BuildLive(_livePage.Open(route.StreamId)));
+                content = BuildLive(_livePage.Open(route.StreamId));
                 break;
             case Route.LiveList:
-                root.Append(BuildLiveList());
+                content = BuildLiveList();
                 break;
             case Route.Settings:
-                root.Append(BuildSettings());
+                content = BuildSettings();
+                break;
+            case Route.ChannelPost post:
+                var postBody = Gtk.ScrolledWindow.New();
+                postBody.SetChild(ExploreHeading(post.Content.For(_localizer.Language), "body"));
+                content = postBody;
+                break;
+            case Route.Collection when _auth.IsSignedIn && _search?.Collections != null && _browseNavigation != null:
+            case Route.Playlist or Route.Shorts when _search?.Collections != null && _browseNavigation != null:
+            case Route.Channel when _search?.Browse != null && _browseNavigation != null:
+            case Route.Subscriptions when _auth.IsSignedIn && _search?.Browse != null && _browseNavigation != null:
+            case Route.Events when _browseNavigation?.HasEvents == true:
+                content = BuildBrowsePage(_navigator.Current);
+                break;
+            case Route.Explore exploreRoute when _search?.Explore != null:
+                content = BuildExplore(exploreRoute);
+                break;
+            case Route.Search searchRoute when _search != null:
+                content = BuildSearchResults(searchRoute);
                 break;
             case Route.Library libraryRoute:
-                root.Append(BuildLibrary(libraryRoute));
+                content = BuildLibrary(libraryRoute);
                 break;
             default:
-                root.Append(BuildHome());
+                content = BuildHome();
                 break;
         }
 
+        root.Append(_browseNavigation != null ? AddSidebar(content) : content);
         _window.SetContent(root);
     }
 
-    private void EnsureWatch(string id)
+    private void EnsureWatch(Route.Watch route)
     {
-        if (_watch != null && _watchId == id) return;
+        if (_watch != null && ReferenceEquals(_watchRoute, route) && _watchSubject == _auth.Subject) return;
         CloseWatch();
-        _watchId = id;
+        _watchRoute = route;
+        _watchSubject = _auth.Subject;
+        _historyRecorder = _auth.Subject is { } subject && _search?.Collections is { } collections ? new ViewerHistoryRecorder(collections, subject) : null;
         var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer);
         _page.After(() =>
         {
-            if (ReferenceEquals(vm, _watch)) _ = LoadWatchAsync(vm, id);
+            if (ReferenceEquals(vm, _watch)) _ = LoadWatchAsync(vm, route.VideoId, route.ResumeSeconds);
         });
     }
 
-    private async Task LoadWatchAsync(WatchViewModel vm, string id)
+    private async Task LoadWatchAsync(WatchViewModel vm, string id, double resumeSeconds)
     {
-        await vm.LoadAsync(id);
+        await vm.LoadAsync(id, startSeconds: resumeSeconds);
         if (ReferenceEquals(vm, _watch)) Render();
+    }
+
+    private void SampleHistory(bool flush = false)
+    {
+        if (!_auth.IsSignedIn || _watch?.Video is not { } video) return;
+        var duration = _player.Duration > 0 ? _player.Duration : video.DurationSeconds ?? 0;
+        _historyRecorder?.Sample(video.Id, _player.Position, duration, flush);
     }
 
     private void CloseWatch()
     {
+        SampleHistory(flush: true);
+        _historyRecorder = null;
+        _showQueueMessage = null;
         _watch?.Dispose();
         _watch = null;
-        _watchId = null;
+        _watchRoute = null;
+        _watchSubject = null;
     }
 
     private Gtk.Widget BuildHeader()
     {
         var header = Adw.HeaderBar.New();
+        if (!Updates.IsForced && _search != null) header.SetTitleWidget(BuildSearchBox());
         if (_navigator.CanGoBack && !Updates.IsForced)
         {
             var back = Gtk.Button.NewFromIconName(_localizer.IsRtl ? "aun-go-next-symbolic" : "aun-go-previous-symbolic");
@@ -214,6 +296,7 @@ public sealed partial class MainWindow
             header.PackStart(back);
         }
 
+        if (!Updates.IsForced && _browseNavigation != null) header.PackStart(BuildNavigationMenu());
         var language = Gtk.Button.NewWithLabel(_localizer[_localizer.IsRtl ? "settings.language.en" : "settings.language.ar"]);
         language.SetTooltipText(_localizer["settings.language"]);
         language.OnClicked += (_, _) =>
@@ -225,17 +308,6 @@ public sealed partial class MainWindow
         header.PackEnd(language);
 
         if (!Updates.IsForced) header.PackEnd(BuildAccount());
-        if (!Updates.IsForced && _auth.IsSignedIn && _navigator.Current is not Route.Library)
-        {
-            var lib = Gtk.Button.NewWithLabel(_localizer["duplicates.library.title"]);
-            lib.SetTooltipText(_localizer["duplicates.library.title"]);
-            lib.OnClicked += (_, _) =>
-            {
-                _libraryLoaded = false;
-                _navigator.Push(new Route.Library());
-            };
-            header.PackEnd(lib);
-        }
         if (!Updates.IsForced && _navigator.Current is not Route.Settings)
         {
             var settings = Gtk.Button.NewFromIconName("aun-emblem-system-symbolic");
@@ -267,6 +339,8 @@ public sealed partial class MainWindow
             return waiting;
         }
 
+        // Signed in: the acting identity's avatar and the one Act as menu
+        if (_auth.IsSignedIn && BuildIdentityButton() is { } identity) return identity;
         var label = _auth.IsSignedIn ? "auth.signOut" : "auth.signIn";
         var button = Gtk.Button.NewWithLabel(_localizer[label]);
         button.SetTooltipText(_auth.Failed ? _localizer["auth.failed"] : Localizer.Isolate(_auth.AccountName));
@@ -406,6 +480,16 @@ public sealed partial class MainWindow
         column.SetMarginStart(20);
         column.SetMarginEnd(20);
 
+        if (_home.HasRankedRails && _home.Featured is { } featured)
+        {
+            column.Append(ExploreHeading(_localizer["home.featured"]));
+            var hero = Adw.Clamp.New();
+            hero.SetMaximumSize(480);
+            hero.SetSizeRequest(400, -1);
+            hero.SetHalign(Gtk.Align.Start);
+            hero.SetChild(BuildCard(featured, containImage: featured.Video.IsUpright));
+            column.Append(hero);
+        }
         if (_liveList.All.Count > 0) AppendLiveRail(column);
         foreach (var rail in _home.Rails)
         {
@@ -416,7 +500,14 @@ public sealed partial class MainWindow
             // English one, and by the last rail the Arabic page sat 27 px higher.
             title.SetSizeRequest(-1, RailHeadingLine);
             title.SetValign(Gtk.Align.Start);
-            column.Append(title);
+            if (_home.HasRankedRails)
+            {
+                var heading = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
+                heading.Append(title);
+                heading.Append(SearchButton(_localizer["home.rank.all"], () => OpenHomeRail(rail)));
+                column.Append(heading);
+            }
+            else column.Append(title);
 
             // One row of RailColumns whole cards that share the width (a short rail keeps the same card size): never a
             // card cut off at the window edge, as a horizontally scrolled rail had.
@@ -437,6 +528,26 @@ public sealed partial class MainWindow
         return page;
     }
 
+    private void OpenHomeRail(RailViewModel rail)
+    {
+        var info = rail.Discovery;
+        switch (info?.Key)
+        {
+            case "trending":
+                _navigator.Push(new Route.Explore());
+                break;
+            case "categories" when info.Category is { } category:
+                _navigator.Push(new Route.Search(new ViewerSearchQuery("", "video", Category: category)));
+                break;
+            case "featured" or "popular":
+                _search?.OpenSite("sections");
+                break;
+            default:
+                _navigator.Push(new Route.Search(new ViewerSearchQuery("", "video", Sort: "date")));
+                break;
+        }
+    }
+
     /// <summary>Cards per home rail: four, sharing the width.</summary>
     private const int RailColumns = 4;
 
@@ -444,19 +555,20 @@ public sealed partial class MainWindow
     /// Latin and Arabic (with any fallback glyph), so a card and a rail are the same height in either language.</summary>
     private const int RailHeadingLine = 36, TitleLine = 32, TitleTextLine = 24, MetaLine = 26;
 
-    private Gtk.Widget BuildCard(VideoCardViewModel card)
+    private Gtk.Widget BuildCard(VideoCardViewModel card, bool containImage = false)
     {
+        const int cardMinWidth = 170;
         var box = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
-        box.SetSizeRequest(200, -1);
+        box.SetSizeRequest(cardMinWidth, -1);
 
         var picture = Gtk.Picture.New();
-        picture.SetSizeRequest(200, 112);
-        picture.SetContentFit(Gtk.ContentFit.Cover);
+        picture.SetSizeRequest(cardMinWidth, cardMinWidth * 9 / 16);
+        picture.SetContentFit(containImage ? Gtk.ContentFit.Contain : Gtk.ContentFit.Cover);
         // Full cell width and exactly 16:9 of it, so every card in every rail and language is the same size: the picture's
         // own height-for-width came out 3 px shorter in English than in Arabic, where the row was measured differently.
         picture.SetHexpand(true);
         picture.SetValign(Gtk.Align.Start);
-        KeepAspect(picture, 16, 9, 200);
+        KeepAspect(picture, 16, 9, cardMinWidth);
         box.Append(picture);
         _ = LoadThumbnailAsync(picture, card.ThumbnailUrl);
 
@@ -526,7 +638,7 @@ public sealed partial class MainWindow
     }
 
     /// <param name="heading">What stands under the video in place of the title and the channel.</param>
-    private Gtk.Widget BuildWatch(WatchViewModel vm, Gtk.Widget? heading = null)
+    private Gtk.Widget BuildWatch(WatchViewModel vm, Gtk.Widget? heading = null, bool shorts = false)
     {
         if (vm.State == LoadState.Loading) return StateMessage("state.loading", false);
         if (vm.State != LoadState.Content) return StateMessage(vm.State == LoadState.Error ? "state.error" : "state.empty", false);
@@ -560,9 +672,43 @@ public sealed partial class MainWindow
         captionBox.Append(caption);
         captionBox.Append(credit);
         overlay.AddOverlay(captionBox);
-        column.Append(overlay);
+        if (shorts)
+        {
+            var portrait = Gtk.AspectFrame.New(0.5f, 0.5f, 9f / 16f, false);
+            portrait.SetVexpand(true);
+            portrait.SetChild(overlay);
+            portrait.SetHexpand(true);
+            var stage = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
+            stage.SetVexpand(true);
+            stage.Append(portrait);
+            stage.Append(ShortsActions(vm));
+            column.Append(stage);
+        }
+        else column.Append(overlay);
 
-        if (heading != null)
+        if (shorts)
+        {
+            captionBox.SetMarginBottom(128);
+            picture.SetContentFit(Gtk.ContentFit.Cover);
+            var info = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+            info.SetValign(Gtk.Align.End);
+            info.AddCssClass("caption-overlay");
+            info.Append(ExploreHeading(vm.Title, "title-4"));
+            var channelRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+            channelRow.Append(ViewerAvatar(vm.Channel, vm.Video?.ChannelAvatarUrl, 30));
+            var channelName = ExploreHeading(vm.Channel, "shorts-channel");
+            channelName.SetEllipsize(Pango.EllipsizeMode.End);
+            channelName.SetHexpand(true);
+            channelRow.Append(channelName);
+            if (_search?.CardActions != null && vm.Video?.ChannelId is { } channelId)
+                channelRow.Append(SubscribeButton(channelId));
+            info.Append(channelRow);
+            overlay.AddOverlay(info);
+            var click = Gtk.GestureClick.New();
+            click.OnReleased += (_, _) => vm.TogglePlay();
+            picture.AddController(click);
+        }
+        else if (heading != null)
         {
             column.Append(heading);
         }
@@ -630,7 +776,7 @@ public sealed partial class MainWindow
         var tracks = vm.SubtitleTracks.ToList();
         var subtitleLabels = new[] { _localizer["player.subtitles.off"] }.Concat(tracks.Select(t => t.Label)).ToArray();
         controls.Append(BuildSelector("player.subtitles", subtitleLabels, vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1, i => _ = vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1])));
-        column.Append(controls);
+        if (!shorts) column.Append(controls);
         column.Append(chapter);
 
         void Sync(object? s, System.ComponentModel.PropertyChangedEventArgs e)

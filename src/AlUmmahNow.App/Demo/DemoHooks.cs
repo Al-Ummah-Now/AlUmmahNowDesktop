@@ -72,6 +72,12 @@ namespace AlUmmahNow.App.Demo
         /// <summary>The canned catalog of review frames, or null in a normal launch.</summary>
         public static ICatalogClient? Catalog(string language) => Demo ? new DemoCatalogClient(Thumbs, language) : null;
 
+        public static IDiscoveryHomeClient? RankedHome(ICatalogClient catalog) =>
+            Demo && Automation == "ranked-home" ? new DemoDiscoveryHomeClient(catalog) : null;
+
+        public static IViewerSearchClient? ViewerSearch() => Demo ? new DemoViewerSearchClient(Thumbs, Language) : null;
+        public static IEventsClient? ViewerEvents(bool arabic) => Demo ? new DemoViewerEventsClient(arabic) : null;
+
         /// <summary>CI's watch scenario plays a local fixture, never a remote stream.</summary>
         public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) =>
             FixtureMedia is { Length: > 0 } folder ? new FixtureMediaCatalog(catalog, folder, language) : catalog;
@@ -81,7 +87,7 @@ namespace AlUmmahNow.App.Demo
 
         /// <summary>The fixture live streams of review frames, or null in a normal launch.</summary>
         public static ILiveClient? Live(string language) =>
-            V("AUN_DEMO_LIVE") is "1" or "off" ? new DemoLiveClient(FixtureMedia, language, V("AUN_DEMO_LIVE") == "off", V("AUN_DEMO_REMIND") == "fail") : null;
+            V("AUN_DEMO_LIVE") is "1" or "off" ? new DemoLiveClient(FixtureMedia, language, V("AUN_DEMO_LIVE") == "off", V("AUN_DEMO_REMIND") == "fail", Automation == "explore" ? Thumbs : null) : null;
 
         /// <summary>The demo viewer library (Watch later + personal playlists) for review frames, or null in a normal launch.</summary>
         public static DemoViewerLibraryApi? ViewerLibrary(string language)
@@ -142,6 +148,9 @@ namespace AlUmmahNow.App.Demo
         public static string? ExportTo => null;
 
         public static ICatalogClient? Catalog(string language) => null;
+        public static IDiscoveryHomeClient? RankedHome(ICatalogClient catalog) => null;
+        public static IViewerSearchClient? ViewerSearch() => null;
+        public static IEventsClient? ViewerEvents(bool arabic) => null;
         public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) => catalog;
         public static IAuthSession? Auth() => null;
         public static ILiveClient? Live(string language) => null;

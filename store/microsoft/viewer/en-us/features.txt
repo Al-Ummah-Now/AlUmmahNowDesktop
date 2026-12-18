@@ -1,4 +1,6 @@
-Latest and most watched videos, and a row for each category
+Search videos, Shorts, channels and playlists
+Explore trending videos, categories and new channels
+Follow the latest videos from your subscriptions
 Subtitles, chapters, playback speed and quality
 Media keys and Windows media controls
 Sign in with your Al Ummah Now account

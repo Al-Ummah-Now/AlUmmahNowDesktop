@@ -67,6 +67,7 @@ namespace AlUmmahNow.App.Demo
             language == "ar" ? Channels[index % Channels.Length].Ar : Channels[index % Channels.Length].En;
 
         private readonly IReadOnlyList<Video> _videos;
+        internal IReadOnlyList<Video> ReviewVideos => _videos;
 
         /// <param name="now">The moment upload times count back from; defaults to <see cref="DemoClock.Now"/>.</param>
         public DemoCatalogClient(string? thumbnailFolder = null, string language = "ar", DateTimeOffset? now = null)

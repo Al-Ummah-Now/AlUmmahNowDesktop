@@ -34,6 +34,8 @@ Gst.Functions.Init(ref gstArgs);
 
 const string Css = """
     .caption-credit { color: #f7f1e8; background: #093041; font-size: 14px; text-decoration: underline; padding: 1px 4px; min-height: 0; }
+    .viewer-category-art { background-color: #143e4e; color: #f7f1e8; font-size: 34px; border-radius: 8px; }
+    .shorts-channel { color: #f7f1e8; font-size: 14px; }
     .caption-overlay { background-color: rgba(9,48,65,0.82); color: #f7f1e8; padding: 6px 14px; border-radius: 6px; font-size: 20px; }
     /* Not gold in light mode, where it is under 3:1 on the page: the registry's accent is darker there. */
     scale > trough { background-color: alpha(currentColor, 0.55); }
@@ -43,6 +45,8 @@ const string Css = """
     .diagnostics-note { color: @fanous_text_muted; }
     /* The header is dark in both modes. */
     headerbar .dim-label { color: @headerbar_fg_color; }
+    /* Menus opened from the header take the popover colours, light in light mode. */
+    headerbar popover .dim-label { color: @fanous_text_secondary; }
     .aun-badge { border: 1px solid alpha(currentColor, 0.5); border-radius: 999px; padding: 2px 10px; min-height: 18px; font-size: 12px; font-weight: 600; }
     .aun-badge.on-air { background-color: @fanous_primary; color: @fanous_on_primary; border-color: transparent; }
     .aun-pinned { background-color: alpha(currentColor, 0.06); padding: 10px 12px; }
@@ -63,14 +67,14 @@ var exitAfter = DemoHooks.ExitAfter;
 var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 http.DefaultRequestHeaders.UserAgent.ParseAdd("AlUmmahNowLinux/0.1");
 // AUN_DEMO=1: the fixture catalog for review frames and store screenshots (no network, never in a normal launch).
-AlUmmahNow.CoreBridge.ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi);
-// CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
-catalog = DemoHooks.WithFixtureMedia(catalog, settings.Language);
 var localizer = new Localizer(settings.Language);
 var navigator = new Navigator();
 AlUmmahNow.CoreBridge.IAuthSession authSession = DemoHooks.Auth()
     ?? new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, new LibSecretStore("alummahnow"), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
 var auth = new AuthViewModel(authSession);
+AlUmmahNow.CoreBridge.ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
+// CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
+catalog = DemoHooks.WithFixtureMedia(catalog, settings.Language);
 // AUN_DEMO_LIVE=1: fixture streams for review frames and the live scenarios (no network, never in a normal launch).
 AlUmmahNow.CoreBridge.ILiveClient live = DemoHooks.Live(settings.Language) ?? new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
 var coreVersion = CoreRuntime.VersionOrNone();
@@ -124,8 +128,16 @@ app.OnActivate += async (_, _) =>
     var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowLinux/" + version, authSession, () => localizer.Language) : null;
     IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
     IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
-    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, libraryApi, duplicatesApi);
+    // Act as: one choice in the account menu; card actions send it as the website does
+    var identity = new ViewerIdentityViewModel(auth, settings, store, localizer);
+    var searchClient = DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession, identity);
+    identity.Client = searchClient as IViewerIdentityClient;
+    var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
+    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, libraryApi, duplicatesApi, search,
+        DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession)));
     viewer = window;
+    window.UseIdentity(identity);
+    _ = identity.RefreshAsync();
     try
     {
         auth.Restore();
@@ -152,7 +164,9 @@ app.OnActivate += async (_, _) =>
         });
         GLib.Functions.TimeoutAdd(0, (uint)exitAfter * 1000, () =>
         {
-            var pass = automation.StartsWith("watch:", StringComparison.Ordinal)
+            var isPlayback = automation.StartsWith("watch:", StringComparison.Ordinal)
+                || automation is "playlist-player" or "shorts-player";
+            var pass = isPlayback
                 ? furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && window.Watch?.PlaybackFailed == false
                 : automation is "library" or "library-duplicates"
                 ? window.Library.Collections.Count > 0 && (automation != "library-duplicates" || window.Library.ActiveCleanup?.Groups.Count > 0)
@@ -160,6 +174,8 @@ app.OnActivate += async (_, _) =>
                 ? asAsked
                 : window.Home.Rails.Count > 0;
             pass = pass && window.LiveTitlesAreWhole;
+            if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
+            if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && window.Watch != null;
             // No icon on screen is GTK's "image missing" page
             var missingIcons = AlUmmahNow.Updates.Views.Icons.Missing(window.Root);
             pass = pass && missingIcons.Length == 0;
@@ -185,7 +201,51 @@ app.OnActivate += async (_, _) =>
         });
     }
 
-    if (isDemo && automation == "diagnostics") navigator.Push(new Route.Settings());
+    if (isDemo && automation == "search")
+        navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
+    else if (isDemo && automation == "explore") navigator.Push(new Route.Explore());
+    else if (isDemo && automation == "channel") navigator.Push(new Route.Channel("demo-channel"));
+    else if (isDemo && automation == "events")
+    {
+        await started;
+        navigator.Push(new Route.Events());
+    }
+    else if (isDemo && automation is "history" or "liked" or "watch-later")
+    {
+        await auth.SignInAsync();
+        navigator.Push(new Route.Collection(automation switch
+        {
+            "history" => ViewerCollection.History,
+            "liked" => ViewerCollection.Liked,
+            _ => ViewerCollection.WatchLater,
+        }));
+    }
+    else if (isDemo && automation == "playlist") navigator.Push(new Route.Playlist("demo-playlist"));
+    else if (isDemo && automation == "shorts") navigator.Push(new Route.Shorts());
+    else if (isDemo && automation is "shorts-player" or "playlist-player")
+    {
+        var item = new ViewerSearchItem("video", automation == "shorts-player" ? "fixture-short" : "fixture",
+            new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: automation == "shorts-player");
+        navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
+    }
+    else if (isDemo && automation == "sidebar") await auth.SignInAsync();
+    else if (isDemo && automation is "act-as-menu" or "act-as-comment")
+    {
+        await auth.SignInAsync();
+        await identity.RefreshAsync();
+        if (automation == "act-as-comment")
+        {
+            if (identity.Rows.FirstOrDefault(r => r.Id == "demo-acting-channel") is { } channel) identity.Choose(channel);
+            var item = new ViewerSearchItem("video", "fixture-short", new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: true);
+            navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer["viewer.nav.shorts"]), new[] { item }, 0, true));
+        }
+    }
+    else if (isDemo && automation == "subscriptions")
+    {
+        await auth.SignInAsync();
+        navigator.Push(new Route.Subscriptions());
+    }
+    else if (isDemo && automation == "diagnostics") navigator.Push(new Route.Settings());
     else if (isDemo && (automation == "library" || automation == "library-duplicates"))
     {
         await auth.SignInAsync();

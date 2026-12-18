@@ -22,7 +22,7 @@ namespace AlUmmahNow.App.ViewModels
         public string? ThumbnailUrl => Video.ThumbnailUrl;
         public string Duration => Video.DurationSeconds is { } d ? _localizer.Duration(d) : "";
 
-        public string Views => _localizer.Views(Video.Views);
+        public string Views => _localizer.Views(Video.Views, spellOutMillion: true);
 
         /// <summary>
         /// The card's second meta line under the channel: views and duration («١٢٫٨ ألف مشاهدة، ٤:٠٠»). The channel

@@ -121,15 +121,15 @@ namespace AlUmmahNow.App.ViewModels
             if (Quality is { } quality) _player.Open(quality.Url, 0, autoPlay: true);
         }
 
-        public async Task LoadAsync(string videoId, CancellationToken cancellationToken = default)
+        public async Task LoadAsync(string videoId, CancellationToken cancellationToken = default, double startSeconds = 0)
         {
             State = LoadState.Loading;
             PlaybackFailed = false;
             try
             {
-                await ShowAsync(await _catalog.GetVideoAsync(videoId, cancellationToken), null, cancellationToken);
+                await ShowAsync(await _catalog.GetVideoAsync(videoId, cancellationToken), () => startSeconds, cancellationToken);
             }
-            catch (CatalogException)
+            catch (Exception ex) when (ex is CatalogException or AuthRequiredException)
             {
                 State = LoadState.Error;
             }

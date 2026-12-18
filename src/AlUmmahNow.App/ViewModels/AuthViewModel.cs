@@ -20,6 +20,7 @@ namespace AlUmmahNow.App.ViewModels
             _session.AccountChanged += (s, e) => RaiseOnUi();
         }
 
+        public string? Subject => _session.Account?.Subject;
         public bool IsSignedIn => _session.Account != null;
         public string AccountName => _session.Account?.Email ?? "";
 

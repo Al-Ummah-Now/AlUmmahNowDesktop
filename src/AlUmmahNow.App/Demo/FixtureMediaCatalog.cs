@@ -17,9 +17,11 @@ namespace AlUmmahNow.App.Demo
     public sealed class FixtureMediaCatalog : ICatalogClient
     {
         public const string VideoId = "fixture";
+        public const string ShortId = "fixture-short";
 
         private readonly ICatalogClient _inner;
         private readonly string _video;
+        private readonly string _short;
         private readonly string _captions;
         private readonly string _arabicCaptions;
 
@@ -31,6 +33,7 @@ namespace AlUmmahNow.App.Demo
             _language = language;
             var root = Path.GetFullPath(folder);
             _video = new Uri(Path.Combine(root, "watch.mp4")).AbsoluteUri;
+            _short = new Uri(Path.Combine(root, "short.mp4")).AbsoluteUri;
             _captions = new Uri(Path.Combine(root, "watch.vtt")).AbsoluteUri;
             _arabicCaptions = new Uri(Path.Combine(root, "watch.ar.vtt")).AbsoluteUri;
         }
@@ -39,23 +42,30 @@ namespace AlUmmahNow.App.Demo
             _inner.ListVideosAsync(query, cancellationToken);
 
         public Task<Video> GetVideoAsync(string id, CancellationToken cancellationToken = default) =>
-            id == VideoId
+            id is VideoId or ShortId
                 ? Task.FromResult(new Video
                 {
-                    Id = VideoId,
+                    Id = id,
                     // The frames show this page: a real-looking video (its own title card), never "fixture" text.
-                    Title = new LocalizedText("Reflections on Surah Al-Hujurat", new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Hujurat", ["ar"] = "تأملات في سورة الحجرات" }),
+                    Title = new LocalizedText("Reflections on Surah Al-Kahf, part 1", new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Kahf, part 1", ["ar"] = "تأملات في سورة الكهف، الجزء الأول" }),
                     Description = new LocalizedText(""),
                     ChannelName = DemoCatalogClient.ChannelName(2, _language),
-                    PlayUrl = _video,
-                    DurationSeconds = 40,
+                    ChannelId = "demo-channel",
+                    ChannelAvatarUrl = DemoHooks.Thumbs is { } thumbs
+                        ? new Uri(Path.GetFullPath(Path.Combine(thumbs, "channel-avatar.jpg"))).AbsoluteUri : null,
+                    LikesCount = id == ShortId ? 124 : null,
+                    CommentsCount = id == ShortId ? 3 : null,
+                    SharesCount = id == ShortId ? 18 : null,
+                    PlayUrl = id == ShortId ? _short : _video,
+                    DurationSeconds = id == ShortId ? 16 : 40,
+                    IsUpright = id == ShortId,
                     IsPublic = true,
                     UploadStatus = "ready",
                 })
                 : _inner.GetVideoAsync(id, cancellationToken);
 
         public Task<IReadOnlyList<SubtitleTrack>> GetSubtitleTracksAsync(string videoId, CancellationToken cancellationToken = default) =>
-            videoId == VideoId
+            videoId is VideoId or ShortId
                 ? Task.FromResult<IReadOnlyList<SubtitleTrack>>(new[] { new SubtitleTrack("en", "English", _captions, true), new SubtitleTrack("ar", "العربية", _arabicCaptions, false) })
                 : _inner.GetSubtitleTracksAsync(videoId, cancellationToken);
 
@@ -63,7 +73,7 @@ namespace AlUmmahNow.App.Demo
         {
             if (url == _captions || url == _arabicCaptions) return Task.FromResult(File.ReadAllText(new Uri(url).LocalPath));
             // The fixture is a plain MP4, not an HLS master: no renditions to list (Auto only).
-            if (url == _video) return Task.FromException<string>(new CatalogException("fixture video has no renditions"));
+            if (url == _video || url == _short) return Task.FromException<string>(new CatalogException("fixture video has no renditions"));
             return _inner.GetTextAsync(url, cancellationToken);
         }
     }

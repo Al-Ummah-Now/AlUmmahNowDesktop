@@ -1,0 +1,133 @@
+name: Viewer parity frames
+on:
+  push:
+    branches:
+      - feat/viewer-search
+      - feat/viewer-explore
+      - feat/viewer-navigation
+      - feat/viewer-ranked-home
+      - feat/viewer-library-parity
+      - feat/viewer-act-as
+  workflow_dispatch:
+
+concurrency:
+  group: viewer-parity-frames-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frames:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        language: [en, ar]
+        theme: [light, dark]
+        width: [wide, narrow]
+    runs-on: ${{ matrix.os }}
+    env:
+      AUN_DEMO: "1"
+      AUN_DEMO_AUTH: "in"
+      AUN_DEMO_LIVE: "off"
+      AUN_DEMO_TODAY: "2026-12-16"
+      AUN_SHOT_AFTER: "6"
+      AUN_EXIT_AFTER: "9"
+      AUN_WINDOW_SIZE: ${{ matrix.width == 'wide' && '1280x800' || '1024x740' }}
+      GDK_BACKEND: x11
+      GSK_RENDERER: cairo
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      REVIEW_LANG: ${{ matrix.language }}
+      REVIEW_THEME: ${{ matrix.theme }}
+      REVIEW_WIDTH: ${{ matrix.width }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: ./scripts/fetch-core.sh
+        shell: bash
+      - name: Install Linux viewer dependencies
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox dbus-x11 fonts-noto-core libsecret-1-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-gtk4 xcompmgr
+      - name: Select this layer's scenes
+        shell: bash
+        run: |
+          case "$GITHUB_REF_NAME" in
+            feat/viewer-search) scenes="search" ;;
+            feat/viewer-explore) scenes="explore" ;;
+            feat/viewer-navigation) scenes="home subscriptions events channel library-duplicates search" ;;
+            feat/viewer-ranked-home) scenes="ranked-home search explore" ;;
+            feat/viewer-library-parity) scenes="search explore sidebar ranked-home subscriptions events channel library-duplicates history liked watch-later playlist playlist-player shorts shorts-player" ;;
+            feat/viewer-act-as) scenes="act-as-menu act-as-comment" ;;
+            *) exit 1 ;;
+          esac
+          printf 'REVIEW_SCENES=%s\n' "$scenes" >> "$GITHUB_ENV"
+      - name: Capture Linux frames
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          dotnet build src/AlUmmahNow.Linux -c Release
+          mkdir -p artifacts/parity
+          export AUN_DEMO_THUMBS="$PWD/tests/fixtures/viewer-thumbs" AUN_FIXTURE_MEDIA="$PWD/tests/fixtures/watch"
+          read -ra scenes <<< "$REVIEW_SCENES"
+          for scene in "${scenes[@]}"; do
+            name="$scene-$REVIEW_LANG-$REVIEW_THEME-$REVIEW_WIDTH"
+            if [[ "$scene" == explore ]]; then export AUN_DEMO_LIVE=1; else export AUN_DEMO_LIVE=off; fi
+            log="artifacts/parity/$name.log"
+            frame="artifacts/parity/$name.png"
+            # A compositor lets menus and popovers draw their rounded, see-through corners;
+            # without one Xvfb paints an opaque box behind every popover.
+            capture=(dbus-run-session -- xvfb-run -a -s "-screen 0 ${AUN_WINDOW_SIZE}x24"
+              bash -c 'xcompmgr -n & comp=$!; scripts/linux-scenario.sh "$@"; status=$?; kill "$comp" 2>/dev/null; exit "$status"'
+              _ "$REVIEW_LANG" "$REVIEW_THEME" "$scene" "$name" artifacts/parity)
+            "${capture[@]}" 2>&1 | tee "$log"
+            grep -q 'RESULT PASS' "$log"
+            # A delayed Xvfb capture can see only the desktop after the app exits.
+            if [[ ! -s "$frame" ]] || [[ $(identify -format '%k' "$frame") -lt 32 ]]; then
+              rm -f "$frame"
+              AUN_SHOT_AFTER=7 AUN_EXIT_AFTER=16 "${capture[@]}" 2>&1 | tee "$log"
+              grep -q 'RESULT PASS' "$log"
+            fi
+            test -s "$frame"
+            test "$(identify -format '%k' "$frame")" -ge 32
+          done
+      - name: Capture Windows frames
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/set-resolution.ps1 1920 1080
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          if ($bounds.Width -lt 1320 -or $bounds.Height -lt 840) { throw "The desktop cannot fit a wide viewer frame" }
+          $width, $height = $env:AUN_WINDOW_SIZE.Split("x") | ForEach-Object { [int]$_ }
+          dotnet build src/AlUmmahNow.Windows -c Release -p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { throw "Windows viewer build failed" }
+          $exe = (Resolve-Path "src/AlUmmahNow.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNow.exe").Path
+          $out = (New-Item -ItemType Directory -Force artifacts/parity).FullName
+          $env:AUN_DEMO_THUMBS = (Resolve-Path tests/fixtures/viewer-thumbs).Path
+          $env:AUN_FIXTURE_MEDIA = (Resolve-Path tests/fixtures/watch).Path
+          foreach ($scene in $env:REVIEW_SCENES.Split(" ")) {
+            $name = "$scene-$env:REVIEW_LANG-$env:REVIEW_THEME-$env:REVIEW_WIDTH"
+            $env:AUN_DEMO_LIVE = if ($scene -eq "explore") { "1" } else { "off" }
+            $waitForProgress = $scene -in @("playlist-player", "shorts-player")
+            ./scripts/windows-scenario.ps1 $exe $env:REVIEW_LANG $env:REVIEW_THEME $scene $name $out 6 9 "" -CropWindow -WaitForViewerProgress:$waitForProgress
+            if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt") -or -not (Test-Path "$out/$name.png")) {
+              throw "Viewer parity scene $name failed"
+            }
+            $frame = [System.Drawing.Image]::FromFile("$out/$name.png")
+            try {
+              if ([Math]::Abs($width - $frame.Width) -gt 24 -or [Math]::Abs($height - $frame.Height) -gt 24) {
+                throw "Viewer parity scene $name has unexpected bounds $($frame.Width)x$($frame.Height)"
+              }
+            } finally { $frame.Dispose() }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: viewer-parity-${{ runner.os }}-${{ matrix.language }}-${{ matrix.theme }}-${{ matrix.width }}
+          path: artifacts/parity
+          if-no-files-found: error

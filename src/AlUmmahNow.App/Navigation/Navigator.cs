@@ -7,14 +7,87 @@ namespace AlUmmahNow.App.Navigation
     {
         public sealed class Home : Route { }
 
-        public sealed class Watch : Route
+        public class Watch : Route
         {
-            public Watch(string videoId) => VideoId = videoId;
+            public Watch(string videoId, double resumeSeconds = 0)
+            {
+                VideoId = videoId;
+                ResumeSeconds = resumeSeconds;
+            }
+            public double ResumeSeconds { get; }
             public string VideoId { get; }
+        }
+
+        public sealed class PlaybackQueue : Watch
+        {
+            public PlaybackQueue(CoreBridge.LocalizedText title, IReadOnlyList<CoreBridge.ViewerSearchItem> items,
+                int index, bool shorts, string? playlistId = null, string? cursor = null) : base(items[index].Id!)
+            {
+                Title = title;
+                Items = items;
+                Index = index;
+                IsShorts = shorts;
+                PlaylistId = playlistId;
+                Cursor = cursor;
+            }
+
+            public CoreBridge.LocalizedText Title { get; }
+            public IReadOnlyList<CoreBridge.ViewerSearchItem> Items { get; }
+            public int Index { get; }
+            public bool IsShorts { get; }
+            public string? PlaylistId { get; }
+            public string? Cursor { get; }
+            public PlaybackQueue At(int index) => new PlaybackQueue(Title, Items, index, IsShorts, PlaylistId, Cursor);
+        }
+
+        public sealed class Collection : Route
+        {
+            public Collection(CoreBridge.ViewerCollection kind) => Kind = kind;
+            public CoreBridge.ViewerCollection Kind { get; }
+        }
+
+        public sealed class Playlist : Route
+        {
+            public Playlist(string id) => Id = id;
+            public string Id { get; }
+        }
+
+        public sealed class Shorts : Route { }
+
+        public sealed class ChannelPost : Route
+        {
+            public ChannelPost(CoreBridge.LocalizedText content) => Content = content;
+            public CoreBridge.LocalizedText Content { get; }
         }
 
         /// <summary>Everything on air and coming.</summary>
         public sealed class LiveList : Route { }
+
+        public sealed class Search : Route
+        {
+            public Search(AlUmmahNow.CoreBridge.ViewerSearchQuery query) => Query = query;
+            public AlUmmahNow.CoreBridge.ViewerSearchQuery Query { get; }
+        }
+
+        public sealed class Explore : Route
+        {
+            public Explore(string? language = null) => Language = language;
+            public string? Language { get; }
+        }
+
+        public sealed class Subscriptions : Route { }
+        public sealed class Events : Route { }
+        public sealed class Channel : Route
+        {
+            public Channel(string id, string? section = null)
+            {
+                Id = id;
+                Section = section;
+            }
+
+            public string Id { get; }
+            public string? Section { get; }
+        }
 
         public sealed class Settings : Route { }
 
@@ -46,6 +119,13 @@ namespace AlUmmahNow.App.Navigation
 
         public void Push(Route route)
         {
+            _stack.Push(route);
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        public void Replace(Route route)
+        {
+            _stack.Pop();
             _stack.Push(route);
             Changed?.Invoke(this, EventArgs.Empty);
         }

@@ -41,7 +41,7 @@ public sealed partial class Shell
         }
 
         var column = new StackPanel { Spacing = 16, Padding = new Thickness(24, 18, 24, 24) };
-        var title = new TextBlock { Text = _localizer["duplicates.library.title"], FontSize = 26, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
+        var title = new TextBlock { Text = _localizer["viewer.nav.managePlaylists"], FontSize = 26, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
         column.Children.Add(title);
 
@@ -166,7 +166,10 @@ public sealed partial class Shell
             Text = DuplicateText.VideosCount(_localizer, col.VideoCount),
             Foreground = ViewerTheme.Brush("TextMuted", IsDark, HighContrastRole.Text),
         });
-        grid.Children.Add(info);
+        var openCollection = new Button { Content = info, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        openCollection.Click += (_, _) => _navigator.Push(col.CollectionType == DuplicatePlaylistCollectionType.WatchLater
+            ? new Route.Collection(AlUmmahNow.CoreBridge.ViewerCollection.WatchLater) : new Route.Playlist(col.Id));
+        grid.Children.Add(openCollection);
 
         if (_library.CanRemoveDuplicates)
         {

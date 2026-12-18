@@ -18,15 +18,19 @@ namespace AlUmmahNow.App.ViewModels
     {
         private readonly Localizer _localizer;
 
-        public RailViewModel(string titleKey, IReadOnlyList<VideoCardViewModel> items, Localizer localizer)
+        public RailViewModel(string titleKey, IReadOnlyList<VideoCardViewModel> items, Localizer localizer,
+            DiscoveryHomeRail? discovery = null)
         {
             TitleKey = titleKey;
+            Discovery = discovery;
             Items = items;
             _localizer = localizer;
         }
 
         public string TitleKey { get; }
-        public string Title => _localizer[TitleKey];
+        public DiscoveryHomeRail? Discovery { get; }
+        public string Title => Discovery?.Label == "top"
+            ? _localizer.Format(TitleKey, Discovery.CategoryLabel.For(_localizer.Language)) : _localizer[TitleKey];
         public IReadOnlyList<VideoCardViewModel> Items { get; }
     }
 
@@ -51,6 +55,8 @@ namespace AlUmmahNow.App.ViewModels
         private readonly ICatalogClient _catalog;
         private readonly Localizer _localizer;
         private readonly Navigator _navigator;
+        private readonly IDiscoveryHomeClient? _discovery;
+        private int _loadVersion;
 
         [ObservableProperty]
         private LoadState _state = LoadState.Loading;
@@ -58,24 +64,69 @@ namespace AlUmmahNow.App.ViewModels
         [ObservableProperty]
         private VideoCardViewModel? _featured;
 
-        public HomeViewModel(ICatalogClient catalog, Localizer localizer, Navigator navigator)
+        public HomeViewModel(ICatalogClient catalog, Localizer localizer, Navigator navigator, IDiscoveryHomeClient? discovery = null)
         {
             _catalog = catalog;
             _localizer = localizer;
             _navigator = navigator;
+            _discovery = discovery;
         }
+
+        public bool HasRankedRails { get; private set; }
 
         public ObservableCollection<RailViewModel> Rails { get; } = new();
 
         [RelayCommand]
         public async Task LoadAsync(CancellationToken cancellationToken = default)
         {
+            var load = ++_loadVersion;
             State = LoadState.Loading;
+            HasRankedRails = false;
             Rails.Clear();
             Featured = null;
 
+            if (_discovery != null)
+            {
+                try
+                {
+                    var latestTask = LoadRailAsync("home.rail.latest", VideoSort.Date, null, cancellationToken);
+                    var discoveryTask = _discovery.HomeRailsAsync(_localizer.Language, cancellationToken);
+                    await Task.WhenAll(latestTask, discoveryTask);
+                    var latest = await latestTask;
+                    var ranked = await discoveryTask;
+                    if (load != _loadVersion || cancellationToken.IsCancellationRequested) return;
+                    if (ranked.Count > 0)
+                    {
+                        foreach (var rail in ranked)
+                        {
+                            var titleKey = "home.rank." + rail.Label;
+                            if (rail.Label == "top" && string.IsNullOrWhiteSpace(rail.CategoryLabel.For(_localizer.Language)))
+                                continue;
+                            if (_localizer[titleKey] == titleKey) continue;
+                            Rails.Add(new RailViewModel(titleKey, rail.Videos.Select(ToCard).ToArray(), _localizer, rail));
+                        }
+
+                        if (Rails.Count > 0)
+                        {
+                            var candidates = latest?.Items ?? Array.Empty<VideoCardViewModel>();
+                            Featured = candidates.FirstOrDefault(card => card.Video.IsFeatured)
+                                ?? candidates.FirstOrDefault(card => !card.Video.IsUpright)
+                                ?? candidates.FirstOrDefault();
+                            if (latest is { Items.Count: > 0 }) Rails.Add(latest);
+                            HasRankedRails = true;
+                            State = LoadState.Content;
+                            return;
+                        }
+                    }
+                }
+                catch (CatalogException) { }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+            }
+            if (load != _loadVersion || cancellationToken.IsCancellationRequested) return;
+
             var tasks = RailDefinitions.Select(d => LoadRailAsync(d.Key, d.Sort, d.Category, cancellationToken)).ToList();
             var rails = await Task.WhenAll(tasks);
+            if (load != _loadVersion || cancellationToken.IsCancellationRequested) return;
 
             foreach (var rail in rails)
             {
@@ -88,6 +139,8 @@ namespace AlUmmahNow.App.ViewModels
                 : Rails.Count == 0 ? LoadState.Empty
                 : LoadState.Content;
         }
+
+        private VideoCardViewModel ToCard(Video video) => new VideoCardViewModel(video, _localizer);
 
         public void Open(VideoCardViewModel card) => _navigator.Push(new Route.Watch(card.Id));
 

@@ -39,4 +39,8 @@
     <ProjectReference Include="..\AlUmmahNow.Platform.Windows\AlUmmahNow.Platform.Windows.csproj" />
   </ItemGroup>
   <Import Project="..\Shared\WinUI\SelfUpdate.props" />
+  <ItemGroup>
+    <!-- The identity menu rows are shared with the viewer (Act as) -->
+    <Using Include="AlUmmahNow.App.Identity" />
+  </ItemGroup>
 </Project>

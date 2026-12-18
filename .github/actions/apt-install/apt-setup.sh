@@ -26,9 +26,16 @@ use_mirror() {
   echo "apt: switched sources to $m"
 }
 
+# The .NET SDK comes from setup-dotnet. These jobs install Ubuntu packages,
+# so a preconfigured third-party feed must not block the Ubuntu index refresh.
+ubuntu_sources=/etc/apt/sources.list
+if [ -s /etc/apt/sources.list.d/ubuntu.sources ]; then
+  ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
+fi
+
 for m in "${MIRRORS[@]}"; do
   use_mirror "$m"
-  out=$(timeout 180 sudo apt-get update 2>&1)
+  out=$(timeout 180 sudo apt-get -o "Dir::Etc::sourcelist=$ubuntu_sources" -o Dir::Etc::sourceparts=- update 2>&1)
   code=$?
   if [ "$code" -eq 0 ] && ! grep -qE '^(W|E): (Failed to fetch|Some index files failed)' <<< "$out"; then
     echo "apt: package index ready${m:+ from $m}"

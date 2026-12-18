@@ -1,0 +1,223 @@
+using System.Net;
+using AlUmmahNow.App.I18n;
+using AlUmmahNow.App.Identity;
+using AlUmmahNow.App.Services;
+using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.CoreBridge.Temporary;
+using Xunit;
+
+namespace AlUmmahNow.App.Tests;
+
+/// <summary>
+/// Act as in the viewer (owner 2026-12-16): the identity is chosen only in the account menu; the person
+/// shows their name with "Personal"; comments, likes and subscriptions go out as the chosen identity in
+/// the website's channelId header, and never the person's own profile or channel list.
+/// </summary>
+public class ViewerActAsTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "aun-actas-" + Guid.NewGuid().ToString("N"));
+
+    public ViewerActAsTests() => Directory.CreateDirectory(_folder);
+
+    public void Dispose() => Directory.Delete(_folder, true);
+
+    private sealed class Handler : HttpMessageHandler
+    {
+        public readonly List<(HttpMethod Method, string Path, string? Channel, string? Body)> Sent = new();
+        public Func<string, string> Answer = _ => "{}";
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            var channel = r.Headers.TryGetValues("channelId", out var values) ? values.Single() : null;
+            var body = r.Content == null ? null : await r.Content.ReadAsStringAsync(ct);
+            Sent.Add((r.Method, r.RequestUri!.PathAndQuery, channel, body));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Answer(r.RequestUri.AbsolutePath)) };
+        }
+    }
+
+    private sealed class FakeIdentityClient : IViewerIdentityClient
+    {
+        public IReadOnlyList<StudioChannel> Channels = new[]
+        {
+            new StudioChannel("c1", "Masjid An-Noor Media", "@annoor", null, true, ChannelRole.Owner, Array.Empty<string>(), false,
+                new Dictionary<string, string> { ["ar"] = "إعلام مسجد النور" }),
+            new StudioChannel("c2", "Quran Circle", null, null, false, ChannelRole.Editor, Array.Empty<string>(), false),
+            new StudioChannel("c3", "Suspended", null, null, false, ChannelRole.Owner, Array.Empty<string>(), true),
+        };
+
+        public Task<ViewerPerson> MeAsync(string? language, CancellationToken cancellationToken) =>
+            Task.FromResult(new ViewerPerson(language == "ar" ? "عبد الله الأمين" : "Abdullah Al-Amin", null));
+
+        public Task<IReadOnlyList<StudioChannel>> MyChannelsAsync(CancellationToken cancellationToken) => Task.FromResult(Channels);
+    }
+
+    private (ViewerIdentityViewModel Vm, FakeAuth Session, AppSettings Settings, SettingsStore Store) Make(string language = "en")
+    {
+        var session = new FakeAuth();
+        var store = new SettingsStore(Path.Combine(_folder, "settings.json"));
+        var settings = store.Load();
+        var vm = new ViewerIdentityViewModel(new AuthViewModel(session), settings, store, new Localizer(language)) { Client = new FakeIdentityClient() };
+        return (vm, session, settings, store);
+    }
+
+    [Fact]
+    public async Task Signed_out_there_is_no_identity_and_no_channel_header()
+    {
+        var (vm, _, _, _) = Make();
+        await vm.RefreshAsync();
+        Assert.Empty(vm.Rows);
+        Assert.Null(vm.Current);
+        Assert.Null(vm.ChannelId);
+    }
+
+    [Fact]
+    public async Task The_person_comes_first_with_Personal_then_usable_channels_and_acts_as_the_person_by_default()
+    {
+        var (vm, session, _, _) = Make();
+        await session.SignInAsync();
+        await vm.RefreshAsync();
+        Assert.Equal(new[] { "Abdullah Al-Amin", "Masjid An-Noor Media", "Quran Circle" }, vm.Rows.Select(r => r.Name));
+        Assert.Equal(new[] { "Personal", "Channel", "Channel · Editor" }, vm.Rows.Select(r => r.Tag));
+        Assert.Equal(IdentityKind.Account, vm.Current!.Kind);
+        Assert.Null(vm.ChannelId);
+        Assert.Equal("Acting as Abdullah Al-Amin", vm.CurrentName);
+        Assert.Equal("A", vm.Current.Initials);
+    }
+
+    [Fact]
+    public async Task Arabic_names_channels_in_Arabic_and_takes_the_first_letter_after_al()
+    {
+        var (vm, session, _, _) = Make("ar");
+        await session.SignInAsync();
+        await vm.RefreshAsync();
+        Assert.Equal(new[] { "عبد الله الأمين", "إعلام مسجد النور", "Quran Circle" }, vm.Rows.Select(r => r.Name));
+        Assert.Equal("شخصي", vm.Rows[0].Tag);
+        Assert.Equal("ع", vm.Rows[0].Initials);
+        Assert.Equal("تتصرّف باسم عبد الله الأمين", vm.CurrentName);
+    }
+
+    [Fact]
+    public async Task Choosing_a_channel_is_kept_for_the_account_and_back_to_personal_forgets_it()
+    {
+        var (vm, session, settings, store) = Make();
+        await session.SignInAsync();
+        await vm.RefreshAsync();
+        var raised = 0;
+        vm.Changed += (_, _) => raised++;
+        vm.Choose(vm.Rows.Single(r => r.Id == "c1"));
+        Assert.Equal("c1", vm.ChannelId);
+        Assert.Equal("Masjid An-Noor Media", vm.Current!.Name);
+        Assert.Equal(1, raised);
+        Assert.Equal("c1", store.Load().ActingChannels!["u"]);
+
+        // A new start reads the choice back
+        var again = new ViewerIdentityViewModel(new AuthViewModel(session), store.Load(), store, new Localizer("en")) { Client = new FakeIdentityClient() };
+        await again.RefreshAsync();
+        Assert.Equal("c1", again.ChannelId);
+
+        vm.Choose(vm.Rows[0]);
+        Assert.Null(vm.ChannelId);
+        Assert.False(store.Load().ActingChannels!.ContainsKey("u"));
+    }
+
+    [Fact]
+    public async Task A_channel_no_longer_listed_falls_back_to_the_person()
+    {
+        var (vm, session, settings, _) = Make();
+        settings.ActingChannels = new Dictionary<string, string> { ["u"] = "c3" };
+        await session.SignInAsync();
+        await vm.RefreshAsync();
+        Assert.Null(vm.ChannelId);
+        Assert.Equal(IdentityKind.Account, vm.Current!.Kind);
+    }
+
+    [Fact]
+    public async Task Signing_out_drops_the_acting_channel()
+    {
+        var (vm, session, _, _) = Make();
+        await session.SignInAsync();
+        await vm.RefreshAsync();
+        vm.Choose(vm.Rows.Single(r => r.Id == "c2"));
+        session.SignOut();
+        Assert.Null(vm.ChannelId);
+        await vm.RefreshAsync();
+        Assert.Empty(vm.Rows);
+    }
+
+    [Fact]
+    public async Task Comments_likes_and_subscriptions_go_out_as_the_acting_channel()
+    {
+        var api = new Uri("https://api.test");
+        var handler = new Handler { Answer = path => path.EndsWith("/status", StringComparison.Ordinal) ? """{"result":{"isSubscribed":false}}""" : "{}" };
+        using var http = new HttpClient(handler);
+        var session = new FakeAuth();
+        await session.SignInAsync();
+        var acting = new Acting { ChannelId = "c1" };
+        var client = new HttpViewerSearchClient(new HttpCatalogClient(http, api), api, http, session, acting);
+
+        await client.PostCommentAsync("v1", "  Beautiful recitation  ", default);
+        await client.SetLikedAsync("v1", true, default);
+        await client.ToggleSubscriptionAsync("ch9", default);
+        Assert.Equal(new (string, string, string?)[]
+        {
+            ("POST", "/api/videos/v1/comments", "c1"),
+            ("POST", "/api/videos/v1/likes", "c1"),
+            ("GET", "/api/channels/ch9/subscriptions/status", "c1"),
+            ("POST", "/api/channels/ch9/subscriptions", "c1"),
+        }, handler.Sent.Select(s => (s.Method.Method, s.Path, s.Channel)));
+        Assert.Equal("""{"text":"Beautiful recitation"}""", handler.Sent[0].Body);
+
+        // As the person: no header at all (the API then acts as the member)
+        handler.Sent.Clear();
+        acting.ChannelId = null;
+        await client.PostCommentAsync("v1", "Thanks", default);
+        Assert.Null(handler.Sent.Single().Channel);
+    }
+
+    [Fact]
+    public async Task The_person_profile_and_channel_list_are_never_asked_as_a_channel()
+    {
+        var api = new Uri("https://api.test");
+        var handler = new Handler
+        {
+            Answer = path => path == "/api/channels/access"
+                ? """{"success":true,"data":[{"id":"c1","name":"Masjid An-Noor Media","role":"owner","avatarUrl":"https://images.test/a.jpg","nameLocalized":{"ar":"إعلام مسجد النور"}},{"id":"c2","name":"Quran Circle","role":"moderator","avatarUrl":"http://insecure.test/b.jpg"},{"name":"no id"}]}"""
+                : """{"success":true,"result":{"profile":{"displayName":"Abdullah Al-Amin","userName":"@abdullah","avatarUrl":"https://images.test/me.jpg"}}}""",
+        };
+        using var http = new HttpClient(handler);
+        var session = new FakeAuth();
+        await session.SignInAsync();
+        var client = new HttpViewerSearchClient(new HttpCatalogClient(http, api), api, http, session, new Acting { ChannelId = "c1" });
+
+        var me = await client.MeAsync("ar", default);
+        var channels = await client.MyChannelsAsync(default);
+        Assert.Equal("Abdullah Al-Amin", me.Name);
+        Assert.Equal("https://images.test/me.jpg", me.AvatarUrl);
+        Assert.Equal(new[] { "c1", "c2" }, channels.Select(c => c.Id));
+        Assert.Equal(new[] { ChannelRole.Owner, ChannelRole.Moderator }, channels.Select(c => c.Role));
+        Assert.Equal("إعلام مسجد النور", channels[0].NameLocalized["ar"]);
+        Assert.Null(channels[1].AvatarUrl);
+        Assert.All(handler.Sent, s => Assert.Null(s.Channel));
+        Assert.Equal("/api/profile?lang=ar", handler.Sent[0].Path);
+    }
+
+    [Fact]
+    public async Task An_empty_comment_is_refused_before_sending()
+    {
+        var api = new Uri("https://api.test");
+        var handler = new Handler();
+        using var http = new HttpClient(handler);
+        var session = new FakeAuth();
+        await session.SignInAsync();
+        var client = new HttpViewerSearchClient(new HttpCatalogClient(http, api), api, http, session);
+        await Assert.ThrowsAsync<ArgumentException>(() => client.PostCommentAsync("v1", "   ", default));
+        Assert.Empty(handler.Sent);
+    }
+
+    private sealed class Acting : IViewerActingIdentity
+    {
+        public string? ChannelId { get; set; }
+    }
+}

@@ -105,26 +105,28 @@ public sealed partial class App : Application
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("AlUmmahNowWindows/0.1");
         // AUN_DEMO=1: fixture catalog for the store screenshots (no network, never in a normal launch).
-        ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi);
-        // CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
-        catalog = DemoHooks.WithFixtureMedia(catalog, settings.Language);
         var localizer = new Localizer(settings.Language);
         var navigator = new Navigator();
         var secureStore = new DpapiSecureStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "secure"));
         IAuthSession authSession = DemoHooks.Auth()
             ?? new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, secureStore, new ShellBrowserLauncher(), localizer["auth.browser.done"]);
         var auth = new AuthViewModel(authSession);
+        ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
+        // CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
+        catalog = DemoHooks.WithFixtureMedia(catalog, settings.Language);
         auth.Restore();
         // AUN_DEMO_LIVE=1: fixture streams for review frames and the live scenarios (no network, never in a normal launch).
         ILiveClient live = DemoHooks.Live(settings.Language) ?? new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
         var coreVersion = CoreRuntime.VersionOrNone();
         var ui = DispatcherQueue.GetForCurrentThread();
-        var player = new WindowsMediaPlayer(ui);
-        var session = new SmtcSession(player.Player, ui);
 #if UPDATE_TEST
-        // The test's live stream is a short file
-        player.Player.IsLoopingEnabled = true;
+        // The test's live stream is a short file.
+        const bool loopPlayback = true;
+#else
+        const bool loopPlayback = false;
 #endif
+        var player = new WindowsMediaPlayer(ui, traceStartup: exitAfter > 0, loopPlayback: loopPlayback);
+        var session = new SmtcSession(player, ui);
         // The check for a new version: none in a demo, or in a build that is no release.
         var version = UpdateText.VersionOf(typeof(App).Assembly);
         Shell? shown = null;
@@ -141,7 +143,15 @@ public sealed partial class App : Application
         var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowWindows/" + version, authSession, () => localizer.Language) : null;
         IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
         IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
-        var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, libraryApi, duplicatesApi);
+        // Act as: one choice in the account menu; card actions send it as the website does
+        var identity = new ViewerIdentityViewModel(auth, settings, store, localizer);
+        var searchClient = DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession, identity);
+        identity.Client = searchClient as IViewerIdentityClient;
+        var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
+        var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, libraryApi, duplicatesApi, search,
+            DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession)));
+        shell.UseIdentity(identity);
+        CrashLog.Observe(identity.RefreshAsync(), "load viewer identities");
         var closing = new CancellationTokenSource();
 
         var window = _window = new Window();
@@ -166,8 +176,15 @@ public sealed partial class App : Application
             shell.Rebuild();
         };
         Title();
-        _window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1280, 800));
-        if (_window.AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
+        var reviewSize = (DemoHooks.WindowSize ?? "").Split('x');
+        if (reviewSize.Length == 2 && int.TryParse(reviewSize[0], out var reviewWidth)
+            && int.TryParse(reviewSize[1], out var reviewHeight) && reviewWidth > 0 && reviewHeight > 0)
+            _window.AppWindow.MoveAndResize(new global::Windows.Graphics.RectInt32(20, 20, reviewWidth, reviewHeight));
+        else
+        {
+            _window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1280, 800));
+            if (_window.AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
+        }
         var leaving = Task.CompletedTask;
         WindowsEnd.Attach(_window, updates, new Action[] { closing.Cancel, player.Stop, () => leaving = shell.LeaveLive() },
             stop => Task.WhenAny(leaving, Task.Delay(TimeSpan.FromSeconds(2), stop)), allowRestart: updateScene == null);
@@ -181,6 +198,8 @@ public sealed partial class App : Application
         {
             var capture = AutomationEnd.FromEnvironment();
             var waitsForLive = updateScene?.Name == "waiting";
+            var isQueuePlayer = automation is "playlist-player" or "shorts-player";
+            bool PlaybackHasAdvanced() => furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && shell.Watch?.PlaybackFailed == false;
             bool WaitingDuringPlayback() => furthest > 2 && IsBusy() && updates.View.Stage == UpdateStage.Waiting;
             var sample = _sampleTimer = ui.CreateTimer();
             sample.Interval = TimeSpan.FromMilliseconds(200);
@@ -190,7 +209,7 @@ public sealed partial class App : Application
                 {
                     furthest = Math.Max(furthest, w.Position);
                     sawCaption |= w.Caption.Length > 0;
-                    if (waitsForLive && WaitingDuringPlayback()) capture.Ready();
+                    if ((waitsForLive && WaitingDuringPlayback()) || (isQueuePlayer && PlaybackHasAdvanced())) capture.Ready();
                 }
             };
             sample.Start();
@@ -207,7 +226,8 @@ public sealed partial class App : Application
                 }
 
                 var isWatch = automation.StartsWith("watch:", StringComparison.Ordinal);
-                var pass = isWatch ? furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption)
+                var pass = isWatch || isQueuePlayer
+                    ? PlaybackHasAdvanced()
                     : automation is "library" or "library-duplicates" ? shell.Library.Collections.Count > 0 && (automation != "library-duplicates" || shell.Library.ActiveCleanup?.Groups.Count > 0)
                     : DemoHooks.LivePassed(automation, shell.LiveList, shell.LiveWatch, auth, furthest) is { } asAsked ? asAsked
                     : shell.Home.Rails.Count > 0;
@@ -220,8 +240,14 @@ public sealed partial class App : Application
                 var (looked, strays) = SystemBrushes.Strays(shell.Root);
                 pass = pass && (!waitsForLive || WaitingDuringPlayback()) && updateWrong == null && shell.IsBuiltOnce && shell.LiveTitlesAreWhole && wrong.Length == 0 && title == TitleTheme() && strays.Length == 0
                     && (!DemoHooks.ExpectHighContrast || (SystemBrushes.IsHighContrast && looked > 0));
-                File.WriteAllText(DemoHooks.Result ?? "aun-result.txt",
-                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole} RESULT {(pass ? "PASS" : "FAIL")}");
+                var mediaPlayerCreated = player.CreatedPlayer != null;
+                if (automation == "home") pass = pass && !mediaPlayerCreated;
+                if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
+                if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && shell.Watch != null;
+                var resultPath = DemoHooks.Result ?? "aun-result.txt";
+                if (player.StartupTrace is { Length: > 0 } trace) File.WriteAllText(resultPath + ".media.txt", trace);
+                File.WriteAllText(resultPath,
+                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole} RESULT {(pass ? "PASS" : "FAIL")}");
                 player.Stop();
                 Exit();
             };
@@ -245,7 +271,51 @@ public sealed partial class App : Application
             act.Start();
         }
 
-        if (DemoHooks.Demo && automation == "diagnostics") navigator.Push(new Route.Settings());
+        if (DemoHooks.Demo && automation == "search")
+            navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
+        else if (DemoHooks.Demo && automation == "explore") navigator.Push(new Route.Explore());
+        else if (DemoHooks.Demo && automation == "channel") navigator.Push(new Route.Channel("demo-channel"));
+        else if (DemoHooks.Demo && automation == "events")
+        {
+            await started;
+            navigator.Push(new Route.Events());
+        }
+        else if (DemoHooks.Demo && automation is "history" or "liked" or "watch-later")
+        {
+            await auth.SignInAsync();
+            navigator.Push(new Route.Collection(automation switch
+            {
+                "history" => ViewerCollection.History,
+                "liked" => ViewerCollection.Liked,
+                _ => ViewerCollection.WatchLater,
+            }));
+        }
+        else if (DemoHooks.Demo && automation == "playlist") navigator.Push(new Route.Playlist("demo-playlist"));
+        else if (DemoHooks.Demo && automation == "shorts") navigator.Push(new Route.Shorts());
+        else if (DemoHooks.Demo && automation is "shorts-player" or "playlist-player")
+        {
+            var item = new ViewerSearchItem("video", automation == "shorts-player" ? "fixture-short" : "fixture",
+                new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: automation == "shorts-player");
+            navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
+        }
+        else if (DemoHooks.Demo && automation == "sidebar") await auth.SignInAsync();
+        else if (DemoHooks.Demo && automation is "act-as-menu" or "act-as-comment")
+        {
+            await auth.SignInAsync();
+            await identity.RefreshAsync();
+            if (automation == "act-as-comment")
+            {
+                if (identity.Rows.FirstOrDefault(r => r.Id == "demo-acting-channel") is { } channel) identity.Choose(channel);
+                var item = new ViewerSearchItem("video", "fixture-short", new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: true);
+                navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer["viewer.nav.shorts"]), new[] { item }, 0, true));
+            }
+        }
+        else if (DemoHooks.Demo && automation == "subscriptions")
+        {
+            await auth.SignInAsync();
+            navigator.Push(new Route.Subscriptions());
+        }
+        else if (DemoHooks.Demo && automation == "diagnostics") navigator.Push(new Route.Settings());
         else if (DemoHooks.Demo && (automation == "library" || automation == "library-duplicates"))
         {
             await auth.SignInAsync();
