@@ -80,7 +80,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
                         title ?? "",
                         isUnread,
                         createdAt,
-                        parameters));
+                        parameters,
+                        Str(item, "actionUrl")));
                 }
             }
 
@@ -93,6 +94,15 @@ namespace AlUmmahNow.CoreBridge.Temporary
             if (string.IsNullOrEmpty(token)) return new NotificationBadge();
             var body = JsonSerializer.Serialize(new { ids = ids.Take(100).ToArray() });
             using var doc = await SendJsonAsync(HttpMethod.Post, "/api/notifications/seen", body, token, cancellationToken).ConfigureAwait(false);
+            return ParseBadge(UnwrapResult(doc.RootElement));
+        }
+
+        public async Task<NotificationBadge> MarkReadAsync(string id, CancellationToken cancellationToken = default)
+        {
+            var token = await _accessToken(cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(token)) return new NotificationBadge();
+            var body = JsonSerializer.Serialize(new { ids = new[] { id } });
+            using var doc = await SendJsonAsync(HttpMethod.Post, "/api/notifications/read", body, token, cancellationToken).ConfigureAwait(false);
             return ParseBadge(UnwrapResult(doc.RootElement));
         }
 
@@ -354,6 +364,10 @@ namespace AlUmmahNow.CoreBridge.Temporary
 
                 var raw = await ReadTextAsync(resp.Content).ConfigureAwait(false);
                 return ParseJson(string.IsNullOrWhiteSpace(raw) ? "{}" : raw);
+            }
+            catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+            {
+                throw new CatalogException("Request timed out", ex);
             }
             catch (HttpRequestException ex)
             {

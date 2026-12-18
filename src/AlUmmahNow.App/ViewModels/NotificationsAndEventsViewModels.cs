@@ -12,13 +12,14 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.App.ViewModels
 {
-    public sealed partial class NotificationsViewModel : ObservableObject
+    public sealed partial class NotificationsViewModel : ObservableObject, IDisposable
     {
         private readonly INotificationsClient _client;
         private readonly Localizer _localizer;
 
         [ObservableProperty] private LoadState _state = LoadState.Loading;
         [ObservableProperty] private bool _isQuietHoursEnabled;
+        [ObservableProperty] private bool _isAvailable;
         [ObservableProperty] private NotificationBadge _badge = new NotificationBadge();
         [ObservableProperty] private NotificationQuietHours _quietHours = new NotificationQuietHours();
 
@@ -26,12 +27,17 @@ namespace AlUmmahNow.App.ViewModels
         {
             _client = client;
             _localizer = localizer;
-            _localizer.LanguageChanged += (_, _) =>
-            {
-                OnPropertyChanged(nameof(BadgeText));
-                OnPropertyChanged(nameof(QuietWindowLabel));
-            };
+            _localizer.LanguageChanged += LanguageChanged;
         }
+
+        private void LanguageChanged(object? sender, EventArgs e)
+        {
+            OnPropertyChanged(nameof(BadgeText));
+            OnPropertyChanged(nameof(BellLabel));
+            OnPropertyChanged(nameof(QuietWindowLabel));
+        }
+
+        public void Dispose() => _localizer.LanguageChanged -= LanguageChanged;
 
         public ObservableCollection<NotificationEntry> Items { get; } = new ObservableCollection<NotificationEntry>();
 
@@ -39,6 +45,12 @@ namespace AlUmmahNow.App.ViewModels
         public bool HasBadge => Badge.VisibleCount > 0;
         public bool HasUnread => Items.Any(i => i.IsUnread);
         public bool IsPrayerQuietVisible => IsQuietHoursEnabled && QuietHours.PrayerWindows.Count > 0;
+
+        public string AccessibleTitleFor(NotificationEntry entry)
+        {
+            var title = TitleFor(entry);
+            return entry.IsUnread ? _localizer.Format("notifications.unread", title) : title;
+        }
 
         public string TitleFor(NotificationEntry entry)
         {
@@ -109,16 +121,28 @@ namespace AlUmmahNow.App.ViewModels
             _localizer.MinuteOfDay(QuietHours.EndMinute),
             Localizer.Isolate(QuietHours.Timezone));
 
+        public string BellLabel => HasBadge ? _localizer.Format("notifications.bellCount", BadgeText) : _localizer["notifications.title"];
+
+        partial void OnBadgeChanged(NotificationBadge value)
+        {
+            OnPropertyChanged(nameof(BadgeText));
+            OnPropertyChanged(nameof(HasBadge));
+            OnPropertyChanged(nameof(BellLabel));
+        }
+
         public async Task RefreshBadgeAsync(CancellationToken cancellationToken = default)
         {
             try
             {
-                Badge = await _client.GetBadgeAsync(cancellationToken);
-                OnPropertyChanged(nameof(BadgeText));
-                OnPropertyChanged(nameof(HasBadge));
+                var badge = await _client.GetBadgeAsync(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                Badge = badge;
+                IsAvailable = true;
             }
-            catch (CatalogException)
+            catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                IsAvailable = false;
             }
         }
 
@@ -130,27 +154,35 @@ namespace AlUmmahNow.App.ViewModels
                 try
                 {
                     var features = await _client.GetViewerFeaturesAsync(cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
                     IsQuietHoursEnabled = features.IsOn(UserFeatures.QuietHours);
                 }
-                catch (CatalogException)
+                catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     IsQuietHoursEnabled = false;
                 }
 
                 var page = await _client.ListAsync(20, cancellationToken);
-                Items.Clear();
-                foreach (var item in page.Items) Items.Add(item);
-                Badge = page.Items.Count > 0
+                var badge = page.Items.Count > 0
                     ? await _client.MarkSeenAsync(page.Items.Select(i => i.Id).ToArray(), cancellationToken)
                     : page.Badge;
+                cancellationToken.ThrowIfCancellationRequested();
+                Badge = badge;
+                Items.Clear();
+                foreach (var item in page.Items)
+                    Items.Add(badge.MenuOpen == NotificationMenuOpenMode.Read ? item.AsRead() : item);
                 if (IsQuietHoursEnabled)
                 {
                     try
                     {
-                        QuietHours = await _client.GetQuietHoursAsync(cancellationToken);
+                        var quiet = await _client.GetQuietHoursAsync(cancellationToken);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        QuietHours = quiet;
                     }
-                    catch (CatalogException)
+                    catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         IsQuietHoursEnabled = false;
                         QuietHours = new NotificationQuietHours();
                     }
@@ -163,8 +195,9 @@ namespace AlUmmahNow.App.ViewModels
                 RaiseComputed();
                 State = Items.Count == 0 ? LoadState.Empty : LoadState.Content;
             }
-            catch (CatalogException)
+            catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 State = LoadState.Error;
             }
         }
@@ -173,14 +206,33 @@ namespace AlUmmahNow.App.ViewModels
         {
             try
             {
-                Badge = await _client.MarkAllReadAsync(cancellationToken);
-                var updated = Items.Select(i => new NotificationEntry(i.Id, i.Category, i.NotificationType, i.NotificationKey, i.Title, false, i.CreatedAtMs, i.Parameters)).ToList();
-                Items.Clear();
-                foreach (var item in updated) Items.Add(item);
+                var badge = await _client.MarkAllReadAsync(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                Badge = new NotificationBadge(badge.UnreadCount, badge.UnseenCount, Badge.MenuOpen);
+                for (var i = 0; i < Items.Count; ++i) Items[i] = Items[i].AsRead();
                 RaiseComputed();
             }
-            catch (CatalogException)
+            catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+
+        public async Task MarkReadAsync(NotificationEntry entry, CancellationToken cancellationToken = default)
+        {
+            if (!entry.IsUnread) return;
+            try
+            {
+                var badge = await _client.MarkReadAsync(entry.Id, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                Badge = new NotificationBadge(badge.UnreadCount, badge.UnseenCount, Badge.MenuOpen);
+                var index = Items.IndexOf(entry);
+                if (index >= 0) Items[index] = entry.AsRead();
+                RaiseComputed();
+            }
+            catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
             }
         }
 
@@ -218,12 +270,15 @@ namespace AlUmmahNow.App.ViewModels
             OnPropertyChanged(nameof(IsPrayerQuietVisible));
             try
             {
-                QuietHours = await _client.UpdateQuietHoursAsync(next, cancellationToken);
+                var saved = await _client.UpdateQuietHoursAsync(next, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                QuietHours = saved;
                 OnPropertyChanged(nameof(QuietWindowLabel));
                 OnPropertyChanged(nameof(IsPrayerQuietVisible));
             }
-            catch (CatalogException)
+            catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 QuietHours = previous;
                 OnPropertyChanged(nameof(QuietWindowLabel));
                 OnPropertyChanged(nameof(IsPrayerQuietVisible));
@@ -232,8 +287,6 @@ namespace AlUmmahNow.App.ViewModels
 
         private void RaiseComputed()
         {
-            OnPropertyChanged(nameof(BadgeText));
-            OnPropertyChanged(nameof(HasBadge));
             OnPropertyChanged(nameof(HasUnread));
             OnPropertyChanged(nameof(QuietWindowLabel));
             OnPropertyChanged(nameof(IsPrayerQuietVisible));

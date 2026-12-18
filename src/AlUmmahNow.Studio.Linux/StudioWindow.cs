@@ -1,3 +1,5 @@
+using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.Notifications;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
@@ -17,6 +19,19 @@ public sealed class StudioWindow
     private static readonly Logger Logger = Log.For("ui");
     private const int SidebarWidth = 264;
     private const int RailWidth = 72;
+
+    private readonly Adw.HeaderBar _headerBar = Adw.HeaderBar.New();
+
+    public void AttachNotifications(NotificationsSession notifications, Action<AlUmmahNow.CoreBridge.NotificationEntry> open)
+    {
+        _notifications = new NotificationsView(notifications, _l, open);
+        _headerBar.PackEnd(_notifications.Button);
+    }
+
+    private NotificationsView? _notifications;
+    public bool NotificationsVisible => _notifications?.Button.GetVisible() == true;
+    public bool NotificationsInboxLoaded => _notifications?.IsInboxLoaded == true;
+    public void OpenNotifications() => _notifications?.Button.Popup();
 
     private readonly Localizer _l;
     private readonly StudioShellViewModel _shell;
@@ -139,7 +154,7 @@ public sealed class StudioWindow
         _sidebar.Append(_navFooter);
 
         // The header: the app's icon and name, the search pill (the web's .ah-search), the window controls.
-        var header = Adw.HeaderBar.New();
+        var header = _headerBar;
         header.AddCssClass("night");
         header.PackStart(brand);
         header.PackStart(HistoryButtons());

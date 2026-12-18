@@ -1,5 +1,6 @@
 using AlUmmahNow.App.Media;
 using AlUmmahNow.App.Demo;
+using AlUmmahNow.Notifications;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.Contrast;
 using System.ComponentModel;
@@ -31,6 +32,31 @@ public sealed partial class Shell
     private static readonly global::Windows.UI.Color Night = global::Windows.UI.Color.FromArgb(255, 9, 48, 65);
     private static readonly global::Windows.UI.Color Parchment = global::Windows.UI.Color.FromArgb(255, 247, 241, 232);
 
+    private readonly NotificationsView _notifications;
+    private StackPanel? _notificationsHeader;
+    internal bool NotificationsVisible => _notifications.Button.Visibility == Visibility.Visible;
+    internal bool NotificationsInboxLoaded => _notifications.IsInboxLoaded;
+    internal string NotificationsCaptureState => _notifications.CaptureState;
+    internal void OpenNotifications()
+    {
+        if (_notifications.CanShow)
+        {
+            _notifications.Show();
+            return;
+        }
+
+        // Home and account updates rebuild the header. Wait for the replacement
+        // anchor to finish layout before positioning the review flyout.
+        EventHandler<object>? layout = null;
+        layout = (_, _) =>
+        {
+            if (!_notifications.CanShow) return;
+            _notifications.Button.LayoutUpdated -= layout;
+            _notifications.Show();
+        };
+        _notifications.Button.LayoutUpdated += layout;
+    }
+
     private readonly ICatalogClient _catalog;
     private readonly Localizer _localizer;
     private readonly Navigator _navigator;
@@ -50,7 +76,7 @@ public sealed partial class Shell
     private readonly Action _quit;
     private readonly ITelemetryService _telemetry;
 
-    public Shell(ICatalogClient catalog, Localizer localizer, Navigator navigator, WindowsMediaPlayer player, SmtcSession session, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, Action quit, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null, ViewerSearchViewModel? search = null, IEventsClient? events = null)
+    public Shell(ICatalogClient catalog, Localizer localizer, Navigator navigator, WindowsMediaPlayer player, SmtcSession session, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, Action quit, ITelemetryService telemetry, NotificationsSession notifications, Action<NotificationEntry> openNotification, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null, ViewerSearchViewModel? search = null, IEventsClient? events = null)
     {
         _updates = updates;
         _search = search;
@@ -63,6 +89,7 @@ public sealed partial class Shell
         _page = new PageRenderer(Build);
         _livePage = new LivePage(_page, id => new LiveWatchViewModel(id, live, catalog, player, session, localizer) { IsHidden = _isHidden });
         _auth = auth;
+        _notifications = new NotificationsView(new Button(), notifications, localizer, openNotification);
         InitLibrary(libraryApi ?? AlUmmahNow.App.Demo.FailClosedViewerLibraryApi.Instance, duplicatesApi ?? AlUmmahNow.App.Demo.FailClosedViewerLibraryApi.Instance);
         auth.PropertyChanged += (_, e) =>
         {
@@ -317,6 +344,17 @@ public sealed partial class Shell
         }
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        if (_notificationsHeader != null)
+        {
+            _notifications.Close();
+            _notificationsHeader.Children.Remove(_notifications.Button);
+            _notificationsHeader = null;
+        }
+        if (!Updates.IsForced)
+        {
+            actions.Children.Add(_notifications.Button);
+            _notificationsHeader = actions;
+        }
         if (!Updates.IsForced) actions.Children.Add(BuildAccount());
         if (!Updates.IsForced && _navigator.Current is not Route.Settings)
         {

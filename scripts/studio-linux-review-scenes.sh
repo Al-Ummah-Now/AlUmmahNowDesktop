@@ -93,6 +93,10 @@ if [[ $dub_only == true ]]; then
 fi
 
 for theme in dark light; do
+  for size in 1440x900 1024x820; do
+    shot dashboard notifications-badge "$lang" "$theme" "$size"
+    shot dashboard notifications-open "$lang" "$theme" "$size"
+  done
   export AUN_STAGE_DIR=$PWD/staged-$lang
   # Studio screens (E19): captions and the cue editor, reports, channels and brand kit; Upload with the
   # pre-encode option (files staged) and pre-encoding (uploads running).

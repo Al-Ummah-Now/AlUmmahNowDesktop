@@ -113,7 +113,8 @@ namespace AlUmmahNow.CoreBridge
             string title,
             bool isUnread,
             long createdAtMs,
-            IReadOnlyDictionary<string, string>? parameters = null)
+            IReadOnlyDictionary<string, string>? parameters = null,
+            string? actionUrl = null)
         {
             Id = id;
             Category = category;
@@ -123,8 +124,14 @@ namespace AlUmmahNow.CoreBridge
             IsUnread = isUnread;
             CreatedAtMs = createdAtMs;
             Parameters = parameters ?? EmptyParams;
+            ActionUrl = actionUrl;
         }
 
+        public NotificationEntry AsRead() => IsUnread
+            ? new NotificationEntry(Id, Category, NotificationType, NotificationKey, Title, false, CreatedAtMs, Parameters, ActionUrl)
+            : this;
+
+        public string? ActionUrl { get; }
         public string Id { get; }
         public string Category { get; }
         public string NotificationType { get; }
@@ -230,6 +237,7 @@ namespace AlUmmahNow.CoreBridge
         Task<NotificationBadge> GetBadgeAsync(CancellationToken cancellationToken = default);
         Task<NotificationsPage> ListAsync(int limit = 20, CancellationToken cancellationToken = default);
         Task<NotificationBadge> MarkSeenAsync(IReadOnlyList<string> ids, CancellationToken cancellationToken = default);
+        Task<NotificationBadge> MarkReadAsync(string id, CancellationToken cancellationToken = default);
         Task<NotificationBadge> MarkAllReadAsync(CancellationToken cancellationToken = default);
         Task<NotificationQuietHours> GetQuietHoursAsync(CancellationToken cancellationToken = default);
         Task<NotificationQuietHours> UpdateQuietHoursAsync(NotificationQuietHours quietHours, CancellationToken cancellationToken = default);

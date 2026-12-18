@@ -1,3 +1,4 @@
+using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Services;
@@ -124,6 +125,7 @@ var modelsDir = DemoHooks.ModelsDir is { Length: > 0 } md ? md : Path.Combine(da
 // AUN_REAL_MEDIA=1 runs a demo pre-encode on the real encoder and packaging (CI); otherwise demo media is simulated.
 var realMedia = !demo || DemoHooks.RealMedia;
 VideoEditServices editServices;
+Func<string, INotificationsClient> notificationClientFor;
 #if DEMO_HOOKS
 DemoStudioServices? demoLiveServices = null;
 DemoStudioPlaylists? demoPlaylists = null;
@@ -132,6 +134,7 @@ DemoYoutubeImport? demoYoutube = null;
 DemoDuplicatesApi? demoDuplicates = null;
 if (demo)
 {
+    notificationClientFor = _ => new DemoNotifications(localizer.Language, scene, DemoHooks.FeaturesOff);
     accounts = new DemoAccounts(localizer.Language);
     transport = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), owner: DemoHooks.DemoChannel == "owner", noChannels: scene == "nochannel");
     uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
@@ -177,6 +180,9 @@ else
     transport = coreTransport;
     uploadServiceFor = account => new CoreUploadService(core, environment.VideosApi, userAgent, Path.Combine(stateDir, "uploads"), account);
     var session = new AccountsAuthSession(core);
+    var notificationsHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+    notificationsHttp.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+    notificationClientFor = NotificationsSession.ClientFactory(notificationsHttp, environment.VideosApi, session);
     var http = new StudioHttpClient(environment.VideosApi, session.GetAccessTokenAsync, userAgent, localizer.Language);
     var services = new StudioServicesClient(http);
     commentsApi = new StudioCommentsClient(http);
@@ -449,6 +455,15 @@ app.OnActivate += (_, _) =>
         window.ShowPage(StudioPages.Videos);
         _ = videos.EditAsync(api, ch.Id, id);
     };
+    var notifications = new NotificationsSession(shell, () => shell.ActiveAccount is { NeedsReauth: false } account ? account.UserId : null, notificationClientFor, localizer);
+    window.AttachNotifications(notifications, item => _ = NotificationNavigation.OpenAsync(
+        item, webHost, localizer.Language, shell, window.ShowPage, liveVm.OpenVideo!, async id =>
+        {
+            await liveVm.LoadAsync();
+            if (liveVm.Streams.FirstOrDefault(stream => stream.Id == id) is { } stream)
+                await liveVm.SelectStreamAsync(stream);
+        }, openBrowser));
+    app.OnShutdown += (_, _) => notifications.Dispose();
     var livePage = new LivePage(localizer, liveVm, window.Window);
     var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
     var posts = new PostsPage(localizer, postsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
@@ -657,6 +672,7 @@ app.OnActivate += (_, _) =>
         {
             if (scene == "accounts") window.OpenAccountMenu();
             else if (scene == "channels") window.OpenChannelPicker();
+            else if (scene == "notifications-open") window.OpenNotifications();
             else if (scene.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(scene);
             else if (scene.StartsWith("comments-", StringComparison.Ordinal)) _ = comments.RunSceneAsync(scene);
             else if (scene.StartsWith("playlists", StringComparison.Ordinal)) _ = RunPlaylistsSceneAsync();
@@ -811,6 +827,8 @@ app.OnActivate += (_, _) =>
                 // Every page of the list as you scroll (0.1.7 stopped at 30 of the owner's 73), as many as its pill counts
                 && (scene != "allvideos" || videos.ListIsWhole)
                 // Re-upload: the review, and "Find file" with the video's file found by name
+                && (scene != "notifications-badge" || window.NotificationsVisible)
+                && (scene != "notifications-open" || window.NotificationsInboxLoaded)
                 && (!scene.StartsWith("reupload-", StringComparison.Ordinal) || (scene == "reupload-review" ? videos.ReviewShown : videos.FindShown))
                 // The filter bar: three chips set, with videos left to show
                 && (scene != "filters-three" || (videos.ChipCount == 3 && videos.BarIsOneLine))

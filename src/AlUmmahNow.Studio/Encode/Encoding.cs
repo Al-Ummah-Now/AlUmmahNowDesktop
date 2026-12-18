@@ -381,14 +381,13 @@ public sealed class EncodeQueue
 #pragma warning restore CA1031
             {
                 job.Error = ex.Message;
-                job.Status = EncodeStatus.Failed;
             }
         }
 
-        if (job.UsedEncoder == null)
+        if (job.Status == EncodeStatus.Running)
         {
+            job.Error ??= "No encoder available";
             job.Status = EncodeStatus.Failed;
-            job.Error = "No encoder available";
         }
 
         job.Remaining = null;
