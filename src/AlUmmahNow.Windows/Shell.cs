@@ -354,6 +354,8 @@ public sealed partial class Shell
     private FrameworkElement BuildAccount()
     {
         if (_auth.IsBusy) return new TextBlock { Text = _localizer["auth.signingIn"], VerticalAlignment = VerticalAlignment.Center }.Dim(0.7);
+        // Signed in: the acting identity's avatar and the one Act as menu
+        if (_auth.IsSignedIn && BuildIdentityButton() is { } identity) return identity;
 
         var button = new Button { Content = _localizer[_auth.IsSignedIn ? "auth.signOut" : "auth.signIn"] };
         var tip = _auth.Failed ? _localizer["auth.failed"] : Localizer.Isolate(_auth.AccountName);

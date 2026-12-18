@@ -317,7 +317,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
             string path,
             string? body,
             string? bearerToken,
-            CancellationToken ct)
+            CancellationToken ct,
+            string? actingChannelId = null)
         {
             var target = ResolveSameOrigin(baseUri, path);
             using var req = new HttpRequestMessage(method, target);
@@ -325,6 +326,11 @@ namespace AlUmmahNow.CoreBridge.Temporary
             if (!string.IsNullOrEmpty(bearerToken))
             {
                 req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+                // The acting channel, as the website sends it; only with a token, and only a plain id
+                if (!string.IsNullOrEmpty(actingChannelId) && actingChannelId!.Length <= 128 && actingChannelId.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_'))
+                {
+                    req.Headers.TryAddWithoutValidation("channelId", actingChannelId);
+                }
             }
 
             if (body != null)

@@ -59,6 +59,31 @@ namespace AlUmmahNow.CoreBridge
         Task<bool> ToggleSubscriptionAsync(string channelId, CancellationToken token);
         Task SetLikedAsync(string videoId, bool liked, CancellationToken token);
         Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token);
+
+        /// <summary>Posts a top-level comment as the acting identity (POST /api/videos/:id/comments).</summary>
+        Task PostCommentAsync(string videoId, string text, CancellationToken token);
+    }
+
+    /// <summary>
+    /// Who the viewer acts as: null for the person themselves, else a channel they own or help run. Card
+    /// actions (subscribe, like, comment) send it as the website does, in the channelId header.
+    /// </summary>
+    public interface IViewerActingIdentity
+    {
+        string? ChannelId { get; }
+    }
+
+    /// <summary>The signed-in person as the Act as menu shows them: name (never an @handle) and photo.</summary>
+    public sealed record ViewerPerson(string? Name, string? AvatarUrl);
+
+    /// <summary>What the viewer's Act as menu lists: the person and the channels they can act as.</summary>
+    public interface IViewerIdentityClient
+    {
+        /// <summary>GET /api/profile: the person's resolved name and photo.</summary>
+        Task<ViewerPerson> MeAsync(string? language, CancellationToken cancellationToken);
+
+        /// <summary>GET /api/channels/access: channels the person owns or holds a channel role on, with the role.</summary>
+        Task<IReadOnlyList<Studio.StudioChannel>> MyChannelsAsync(CancellationToken cancellationToken);
     }
 
     public interface IViewerSearchClient

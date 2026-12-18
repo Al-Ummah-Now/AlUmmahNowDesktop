@@ -1,6 +1,7 @@
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.App.Media;
 using AlUmmahNow.App.Navigation;
+using AlUmmahNow.Contrast;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Xaml;
@@ -89,21 +90,26 @@ public sealed partial class Shell
                 catch (CatalogException) { _showQueueMessage?.Invoke("viewer.explore.error"); }
                 finally { like.IsEnabled = true; }
             }
-            var comments = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Top };
+            var list = new StackPanel { Spacing = 8 };
+            var commentsPanel = new StackPanel { Spacing = 8, Width = 340 };
+            commentsPanel.Children.Add(new ScrollViewer { Content = list, MaxHeight = 260 });
+            commentsPanel.Children.Add(CommentComposer(video.Id, actions, LoadComments));
+            var comments = new Flyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Top, Content = commentsPanel };
             var open = new Button { Content = new FontIcon { Glyph = "\uE90A" }, Flyout = comments };
             AutomationName(open, _localizer["viewer.card.comments"]);
             comments.Opening += (_, _) => CrashLog.Observe(LoadComments(), "load Shorts comments");
+            if (AlUmmahNow.App.Demo.DemoHooks.Automation == "act-as-comment") open.Loaded += (_, _) => comments.ShowAt(open);
             panel.Children.Add(ShortAction(open, new TextBlock { Text = FormatShortCount(video.CommentsCount) }));
             async Task LoadComments()
             {
-                comments.Items.Clear();
-                comments.Items.Add(new MenuFlyoutItem { Text = _localizer["viewer.explore.loading"], IsEnabled = false });
+                list.Children.Clear();
+                list.Children.Add(new TextBlock { Text = _localizer["viewer.explore.loading"] }.Dim(0.75));
                 IReadOnlyList<string> messages;
                 try { messages = await actions.CommentsAsync(video.Id, CancellationToken.None); }
                 catch (CatalogException) { messages = new[] { _localizer["viewer.explore.error"] }; }
-                comments.Items.Clear();
+                list.Children.Clear();
                 foreach (var message in messages.DefaultIfEmpty(_localizer["viewer.card.noComments"]))
-                    comments.Items.Add(new MenuFlyoutItem { Text = message, IsEnabled = false });
+                    list.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
             }
         }
         if (vm.Video is { } shortVideo && ShortLinks.Short(shortVideo.Id, _shortLinkHost, _localizer.Language) is { } url)

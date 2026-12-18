@@ -1,0 +1,172 @@
+using AlUmmahNow.App.Demo;
+using AlUmmahNow.App.Identity;
+using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.CoreBridge;
+
+namespace AlUmmahNow.Linux;
+
+/// <summary>
+/// Act as: the account button shows the acting identity's avatar and opens the one menu where it is
+/// chosen (the person with "Personal", then the channels with "Channel"). Action UIs only show the
+/// acting avatar, never a picker (owner rule).
+/// </summary>
+public sealed partial class MainWindow
+{
+    private ViewerIdentityViewModel? _identity;
+
+    /// <summary>Uses <paramref name="identity"/> for the account menu and the comment box.</summary>
+    public void UseIdentity(ViewerIdentityViewModel identity)
+    {
+        _identity = identity;
+        identity.Changed += (_, _) => Render();
+    }
+
+    private Gtk.Widget? BuildIdentityButton()
+    {
+        if (_identity?.Current is not { } current) return null;
+        var menu = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        menu.SetSizeRequest(280, -1);
+        menu.SetMarginTop(6);
+        menu.SetMarginBottom(6);
+        menu.SetMarginStart(6);
+        menu.SetMarginEnd(6);
+        var heading = Gtk.Label.New(_localizer[ActingAs.HeadingKey]);
+        heading.SetXalign(_localizer.IsRtl ? 1 : 0);
+        heading.AddCssClass("heading");
+        heading.AddCssClass("dim-label");
+        heading.SetMarginStart(8);
+        heading.SetMarginEnd(8);
+        heading.SetMarginBottom(4);
+        heading.AccessibleRole = Gtk.AccessibleRole.Heading;
+        menu.Append(heading);
+        var popover = Gtk.Popover.New();
+        foreach (var row in _identity.Rows) menu.Append(IdentityMenuRow(row, popover));
+        var separator = Gtk.Separator.New(Gtk.Orientation.Horizontal);
+        separator.SetMarginTop(6);
+        separator.SetMarginBottom(6);
+        menu.Append(separator);
+        var signOut = Gtk.Button.NewWithLabel(_localizer["auth.signOut"]);
+        signOut.AddCssClass("flat");
+        (signOut.GetChild() as Gtk.Label)?.SetXalign(_localizer.IsRtl ? 1 : 0);
+        signOut.OnClicked += (_, _) =>
+        {
+            popover.Popdown();
+            _auth.SignOut();
+        };
+        menu.Append(signOut);
+        popover.SetChild(menu);
+
+        var button = Gtk.MenuButton.New();
+        button.SetChild(ViewerAvatar(current.Initials ?? current.Name, current.AvatarUrl, 28));
+        button.AddCssClass("flat");
+        button.AddCssClass("circular");
+        button.SetPopover(popover);
+        button.SetTooltipText(current.AccessibleName);
+        SayName(button, _identity.CurrentName);
+        if (DemoHooks.Automation == "act-as-menu") button.OnMap += (_, _) => button.Popup();
+        return button;
+    }
+
+    private Gtk.Widget IdentityMenuRow(IdentityRow row, Gtk.Popover popover)
+    {
+        var line = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+        line.Append(ViewerAvatar(row.Initials ?? row.Name, row.AvatarUrl, 32));
+        var text = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+        text.SetHexpand(true);
+        text.SetValign(Gtk.Align.Center);
+        var name = Gtk.Label.New(row.Name);
+        name.AddCssClass("heading");
+        name.SetEllipsize(Pango.EllipsizeMode.End);
+        name.SetXalign(_localizer.IsRtl ? 1 : 0);
+        text.Append(name);
+        var tag = Gtk.Label.New(row.Tag);
+        tag.AddCssClass("caption");
+        tag.AddCssClass("dim-label");
+        tag.SetEllipsize(Pango.EllipsizeMode.End);
+        tag.SetXalign(_localizer.IsRtl ? 1 : 0);
+        text.Append(tag);
+        line.Append(text);
+        if (row.IsActive) line.Append(Gtk.Image.NewFromIconName("aun-object-select-symbolic"));
+
+        var button = Gtk.Button.New();
+        button.SetChild(line);
+        button.AddCssClass("flat");
+        SayName(button, row.AccessibleName);
+        button.OnClicked += (_, _) =>
+        {
+            popover.Popdown();
+            _identity?.Choose(row);
+        };
+        return button;
+    }
+
+    /// <summary>
+    /// The comment box under a video's comments: the acting avatar (named "Acting as …" for screen
+    /// readers), the text and Comment. Signed out, a Sign in button instead. No identity picker here.
+    /// </summary>
+    private Gtk.Widget CommentComposer(string videoId, IViewerCardActions actions, Func<Task> reload)
+    {
+        if (!_auth.IsSignedIn || _identity?.Current is not { } current)
+        {
+            var signIn = Gtk.Button.NewWithLabel(_localizer["viewer.comment.signIn"]);
+            signIn.OnClicked += async (_, _) => await _auth.SignInAsync();
+            return signIn;
+        }
+
+        var box = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        row.SetMarginTop(8);
+        var avatar = ViewerAvatar(current.Initials ?? current.Name, current.AvatarUrl, 32);
+        avatar.SetValign(Gtk.Align.Center);
+        avatar.SetTooltipText(current.AccessibleName);
+        avatar.AccessibleRole = Gtk.AccessibleRole.Img;
+        SayName(avatar, _identity.CurrentName);
+        row.Append(avatar);
+        var text = Gtk.Entry.New();
+        text.SetPlaceholderText(_localizer["viewer.comment.placeholder"]);
+        text.SetMaxLength(2000);
+        text.SetHexpand(true);
+        SayName(text, _localizer["viewer.comment.placeholder"]);
+        row.Append(text);
+        var post = Gtk.Button.NewWithLabel(_localizer["viewer.comment.post"]);
+        post.AddCssClass("suggested-action");
+        post.SetSensitive(false);
+        row.Append(post);
+        var status = Gtk.Label.New("");
+        status.SetWrap(true);
+        status.SetVisible(false);
+        text.OnChanged += (_, _) => post.SetSensitive(text.GetText().Trim().Length > 0);
+        post.OnClicked += (_, _) => _ = PostAsync();
+        box.Append(row);
+        box.Append(status);
+        return box;
+
+        async Task PostAsync()
+        {
+            post.SetSensitive(false);
+            status.SetVisible(false);
+            try
+            {
+                await actions.PostCommentAsync(videoId, text.GetText(), CancellationToken.None);
+                text.SetText("");
+                await reload();
+            }
+            catch (AuthRequiredException) { await _auth.SignInAsync(); }
+            catch (CatalogException)
+            {
+                status.SetText(_localizer["viewer.comment.failed"]);
+                status.SetVisible(true);
+                post.SetSensitive(text.GetText().Trim().Length > 0);
+            }
+        }
+    }
+
+    /// <summary>What a screen reader calls the control, where its text alone does not say it.</summary>
+    private static void SayName(Gtk.Widget widget, string name)
+    {
+        var values = new[] { new GObject.Value(name) };
+        using var handle = GObject.Internal.ValueArray2OwnedHandle.Create(values);
+        Gtk.Internal.Accessible.UpdateProperty(widget.Handle.DangerousGetHandle(), 1, new[] { Gtk.AccessibleProperty.Label }, handle);
+        GC.KeepAlive(values);
+    }
+}

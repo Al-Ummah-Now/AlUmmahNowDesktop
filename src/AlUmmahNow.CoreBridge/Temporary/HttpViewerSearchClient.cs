@@ -9,25 +9,27 @@ using System.Threading.Tasks;
 
 namespace AlUmmahNow.CoreBridge.Temporary
 {
-    public sealed partial class HttpViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IDiscoveryHomeClient, IViewerCollectionsClient, IViewerCardActions
+    public sealed partial class HttpViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IDiscoveryHomeClient, IViewerCollectionsClient, IViewerCardActions, IViewerIdentityClient
     {
         private readonly ICatalogClient _catalog;
         private readonly Uri _api;
         private readonly HttpClient? _http;
         private readonly IAuthSession? _auth;
+        private readonly IViewerActingIdentity? _acting;
 
-        public HttpViewerSearchClient(ICatalogClient catalog, Uri api, HttpClient? http = null, IAuthSession? auth = null)
+        public HttpViewerSearchClient(ICatalogClient catalog, Uri api, HttpClient? http = null, IAuthSession? auth = null, IViewerActingIdentity? acting = null)
         {
             _catalog = catalog;
             _api = api;
             _http = http;
             _auth = auth;
+            _acting = acting;
         }
 
         public async Task<bool> ToggleSubscriptionAsync(string channelId, CancellationToken token)
         {
             var path = "/api/channels/" + SharedHttpHelper.SafePathSegment(channelId, nameof(channelId)) + "/subscriptions";
-            using var status = await AuthenticatedGetAsync(path + "/status", true, token).ConfigureAwait(false);
+            using var status = await AuthenticatedGetAsync(path + "/status", true, token, acting: true).ConfigureAwait(false);
             var current = status.RootElement.TryGetProperty("result", out var result)
                 && result.TryGetProperty("isSubscribed", out var subscribed) && subscribed.ValueKind == JsonValueKind.True;
             await SendCardActionAsync(path, !current, token).ConfigureAwait(false);
@@ -40,10 +42,62 @@ namespace AlUmmahNow.CoreBridge.Temporary
         public async Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token)
         {
             var path = "/api/videos/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)) + "/comments?limit=10";
-            using var response = await AuthenticatedGetAsync(path, false, token).ConfigureAwait(false);
+            using var response = await AuthenticatedGetAsync(path, false, token, acting: true).ConfigureAwait(false);
             if (!response.RootElement.TryGetProperty("result", out var result)) return Array.Empty<string>();
             return Rows(result, "comments").Select(comment => String(comment, "text") ?? String(comment, "content"))
                 .OfType<string>().ToArray();
+        }
+
+        public async Task PostCommentAsync(string videoId, string text, CancellationToken token)
+        {
+            var trimmed = text?.Trim();
+            if (string.IsNullOrEmpty(trimmed)) throw new ArgumentException("A comment needs text.", nameof(text));
+            if (_http == null || _auth?.Account == null) throw new AuthRequiredException("Sign in required");
+            var access = await _auth.GetAccessTokenAsync(token).ConfigureAwait(false);
+            var body = JsonSerializer.Serialize(new Dictionary<string, string> { ["text"] = trimmed! });
+            using var response = await SharedHttpHelper.SendJsonAsync(_http, _api, HttpMethod.Post,
+                "/api/videos/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)) + "/comments", body, access, token, _acting?.ChannelId).ConfigureAwait(false);
+        }
+
+        public async Task<ViewerPerson> MeAsync(string? language, CancellationToken cancellationToken)
+        {
+            var path = "/api/profile" + (string.IsNullOrEmpty(language) ? "" : "?lang=" + Uri.EscapeDataString(language));
+            // Never as a channel: this is the person's own profile
+            using var doc = await AuthenticatedGetAsync(path, true, cancellationToken).ConfigureAwait(false);
+            var json = doc.RootElement.GetRawText();
+            var p = doc.RootElement;
+            foreach (var key in new[] { "result", "data" })
+                if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty(key, out var inner) && inner.ValueKind == JsonValueKind.Object) p = inner;
+            if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("profile", out var profile) && profile.ValueKind == JsonValueKind.Object) p = profile;
+            return new ViewerPerson(Studio.AccountName.FromProfileJson(json), SafeImage(String(p, "avatarUrl")));
+        }
+
+        public async Task<IReadOnlyList<Studio.StudioChannel>> MyChannelsAsync(CancellationToken cancellationToken)
+        {
+            // No channelId header: a channel whose role was just revoked would refuse the request
+            using var doc = await AuthenticatedGetAsync("/api/channels/access", true, cancellationToken).ConfigureAwait(false);
+            var channels = new List<Studio.StudioChannel>();
+            foreach (var row in Rows(doc.RootElement, "data"))
+            {
+                if (String(row, "id") is not { Length: > 0 } id) continue;
+                var role = String(row, "role") switch
+                {
+                    "admin" => Studio.ChannelRole.Admin,
+                    "editor" => Studio.ChannelRole.Editor,
+                    "moderator" => Studio.ChannelRole.Moderator,
+                    _ => Studio.ChannelRole.Owner,
+                };
+                var names = new Dictionary<string, string>();
+                if (row.TryGetProperty("nameLocalized", out var localized) && localized.ValueKind == JsonValueKind.Object)
+                    foreach (var name in localized.EnumerateObject())
+                        if (name.Value.ValueKind == JsonValueKind.String && name.Value.GetString() is { Length: > 0 } value) names[name.Name] = value;
+                var suspended = row.TryGetProperty("isSuspended", out var flag) && flag.ValueKind == JsonValueKind.True;
+                var main = row.TryGetProperty("isMain", out var isMain) && isMain.ValueKind == JsonValueKind.True;
+                channels.Add(new Studio.StudioChannel(id, String(row, "name") ?? id, String(row, "handle"), SafeImage(String(row, "avatarUrl")),
+                    main, role, Array.Empty<string>(), suspended, names));
+            }
+
+            return channels;
         }
 
         private async Task SendCardActionAsync(string path, bool enable, CancellationToken token)
@@ -51,7 +105,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
             if (_http == null || _auth?.Account == null) throw new AuthRequiredException("Sign in required");
             var access = await _auth.GetAccessTokenAsync(token).ConfigureAwait(false);
             using var response = await SharedHttpHelper.SendJsonAsync(_http, _api,
-                enable ? HttpMethod.Post : HttpMethod.Delete, path, null, access, token).ConfigureAwait(false);
+                enable ? HttpMethod.Post : HttpMethod.Delete, path, null, access, token, _acting?.ChannelId).ConfigureAwait(false);
         }
 
         public async Task<ViewerSearchPage> SearchAsync(ViewerSearchQuery query, CancellationToken cancellationToken)

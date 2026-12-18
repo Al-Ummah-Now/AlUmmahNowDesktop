@@ -16,4 +16,8 @@
     <ProjectReference Include="..\..\src\AlUmmahNow.Studio\AlUmmahNow.Studio.csproj" />
     <ProjectReference Include="..\..\src\AlUmmahNow.App\AlUmmahNow.App.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The identity menu rows are shared with the viewer (Act as) -->
+    <Using Include="AlUmmahNow.App.Identity" />
+  </ItemGroup>
 </Project>

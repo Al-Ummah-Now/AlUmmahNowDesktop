@@ -136,12 +136,13 @@ namespace AlUmmahNow.CoreBridge.Temporary
             return new ViewerSearchPage(items, String(data, "nextCursor") ?? String(data, "cursor"));
         }
 
-        private async Task<JsonDocument> AuthenticatedGetAsync(string path, bool required, CancellationToken token)
+        /// <param name="acting">Send the acting channel (Act as): only for identity-scoped answers such as subscription status.</param>
+        private async Task<JsonDocument> AuthenticatedGetAsync(string path, bool required, CancellationToken token, bool acting = false)
         {
             if (_http == null) throw new CatalogException("Viewer transport unavailable");
             var access = _auth?.Account != null ? await _auth.GetAccessTokenAsync(token).ConfigureAwait(false) : null;
             if (required && string.IsNullOrEmpty(access)) throw new AuthRequiredException("Sign in required");
-            return await SharedHttpHelper.SendJsonAsync(_http, _api, HttpMethod.Get, path, null, access, token).ConfigureAwait(false);
+            return await SharedHttpHelper.SendJsonAsync(_http, _api, HttpMethod.Get, path, null, access, token, acting ? _acting?.ChannelId : null).ConfigureAwait(false);
         }
 
         private static JsonElement Unwrap(JsonElement root) =>

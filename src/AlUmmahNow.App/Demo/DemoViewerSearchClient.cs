@@ -9,7 +9,7 @@ using AlUmmahNow.CoreBridge;
 
 namespace AlUmmahNow.App.Demo
 {
-    internal sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IViewerCollectionsClient, IViewerCardActions
+    internal sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IViewerCollectionsClient, IViewerCardActions, IViewerIdentityClient
     {
         private static ViewerSearchItem Item(string type, string id, string en, string ar,
             bool shortVideo = false, long? views = null) => new(type, id,
@@ -20,9 +20,14 @@ namespace AlUmmahNow.App.Demo
         private readonly ViewerSearchItem _playlist;
         private readonly ViewerSearchItem _short;
         private readonly string? _banner;
+        private readonly string? _avatar;
+        private readonly List<string> _comments;
 
         public DemoViewerSearchClient(string? folder, string? language)
         {
+            _comments = language == "ar"
+                ? new List<string> { "جزاكم الله خيرًا على هذا التذكير.", "صوت جميل وتدبّر عميق.", "متى الجزء الثاني؟" }
+                : new List<string> { "JazakAllahu khayran for this reminder.", "Beautiful voice and deep reflection.", "When is part two coming out?" };
             string? Artwork(string name)
             {
                 if (string.IsNullOrEmpty(folder)) return null;
@@ -31,6 +36,7 @@ namespace AlUmmahNow.App.Demo
             }
 
             _banner = Artwork("channel-banner.jpg");
+            _avatar = Artwork("channel-avatar.jpg");
             _videos = new DemoCatalogClient(folder, language ?? "en").ReviewVideos.Select(video =>
                 new ViewerSearchItem("video", video.Id, video.Title, video.ChannelName, false,
                     video.Views, video.ThumbnailUrl, Duration: video.DurationSeconds, PublishedAt: video.PublishedAt,
@@ -122,7 +128,26 @@ namespace AlUmmahNow.App.Demo
         public Task SetLikedAsync(string videoId, bool liked, CancellationToken token) => Task.CompletedTask;
 
         public Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token) =>
-            Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+            Task.FromResult<IReadOnlyList<string>>(_comments.ToArray());
+
+        public Task PostCommentAsync(string videoId, string text, CancellationToken token)
+        {
+            _comments.Insert(0, text.Trim());
+            return Task.CompletedTask;
+        }
+
+        // Act as: the review account and two channels it can act as, names in both languages
+        public Task<ViewerPerson> MeAsync(string? language, CancellationToken cancellationToken) =>
+            Task.FromResult(new ViewerPerson(language == "ar" ? "عبد الله الأمين" : "Abdullah Al-Amin", null));
+
+        public Task<IReadOnlyList<CoreBridge.Studio.StudioChannel>> MyChannelsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CoreBridge.Studio.StudioChannel>>(new[]
+            {
+                new CoreBridge.Studio.StudioChannel("demo-acting-channel", "Masjid An-Noor Media", "@annoor", _avatar, true,
+                    CoreBridge.Studio.ChannelRole.Owner, Array.Empty<string>(), false, new Dictionary<string, string> { ["ar"] = "إعلام مسجد النور" }),
+                new CoreBridge.Studio.StudioChannel("demo-acting-editor", "Quran Circle", "@qurancircle", null, false,
+                    CoreBridge.Studio.ChannelRole.Editor, Array.Empty<string>(), false, new Dictionary<string, string> { ["ar"] = "حلقة القرآن" }),
+            });
 
         public Task<ViewerSearchPage> SearchAsync(ViewerSearchQuery query, CancellationToken cancellationToken) =>
             Task.FromResult(new ViewerSearchPage(query.Type switch

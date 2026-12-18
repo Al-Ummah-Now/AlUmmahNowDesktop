@@ -126,10 +126,16 @@ app.OnActivate += async (_, _) =>
     var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowLinux/" + version, authSession, () => localizer.Language) : null;
     IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
     IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
-    var search = new ViewerSearchViewModel(DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession), settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
+    // Act as: one choice in the account menu; card actions send it as the website does
+    var identity = new ViewerIdentityViewModel(auth, settings, store, localizer);
+    var searchClient = DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession, identity);
+    identity.Client = searchClient as IViewerIdentityClient;
+    var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
     window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, libraryApi, duplicatesApi, search,
         DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession)));
     viewer = window;
+    window.UseIdentity(identity);
+    _ = identity.RefreshAsync();
     try
     {
         auth.Restore();
@@ -166,6 +172,8 @@ app.OnActivate += async (_, _) =>
                 ? asAsked
                 : window.Home.Rails.Count > 0;
             pass = pass && window.LiveTitlesAreWhole;
+            if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
+            if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && window.Watch != null;
             // No icon on screen is GTK's "image missing" page
             var missingIcons = AlUmmahNow.Updates.Views.Icons.Missing(window.Root);
             pass = pass && missingIcons.Length == 0;
@@ -219,6 +227,17 @@ app.OnActivate += async (_, _) =>
         navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
     }
     else if (isDemo && automation == "sidebar") await auth.SignInAsync();
+    else if (isDemo && automation is "act-as-menu" or "act-as-comment")
+    {
+        await auth.SignInAsync();
+        await identity.RefreshAsync();
+        if (automation == "act-as-comment")
+        {
+            if (identity.Rows.FirstOrDefault(r => r.Id == "demo-acting-channel") is { } channel) identity.Choose(channel);
+            var item = new ViewerSearchItem("video", "fixture-short", new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: true);
+            navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer["viewer.nav.shorts"]), new[] { item }, 0, true));
+        }
+    }
     else if (isDemo && automation == "subscriptions")
     {
         await auth.SignInAsync();

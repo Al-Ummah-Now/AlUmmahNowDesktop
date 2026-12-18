@@ -30,6 +30,9 @@ namespace AlUmmahNow.App.Services
         /// <summary>Studio: each signed-in account's resolved name (user id → name), so the account menu shows names, not emails.</summary>
         public Dictionary<string, string>? AccountNames { get; set; }
 
+        /// <summary>Viewer Act as: the channel each account acts as (user id → channel id). Absent means the person.</summary>
+        public Dictionary<string, string>? ActingChannels { get; set; }
+
         /// <summary>Send usage diagnostics. Off until the person turns it on.</summary>
         public bool TelemetryEnabled { get; set; }
 

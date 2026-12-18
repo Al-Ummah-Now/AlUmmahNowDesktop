@@ -95,14 +95,24 @@ public sealed partial class MainWindow
                 finally { like.SetSensitive(true); }
             }
             var results = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+            var scroller = Gtk.ScrolledWindow.New();
+            scroller.SetChild(results);
+            scroller.SetPropagateNaturalHeight(true);
+            scroller.SetMaxContentHeight(260);
+            scroller.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
+            var commentsPanel = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+            commentsPanel.SetSizeRequest(340, -1);
+            commentsPanel.Append(scroller);
+            commentsPanel.Append(CommentComposer(video.Id, actions, LoadComments));
             var popover = Gtk.Popover.New();
-            popover.SetChild(results);
+            popover.SetChild(commentsPanel);
             var open = Gtk.MenuButton.New();
             open.SetIconName("aun-mail-message-new-symbolic");
             open.SetTooltipText(_localizer["viewer.card.comments"]);
             open.SetPopover(popover);
             popover.SetPosition(Gtk.PositionType.Top);
             popover.OnShow += (_, _) => _ = LoadComments();
+            if (AlUmmahNow.App.Demo.DemoHooks.Automation == "act-as-comment") open.OnMap += (_, _) => open.Popup();
             panel.Append(ShortAction(open, Gtk.Label.New(FormatShortCount(video.CommentsCount))));
 
             async Task LoadComments()
@@ -114,7 +124,12 @@ public sealed partial class MainWindow
                 catch (CatalogException) { messages = new[] { _localizer["viewer.explore.error"] }; }
                 ClearSearchBox(results);
                 foreach (var message in messages.DefaultIfEmpty(_localizer["viewer.card.noComments"]))
-                    results.Append(ExploreHeading(message, "dim-label"));
+                {
+                    var line = Gtk.Label.New(message);
+                    line.SetWrap(true);
+                    line.SetXalign(_localizer.IsRtl ? 1 : 0);
+                    results.Append(line);
+                }
             }
         }
         if (vm.Video is { } shortVideo && ShortLinks.Short(shortVideo.Id, _shortLinkHost, _localizer.Language) is { } url)

@@ -339,6 +339,8 @@ public sealed partial class MainWindow
             return waiting;
         }
 
+        // Signed in: the acting identity's avatar and the one Act as menu
+        if (_auth.IsSignedIn && BuildIdentityButton() is { } identity) return identity;
         var label = _auth.IsSignedIn ? "auth.signOut" : "auth.signIn";
         var button = Gtk.Button.NewWithLabel(_localizer[label]);
         button.SetTooltipText(_auth.Failed ? _localizer["auth.failed"] : Localizer.Isolate(_auth.AccountName));

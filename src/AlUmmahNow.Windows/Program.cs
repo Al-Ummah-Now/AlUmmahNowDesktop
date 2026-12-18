@@ -143,9 +143,15 @@ public sealed partial class App : Application
         var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowWindows/" + version, authSession, () => localizer.Language) : null;
         IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
         IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
-        var search = new ViewerSearchViewModel(DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession), settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
+        // Act as: one choice in the account menu; card actions send it as the website does
+        var identity = new ViewerIdentityViewModel(auth, settings, store, localizer);
+        var searchClient = DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession, identity);
+        identity.Client = searchClient as IViewerIdentityClient;
+        var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
         var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, libraryApi, duplicatesApi, search,
             DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession)));
+        shell.UseIdentity(identity);
+        CrashLog.Observe(identity.RefreshAsync(), "load viewer identities");
         var closing = new CancellationTokenSource();
 
         var window = _window = new Window();
@@ -236,6 +242,8 @@ public sealed partial class App : Application
                     && (!DemoHooks.ExpectHighContrast || (SystemBrushes.IsHighContrast && looked > 0));
                 var mediaPlayerCreated = player.CreatedPlayer != null;
                 if (automation == "home") pass = pass && !mediaPlayerCreated;
+                if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
+                if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && shell.Watch != null;
                 var resultPath = DemoHooks.Result ?? "aun-result.txt";
                 if (player.StartupTrace is { Length: > 0 } trace) File.WriteAllText(resultPath + ".media.txt", trace);
                 File.WriteAllText(resultPath,
@@ -291,6 +299,17 @@ public sealed partial class App : Application
             navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
         }
         else if (DemoHooks.Demo && automation == "sidebar") await auth.SignInAsync();
+        else if (DemoHooks.Demo && automation is "act-as-menu" or "act-as-comment")
+        {
+            await auth.SignInAsync();
+            await identity.RefreshAsync();
+            if (automation == "act-as-comment")
+            {
+                if (identity.Rows.FirstOrDefault(r => r.Id == "demo-acting-channel") is { } channel) identity.Choose(channel);
+                var item = new ViewerSearchItem("video", "fixture-short", new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: true);
+                navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer["viewer.nav.shorts"]), new[] { item }, 0, true));
+            }
+        }
         else if (DemoHooks.Demo && automation == "subscriptions")
         {
             await auth.SignInAsync();
