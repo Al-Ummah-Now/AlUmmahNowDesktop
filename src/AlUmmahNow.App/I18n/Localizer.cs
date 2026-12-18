@@ -151,9 +151,10 @@ namespace AlUmmahNow.App.I18n
         {
             var diff = now - at;
             if (diff.TotalSeconds < 60) return this["time.justNow"];
-            if (diff.TotalMinutes < 60) return Format("time.minutesAgo", (int)Math.Floor(diff.TotalMinutes));
-            if (diff.TotalHours < 24) return Format("time.hoursAgo", (int)Math.Floor(diff.TotalHours));
-            if (diff.TotalDays < 30) return Format("time.daysAgo", (int)Math.Floor(diff.TotalDays));
+            // Arabic counts take their plural form: «منذ يوم», «منذ يومين», «منذ ٣ أيام», «منذ ١٢ يومًا».
+            if (diff.TotalMinutes < 60) return Plural("time.minutesAgo", (long)Math.Floor(diff.TotalMinutes));
+            if (diff.TotalHours < 24) return Plural("time.hoursAgo", (long)Math.Floor(diff.TotalHours));
+            if (diff.TotalDays < 30) return Plural("time.daysAgo", (long)Math.Floor(diff.TotalDays));
             return Date(at);
         }
 

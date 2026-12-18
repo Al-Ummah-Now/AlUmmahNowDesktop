@@ -51,7 +51,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: ./.github/actions/apt-install
         with:
-          packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox dbus-x11 fonts-noto-core libsecret-1-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-gtk4
+          packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox dbus-x11 fonts-noto-core libsecret-1-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-gtk4 xcompmgr
       - name: Select this layer's scenes
         shell: bash
         run: |
@@ -77,8 +77,11 @@ jobs:
             if [[ "$scene" == explore ]]; then export AUN_DEMO_LIVE=1; else export AUN_DEMO_LIVE=off; fi
             log="artifacts/parity/$name.log"
             frame="artifacts/parity/$name.png"
+            # A compositor lets menus and popovers draw their rounded, see-through corners;
+            # without one Xvfb paints an opaque box behind every popover.
             capture=(dbus-run-session -- xvfb-run -a -s "-screen 0 ${AUN_WINDOW_SIZE}x24"
-              scripts/linux-scenario.sh "$REVIEW_LANG" "$REVIEW_THEME" "$scene" "$name" artifacts/parity)
+              bash -c 'xcompmgr -n & comp=$!; scripts/linux-scenario.sh "$@"; status=$?; kill "$comp" 2>/dev/null; exit "$status"'
+              _ "$REVIEW_LANG" "$REVIEW_THEME" "$scene" "$name" artifacts/parity)
             "${capture[@]}" 2>&1 | tee "$log"
             grep -q 'RESULT PASS' "$log"
             # A delayed Xvfb capture can see only the desktop after the app exits.

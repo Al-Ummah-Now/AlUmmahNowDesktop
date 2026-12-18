@@ -240,4 +240,28 @@ public sealed class FanousThemeTests
         Assert.DoesNotContain("settings.theme.system", new AlUmmahNow.App.I18n.Localizer("en").Bundle("en").Keys);
         Assert.DoesNotContain("settings.theme.system", new AlUmmahNow.App.I18n.Localizer("ar").Bundle("ar").Keys);
     }
+    [Theory]
+    [InlineData("ar", 1, "منذ يوم")]
+    [InlineData("ar", 2, "منذ يومين")]
+    [InlineData("ar", 3, "منذ ٣ أيام")]
+    [InlineData("ar", 12, "منذ ١٢ يومًا")]
+    [InlineData("en", 1, "1d ago")]
+    [InlineData("en", 5, "5d ago")]
+    public void Relative_days_take_the_arabic_plural(string lang, int days, string expected)
+    {
+        var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+        Assert.Equal(expected, new Localizer(lang).RelativeTime(now.AddDays(-days), now));
+    }
+
+    [Theory]
+    [InlineData(-1, 0, "منذ ساعة")]
+    [InlineData(-2, 0, "منذ ساعتين")]
+    [InlineData(-20, 0, "منذ ٢٠ ساعة")]
+    [InlineData(0, -5, "منذ ٥ دقائق")]
+    [InlineData(0, -45, "منذ ٤٥ دقيقة")]
+    public void Relative_hours_and_minutes_read_as_words_in_arabic(int hours, int minutes, string expected)
+    {
+        var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+        Assert.Equal(expected, new Localizer("ar").RelativeTime(now.AddHours(hours).AddMinutes(minutes), now));
+    }
 }
