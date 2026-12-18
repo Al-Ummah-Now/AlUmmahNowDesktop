@@ -124,8 +124,9 @@ app.OnActivate += async (_, _) =>
     var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowLinux/" + version, authSession, () => localizer.Language) : null;
     IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
     IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
-    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, libraryApi, duplicatesApi,
-            new ViewerSearchViewModel(DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi), settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher()));
+    var search = new ViewerSearchViewModel(DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession), settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
+    window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, libraryApi, duplicatesApi, search,
+        DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi));
     viewer = window;
     try
     {
@@ -189,6 +190,17 @@ app.OnActivate += async (_, _) =>
     if (isDemo && automation == "search")
         navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
     else if (isDemo && automation == "explore") navigator.Push(new Route.Explore());
+    else if (isDemo && automation == "channel") navigator.Push(new Route.Channel("demo-channel"));
+    else if (isDemo && automation == "events")
+    {
+        await started;
+        navigator.Push(new Route.Events());
+    }
+    else if (isDemo && automation == "subscriptions")
+    {
+        await auth.SignInAsync();
+        navigator.Push(new Route.Subscriptions());
+    }
     else if (isDemo && automation == "diagnostics") navigator.Push(new Route.Settings());
     else if (isDemo && (automation == "library" || automation == "library-duplicates"))
     {

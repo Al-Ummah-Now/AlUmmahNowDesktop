@@ -39,10 +39,11 @@ public sealed partial class MainWindow
     private readonly UpdateService _updates;
     private readonly ITelemetryService _telemetry;
 
-    public MainWindow(Adw.Application app, ICatalogClient catalog, Localizer localizer, Navigator navigator, GstMediaPlayer player, IMediaSession session, HttpClient http, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null, ViewerSearchViewModel? search = null)
+    public MainWindow(Adw.Application app, ICatalogClient catalog, Localizer localizer, Navigator navigator, GstMediaPlayer player, IMediaSession session, HttpClient http, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null, ViewerSearchViewModel? search = null, IEventsClient? events = null)
     {
         _updates = updates;
         _search = search;
+        _browseNavigation = search != null && events != null ? new ViewerNavigationViewModel(navigator, search, events) : null;
         _telemetry = telemetry;
         _auth = auth;
         InitLibrary(libraryApi ?? FailClosedViewerLibraryApi.Instance, duplicatesApi ?? FailClosedViewerLibraryApi.Instance);
@@ -97,13 +98,14 @@ public sealed partial class MainWindow
         ApplyTheme();
         Render();
         _window.Present();
-        await Task.WhenAll(_home.LoadAsync(), _liveList.LoadAsync());
+        await Task.WhenAll(_home.LoadAsync(), _liveList.LoadAsync(), _browseNavigation?.RefreshFeaturesAsync() ?? Task.CompletedTask);
         Render();
     }
 
     private bool OnKey(uint key)
     {
-        if (Watch is not { } watch || _window.GetFocus()?.HasCssClass("caption-credit") == true) return false;
+        var focus = _window.GetFocus();
+        if (Watch is not { } watch || focus is Gtk.Text or Gtk.Entry || focus?.HasCssClass("caption-credit") == true) return false;
         if (key == KeySpace) watch.TogglePlay();
         else if (key is KeyLeft or KeyRight) watch.SkipByArrow(right: key == KeyRight);
         else return false;
@@ -153,35 +155,42 @@ public sealed partial class MainWindow
         if (_searchSuggestions != null) root.Append(_searchSuggestions);
         if (_navigator.Current is not Route.Live) _livePage.Close();
         if (_navigator.Current is not Route.Watch) CloseWatch();
+        Gtk.Widget content;
         switch (_navigator.Current)
         {
             case Route.Watch route:
                 EnsureWatch(route.VideoId);
-                root.Append(BuildWatch(_watch!));
+                content = BuildWatch(_watch!);
                 break;
             case Route.Live route:
-                root.Append(BuildLive(_livePage.Open(route.StreamId)));
+                content = BuildLive(_livePage.Open(route.StreamId));
                 break;
             case Route.LiveList:
-                root.Append(BuildLiveList());
+                content = BuildLiveList();
                 break;
             case Route.Settings:
-                root.Append(BuildSettings());
+                content = BuildSettings();
+                break;
+            case Route.Channel when _search?.Browse != null && _browseNavigation != null:
+            case Route.Subscriptions when _auth.IsSignedIn && _search?.Browse != null && _browseNavigation != null:
+            case Route.Events when _browseNavigation?.HasEvents == true:
+                content = BuildBrowsePage(_navigator.Current);
                 break;
             case Route.Explore exploreRoute when _search?.Explore != null:
-                root.Append(BuildExplore(exploreRoute));
+                content = BuildExplore(exploreRoute);
                 break;
             case Route.Search searchRoute when _search != null:
-                root.Append(BuildSearchResults(searchRoute));
+                content = BuildSearchResults(searchRoute);
                 break;
             case Route.Library libraryRoute:
-                root.Append(BuildLibrary(libraryRoute));
+                content = BuildLibrary(libraryRoute);
                 break;
             default:
-                root.Append(BuildHome());
+                content = BuildHome();
                 break;
         }
 
+        root.Append(_browseNavigation != null ? AddSidebar(content) : content);
         _window.SetContent(root);
     }
 
@@ -224,8 +233,6 @@ public sealed partial class MainWindow
             header.PackStart(back);
         }
 
-        if (!Updates.IsForced && _search?.Explore != null)
-            header.PackStart(SearchButton(_localizer["viewer.explore"], () => _navigator.Push(new Route.Explore())));
         var language = Gtk.Button.NewWithLabel(_localizer[_localizer.IsRtl ? "settings.language.en" : "settings.language.ar"]);
         language.SetTooltipText(_localizer["settings.language"]);
         language.OnClicked += (_, _) =>
@@ -237,17 +244,6 @@ public sealed partial class MainWindow
         header.PackEnd(language);
 
         if (!Updates.IsForced) header.PackEnd(BuildAccount());
-        if (!Updates.IsForced && _auth.IsSignedIn && _navigator.Current is not Route.Library)
-        {
-            var lib = Gtk.Button.NewWithLabel(_localizer["duplicates.library.title"]);
-            lib.SetTooltipText(_localizer["duplicates.library.title"]);
-            lib.OnClicked += (_, _) =>
-            {
-                _libraryLoaded = false;
-                _navigator.Push(new Route.Library());
-            };
-            header.PackEnd(lib);
-        }
         if (!Updates.IsForced && _navigator.Current is not Route.Settings)
         {
             var settings = Gtk.Button.NewFromIconName("aun-emblem-system-symbolic");
@@ -458,17 +454,18 @@ public sealed partial class MainWindow
 
     private Gtk.Widget BuildCard(VideoCardViewModel card)
     {
+        const int cardMinWidth = 170;
         var box = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
-        box.SetSizeRequest(200, -1);
+        box.SetSizeRequest(cardMinWidth, -1);
 
         var picture = Gtk.Picture.New();
-        picture.SetSizeRequest(200, 112);
+        picture.SetSizeRequest(cardMinWidth, cardMinWidth * 9 / 16);
         picture.SetContentFit(Gtk.ContentFit.Cover);
         // Full cell width and exactly 16:9 of it, so every card in every rail and language is the same size: the picture's
         // own height-for-width came out 3 px shorter in English than in Arabic, where the row was measured differently.
         picture.SetHexpand(true);
         picture.SetValign(Gtk.Align.Start);
-        KeepAspect(picture, 16, 9, 200);
+        KeepAspect(picture, 16, 9, cardMinWidth);
         box.Append(picture);
         _ = LoadThumbnailAsync(picture, card.ThumbnailUrl);
 

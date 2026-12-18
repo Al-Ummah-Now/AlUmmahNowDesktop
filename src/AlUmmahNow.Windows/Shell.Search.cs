@@ -107,9 +107,33 @@ public sealed partial class Shell
             if (filter.SelectedIndex < 0) return;
             var item = ViewerSearchResults.Filters[filter.SelectedIndex];
             if (item.Type != route.Query.Type || item.Format != route.Query.Format)
-                _navigator.Push(new Route.Search(route.Query with { Type = item.Type, Format = item.Format }));
+                _navigator.Replace(new Route.Search(route.Query with { Type = item.Type, Format = item.Format,
+                    Duration = item.Type == "video" ? route.Query.Duration : null }));
         };
         page.Children.Add(filter);
+        var advanced = new StackPanel { Spacing = 8 };
+        foreach (var definition in ViewerSearchFilters.All)
+        {
+            if (definition.Key == "duration" && route.Query.Type is not (null or "video")) continue;
+            var option = new ComboBox { Header = _localizer["viewer.search.filter." + definition.Key] };
+            foreach (var value in definition.Options)
+                option.Items.Add(_localizer["viewer.search.filter." + definition.Key + "." + value]);
+            option.SelectedIndex = Array.IndexOf(definition.Options, definition.Selected(route.Query));
+            option.SelectionChanged += (_, _) =>
+            {
+                if (option.SelectedIndex >= 0)
+                    _navigator.Replace(new Route.Search(definition.Apply(route.Query, definition.Options[option.SelectedIndex])));
+            };
+            advanced.Children.Add(option);
+        }
+        page.Children.Add(new Expander
+        {
+            Header = _localizer["viewer.search.filters"],
+            Content = advanced,
+            IsExpanded = route.Query.Sort != null || route.Query.Date != null || route.Query.Language != null
+                || route.Query.Duration != null || route.Query.Verified
+        });
+
         var results = new StackPanel { Spacing = 8 };
         page.Children.Add(results);
         state.Changed += () =>

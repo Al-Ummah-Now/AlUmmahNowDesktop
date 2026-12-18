@@ -33,6 +33,8 @@ namespace AlUmmahNow.App.ViewModels
             _browser = browser;
         }
 
+        public IViewerBrowseClient? Browse => _client as IViewerBrowseClient;
+
         public IViewerExploreClient? Explore => _client as IViewerExploreClient;
 
         public IReadOnlyList<string> Recent => (IReadOnlyList<string>?)_settings.ViewerRecentSearches ?? Array.Empty<string>();
@@ -76,8 +78,11 @@ namespace AlUmmahNow.App.ViewModels
         }
 
         public string Display(ViewerSearchItem item) => _localizer.JoinWrapped(item.Title.For(_localizer.Language),
-            item.Type == "query" ? null : _localizer["viewer.search.kind." + (item.IsShort ? "short" : item.Type)],
+            item.Type is "video" or "channel" or "playlist" or "post" ? _localizer["viewer.search.kind." + (item.IsShort ? "short" : item.Type)] : null,
             item.Subtitle, item.Views is { } views ? _localizer.Views(views) : null);
+
+        public void OpenSite(string path) =>
+            _browser.Open(new Uri(_site, _localizer.Language + "/" + path));
 
         public void Open(ViewerSearchItem item)
         {
@@ -87,9 +92,15 @@ namespace AlUmmahNow.App.ViewModels
                 return;
             }
 
+            if (item.Type == "channel" && item.Id is { Length: > 0 } channelId && Browse != null)
+            {
+                _navigator.Push(new Route.Channel(channelId));
+                return;
+            }
+
             var section = item.Type switch { "channel" => "channels", "playlist" => "playlist", "post" => "post", _ => null };
             if (section != null && !string.IsNullOrEmpty(item.Id) && item.Id is not ("." or ".."))
-                _browser.Open(new Uri(_site, _localizer.Language + "/" + section + "/" + Uri.EscapeDataString(item.Id!)));
+                OpenSite(section + "/" + Uri.EscapeDataString(item.Id!));
             else
                 Submit(item.Title.Fallback);
         }

@@ -73,6 +73,7 @@ namespace AlUmmahNow.App.Demo
         public static ICatalogClient? Catalog(string language) => Demo ? new DemoCatalogClient(Thumbs, language) : null;
 
         public static IViewerSearchClient? ViewerSearch() => Demo ? new DemoViewerSearchClient() : null;
+        public static IEventsClient? ViewerEvents(bool arabic) => Demo ? new DemoViewerEventsClient(arabic) : null;
 
         /// <summary>CI's watch scenario plays a local fixture, never a remote stream.</summary>
         public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) =>
@@ -145,6 +146,7 @@ namespace AlUmmahNow.App.Demo
 
         public static ICatalogClient? Catalog(string language) => null;
         public static IViewerSearchClient? ViewerSearch() => null;
+        public static IEventsClient? ViewerEvents(bool arabic) => null;
         public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) => catalog;
         public static IAuthSession? Auth() => null;
         public static ILiveClient? Live(string language) => null;

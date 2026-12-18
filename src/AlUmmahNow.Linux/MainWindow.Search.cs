@@ -108,9 +108,34 @@ public sealed partial class MainWindow
             if (filter.GetSelected() >= filters.Length) return;
             var item = filters[filter.GetSelected()];
             if (item.Type != route.Query.Type || item.Format != route.Query.Format)
-                _navigator.Push(new Route.Search(route.Query with { Type = item.Type, Format = item.Format }));
+                _navigator.Replace(new Route.Search(route.Query with { Type = item.Type, Format = item.Format,
+                    Duration = item.Type == "video" ? route.Query.Duration : null }));
         };
         page.Append(filter);
+        var advanced = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        foreach (var definition in ViewerSearchFilters.All)
+        {
+            if (definition.Key == "duration" && route.Query.Type is not (null or "video")) continue;
+            var option = Gtk.DropDown.NewFromStrings(definition.Options.Select(value =>
+                _localizer["viewer.search.filter." + definition.Key + "." + value]).ToArray());
+            option.SetSelected((uint)Math.Max(0, Array.IndexOf(definition.Options, definition.Selected(route.Query))));
+            option.SetHalign(Gtk.Align.Start);
+            advanced.Append(ExploreHeading(_localizer["viewer.search.filter." + definition.Key], "heading"));
+            advanced.Append(option);
+            option.OnNotify += (_, args) =>
+            {
+                if (args.Pspec.GetName() == "selected" && option.GetSelected() < definition.Options.Length)
+                    _navigator.Replace(new Route.Search(definition.Apply(route.Query, definition.Options[option.GetSelected()])));
+            };
+        }
+        var expand = Gtk.ToggleButton.NewWithLabel(_localizer["viewer.search.filters"]);
+        expand.SetHalign(Gtk.Align.Start);
+        expand.SetActive(route.Query.Sort != null || route.Query.Date != null || route.Query.Language != null
+            || route.Query.Duration != null || route.Query.Verified);
+        advanced.SetVisible(expand.GetActive());
+        expand.OnToggled += (_, _) => advanced.SetVisible(expand.GetActive());
+        page.Append(expand);
+        page.Append(advanced);
 
         var results = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         page.Append(results);

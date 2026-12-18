@@ -41,7 +41,7 @@ public sealed partial class Shell
         }
 
         var column = new StackPanel { Spacing = 16, Padding = new Thickness(24, 18, 24, 24) };
-        var title = new TextBlock { Text = _localizer["duplicates.library.title"], FontSize = 26, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
+        var title = new TextBlock { Text = _localizer["viewer.nav.managePlaylists"], FontSize = 26, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
         column.Children.Add(title);
 

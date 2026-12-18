@@ -46,10 +46,11 @@ public sealed partial class Shell
     private readonly Action _quit;
     private readonly ITelemetryService _telemetry;
 
-    public Shell(ICatalogClient catalog, Localizer localizer, Navigator navigator, WindowsMediaPlayer player, SmtcSession session, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, Action quit, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null, ViewerSearchViewModel? search = null)
+    public Shell(ICatalogClient catalog, Localizer localizer, Navigator navigator, WindowsMediaPlayer player, SmtcSession session, AppSettings settings, SettingsStore store, AuthViewModel auth, ILiveClient live, string shortLinkHost, UpdateService updates, Action quit, ITelemetryService telemetry, IViewerLibraryApi? libraryApi = null, IDuplicatesApi? duplicatesApi = null, ViewerSearchViewModel? search = null, IEventsClient? events = null)
     {
         _updates = updates;
         _search = search;
+        _browseNavigation = search != null && events != null ? new ViewerNavigationViewModel(navigator, search, events) : null;
         _quit = quit;
         _telemetry = telemetry;
         _live = live;
@@ -91,7 +92,7 @@ public sealed partial class Shell
     public async Task StartAsync()
     {
         Render();
-        await Task.WhenAll(Home.LoadAsync(), LiveList.LoadAsync());
+        await Task.WhenAll(Home.LoadAsync(), LiveList.LoadAsync(), _browseNavigation?.RefreshFeaturesAsync() ?? Task.CompletedTask);
         Render();
     }
 
@@ -168,6 +169,11 @@ public sealed partial class Shell
             case Route.Settings:
                 content = BuildSettings();
                 break;
+            case Route.Channel when _search?.Browse != null && _browseNavigation != null:
+            case Route.Subscriptions when _auth.IsSignedIn && _search?.Browse != null && _browseNavigation != null:
+            case Route.Events when _browseNavigation?.HasEvents == true:
+                content = BuildBrowsePage(_navigator.Current);
+                break;
             case Route.Explore exploreRoute when _search?.Explore != null:
                 content = BuildExplore(exploreRoute);
                 break;
@@ -182,6 +188,7 @@ public sealed partial class Shell
                 break;
         }
 
+        if (_browseNavigation != null) content = AddSidebar(content);
         Grid.SetRow(content, 1);
         _root.Children.Add(content);
     }
@@ -229,8 +236,6 @@ public sealed partial class Shell
         }
 
         start.Children.Add(new TextBlock { Text = _localizer["app.name"], FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        if (!Updates.IsForced && _search?.Explore != null)
-            start.Children.Add(SearchButton(_localizer["viewer.explore"], () => _navigator.Push(new Route.Explore())));
         bar.Children.Add(start);
         if (!Updates.IsForced && _search != null)
         {
@@ -241,18 +246,6 @@ public sealed partial class Shell
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (!Updates.IsForced) actions.Children.Add(BuildAccount());
-        if (!Updates.IsForced && _auth.IsSignedIn && _navigator.Current is not Route.Library)
-        {
-            var lib = new Button { Content = _localizer["duplicates.library.title"] };
-            AutomationName(lib, _localizer["duplicates.library.title"]);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(lib, "ViewerLibraryButton");
-            lib.Click += (_, _) =>
-            {
-                _libraryLoaded = false;
-                _navigator.Push(new Route.Library());
-            };
-            actions.Children.Add(lib);
-        }
         if (!Updates.IsForced && _navigator.Current is not Route.Settings)
         {
             var settings = new Button { Content = new FontIcon { Glyph = "\uE713", FontSize = 16 } };

@@ -28,6 +28,20 @@ namespace AlUmmahNow.App.Navigation
             public string? Language { get; }
         }
 
+        public sealed class Subscriptions : Route { }
+        public sealed class Events : Route { }
+        public sealed class Channel : Route
+        {
+            public Channel(string id, string? section = null)
+            {
+                Id = id;
+                Section = section;
+            }
+
+            public string Id { get; }
+            public string? Section { get; }
+        }
+
         public sealed class Settings : Route { }
 
         /// <summary>Signed-in viewer library (Watch later and personal playlists).</summary>
@@ -58,6 +72,13 @@ namespace AlUmmahNow.App.Navigation
 
         public void Push(Route route)
         {
+            _stack.Push(route);
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        public void Replace(Route route)
+        {
+            _stack.Pop();
             _stack.Push(route);
             Changed?.Invoke(this, EventArgs.Empty);
         }

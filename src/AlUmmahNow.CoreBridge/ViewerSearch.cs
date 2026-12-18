@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 namespace AlUmmahNow.CoreBridge
 {
     public sealed record ViewerSearchQuery(string Text, string? Type = null, string? Format = null,
-        string? Sort = null, string? Category = null, string? Cursor = null, string? Language = null, string? Date = null, int Limit = 20);
+        string? Sort = null, string? Category = null, string? Cursor = null, string? Language = null, string? Date = null, int Limit = 20, string? Duration = null, bool Verified = false, string? ChannelId = null);
 
     public sealed record ViewerSearchItem(string Type, string? Id, LocalizedText Title, string? Subtitle,
         bool IsShort = false, long? Views = null);
@@ -22,6 +22,17 @@ namespace AlUmmahNow.CoreBridge
     {
         Task<ViewerExplorePage> ExploreAsync(string? language, CancellationToken cancellationToken);
         Task<ExploreTrending> TrendingAsync(string? language, CancellationToken cancellationToken);
+    }
+
+    public sealed record ViewerChannelTab(string Id, LocalizedText Title);
+    public sealed record ViewerChannel(ViewerSearchItem Channel, LocalizedText Description,
+        IReadOnlyList<ViewerChannelTab> Tabs, string? DefaultTab = null);
+
+    public interface IViewerBrowseClient
+    {
+        Task<ViewerChannel> ChannelAsync(string id, CancellationToken cancellationToken);
+        Task<ViewerSearchPage> ChannelItemsAsync(string id, string section, string? cursor, CancellationToken cancellationToken);
+        Task<ViewerSearchPage> SubscriptionsAsync(string? cursor, CancellationToken cancellationToken);
     }
 
     public interface IViewerSearchClient

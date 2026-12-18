@@ -43,7 +43,7 @@ public sealed partial class MainWindow
         column.SetMarginEnd(24);
         scroll.SetChild(column);
 
-        var heading = Gtk.Label.New(_localizer["duplicates.library.title"]);
+        var heading = Gtk.Label.New(_localizer["viewer.nav.managePlaylists"]);
         heading.SetHalign(Gtk.Align.Start);
         heading.AddCssClass("title-1");
         column.Append(heading);

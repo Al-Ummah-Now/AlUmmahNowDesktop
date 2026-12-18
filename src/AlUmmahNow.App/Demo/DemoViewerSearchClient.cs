@@ -5,7 +5,7 @@ using AlUmmahNow.CoreBridge;
 
 namespace AlUmmahNow.App.Demo
 {
-    internal sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerExploreClient
+    internal sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient
     {
         private static ViewerSearchItem Item(string type, string id, string en, string ar,
             bool shortVideo = false, long? views = null) => new(type, id,
@@ -28,6 +28,20 @@ namespace AlUmmahNow.App.Demo
 
         public Task<ExploreTrending> TrendingAsync(string? language, CancellationToken cancellationToken) =>
             Task.FromResult(new ExploreTrending("new_this_week", new[] { Items[3] }));
+
+        public Task<ViewerChannel> ChannelAsync(string id, CancellationToken cancellationToken) =>
+            Task.FromResult(new ViewerChannel(Items[1], new LocalizedText(""), new[]
+            {
+                new ViewerChannelTab("videos", new LocalizedText("")),
+                new ViewerChannelTab("shorts", new LocalizedText("")),
+                new ViewerChannelTab("playlists", new LocalizedText(""))
+            }));
+
+        public Task<ViewerSearchPage> ChannelItemsAsync(string id, string section, string? cursor, CancellationToken cancellationToken) =>
+            Task.FromResult(new ViewerSearchPage(new[] { Items[section == "shorts" ? 3 : section == "playlists" ? 2 : 0] }, null));
+
+        public Task<ViewerSearchPage> SubscriptionsAsync(string? cursor, CancellationToken cancellationToken) =>
+            Task.FromResult(new ViewerSearchPage(new[] { Items[0] }, null));
 
         public Task<ViewerSearchPage> SearchAsync(ViewerSearchQuery query, CancellationToken cancellationToken) =>
             Task.FromResult(new ViewerSearchPage(Items, null));

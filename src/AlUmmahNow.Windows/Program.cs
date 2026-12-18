@@ -141,8 +141,9 @@ public sealed partial class App : Application
         var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowWindows/" + version, authSession, () => localizer.Language) : null;
         IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
         IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
-        var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, libraryApi, duplicatesApi,
-            new ViewerSearchViewModel(DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi), settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher()));
+        var search = new ViewerSearchViewModel(DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession), settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
+        var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, libraryApi, duplicatesApi, search,
+            DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi));
         var closing = new CancellationTokenSource();
 
         var window = _window = new Window();
@@ -256,6 +257,17 @@ public sealed partial class App : Application
         if (DemoHooks.Demo && automation == "search")
             navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
         else if (DemoHooks.Demo && automation == "explore") navigator.Push(new Route.Explore());
+        else if (DemoHooks.Demo && automation == "channel") navigator.Push(new Route.Channel("demo-channel"));
+        else if (DemoHooks.Demo && automation == "events")
+        {
+            await started;
+            navigator.Push(new Route.Events());
+        }
+        else if (DemoHooks.Demo && automation == "subscriptions")
+        {
+            await auth.SignInAsync();
+            navigator.Push(new Route.Subscriptions());
+        }
         else if (DemoHooks.Demo && automation == "diagnostics") navigator.Push(new Route.Settings());
         else if (DemoHooks.Demo && (automation == "library" || automation == "library-duplicates"))
         {

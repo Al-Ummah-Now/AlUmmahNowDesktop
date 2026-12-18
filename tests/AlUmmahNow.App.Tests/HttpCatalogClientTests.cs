@@ -40,8 +40,9 @@ public class HttpCatalogClientTests
         {"type":"post","id":"x","post":{"content":"Post"}}],"nextCursor":"next+page"}
         """);
         var client = new HttpViewerSearchClient(catalog, new Uri("https://api.test"));
-        var page = await client.SearchAsync(new ViewerSearchQuery("a & b", "video", "short", Cursor: "a+b"), default);
-        Assert.Equal("/api/search?q=a%20%26%20b&type=video&format=short&cursor=a%2Bb&limit=20", handler.Last!.PathAndQuery);
+        var page = await client.SearchAsync(new ViewerSearchQuery("a & b", "video", "short", Cursor: "a+b",
+            Language: "ar", Date: "week", Duration: "short", Verified: true, ChannelId: "channel"), default);
+        Assert.Equal("/api/search?q=a%20%26%20b&type=video&format=short&cursor=a%2Bb&language=ar&date=week&limit=20&duration=short&verified=true&channelId=channel", handler.Last!.PathAndQuery);
         Assert.Equal("next+page", page.NextCursor);
         Assert.True(page.Items[0].IsShort);
         Assert.Equal("مختارات", page.Items[1].Title.For("ar"));
@@ -60,6 +61,33 @@ public class HttpCatalogClientTests
         Assert.Equal("/api/search/suggestions?q=a%20%26%20b&limit=8", handler.Last!.PathAndQuery);
         Assert.Equal("Example", item.Title.Fallback);
         Assert.Equal("v", item.Id);
+    }
+
+    [Fact]
+    public async Task Explore_hides_empty_categories_and_preserves_localized_rails()
+    {
+        var (catalog, handler) = Make("""
+        {"categories":[{"value":"full","label":{"en":"Full","ar":"متاح"},"count":1200},
+        {"value":"empty","label":{"en":"Empty"},"count":0}],"seasonal":[{"title":{"en":"Seasonal","ar":"الموسم"},
+        "videos":[{"id":"v","title":"Video"}]}],"newChannels":[{"id":"c","name":"Channel"}]}
+        """);
+        var client = new HttpViewerSearchClient(catalog, new Uri("https://api.test"));
+        var page = await client.ExploreAsync("ar", default);
+        Assert.Equal("/api/explore?language=ar", handler.Last!.PathAndQuery);
+        Assert.Equal("متاح", Assert.Single(page.Categories).Title.For("ar"));
+        Assert.Equal("الموسم", Assert.Single(page.Seasonal).Title.For("ar"));
+        Assert.Equal("c", Assert.Single(page.NewChannels).Id);
+    }
+
+    [Fact]
+    public async Task Channel_shorts_use_the_channel_endpoint_and_return_the_cursor()
+    {
+        var (catalog, handler) = Make("""{"data":[{"id":"v","title":"Short"}],"cursor":"next"}""");
+        var client = new HttpViewerSearchClient(catalog, new Uri("https://api.test"));
+        var page = await client.ChannelItemsAsync("channel-id", "shorts", "a+b", default);
+        Assert.Equal("/api/channels/channel-id/shorts?limit=20&cursor=a%2Bb", handler.Last!.PathAndQuery);
+        Assert.Equal("next", page.NextCursor);
+        Assert.Equal("v", Assert.Single(page.Items).Id);
     }
 
     [Fact]

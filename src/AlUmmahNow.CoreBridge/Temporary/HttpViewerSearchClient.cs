@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Globalization;
 using System.Text.Json;
 using System.Threading;
@@ -8,15 +9,19 @@ using System.Threading.Tasks;
 
 namespace AlUmmahNow.CoreBridge.Temporary
 {
-    public sealed class HttpViewerSearchClient : IViewerSearchClient, IViewerExploreClient
+    public sealed class HttpViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient
     {
         private readonly ICatalogClient _catalog;
         private readonly Uri _api;
+        private readonly HttpClient? _http;
+        private readonly IAuthSession? _auth;
 
-        public HttpViewerSearchClient(ICatalogClient catalog, Uri api)
+        public HttpViewerSearchClient(ICatalogClient catalog, Uri api, HttpClient? http = null, IAuthSession? auth = null)
         {
             _catalog = catalog;
             _api = api;
+            _http = http;
+            _auth = auth;
         }
 
         public async Task<ViewerSearchPage> SearchAsync(ViewerSearchQuery query, CancellationToken cancellationToken)
@@ -24,7 +29,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
             using var document = await GetAsync("/api/search", cancellationToken,
                 ("q", query.Text), ("type", query.Type), ("format", query.Format),
                 ("sort", query.Sort), ("category", query.Category), ("cursor", query.Cursor),
-                ("language", query.Language), ("date", query.Date), ("limit", query.Limit.ToString(CultureInfo.InvariantCulture))).ConfigureAwait(false);
+                ("language", query.Language), ("date", query.Date), ("limit", query.Limit.ToString(CultureInfo.InvariantCulture)),
+                ("duration", query.Duration), ("verified", query.Verified ? "true" : null), ("channelId", query.ChannelId)).ConfigureAwait(false);
             var root = document.RootElement;
             var items = new List<ViewerSearchItem>();
             if (!root.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
@@ -101,6 +107,61 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 ? new LocalizedText(String(map, "en") ?? String(map, "ar") ?? "",
                     new Dictionary<string, string> { ["ar"] = String(map, "ar") ?? "" })
                 : new LocalizedText("");
+
+        public async Task<ViewerChannel> ChannelAsync(string id, CancellationToken cancellationToken)
+        {
+            var path = "/api/channels/" + SharedHttpHelper.SafePathSegment(id, nameof(id));
+            using var doc = await GetAsync(path, cancellationToken).ConfigureAwait(false);
+            var row = doc.RootElement;
+            if (row.TryGetProperty("data", out var data) || row.TryGetProperty("result", out data)) row = data;
+            if (String(row, "id") is not { Length: > 0 } channelId) throw new CatalogException("Invalid channel response");
+            var channel = ParseItem("channel", channelId, row);
+            var description = Title(row, "description", "descriptionLocalized");
+            try
+            {
+                using var tabsDoc = await GetAsync(path + "/tabs", cancellationToken).ConfigureAwait(false);
+                var config = tabsDoc.RootElement;
+                if (config.TryGetProperty("data", out var nested) || config.TryGetProperty("result", out nested)) config = nested;
+                config.TryGetProperty("counts", out var counts);
+                var tabs = Rows(config, "tabs")
+                    .Where(tab => tab.TryGetProperty("visible", out var visible) && visible.ValueKind == JsonValueKind.True)
+                    .OrderBy(tab => ReadCount(tab, "position"))
+                    .Select(tab => new ViewerChannelTab(String(tab, "id") ?? "", Title(tab, "name", "nameLocalized")))
+                    .Where(tab => tab.Id == "videos" || tab.Id is "shorts" or "playlists" && ReadCount(counts, tab.Id) != 0)
+                    .ToArray();
+                return new ViewerChannel(channel, description, tabs, String(config, "defaultTab"));
+            }
+            catch (CatalogException)
+            {
+                return new ViewerChannel(channel, description, new[] { new ViewerChannelTab("videos", new LocalizedText("")) });
+            }
+        }
+
+        public async Task<ViewerSearchPage> ChannelItemsAsync(string id, string section, string? cursor, CancellationToken cancellationToken)
+        {
+            if (section is not ("videos" or "shorts" or "playlists")) throw new ArgumentException("Unknown channel section", nameof(section));
+            var path = "/api/channels/" + SharedHttpHelper.SafePathSegment(id, nameof(id)) + "/" + section;
+            using var doc = await GetAsync(path, cancellationToken, ("limit", "20"), ("cursor", cursor)).ConfigureAwait(false);
+            return BrowsePage(doc.RootElement, section == "playlists" ? "playlist" : "video");
+        }
+
+        public async Task<ViewerSearchPage> SubscriptionsAsync(string? cursor, CancellationToken cancellationToken)
+        {
+            if (_http == null || _auth == null) throw new AuthRequiredException("Sign in required");
+            var token = await _auth.GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
+            var path = "/api/profile/subscriptions/feed?limit=20";
+            if (cursor != null) path += "&cursor=" + Uri.EscapeDataString(cursor);
+            using var doc = await SharedHttpHelper.SendJsonAsync(_http, _api, HttpMethod.Get, path, null, token,
+                cancellationToken).ConfigureAwait(false);
+            return BrowsePage(doc.RootElement, "video");
+        }
+
+        private static ViewerSearchPage BrowsePage(JsonElement root, string type)
+        {
+            if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+                throw new CatalogException("Invalid viewer feed response");
+            return new ViewerSearchPage(ReadItems(root, "data", type), String(root, "cursor") ?? String(root, "nextCursor"));
+        }
 
         public async Task<IReadOnlyList<ViewerSearchItem>> SuggestAsync(string text, CancellationToken cancellationToken)
         {
