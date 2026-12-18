@@ -577,6 +577,7 @@ app.OnActivate += (_, _) =>
             "comments-bulk" => commentsVm.Selected.Count == 2,
             "comments-filtered" => commentsVm.Target != null,
             "comments-blocks" => comments.BlocksShown && commentsVm.Blocks?.Count > 0 && comments.BlocksFit,
+            "comments-menu-own" or "comments-menu-other" => comments.MenuShown,
             _ => commentsVm.Tab == StudioCommentTab.Inbox,
         }),
         StudioPages.Site => site.IsSettled && SiteScenes.Ok(siteVm, scene),

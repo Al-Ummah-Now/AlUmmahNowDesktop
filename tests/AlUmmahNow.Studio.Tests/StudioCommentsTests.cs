@@ -165,12 +165,39 @@ public sealed class StudioCommentsTests : IDisposable
     }
 
     [Fact]
+    public async Task OwnCommentsOfferNoReportOrBlock()
+    {
+        var (_, vm, _) = await CreateAsync();
+        StudioComment By(string userId, string? channelId) => new() { Id = "k-" + userId, AuthorUserId = userId, AuthorChannelId = channelId, AuthorName = "Someone" };
+        // Written by Noor herself, as herself or as any channel
+        Assert.False(vm.CanReport(By("u1", null)));
+        Assert.False(vm.CanBlock(By("u1", null)));
+        Assert.False(vm.CanReport(By("u1", "ch-elsewhere")));
+        // Written by another manager as a channel Noor manages: still her own
+        Assert.False(vm.CanReport(By("u9", "c2")));
+        Assert.False(vm.CanBlock(By("u9", "c2")));
+        // Someone else's
+        Assert.True(vm.CanReport(By("u7", null)));
+        Assert.True(vm.CanBlock(By("u7", null)));
+        Assert.True(vm.CanReport(By("u7", "ch-elsewhere")));
+    }
+
+    [Fact]
+    public void ReadsTheChannelACommentWasWrittenAs()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(CommentJson.Replace("\"channelId\":null", "\"channelId\":\"c2\""));
+        Assert.Equal("c2", StudioComment.Read(doc.RootElement).AuthorChannelId);
+        using var person = System.Text.Json.JsonDocument.Parse(CommentJson);
+        Assert.Null(StudioComment.Read(person.RootElement).AuthorChannelId);
+    }
+
+    [Fact]
     public async Task OpensOnTheInboxNewestFirst()
     {
         var (_, vm, _) = await CreateAsync();
         Assert.True(vm.IsAvailable);
         Assert.Equal(StudioCommentTab.Inbox, vm.Tab);
-        Assert.Equal(5, vm.Items.Count);
+        Assert.Equal(6, vm.Items.Count);
         Assert.Equal("cm-1", vm.Items[0].Id);
         Assert.False(vm.IsEmpty);
     }
@@ -244,7 +271,7 @@ public sealed class StudioCommentsTests : IDisposable
         Assert.Equal("studio.comments.bulk.result", vm.NoticeKey);
         Assert.Equal(new object[] { 2, 0 }, vm.NoticeArgs);
         Assert.Empty(vm.Selected);
-        Assert.Equal(3, vm.Items.Count);
+        Assert.Equal(4, vm.Items.Count);
     }
 
     [Fact]
@@ -289,7 +316,7 @@ public sealed class StudioCommentsTests : IDisposable
         vm.ClearTarget();
         await vm.LoadAsync();
         Assert.Null(vm.TargetTitle);
-        Assert.Equal(5, vm.Items.Count);
+        Assert.Equal(6, vm.Items.Count);
     }
 
     [Fact]
@@ -344,7 +371,7 @@ public sealed class StudioCommentsTests : IDisposable
         var (_, vm, _) = await CreateAsync();
         Assert.Equal(50, StudioComment.BulkMax);
         vm.ToggleAll();
-        Assert.Equal(5, vm.Selected.Count);
+        Assert.Equal(6, vm.Selected.Count);
         Assert.True(vm.AllSelected);
         vm.ToggleAll();
         Assert.Empty(vm.Selected);

@@ -670,6 +670,7 @@ public sealed partial class App : Application
                 "comments-bulk" => commentsVm.Selected.Count == 2,
                 "comments-filtered" => commentsVm.Target != null,
                 "comments-blocks" => commentsVm.Blocks?.Count > 0,
+                "comments-menu-own" or "comments-menu-other" => comments.MenuShown,
                 _ => commentsVm.Tab == StudioCommentTab.Inbox,
             }),
             StudioPages.Site => AlUmmahNow.Studio.Demo.SiteScenes.Ok(siteVm, scene),
@@ -1169,7 +1170,7 @@ public sealed partial class App : Application
                                 && (act is not ("processing" or "failed" or "scheduled" or "drafts") || videosVm.Status == StudioContent.Parse(act))
                                 && (act != "private" || videosVm.Items.All(v => !v.IsPublic)),
                             StudioPages.Live => !liveVm.IsLoading && !liveVm.IsLoadingIngest,
-                            StudioPages.Comments => comments.IsSettled && (act != "comments-blocks" || window.HasPopup),
+                            StudioPages.Comments => comments.IsSettled && (act is not ("comments-blocks" or "comments-menu-own" or "comments-menu-other") || window.HasPopup),
                             StudioPages.Duplicates => duplicatesPage.IsSettled,
                             StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, act.Length == 0 ? "youtube" : act) && youtubePage.IsSettled && (act != "youtube-cancel" || window.HasPopup),
                             StudioPages.Social => social.IsSettled,

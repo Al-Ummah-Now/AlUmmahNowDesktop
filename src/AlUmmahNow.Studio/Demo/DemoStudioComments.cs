@@ -22,7 +22,8 @@ public sealed class DemoStudioComments : IStudioCommentsApi
         var ar = language == "ar";
         var at = _now();
         StudioComment C(string id, StudioCommentKind kind, string target, string title, string author, string text, double hoursAgo, string status = "published",
-            string? heldBy = null, bool pinned = false, bool hearted = false, int replies = 0, bool channelReply = false, string? parent = null) => new()
+            string? heldBy = null, bool pinned = false, bool hearted = false, int replies = 0, bool channelReply = false, string? parent = null,
+            string? userId = null, string? channelId = null) => new()
         {
             Id = id,
             Kind = kind,
@@ -32,7 +33,8 @@ public sealed class DemoStudioComments : IStudioCommentsApi
             ParentId = parent,
             Text = text,
             CreatedAt = at.AddHours(-hoursAgo),
-            AuthorUserId = "u-" + id,
+            AuthorUserId = userId ?? "u-" + id,
+            AuthorChannelId = channelId,
             AuthorName = author,
             Status = status,
             HeldBy = heldBy,
@@ -54,6 +56,10 @@ public sealed class DemoStudioComments : IStudioCommentsApi
                 2, pinned: true, hearted: true, replies: 3, channelReply: true),
             C("cm-2", StudioCommentKind.Video, "v-friday", friday, ar ? "مريم الأنصاري" : "Maryam Al-Ansari",
                 ar ? "ما أحوجنا إلى هذا التذكير في بيوتنا." : "We need this reminder in our homes so much.", 5, hearted: true),
+            // The channel's own comment, written by the signed-in account: no Report or Block in its menu
+            C("cm-own", StudioCommentKind.Post, "p-week", post, DemoAccounts.PrimaryName(language),
+                ar ? "شاركونا اقتراحاتكم هنا، وسنختار موضوعًا يوم الخميس." : "Share your suggestions here; we will pick a topic on Thursday.", 6,
+                userId: "demo-1", channelId: "demo-c1"),
             C("cm-3", StudioCommentKind.Post, "p-week", post, ar ? "خالد إبراهيم" : "Khalid Ibrahim",
                 ar ? "أقترح موضوع بر الوالدين للأسبوع القادم." : "I suggest honouring parents as next week's topic.", 9, replies: 1),
             C("cm-4", StudioCommentKind.Video, "v-ramadan", ramadan, ar ? "سارة محمود" : "Sara Mahmoud",
