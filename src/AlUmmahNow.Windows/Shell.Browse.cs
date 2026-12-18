@@ -114,7 +114,7 @@ public sealed partial class Shell
                 foreach (var tab in details.Tabs)
                 {
                     var button = SearchButton(vm.TabLabel(tab), () => _navigator.Replace(new Route.Channel(openChannel.Id, tab.Id)));
-                    button.IsEnabled = tab.Id != vm.Section;
+                    if (tab.Id == vm.Section) button.Style = ViewerTheme.AccentButton;
                     tabs.Children.Add(button);
                 }
             }

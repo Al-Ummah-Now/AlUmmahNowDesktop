@@ -19,7 +19,7 @@ public sealed partial class Shell
         foreach (var language in ViewerExploreViewModel.Languages)
         {
             var choice = SearchButton(vm.LanguageLabel(language), () => _navigator.Push(new Route.Explore(language)));
-            choice.IsEnabled = language != route.Language;
+            if (language == route.Language) choice.Style = ViewerTheme.AccentButton;
             languages.Children.Add(choice);
         }
         page.Children.Add(languages);
