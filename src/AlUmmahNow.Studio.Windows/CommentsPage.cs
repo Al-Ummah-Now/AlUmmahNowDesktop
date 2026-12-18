@@ -491,7 +491,9 @@ internal sealed class CommentsPage
                 await Task.Delay(200);
                 if (_menus.TryGetValue(id, out var m))
                 {
-                    m.Button.StartBringIntoView();
+                    // Near the top of the list, so the whole menu fits beneath the button in the frame
+                    m.Button.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.15, AnimationDesired = false });
+                    await Task.Delay(300);
                     m.Menu.ShowAt(m.Button);
                     MenuShown = true;
                 }
