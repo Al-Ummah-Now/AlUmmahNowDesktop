@@ -24,7 +24,8 @@ public sealed partial class Shell
             var button = SearchButton(_localizer["viewer.nav." + item.Label], item.Open);
             button.HorizontalAlignment = HorizontalAlignment.Stretch;
             button.HorizontalContentAlignment = HorizontalAlignment.Left;
-            if (item.Selected) button.IsEnabled = false;
+            // The current page stands out in the accent colour, as on Linux, instead of greying out.
+            if (item.Selected) button.Style = ViewerTheme.AccentButton;
             if (item.Label == "library") AutomationProperties.SetAutomationId(button, "ViewerLibraryButton");
             links.Children.Add(button);
         }
