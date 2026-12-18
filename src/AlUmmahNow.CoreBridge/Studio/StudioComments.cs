@@ -60,6 +60,9 @@ namespace AlUmmahNow.CoreBridge.Studio
         public string Text { get; set; } = "";
         public DateTimeOffset? CreatedAt { get; set; }
         public string AuthorUserId { get; set; } = "";
+
+        /// <summary>The channel it was written as, or null when written as the person.</summary>
+        public string? AuthorChannelId { get; set; }
         public string AuthorName { get; set; } = "";
         public IReadOnlyDictionary<string, string> AuthorNameLocalized { get; set; } = new Dictionary<string, string>();
         public string? AuthorAvatarUrl { get; set; }
@@ -126,6 +129,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                 Text = J.Str(e, "text") ?? "",
                 CreatedAt = J.Date(e, "createdAt"),
                 AuthorUserId = author.ValueKind == JsonValueKind.Object ? J.Str(author, "userId") ?? "" : "",
+                AuthorChannelId = author.ValueKind == JsonValueKind.Object ? J.Str(author, "channelId") : null,
                 AuthorName = author.ValueKind == JsonValueKind.Object ? J.Str(author, "displayName") ?? "" : "",
                 AuthorNameLocalized = author.ValueKind == JsonValueKind.Object ? Localized(author, "displayNameLocalized") : new Dictionary<string, string>(),
                 AuthorAvatarUrl = author.ValueKind == JsonValueKind.Object ? J.Str(author, "avatarUrl") : null,

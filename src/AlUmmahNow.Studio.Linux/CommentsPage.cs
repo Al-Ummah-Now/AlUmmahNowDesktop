@@ -319,6 +319,11 @@ public sealed class CommentsPage
         return b;
     }
 
+    private readonly Dictionary<string, Gtk.MenuButton> _menus = new(StringComparer.Ordinal);
+
+    /// <summary>A comment's menu is open (CI scenes comments-menu-own and comments-menu-other).</summary>
+    public bool MenuShown { get; private set; }
+
     private Gtk.MenuButton MoreMenu(StudioComment c)
     {
         var more = Gtk.MenuButton.New();
@@ -329,6 +334,7 @@ public sealed class CommentsPage
         var popover = Gtk.Popover.New();
         popover.SetChild(items);
         more.SetPopover(popover);
+        _menus[c.Id] = more;
         void Add(string key, Action run, bool danger = false)
         {
             var b = Gtk.Button.NewWithLabel(_l[key]);
@@ -347,8 +353,9 @@ public sealed class CommentsPage
         if (_vm.CanHold(c)) Add("studio.comments.actions.hide", () => _ = _vm.HoldAsync(c));
         Add("studio.comments.filters.onlyThis", () => _vm.ShowOnlyThis(c, _l.Language));
         Add("studio.comments.actions.open", () => OpenTarget(c));
-        items.Append(Gtk.Separator.New(Gtk.Orientation.Horizontal));
-        Add("studio.comments.actions.report", () => _ = ShowReportAsync(c));
+        // Their own comment (or their channel's): no Report or Block, so no separator either
+        if (_vm.CanReport(c)) items.Append(Gtk.Separator.New(Gtk.Orientation.Horizontal));
+        if (_vm.CanReport(c)) Add("studio.comments.actions.report", () => _ = ShowReportAsync(c));
         if (_vm.CanBlock(c)) Add("studio.comments.actions.block", () => _ = _vm.BlockAsync(c, _l.Language), danger: true);
         return more;
     }
@@ -534,7 +541,7 @@ public sealed class CommentsPage
         return done.Task;
     }
 
-    /// <summary>CI scenes: comments-held, comments-removed, comments-reply, comments-bulk, comments-filtered, comments-blocks.</summary>
+    /// <summary>CI scenes: comments-held, comments-removed, comments-reply, comments-bulk, comments-filtered, comments-blocks, comments-menu-own, comments-menu-other.</summary>
     public async Task RunSceneAsync(string scene)
     {
         switch (scene.StartsWith("comments-", StringComparison.Ordinal) ? scene["comments-".Length..] : scene)
@@ -565,6 +572,18 @@ public sealed class CommentsPage
             case "blocks":
                 _ = ShowBlocksAsync();
                 await Task.Delay(400);
+                break;
+            case "menu-own":
+            case "menu-other":
+                // Noor's own comment (Edit-free, no Report or Block) beside Maryam's (Report and Block)
+                var id = scene.EndsWith("own", StringComparison.Ordinal) ? "cm-own" : "cm-2";
+                await Task.Delay(200);
+                if (_menus.TryGetValue(id, out var menu))
+                {
+                    menu.Popup();
+                    MenuShown = true;
+                }
+                await Task.Delay(300);
                 break;
         }
     }

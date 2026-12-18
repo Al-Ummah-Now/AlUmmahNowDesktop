@@ -112,6 +112,8 @@ for theme in dark light; do
   shot comments "" $lang $theme 1440x900; shot comments comments-held $lang $theme 1440x900; shot comments comments-removed $lang $theme 1440x900
   shot comments comments-reply $lang $theme 1440x900; shot comments comments-bulk $lang $theme 1440x900; shot comments comments-filtered $lang $theme 1440x900
   shot comments comments-blocks $lang $theme 1440x900; shot comments "" $lang $theme 1024x820
+  # A comment's menu: the channel's own comment (no Report or Block) and someone else's (Report and Block).
+  shot comments comments-menu-own $lang $theme 1440x900; shot comments comments-menu-other $lang $theme 1440x900
   # Playlists: the list, one playlist, a new one with picked videos, the picker, a queued add that failed (Retry), and Find duplicates.
   shot playlists "" $lang $theme 1440x900; shot playlists playlists-edit $lang $theme 1440x900; shot playlists playlists-new $lang $theme 1440x900
   shot playlists playlists-picker $lang $theme 1440x900; shot playlists playlists-job $lang $theme 1440x900; shot playlists playlists-duplicates $lang $theme 1440x900; shot playlists "" $lang $theme 1024x820

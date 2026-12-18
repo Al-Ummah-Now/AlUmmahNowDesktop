@@ -110,7 +110,20 @@ public sealed partial class CommentsViewModel : ObservableObject
     public bool CanPin(StudioComment c) => Tab == StudioCommentTab.Inbox && c.IsTopLevel;
     public bool CanHeart(StudioComment c) => Tab == StudioCommentTab.Inbox;
     public bool CanHold(StudioComment c) => Tab == StudioCommentTab.Inbox;
-    public bool CanBlock(StudioComment c) => !string.IsNullOrEmpty(c.AuthorUserId);
+    /// <summary>
+    /// Written by the signed-in person, as themselves or as any channel, or by a channel they manage: their own, so
+    /// no Report or Block (the website's rule).
+    /// </summary>
+    public bool IsOwn(StudioComment c)
+    {
+        var me = _shell.ActiveAccount?.UserId;
+        if (string.IsNullOrEmpty(me)) return false;
+        if (string.Equals(c.AuthorUserId, me, StringComparison.Ordinal)) return true;
+        return !string.IsNullOrEmpty(c.AuthorChannelId) && _shell.Channels.Any(ch => string.Equals(ch.Id, c.AuthorChannelId, StringComparison.Ordinal));
+    }
+
+    public bool CanReport(StudioComment c) => !IsOwn(c);
+    public bool CanBlock(StudioComment c) => !string.IsNullOrEmpty(c.AuthorUserId) && !IsOwn(c);
     public bool CanSelect(StudioComment c) => !c.HeldByModeration;
 
     /// <summary>The empty state's line: the filtered text while filtering, else the tab's own.</summary>

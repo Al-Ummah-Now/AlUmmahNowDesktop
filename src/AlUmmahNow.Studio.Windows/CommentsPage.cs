@@ -296,6 +296,11 @@ internal sealed class CommentsPage
         return b;
     }
 
+    private readonly Dictionary<string, (DropDownButton Button, MenuFlyout Menu)> _menus = new(StringComparer.Ordinal);
+
+    /// <summary>A comment's menu is open (CI scenes comments-menu-own and comments-menu-other).</summary>
+    public bool MenuShown { get; private set; }
+
     private DropDownButton MoreMenu(StudioComment c)
     {
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
@@ -311,10 +316,12 @@ internal sealed class CommentsPage
         if (_vm.CanHold(c)) Add("studio.comments.actions.hide", () => Ui.Observe(_vm.HoldAsync(c), "HoldAsync"));
         Add("studio.comments.filters.onlyThis", () => _vm.ShowOnlyThis(c, _l.Language));
         Add("studio.comments.actions.open", () => OpenTarget(c));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        Add("studio.comments.actions.report", () => Ui.Observe(ShowReportAsync(c), "ShowReportAsync"));
+        // Their own comment (or their channel's): no Report or Block, so no separator either
+        if (_vm.CanReport(c)) menu.Items.Add(new MenuFlyoutSeparator());
+        if (_vm.CanReport(c)) Add("studio.comments.actions.report", () => Ui.Observe(ShowReportAsync(c), "ShowReportAsync"));
         if (_vm.CanBlock(c)) Add("studio.comments.actions.block", () => Ui.Observe(_vm.BlockAsync(c, _l.Language), "BlockAsync"), danger: true);
         var more = new DropDownButton { Content = new FontIcon { Glyph = "", FontSize = 14 }, Flyout = menu };
+        _menus[c.Id] = (more, menu);
         AutomationProperties.SetName(more, _l["studio.comments.actions.label"]);
         AutomationProperties.SetAutomationId(more, "CommentMore");
         ToolTipService.SetToolTip(more, _l["studio.comments.actions.label"]);
@@ -445,7 +452,7 @@ internal sealed class CommentsPage
         await _vm.ReportAsync(c, StudioComments.ReportReasons[reasons.SelectedIndex], custom.Text, details.Text);
     }
 
-    /// <summary>CI scenes: comments-held, comments-removed, comments-reply, comments-bulk, comments-filtered, comments-blocks.</summary>
+    /// <summary>CI scenes: comments-held, comments-removed, comments-reply, comments-bulk, comments-filtered, comments-blocks, comments-menu-own, comments-menu-other.</summary>
     public async Task RunSceneAsync(string scene)
     {
         switch (scene.StartsWith("comments-", StringComparison.Ordinal) ? scene["comments-".Length..] : scene)
@@ -475,6 +482,19 @@ internal sealed class CommentsPage
                 break;
             case "blocks":
                 Ui.Observe(ShowBlocksAsync(), "ShowBlocksAsync");
+                await Task.Delay(400);
+                break;
+            case "menu-own":
+            case "menu-other":
+                // Noor's own comment (no Report or Block) beside Maryam's (Report and Block)
+                var id = scene.EndsWith("own", StringComparison.Ordinal) ? "cm-own" : "cm-2";
+                await Task.Delay(200);
+                if (_menus.TryGetValue(id, out var m))
+                {
+                    m.Button.StartBringIntoView();
+                    m.Menu.ShowAt(m.Button);
+                    MenuShown = true;
+                }
                 await Task.Delay(400);
                 break;
         }
