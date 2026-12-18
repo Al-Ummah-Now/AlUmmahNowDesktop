@@ -87,7 +87,7 @@ namespace AlUmmahNow.App.Demo
 
         /// <summary>The fixture live streams of review frames, or null in a normal launch.</summary>
         public static ILiveClient? Live(string language) =>
-            V("AUN_DEMO_LIVE") is "1" or "off" ? new DemoLiveClient(FixtureMedia, language, V("AUN_DEMO_LIVE") == "off", V("AUN_DEMO_REMIND") == "fail") : null;
+            V("AUN_DEMO_LIVE") is "1" or "off" ? new DemoLiveClient(FixtureMedia, language, V("AUN_DEMO_LIVE") == "off", V("AUN_DEMO_REMIND") == "fail", Automation == "explore" ? Thumbs : null) : null;
 
         /// <summary>The demo viewer library (Watch later + personal playlists) for review frames, or null in a normal launch.</summary>
         public static DemoViewerLibraryApi? ViewerLibrary(string language)

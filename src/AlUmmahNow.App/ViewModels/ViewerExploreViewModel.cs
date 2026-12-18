@@ -9,6 +9,18 @@ namespace AlUmmahNow.App.ViewModels
 {
     public sealed class ViewerExploreViewModel
     {
+        public static string CategoryIcon(string? category) => category switch
+        {
+            "quran_recitation" or "quran_tafsir" => "📖",
+            "hadith_studies" => "📜",
+            "islamic_history" => "🏛",
+            "fiqh" => "⚖",
+            "islamic_nasheed" => "♫",
+            "ramadan" => "☾",
+            "khutbah" => "◉",
+            _ => "✦",
+        };
+
         public static readonly string?[] Languages = { null, "ar", "en" };
         private readonly ViewerSearchViewModel _search;
         private readonly Navigator _navigator;

@@ -175,7 +175,12 @@ public sealed partial class MainWindow
         meta.SetHalign(Gtk.Align.Start);
         meta.AddCssClass("dim-label");
         info.Append(meta);
-        card.Append(info);
+        var openCollection = Gtk.Button.New();
+        openCollection.SetChild(info);
+        openCollection.SetHexpand(true);
+        openCollection.OnClicked += (_, _) => _navigator.Push(col.CollectionType == DuplicatePlaylistCollectionType.WatchLater
+            ? new Route.Collection(AlUmmahNow.CoreBridge.ViewerCollection.WatchLater) : new Route.Playlist(col.Id));
+        card.Append(openCollection);
 
         if (_library.CanRemoveDuplicates)
         {

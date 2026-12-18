@@ -166,7 +166,10 @@ public sealed partial class Shell
             Text = DuplicateText.VideosCount(_localizer, col.VideoCount),
             Foreground = ViewerTheme.Brush("TextMuted", IsDark, HighContrastRole.Text),
         });
-        grid.Children.Add(info);
+        var openCollection = new Button { Content = info, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        openCollection.Click += (_, _) => _navigator.Push(col.CollectionType == DuplicatePlaylistCollectionType.WatchLater
+            ? new Route.Collection(AlUmmahNow.CoreBridge.ViewerCollection.WatchLater) : new Route.Playlist(col.Id));
+        grid.Children.Add(openCollection);
 
         if (_library.CanRemoveDuplicates)
         {

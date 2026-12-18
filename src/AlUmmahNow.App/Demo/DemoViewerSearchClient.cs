@@ -1,3 +1,4 @@
+#if DEMO_HOOKS
 using System;
 using System.IO;
 using System.Linq;
@@ -8,61 +9,133 @@ using AlUmmahNow.CoreBridge;
 
 namespace AlUmmahNow.App.Demo
 {
-    internal sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient
+    internal sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IViewerCollectionsClient, IViewerCardActions
     {
         private static ViewerSearchItem Item(string type, string id, string en, string ar,
             bool shortVideo = false, long? views = null) => new(type, id,
                 new LocalizedText(en, new Dictionary<string, string> { ["ar"] = ar }), null, shortVideo, views);
 
-        private static readonly ViewerSearchItem[] Fixtures =
-        {
-            Item("video", "demo-v1", "Surah Al-Mulk, full recitation", "سورة الملك كاملة", views: 18400),
-            Item("channel", "demo-channel", "Recitation and reflection", "تلاوة وتدبر"),
-            Item("playlist", "demo-playlist", "Selected recitations", "تلاوات مختارة"),
-            Item("video", "demo-v4", "The meaning of Al-Fatiha", "معاني سورة الفاتحة", shortVideo: true, views: 1245000)
-        };
-
-        private readonly ViewerSearchItem[] Items;
+        private readonly ViewerSearchItem[] _videos;
+        private readonly ViewerSearchItem[] _channels;
+        private readonly ViewerSearchItem _playlist;
+        private readonly ViewerSearchItem _short;
+        private readonly string? _banner;
 
         public DemoViewerSearchClient(string? folder, string? language)
         {
-            Items = Fixtures.Select((item, index) =>
+            string? Artwork(string name)
             {
-                if (string.IsNullOrEmpty(folder) || item.Type != "video") return item;
-                var path = Path.Combine(folder!, "thumb-" + (index == 0 ? "1" : "4")
-                    + (language == "ar" ? ".ar.jpg" : ".jpg"));
-                return File.Exists(path) ? item with { ThumbnailUrl = new Uri(Path.GetFullPath(path)).AbsoluteUri } : item;
-            }).ToArray();
+                if (string.IsNullOrEmpty(folder)) return null;
+                var file = Path.Combine(folder!, name);
+                return File.Exists(file) ? new Uri(Path.GetFullPath(file)).AbsoluteUri : null;
+            }
+
+            _banner = Artwork("channel-banner.jpg");
+            _videos = new DemoCatalogClient(folder, language ?? "en").ReviewVideos.Select(video =>
+                new ViewerSearchItem("video", video.Id, video.Title, video.ChannelName, false,
+                    video.Views, video.ThumbnailUrl, Duration: video.DurationSeconds, PublishedAt: video.PublishedAt,
+                    AvatarUrl: Artwork("channel-avatar.jpg"))).ToArray();
+            _channels = Enumerable.Range(0, 8).Select(i => Item("channel", i == 0 ? "demo-channel" : $"demo-channel-{i}",
+                new[] { "Recitation and reflection", "Al-Huda Channel", "Masjid Live", "Seerah Stories", "The Arabic Reader", "Ramadan Journal", "Quran Circle", "Community Voices" }[i],
+                new[] { "تلاوة وتدبر", "قناة الهدى", "المسجد مباشر", "حكايات السيرة", "القارئ العربي", "يوميات رمضان", "حلقة القرآن", "أصوات المجتمع" }[i]) with
+                {
+                    Subtitle = i == 0 ? "@recitation" : null,
+                    ThumbnailUrl = Artwork("channel-avatar.jpg"),
+                    Count = 2400 - i * 193,
+                }).ToArray();
+            _short = Item("video", FixtureMediaCatalog.ShortId,
+                "Reflections on Surah Al-Kahf, part 1", "تأملات في سورة الكهف، الجزء الأول", shortVideo: true, views: 1245000) with
+            {
+                ThumbnailUrl = Artwork("live-al-kahf.jpg"),
+                AvatarUrl = Artwork("channel-avatar.jpg"),
+                Subtitle = DemoCatalogClient.ChannelName(2, language ?? "en"),
+                Duration = 16,
+                PublishedAt = DemoClock.Now.AddDays(-2),
+            };
+            _playlist = Item("playlist", "demo-playlist", "Selected recitations", "تلاوات مختارة") with
+            {
+                ThumbnailUrl = _videos[1].ThumbnailUrl,
+                Subtitle = _channels[0].Title.For(language ?? "en"),
+                Count = 8,
+            };
         }
 
-        public Task<ViewerExplorePage> ExploreAsync(string? language, CancellationToken cancellationToken) =>
-            Task.FromResult(new ViewerExplorePage(
-                new[] { new ExploreCategory("quran_recitation", Item("category", "quran_recitation",
-                    "Quran recitation", "تلاوة القرآن").Title, 2400) },
-                new[] { new ExploreRail(Item("rail", "seasonal", "Seasonal recitations", "تلاوات الموسم").Title,
-                    new[] { Items[0] }) }, new[] { Items[1] }));
+        public Task<ViewerExplorePage> ExploreAsync(string? language, CancellationToken cancellationToken)
+        {
+            var categories = new[]
+            {
+                new ExploreCategory("quran_recitation", Item("category", "", "Quran recitation", "تلاوة القرآن").Title, 2400, _videos[0].ThumbnailUrl),
+                new ExploreCategory("hadith_studies", Item("category", "", "Hadith", "الحديث").Title, 1800, _videos[4].ThumbnailUrl),
+                new ExploreCategory("islamic_history", Item("category", "", "Islamic history", "التاريخ الإسلامي").Title, 910, _videos[8].ThumbnailUrl),
+            };
+            return Task.FromResult(new ViewerExplorePage(categories,
+                new[] { new ExploreRail(Item("rail", "", "Seasonal recitations", "تلاوات الموسم").Title,
+                    _videos.Skip(8).Take(8).ToArray()) }, _channels));
+        }
 
         public Task<ExploreTrending> TrendingAsync(string? language, CancellationToken cancellationToken) =>
-            Task.FromResult(new ExploreTrending("new_this_week", new[] { Items[3] }));
+            Task.FromResult(new ExploreTrending("new_this_week", _videos.Take(8).ToArray()));
 
         public Task<ViewerChannel> ChannelAsync(string id, CancellationToken cancellationToken) =>
-            Task.FromResult(new ViewerChannel(Items[1], new LocalizedText(""), new[]
-            {
-                new ViewerChannelTab("videos", new LocalizedText("")),
-                new ViewerChannelTab("shorts", new LocalizedText("")),
-                new ViewerChannelTab("playlists", new LocalizedText(""))
-            }));
+            Task.FromResult(new ViewerChannel(_channels.FirstOrDefault(channel => channel.Id == id) ?? _channels[0],
+                Item("description", "", "Quran recitation, reflections, and conversations with the community.",
+                    "تلاوات قرآنية وتأملات وحوارات مع المجتمع.").Title,
+                new[] { "home", "videos", "shorts", "playlists", "about" }
+                    .Select(key => new ViewerChannelTab(key, new LocalizedText(""))).ToArray(),
+                "home", _banner));
 
         public Task<ViewerSearchPage> ChannelItemsAsync(string id, string section, string? cursor, CancellationToken cancellationToken) =>
-            Task.FromResult(new ViewerSearchPage(new[] { Items[section == "shorts" ? 3 : section == "playlists" ? 2 : 0] }, null));
+            Task.FromResult(new ViewerSearchPage(section switch { "shorts" => new[] { _short }, "playlists" => new[] { _playlist }, _ => _videos.Take(8).ToArray() }, null));
 
         public Task<ViewerSearchPage> SubscriptionsAsync(string? cursor, CancellationToken cancellationToken) =>
-            Task.FromResult(new ViewerSearchPage(new[] { Items[0] }, null));
+            Task.FromResult(new ViewerSearchPage(_videos.Take(8).ToArray(), null));
+
+        public Task<ViewerSearchPage> CollectionAsync(ViewerCollection collection, string? cursor, CancellationToken cancellationToken) =>
+            Task.FromResult(new ViewerSearchPage(_videos.Take(8).ToArray(), null));
+
+        public Task<ViewerPlaylistPage> PlaylistAsync(string id, string? offset, CancellationToken cancellationToken) =>
+            Task.FromResult(new ViewerPlaylistPage(_playlist.Title, new ViewerSearchPage(_videos.Skip(1).Take(8).ToArray(), null)));
+
+        public Task<ViewerSearchPage> ShortsAsync(string? after, CancellationToken cancellationToken) =>
+            Task.FromResult(new ViewerSearchPage(after == null ? new[] { _short } : Array.Empty<ViewerSearchItem>(), null));
+
+        public Task RecordProgressAsync(string account, string id, double seconds, double duration, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<ViewerChannelAbout> ChannelAboutAsync(string id, CancellationToken cancellationToken) =>
+            Task.FromResult(new ViewerChannelAbout(_channels[0].Title, null, null, 1200, Array.Empty<(string, Uri)>()));
+
+        public Task<IReadOnlyList<ViewerChannelSection>> ChannelHomeAsync(string id, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ViewerChannelSection>>(new[]
+            {
+                new ViewerChannelSection(_playlist.Title, _videos.Take(8).ToArray())
+            });
+
+        private readonly HashSet<string> _subscriptions = new HashSet<string>();
+
+        public Task<bool> ToggleSubscriptionAsync(string channelId, CancellationToken token)
+        {
+            if (_subscriptions.Remove(channelId)) return Task.FromResult(false);
+            _subscriptions.Add(channelId);
+            return Task.FromResult(true);
+        }
+
+        public Task SetLikedAsync(string videoId, bool liked, CancellationToken token) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
 
         public Task<ViewerSearchPage> SearchAsync(ViewerSearchQuery query, CancellationToken cancellationToken) =>
-            Task.FromResult(new ViewerSearchPage(Items, null));
+            Task.FromResult(new ViewerSearchPage(query.Type switch
+            {
+                "channel" => _channels,
+                "playlist" => new[] { _playlist },
+                "video" when query.Format == "short" => new[] { _short },
+                "video" => _videos.Take(8).ToArray(),
+                _ => new[] { _videos[0], _channels[0], _playlist, _short }.Concat(_videos.Skip(4).Take(5)).ToArray(),
+            }, null));
 
         public Task<IReadOnlyList<ViewerSearchItem>> SuggestAsync(string text, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ViewerSearchItem>>(Items);
+            Task.FromResult<IReadOnlyList<ViewerSearchItem>>(new[] { _videos[0], _channels[0], _playlist });
     }
 }
+#endif

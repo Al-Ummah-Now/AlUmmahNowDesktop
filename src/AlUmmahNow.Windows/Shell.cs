@@ -1,3 +1,4 @@
+using AlUmmahNow.App.Media;
 using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.Contrast;
@@ -41,7 +42,9 @@ public sealed partial class Shell
     private readonly Grid _root = new();
     private readonly PageRenderer _page;
     private WatchViewModel? _watch;
-    private string? _watchId;
+    private Route.Watch? _watchRoute;
+    private string? _watchSubject;
+    private ViewerHistoryRecorder? _historyRecorder;
     private Action? _unbind;
     private readonly UpdateService _updates;
     private readonly Action _quit;
@@ -61,11 +64,23 @@ public sealed partial class Shell
         _livePage = new LivePage(_page, id => new LiveWatchViewModel(id, live, catalog, player, session, localizer) { IsHidden = _isHidden });
         _auth = auth;
         InitLibrary(libraryApi ?? AlUmmahNow.App.Demo.FailClosedViewerLibraryApi.Instance, duplicatesApi ?? AlUmmahNow.App.Demo.FailClosedViewerLibraryApi.Instance);
-        auth.PropertyChanged += (_, _) => Render();
+        auth.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AuthViewModel.IsSignedIn) && _browseNavigation != null)
+                CrashLog.Observe(RefreshEventVisibilityAsync(), "refresh viewer event visibility");
+            else
+                Render();
+        };
         _catalog = catalog;
         _localizer = localizer;
         _navigator = navigator;
         _player = player;
+        _player.StateChanged += OnQueuePlayerStateChanged;
+        _player.PositionChanged += (_, _) => SampleHistory();
+        _player.StateChanged += (_, _) =>
+        {
+            if (_player.State is PlayerState.Ended or PlayerState.Paused) SampleHistory(flush: true);
+        };
         _session = session;
         _settings = settings;
         _store = store;
@@ -86,6 +101,8 @@ public sealed partial class Shell
         AddKey(VirtualKey.Space, () => Watch?.TogglePlay());
         AddKey(VirtualKey.Left, () => Watch?.SkipByArrow(right: false));
         AddKey(VirtualKey.Right, () => Watch?.SkipByArrow(right: true));
+        AddShortsKey(VirtualKey.Up, down: false);
+        AddShortsKey(VirtualKey.Down, down: true);
     }
 
     /// <summary>The update bar, screen and section of the page that is there.</summary>
@@ -94,6 +111,14 @@ public sealed partial class Shell
     public Panel Root => _root;
     public HomeViewModel Home { get; }
     public WatchViewModel? Watch => _watch ?? LiveWatch?.Watch;
+
+    private async Task RefreshEventVisibilityAsync()
+    {
+        var refresh = _browseNavigation!.RefreshFeaturesAsync();
+        Render();
+        await refresh;
+        Render();
+    }
 
     public async Task StartAsync()
     {
@@ -118,6 +143,20 @@ public sealed partial class Shell
             if (Watch == null) return;
             action();
             a.Handled = true;
+        };
+        _root.KeyboardAccelerators.Add(accelerator);
+    }
+
+    private void AddShortsKey(VirtualKey key, bool down)
+    {
+        var accelerator = new KeyboardAccelerator { Key = key };
+        accelerator.Invoked += (_, args) =>
+        {
+            if (_navigator.Current is not Route.PlaybackQueue { IsShorts: true } queue
+                || FocusManager.GetFocusedElement(_root.XamlRoot) is TextBox or Slider or ComboBox) return;
+            if (down) CrashLog.Observe(AdvanceQueueAsync(queue), "advance Shorts");
+            else if (queue.Index > 0) _navigator.Replace(queue.At(queue.Index - 1));
+            args.Handled = true;
         };
         _root.KeyboardAccelerators.Add(accelerator);
     }
@@ -169,8 +208,9 @@ public sealed partial class Shell
         switch (_navigator.Current)
         {
             case Route.Watch route:
-                EnsureWatch(route.VideoId);
-                content = BuildWatch(_watch!);
+                EnsureWatch(route);
+                content = route is Route.PlaybackQueue queue
+                    ? BuildQueuePlayer(queue, BuildWatch(_watch!, shorts: queue.IsShorts)) : BuildWatch(_watch!);
                 break;
             case Route.Live route:
                 content = BuildLive(_livePage.Open(route.StreamId));
@@ -181,6 +221,12 @@ public sealed partial class Shell
             case Route.Settings:
                 content = BuildSettings();
                 break;
+            case Route.ChannelPost post:
+                content = new ScrollViewer { Content = new TextBlock { Text = post.Content.For(_localizer.Language),
+                    Margin = new Thickness(24), TextWrapping = TextWrapping.Wrap } };
+                break;
+            case Route.Collection when _auth.IsSignedIn && _search?.Collections != null && _browseNavigation != null:
+            case Route.Playlist or Route.Shorts when _search?.Collections != null && _browseNavigation != null:
             case Route.Channel when _search?.Browse != null && _browseNavigation != null:
             case Route.Subscriptions when _auth.IsSignedIn && _search?.Browse != null && _browseNavigation != null:
             case Route.Events when _browseNavigation?.HasEvents == true:
@@ -205,29 +251,42 @@ public sealed partial class Shell
         _root.Children.Add(content);
     }
 
-    private void EnsureWatch(string id)
+    private void EnsureWatch(Route.Watch route)
     {
-        if (_watch != null && _watchId == id) return;
+        if (_watch != null && ReferenceEquals(_watchRoute, route) && _watchSubject == _auth.Subject) return;
         CloseWatch();
-        _watchId = id;
+        _watchRoute = route;
+        _watchSubject = _auth.Subject;
+        _historyRecorder = _auth.Subject is { } subject && _search?.Collections is { } collections ? new ViewerHistoryRecorder(collections, subject) : null;
         var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer);
         _page.After(() =>
         {
-            if (ReferenceEquals(vm, _watch)) CrashLog.Observe(LoadWatchAsync(vm, id), "load viewer video");
+            if (ReferenceEquals(vm, _watch)) CrashLog.Observe(LoadWatchAsync(vm, route.VideoId, route.ResumeSeconds), "load viewer video");
         });
     }
 
-    private async Task LoadWatchAsync(WatchViewModel vm, string id)
+    private async Task LoadWatchAsync(WatchViewModel vm, string id, double resumeSeconds)
     {
-        await vm.LoadAsync(id);
+        await vm.LoadAsync(id, startSeconds: resumeSeconds);
         if (ReferenceEquals(vm, _watch)) Render();
+    }
+
+    private void SampleHistory(bool flush = false)
+    {
+        if (!_auth.IsSignedIn || _watch?.Video is not { } video) return;
+        var duration = _player.Duration > 0 ? _player.Duration : video.DurationSeconds ?? 0;
+        _historyRecorder?.Sample(video.Id, _player.Position, duration, flush);
     }
 
     private void CloseWatch()
     {
+        SampleHistory(flush: true);
+        _historyRecorder = null;
+        _showQueueMessage = null;
         _watch?.Dispose();
         _watch = null;
-        _watchId = null;
+        _watchRoute = null;
+        _watchSubject = null;
     }
 
     private FrameworkElement BuildHeader()
@@ -247,6 +306,7 @@ public sealed partial class Shell
             start.Children.Add(back);
         }
 
+        if (!Updates.IsForced && _browseNavigation != null) start.Children.Add(BuildNavigationMenu());
         start.Children.Add(new TextBlock { Text = _localizer["app.name"], FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         bar.Children.Add(start);
         if (!Updates.IsForced && _search != null)
@@ -490,21 +550,34 @@ public sealed partial class Shell
     }
 
     /// <param name="heading">What stands under the video in place of the title and the channel.</param>
-    private FrameworkElement BuildWatch(WatchViewModel vm, FrameworkElement? heading = null)
+    private FrameworkElement BuildWatch(WatchViewModel vm, FrameworkElement? heading = null, bool shorts = false)
     {
         if (vm.State == LoadState.Loading) return Message("state.loading", false);
         if (vm.State != LoadState.Content) return Message(vm.State == LoadState.Error ? "state.error" : "state.empty", false);
 
         var grid = new Grid { Padding = new Thickness(20, 4, 20, 16), RowSpacing = 6 };
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        for (var i = 0; i < 4; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        if (!shorts)
+            for (var i = 0; i < 4; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var surface = new Grid { Background = SystemBrushes.Brush(Colors.Black, HighContrastRole.Window) };
-        var element = new MediaPlayerElement { Stretch = Stretch.Uniform, AreTransportControlsEnabled = false };
-        element.SetMediaPlayer(_player.Player);
-        // The picture itself must not mirror; only the captions and controls follow the language.
-        element.FlowDirection = FlowDirection.LeftToRight;
-        surface.Children.Add(element);
+        void ShowPlaybackUnavailable()
+        {
+            surface.Children.Clear();
+            surface.Children.Add(Message("player.error", false));
+        }
+
+        MediaPlayerElement element;
+        try
+        {
+            element = _player.CreateSurface(ShowPlaybackUnavailable);
+            surface.Children.Add(element);
+        }
+        catch (System.Runtime.InteropServices.COMException error)
+        {
+            _player.PresentationFailed(error);
+            return Message("player.error", false);
+        }
         var caption = new TextBlock { FontSize = 20, Foreground = SystemBrushes.Brush(Parchment, HighContrastRole.Text), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
         var credit = new HyperlinkButton
         {
@@ -529,9 +602,39 @@ public sealed partial class Shell
             Margin = new Thickness(0, 0, 0, 24),
         };
         surface.Children.Add(captionBox);
-        grid.Children.Add(surface);
+        if (!shorts) grid.Children.Add(surface);
 
-        if (heading != null)
+        if (shorts)
+        {
+            captionBox.Margin = new Thickness(0, 0, 0, 118);
+            var stage = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            stage.Children.Add(surface);
+            stage.Children.Add(ShortsActions(vm));
+            grid.Children.Add(stage);
+            grid.SizeChanged += (_, e) =>
+            {
+                var width = Math.Max(1, Math.Min(e.NewSize.Width - 124, (e.NewSize.Height - 20) * 9 / 16));
+                surface.Width = width;
+                surface.Height = width * 16 / 9;
+            };
+            var overlay = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(12),
+                Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(210, 12, 24, 32), HighContrastRole.Window) };
+            overlay.Children.Add(new TextBlock { Text = vm.Title, TextWrapping = TextWrapping.Wrap, Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text), FontSize = 18 });
+            var channelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            channelRow.Children.Add(ViewerAvatar(vm.Channel, vm.Video?.ChannelAvatarUrl, 30));
+            channelRow.Children.Add(new TextBlock { Text = vm.Channel, TextWrapping = TextWrapping.Wrap, MaxWidth = 94,
+                Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text), VerticalAlignment = VerticalAlignment.Center });
+            if (_search?.CardActions != null && vm.Video?.ChannelId is { } channelId)
+                channelRow.Children.Add(SubscribeButton(channelId));
+            overlay.Children.Add(channelRow);
+            surface.Children.Add(overlay);
+            element.Stretch = Stretch.UniformToFill;
+            Microsoft.UI.Xaml.Input.TappedEventHandler toggle = (_, _) => vm.TogglePlay();
+            element.Tapped += toggle;
+            _unbind += () => element.Tapped -= toggle;
+        }
+        else if (heading != null)
         {
             Grid.SetRow(heading, 1);
             grid.Children.Add(heading);
@@ -587,7 +690,7 @@ public sealed partial class Shell
         Grid.SetColumn(options, 2);
         controls.Children.Add(options);
         Grid.SetRow(controls, 3);
-        grid.Children.Add(controls);
+        if (!shorts) grid.Children.Add(controls);
 
         var chapter = new TextBlock().Dim(0.7);
         Grid.SetRow(chapter, 4);

@@ -24,44 +24,59 @@ namespace AlUmmahNow.App.Demo
         private readonly HashSet<string> _reminders = new();
         private readonly bool _remindFails;
         private readonly string? _media;
+        private readonly IReadOnlyList<Video> _reviewStreams;
+        private readonly string? _livePoster;
         private readonly DateTimeOffset _start = DateTimeOffset.UtcNow;
 
         /// <param name="off">Every switch off, and nothing on air.</param>
         /// <param name="remindFails">A reminder cannot be set.</param>
-        public DemoLiveClient(string? mediaFolder, string language, bool off = false, bool remindFails = false)
+        public DemoLiveClient(string? mediaFolder, string language, bool off = false, bool remindFails = false, string? exploreThumbnails = null)
         {
             _off = off;
             _remindFails = remindFails;
             _arabic = language == "ar";
+            _reviewStreams = exploreThumbnails == null ? Array.Empty<Video>() :
+                new DemoCatalogClient(exploreThumbnails, language).ReviewVideos.Skip(15).Take(7).ToArray();
+            if (exploreThumbnails != null)
+            {
+                var poster = Path.Combine(exploreThumbnails, "live-al-kahf.jpg");
+                if (File.Exists(poster)) _livePoster = new Uri(Path.GetFullPath(poster)).AbsoluteUri;
+            }
             _media = string.IsNullOrEmpty(mediaFolder) ? null : new Uri(Path.Combine(Path.GetFullPath(mediaFolder), "watch.mp4")).AbsoluteUri;
         }
 
         private string T(string en, string ar) => _arabic ? ar : en;
 
-        private LiveStream Stream(string id) => new LiveStream
+        private LiveStream Stream(string id)
         {
-            Id = id,
-            Title = id switch
+            var review = _reviewStreams.FirstOrDefault(item => item.Id == id);
+            var isReviewStream = review != null;
+            return new LiveStream
             {
-                LiveId => T("Reflections on Surah Al-Kahf, part 1", "تأملات في سورة الكهف، الجزء الأول"),
-                PremiereId or PremiereEndedId or PremiereCanceledId => T("Reflections on Surah Al-Kahf, part 2", "تأملات في سورة الكهف، الجزء الثاني"),
-                SoonId or CanceledId => T("Friday sermon", "خطبة الجمعة"),
-                _ => T("Reflections on Surah Al-Kahf, part 1", "تأملات في سورة الكهف، الجزء الأول"),
-            },
-            Description = id == LiveId ? T("Weekly. Questions are answered at the end.", "كل أسبوع. تُجاب الأسئلة في الآخر.") : "",
-            Status = id switch
-            {
-                LiveId => LiveStatus.Live,
-                RecordingId or EndedId or PremiereEndedId => LiveStatus.Ended,
-                CanceledId or PremiereCanceledId => LiveStatus.Cancelled,
-                _ => LiveStatus.Scheduled,
-            },
-            Kind = id is PremiereId or PremiereEndedId or PremiereCanceledId ? LiveKind.Premiere : LiveKind.Live,
-            EventType = Event(id),
-            ChannelName = T("Masjid Live", "المسجد مباشر"),
-            ScheduledStart = Start(id),
-            Viewers = id == LiveId ? 128 : (long?)null,
-        };
+                Id = id,
+                Title = review?.Title.For(_arabic ? "ar" : "en") ?? (id switch
+                {
+                    LiveId => T("Reflections on Surah Al-Kahf, part 1", "تأملات في سورة الكهف، الجزء الأول"),
+                    PremiereId or PremiereEndedId or PremiereCanceledId => T("Reflections on Surah Al-Kahf, part 2", "تأملات في سورة الكهف، الجزء الثاني"),
+                    SoonId or CanceledId => T("Friday sermon", "خطبة الجمعة"),
+                    _ => T("Reflections on Surah Al-Kahf, part 1", "تأملات في سورة الكهف، الجزء الأول"),
+                }),
+                Description = id == LiveId ? T("Weekly. Questions are answered at the end.", "كل أسبوع. تُجاب الأسئلة في الآخر.") : "",
+                Status = isReviewStream ? LiveStatus.Live : id switch
+                {
+                    LiveId => LiveStatus.Live,
+                    RecordingId or EndedId or PremiereEndedId => LiveStatus.Ended,
+                    CanceledId or PremiereCanceledId => LiveStatus.Cancelled,
+                    _ => LiveStatus.Scheduled,
+                },
+                Kind = id is PremiereId or PremiereEndedId or PremiereCanceledId ? LiveKind.Premiere : LiveKind.Live,
+                EventType = Event(id),
+                ChannelName = review?.ChannelName ?? T("Masjid Live", "المسجد مباشر"),
+                ThumbnailUrl = review?.ThumbnailUrl ?? (id == LiveId ? _livePoster : null),
+                ScheduledStart = Start(id),
+                Viewers = id == LiveId ? 128 : review?.Views,
+            };
+        }
 
         private LiveEventType? Event(string id) => _off ? (LiveEventType?)null : id == LiveId ? LiveEventType.Halqa : id == SoonId ? LiveEventType.Jumuah : (LiveEventType?)null;
 
@@ -71,7 +86,7 @@ namespace AlUmmahNow.App.Demo
             Task.FromResult(_off ? new LiveFeatures() : new LiveFeatures { Premieres = true, Reminders = true, Events = true });
 
         public Task<IReadOnlyList<LiveStream>> ListAsync(LiveStatus status, LiveEventType? eventType = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LiveStream>>((_off ? Array.Empty<string>() : new[] { LiveId, PremiereId, SoonId }).Select(Stream)
+            Task.FromResult<IReadOnlyList<LiveStream>>((_off ? Array.Empty<string>() : new[] { LiveId, PremiereId, SoonId }.Concat(_reviewStreams.Select(item => item.Id))).Select(Stream)
                 .Where(s => s.Status == status && (eventType == null || s.EventType == eventType)).ToList());
 
         public Task<LiveStream> GetStreamAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(Stream(id));

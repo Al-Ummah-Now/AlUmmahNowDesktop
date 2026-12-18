@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
 using System.Globalization;
+using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace AlUmmahNow.CoreBridge.Temporary
 {
-    public sealed class HttpViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IDiscoveryHomeClient
+    public sealed partial class HttpViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IDiscoveryHomeClient, IViewerCollectionsClient, IViewerCardActions
     {
         private readonly ICatalogClient _catalog;
         private readonly Uri _api;
@@ -22,6 +22,36 @@ namespace AlUmmahNow.CoreBridge.Temporary
             _api = api;
             _http = http;
             _auth = auth;
+        }
+
+        public async Task<bool> ToggleSubscriptionAsync(string channelId, CancellationToken token)
+        {
+            var path = "/api/channels/" + SharedHttpHelper.SafePathSegment(channelId, nameof(channelId)) + "/subscriptions";
+            using var status = await AuthenticatedGetAsync(path + "/status", true, token).ConfigureAwait(false);
+            var current = status.RootElement.TryGetProperty("result", out var result)
+                && result.TryGetProperty("isSubscribed", out var subscribed) && subscribed.ValueKind == JsonValueKind.True;
+            await SendCardActionAsync(path, !current, token).ConfigureAwait(false);
+            return !current;
+        }
+
+        public Task SetLikedAsync(string videoId, bool liked, CancellationToken token) =>
+            SendCardActionAsync("/api/videos/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)) + "/likes", liked, token);
+
+        public async Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token)
+        {
+            var path = "/api/videos/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)) + "/comments?limit=10";
+            using var response = await AuthenticatedGetAsync(path, false, token).ConfigureAwait(false);
+            if (!response.RootElement.TryGetProperty("result", out var result)) return Array.Empty<string>();
+            return Rows(result, "comments").Select(comment => String(comment, "text") ?? String(comment, "content"))
+                .OfType<string>().ToArray();
+        }
+
+        private async Task SendCardActionAsync(string path, bool enable, CancellationToken token)
+        {
+            if (_http == null || _auth?.Account == null) throw new AuthRequiredException("Sign in required");
+            var access = await _auth.GetAccessTokenAsync(token).ConfigureAwait(false);
+            using var response = await SharedHttpHelper.SendJsonAsync(_http, _api,
+                enable ? HttpMethod.Post : HttpMethod.Delete, path, null, access, token).ConfigureAwait(false);
         }
 
         public async Task<ViewerSearchPage> SearchAsync(ViewerSearchQuery query, CancellationToken cancellationToken)
@@ -54,15 +84,22 @@ namespace AlUmmahNow.CoreBridge.Temporary
         {
             var field = type switch { "channel" or "playlist" => "name", "post" => "content", _ => "title" };
             var title = Title(payload, field, type == "playlist" ? "titleLocalized" : field + "Localized");
-            var subtitle = type == "channel" ? String(payload, "handle") : String(payload, "channelName");
+            var subtitle = type == "channel" && String(payload, "handle") is { Length: > 0 } handle
+                ? "@" + handle.TrimStart('@') : String(payload, "channelName");
             var isShort = payload.TryGetProperty("isShort", out var format) && format.ValueKind == JsonValueKind.True;
             long? views = ReadCount(payload, "views");
-            var thumbnail = String(payload, type == "channel" ? "avatarUrl" : "thumbnailUrl");
+            var thumbnail = String(payload, type == "channel" ? "avatarUrl" : "thumbnailUrl") ?? String(payload, "poster");
             if (string.IsNullOrWhiteSpace(thumbnail) && payload.TryGetProperty("cover", out var cover))
                 thumbnail = String(cover, "thumbnailUrl");
-            if (!Uri.TryCreate(thumbnail, UriKind.Absolute, out var image) || image.Scheme != Uri.UriSchemeHttps)
-                thumbnail = null;
-            return new ViewerSearchItem(type, id, title, subtitle, isShort, views, thumbnail);
+            var published = DateTimeOffset.TryParse(String(payload, "publishedAt") ?? String(payload, "dateCreated"), CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var date) ? (DateTimeOffset?)date : null;
+            return new ViewerSearchItem(type, id, title, subtitle, isShort, views, SafeImage(thumbnail),
+                Duration: ReadCount(payload, "durationSeconds") ?? ReadCount(payload, "duration"), PublishedAt: published,
+                AvatarUrl: SafeImage(String(payload, "channelAvatarUrl") ?? String(payload, "avatarUrl")),
+                Count: type == "channel"
+                    ? ReadCount(payload, "subscribersCount") ?? ReadCount(payload, "subscriberCount")
+                    : ReadCount(payload, "videosCount") ?? ReadCount(payload, "videoCount"),
+                Attribution: type == "channel" ? null : Title(payload, "channelName", "channelNameLocalized"));
         }
 
         public async Task<IReadOnlyList<DiscoveryHomeRail>> HomeRailsAsync(string language, CancellationToken cancellationToken)
@@ -91,7 +128,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
             var root = document.RootElement;
             if (!root.TryGetProperty("categories", out _)) throw new CatalogException("Invalid Explore response");
             var categories = Rows(root, "categories")
-                .Select(row => new ExploreCategory(String(row, "value") ?? "", MapTitle(row, "label"), ReadCount(row, "count") ?? 0))
+                .Select(row => new ExploreCategory(String(row, "value") ?? "", MapTitle(row, "label"), ReadCount(row, "count") ?? 0, SafeImage(String(row, "thumbnailUrl") ?? String(row, "imageUrl"))))
                 .Where(item => item.Count > 0 && item.Value.Length > 0).ToArray();
             var seasonal = Rows(root, "seasonal").Select(row => new ExploreRail(MapTitle(row, "title"),
                 ReadItems(row, "videos", "video"))).Where(rail => rail.Items.Count > 0).ToArray();
@@ -152,18 +189,21 @@ namespace AlUmmahNow.CoreBridge.Temporary
                     .Where(tab => tab.TryGetProperty("visible", out var visible) && visible.ValueKind == JsonValueKind.True)
                     .OrderBy(tab => ReadCount(tab, "position"))
                     .Select(tab => new ViewerChannelTab(String(tab, "id") ?? "", Title(tab, "name", "nameLocalized")))
-                    .Where(tab => tab.Id == "videos" || tab.Id is "shorts" or "playlists" && ReadCount(counts, tab.Id) != 0)
+                    .Where(tab => tab.Id is "videos" or "home" or "about" || tab.Id is "shorts" or "playlists" or "live" or "community" or "channels" && ReadCount(counts, tab.Id) != 0)
                     .ToArray();
-                return new ViewerChannel(channel, description, tabs, String(config, "defaultTab"));
+                return new ViewerChannel(channel, description, tabs, String(config, "defaultTab"), SafeImage(String(row, "coverUrl")));
             }
             catch (CatalogException)
             {
-                return new ViewerChannel(channel, description, new[] { new ViewerChannelTab("videos", new LocalizedText("")) });
+                return new ViewerChannel(channel, description, new[] { new ViewerChannelTab("videos", new LocalizedText("")) },
+                    CoverUrl: SafeImage(String(row, "coverUrl")));
             }
         }
 
         public async Task<ViewerSearchPage> ChannelItemsAsync(string id, string section, string? cursor, CancellationToken cancellationToken)
         {
+            if (section is "live" or "community" or "channels")
+                return await PublicChannelItemsAsync(id, section, cursor, cancellationToken).ConfigureAwait(false);
             if (section is not ("videos" or "shorts" or "playlists")) throw new ArgumentException("Unknown channel section", nameof(section));
             var path = "/api/channels/" + SharedHttpHelper.SafePathSegment(id, nameof(id)) + "/" + section;
             using var doc = await GetAsync(path, cancellationToken, ("limit", "20"), ("cursor", cursor)).ConfigureAwait(false);
@@ -226,6 +266,9 @@ namespace AlUmmahNow.CoreBridge.Temporary
             }
             return new LocalizedText(String(row, field) ?? "", translations);
         }
+
+        private static string? SafeImage(string? url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var image) && image.Scheme == Uri.UriSchemeHttps ? url : null;
 
         private static string? String(JsonElement row, string field) =>
             row.ValueKind == JsonValueKind.Object && row.TryGetProperty(field, out var value)

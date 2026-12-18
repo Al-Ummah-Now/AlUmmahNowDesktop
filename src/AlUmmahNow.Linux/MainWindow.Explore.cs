@@ -17,15 +17,13 @@ public sealed partial class MainWindow
         page.SetMarginBottom(24);
         page.Append(ExploreHeading(_localizer["viewer.explore"], "title-1"));
 
-        var languages = Gtk.DropDown.NewFromStrings(ViewerExploreViewModel.Languages.Select(vm.LanguageLabel).ToArray());
-        languages.SetSelected((uint)Array.IndexOf(ViewerExploreViewModel.Languages, route.Language));
-        languages.SetHalign(Gtk.Align.Start);
-        languages.SetTooltipText(_localizer["viewer.explore.language"]);
-        languages.OnNotify += (_, e) =>
+        var languages = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        foreach (var language in ViewerExploreViewModel.Languages)
         {
-            if (e.Pspec.GetName() == "selected" && languages.GetSelected() < ViewerExploreViewModel.Languages.Length)
-                _navigator.Push(new Route.Explore(ViewerExploreViewModel.Languages[languages.GetSelected()]));
-        };
+            var choice = SearchButton(vm.LanguageLabel(language), () => _navigator.Push(new Route.Explore(language)));
+            if (language == route.Language) choice.AddCssClass("suggested-action");
+            languages.Append(choice);
+        }
         page.Append(languages);
 
         var seasonal = ExploreSlot(page);
@@ -35,8 +33,9 @@ public sealed partial class MainWindow
         {
             var live = ExploreSlot(page);
             live.Append(ExploreHeading(_localizer["viewer.explore.live"]));
-            foreach (var card in LiveList.OnAir.Take(8))
-                live.Append(SearchButton(_localizer.Join(card.Title, card.Channel, card.Stats), () => LiveList.Open(card)));
+            AddViewerGrid(live, LiveList.OnAir.Take(8).Select(card => (Gtk.Widget)SearchItemButton(
+                new ViewerSearchItem("live", card.Id, new LocalizedText(card.Title), _localizer.Join(card.Channel, card.Stats),
+                    ThumbnailUrl: card.ThumbnailUrl), () => LiveList.Open(card))));
         }
         var channels = ExploreSlot(page);
 
@@ -59,8 +58,9 @@ public sealed partial class MainWindow
                 if (data.Categories.Count > 0)
                 {
                     categories.Append(ExploreHeading(_localizer["viewer.explore.categories"]));
-                    foreach (var item in data.Categories)
-                        categories.Append(SearchButton(vm.CategoryLabel(item), () => vm.Browse(item)));
+                    AddViewerGrid(categories, data.Categories.Select(item => (Gtk.Widget)SearchItemButton(
+                        new ViewerSearchItem("category", item.Value, new LocalizedText(vm.CategoryLabel(item)), null,
+                            ThumbnailUrl: item.ArtworkUrl), () => vm.Browse(item))));
                 }
                 FillExploreItems(channels, _localizer["viewer.explore.channels"], data.NewChannels);
             });
@@ -112,6 +112,6 @@ public sealed partial class MainWindow
     {
         if (items.Count == 0) return;
         slot.Append(ExploreHeading(label));
-        foreach (var item in items) slot.Append(SearchItemButton(item));
+        AddViewerGrid(slot, items.Select(item => (Gtk.Widget)SearchItemButton(item)));
     }
 }

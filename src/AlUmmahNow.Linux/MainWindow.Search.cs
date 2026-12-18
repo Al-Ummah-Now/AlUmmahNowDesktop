@@ -143,8 +143,7 @@ public sealed partial class MainWindow
         state.Changed += () =>
         {
             ClearSearchBox(results);
-            foreach (var item in state.Items)
-                results.Append(SearchItemButton(item));
+            AddViewerGrid(results, state.Items.Select(item => SearchResultCard(item)));
             if (state.Loading || state.Failed || state.Items.Count == 0)
                 results.Append(Gtk.Label.New(_localizer[state.Loading ? "viewer.search.loading" :
                     state.Failed ? "viewer.search.error" : "viewer.search.empty"]));
@@ -165,29 +164,117 @@ public sealed partial class MainWindow
         while (box.GetFirstChild() is { } child) box.Remove(child);
     }
 
-    private Gtk.Button SearchItemButton(ViewerSearchItem item)
+    private Gtk.Widget SearchResultCard(ViewerSearchItem item)
     {
-        var button = SearchButton(_search!.Display(item), () => _search.Open(item));
-        if (string.IsNullOrEmpty(item.ThumbnailUrl) || button.GetChild() is not Gtk.Label label) return button;
-        button.SetChild(null);
-        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
-        var thumbnail = Gtk.Picture.New();
-        thumbnail.SetCanShrink(true);
-        thumbnail.SetContentFit(item.IsShort ? Gtk.ContentFit.Contain : Gtk.ContentFit.Cover);
-        var frame = Gtk.Overlay.New();
-        var size = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
-        size.SetSizeRequest(96, 54);
-        frame.SetChild(size);
-        frame.AddOverlay(thumbnail);
-        frame.SetMeasureOverlay(thumbnail, false);
-        label.SetHexpand(true);
-        label.SetLines(2);
-        label.SetEllipsize(Pango.EllipsizeMode.End);
-        row.Append(frame);
-        row.Append(label);
-        button.SetChild(row);
-        _ = LoadThumbnailAsync(thumbnail, item.ThumbnailUrl);
+        if (item.Type != "channel" || item.Id is not { } id || _search?.CardActions == null) return SearchItemButton(item);
+        var card = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+        card.Append(SearchItemButton(item));
+        card.Append(SubscribeButton(id));
+        return card;
+    }
+
+    private Gtk.Button SearchItemButton(ViewerSearchItem item, Action? open = null)
+    {
+        var title = item.Title.For(_localizer.Language);
+        var button = SearchButton(title, open ?? (() => _search!.Open(item)));
+        var body = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+        if (item.Type == "channel")
+            body.Append(ViewerAvatar(title, item.ThumbnailUrl, 92));
+        else if (!string.IsNullOrEmpty(item.ThumbnailUrl))
+        {
+            var frame = Gtk.Overlay.New();
+            var slot = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+            slot.SetSizeRequest(0, 142);
+            frame.SetChild(slot);
+            if (item.Type == "playlist")
+            {
+                slot.AddCssClass("card");
+                slot.SetMarginStart(8);
+                slot.SetMarginEnd(8);
+                slot.SetMarginBottom(5);
+            }
+            var picture = Gtk.Picture.New();
+            picture.SetCanShrink(true);
+            if (item.Type == "playlist") picture.SetMarginTop(7);
+            picture.SetContentFit(item.IsShort ? Gtk.ContentFit.Contain : Gtk.ContentFit.Cover);
+            frame.AddOverlay(picture);
+            frame.SetMeasureOverlay(picture, false);
+            _ = LoadThumbnailAsync(picture, item.ThumbnailUrl);
+            var badge = item.Type == "live" ? _localizer["viewer.card.live"] : item.Duration is { } duration ? _localizer.Duration(duration) :
+                item.Type == "playlist" && item.Count is { } count ? _localizer.Format("viewer.card.videos", _localizer.Compact(count, spellOutMillion: true)) : null;
+            if (badge != null)
+            {
+                var label = Gtk.Label.New(badge);
+                label.SetHalign(Gtk.Align.End);
+                label.SetValign(Gtk.Align.End);
+                label.SetMarginEnd(5);
+                label.SetMarginBottom(5);
+                label.AddCssClass("caption-overlay");
+                frame.AddOverlay(label);
+            }
+            body.Append(frame);
+        }
+        else if (item.Type == "category")
+        {
+            var icon = Gtk.Label.New(ViewerExploreViewModel.CategoryIcon(item.Id));
+            icon.SetSizeRequest(-1, 96);
+            icon.AddCssClass("viewer-category-art");
+            body.Append(icon);
+        }
+        var heading = ExploreHeading(title, "title-4");
+        heading.SetLines(2);
+        heading.SetEllipsize(Pango.EllipsizeMode.End);
+        body.Append(heading);
+        if (_search!.CardSubtitle(item) is { Length: > 0 } subtitle)
+        {
+            var attribution = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+            if (item.Type is "video" or "live")
+                attribution.Append(ViewerAvatar(subtitle, item.AvatarUrl, 24));
+            attribution.Append(ExploreHeading(subtitle, "dim-label"));
+            body.Append(attribution);
+        }
+        var metadata = _search!.CardMetadata(item);
+        if (metadata.Length > 0 && item.Type != "playlist") body.Append(ExploreHeading(metadata, "dim-label"));
+        button.SetChild(body);
+        button.SetHexpand(true);
         return button;
+    }
+
+    private Gtk.Widget ViewerAvatar(string name, string? url, int size)
+    {
+        var avatar = Adw.Avatar.New(size, name, true);
+        avatar.SetHalign(Gtk.Align.Center);
+        if (!string.IsNullOrEmpty(url)) _ = LoadAvatar();
+        return avatar;
+
+        async Task LoadAvatar()
+        {
+            var picture = Gtk.Picture.New();
+            await LoadThumbnailAsync(picture, url!);
+            if (picture.GetPaintable() is { } image) avatar.SetCustomImage(image);
+        }
+    }
+
+    private static void AddViewerGrid(Gtk.Box parent, IEnumerable<Gtk.Widget> cards)
+    {
+        var grid = Gtk.Grid.New();
+        grid.SetColumnHomogeneous(true);
+        grid.SetColumnSpacing(12);
+        grid.SetRowSpacing(12);
+        var index = 0;
+        foreach (var card in cards)
+        {
+            grid.Attach(card, index % 3, index / 3, 1, 1);
+            index++;
+        }
+        if (index == 0) return;
+        for (var column = index; column < 3; column++)
+        {
+            var empty = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+            empty.SetHexpand(true);
+            grid.Attach(empty, column, 0, 1, 1);
+        }
+        parent.Append(grid);
     }
 
     private static Gtk.Button SearchButton(string text, Action action)

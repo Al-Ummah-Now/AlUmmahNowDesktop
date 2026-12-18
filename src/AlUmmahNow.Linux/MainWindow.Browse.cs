@@ -28,10 +28,36 @@ public sealed partial class MainWindow
         sidebar.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         sidebar.SetChild(links);
         layout.Append(sidebar);
+        layout.AddTickCallback((widget, _) =>
+        {
+            var width = widget.GetWidth();
+            if (width > 0 && sidebar.GetVisible() != (width >= 1050)) sidebar.SetVisible(width >= 1050);
+            return true;
+        });
         content.SetHexpand(true);
         layout.Append(content);
         layout.SetVexpand(true);
         return layout;
+    }
+
+    private Gtk.Widget BuildNavigationMenu()
+    {
+        var menu = Gtk.MenuButton.New();
+        menu.SetIconName("aun-view-more-symbolic");
+        menu.SetTooltipText(_localizer["viewer.nav.menu"]);
+        var popover = Gtk.Popover.New();
+        var links = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        foreach (var destination in _browseNavigation!.Destinations(_auth.IsSignedIn))
+            links.Append(SearchButton(_localizer["viewer.nav." + destination.Label], () =>
+            {
+                popover.Popdown();
+                destination.Open();
+            }));
+        popover.SetChild(links);
+        menu.SetPopover(popover);
+        if (AlUmmahNow.App.Demo.DemoHooks.Automation == "sidebar" && AlUmmahNow.App.Demo.DemoHooks.WindowSize == "1024x740")
+            menu.OnMap += (_, _) => menu.Popup();
+        return menu;
     }
 
     private Gtk.Widget BuildBrowsePage(Route route)
@@ -43,13 +69,25 @@ public sealed partial class MainWindow
         page.SetMarginEnd(24);
         page.SetMarginTop(24);
         page.SetMarginBottom(24);
+        var cover = Gtk.Picture.New();
+        cover.SetSizeRequest(-1, 160);
+        cover.SetContentFit(Gtk.ContentFit.Cover);
+        cover.SetVisible(false);
+        page.Append(cover);
         var heading = ExploreHeading(vm.Heading, "title-1");
-        page.Append(heading);
+        var identity = Gtk.Box.New(Gtk.Orientation.Horizontal, 16);
+        var hasAvatar = false;
+        var identityText = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+        identityText.Append(heading);
+        var accountDetails = ExploreHeading("", "dim-label");
+        identityText.Append(accountDetails);
+        identity.Append(identityText);
+        page.Append(identity);
         var description = Gtk.Label.New("");
         description.SetWrap(true);
         description.SetHalign(Gtk.Align.Start);
         page.Append(description);
-        var tabs = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        var tabs = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         page.Append(tabs);
         if (route is Route.Channel channel)
             page.Append(SearchButton(_localizer["viewer.nav.searchChannel"], () => _navigator.Push(
@@ -59,25 +97,48 @@ public sealed partial class MainWindow
         vm.Changed += () =>
         {
             heading.SetText(vm.Heading);
+            if (!cover.GetVisible() && vm.Channel?.CoverUrl is { Length: > 0 } image)
+            {
+                cover.SetVisible(true);
+                _ = LoadThumbnailAsync(cover, image);
+            }
+            if (vm.Channel is { } profile)
+            {
+                if (!hasAvatar)
+                {
+                    identity.Prepend(ViewerAvatar(vm.Heading, profile.Channel.ThumbnailUrl, 88));
+                    hasAvatar = true;
+                }
+                accountDetails.SetText(_localizer.JoinWrapped(profile.Channel.Subtitle, _search!.CardMetadata(profile.Channel)));
+                if (profile.Channel.Id is { } id && _search?.CardActions != null && ReferenceEquals(identityText.GetLastChild(), accountDetails))
+                    identityText.Append(SubscribeButton(id));
+            }
             var text = vm.Channel?.Description.For(_localizer.Language) ?? "";
             description.SetText(text);
             description.SetVisible(!string.IsNullOrWhiteSpace(text));
             ClearSearchBox(tabs);
             if (route is Route.Channel openChannel && vm.Channel is { Tabs.Count: > 1 } details)
             {
-                var filter = Gtk.DropDown.NewFromStrings(details.Tabs.Select(vm.TabLabel).ToArray());
-                filter.SetSelected((uint)Array.FindIndex(details.Tabs.ToArray(), tab => tab.Id == vm.Section));
-                filter.SetHalign(Gtk.Align.Start);
-                filter.SetTooltipText(_localizer["viewer.search.type"]);
-                filter.OnNotify += (_, e) =>
+                foreach (var tab in details.Tabs)
                 {
-                    if (e.Pspec.GetName() == "selected" && filter.GetSelected() < details.Tabs.Count)
-                        _navigator.Replace(new Route.Channel(openChannel.Id, details.Tabs[(int)filter.GetSelected()].Id));
-                };
-                tabs.Append(filter);
+                    var button = SearchButton(vm.TabLabel(tab), () => _navigator.Replace(new Route.Channel(openChannel.Id, tab.Id)));
+                    if (tab.Id == vm.Section) button.AddCssClass("suggested-action");
+                    tabs.Append(button);
+                }
             }
             ClearSearchBox(rows);
-            foreach (var row in vm.Rows) rows.Append(SearchButton(row.Label, row.Open));
+            var cards = new List<Gtk.Widget>();
+            foreach (var row in vm.Rows)
+            {
+                if (row.Item is { } item && row.Open is { } open) cards.Add(SearchItemButton(item, open));
+                else
+                {
+                    AddViewerGrid(rows, cards);
+                    cards.Clear();
+                    rows.Append(row.Open is { } action ? SearchButton(row.Label, action) : ExploreHeading(row.Label));
+                }
+            }
+            AddViewerGrid(rows, cards);
             if (vm.Loading || vm.Failed || vm.Rows.Count == 0)
                 rows.Append(ExploreHeading(_localizer[vm.Loading ? "viewer.explore.loading" :
                     vm.Failed ? "viewer.explore.error" : "viewer.nav.empty"]));

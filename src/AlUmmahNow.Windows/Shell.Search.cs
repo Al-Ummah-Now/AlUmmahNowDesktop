@@ -1,3 +1,5 @@
+using AlUmmahNow.App.Theme;
+using AlUmmahNow.Contrast;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Navigation;
@@ -141,12 +143,7 @@ public sealed partial class Shell
         state.Changed += () =>
         {
             results.Children.Clear();
-            foreach (var item in state.Items)
-            {
-                var result = SearchItemButton(item);
-                result.HorizontalAlignment = HorizontalAlignment.Stretch;
-                results.Children.Add(result);
-            }
+            AddViewerGrid(results, state.Items.Select(item => SearchResultCard(item)));
             if (state.Loading || state.Failed || state.Items.Count == 0)
                 results.Children.Add(new TextBlock { Text = _localizer[state.Loading ? "viewer.search.loading" :
                     state.Failed ? "viewer.search.error" : "viewer.search.empty"] });
@@ -164,30 +161,128 @@ public sealed partial class Shell
         };
     }
 
-    private Button SearchItemButton(ViewerSearchItem item)
+    private FrameworkElement SearchResultCard(ViewerSearchItem item)
     {
-        var button = SearchButton(_search!.Display(item), () => _search.Open(item));
-        if (!Uri.TryCreate(item.ThumbnailUrl, UriKind.Absolute, out var thumbnail))
-        {
-            button.HorizontalContentAlignment = HorizontalAlignment.Left;
-            return button;
-        }
-        var label = (TextBlock)button.Content;
-        button.Content = null;
-        label.VerticalAlignment = VerticalAlignment.Center;
-        var row = new Grid { ColumnSpacing = 12 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Children.Add(new Image
-        {
-            Source = new BitmapImage(thumbnail), Width = 96, Height = 54,
-            Stretch = item.IsShort ? Stretch.Uniform : Stretch.UniformToFill
-        });
-        Grid.SetColumn(label, 1);
-        row.Children.Add(label);
+        if (item.Type != "channel" || item.Id is not { } id || _search?.CardActions == null) return SearchItemButton(item);
+        var card = new StackPanel { Spacing = 6 };
+        card.Children.Add(SearchItemButton(item));
+        card.Children.Add(SubscribeButton(id));
+        return card;
+    }
+
+    private Button SearchItemButton(ViewerSearchItem item, Action? open = null)
+    {
+        var title = item.Title.For(_localizer.Language);
+        var button = SearchButton(title, open ?? (() => _search!.Open(item)));
+        button.HorizontalAlignment = HorizontalAlignment.Stretch;
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        button.Content = row;
+        button.VerticalAlignment = VerticalAlignment.Stretch;
+        var body = new StackPanel { Spacing = 6 };
+        if (item.Type == "channel")
+            body.Children.Add(ViewerAvatar(title, item.ThumbnailUrl, 92));
+        else if (Uri.TryCreate(item.ThumbnailUrl, UriKind.Absolute, out var thumbnail))
+        {
+            var art = new Grid { Height = 142, MinWidth = 0 };
+            if (item.Type == "playlist")
+            {
+                art.Children.Add(new Border
+                {
+                    Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(255, 69, 102, 112), HighContrastRole.Window),
+                    CornerRadius = new CornerRadius(8), Margin = new Thickness(9, 0, 9, 5),
+                });
+            }
+            var picture = new Image
+            {
+                Source = new BitmapImage(thumbnail), Stretch = item.IsShort ? Stretch.Uniform : Stretch.UniformToFill,
+                Height = art.Height, HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
+            art.Children.Add(new Border
+            {
+                Child = picture, CornerRadius = new CornerRadius(8),
+                Margin = item.Type == "playlist" ? new Thickness(0, 7, 0, 0) : new Thickness(0),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+            });
+            var badge = item.Type == "live" ? _localizer["viewer.card.live"] : item.Duration is { } duration ? _localizer.Duration(duration) :
+                item.Type == "playlist" && item.Count is { } count ? _localizer.Format("viewer.card.videos", _localizer.Compact(count, spellOutMillion: true)) : null;
+            if (badge != null)
+                art.Children.Add(new Border
+                {
+                    Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(215, 12, 24, 32), HighContrastRole.Window),
+                    CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(5),
+                    VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right,
+                    Child = new TextBlock { Text = badge, Foreground = SystemBrushes.Brush(Microsoft.UI.Colors.White, HighContrastRole.Text) },
+                });
+            body.Children.Add(art);
+        }
+        else if (item.Type == "category")
+        {
+            body.Children.Add(new Border
+            {
+                Height = 96, CornerRadius = new CornerRadius(8),
+                Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(255, 20, 62, 78), HighContrastRole.Window),
+                Child = new TextBlock
+                {
+                    Text = ViewerExploreViewModel.CategoryIcon(item.Id), FontSize = 34,
+                    Foreground = SystemBrushes.Brush(Microsoft.UI.Colors.White, HighContrastRole.Text),
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                },
+            });
+        }
+        body.Children.Add(new TextBlock
+        {
+            Text = title, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        if (_search!.CardSubtitle(item) is { Length: > 0 } subtitle)
+        {
+            var attribution = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            if (item.Type is "video" or "live")
+                attribution.Children.Add(ViewerAvatar(subtitle, item.AvatarUrl, 24));
+            attribution.Children.Add(new TextBlock { Text = subtitle, VerticalAlignment = VerticalAlignment.Center });
+            body.Children.Add(attribution);
+        }
+        var metadata = _search!.CardMetadata(item);
+        if (metadata.Length > 0 && item.Type != "playlist") body.Children.Add(new TextBlock { Text = metadata, TextWrapping = TextWrapping.Wrap }.Dim(0.75));
+        button.Content = body;
         return button;
+    }
+
+    private static FrameworkElement ViewerAvatar(string name, string? url, int size)
+    {
+        var art = new Grid();
+        art.Children.Add(new TextBlock
+        {
+            Text = AvatarInitial(name), FontSize = size / 2d, HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = SystemBrushes.Brush(Microsoft.UI.Colors.White, HighContrastRole.Text),
+        });
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            art.Children.Add(new Image { Source = new BitmapImage(uri), Stretch = Stretch.UniformToFill });
+        return new Border
+        {
+            Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center,
+            CornerRadius = new CornerRadius(size / 2d), Child = art,
+            Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(255, 21, 86, 104), HighContrastRole.Window),
+        };
+    }
+
+    private static string AvatarInitial(string name) =>
+        string.IsNullOrWhiteSpace(name) ? "•" : new System.Globalization.StringInfo(name.Trim()).SubstringByTextElements(0, 1).ToUpperInvariant();
+
+    private static void AddViewerGrid(StackPanel parent, IEnumerable<FrameworkElement> cards)
+    {
+        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
+        for (var column = 0; column < 3; column++)
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        foreach (var card in cards)
+        {
+            var index = grid.Children.Count;
+            if (index % 3 == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(card, index / 3);
+            Grid.SetColumn(card, index % 3);
+            grid.Children.Add(card);
+        }
+        if (grid.Children.Count > 0) parent.Children.Add(grid);
     }
 
     private static Button SearchButton(string label, Action action)

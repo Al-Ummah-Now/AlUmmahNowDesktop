@@ -41,11 +41,15 @@ namespace AlUmmahNow.CoreBridge
         public LocalizedText Title { get; set; } = new LocalizedText("");
         public LocalizedText Description { get; set; } = new LocalizedText("");
         public string ChannelName { get; set; } = "";
+        public string? ChannelId { get; set; }
         public string? ChannelAvatarUrl { get; set; }
         public string? ThumbnailUrl { get; set; }
         public string? PlayUrl { get; set; }
         public double? DurationSeconds { get; set; }
         public long Views { get; set; }
+        public long? LikesCount { get; set; }
+        public long? CommentsCount { get; set; }
+        public long? SharesCount { get; set; }
         public DateTimeOffset? PublishedAt { get; set; }
         public string? Category { get; set; }
         public bool IsLive { get; set; }

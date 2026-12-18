@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,11 +9,12 @@ namespace AlUmmahNow.CoreBridge
         string? Sort = null, string? Category = null, string? Cursor = null, string? Language = null, string? Date = null, int Limit = 20, string? Duration = null, bool Verified = false, string? ChannelId = null);
 
     public sealed record ViewerSearchItem(string Type, string? Id, LocalizedText Title, string? Subtitle,
-        bool IsShort = false, long? Views = null, string? ThumbnailUrl = null);
+        bool IsShort = false, long? Views = null, string? ThumbnailUrl = null, double ResumeSeconds = 0, double? Duration = null,
+        DateTimeOffset? PublishedAt = null, string? AvatarUrl = null, long? Count = null, LocalizedText? Attribution = null);
 
     public sealed record ViewerSearchPage(IReadOnlyList<ViewerSearchItem> Items, string? NextCursor);
 
-    public sealed record ExploreCategory(string Value, LocalizedText Title, long Count);
+    public sealed record ExploreCategory(string Value, LocalizedText Title, long Count, string? ArtworkUrl = null);
     public sealed record ExploreRail(LocalizedText Title, IReadOnlyList<ViewerSearchItem> Items);
     public sealed record ViewerExplorePage(IReadOnlyList<ExploreCategory> Categories,
         IReadOnlyList<ExploreRail> Seasonal, IReadOnlyList<ViewerSearchItem> NewChannels);
@@ -26,13 +28,37 @@ namespace AlUmmahNow.CoreBridge
 
     public sealed record ViewerChannelTab(string Id, LocalizedText Title);
     public sealed record ViewerChannel(ViewerSearchItem Channel, LocalizedText Description,
-        IReadOnlyList<ViewerChannelTab> Tabs, string? DefaultTab = null);
+        IReadOnlyList<ViewerChannelTab> Tabs, string? DefaultTab = null, string? CoverUrl = null);
+
+    public enum ViewerCollection { History, Liked, WatchLater }
+    public sealed record ViewerPlaylistPage(LocalizedText Title, ViewerSearchPage Page);
+    public sealed record ViewerChannelSection(LocalizedText Title, IReadOnlyList<ViewerSearchItem> Items);
+
+    public sealed record ViewerChannelAbout(LocalizedText Description, string? Location, string? Joined,
+        long? Views, IReadOnlyList<(string Title, Uri Url)> Links);
+
+    public interface IViewerCollectionsClient
+    {
+        Task<ViewerSearchPage> CollectionAsync(ViewerCollection collection, string? cursor, CancellationToken cancellationToken);
+        Task<ViewerPlaylistPage> PlaylistAsync(string id, string? offset, CancellationToken cancellationToken);
+        Task<ViewerSearchPage> ShortsAsync(string? after, CancellationToken cancellationToken);
+        Task RecordProgressAsync(string account, string id, double seconds, double duration, CancellationToken cancellationToken);
+        Task<ViewerChannelAbout> ChannelAboutAsync(string id, CancellationToken cancellationToken);
+        Task<IReadOnlyList<ViewerChannelSection>> ChannelHomeAsync(string id, CancellationToken cancellationToken);
+    }
 
     public interface IViewerBrowseClient
     {
         Task<ViewerChannel> ChannelAsync(string id, CancellationToken cancellationToken);
         Task<ViewerSearchPage> ChannelItemsAsync(string id, string section, string? cursor, CancellationToken cancellationToken);
         Task<ViewerSearchPage> SubscriptionsAsync(string? cursor, CancellationToken cancellationToken);
+    }
+
+    public interface IViewerCardActions
+    {
+        Task<bool> ToggleSubscriptionAsync(string channelId, CancellationToken token);
+        Task SetLikedAsync(string videoId, bool liked, CancellationToken token);
+        Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token);
     }
 
     public interface IViewerSearchClient

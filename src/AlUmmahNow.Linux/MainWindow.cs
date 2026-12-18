@@ -16,7 +16,7 @@ namespace AlUmmahNow.Linux;
 /// <summary>Renders the current route. Views are rebuilt on navigation and language change.</summary>
 public sealed partial class MainWindow
 {
-    private const uint KeySpace = 0x20, KeyLeft = 0xff51, KeyRight = 0xff53;
+    private const uint KeySpace = 0x20, KeyLeft = 0xff51, KeyUp = 0xff52, KeyRight = 0xff53, KeyDown = 0xff54;
 
     private readonly Adw.ApplicationWindow _window;
 
@@ -34,7 +34,9 @@ public sealed partial class MainWindow
     private readonly AuthViewModel _auth;
     private readonly PageRenderer _page;
     private WatchViewModel? _watch;
-    private string? _watchId;
+    private Route.Watch? _watchRoute;
+    private string? _watchSubject;
+    private ViewerHistoryRecorder? _historyRecorder;
     private Action? _unbindWatch;
     private readonly UpdateService _updates;
     private readonly ITelemetryService _telemetry;
@@ -56,6 +58,12 @@ public sealed partial class MainWindow
         _localizer = localizer;
         _navigator = navigator;
         _player = player;
+        _player.StateChanged += OnQueuePlayerStateChanged;
+        _player.PositionChanged += (_, _) => SampleHistory();
+        _player.StateChanged += (_, _) =>
+        {
+            if (_player.State is PlayerState.Ended or PlayerState.Paused) SampleHistory(flush: true);
+        };
         _session = session;
         _http = http;
         _settings = settings;
@@ -89,7 +97,13 @@ public sealed partial class MainWindow
             Render();
             if (discovery != null) _ = ReloadLocalizedHomeAsync();
         };
-        auth.PropertyChanged += (_, _) => Render();
+        auth.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AuthViewModel.IsSignedIn) && _browseNavigation != null)
+                _ = RefreshEventVisibilityAsync();
+            else
+                Render();
+        };
     }
 
     /// <summary>The update bar, screen and section of the page that is there.</summary>
@@ -97,6 +111,14 @@ public sealed partial class MainWindow
 
     public HomeViewModel Home => _home;
     public WatchViewModel? Watch => _watch ?? LiveWatch?.Watch;
+
+    private async Task RefreshEventVisibilityAsync()
+    {
+        var refresh = _browseNavigation!.RefreshFeaturesAsync();
+        Render();
+        await refresh;
+        Render();
+    }
 
     public async Task StartAsync()
     {
@@ -117,6 +139,15 @@ public sealed partial class MainWindow
     {
         var focus = _window.GetFocus();
         if (Watch is not { } watch || focus is Gtk.Text or Gtk.Entry || focus?.HasCssClass("caption-credit") == true) return false;
+        if (_navigator.Current is Route.PlaybackQueue { IsShorts: true } queue)
+        {
+            if (key == KeyDown) { _ = AdvanceQueueAsync(queue); return true; }
+            if (key == KeyUp)
+            {
+                if (queue.Index > 0) _navigator.Replace(queue.At(queue.Index - 1));
+                return true;
+            }
+        }
         if (key == KeySpace) watch.TogglePlay();
         else if (key is KeyLeft or KeyRight) watch.SkipByArrow(right: key == KeyRight);
         else return false;
@@ -170,8 +201,9 @@ public sealed partial class MainWindow
         switch (_navigator.Current)
         {
             case Route.Watch route:
-                EnsureWatch(route.VideoId);
-                content = BuildWatch(_watch!);
+                EnsureWatch(route);
+                content = route is Route.PlaybackQueue queue
+                    ? BuildQueuePlayer(queue, BuildWatch(_watch!, shorts: queue.IsShorts)) : BuildWatch(_watch!);
                 break;
             case Route.Live route:
                 content = BuildLive(_livePage.Open(route.StreamId));
@@ -182,6 +214,13 @@ public sealed partial class MainWindow
             case Route.Settings:
                 content = BuildSettings();
                 break;
+            case Route.ChannelPost post:
+                var postBody = Gtk.ScrolledWindow.New();
+                postBody.SetChild(ExploreHeading(post.Content.For(_localizer.Language), "body"));
+                content = postBody;
+                break;
+            case Route.Collection when _auth.IsSignedIn && _search?.Collections != null && _browseNavigation != null:
+            case Route.Playlist or Route.Shorts when _search?.Collections != null && _browseNavigation != null:
             case Route.Channel when _search?.Browse != null && _browseNavigation != null:
             case Route.Subscriptions when _auth.IsSignedIn && _search?.Browse != null && _browseNavigation != null:
             case Route.Events when _browseNavigation?.HasEvents == true:
@@ -205,29 +244,42 @@ public sealed partial class MainWindow
         _window.SetContent(root);
     }
 
-    private void EnsureWatch(string id)
+    private void EnsureWatch(Route.Watch route)
     {
-        if (_watch != null && _watchId == id) return;
+        if (_watch != null && ReferenceEquals(_watchRoute, route) && _watchSubject == _auth.Subject) return;
         CloseWatch();
-        _watchId = id;
+        _watchRoute = route;
+        _watchSubject = _auth.Subject;
+        _historyRecorder = _auth.Subject is { } subject && _search?.Collections is { } collections ? new ViewerHistoryRecorder(collections, subject) : null;
         var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer);
         _page.After(() =>
         {
-            if (ReferenceEquals(vm, _watch)) _ = LoadWatchAsync(vm, id);
+            if (ReferenceEquals(vm, _watch)) _ = LoadWatchAsync(vm, route.VideoId, route.ResumeSeconds);
         });
     }
 
-    private async Task LoadWatchAsync(WatchViewModel vm, string id)
+    private async Task LoadWatchAsync(WatchViewModel vm, string id, double resumeSeconds)
     {
-        await vm.LoadAsync(id);
+        await vm.LoadAsync(id, startSeconds: resumeSeconds);
         if (ReferenceEquals(vm, _watch)) Render();
+    }
+
+    private void SampleHistory(bool flush = false)
+    {
+        if (!_auth.IsSignedIn || _watch?.Video is not { } video) return;
+        var duration = _player.Duration > 0 ? _player.Duration : video.DurationSeconds ?? 0;
+        _historyRecorder?.Sample(video.Id, _player.Position, duration, flush);
     }
 
     private void CloseWatch()
     {
+        SampleHistory(flush: true);
+        _historyRecorder = null;
+        _showQueueMessage = null;
         _watch?.Dispose();
         _watch = null;
-        _watchId = null;
+        _watchRoute = null;
+        _watchSubject = null;
     }
 
     private Gtk.Widget BuildHeader()
@@ -244,6 +296,7 @@ public sealed partial class MainWindow
             header.PackStart(back);
         }
 
+        if (!Updates.IsForced && _browseNavigation != null) header.PackStart(BuildNavigationMenu());
         var language = Gtk.Button.NewWithLabel(_localizer[_localizer.IsRtl ? "settings.language.en" : "settings.language.ar"]);
         language.SetTooltipText(_localizer["settings.language"]);
         language.OnClicked += (_, _) =>
@@ -583,7 +636,7 @@ public sealed partial class MainWindow
     }
 
     /// <param name="heading">What stands under the video in place of the title and the channel.</param>
-    private Gtk.Widget BuildWatch(WatchViewModel vm, Gtk.Widget? heading = null)
+    private Gtk.Widget BuildWatch(WatchViewModel vm, Gtk.Widget? heading = null, bool shorts = false)
     {
         if (vm.State == LoadState.Loading) return StateMessage("state.loading", false);
         if (vm.State != LoadState.Content) return StateMessage(vm.State == LoadState.Error ? "state.error" : "state.empty", false);
@@ -617,9 +670,43 @@ public sealed partial class MainWindow
         captionBox.Append(caption);
         captionBox.Append(credit);
         overlay.AddOverlay(captionBox);
-        column.Append(overlay);
+        if (shorts)
+        {
+            var portrait = Gtk.AspectFrame.New(0.5f, 0.5f, 9f / 16f, false);
+            portrait.SetVexpand(true);
+            portrait.SetChild(overlay);
+            portrait.SetHexpand(true);
+            var stage = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
+            stage.SetVexpand(true);
+            stage.Append(portrait);
+            stage.Append(ShortsActions(vm));
+            column.Append(stage);
+        }
+        else column.Append(overlay);
 
-        if (heading != null)
+        if (shorts)
+        {
+            captionBox.SetMarginBottom(128);
+            picture.SetContentFit(Gtk.ContentFit.Cover);
+            var info = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+            info.SetValign(Gtk.Align.End);
+            info.AddCssClass("caption-overlay");
+            info.Append(ExploreHeading(vm.Title, "title-4"));
+            var channelRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+            channelRow.Append(ViewerAvatar(vm.Channel, vm.Video?.ChannelAvatarUrl, 30));
+            var channelName = ExploreHeading(vm.Channel, "shorts-channel");
+            channelName.SetEllipsize(Pango.EllipsizeMode.End);
+            channelName.SetHexpand(true);
+            channelRow.Append(channelName);
+            if (_search?.CardActions != null && vm.Video?.ChannelId is { } channelId)
+                channelRow.Append(SubscribeButton(channelId));
+            info.Append(channelRow);
+            overlay.AddOverlay(info);
+            var click = Gtk.GestureClick.New();
+            click.OnReleased += (_, _) => vm.TogglePlay();
+            picture.AddController(click);
+        }
+        else if (heading != null)
         {
             column.Append(heading);
         }
@@ -687,7 +774,7 @@ public sealed partial class MainWindow
         var tracks = vm.SubtitleTracks.ToList();
         var subtitleLabels = new[] { _localizer["player.subtitles.off"] }.Concat(tracks.Select(t => t.Label)).ToArray();
         controls.Append(BuildSelector("player.subtitles", subtitleLabels, vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1, i => _ = vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1])));
-        column.Append(controls);
+        if (!shorts) column.Append(controls);
         column.Append(chapter);
 
         void Sync(object? s, System.ComponentModel.PropertyChangedEventArgs e)

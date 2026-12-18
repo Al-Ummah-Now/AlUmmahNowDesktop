@@ -15,14 +15,13 @@ public sealed partial class Shell
         var vm = new ViewerExploreViewModel(_search!, _navigator, _localizer, route.Language, token);
         var page = new StackPanel { Padding = new Thickness(24), Spacing = 16 };
         page.Children.Add(ExploreHeading(_localizer["viewer.explore"], 26));
-        var languages = new ComboBox { Header = _localizer["viewer.explore.language"] };
-        foreach (var language in ViewerExploreViewModel.Languages) languages.Items.Add(vm.LanguageLabel(language));
-        languages.SelectedIndex = Array.IndexOf(ViewerExploreViewModel.Languages, route.Language);
-        languages.SelectionChanged += (_, _) =>
+        var languages = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        foreach (var language in ViewerExploreViewModel.Languages)
         {
-            if (languages.SelectedIndex >= 0)
-                _navigator.Push(new Route.Explore(ViewerExploreViewModel.Languages[languages.SelectedIndex]));
-        };
+            var choice = SearchButton(vm.LanguageLabel(language), () => _navigator.Push(new Route.Explore(language)));
+            choice.IsEnabled = language != route.Language;
+            languages.Children.Add(choice);
+        }
         page.Children.Add(languages);
 
         var seasonal = ExploreSlot(page);
@@ -32,8 +31,9 @@ public sealed partial class Shell
         {
             var live = ExploreSlot(page);
             live.Children.Add(ExploreHeading(_localizer["viewer.explore.live"]));
-            foreach (var card in LiveList.OnAir.Take(8))
-                live.Children.Add(SearchButton(_localizer.Join(card.Title, card.Channel, card.Stats), () => LiveList.Open(card)));
+            AddViewerGrid(live, LiveList.OnAir.Take(8).Select(card => (FrameworkElement)SearchItemButton(
+                new ViewerSearchItem("live", card.Id, new LocalizedText(card.Title), _localizer.Join(card.Channel, card.Stats),
+                    ThumbnailUrl: card.ThumbnailUrl), () => LiveList.Open(card))));
         }
         var channels = ExploreSlot(page);
 
@@ -56,8 +56,9 @@ public sealed partial class Shell
                 if (data.Categories.Count > 0)
                 {
                     categories.Children.Add(ExploreHeading(_localizer["viewer.explore.categories"]));
-                    foreach (var item in data.Categories)
-                        categories.Children.Add(SearchButton(vm.CategoryLabel(item), () => vm.Browse(item)));
+                    AddViewerGrid(categories, data.Categories.Select(item => (FrameworkElement)SearchItemButton(
+                        new ViewerSearchItem("category", item.Value, new LocalizedText(vm.CategoryLabel(item)), null,
+                            ThumbnailUrl: item.ArtworkUrl), () => vm.Browse(item))));
                 }
                 FillExploreItems(channels, _localizer["viewer.explore.channels"], data.NewChannels);
             });
@@ -105,6 +106,6 @@ public sealed partial class Shell
     {
         if (items.Count == 0) return;
         slot.Children.Add(ExploreHeading(label));
-        foreach (var item in items) slot.Children.Add(SearchItemButton(item));
+        AddViewerGrid(slot, items.Select(item => (FrameworkElement)SearchItemButton(item)));
     }
 }

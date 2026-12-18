@@ -342,7 +342,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
 
                 if (!resp.IsSuccessStatusCode)
                 {
-                    throw new CatalogException("HTTP " + (int)resp.StatusCode + " for " + path);
+                    throw new CatalogException("HTTP " + (int)resp.StatusCode + " for " + path,
+                        isNotFound: resp.StatusCode == HttpStatusCode.NotFound);
                 }
 
                 var raw = await ReadTextAsync(resp.Content).ConfigureAwait(false);

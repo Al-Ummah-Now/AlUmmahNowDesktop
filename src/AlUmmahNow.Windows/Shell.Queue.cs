@@ -1,0 +1,163 @@
+using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.App.Media;
+using AlUmmahNow.App.Navigation;
+using AlUmmahNow.CoreBridge;
+using AlUmmahNow.Updates.Views;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace AlUmmahNow.Windows;
+
+public sealed partial class Shell
+{
+    private bool _advancingQueue;
+    private Action<string>? _showQueueMessage;
+
+    private FrameworkElement BuildQueuePlayer(Route.PlaybackQueue queue, FrameworkElement watch)
+    {
+        var panel = new Grid { RowSpacing = 8 };
+        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Padding = new Thickness(16, 0, 16, 0) };
+        controls.Children.Add(ExploreHeading(queue.Title.For(_localizer.Language)));
+        var prev = SearchButton(queue.IsShorts ? "↑" : _localizer["viewer.queue.previous"], () => _navigator.Replace(queue.At(queue.Index - 1)));
+        prev.IsEnabled = queue.Index > 0;
+        controls.Children.Add(prev);
+        var next = SearchButton(queue.IsShorts ? "↓" : _localizer["viewer.queue.next"], () => CrashLog.Observe(AdvanceQueueAsync(queue), "advance viewer queue"));
+        next.IsEnabled = _search?.CanAdvance(queue) == true;
+        controls.Children.Add(next);
+        if (queue.IsShorts)
+        {
+            AutomationName(prev, _localizer["viewer.queue.previous"]);
+            AutomationName(next, _localizer["viewer.queue.next"]);
+        }
+        var message = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        _showQueueMessage = key => message.Text = _localizer[key];
+        controls.Children.Add(message);
+        panel.Children.Add(controls);
+        if (queue.IsShorts) watch.MaxWidth = 470;
+        Grid.SetRow(watch, 1);
+        panel.Children.Add(watch);
+        return panel;
+    }
+
+    private Button SubscribeButton(string id) => CardAction("viewer.card.subscribe", async token =>
+        await _search!.CardActions!.ToggleSubscriptionAsync(id, token) ? "viewer.card.subscribed" : "viewer.card.subscribe");
+
+    private Button CardAction(string label, Func<CancellationToken, Task<string>> action)
+    {
+        var button = new Button { Content = _localizer[label] };
+        button.Click += (_, _) => CrashLog.Observe(Run(), "run viewer card action");
+        return button;
+
+        async Task Run()
+        {
+            button.IsEnabled = false;
+            try { button.Content = _localizer[await action(CancellationToken.None)]; }
+            catch (AuthRequiredException) { await _auth.SignInAsync(); }
+            catch (CatalogException) { button.Content = _localizer["viewer.explore.error"]; }
+            finally { button.IsEnabled = true; }
+        }
+    }
+
+    private FrameworkElement ShortsActions(WatchViewModel vm)
+    {
+        var panel = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Bottom };
+        if (_search?.CardActions is { } actions && vm.Video is { } video)
+        {
+            var liked = false;
+            var likes = video.LikesCount;
+            var likeCount = new TextBlock { Text = FormatShortCount(likes), HorizontalAlignment = HorizontalAlignment.Center };
+            var like = new Button { Content = "♡", FontSize = 20 };
+            AutomationName(like, _localizer["viewer.card.like"]);
+            ToolTipService.SetToolTip(like, _localizer["viewer.card.like"]);
+            like.Click += (_, _) => CrashLog.Observe(ToggleLike(), "toggle Shorts like");
+            panel.Children.Add(ShortAction(like, likeCount));
+            async Task ToggleLike()
+            {
+                like.IsEnabled = false;
+                try
+                {
+                    await actions.SetLikedAsync(video.Id, !liked, CancellationToken.None);
+                    liked = !liked;
+                    likes = likes is { } count ? Math.Max(0, count + (liked ? 1 : -1)) : null;
+                    likeCount.Text = FormatShortCount(likes);
+                    like.Content = liked ? "♥" : "♡";
+                    AutomationName(like, _localizer[liked ? "viewer.card.liked" : "viewer.card.like"]);
+                }
+                catch (AuthRequiredException) { await _auth.SignInAsync(); }
+                catch (CatalogException) { _showQueueMessage?.Invoke("viewer.explore.error"); }
+                finally { like.IsEnabled = true; }
+            }
+            var comments = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Top };
+            var open = new Button { Content = new FontIcon { Glyph = "\uE90A" }, Flyout = comments };
+            AutomationName(open, _localizer["viewer.card.comments"]);
+            comments.Opening += (_, _) => CrashLog.Observe(LoadComments(), "load Shorts comments");
+            panel.Children.Add(ShortAction(open, new TextBlock { Text = FormatShortCount(video.CommentsCount) }));
+            async Task LoadComments()
+            {
+                comments.Items.Clear();
+                comments.Items.Add(new MenuFlyoutItem { Text = _localizer["viewer.explore.loading"], IsEnabled = false });
+                IReadOnlyList<string> messages;
+                try { messages = await actions.CommentsAsync(video.Id, CancellationToken.None); }
+                catch (CatalogException) { messages = new[] { _localizer["viewer.explore.error"] }; }
+                comments.Items.Clear();
+                foreach (var message in messages.DefaultIfEmpty(_localizer["viewer.card.noComments"]))
+                    comments.Items.Add(new MenuFlyoutItem { Text = message, IsEnabled = false });
+            }
+        }
+        if (vm.Video is { } shortVideo && ShortLinks.Short(shortVideo.Id, _shortLinkHost, _localizer.Language) is { } url)
+        {
+            var status = new TextBlock { Text = FormatShortCount(shortVideo.SharesCount) };
+            var share = Icon("\uE72D", "viewer.card.share", () =>
+            {
+                var data = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
+                data.SetText(url);
+                global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+                _showQueueMessage?.Invoke("viewer.card.copied");
+            });
+            panel.Children.Add(ShortAction(share, status));
+        }
+        return panel;
+    }
+
+    private static FrameworkElement ShortAction(Button button, TextBlock count)
+    {
+        var group = new StackPanel { Spacing = 4 };
+        button.HorizontalAlignment = HorizontalAlignment.Center;
+        count.HorizontalAlignment = HorizontalAlignment.Center;
+        group.Children.Add(button);
+        group.Children.Add(count);
+        return group;
+    }
+
+    private string FormatShortCount(long? count) =>
+        count is { } value ? _localizer.Compact(value, spellOutMillion: true) : "";
+
+    private void OnQueuePlayerStateChanged(object? sender, EventArgs e)
+    {
+        if (_player.State != PlayerState.Ended || _navigator.Current is not Route.PlaybackQueue queue) return;
+        _root.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!ReferenceEquals(_navigator.Current, queue)) return;
+            if (queue.IsShorts) _watch?.Reopen();
+            else CrashLog.Observe(AdvanceQueueAsync(queue), "advance viewer queue");
+        });
+    }
+
+    private async Task AdvanceQueueAsync(Route.PlaybackQueue queue)
+    {
+        if (_advancingQueue || _search == null) return;
+        _advancingQueue = true;
+        try
+        {
+            if (!await _search.AdvanceAsync(queue) && ReferenceEquals(_navigator.Current, queue))
+                _showQueueMessage?.Invoke("viewer.queue.end");
+        }
+        catch (Exception e) when (e is CatalogException or AuthRequiredException or OperationCanceledException)
+        {
+            if (ReferenceEquals(_navigator.Current, queue)) _showQueueMessage?.Invoke("viewer.explore.error");
+        }
+        finally { _advancingQueue = false; }
+    }
+}

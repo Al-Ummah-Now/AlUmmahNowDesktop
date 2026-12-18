@@ -16,11 +16,13 @@ namespace AlUmmahNow.CoreBridge.Temporary
     {
         private readonly HttpClient _http;
         private readonly Uri _baseUri;
+        private readonly Func<CancellationToken, Task<string?>>? _accessToken;
 
-        public HttpCatalogClient(HttpClient http, Uri baseUri)
+        public HttpCatalogClient(HttpClient http, Uri baseUri, Func<CancellationToken, Task<string?>>? accessToken = null)
         {
             _http = http;
             _baseUri = baseUri;
+            _accessToken = accessToken;
         }
 
         public async Task<VideoPage> ListVideosAsync(VideoQuery query, CancellationToken cancellationToken = default)
@@ -43,7 +45,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
         public async Task<Video> GetVideoAsync(string id, CancellationToken cancellationToken = default)
         {
             var url = SharedHttpHelper.ResolveSameOrigin(_baseUri, "/api/videos/" + SharedHttpHelper.SafePathSegment(id, nameof(id))).ToString();
-            using var doc = await GetJsonAsync(url, cancellationToken).ConfigureAwait(false);
+            using var doc = await GetVideoJsonAsync(new Uri(url).PathAndQuery, cancellationToken).ConfigureAwait(false);
             var root = doc.RootElement;
             if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object) root = data;
             return ParseVideo(root);
@@ -52,7 +54,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
         public async Task<IReadOnlyList<SubtitleTrack>> GetSubtitleTracksAsync(string videoId, CancellationToken cancellationToken = default)
         {
             var url = SharedHttpHelper.ResolveSameOrigin(_baseUri, "/api/videos/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)) + "/subtitles").ToString();
-            using var doc = await GetJsonAsync(url, cancellationToken).ConfigureAwait(false);
+            using var doc = await GetVideoJsonAsync(new Uri(url).PathAndQuery, cancellationToken).ConfigureAwait(false);
             var result = new List<SubtitleTrack>();
             if (doc.RootElement.TryGetProperty("data", out var data)
                 && data.ValueKind == JsonValueKind.Object
@@ -95,6 +97,12 @@ namespace AlUmmahNow.CoreBridge.Temporary
             }
         }
 
+        private async Task<JsonDocument> GetVideoJsonAsync(string path, CancellationToken token)
+        {
+            var access = _accessToken == null ? null : await _accessToken(token).ConfigureAwait(false);
+            return await SharedHttpHelper.SendJsonAsync(_http, _baseUri, HttpMethod.Get, path, null, access, token).ConfigureAwait(false);
+        }
+
         private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken cancellationToken) =>
             SharedHttpHelper.ParseJson(await GetTextAsync(url, cancellationToken).ConfigureAwait(false));
 
@@ -112,11 +120,15 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 Title = Localized(e, "title", "titleLocalized"),
                 Description = Localized(e, "description", "descriptionLocalized"),
                 ChannelName = Str(e, "channelName") ?? "",
+                ChannelId = Str(e, "channelId"),
                 ChannelAvatarUrl = Str(e, "channelAvatarUrl"),
                 ThumbnailUrl = Str(e, "thumbnailUrl"),
                 PlayUrl = Str(e, "playUrl"),
                 DurationSeconds = Num(e, "duration"),
                 Views = (long)(Num(e, "views") ?? 0),
+                LikesCount = (long?)Num(e, "likesCount"),
+                CommentsCount = (long?)Num(e, "commentsCount"),
+                SharesCount = (long?)Num(e, "sharesCount"),
                 PublishedAt = Date(e, "publishedAt") ?? Date(e, "dateCreated"),
                 Category = Str(e, "category"),
                 IsLive = isLive,

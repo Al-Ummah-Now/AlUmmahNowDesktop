@@ -33,6 +33,10 @@ namespace AlUmmahNow.App.ViewModels
             _browser = browser;
         }
 
+        public IViewerCardActions? CardActions => _client as IViewerCardActions;
+
+        public IViewerCollectionsClient? Collections => _client as IViewerCollectionsClient;
+
         public IDiscoveryHomeClient? DiscoveryHome => _client as IDiscoveryHomeClient;
 
         public IViewerBrowseClient? Browse => _client as IViewerBrowseClient;
@@ -83,15 +87,67 @@ namespace AlUmmahNow.App.ViewModels
             item.Type is "video" or "channel" or "playlist" or "post" ? _localizer["viewer.search.kind." + (item.IsShort ? "short" : item.Type)] : null,
             item.Subtitle, item.Views is { } views ? _localizer.Views(views, spellOutMillion: true) : null);
 
+        public string? CardSubtitle(ViewerSearchItem item) =>
+            item.Attribution?.For(_localizer.Language) is { Length: > 0 } localized ? localized : item.Subtitle;
+
+        public string CardMetadata(ViewerSearchItem item) => _localizer.JoinWrapped(
+            item.Count is { } count ? _localizer.Format(item.Type == "channel" ? "viewer.card.subscribers" : "viewer.card.videos",
+                _localizer.Compact(count, spellOutMillion: true)) : null,
+            item.Views is { } views ? _localizer.Views(views, spellOutMillion: true) : null,
+            item.PublishedAt is { } published ? _localizer.RelativeTime(published, AlUmmahNow.App.Demo.DemoClock.Now) : null);
+
+        public bool CanAdvance(Route.PlaybackQueue queue) => queue.Index + 1 < queue.Items.Count
+            || queue.Cursor != null || queue.IsShorts;
+
+        public async Task<bool> AdvanceAsync(Route.PlaybackQueue queue, CancellationToken token = default)
+        {
+            if (!ReferenceEquals(_navigator.Current, queue)) return false;
+            if (queue.Index + 1 < queue.Items.Count)
+            {
+                _navigator.Replace(queue.At(queue.Index + 1));
+                return true;
+            }
+            if (Collections == null) return false;
+            ViewerSearchPage page;
+            if (queue.PlaylistId is { } id && queue.Cursor is { } offset)
+                page = (await Collections.PlaylistAsync(id, offset, token)).Page;
+            else if (queue.IsShorts)
+                page = await Collections.ShortsAsync(queue.Cursor ?? queue.VideoId, token);
+            else return false;
+            if (!ReferenceEquals(_navigator.Current, queue) || token.IsCancellationRequested) return false;
+            var items = page.Items.Where(item => item.Id is { Length: > 0 }).ToArray();
+            if (items.Length == 0) return false;
+            var appended = queue.Items.Concat(items).ToArray();
+            _navigator.Replace(new Route.PlaybackQueue(queue.Title, appended, queue.Items.Count, queue.IsShorts,
+                queue.PlaylistId, page.NextCursor));
+            return true;
+        }
+
+        public void OpenChannelLink(Uri link) => _browser.Open(link);
+
         public void OpenSite(string path) =>
             _browser.Open(new Uri(_site, _localizer.Language + "/" + path));
 
         public void Open(ViewerSearchItem item)
         {
-            if (item.Id is { } id && item.Type == "video")
+            if (item.Id is { Length: > 0 } id)
             {
-                _navigator.Push(new Route.Watch(id));
-                return;
+                switch (item.Type)
+                {
+                    case "video" when item.IsShort && Collections != null:
+                        _navigator.Push(new Route.PlaybackQueue(new LocalizedText(_localizer["viewer.nav.shorts"]),
+                            new[] { item }, 0, true, cursor: id));
+                        return;
+                    case "video":
+                        _navigator.Push(new Route.Watch(id, item.ResumeSeconds));
+                        return;
+                    case "playlist" when Collections != null:
+                        _navigator.Push(new Route.Playlist(id));
+                        return;
+                    case "live":
+                        _navigator.Push(new Route.Live(id));
+                        return;
+                }
             }
 
             if (item.Type == "channel" && item.Id is { Length: > 0 } channelId && Browse != null)
