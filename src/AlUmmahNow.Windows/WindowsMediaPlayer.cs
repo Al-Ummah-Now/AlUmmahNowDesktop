@@ -12,65 +12,79 @@ using Windows.Storage;
 namespace AlUmmahNow.Windows;
 
 /// <summary>Windows.Media.Playback behind the shared player contract. Events reach the UI thread.</summary>
-public sealed class WindowsMediaPlayer : IMediaPlayer
+/// <remarks>
+/// Every call into Media Foundation (creating the player, assigning and releasing sources, play, pause, seek, reading
+/// the position) runs on a <see cref="SerialLane"/>: on a busy media stack each of them can hold its thread for seconds,
+/// and on the UI thread that froze the window. The start itself is <see cref="PlaybackStartup"/>, which waits out a
+/// slow open and fails only on a real failure.
+/// </remarks>
+public sealed class WindowsMediaPlayer : IMediaPlayer, INativePlayback
 {
     private readonly DispatcherQueue _ui;
     private readonly DispatcherQueueTimer _timer;
     private readonly System.Collections.Concurrent.ConcurrentQueue<string>? _startupTrace;
-    private int _openSequence;
+    private readonly SerialLane _lane = new();
+    private readonly PlaybackStartup _startup;
+    private readonly bool _loopPlayback;
+
+    // The lane's: the native player and its source.
+    private MediaPlayer? _player;
+    private MediaSource? _source;
+
+    // The UI thread's.
+    private MediaPlayerElement? _surface;
+    private MediaPlayerElement? _attaching;
     private bool _reportedProgress;
+    private bool _sampling;
     private double _pendingStart;
     private double _rate = 1;
+    private double _position;
+    private double _duration;
     private bool _autoPlay;
-    private Uri? _startupUri;
-    private long _startupDeadline;
-    private bool _retriedStartup;
-    private bool _nudgedStartup;
-    private Action? _pendingSource;
-    private MediaPlayerElement? _surface;
-    private readonly Lazy<MediaPlayer> _player;
-    private MediaSource? _source;
     private PlayerState _state = PlayerState.Idle;
 
     public WindowsMediaPlayer(DispatcherQueue ui, bool traceStartup = false, bool loopPlayback = false)
     {
         _ui = ui;
+        _loopPlayback = loopPlayback;
         if (traceStartup) _startupTrace = new();
-        _player = new Lazy<MediaPlayer>(() => CreatePlayer(loopPlayback));
+        _startup = new PlaybackStartup(this, _lane, work => _ui.TryEnqueue(() => work()), () => Environment.TickCount64, Trace);
+        _startup.Failed += (_, error) =>
+        {
+            Log.For("player").Error($"Could not open media: 0x{error.HResult:X8}");
+            SetState(PlayerState.Failed);
+        };
         _timer = ui.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(250);
         _timer.Tick += (_, _) =>
         {
-            CheckStartup();
-            if (!_reportedProgress && Position > 0)
-            {
-                _reportedProgress = true;
-                Trace("Playback position advanced");
-            }
-            PositionChanged?.Invoke(this, EventArgs.Empty);
+            _startup.Tick();
+            Sample();
         };
     }
 
-    private MediaPlayer CreatePlayer(bool loopPlayback)
+    public event EventHandler? StateChanged;
+    public event EventHandler? PositionChanged;
+
+    /// <summary>The native player, once the lane has made it (CI's home scene checks that no video made one).</summary>
+    internal MediaPlayer? CreatedPlayer => Volatile.Read(ref _player);
+    public PlayerState State => _state;
+    public double Position => _position;
+    public double Duration => _duration;
+
+    public string StartupTrace => _startupTrace == null ? "" : string.Join(Environment.NewLine, _startupTrace);
+
+    public double Rate
     {
-        var player = new MediaPlayer { AutoPlay = false, IsLoopingEnabled = loopPlayback };
-        player.CommandManager.IsEnabled = false;
-        player.MediaOpened += (_, _) =>
+        get => _rate;
+        set
         {
-            Trace("MediaOpened callback");
-            WithCurrentSource(OnOpened);
-        };
-        player.PlaybackSession.NaturalDurationChanged += (_, _) => Trace("NaturalDurationChanged");
-        player.MediaFailed += (_, e) => WithCurrentSource(() =>
-        {
-            Trace($"MediaFailed {e.Error} extended=0x{e.ExtendedErrorCode?.HResult:X8}");
-            _startupDeadline = 0;
-            Log.For("player").Error("playback error: " + e.Error + " " + e.ErrorMessage);
-            SetState(PlayerState.Failed);
-        });
-        player.MediaEnded += (_, _) => WithCurrentSource(() => SetState(PlayerState.Ended));
-        player.PlaybackSession.PlaybackStateChanged += (_, _) => WithCurrentSource(SyncState);
-        return player;
+            _rate = value;
+            Native(() =>
+            {
+                if (_source?.IsOpen == true && _player is { } player) player.PlaybackSession.PlaybackRate = value;
+            }, "set the playback rate");
+        }
     }
 
     public MediaPlayerElement CreateSurface(Action showUnavailable)
@@ -84,23 +98,39 @@ public sealed class WindowsMediaPlayer : IMediaPlayer
         };
         surface.Loaded += (_, _) =>
         {
-            try
+            _attaching = surface;
+            // The native player is made on the lane; the surface takes it on the UI thread once it is there.
+            _lane.Run(EnsurePlayer).ContinueWith(made => _ui.TryEnqueue(() =>
             {
-                DisconnectSurface();
-                surface.SetMediaPlayer(Player);
-                _surface = surface;
-                Trace("Video surface loaded");
-                ScheduleSource();
-            }
-            catch (COMException error)
-            {
-                PresentationFailed(error);
-                showUnavailable();
-            }
+                if (!ReferenceEquals(_attaching, surface) || !surface.IsLoaded) return;
+                if (made.Exception?.GetBaseException() is { } failure)
+                {
+                    SurfaceFailed(failure);
+                    showUnavailable();
+                    return;
+                }
+
+                try
+                {
+                    DisconnectSurface();
+                    surface.SetMediaPlayer(_player);
+                    _surface = surface;
+                    Trace("Video surface loaded");
+                    _startup.SurfaceReady(true);
+                }
+                catch (COMException error)
+                {
+                    SurfaceFailed(error);
+                    showUnavailable();
+                }
+            }), TaskScheduler.Default);
         };
         surface.Unloaded += (_, _) =>
         {
-            if (ReferenceEquals(_surface, surface)) DisconnectSurface();
+            if (ReferenceEquals(_attaching, surface)) _attaching = null;
+            if (!ReferenceEquals(_surface, surface)) return;
+            DisconnectSurface();
+            _startup.SurfaceReady(false);
         };
         return surface;
     }
@@ -114,267 +144,233 @@ public sealed class WindowsMediaPlayer : IMediaPlayer
         catch (COMException error) { Log.For("player").Warn("Could not detach the video surface", error); }
     }
 
-    public void PresentationFailed(COMException error)
+    public void PresentationFailed(COMException error) => SurfaceFailed(error);
+
+    private void SurfaceFailed(Exception error)
     {
+        Trace($"Video surface failed extended=0x{error.HResult:X8}");
+        Log.For("player").Error($"Could not show the video: 0x{error.HResult:X8}");
         Stop();
-        FailOpen(error);
-    }
-
-    public event EventHandler? StateChanged;
-    public event EventHandler? PositionChanged;
-
-    internal MediaPlayer Player => _player.Value;
-    internal MediaPlayer? CreatedPlayer => _player.IsValueCreated ? Player : null;
-    public PlayerState State => _state;
-    public double Position => CreatedPlayer?.PlaybackSession.Position.TotalSeconds ?? 0;
-    public double Duration => CreatedPlayer?.PlaybackSession.NaturalDuration.TotalSeconds ?? 0;
-
-    public string StartupTrace => _startupTrace == null ? "" : string.Join(Environment.NewLine, _startupTrace);
-
-    public double Rate
-    {
-        get => _rate;
-        set
-        {
-            _rate = value;
-            if (_source?.IsOpen == true) Player.PlaybackSession.PlaybackRate = value;
-        }
+        SetState(PlayerState.Failed);
     }
 
     public void Open(string url, double startPosition, bool autoPlay)
     {
         var uri = new Uri(url);
-        var sequence = ++_openSequence;
-        ReleaseSource();
         _reportedProgress = false;
         _pendingStart = startPosition;
         _autoPlay = autoPlay;
-        _startupUri = uri;
-        _retriedStartup = false;
+        _position = startPosition;
+        _duration = 0;
         Trace($"Open source={uri.Scheme} startMs={(long)(startPosition * 1000)} autoplay={autoPlay}");
         SetState(PlayerState.Loading);
         _timer.Start();
-
-        if (uri.IsFile)
-            CrashLog.Observe(OpenFileAsync(uri.LocalPath, sequence), "open viewer media file");
-        else
-            QueueSource(() => MediaSource.CreateFromUri(uri), "uri");
-    }
-
-    private async Task OpenFileAsync(string path, int sequence)
-    {
-        StorageFile file;
-        try
-        {
-            file = await StorageFile.GetFileFromPathAsync(path).AsTask().ConfigureAwait(false);
-        }
-        catch (Exception error)
-        {
-            _ui.TryEnqueue(() =>
-            {
-                if (sequence == _openSequence) FailOpen(error);
-            });
-            return;
-        }
-
-        _ui.TryEnqueue(() =>
-        {
-            if (sequence == _openSequence)
-                QueueSource(() => MediaSource.CreateFromStorageFile(file), "file");
-        });
-    }
-
-    private void QueueSource(Func<MediaSource> create, string kind)
-    {
-        _pendingSource = () => OpenSource(create, kind);
-        ScheduleSource();
-    }
-
-    private void ScheduleSource()
-    {
-        if (_pendingSource == null) return;
-        // Rendering can move the surface to another parent. Leave WinUI's Loaded/layout work ahead of the source swap.
-        _ui.TryEnqueue(DispatcherQueuePriority.Low, () =>
-        {
-            if (_surface?.IsLoaded != true || _pendingSource is not { } open) return;
-            _pendingSource = null;
-            open();
-        });
-    }
-
-    private void OpenSource(Func<MediaSource> create, string kind)
-    {
-        try
-        {
-            _nudgedStartup = false;
-            var source = _source = create();
-            source.OpenOperationCompleted += (_, args) =>
-            {
-                var error = args.Error?.ExtendedError;
-                Trace($"Source open completed error={error?.HResult:X8}");
-                if (error == null && _startupUri?.IsFile == false)
-                {
-                    _ui.TryEnqueue(() =>
-                    {
-                        if (ReferenceEquals(source, _source) && _state == PlayerState.Loading)
-                            _startupDeadline = Environment.TickCount64 + 2000;
-                    });
-                }
-            };
-            // Start zero-position requests in the native pipeline. Resumes must seek before starting.
-            Player.AutoPlay = _autoPlay && _pendingStart <= 0;
-            Player.Source = source;
-            if (_startupUri?.IsFile == true) _startupDeadline = Environment.TickCount64 + 2000;
-            Trace($"Source assigned kind={kind} surfaceLoaded={_surface?.IsLoaded} nativeAutoplay={Player.AutoPlay}");
-        }
-        catch (Exception error)
-        {
-            FailOpen(error);
-        }
-    }
-
-    private void CheckStartup()
-    {
-        if (_state != PlayerState.Loading || _startupDeadline == 0 ||
-            Environment.TickCount64 < _startupDeadline || _startupUri is not { } uri) return;
-
-        if (_surface?.IsLoaded != true) return;
-
-        // Nudge transport first: cold Media Foundation initialization can take longer than two seconds.
-        // Replacing the source immediately would interrupt a healthy first open.
-        if (!_nudgedStartup)
-        {
-            _nudgedStartup = true;
-            _startupDeadline = Environment.TickCount64 + 2000;
-            ReportStartupWatchdog("opening");
-            if (_autoPlay && _pendingStart <= 0)
-            {
-                try { Player.Play(); }
-                catch (System.Runtime.InteropServices.COMException error)
-                {
-                    Trace($"Startup play request rejected extended=0x{error.HResult:X8}");
-                }
-            }
-            return;
-        }
-
-        if (_retriedStartup)
-        {
-            FailOpen(new TimeoutException("Windows did not open the media."));
-            return;
-        }
-
-        _retriedStartup = true;
-        ReportStartupWatchdog("restart");
-        ReleaseSource();
-        QueueSource(() => MediaSource.CreateFromUri(uri), uri.IsFile ? "file-uri fallback" : "uri restart");
-    }
-
-    private void ReportStartupWatchdog(string phase)
-    {
-        var detail = $"phase={phase} scheme={_startupUri?.Scheme} state={Player.PlaybackSession.PlaybackState}";
-        Trace($"Playback startup watchdog {detail}");
-        Log.For("player").Warn($"Playback startup watchdog {detail}");
-        CrashLog.Write("media-startup-watchdog", detail);
-    }
-
-    private void FailOpen(Exception error)
-    {
-        Trace($"Source assignment failed extended=0x{error.HResult:X8}");
-        Log.For("player").Error($"Could not open media: 0x{error.HResult:X8}");
-        ReleaseSource();
-        SetState(PlayerState.Failed);
-    }
-
-    private void WithCurrentSource(Action action)
-    {
-        var source = _source;
-        if (source == null) return;
-        _ui.TryEnqueue(() =>
-        {
-            if (ReferenceEquals(source, _source)) action();
-        });
+        _startup.Open(uri, startPosition, autoPlay);
     }
 
     public void Play()
     {
         _autoPlay = true;
         if (_state == PlayerState.Loading && _pendingStart > 0) return;
-        if (CreatedPlayer is not { } player) return;
-        player.AutoPlay = true;
-        if (_source != null) player.Play();
+        Native(() =>
+        {
+            if (_player is not { } player) return;
+            player.AutoPlay = true;
+            if (_source != null) player.Play();
+        }, "play");
     }
 
     public void Pause()
     {
         _autoPlay = false;
-        if (CreatedPlayer is not { } player) return;
-        player.AutoPlay = false;
-        if (_source != null) player.Pause();
+        Native(() =>
+        {
+            if (_player is not { } player) return;
+            player.AutoPlay = false;
+            if (_source != null) player.Pause();
+        }, "pause");
     }
 
     public void Seek(double position)
     {
-        if (CreatedPlayer is { } player) player.PlaybackSession.Position = TimeSpan.FromSeconds(position);
+        _position = position;
+        Native(() =>
+        {
+            if (_player is { } player) player.PlaybackSession.Position = TimeSpan.FromSeconds(position);
+        }, "seek");
     }
 
     public void Stop()
     {
         Trace("Stop");
-        _openSequence++;
         _timer.Stop();
-        ReleaseSource();
+        _startup.Stop();
         SetState(PlayerState.Idle);
     }
 
-    private void ReleaseSource()
+    // ---- INativePlayback: on the lane only
+
+    void INativePlayback.Assign(PlaybackAttempt attempt)
     {
-        _startupDeadline = 0;
-        _pendingSource = null;
+        var player = EnsurePlayer();
+        if (attempt.Sequence == 1 && !attempt.IsRestart && AlUmmahNow.App.Demo.DemoHooks.SlowOpenMs is > 0 and var hold)
+        {
+            // CI's slow-start scene: the first open holds the lane as a busy Media Foundation did.
+            Trace($"Slow open held {hold}ms");
+            Thread.Sleep(hold);
+        }
+        MediaSource source;
+        string kind;
+        if (attempt.Uri.IsFile && !attempt.IsRestart)
+        {
+            var file = StorageFile.GetFileFromPathAsync(attempt.Uri.LocalPath).AsTask().GetAwaiter().GetResult();
+            source = MediaSource.CreateFromStorageFile(file);
+            kind = "file";
+        }
+        else
+        {
+            source = MediaSource.CreateFromUri(attempt.Uri);
+            kind = attempt.IsRestart ? (attempt.Uri.IsFile ? "file-uri fallback" : "uri restart") : "uri";
+        }
+
+        var sequence = attempt.Sequence;
+        source.OpenOperationCompleted += (_, args) =>
+        {
+            var error = args.Error?.ExtendedError;
+            Trace($"Source open completed error={error?.HResult:X8}");
+            if (ReferenceEquals(source, Volatile.Read(ref _source)))
+                _ui.TryEnqueue(() => _startup.SourceOpenCompleted(sequence, error));
+        };
+        Volatile.Write(ref _source, source);
+        // Start zero-position requests in the native pipeline. Resumes must seek before starting.
+        player.AutoPlay = attempt.StartsNatively;
+        player.Source = source;
+        Trace($"Source assigned kind={kind} nativeAutoplay={player.AutoPlay}");
+    }
+
+    void INativePlayback.Play() => _player?.Play();
+
+    void INativePlayback.Release()
+    {
         var source = _source;
-        _source = null;
-        if (CreatedPlayer is not { } player) return;
+        Volatile.Write(ref _source, null);
+        if (_player is not { } player) return;
         player.AutoPlay = false;
         if (source == null) return;
-        Player.Source = null;
+        player.Source = null;
         source.Dispose();
     }
 
-    private void OnOpened()
+    private MediaPlayer EnsurePlayer()
     {
-        if (_source?.IsOpen != true) return;
-        _startupDeadline = 0;
-        Trace("MediaOpened on UI");
-        if (Player.PlaybackSession.PlaybackRate != _rate) Player.PlaybackSession.PlaybackRate = _rate;
-        if (_pendingStart > 0)
+        if (_player is { } made) return made;
+        var player = new MediaPlayer { AutoPlay = false, IsLoopingEnabled = _loopPlayback };
+        player.CommandManager.IsEnabled = false;
+        player.MediaOpened += (_, _) =>
         {
-            Seek(_pendingStart);
-            if (_autoPlay)
+            Trace("MediaOpened callback");
+            WithCurrentSource(OnOpened);
+        };
+        player.PlaybackSession.NaturalDurationChanged += (_, _) => Trace("NaturalDurationChanged");
+        player.MediaFailed += (_, e) =>
+        {
+            var error = new COMException($"{e.Error}: {e.ErrorMessage}", e.ExtendedErrorCode?.HResult ?? unchecked((int)0x80004005));
+            WithCurrentSource(sequence =>
             {
-                Player.Play();
-                Trace("Autoplay requested after resume seek");
-            }
-        }
+                Trace($"MediaFailed {e.Error} extended=0x{e.ExtendedErrorCode?.HResult:X8}");
+                Log.For("player").Error("playback error: " + e.Error + " " + e.ErrorMessage);
+                _startup.MediaFailed(sequence, error);
+            });
+        };
+        player.MediaEnded += (_, _) => WithCurrentSource(_ => SetState(PlayerState.Ended));
+        player.PlaybackSession.PlaybackStateChanged += (session, _) =>
+        {
+            var native = session.PlaybackState;
+            WithCurrentSource(_ => SyncState(native));
+        };
+        Volatile.Write(ref _player, player);
+        Trace("Native player created");
+        return player;
+    }
+
+    // ---- Back on the UI thread
+
+    /// <summary>Runs <paramref name="action"/> on the UI thread if the source that raised the event is still the current one.</summary>
+    private void WithCurrentSource(Action<int> action)
+    {
+        var source = Volatile.Read(ref _source);
+        if (source == null) return;
+        _ui.TryEnqueue(() =>
+        {
+            if (ReferenceEquals(source, Volatile.Read(ref _source))) action(_startup.Sequence);
+        });
+    }
+
+    private void OnOpened(int sequence)
+    {
+        _startup.MediaOpened(sequence);
+        Trace("MediaOpened on UI");
+        var rate = _rate;
+        var resume = _pendingStart;
+        var play = _autoPlay;
         _pendingStart = 0;
+        Native(() =>
+        {
+            if (_player is not { } player) return;
+            if (player.PlaybackSession.PlaybackRate != rate) player.PlaybackSession.PlaybackRate = rate;
+            if (resume <= 0) return;
+            player.PlaybackSession.Position = TimeSpan.FromSeconds(resume);
+            if (!play) return;
+            player.Play();
+            Trace("Autoplay requested after resume seek");
+        }, "start after open");
         if (!_autoPlay) SetState(PlayerState.Paused);
     }
 
-    private void SyncState()
+    private void SyncState(MediaPlaybackState native)
     {
         Trace("PlaybackStateChanged on UI");
-        switch (Player.PlaybackSession.PlaybackState)
+        switch (native)
         {
             case MediaPlaybackState.Playing: SetState(PlayerState.Playing); break;
             case MediaPlaybackState.Paused when _state != PlayerState.Ended && _state != PlayerState.Loading: SetState(PlayerState.Paused); break;
         }
     }
 
+    /// <summary>Reads the position on the lane; the UI shows the last value it read.</summary>
+    private void Sample()
+    {
+        if (_sampling || CreatedPlayer == null) return;
+        _sampling = true;
+        var read = (Position: 0d, Duration: 0d);
+        _lane.Run(() =>
+        {
+            var session = _player!.PlaybackSession;
+            read = (session.Position.TotalSeconds, session.NaturalDuration.TotalSeconds);
+        }).ContinueWith(t => _ui.TryEnqueue(() =>
+        {
+            _sampling = false;
+            if (t.Exception != null || _state == PlayerState.Idle) return;
+            _position = read.Position;
+            _duration = read.Duration;
+            if (!_reportedProgress && _position > 0)
+            {
+                _reportedProgress = true;
+                Trace("Playback position advanced");
+            }
+            PositionChanged?.Invoke(this, EventArgs.Empty);
+        }), TaskScheduler.Default);
+    }
+
+    private void Native(Action work, string what) => _lane.Run(work).ContinueWith(t =>
+    {
+        if (t.Exception?.GetBaseException() is { } error) Log.For("player").Warn($"Could not {what}", error);
+    }, TaskScheduler.Default);
+
     private void Trace(string action)
     {
         if (_startupTrace == null || _startupTrace.Count >= 120) return;
-        var session = CreatedPlayer?.PlaybackSession;
-        _startupTrace.Enqueue($"media [{Environment.TickCount64}] open={_openSequence} {action} " +
-            $"state={session?.PlaybackState} durationMs={(long)(session?.NaturalDuration.TotalMilliseconds ?? 0)} positionMs={(long)(session?.Position.TotalMilliseconds ?? 0)}");
+        _startupTrace.Enqueue($"media [{Environment.TickCount64}] open={_startup?.Sequence} {action} position={(long)(_position * 1000)}");
     }
 
     private void SetState(PlayerState state)
@@ -384,6 +380,7 @@ public sealed class WindowsMediaPlayer : IMediaPlayer
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 }
+
 
 /// <summary>System Media Transport Controls: media keys and the Windows volume flyout.</summary>
 public sealed class SmtcSession : IMediaSession

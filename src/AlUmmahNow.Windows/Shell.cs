@@ -642,6 +642,14 @@ public sealed partial class Shell
             Margin = new Thickness(0, 0, 0, 24),
         };
         surface.Children.Add(captionBox);
+        // While Windows opens the video (seconds on a busy machine): the page says it is on its way.
+        var starting = new StackPanel { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var ring = new ProgressRing { IsActive = true, Width = 48, Height = 48, HorizontalAlignment = HorizontalAlignment.Center };
+        AutomationName(ring, _localizer["player.starting"]);
+        starting.Children.Add(ring);
+        starting.Children.Add(new TextBlock { Text = _localizer["player.starting"], FontSize = 16, TextAlignment = TextAlignment.Center,
+            Foreground = SystemBrushes.Brush(Parchment, HighContrastRole.Text) });
+        surface.Children.Add(starting);
         if (!shorts) grid.Children.Add(surface);
 
         if (shorts)
@@ -759,6 +767,8 @@ public sealed partial class Shell
                 }
             }
             captionBox.Visibility = vm.Caption.Length > 0 || vm.CaptionCredit != null ? Visibility.Visible : Visibility.Collapsed;
+            starting.Visibility = vm.IsStarting ? Visibility.Visible : Visibility.Collapsed;
+            ring.IsActive = vm.IsStarting;
             chapter.Text = vm.CurrentChapter?.Title.For(_localizer.Language) ?? "";
             time.Text = _localizer.Duration(vm.Position) + " / " + _localizer.Duration(vm.Duration);
             ((FontIcon)play.Content).Glyph = vm.IsPlaying ? "" : "";
