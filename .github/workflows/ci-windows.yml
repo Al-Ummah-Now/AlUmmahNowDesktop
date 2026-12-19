@@ -98,8 +98,8 @@ jobs:
           $failed = @()
           foreach ($lang in "en","ar") { foreach ($theme in "dark","light") {
             $name = "watch-starting-$lang-$theme"
-            # The frame is taken 8 s in, while the open is held; playback must still advance by 34 s.
-            ./scripts/windows-scenario.ps1 $exe $lang $theme "watch:fixture" $name $out 8 34
+            # The frame is taken 8 s in, while the open is held; playback must still advance by 30 s (the script waits 25 s after the frame).
+            ./scripts/windows-scenario.ps1 $exe $lang $theme "watch:fixture" $name $out 8 30
             if (-not (Select-String -Quiet "startingGapMs=\d+ RESULT PASS" "$out/$name.txt")) { $failed += $name }
           } }
           if ($failed.Count -gt 0) { throw "failed: $failed" }
