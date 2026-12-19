@@ -358,6 +358,7 @@ public sealed class YoutubeImportTests : IDisposable
         public readonly List<string> Calls = new();
         public Func<string, Exception?> InitiateFails = _ => null;
         public Func<long, Exception?> PatchFails = _ => null;
+        public Func<long, CancellationToken, Task> PatchWait = (_, _) => Task.CompletedTask;
         public readonly Dictionary<string, long> Stored = new();
         public int Running;
         public int MostAtOnce;
@@ -389,11 +390,12 @@ public sealed class YoutubeImportTests : IDisposable
             return Task.FromResult(Stored.GetValueOrDefault(upload));
         }
 
-        public Task<long> PatchAsync(string upload, long offset, byte[] chunk, CancellationToken cancellationToken = default)
+        public async Task<long> PatchAsync(string upload, long offset, byte[] chunk, CancellationToken cancellationToken = default)
         {
             if (PatchFails(offset) is { } e) throw e;
+            await PatchWait(offset, cancellationToken);
             lock (Calls) Stored[upload] = offset + chunk.Length;
-            return Task.FromResult(offset + chunk.Length);
+            return offset + chunk.Length;
         }
 
         public Task CompleteAsync(string channelId, string videoId, long size, CancellationToken cancellationToken = default)
@@ -445,6 +447,58 @@ public sealed class YoutubeImportTests : IDisposable
         Assert.Contains("complete v-i3 25", api.Calls);
         Assert.Equal(25, api.Stored["api/videos/tus/u-v-i2"]);
         Assert.False(uploader.Has("i1"));
+        await uploader.StopAsync();
+    }
+
+    [Fact]
+    public async Task WhileUploadsArePausedNoFileBeginsAndResumingSendsThem()
+    {
+        var (set, items) = await LooseFilesAsync(2);
+        var api = new FakeUploads();
+        var states = new System.Collections.Concurrent.ConcurrentDictionary<string, LiveState>();
+        var held = true;
+        var uploader = new ImportUploader(api, "c1", "imp1", set, (id, s) => states[id] = s!) { ChunkSize = 10, IsHeld = () => held };
+        uploader.Enqueue(items);
+        await Task.Delay(100);
+        Assert.Empty(api.Calls);
+        Assert.All(items, i => Assert.Equal(LivePhase.Held, states[i.Id].Phase));
+
+        held = false;
+        uploader.Release();
+        await Until(() => items.All(i => states.TryGetValue(i.Id, out var s) && s.Phase == LivePhase.Processing));
+        await uploader.StopAsync();
+    }
+
+    [Fact]
+    public async Task PauseEverythingNowStopsTheFilesThatAreSendingAndTheyGoOnWhenResumed()
+    {
+        var (set, items) = await LooseFilesAsync(1);
+        var api = new FakeUploads();
+        var sending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.PatchWait = async (offset, ct) =>
+        {
+            if (offset != 10) return;
+            sending.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+        };
+        var states = new System.Collections.Concurrent.ConcurrentDictionary<string, LiveState>();
+        var held = false;
+        var uploader = new ImportUploader(api, "c1", "imp1", set, (id, s) => states[id] = s!) { ChunkSize = 10, IsHeld = () => held };
+        uploader.Enqueue(items);
+        await sending.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        held = true;
+        uploader.Hold(stopRunning: true);
+        await Until(() => states["i1"].Phase == LivePhase.Held);
+        Assert.True(uploader.Has("i1"));
+        Assert.DoesNotContain(api.Calls, c => c.StartsWith("complete", StringComparison.Ordinal));
+        // Nothing failed on the server
+        Assert.DoesNotContain(api.Calls, c => c.StartsWith("failed", StringComparison.Ordinal));
+
+        api.PatchWait = (_, _) => Task.CompletedTask;
+        held = false;
+        uploader.Release();
+        await Until(() => states["i1"].Phase == LivePhase.Processing);
         await uploader.StopAsync();
     }
 

@@ -1,4 +1,5 @@
 #if DEMO_HOOKS
+using AlUmmahNow.Studio.Encode;
 using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.CoreBridge.Studio;
 
@@ -13,8 +14,11 @@ namespace AlUmmahNow.Studio.Demo;
 /// and a caption whose language the scan could not tell) and <c>upload-already</c> (one of its files uploaded before).
 /// These two stage their own folder. The transcription step: <c>upload-transcribe</c> (the batch transcribed on this
 /// computer, with the server's translation) and <c>upload-transcribing</c> (uploaded, and being transcribed).
-/// "Pause new uploads": <c>upload-queue-running</c> (three files sending, three queued; the control reads Pause new
-/// uploads) and <c>upload-paused-new</c> (the same queue paused: the three queued wait for Resume new uploads).
+/// "Pause new uploads": <c>upload-queue-running</c> (three files sending, three queued, the first one's pre-encode
+/// running and the others' waiting for a turn; the controls read Pause new uploads and Pause everything now),
+/// <c>upload-paused-new</c> (the same queue after Pause new uploads: the three queued and the two pre-encodes wait for
+/// Resume uploads, and the note says what still runs and will finish) and <c>upload-paused-all</c> (after Pause
+/// everything now: the uploads stopped where they were, and the pre-encode stopped to begin again).
 /// </summary>
 public static class UploadScenes
 {
@@ -32,9 +36,10 @@ public static class UploadScenes
     public const string DubsExisting = "upload-dubs-existing";
     public const string PausedNew = "upload-paused-new";
     public const string QueueRunning = "upload-queue-running";
+    public const string PausedAll = "upload-paused-all";
 
     /// <summary>The scenes of the queue that "Pause new uploads" works on.</summary>
-    public static bool IsQueue(string? scene) => scene is PausedNew or QueueRunning;
+    public static bool IsQueue(string? scene) => scene is PausedNew or PausedAll or QueueRunning;
 
     /// <summary>The scene has the page's "Transcribe on this computer" and the server's translation on.</summary>
     public static bool TranscribesOnDevice(string? scene) => scene is Transcribe or Transcribing;
@@ -48,12 +53,12 @@ public static class UploadScenes
     public const string ArabicTitle = "حديث الأسبوع: الرفق في دقيقة";
     public const string EnglishDescription = "A one-minute reminder on gentleness, from this week's hadith.";
 
-    public static bool Is(string scene) => IsDubs(scene) || scene is PausedNew or QueueRunning or Details or Template or TemplateApplied or Options or Sidecars or Already or Transcribe or Transcribing;
+    public static bool Is(string scene) => IsDubs(scene) || IsQueue(scene) || scene is Details or Template or TemplateApplied or Options or Sidecars or Already or Transcribe or Transcribing;
 
     private static bool IsDubs(string scene) => scene is DubsProgress or DubsFailure or DubsNotes or DubsExisting;
 
     /// <summary>The scene stages its own files (no AUN_STAGE_DIR).</summary>
-    public static bool StagesItsOwn(string scene) => IsDubs(scene) || scene is PausedNew or QueueRunning or Sidecars or Already;
+    public static bool StagesItsOwn(string scene) => IsDubs(scene) || IsQueue(scene) || scene is Sidecars or Already;
 
     private const string ArabicSrt =
         "1\n00:00:01,000 --> 00:00:04,000\nبسم الله الرحمن الرحيم، الحمد لله رب العالمين\n\n" +
@@ -117,8 +122,8 @@ public static class UploadScenes
             case DubsProgress or DubsFailure or DubsNotes or DubsExisting:
                 await RunDubsAsync(vm, scene, language);
                 break;
-            case PausedNew or QueueRunning:
-                await RunQueueAsync(vm, language, pause: scene == PausedNew);
+            case PausedNew or PausedAll or QueueRunning:
+                await RunQueueAsync(vm, scene, language);
                 break;
             case Transcribe or Transcribing:
             {
@@ -185,9 +190,20 @@ public static class UploadScenes
     /// Six files queued: the simulated queue sends three at once; they are pinned at fixed amounts once under way. With
     /// <paramref name="pause"/>, "Pause new uploads" then holds the other three.
     /// </summary>
-    private static async Task RunQueueAsync(UploadsViewModel vm, string language, bool pause)
+    /// <summary>The pre-encode of the queue's frames: one at a time, and it stays at this point.</summary>
+    private const double EncodingInFrame = 0.4;
+
+    private static async Task RunQueueAsync(UploadsViewModel vm, string scene, string language)
     {
         vm.Watch(null);
+        // Encoded on this computer, one at a time: the first one's encode runs, the others wait for a turn
+        if (vm.PreEncoder is { } pre)
+        {
+            DemoRenditionPackaging.StallAt = EncodingInFrame;
+            vm.PreEncode = true;
+            pre.MaxRunning = 1;
+        }
+
         vm.ClearStaged();
         var dir = Path.Combine(Path.GetTempPath(), "aun-demo-paused-" + language);
         if (Directory.Exists(dir)) Directory.Delete(dir, true);
@@ -222,9 +238,27 @@ public static class UploadScenes
 
         var sending = vm.Items.Where(row => row.Phase == UploadPhase.Uploading).ToList();
         for (var i = 0; i < sending.Count && i < SentInFrame.Length; i++) vm.DemoQueue?.Pin(sending[i].Id, SentInFrame[i]);
-        if (pause) vm.PauseNewUploads();
+        vm.Tick();
+        for (var i = 0; i < 200 && !EncodeRuns(vm); i++)
+        {
+            await Task.Delay(50);
+            vm.Tick();
+        }
+
+        if (scene == PausedNew) vm.PauseNewUploads();
+        if (scene == PausedAll) vm.PauseEverythingNow();
+        for (var i = 0; i < 100 && scene == PausedAll && vm.RunningEncodeCount > 0; i++) await Task.Delay(50);
         vm.Tick();
     }
+
+    /// <summary>The first file's pre-encode runs and shows its progress; the other two wait for a turn.</summary>
+    private static bool EncodeRuns(UploadsViewModel vm) =>
+        vm.PreEncoder is not { } pre || (vm.RunningEncodeCount == 1
+            && vm.Items.Any(row => pre.StatusOf(row.Id) is { IsRunning: true, Waiting: false, Stage: LocalRenditionStage.Encoding })
+            && vm.Items.Count(row => pre.StatusOf(row.Id) is { Waiting: true }) == 2);
+
+    /// <summary>Pre-encodes that wait for Resume uploads.</summary>
+    private static int HeldEncodes(UploadsViewModel vm) => vm.PreEncoder is not { } pre ? 0 : vm.Items.Count(row => pre.StatusOf(row.Id) is { Held: true });
 
     private static async Task RunDubsAsync(UploadsViewModel vm, string scene, string language)
     {
@@ -332,9 +366,13 @@ public static class UploadScenes
         DubsProgress => vm.Items.SelectMany(row => vm.DubsFor(row.Id)).Count() >= 4,
         DubsFailure or DubsExisting => DubReviewReady(vm, scene),
         QueueRunning => !vm.NewUploadsPaused && vm.Items.Count(row => row.Phase == UploadPhase.Queued) == 3
-            && vm.Items.Count(row => row is { Phase: UploadPhase.Uploading } && SentInFrame.Contains(row.SentBytes)) == 3,
-        PausedNew => vm.NewUploadsPaused && vm.HeldCount == 3 && vm.Items.Count(row => vm.IsHeld(row.Id) && row.Phase == UploadPhase.Paused) == 3
-            && vm.Items.Count(row => row is { Phase: UploadPhase.Uploading } && SentInFrame.Contains(row.SentBytes)) == 3,
+            && vm.Items.Count(row => row is { Phase: UploadPhase.Uploading } && SentInFrame.Contains(row.SentBytes)) == 3 && EncodeRuns(vm),
+        PausedNew => vm.NewUploadsPaused && !vm.EverythingPaused && vm.HeldCount == 3 && vm.Items.Count(row => vm.IsHeld(row.Id) && row.Phase == UploadPhase.Paused) == 3
+            && vm.Items.Count(row => row is { Phase: UploadPhase.Uploading } && SentInFrame.Contains(row.SentBytes)) == 3
+            && (vm.PreEncoder == null || (vm.RunningEncodeCount == 1 && HeldEncodes(vm) == 2)),
+        PausedAll => vm.EverythingPaused && vm.HeldCount == 6 && vm.Items.All(row => row.Phase == UploadPhase.Paused)
+            && vm.Items.Count(row => SentInFrame.Contains(row.SentBytes)) == 3
+            && (vm.PreEncoder == null || (vm.RunningEncodeCount == 0 && HeldEncodes(vm) == 3)),
         DubsNotes => Enum.GetValues<SidecarNoteCode>().Where(code => code is SidecarNoteCode.DubOriginalLanguage or SidecarNoteCode.DubWithoutVideo or SidecarNoteCode.DubDuplicate)
             .All(code => vm.Staged.Any(row => row.Sidecars?.Notes.Any(note => note.Code == code) == true)),
         Details => vm.Staged.FirstOrDefault() is { Thumbnail: { Kind: ThumbnailKind.Frame, Position: 25 } },

@@ -33,6 +33,7 @@ public sealed class ImportUploader
     private readonly List<YtImportItem> _queue = new();
     private readonly HashSet<string> _active = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _stop = new();
+    private CancellationTokenSource _now = new();
     private readonly List<Task> _running = new();
     private readonly object _gate = new();
     private TakeoutSet _takeout;
@@ -59,6 +60,44 @@ public sealed class ImportUploader
 
     public bool IsPausedForTerms => _pausedForTerms;
 
+    /// <summary>Uploads are paused (the Upload page's pause): no item begins; queued ones show that they wait for it.</summary>
+    public Func<bool> IsHeld { get; set; } = () => false;
+
+    /// <summary>
+    /// Uploads were paused: the queued items say they wait. With <paramref name="stopRunning"/> ("Pause everything now")
+    /// the running ones stop too and go back to the front; the server keeps what arrived, and they go on from there.
+    /// </summary>
+    public void Hold(bool stopRunning = false)
+    {
+        if (IsStopped) return;
+        CancellationTokenSource? stop = null;
+        List<YtImportItem> waiting;
+        lock (_gate)
+        {
+            waiting = _queue.ToList();
+            if (stopRunning && _active.Count > 0)
+            {
+                stop = _now;
+                _now = new CancellationTokenSource();
+            }
+        }
+
+        if (!_pausedForTerms) foreach (var item in waiting) _onState(item.Id, new LiveState(LivePhase.Held));
+        stop?.Cancel();
+    }
+
+    /// <summary>Uploads were resumed: what waits for them goes, in its order.</summary>
+    public void Release()
+    {
+        if (IsStopped) return;
+        List<YtImportItem> waiting;
+        lock (_gate) waiting = _queue.ToList();
+        if (!_pausedForTerms) foreach (var item in waiting) _onState(item.Id, new LiveState(LivePhase.Waiting));
+        Pump();
+    }
+
+    private LiveState WaitingState => new(IsHeld() ? LivePhase.Held : LivePhase.Waiting);
+
     /// <summary>New files picked (after a restart): later items read from them.</summary>
     public void SetTakeout(TakeoutSet takeout) => _takeout = takeout;
 
@@ -75,7 +114,7 @@ public sealed class ImportUploader
         {
             if (Has(item.Id)) continue;
             lock (_gate) _queue.Add(item);
-            _onState(item.Id, new LiveState(LivePhase.Waiting));
+            _onState(item.Id, WaitingState);
         }
 
         Pump();
@@ -89,7 +128,7 @@ public sealed class ImportUploader
         _resumes++;
         List<YtImportItem> waiting;
         lock (_gate) waiting = _queue.ToList();
-        foreach (var item in waiting) _onState(item.Id, new LiveState(LivePhase.Waiting));
+        foreach (var item in waiting) _onState(item.Id, WaitingState);
         Pump();
     }
 
@@ -120,7 +159,7 @@ public sealed class ImportUploader
         lock (_gate)
         {
             _running.RemoveAll(t => t.IsCompleted);
-            while (!IsStopped && !_pausedForTerms && _active.Count < Concurrency && _queue.Count > 0)
+            while (!IsStopped && !_pausedForTerms && !IsHeld() && _active.Count < Concurrency && _queue.Count > 0)
             {
                 var item = _queue[0];
                 _queue.RemoveAt(0);
@@ -134,9 +173,18 @@ public sealed class ImportUploader
     private async Task RunThenNextAsync(YtImportItem item)
     {
         await Task.Yield();
+        CancellationTokenSource now;
+        lock (_gate) now = _now;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, now.Token);
         try
         {
-            await RunAsync(item);
+            await RunAsync(item, linked.Token);
+        }
+        catch (OperationCanceledException) when (!IsStopped && now.IsCancellationRequested)
+        {
+            // Stopped by "Pause everything now": back at the front; it goes on from the server's offset when resumed
+            lock (_gate) _queue.Insert(0, item);
+            _onState(item.Id, new LiveState(LivePhase.Held));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -159,9 +207,8 @@ public sealed class ImportUploader
 
     private static string CodeOf(StudioApiException e) => e.Code != null && KnownCodes.Contains(e.Code) ? e.Code : "generic";
 
-    private async Task RunAsync(YtImportItem item)
+    private async Task RunAsync(YtImportItem item, CancellationToken token)
     {
-        var token = _stop.Token;
         if (item.Match == null || !_takeout.Sources.TryGetValue(item.Match.Key, out var source))
         {
             _onState(item.Id, new LiveState(LivePhase.NeedsFile));
@@ -176,7 +223,7 @@ public sealed class ImportUploader
         {
             initiated = await _api.InitiateAsync(_channelId, _importId, item.Id, item.Title, source.Size, Takeout.MimeTypeOf(file.FileName), Takeout.Fingerprint(file, source), token);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (IsStopped)
         {
             return;
         }
@@ -251,7 +298,7 @@ public sealed class ImportUploader
 
             await TransferAsync(item, initiated.VideoId, session, upload, file, source, token);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (IsStopped)
         {
             // Stopped: the server keeps what arrived
         }

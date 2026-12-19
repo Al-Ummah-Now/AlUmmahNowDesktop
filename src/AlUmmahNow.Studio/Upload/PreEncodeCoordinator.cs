@@ -11,8 +11,11 @@ public sealed record PreEncodeStatus(LocalRenditionStage Stage, double Fraction,
     /// <summary>Its turn has not come: as many pre-encodes as Settings → Upload speed allows are running.</summary>
     public bool Waiting { get; init; }
 
+    /// <summary>It waits because uploads are paused ("Pause new uploads" or "Pause everything now").</summary>
+    public bool Held { get; init; }
+
     /// <summary>The i18n key of the queue-row text; running stages take <see cref="Percent"/> as their argument.</summary>
-    public string LabelKey => Waiting ? "studio.upload.preEncode.waiting" : Outcome switch
+    public string LabelKey => Held ? "studio.upload.preEncode.held" : Waiting ? "studio.upload.preEncode.waiting" : Outcome switch
     {
         RenditionOutcomeKind.Ready => "studio.upload.preEncode.ready",
         RenditionOutcomeKind.TooLate => "studio.upload.preEncode.tooLate",
@@ -40,8 +43,10 @@ public sealed class PreEncodeCoordinator
     private readonly Dictionary<string, (string Path, string ChannelId)> _wanted = new();
     private readonly Dictionary<string, (CancellationTokenSource Cancellation, Task Completion)> _running = new();
     private readonly Dictionary<string, PreEncodeStatus> _status = new();
+    private readonly HashSet<string> _interrupted = new();
     private readonly object _gate = new();
     private bool _stopping;
+    private bool _held;
 
     public PreEncodeCoordinator(Func<LocalRenditionJob> jobFactory, string workRoot)
     {
@@ -51,6 +56,48 @@ public sealed class PreEncodeCoordinator
 
     /// <summary>Pre-encodes at once (Settings → Upload speed); the others wait for a turn. Null: no limit.</summary>
     public int? MaxRunning { get; set; }
+
+    /// <summary>
+    /// Uploads are paused: no pre-encode begins. Those whose turn has come wait, and say so; they begin at the next
+    /// <see cref="Observe"/> after it is lifted.
+    /// </summary>
+    public bool Held
+    {
+        get
+        {
+            lock (_gate) return _held;
+        }
+        set
+        {
+            lock (_gate) _held = value;
+        }
+    }
+
+    /// <summary>Pre-encodes running now.</summary>
+    public int RunningCount
+    {
+        get
+        {
+            lock (_gate) return _running.Count;
+        }
+    }
+
+    /// <summary>
+    /// "Pause everything now": no pre-encode begins, and the running ones stop. Each one that stopped waits to begin
+    /// again from the start (an encode can't go on from where it stopped).
+    /// </summary>
+    public void PauseNow()
+    {
+        lock (_gate)
+        {
+            _held = true;
+            foreach (var (id, job) in _running)
+            {
+                _interrupted.Add(id);
+                job.Cancellation.Cancel();
+            }
+        }
+    }
 
     /// <summary>Raised (from any thread) when a status changes.</summary>
     public event EventHandler? Changed;
@@ -98,9 +145,20 @@ public sealed class PreEncodeCoordinator
                     continue;
                 }
 
+                if (_held)
+                {
+                    if (known is not { Held: true })
+                    {
+                        _status[u.Id] = new PreEncodeStatus(LocalRenditionStage.Probing, 0, null) { Waiting = true, Held = true };
+                        changed = true;
+                    }
+
+                    continue;
+                }
+
                 if (MaxRunning is { } max && _running.Count >= max)
                 {
-                    if (known == null)
+                    if (known is null or { Held: true })
                     {
                         _status[u.Id] = new PreEncodeStatus(LocalRenditionStage.Probing, 0, null) { Waiting = true };
                         changed = true;
@@ -123,6 +181,7 @@ public sealed class PreEncodeCoordinator
     {
         lock (_gate)
         {
+            _interrupted.Remove(uploadId);
             if (_running.TryGetValue(uploadId, out var job)) job.Cancellation.Cancel();
         }
     }
@@ -173,8 +232,16 @@ public sealed class PreEncodeCoordinator
         lock (_gate)
         {
             if (_running.Remove(uploadId, out var job)) job.Cancellation.Dispose();
-            _wanted.Remove(uploadId);
-            _status[uploadId] = new PreEncodeStatus(LocalRenditionStage.Done, 1, outcome.Kind);
+            if (_interrupted.Remove(uploadId) && outcome.Kind == RenditionOutcomeKind.Cancelled && !_stopping && _wanted.ContainsKey(uploadId))
+            {
+                // Stopped by "Pause everything now": it begins again once uploads are resumed
+                _status[uploadId] = new PreEncodeStatus(LocalRenditionStage.Probing, 0, null) { Waiting = true, Held = true };
+            }
+            else
+            {
+                _wanted.Remove(uploadId);
+                _status[uploadId] = new PreEncodeStatus(LocalRenditionStage.Done, 1, outcome.Kind);
+            }
         }
 
         Changed?.Invoke(this, EventArgs.Empty);

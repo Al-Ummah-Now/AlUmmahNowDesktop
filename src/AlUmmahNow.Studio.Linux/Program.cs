@@ -268,6 +268,8 @@ app.OnActivate += (_, _) =>
         demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
     {
         PreEncoder = preEncoder,
+        // Pause new uploads holds the Encode page's queue too
+        Encodes = encode,
         // The form's thumbnails, templates and AI category (web videoUpload parity)
         Thumbnails = editServices.Edit,
         Frames = new GstFrameGrabber(),
@@ -333,7 +335,11 @@ app.OnActivate += (_, _) =>
     var webHost = environment.Name == "prod" ? "https://alummahnow.com" : "https://qa.alummahnow.com";
     // Demo frames never open the browser (Google's consent, the channel page): the page waits as it would.
     Action<Uri> openBrowser = demo ? _ => { } : browser.Open;
-    var youtubeVm = new YoutubeImportViewModel(shell, youtubeApi, youtubeUploads, openBrowser, () => localizer.Language, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    var youtubeVm = new YoutubeImportViewModel(shell, youtubeApi, youtubeUploads, openBrowser, () => localizer.Language, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
+    {
+        // Pause new uploads holds the import's files too
+        Hold = uploadsVm.Pipeline,
+    };
     if (demo) youtubeVm.ChunkSize = 400_000;
     var youtubeLinks = new YoutubeImportLinks(webHost, environment.ShortLinkHost, () => localizer.Language, () => shell.ActiveChannel, openBrowser);
     void OpenWebStudio(string subPath)

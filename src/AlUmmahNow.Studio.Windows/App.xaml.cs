@@ -324,6 +324,8 @@ public sealed partial class App : Application
 #else
         var encode = new EncodeQueue(new MediaFoundationEncodeBackend());
 #endif
+        // Pause new uploads holds the Encode page's queue too
+        uploadsVm.Encodes = encode;
 
         var banner = demo ? localizer["studio.shell.demo"] : environment.Name != "prod" ? localizer.Format("studio.shell.environment", environment.Name.ToUpperInvariant()) : null;
         // Store screenshots (.github/workflows/store-screenshots.yml) show the demo data without the notice.
@@ -416,7 +418,11 @@ public sealed partial class App : Application
         var webHost = environment.Name == "prod" ? "https://alummahnow.com" : "https://qa.alummahnow.com";
         // Demo frames never open the browser (Google's consent, the channel page): the page waits as it would.
         Action<Uri> openBrowser = demo ? _ => { } : browser.Open;
-        var youtubeVm = new YoutubeImportViewModel(shell, youtubeApi, youtubeUploads, openBrowser, () => localizer.Language, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+        var youtubeVm = new YoutubeImportViewModel(shell, youtubeApi, youtubeUploads, openBrowser, () => localizer.Language, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
+        {
+            // Pause new uploads holds the import's files too
+            Hold = uploadsVm.Pipeline,
+        };
         if (demo) youtubeVm.ChunkSize = 400_000;
         var youtubeLinks = new YoutubeImportLinks(webHost, environment.ShortLinkHost, () => localizer.Language, () => shell.ActiveChannel, openBrowser);
         async Task<IReadOnlyList<string>> PickTakeoutAsync()

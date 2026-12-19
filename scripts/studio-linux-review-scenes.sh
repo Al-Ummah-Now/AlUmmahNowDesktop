@@ -147,13 +147,11 @@ for theme in dark light; do
   shot site site-pages $lang $theme 1440x900; shot site site-domains $lang $theme 1440x900; shot site site-page $lang $theme 1440x900
   shot site "" $lang $theme 1024x820
   dub_shots "$theme"
-  # Pause new uploads: three files sending and three queued (off), then the same queue paused, the three waiting for
-  # Resume new uploads (on); wide and narrow.
-  if [[ $theme == dark ]]; then
-    for scene in upload-queue-running upload-paused-new; do
-      shot uploads $scene $lang $theme 1440x900; shot uploads $scene $lang $theme 1024x820
-    done
-  fi
+  # Pause new uploads: three files sending, three queued and a pre-encode running (off), then the same queue after
+  # Pause new uploads (what runs finishes, nothing new starts) and after Pause everything now; wide and narrow.
+  for scene in upload-queue-running upload-paused-new upload-paused-all; do
+    shot uploads $scene $lang $theme 1440x900; shot uploads $scene $lang $theme 1024x820
+  done
   shot uploads preencode $lang $theme 1440x900
   # Upload parity (§15): a file's details and thumbnail, a template's inputs and its values, and the options.
   shot uploads upload-details $lang $theme 1440x900; shot uploads upload-template $lang $theme 1440x900

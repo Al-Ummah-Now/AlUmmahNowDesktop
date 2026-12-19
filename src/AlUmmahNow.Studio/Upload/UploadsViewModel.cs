@@ -159,6 +159,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
             _preEncoder = value;
             if (value == null) return;
             value.MaxRunning = Speeds.Encode;
+            value.Held = _hold.IsOn;
             value.Changed += (_, _) => Interlocked.Exchange(ref _dirty, 1);
         }
     }

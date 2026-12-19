@@ -35,6 +35,7 @@ public sealed class UploadPage
     private readonly Gtk.Label _queueEmpty;
     private readonly Gtk.Label _heldNote = Ui.Label("", dim: true);
     private readonly Gtk.Button _holdToggle = Gtk.Button.NewWithLabel("");
+    private readonly Gtk.Button _pauseAll = Gtk.Button.NewWithLabel("");
     private readonly Gtk.Label _error = Ui.Label("");
     private readonly Gtk.Label _watching = Ui.Label("", dim: true);
     private readonly Gtk.Button _stopWatching;
@@ -157,10 +158,16 @@ public sealed class UploadPage
         queueBody.Append(_heldNote);
         queueBody.Append(_queueEmpty);
         queueBody.Append(_queue);
-        // "Pause new uploads" ⇄ "Resume uploads": what is sending finishes, what has not started waits
+        // "Pause new uploads" ⇄ "Resume uploads": what runs finishes, nothing new starts (uploads, encodes, the import);
+        // "Pause everything now": what runs stops too
         var queueFooter = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         _holdToggle.OnClicked += (_, _) => _vm.ToggleNewUploads();
         queueFooter.Append(_holdToggle);
+        _pauseAll.SetLabel(l["studio.upload.pauseAll"]);
+        _pauseAll.SetTooltipText(l["studio.upload.pauseAllHint"]);
+        _pauseAll.AddCssClass("flat");
+        _pauseAll.OnClicked += (_, _) => _vm.PauseEverythingNow();
+        queueFooter.Append(_pauseAll);
         queueFooter.Append(Ui.Button(l["studio.upload.clearFinished"], () => _vm.ClearFinished(), "flat"));
         left.Append(Ui.Card(queueBody, queueFooter));
 
@@ -185,8 +192,12 @@ public sealed class UploadPage
                     RenderStaged();
                     _picker?.Render();
                     break;
-                case nameof(UploadsViewModel.Items): RenderQueue(); break;
+                case nameof(UploadsViewModel.Items):
+                    RenderQueue();
+                    RenderHoldNote();
+                    break;
                 case nameof(UploadsViewModel.NewUploadsPaused):
+                case nameof(UploadsViewModel.EverythingPaused):
                 case nameof(UploadsViewModel.HeldCount):
                     RenderHold();
                     break;
@@ -295,7 +306,7 @@ public sealed class UploadPage
                 // The options are low in the form: bring them into view
                 _comments?.GrabFocus();
                 break;
-            case UploadScenes.DubsProgress or UploadScenes.PausedNew or UploadScenes.QueueRunning:
+            case UploadScenes.DubsProgress or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning:
                 GLib.Functions.TimeoutAdd(0, 200, () =>
                 {
                     if (Root.GetVadjustment() is { } v && _queue.ComputeBounds(_page, out var at))
@@ -1182,10 +1193,18 @@ public sealed class UploadPage
         // On: an outlined toggle in gold (glass.css), not the filled primary action
         if (paused) _holdToggle.AddCssClass("on-toggle");
         else _holdToggle.RemoveCssClass("on-toggle");
-        _heldNote.SetText(_l["studio.upload.newPaused"]);
-        _heldNote.SetVisible(paused);
+        _pauseAll.SetVisible(!_vm.EverythingPaused);
+        RenderHoldNote();
         // The rows' buttons and text say "waiting" for the held ones
         RenderQueue();
+    }
+
+    /// <summary>While paused: what waits, and what still runs and will finish.</summary>
+    private void RenderHoldNote()
+    {
+        var paused = _vm.NewUploadsPaused;
+        if (paused) _heldNote.SetText(_vm.HoldNote(_l));
+        _heldNote.SetVisible(paused);
     }
 
     private void RenderQueue()

@@ -48,6 +48,7 @@ internal sealed class UploadPage
     private readonly TextBlock _queueEmpty;
     private readonly TextBlock _heldNote = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.8);
     private readonly Button _holdToggle = new();
+    private readonly Button _pauseAll = new();
     private readonly InfoBar _error = new() { Severity = InfoBarSeverity.Error, IsClosable = true };
     private readonly TextBlock _watching = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextReadingOrder = TextReadingOrder.UseFlowDirection }.Dim(0.8);
     private readonly Button _stopWatching;
@@ -180,6 +181,17 @@ internal sealed class UploadPage
         AutomationProperties.SetAutomationId(_holdToggle, "PauseNewUploads");
         _holdToggle.Click += (_, _) => _vm.ToggleNewUploads();
         queueFooter.Children.Add(_holdToggle);
+        // "Pause everything now": what runs stops too (uploads where they are, encodes to begin again)
+        AutomationProperties.SetAutomationId(_pauseAll, "PauseEverythingNow");
+        var pauseAllRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        pauseAllRow.Children.Add(new FontIcon { Glyph = "\uE71A", FontSize = 14 });
+        pauseAllRow.Children.Add(new TextBlock { Text = l["studio.upload.pauseAll"] });
+        _pauseAll.Content = pauseAllRow;
+        AutomationProperties.SetName(_pauseAll, l["studio.upload.pauseAll"]);
+        AutomationProperties.SetHelpText(_pauseAll, l["studio.upload.pauseAllHint"]);
+        ToolTipService.SetToolTip(_pauseAll, l["studio.upload.pauseAllHint"]);
+        _pauseAll.Click += (_, _) => _vm.PauseEverythingNow();
+        queueFooter.Children.Add(_pauseAll);
         queueFooter.Children.Add(Button(l["studio.upload.clearFinished"], () =>
         {
             _vm.ClearFinished();
@@ -207,8 +219,12 @@ internal sealed class UploadPage
                     RenderStaged();
                     _picker?.Render();
                     break;
-                case nameof(UploadsViewModel.Items): RenderQueue(); break;
+                case nameof(UploadsViewModel.Items):
+                    RenderQueue();
+                    RenderHoldNote();
+                    break;
                 case nameof(UploadsViewModel.NewUploadsPaused):
+                case nameof(UploadsViewModel.EverythingPaused):
                 case nameof(UploadsViewModel.HeldCount):
                     RenderHold();
                     break;
@@ -303,7 +319,7 @@ internal sealed class UploadPage
                 box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                     () => box.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false }));
                 break;
-            case UploadScenes.Transcribing or UploadScenes.PausedNew or UploadScenes.QueueRunning:
+            case UploadScenes.Transcribing or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning:
                 ShowQueue();
                 break;
         }
@@ -1190,10 +1206,18 @@ internal sealed class UploadPage
         AutomationProperties.SetName(_holdToggle, text);
         AutomationProperties.SetHelpText(_holdToggle, hint);
         ToolTipService.SetToolTip(_holdToggle, hint);
-        _heldNote.Text = _l["studio.upload.newPaused"];
-        _heldNote.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
+        _pauseAll.Visibility = _vm.EverythingPaused ? Visibility.Collapsed : Visibility.Visible;
+        RenderHoldNote();
         // The rows' buttons and text say "waiting" for the held ones
         RenderQueue();
+    }
+
+    /// <summary>While paused: what waits, and what still runs and will finish.</summary>
+    private void RenderHoldNote()
+    {
+        var paused = _vm.NewUploadsPaused;
+        if (paused) _heldNote.Text = _vm.HoldNote(_l);
+        _heldNote.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RenderQueue()

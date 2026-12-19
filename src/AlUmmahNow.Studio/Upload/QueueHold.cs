@@ -31,6 +31,9 @@ public sealed class QueueHold
 
     public bool IsOn => _state.On;
 
+    /// <summary>"Pause everything now": the uploads that were sending were paused as well.</summary>
+    public bool IsEverything => _state.On && _state.Everything;
+
     public IReadOnlyCollection<string> Held => _state.Held;
 
     public bool IsHeld(string id) => _state.Held.Contains(id);
@@ -46,6 +49,12 @@ public sealed class QueueHold
 
     public void TurnOn() => _state.On = true;
 
+    public void TurnOnEverything()
+    {
+        _state.On = true;
+        _state.Everything = true;
+    }
+
     /// <summary>Off: what it held is handed back, to be resumed.</summary>
     public IReadOnlyList<string> TurnOff()
     {
@@ -56,6 +65,7 @@ public sealed class QueueHold
 
     public void Hold(string id)
     {
+        _state.LetGo.Remove(id);
         if (!_state.Held.Contains(id)) _state.Held.Add(id);
     }
 
@@ -104,6 +114,7 @@ public sealed class QueueHold
     internal sealed class State
     {
         public bool On { get; set; }
+        public bool Everything { get; set; }
         public List<string> Held { get; set; } = new();
         public List<string> LetGo { get; set; } = new();
     }

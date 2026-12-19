@@ -145,7 +145,7 @@ public sealed class EncodePage
                 EncodeStatus.Completed => _l["studio.status.completed"],
                 EncodeStatus.Failed => _l["studio.status.failed"],
                 EncodeStatus.Canceled => _l["studio.encode.canceled"],
-                _ => _l[paused ? "studio.status.paused" : "studio.status.queued"],
+                _ => _l[paused ? "studio.status.paused" : _encode.IsHeld ? "studio.phase.held" : "studio.status.queued"],
             };
             var encoder = job.UsedEncoder is { } e ? _l[e.Kind == EncoderKind.Hardware ? "studio.encode.hardware" : "studio.encode.software"] + " (" + e.Name + ")" : "";
             text.Append(name);

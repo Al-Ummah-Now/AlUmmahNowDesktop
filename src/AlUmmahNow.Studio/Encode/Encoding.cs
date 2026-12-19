@@ -58,6 +58,8 @@ public sealed class EncodeQueue
     private Task _running = Task.CompletedTask;
     private bool _pumping;
     private bool _paused;
+    private bool _held;
+    private EncodeJob? _interrupted;
 
     private readonly Func<DateTimeOffset> _now;
     private readonly TimeSpan _hardwareStartsWithin;
@@ -103,6 +105,27 @@ public sealed class EncodeQueue
         get
         {
             lock (_gate) return _paused;
+        }
+    }
+
+    /// <summary>
+    /// Uploads are paused (the Upload page's "Pause new uploads"): no job begins until <see cref="Release"/>. Apart from
+    /// <see cref="IsPaused"/>, this page's own Pause, so resuming uploads never resumes what the person paused here.
+    /// </summary>
+    public bool IsHeld
+    {
+        get
+        {
+            lock (_gate) return _held;
+        }
+    }
+
+    /// <summary>The job that runs now, if any.</summary>
+    public int RunningCount
+    {
+        get
+        {
+            lock (_gate) return _currentJob is { Status: EncodeStatus.Running } ? 1 : 0;
         }
     }
 
@@ -184,6 +207,51 @@ public sealed class EncodeQueue
         if (changed) Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Uploads are paused: no queued job begins. With <paramref name="stopRunning"/> ("Pause everything now") the
+    /// running job stops too and goes back to the front of the queue, to begin again from the start.
+    /// </summary>
+    public void Hold(bool stopRunning = false)
+    {
+        bool changed;
+        CancellationTokenSource? stop = null;
+        lock (_gate)
+        {
+            changed = !_held;
+            _held = true;
+            if (stopRunning && _currentJob is { Status: EncodeStatus.Running } running)
+            {
+                _interrupted = running;
+                stop = _current;
+            }
+        }
+
+        try
+        {
+            stop?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // It has just ended
+        }
+
+        if (changed) Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Uploads are resumed: queued jobs begin again (unless this page's own Pause is on).</summary>
+    public void Release()
+    {
+        bool changed;
+        lock (_gate)
+        {
+            changed = _held;
+            _held = false;
+        }
+
+        if (changed) Changed?.Invoke(this, EventArgs.Empty);
+        Pump();
+    }
+
     public void Resume()
     {
         bool changed;
@@ -210,7 +278,15 @@ public sealed class EncodeQueue
         {
             if (ReferenceEquals(_currentJob, job) && job.Status == EncodeStatus.Running)
             {
+                // Cancelled by the person: it is not put back
+                if (ReferenceEquals(_interrupted, job)) _interrupted = null;
                 cancelCurrent = _current;
+            }
+            else if (ReferenceEquals(_currentJob, job) && job.Status == EncodeStatus.Queued)
+            {
+                // Stopped by "Pause everything now" and not back in the queue yet: it stays out
+                job.Status = EncodeStatus.Canceled;
+                changed = true;
             }
             else if (_pending.Remove(job))
             {
@@ -259,6 +335,7 @@ public sealed class EncodeQueue
         lock (_gate)
         {
             _paused = true;
+            _interrupted = null;
             foreach (var job in _pending) job.Status = EncodeStatus.Canceled;
             _pending.Clear();
             running = _running;
@@ -275,7 +352,7 @@ public sealed class EncodeQueue
         {
             lock (_gate)
             {
-                if (!_pumping && (_pending.Count == 0 || _paused)) return;
+                if (!_pumping && (_pending.Count == 0 || _paused || _held)) return;
             }
 
             await Task.Delay(20, cancellationToken).ConfigureAwait(false);
@@ -301,7 +378,7 @@ public sealed class EncodeQueue
     {
         job = null;
         cancel = null;
-        if (_paused || _pending.Count == 0) return false;
+        if (_paused || _held || _pending.Count == 0) return false;
         job = _pending.First!.Value;
         _pending.RemoveFirst();
         job.Status = EncodeStatus.Running;
@@ -332,6 +409,7 @@ public sealed class EncodeQueue
             {
                 _current = null;
                 _currentJob = null;
+                if (job.Status == EncodeStatus.Queued) _pending.AddFirst(job);
                 if (!TakeNext(out next, out nextCancel)) _pumping = false;
             }
 
@@ -373,7 +451,7 @@ public sealed class EncodeQueue
             }
             catch (OperationCanceledException)
             {
-                job.Status = EncodeStatus.Canceled;
+                EndCanceled(job);
                 break;
             }
 #pragma warning disable CA1031 // Any backend failure moves on to the next encoder.
@@ -390,8 +468,38 @@ public sealed class EncodeQueue
             job.Status = EncodeStatus.Failed;
         }
 
+        // Ended some other way before the stop reached it: it is not put back
+        TakeInterrupted(job);
+        if (job.Status == EncodeStatus.Queued)
+        {
+            // Stopped by "Pause everything now": back in the queue, to begin again from the start
+            job.Progress = 0;
+            job.StartedAt = null;
+            job.UsedEncoder = null;
+            job.Error = null;
+        }
+
         job.Remaining = null;
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>A job that ended cancelled: queued again when <see cref="Hold"/> stopped it, otherwise canceled.</summary>
+    private void EndCanceled(EncodeJob job)
+    {
+        lock (_gate)
+        {
+            var interrupted = ReferenceEquals(_interrupted, job);
+            if (interrupted) _interrupted = null;
+            job.Status = interrupted ? EncodeStatus.Queued : EncodeStatus.Canceled;
+        }
+    }
+
+    private void TakeInterrupted(EncodeJob job)
+    {
+        lock (_gate)
+        {
+            if (ReferenceEquals(_interrupted, job)) _interrupted = null;
+        }
     }
 
     /// <summary>

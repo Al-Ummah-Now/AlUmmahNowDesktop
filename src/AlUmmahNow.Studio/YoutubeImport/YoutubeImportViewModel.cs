@@ -2,6 +2,7 @@ using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
+using AlUmmahNow.Studio.Upload;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.YoutubeImport;
@@ -40,6 +41,7 @@ public sealed partial class YoutubeImportViewModel : ObservableObject
     private readonly Dictionary<string, LiveState> _live = new(StringComparer.Ordinal);
     private readonly HashSet<string> _retrying = new(StringComparer.Ordinal);
     private ImportUploader? _uploader;
+    private PipelineHold? _hold;
     private CancellationTokenSource? _poll;
     private int _generation;
     private string? _channelId;
@@ -682,6 +684,28 @@ public sealed partial class YoutubeImportViewModel : ObservableObject
 
     // ------------------------------------------------------------------ import
 
+    /// <summary>
+    /// The Upload page's pause: while it is on, no file of the import begins, and "Pause everything now" stops the ones
+    /// that are sending (they go on from the server's offset when uploads are resumed).
+    /// </summary>
+    public PipelineHold? Hold
+    {
+        get => _hold;
+        set
+        {
+            if (_hold != null) _hold.Changed -= OnHoldChanged;
+            _hold = value;
+            if (value != null) value.Changed += OnHoldChanged;
+        }
+    }
+
+    private void OnHoldChanged(object? sender, bool stopRunning)
+    {
+        if (_uploader is not { } u) return;
+        if (_hold?.IsOn == true) u.Hold(stopRunning);
+        else u.Release();
+    }
+
     private ImportUploader? Uploader()
     {
         if (Current == null || _channelId == null) return null;
@@ -689,6 +713,7 @@ public sealed partial class YoutubeImportViewModel : ObservableObject
         {
             _uploader = new ImportUploader(_uploads, _channelId, Current.Id, Takeout, SetLive, OnTermsRequired, () => _ = RefreshQuietlyAsync(), _delay);
             if (ChunkSize is { } size) _uploader.ChunkSize = size;
+            _uploader.IsHeld = () => _hold?.IsOn == true;
         }
 
         return _uploader;

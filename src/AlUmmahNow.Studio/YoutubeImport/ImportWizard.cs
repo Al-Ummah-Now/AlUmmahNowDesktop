@@ -5,7 +5,8 @@ namespace AlUmmahNow.Studio.YoutubeImport;
 public enum ImportStep { Connect, Pick, Files, Review, Import }
 
 /// <summary>What happens to an item on this computer, over the server's state. Paused: waiting for the creator Terms.</summary>
-public enum LivePhase { Waiting, Paused, Preparing, Uploading, Processing, Ready, Failed, NeedsFile }
+/// <summary>An item's upload from this computer. <see cref="Paused"/> waits for the creator Terms; <see cref="Held"/> for "Resume uploads".</summary>
+public enum LivePhase { Waiting, Paused, Preparing, Uploading, Processing, Ready, Failed, NeedsFile, Held }
 
 /// <summary>An item's upload from this computer: its phase, percent, a reconnect, and why it failed (a key of studio.youtube.progress.errors).</summary>
 public sealed record LiveState(LivePhase Phase, int? Percent = null, bool Reconnecting = false, string? ErrorCode = null);
