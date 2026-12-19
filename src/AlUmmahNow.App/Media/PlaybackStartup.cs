@@ -87,7 +87,7 @@ namespace AlUmmahNow.App.Media
         private bool _surfaceReady;
         private PlaybackAttempt? _pending;
         private PlaybackAttempt? _current;
-        private long _assignedAt;
+        private long? _assignedAt; // null until the source is assigned (a clock can read 0)
         private bool _sourceOpened;
         private bool _nudged;
         private bool _restarted;
@@ -166,8 +166,8 @@ namespace AlUmmahNow.App.Media
         /// <summary>The watchdog, on the UI timer: decides only, the native calls it asks for run on the lane.</summary>
         public void Tick()
         {
-            if (_current is not { } attempt || _opened || _assignedAt == 0) return;
-            var waited = _nowMs() - _assignedAt;
+            if (_current is not { } attempt || _opened || _assignedAt is not { } assignedAt) return;
+            var waited = _nowMs() - assignedAt;
             if (!_nudged && waited >= NudgeAfterMs && attempt.StartsNatively)
             {
                 _nudged = true;
@@ -184,7 +184,7 @@ namespace AlUmmahNow.App.Media
                 _trace($"Playback startup watchdog phase=restart waitedMs={waited}");
                 var next = attempt.Restart();
                 _current = next;
-                _assignedAt = 0;
+                _assignedAt = null;
                 _nudged = false;
                 Native(() =>
                 {
@@ -199,7 +199,7 @@ namespace AlUmmahNow.App.Media
             if (!_surfaceReady || _pending is not { } attempt) return;
             _pending = null;
             _current = attempt;
-            _assignedAt = 0;
+            _assignedAt = null;
             Native(() => _native.Assign(attempt), attempt, () => _assignedAt = _nowMs());
         }
 
@@ -231,7 +231,7 @@ namespace AlUmmahNow.App.Media
         {
             _pending = null;
             _current = null;
-            _assignedAt = 0;
+            _assignedAt = null;
             _sourceOpened = false;
             _nudged = false;
             _restarted = false;

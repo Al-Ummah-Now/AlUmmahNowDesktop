@@ -22,6 +22,7 @@ public class PlaybackStartupTests
         private long _now;
 
         public int ThreadId { get; } = Environment.CurrentManagedThreadId;
+        public SerialLane Lane { get; } = new();
         public long Now => Interlocked.Read(ref _now);
         public long LongestTurnMs { get; private set; }
 
@@ -42,6 +43,13 @@ public class PlaybackStartupTests
                 Thread.Sleep(2);
             }
 
+            Settle();
+        }
+
+        /// <summary>Lets the lane finish what it was given (a slow runner can lag the virtual clock), then runs what it posted.</summary>
+        public void Settle()
+        {
+            Assert.True(Lane.Run(() => { }).Wait(10_000), "the lane did not finish");
             while (_posted.TryDequeue(out var work)) work();
         }
     }
@@ -90,7 +98,7 @@ public class PlaybackStartupTests
     {
         var ui = new Ui();
         var native = new SlowNative(ui);
-        var startup = new PlaybackStartup(native, new SerialLane(), ui.Post, () => ui.Now);
+        var startup = new PlaybackStartup(native, ui.Lane, ui.Post, () => ui.Now);
         var failures = new List<Exception>();
         startup.Failed += (_, error) => failures.Add(error);
         return (ui, native, startup, failures);
