@@ -67,6 +67,9 @@ jobs:
           ./scripts/windows-scenario.ps1 $exe en light home home-en-light $out
           ./scripts/windows-scenario.ps1 $exe ar dark "watch:$video" watch-ar-dark $out
           ./scripts/windows-scenario.ps1 $exe en light "watch:$video" watch-en-light $out
+          # The player's controls in the other two modes: they stay left to right in Arabic, light and dark.
+          ./scripts/windows-scenario.ps1 $exe ar light "watch:$video" watch-ar-light $out
+          ./scripts/windows-scenario.ps1 $exe en dark "watch:$video" watch-en-dark $out
           Get-Content artifacts/windows/*.txt
       - name: A scenario that wrote an exception has not passed
         shell: pwsh
@@ -80,7 +83,7 @@ jobs:
       - name: Check scenario results and clean exit
         shell: pwsh
         run: |
-          foreach ($n in "home-ar-dark","home-en-light","watch-ar-dark","watch-en-light") {
+          foreach ($n in "home-ar-dark","home-en-light","watch-ar-dark","watch-en-light","watch-ar-light","watch-en-dark") {
             if (-not (Select-String -Quiet "RESULT PASS" "artifacts/windows/$n.txt")) { throw "$n failed" }
             if (-not (Select-String -Quiet "core=\d+\.\d+\.\d+" "artifacts/windows/$n.txt")) { throw "$n did not load the Rust core" }
             if (Test-Path "artifacts/windows/$n.txt.hang.txt") { throw "$n did not exit" }

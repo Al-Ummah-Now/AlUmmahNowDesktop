@@ -786,10 +786,11 @@ public sealed partial class MainWindow
         var forward10 = Gtk.Button.NewFromIconName("aun-media-seek-forward-symbolic");
         forward10.SetTooltipText(_localizer["player.seekForward"]);
         forward10.OnClicked += (_, _) => vm.SkipForward();
-        // Media time never mirrors (Apple HIG, Material; our web and mobile players): the transport and the
-        // seek bar run left to right in every language. Only the row around them follows the page.
+        // Media controls never mirror (Apple HIG, Material; our website and Android): the transport, the seek bar,
+        // the clock, then the menus run left to right in every language. Only the menus' own text and lists follow
+        // the page.
         var transport = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        foreach (var w in new Gtk.Widget[] { transport, back10, play, forward10, seek }) w.SetDirection(Gtk.TextDirection.Ltr);
+        foreach (var w in new Gtk.Widget[] { controls, transport, back10, play, forward10, seek, time }) w.SetDirection(Gtk.TextDirection.Ltr);
         // The icon inside each button has its own direction (the app default, RTL in Arabic), which picks the
         // mirrored -rtl icons: set it too.
         foreach (var b in new[] { back10, play, forward10 }) b.GetChild()?.SetDirection(Gtk.TextDirection.Ltr);
@@ -813,6 +814,9 @@ public sealed partial class MainWindow
         var tracks = vm.SubtitleTracks.ToList();
         var subtitleLabels = new[] { _localizer["player.subtitles.off"] }.Concat(tracks.Select(t => t.Label)).ToArray();
         controls.Append(BuildSelector("player.subtitles", subtitleLabels, vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1, i => _ = vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1])));
+        var pageDirection = _localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
+        for (var child = controls.GetFirstChild(); child != null; child = child.GetNextSibling())
+            if (child is Gtk.DropDown menu) menu.SetDirection(pageDirection);
         if (!shorts) column.Append(controls);
         column.Append(chapter);
 
