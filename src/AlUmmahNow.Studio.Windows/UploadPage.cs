@@ -1262,7 +1262,7 @@ internal sealed class UploadPage
         private readonly UploadPage _page;
         private readonly string _id;
         private readonly TextBlock _title = new() { TextTrimming = TextTrimming.CharacterEllipsis };
-        private readonly TextBlock _status = new TextBlock().Dim(0.8);
+        private readonly TextBlock _status = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.8);
         private readonly StackPanel _dubs = new() { Spacing = 4 };
         private string? _dubSignature;
         private readonly ProgressBar _bar = new() { Minimum = 0, Maximum = 1, VerticalAlignment = VerticalAlignment.Center };
@@ -1288,9 +1288,27 @@ internal sealed class UploadPage
             Grid.SetColumn(text, 1);
             _buttons.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(_buttons, 2);
+            Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Root.RowSpacing = 6;
             Root.Children.Add(FileTile(80, 45));
             Root.Children.Add(text);
             Root.Children.Add(_buttons);
+            Root.SizeChanged += (_, e) => PlaceButtons(e.NewSize.Width);
+        }
+
+        // Title and status keep at least this much room; with less, the actions go under them instead of beside.
+        private const double TextRoom = 220;
+
+        private void PlaceButtons(double width)
+        {
+            if (width <= 0) return;
+            _buttons.Measure(new global::Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            var under = width - 80 - 12 - 12 - _buttons.DesiredSize.Width < TextRoom;
+            Grid.SetRow(_buttons, under ? 1 : 0);
+            Grid.SetColumn(_buttons, under ? 1 : 2);
+            Grid.SetColumnSpan(_buttons, under ? 2 : 1);
+            _buttons.HorizontalAlignment = under ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
         }
 
         public Grid Root { get; }
@@ -1360,6 +1378,8 @@ internal sealed class UploadPage
                 stop.Click += (_, _) => vm.PreEncoder?.Cancel(_id);
                 _buttons.Children.Add(stop);
             }
+
+            PlaceButtons(Root.ActualWidth);
         }
 
         private Button Act(string text, Action a)
