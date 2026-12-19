@@ -160,11 +160,12 @@ public sealed class UploadPage
         // "Pause new uploads" ⇄ "Resume uploads": what runs finishes, nothing new starts (uploads, encodes, the import);
         // "Pause everything now": what runs stops too
         var holdRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        _holdToggle.AddCssClass("secondary");
         _holdToggle.OnClicked += (_, _) => _vm.ToggleNewUploads();
         holdRow.Append(_holdToggle);
         _pauseAll.SetLabel(l["studio.upload.pauseAll"]);
         _pauseAll.SetTooltipText(l["studio.upload.pauseAllHint"]);
-        _pauseAll.AddCssClass("flat");
+        _pauseAll.AddCssClass("secondary");
         _pauseAll.OnClicked += (_, _) => _vm.PauseEverythingNow();
         holdRow.Append(_pauseAll);
         queueBody.Append(holdRow);
