@@ -846,7 +846,7 @@ public sealed partial class MainWindow
             starting.SetVisible(vm.IsStarting);
             spinner.SetSpinning(vm.IsStarting);
             chapter.SetText(vm.CurrentChapter?.Title.For(_localizer.Language) ?? "");
-            time.SetText(_localizer.Duration(vm.Position) + " / " + _localizer.Duration(vm.Duration));
+            time.SetText(_localizer.PlayerClock(vm.Position, vm.Duration));
             play.SetIconName(vm.IsPlaying ? "aun-media-playback-pause-symbolic" : "aun-media-playback-start-symbolic");
             play.GetChild()?.SetDirection(Gtk.TextDirection.Ltr);
             if (speeds.IndexOf(vm.Speed) is var at && at >= 0 && (int)speed.GetSelected() != at) speed.SetSelected((uint)at);

@@ -377,6 +377,14 @@ namespace AlUmmahNow.App.I18n
         /// <summary>A timecode (player position, frame time), same shape as <see cref="Duration"/>.</summary>
         public string Duration(TimeSpan value) => Duration(value.TotalSeconds);
 
+        /// <summary>
+        /// A player's clock, «٠:١٥ / ٠:٤٠»: position then duration, left to right in both languages, as on the
+        /// website. Each time is isolated, and a left-to-right mark stands after the position: a renderer that
+        /// ignores isolates (WinUI did) otherwise reads the slash between two Arabic-Indic numbers as right to left
+        /// and shows the duration first.
+        /// </summary>
+        public string PlayerClock(double position, double duration) => Duration(position) + "\u200E / " + Duration(duration);
+
         /// <summary>Capped notification badge count: empty when zero, "1".."9" / "١".."٩", or "9+" / "٩+".</summary>
         public string BadgeCap9(int count) =>
             count <= 0 ? ""
