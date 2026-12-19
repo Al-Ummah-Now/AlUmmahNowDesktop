@@ -176,7 +176,8 @@ internal sealed class UploadPage
         queueBody.Children.Add(_heldNote);
         queueBody.Children.Add(_queueEmpty);
         queueBody.Children.Add(_queue);
-        var queueFooter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        // Three actions: they wrap to a second line in a narrow window rather than run past the card's edge.
+        var queueFooter = new WrapRow();
         // "Pause new uploads" ⇄ "Resume uploads": what is sending finishes, what has not started waits
         AutomationProperties.SetAutomationId(_holdToggle, "PauseNewUploads");
         _holdToggle.Click += (_, _) => _vm.ToggleNewUploads();
