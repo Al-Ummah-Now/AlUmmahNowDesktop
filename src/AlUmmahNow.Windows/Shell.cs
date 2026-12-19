@@ -725,8 +725,14 @@ public sealed partial class Shell
         controls.Children.Add(slider);
 
         var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        // A clock reads left to right in Arabic too («٠:١٥ / ٠:٤٠»)
-        var time = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
+        // A clock reads left to right in Arabic too («٠:١٥ / ٠:٤٠»): its direction is set, not guessed from the
+        // digits (a TextBlock detects its reading order from its text unless told otherwise).
+        var time = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            FlowDirection = FlowDirection.LeftToRight,
+            TextReadingOrder = TextReadingOrder.UseFlowDirection,
+        };
         options.Children.Add(time);
         var speeds = WatchViewModel.Speeds.ToList();
         var speed = Selector("player.speed", speeds.Select(s => _localizer.Speed(s)).ToList(), speeds.IndexOf(vm.Speed), i => vm.SelectSpeed(speeds[i]));
