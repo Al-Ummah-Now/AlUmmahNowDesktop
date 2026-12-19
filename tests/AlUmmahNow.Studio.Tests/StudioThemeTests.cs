@@ -184,6 +184,32 @@ public sealed class StudioThemeTests
         }
     }
 
+    /// <summary>
+    /// A secondary action (Cancel upload, Stop pre-encoding, Clear finished) is a button with an edge, as on Windows and
+    /// the web, not bare text: GTK's flat style drew it as a word next to a filled "Start now".
+    /// </summary>
+    [Theory]
+    [InlineData("Default")]
+    [InlineData("Light")]
+    public void SecondaryButtonsHaveAnEdge(string theme)
+    {
+        var css = StudioTheme.Studio("glass.css").Replace("\r\n", "\n");
+        Assert.Contains("\nbutton.secondary {\n  background-color: @fanous_surface_raised;\n  background-image: none;\n  border: 1px solid @fanous_outline;", css);
+        // The gold edge of a control that is on is drawn after it, so it wins
+        Assert.True(css.IndexOf("\nbutton.secondary {", StringComparison.Ordinal) < css.IndexOf("\nbutton.on-toggle {", StringComparison.Ordinal));
+        var c = StudioTheme.ReadXamlColors(StudioTheme.Fanous("Fanous.Colors.xaml"))[theme];
+        foreach (var on in new[] { "Surface", "SurfaceRaised", "Background" })
+        {
+            Assert.True(Contrast(c["FanousOutlineColor"], c["Fanous" + on + "Color"]) >= 3, theme + ": outline on " + on);
+        }
+
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "AlUmmahNow.sln"))) root = root.Parent;
+        Assert.NotNull(root);
+        var ui = File.ReadAllText(Path.Combine(root!.FullName, "src", "AlUmmahNow.Studio.Linux", "Ui.cs"));
+        Assert.Contains("b.AddCssClass(css is null or \"flat\" ? \"secondary\" : css);", ui);
+    }
+
     [Fact]
     public void LanternStringIsAPng()
     {

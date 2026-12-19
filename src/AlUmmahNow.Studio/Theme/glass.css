@@ -83,6 +83,18 @@ popover.glass > arrow { background-color: @popover_bg_color; border: 1px solid a
   box-shadow: 0 12px 32px -16px alpha(#f4ae3a, 0.55), 0 1px 3px alpha(black, 0.10);
 }
 
+/* Secondary actions (Cancel upload, Stop pre-encoding, Clear finished, Choose folder): a raised surface with an outline,
+   as Windows' default button and the web's secondary button. The outline is at least 3:1 on every surface. */
+button.secondary {
+  background-color: @fanous_surface_raised;
+  background-image: none;
+  border: 1px solid @fanous_outline;
+  box-shadow: none;
+}
+button.secondary:not(.suggested-action):not(.destructive-action):not(.destructive):hover { background-image: linear-gradient(alpha(@fanous_primary, 0.14), alpha(@fanous_primary, 0.14)); }
+button.secondary:not(.suggested-action):not(.destructive-action):not(.destructive):active,
+button.secondary:not(.suggested-action):not(.destructive-action):not(.destructive):checked { background-image: linear-gradient(alpha(@fanous_primary, 0.26), alpha(@fanous_primary, 0.26)); }
+
 /* Primary actions: lantern gold with a bright edge. */
 button.suggested-action {
   background-image: linear-gradient(to bottom, @fanous_primary_hover, @fanous_primary 60%, @fanous_primary_pressed);

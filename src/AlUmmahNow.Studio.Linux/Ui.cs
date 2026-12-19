@@ -23,10 +23,23 @@ public static class Ui
         return label;
     }
 
+    /// <summary>
+    /// A text button. With no class, or "flat", it is a secondary action: a raised surface with an outline, as Windows'
+    /// default button and the web's secondary button (GTK's flat style drew bare text that did not read as a button).
+    /// </summary>
     public static Gtk.Button Button(string text, Action onClick, string? css = null)
     {
         var b = Gtk.Button.NewWithLabel(text);
-        if (css != null) b.AddCssClass(css);
+        b.AddCssClass(css is null or "flat" ? "secondary" : css);
+        b.OnClicked += (_, _) => onClick();
+        return b;
+    }
+
+    /// <summary>A text-only action where Windows draws one without a frame too: a card's Edit and Delete, Sign out.</summary>
+    public static Gtk.Button QuietButton(string text, Action onClick)
+    {
+        var b = Gtk.Button.NewWithLabel(text);
+        b.AddCssClass("flat");
         b.OnClicked += (_, _) => onClick();
         return b;
     }

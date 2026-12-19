@@ -1047,14 +1047,14 @@ public sealed class VideosPage
         if (actions.Contains(RowAction.RetryUpload)) footer.Append(Ui.Button(_l["studio.videos.actions.retryUpload"], () => _ = UploadAgainAsync(v), "flat"));
         if (actions.Contains(RowAction.Edit) || actions.Count == 0)
         {
-            var edit = Ui.Button(_l["studio.videos.edit"], () => _ = EditAsync(v), "flat");
+            var edit = Ui.QuietButton(_l["studio.videos.edit"], () => _ = EditAsync(v));
             Ui.Named(edit, _l.Format("studio.videos.editOne", title));
             footer.Append(edit);
         }
 
         if (actions.Contains(RowAction.Delete) || actions.Count == 0)
         {
-            var delete = Ui.Button(_l["studio.videos.delete"], () => _ = DeleteAsync(new[] { v.Id }), "flat");
+            var delete = Ui.QuietButton(_l["studio.videos.delete"], () => _ = DeleteAsync(new[] { v.Id }));
             delete.AddCssClass("danger");
             Ui.Named(delete, _l.Format("studio.videos.deleteOne", title));
             footer.Append(delete);
