@@ -1313,7 +1313,8 @@ public sealed class UploadPage
         private readonly Gtk.Label _status = Ui.Label("", dim: true);
         private readonly Gtk.Box _dubs = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         private string? _dubSignature;
-        private readonly Gtk.Box _buttons = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
+        // A FlowBox: in a narrow window the actions go under each other instead of widening the window past the screen.
+        private readonly Gtk.FlowBox _buttons = Gtk.FlowBox.New();
         private UploadPhase? _phase;
         private Gtk.Widget _tile = Ui.FileTile(80, 45);
         private bool _posted;
@@ -1336,6 +1337,10 @@ public sealed class UploadPage
             text.Append(_bar);
             text.Append(_status);
             _buttons.SetValign(Gtk.Align.Center);
+            _buttons.SetSelectionMode(Gtk.SelectionMode.None);
+            _buttons.SetColumnSpacing(4);
+            _buttons.SetRowSpacing(4);
+            _buttons.SetMaxChildrenPerLine(3);
             Root.Attach(_tile, 0, 0, 1, 1);
             Root.Attach(text, 1, 0, 1, 1);
             Root.Attach(_buttons, 2, 0, 1, 1);
@@ -1393,7 +1398,7 @@ public sealed class UploadPage
             _phase = item.Phase;
             _preRunning = preRunning;
             _held = held;
-            Ui.Clear(_buttons);
+            while (_buttons.GetFirstChild() is { } old) _buttons.Remove(old);
             var vm = _page._vm;
             switch (item.Phase)
             {
@@ -1417,6 +1422,8 @@ public sealed class UploadPage
             }
 
             if (preRunning) _buttons.Append(Ui.Named(Ui.Button(l["studio.upload.preEncodeStop"], () => vm.PreEncoder?.Cancel(_id), "flat"), l.Format("studio.upload.preEncodeStopFor", item.Title)));
+            // Tab goes to the buttons, not to the FlowBox's own cell around each one.
+            for (var cell = _buttons.GetFirstChild(); cell != null; cell = cell.GetNextSibling()) cell.SetFocusable(false);
             // The buttons change width: redraw the whole row so no part of the old ones is left on screen.
             Root.QueueDraw();
         }
