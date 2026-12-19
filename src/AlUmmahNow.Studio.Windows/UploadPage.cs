@@ -167,7 +167,7 @@ internal sealed class UploadPage
         left.Children.Add(_stagedCard);
 
         // Uploads: the queue; Clear finished in the footer.
-        var queueTitle = new TextBlock { Text = l["studio.upload.queue"], Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"] };
+        var queueTitle = _queueTitle = new TextBlock { Text = l["studio.upload.queue"], Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"] };
         AutomationProperties.SetHeadingLevel(queueTitle, AutomationHeadingLevel.Level2);
         var queueBody = new StackPanel { Spacing = 10 };
         queueBody.Children.Add(queueTitle);
@@ -343,7 +343,10 @@ internal sealed class UploadPage
     };
 
     /// <summary>CI screenshots: bring the queue into view once the uploads have started.</summary>
-    public void ShowQueue() => _queue.StartBringIntoView();
+    // The card's heading at the top: the note under it says whether uploads are paused and what still runs.
+    public void ShowQueue() => _queueTitle?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+
+    private TextBlock? _queueTitle;
 
     private UploadDefaults D => _vm.Defaults;
 
