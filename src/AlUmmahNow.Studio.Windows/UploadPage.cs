@@ -166,22 +166,24 @@ internal sealed class UploadPage
         _stagedCard = LanternGlass.Card(stagedBody, actions);
         left.Children.Add(_stagedCard);
 
-        // Uploads: the queue; Clear finished in the footer.
+        // Uploads: the queue; the pause controls under the title; Clear finished in the footer.
         var queueTitle = _queueTitle = new TextBlock { Text = l["studio.upload.queue"], Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"] };
         AutomationProperties.SetHeadingLevel(queueTitle, AutomationHeadingLevel.Level2);
         var queueBody = new StackPanel { Spacing = 10 };
         queueBody.Children.Add(queueTitle);
+        // The pause controls under the title, beside the note they change: under a long list they were out of view.
+        var holdRow = new WrapRow();
+        queueBody.Children.Add(holdRow);
         _queueEmpty = new TextBlock { Text = l["studio.upload.queueEmpty"], TextWrapping = TextWrapping.Wrap }.Dim(0.8);
         AutomationProperties.SetLiveSetting(_heldNote, AutomationLiveSetting.Polite);
         queueBody.Children.Add(_heldNote);
         queueBody.Children.Add(_queueEmpty);
         queueBody.Children.Add(_queue);
-        // Three actions: they wrap to a second line in a narrow window rather than run past the card's edge.
         var queueFooter = new WrapRow();
         // "Pause new uploads" ⇄ "Resume uploads": what is sending finishes, what has not started waits
         AutomationProperties.SetAutomationId(_holdToggle, "PauseNewUploads");
         _holdToggle.Click += (_, _) => _vm.ToggleNewUploads();
-        queueFooter.Children.Add(_holdToggle);
+        holdRow.Children.Add(_holdToggle);
         // "Pause everything now": what runs stops too (uploads where they are, encodes to begin again)
         AutomationProperties.SetAutomationId(_pauseAll, "PauseEverythingNow");
         var pauseAllRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -192,7 +194,7 @@ internal sealed class UploadPage
         AutomationProperties.SetHelpText(_pauseAll, l["studio.upload.pauseAllHint"]);
         ToolTipService.SetToolTip(_pauseAll, l["studio.upload.pauseAllHint"]);
         _pauseAll.Click += (_, _) => _vm.PauseEverythingNow();
-        queueFooter.Children.Add(_pauseAll);
+        holdRow.Children.Add(_pauseAll);
         queueFooter.Children.Add(Button(l["studio.upload.clearFinished"], () =>
         {
             _vm.ClearFinished();

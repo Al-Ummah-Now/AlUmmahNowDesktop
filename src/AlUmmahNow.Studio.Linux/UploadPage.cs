@@ -151,23 +151,26 @@ public sealed class UploadPage
         _stagedCard = Ui.Card(stagedBody, actions);
         left.Append(_stagedCard);
 
-        // Uploads: the queue; Clear finished in the footer.
+        // Uploads: the queue; the pause controls under the title, beside the note they change (under a long list they
+        // were out of view); Clear finished in the footer.
         var queueBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
         queueBody.Append(Ui.CardTitle(l["studio.upload.queue"]));
-        _queueEmpty = Ui.Label(l["studio.upload.queueEmpty"], dim: true);
-        queueBody.Append(_heldNote);
-        queueBody.Append(_queueEmpty);
-        queueBody.Append(_queue);
         // "Pause new uploads" ⇄ "Resume uploads": what runs finishes, nothing new starts (uploads, encodes, the import);
         // "Pause everything now": what runs stops too
-        var queueFooter = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        var holdRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         _holdToggle.OnClicked += (_, _) => _vm.ToggleNewUploads();
-        queueFooter.Append(_holdToggle);
+        holdRow.Append(_holdToggle);
         _pauseAll.SetLabel(l["studio.upload.pauseAll"]);
         _pauseAll.SetTooltipText(l["studio.upload.pauseAllHint"]);
         _pauseAll.AddCssClass("flat");
         _pauseAll.OnClicked += (_, _) => _vm.PauseEverythingNow();
-        queueFooter.Append(_pauseAll);
+        holdRow.Append(_pauseAll);
+        queueBody.Append(holdRow);
+        _queueEmpty = Ui.Label(l["studio.upload.queueEmpty"], dim: true);
+        queueBody.Append(_heldNote);
+        queueBody.Append(_queueEmpty);
+        queueBody.Append(_queue);
+        var queueFooter = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         queueFooter.Append(Ui.Button(l["studio.upload.clearFinished"], () => _vm.ClearFinished(), "flat"));
         left.Append(Ui.Card(queueBody, queueFooter));
 
