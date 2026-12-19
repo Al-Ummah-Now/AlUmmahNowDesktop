@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Demo;
 using AlUmmahNow.Studio.Encode;
+using AlUmmahNow.Studio.Engines;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
 using Xunit;
@@ -389,5 +391,157 @@ public sealed class UploadHoldTests : IDisposable
         Assert.True(pre.StatusOf("up2")?.Waiting);
         encoder.For("b.mp4").TrySetResult();
         encoder.For("c.mp4").TrySetResult();
+    }
+
+    [Fact]
+    public async Task PauseEverythingNowPausesTheUploadsThatAreSendingAndResumeSendsThemOn()
+    {
+        var (_, vm, _) = await ThreeQueuedAsync();
+        _queues["u1"].Calls.Clear();
+
+        vm.PauseEverythingNow();
+
+        Assert.True(vm.NewUploadsPaused);
+        Assert.True(vm.EverythingPaused);
+        Assert.Equal(HoldLevel.Everything, vm.Pipeline.Level);
+        Assert.All(new[] { "up1", "up2", "up3" }, id =>
+        {
+            Assert.Equal(UploadPhase.Paused, PhaseOf(vm, id));
+            Assert.True(vm.IsHeld(id));
+        });
+        Assert.Equal(0, vm.ActiveCount);
+        // What it had sent stays: it goes on from there
+        Assert.Equal(40, vm.Items.Single(i => i.Id == "up1").SentBytes);
+
+        _queues["u1"].Calls.Clear();
+        vm.ToggleNewUploads();
+
+        Assert.False(vm.NewUploadsPaused);
+        Assert.False(vm.EverythingPaused);
+        Assert.Equal(HoldLevel.Off, vm.Pipeline.Level);
+        Assert.Equal(new[] { "resume up1", "resume up2", "resume up3" }, _queues["u1"].Calls);
+    }
+
+    [Fact]
+    public async Task PauseEverythingNowAfterPauseNewUploadsAlsoPausesWhatRuns()
+    {
+        var (_, vm, _) = await ThreeQueuedAsync();
+        vm.PauseNewUploads();
+        Assert.Equal(UploadPhase.Uploading, PhaseOf(vm, "up1"));
+
+        vm.PauseEverythingNow();
+
+        Assert.True(vm.EverythingPaused);
+        Assert.Equal(UploadPhase.Paused, PhaseOf(vm, "up1"));
+        Assert.Equal(3, vm.HeldCount);
+    }
+
+    [Fact]
+    public async Task EverythingPausedIsKeptAfterTheAppIsClosedAndOpenedAgain()
+    {
+        var (_, vm, _) = await ThreeQueuedAsync();
+        vm.PauseEverythingNow();
+        await vm.StopAsync();
+
+        var (_, again) = await CreateAsync();
+        again.Tick();
+
+        Assert.True(again.EverythingPaused);
+        Assert.Equal(UploadPhase.Paused, PhaseOf(again, "up1"));
+        Assert.Equal(3, again.HeldCount);
+    }
+
+    [Fact]
+    public async Task PauseEverythingNowStopsTheRunningEncodeAndItBeginsAgainWhenResumed()
+    {
+        var (_, vm) = await CreateAsync();
+        var encoder = new HeldEncoder();
+        var pre = PreEncoderOf(encoder);
+        vm.PreEncoder = pre;
+        vm.PreEncode = true;
+        vm.AddFiles(new[] { Video("a.mp4") });
+        vm.Start();
+        var service = _services.Last();
+        service.Set("up1", UploadPhase.Uploading, 40, "v1");
+        vm.Tick();
+        await Until(() => encoder.HasBegun("a.mp4") && pre.RunningCount == 1);
+        Assert.Equal(1, vm.RunningEncodeCount);
+
+        vm.PauseEverythingNow();
+
+        await Until(() => pre.RunningCount == 0);
+        Assert.Equal(UploadPhase.Paused, PhaseOf(vm, "up1"));
+        // It did not end: it waits to begin again
+        Assert.Equal(new PreEncodeStatus(LocalRenditionStage.Probing, 0, null) { Waiting = true, Held = true }, pre.StatusOf("up1"));
+        Assert.Equal("studio.upload.preEncode.held", pre.StatusOf("up1")!.LabelKey);
+
+        encoder.For("a.mp4").SetResult();
+        vm.ResumeNewUploads();
+        await Until(() => pre.StatusOf("up1")?.Outcome == RenditionOutcomeKind.Ready);
+    }
+
+    [Fact]
+    public async Task TheEncodePageWaitsWhileUploadsArePaused()
+    {
+        var (_, vm, _) = await ThreeQueuedAsync();
+        var encodes = new EncodeQueue(new InstantEncodes());
+        vm.Encodes = encodes;
+
+        vm.PauseNewUploads();
+        var job = encodes.Add(new EncodeRequest("a.mp4", "a.out.mp4", EncodePreset.Lecture));
+        await encodes.WhenIdleAsync();
+        Assert.True(encodes.IsHeld);
+        Assert.Equal(EncodeStatus.Queued, job.Status);
+
+        vm.ResumeNewUploads();
+        await encodes.WhenIdleAsync();
+        Assert.False(encodes.IsHeld);
+        Assert.Equal(EncodeStatus.Completed, job.Status);
+    }
+
+    [Fact]
+    public async Task AnEncodeQueueSetWhileUploadsArePausedWaitsToo()
+    {
+        var (_, vm, _) = await ThreeQueuedAsync();
+        vm.PauseNewUploads();
+        var encodes = new EncodeQueue(new InstantEncodes());
+        vm.Encodes = encodes;
+        Assert.True(encodes.IsHeld);
+    }
+
+    [Fact]
+    public async Task TheNoteSaysWhatStillRunsAndThatItFinishes()
+    {
+        var (_, vm) = await CreateAsync();
+        var encoder = new HeldEncoder();
+        vm.PreEncoder = PreEncoderOf(encoder);
+        vm.PreEncode = true;
+        vm.AddFiles(new[] { Video("a.mp4"), Video("b.mp4"), Video("c.mp4") });
+        vm.Start();
+        var service = _services.Last();
+        service.Set("up1", UploadPhase.Uploading, 40, "v1");
+        service.Set("up2", UploadPhase.Uploading, 30, null);
+        vm.Tick();
+        await Until(() => encoder.HasBegun("a.mp4"));
+
+        vm.PauseNewUploads();
+
+        var en = new Localizer("en");
+        Assert.Equal("Uploads are paused: nothing new starts, no upload, encode or file from Move from YouTube, until you choose Resume uploads, also after you close the app. "
+            + "Still running, and will finish: 2 files uploading and 1 file encoding.", vm.HoldNote(en));
+        var ar = new Localizer("ar");
+        Assert.Contains("ملفان يُرفعان", vm.HoldNote(ar));
+        Assert.Contains("ملف يُرمَّز", vm.HoldNote(ar));
+
+        vm.PauseEverythingNow();
+        Assert.Equal(en["studio.upload.allPaused"], vm.HoldNote(en));
+        encoder.For("a.mp4").TrySetResult();
+    }
+
+    private sealed class InstantEncodes : IEncodeBackend
+    {
+        public IReadOnlyList<EncoderChoice> AvailableEncoders() => new[] { new EncoderChoice("sw", EncoderKind.Software) };
+
+        public Task EncodeAsync(EncodeRequest request, EncoderChoice encoder, IProgress<double> progress, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

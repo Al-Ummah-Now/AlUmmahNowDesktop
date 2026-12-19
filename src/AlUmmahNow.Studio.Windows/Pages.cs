@@ -149,7 +149,7 @@ internal sealed class EncodePage
                 EncodeStatus.Completed => _l["studio.status.completed"],
                 EncodeStatus.Failed => _l["studio.status.failed"],
                 EncodeStatus.Canceled => _l["studio.encode.canceled"],
-                _ => _l[paused ? "studio.status.paused" : "studio.status.queued"],
+                _ => _l[paused ? "studio.status.paused" : _encode.IsHeld ? "studio.phase.held" : "studio.status.queued"],
             };
             var fileName = Path.GetFileName(job.Request.Source);
             var name = _l.JoinFileName(fileName, _l["studio.preset." + job.Request.Preset.Key]);

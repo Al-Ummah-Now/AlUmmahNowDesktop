@@ -103,7 +103,7 @@ button.suggested-action:disabled {
 }
 button.suggested-action:disabled label { color: @fanous_on_primary_disabled; }
 
-/* A control that is on ("Resume new uploads" while new uploads are paused): outlined in gold, not filled like a primary
+/* A control that is on ("Resume uploads" while uploads are paused): outlined in gold, not filled like a primary
    action. The text keeps the button's own colour, so it reads in Light and Dark. */
 button.on-toggle {
   border: 1px solid @fanous_primary_edge;

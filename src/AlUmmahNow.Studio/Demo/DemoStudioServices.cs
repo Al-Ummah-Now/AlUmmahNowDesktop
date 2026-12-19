@@ -785,8 +785,17 @@ public sealed class DemoRenditionPackaging : IRenditionPackaging, IRungEncoder, 
     public IReadOnlyList<StagedFile> Files(string root, IReadOnlyList<string> rungs) =>
         rungs.Select(r => new StagedFile(r + "/index.m3u8", new FileInfo(Path.Combine(root, r, "index.m3u8")).Length)).ToList();
 
+    /// <summary>The queue's review frames: each encode stops here and runs until it is cancelled, so it shows in progress.</summary>
+    public static double? StallAt { get; set; }
+
     public async Task EncodeAsync(string source, string output, HlsRung rung, MediaSourceInfo info, IProgress<double> progress, CancellationToken cancellationToken)
     {
+        if (StallAt is { } at)
+        {
+            progress.Report(at);
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+
         for (var i = 1; i <= 5; i++)
         {
             await Task.Delay(200, cancellationToken);
