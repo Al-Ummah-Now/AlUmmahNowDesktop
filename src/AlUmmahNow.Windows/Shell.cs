@@ -697,7 +697,9 @@ public sealed partial class Shell
             grid.Children.Add(channel);
         }
 
-        var controls = new Grid { ColumnSpacing = 8 };
+        // Media controls stay left to right in Arabic, as on the website and Android: the transport, the seek bar,
+        // the clock, then the menus. Only the menus' own text and lists follow the page.
+        var controls = new Grid { ColumnSpacing = 8, FlowDirection = FlowDirection.LeftToRight };
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -723,7 +725,8 @@ public sealed partial class Shell
         controls.Children.Add(slider);
 
         var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        var time = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        // A clock reads left to right in Arabic too («٠:١٥ / ٠:٤٠»)
+        var time = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
         options.Children.Add(time);
         var speeds = WatchViewModel.Speeds.ToList();
         var speed = Selector("player.speed", speeds.Select(s => _localizer.Speed(s)).ToList(), speeds.IndexOf(vm.Speed), i => vm.SelectSpeed(speeds[i]));
@@ -735,6 +738,8 @@ public sealed partial class Shell
         var tracks = vm.SubtitleTracks.ToList();
         options.Children.Add(Selector("player.subtitles", new[] { _localizer["player.subtitles.off"] }.Concat(tracks.Select(t => t.Label)).ToList(),
             vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1, i => CrashLog.Observe(vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1]), "select subtitles")));
+        var pageDirection = _localizer.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        foreach (var menu in options.Children.OfType<ComboBox>()) menu.FlowDirection = pageDirection;
         Grid.SetColumn(options, 2);
         controls.Children.Add(options);
         Grid.SetRow(controls, 3);
