@@ -137,6 +137,9 @@ namespace AlUmmahNow.App.Updates
         private readonly Func<TimeSpan, CancellationToken, Task> _delay;
         private UpdateAnswer _answer = UpdateAnswer.Off;
         private UpdateView _view = UpdateView.None;
+        // A download's progress can be told on another thread (no context, or one that runs posts in parallel):
+        // what is shown is worked out and set as one step, so a late "42%" cannot cover "ready".
+        private readonly object _showing = new();
         private UpdateResult _result;
         private Task<bool>? _checking;
         private DateTimeOffset _due;
@@ -334,6 +337,11 @@ namespace AlUmmahNow.App.Updates
 
         private void Show()
         {
+            lock (_showing) ShowLocked();
+        }
+
+        private void ShowLocked()
+        {
             var stage = _answer.Kind switch
             {
                 UpdatePromptKind.Notice when IsNew(_answer) && !IsDismissed(_answer.Version) => UpdateStage.Available,
@@ -449,8 +457,12 @@ namespace AlUmmahNow.App.Updates
             {
                 var update = await _self!.StageAsync(tag, version, new Percents(p =>
                 {
-                    _progress = p;
-                    if (View.Step == UpdateStep.Downloading) Show();
+                    lock (_showing)
+                    {
+                        if (_step != UpdateStep.Downloading) return;
+                        _progress = p;
+                        if (View.Step == UpdateStep.Downloading) Show();
+                    }
                 }), cancel);
                 // Another answer came meanwhile: this is not what it offers
                 if (cancel.IsCancellationRequested || !Installs || _answer.Tag != tag || !_isAsked && !InstallsAutomatically)
