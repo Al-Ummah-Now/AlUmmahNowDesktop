@@ -36,6 +36,7 @@ public sealed class UploadPage
     private readonly Gtk.Label _heldNote = Ui.Label("", dim: true);
     private readonly Gtk.Button _holdToggle = Gtk.Button.NewWithLabel("");
     private readonly Gtk.Button _pauseAll = Gtk.Button.NewWithLabel("");
+    private Gtk.Widget? _queueTitle;
     private readonly Gtk.Label _error = Ui.Label("");
     private readonly Gtk.Label _watching = Ui.Label("", dim: true);
     private readonly Gtk.Button _stopWatching;
@@ -154,7 +155,8 @@ public sealed class UploadPage
         // Uploads: the queue; the pause controls under the title, beside the note they change (under a long list they
         // were out of view); Clear finished in the footer.
         var queueBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
-        queueBody.Append(Ui.CardTitle(l["studio.upload.queue"]));
+        _queueTitle = Ui.CardTitle(l["studio.upload.queue"]);
+        queueBody.Append(_queueTitle);
         // "Pause new uploads" ⇄ "Resume uploads": what runs finishes, nothing new starts (uploads, encodes, the import);
         // "Pause everything now": what runs stops too
         var holdRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -312,8 +314,10 @@ public sealed class UploadPage
             case UploadScenes.DubsProgress or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning:
                 GLib.Functions.TimeoutAdd(0, 200, () =>
                 {
-                    if (Root.GetVadjustment() is { } v && _queue.ComputeBounds(_page, out var at))
-                        v.SetValue(Math.Clamp(at.GetY() - (UploadScenes.IsQueue(scene) ? 130 : 70), 0, Math.Max(0, v.GetUpper() - v.GetPageSize())));
+                    // The queue scenes start at the card's title: the pause controls and the note sit under it
+                    Gtk.Widget anchor = UploadScenes.IsQueue(scene) && _queueTitle != null ? _queueTitle : _queue;
+                    if (Root.GetVadjustment() is { } v && anchor.ComputeBounds(_page, out var at))
+                        v.SetValue(Math.Clamp(at.GetY() - (UploadScenes.IsQueue(scene) ? 20 : 70), 0, Math.Max(0, v.GetUpper() - v.GetPageSize())));
                     return false;
                 });
                 break;
