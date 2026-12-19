@@ -83,6 +83,23 @@ jobs:
           # The seek bar, played and not, is seen on the page: 3:1 as drawn.
           python3 scripts/contrast-at.py artifacts/linux/watch-en-light.png 3 250,735:250,712 850,735:850,712
           python3 scripts/contrast-at.py artifacts/linux/watch-ar-dark.png 3 420,735:420,712 1080,735:1080,712
+      - name: Slow first open (the video is held 18 s; the page shows it is starting, then it plays)
+        env:
+          AUN_DEMO_TODAY: "2026-11-21"
+          AUN_DEMO_SLOW_OPEN: "18000"
+          AUN_EXPECT_CAPTION: "1"
+          GDK_BACKEND: x11
+          GSK_RENDERER: cairo
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          export AUN_FIXTURE_MEDIA=$PWD/tests/fixtures/watch
+          for lang in en ar; do for theme in dark light; do
+            name=watch-starting-$lang-$theme
+            # The frame is taken while the open is held; by 30 s the video has played with its captions.
+            AUN_SHOT_AFTER=10 AUN_EXIT_AFTER=30 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" scripts/linux-scenario.sh "$lang" "$theme" watch:fixture "$name" artifacts/linux 2>&1 | tee "artifacts/linux/$name.log" || true
+          done; done
+          grep -h 'AUTOMATION' artifacts/linux/watch-starting-*.log
+          test "$(cat artifacts/linux/watch-starting-*.log | grep -c 'RESULT PASS')" = 4
       - name: Review frames (demo catalog with title cards; the watch frames from the fixture runs)
         env:
           AUN_DEMO_TODAY: "2026-11-21"  # one demo "today" for every frame (DemoClock)

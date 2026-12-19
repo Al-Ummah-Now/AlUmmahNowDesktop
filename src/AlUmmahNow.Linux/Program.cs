@@ -37,6 +37,9 @@ const string Css = """
     .viewer-category-art { background-color: #143e4e; color: #f7f1e8; font-size: 34px; border-radius: 8px; }
     .shorts-channel { color: #f7f1e8; font-size: 14px; }
     .caption-overlay { background-color: rgba(9,48,65,0.82); color: #f7f1e8; padding: 6px 14px; border-radius: 6px; font-size: 20px; }
+    /* Over the black video surface in both modes: parchment text, the gold ring. */
+    .player-starting { color: #f7f1e8; font-size: 16px; }
+    .player-starting spinner { color: @fanous_primary; }
     /* Not gold in light mode, where it is under 3:1 on the page: the registry's accent is darker there. */
     scale > trough { background-color: alpha(currentColor, 0.55); }
     scale > trough > highlight, scale > trough > slider { background-color: @fanous_accent; }

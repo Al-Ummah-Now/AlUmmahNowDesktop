@@ -15,6 +15,7 @@ public sealed class GstMediaPlayer : IMediaPlayer
     private bool _wantPlaying;
     private bool _open;
     private PlayerState _state = PlayerState.Idle;
+    private int _opens;
 
     public GstMediaPlayer()
     {
@@ -63,6 +64,19 @@ public sealed class GstMediaPlayer : IMediaPlayer
         _wantPlaying = autoPlay;
         Position = startPosition;
         SetState(PlayerState.Loading);
+        var open = ++_opens;
+        if (open == 1 && AlUmmahNow.App.Demo.DemoHooks.SlowOpenMs is > 0 and var hold)
+        {
+            // CI's slow-start scene: the first open waits as a slow media stack would, without holding the main loop.
+            Log.For("player").Info($"Slow open held {hold}ms");
+            GLib.Functions.TimeoutAdd(0, (uint)hold, () =>
+            {
+                if (_opens == open) _playbin.SetState(Gst.State.Paused);
+                return false;
+            });
+            return;
+        }
+
         _playbin.SetState(Gst.State.Paused);
     }
 

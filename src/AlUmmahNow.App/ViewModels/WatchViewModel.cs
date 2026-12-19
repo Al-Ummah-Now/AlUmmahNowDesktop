@@ -35,6 +35,8 @@ namespace AlUmmahNow.App.ViewModels
         private readonly Localizer _localizer;
         private IReadOnlyList<Cue> _cues = Array.Empty<Cue>();
         private Cue? _activeCue;
+        // No caption over a video that has not opened yet: a line of text over the starting ring looks broken.
+        private bool _showsCaptions;
         private int _subtitleRequest;
         private bool _isDisposed;
 
@@ -282,6 +284,12 @@ namespace AlUmmahNow.App.ViewModels
             IsPlaying = _player.State == PlayerState.Playing;
             PlaybackFailed = _player.State == PlayerState.Failed;
             IsStarting = _player.State == PlayerState.Loading;
+            var showsCaptions = _player.State is PlayerState.Playing or PlayerState.Paused or PlayerState.Ended;
+            if (showsCaptions != _showsCaptions)
+            {
+                _showsCaptions = showsCaptions;
+                UpdateTimedText(_player.Position);
+            }
             _session.SetPlayback(_player.State, _player.Position, _player.Rate);
         }
 
@@ -294,7 +302,7 @@ namespace AlUmmahNow.App.ViewModels
 
         private void UpdateTimedText(double position)
         {
-            SetActiveCue(WebVtt.At(_cues, position));
+            SetActiveCue(_showsCaptions ? WebVtt.At(_cues, position) : null);
             CurrentChapter = Video?.Chapters.FirstOrDefault(c => position >= c.Start && position < c.End);
         }
 
