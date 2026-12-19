@@ -69,6 +69,9 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: Install-WindowsFeature Server-Media-Foundation | Format-List
+      - name: Keep the Storage Service from running during the scenes
+        shell: pwsh
+        run: ./scripts/quiet-storage-service.ps1
       - name: Build and pack 1.0.1, 1.0.2 and 1.0.3
         run: |
           for n in 1 2 3; do
