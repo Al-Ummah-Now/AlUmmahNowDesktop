@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Demo;
+using AlUmmahNow.Studio.Encode;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
 using Xunit;
@@ -311,5 +314,80 @@ public sealed class UploadHoldTests : IDisposable
         var path = Path.Combine(_dir, "hold.json");
         File.WriteAllText(path, "{not json");
         Assert.False(new QueueHold(path).IsOn);
+    }
+
+    /// <summary>A rung encoder that stays on a file until it is let go, and says which files it began.</summary>
+    private sealed class HeldEncoder : IRungEncoder
+    {
+        public readonly ConcurrentQueue<string> Began = new();
+        private readonly ConcurrentDictionary<string, TaskCompletionSource> _finish = new();
+
+        public TaskCompletionSource For(string file) => _finish.GetOrAdd(file, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+
+        public bool HasBegun(string file) => Began.Contains(file);
+
+        public async Task EncodeAsync(string source, string output, HlsRung rung, MediaSourceInfo info, IProgress<double> progress, CancellationToken cancellationToken)
+        {
+            var file = Path.GetFileName(source);
+            if (!Began.Contains(file)) Began.Enqueue(file);
+            await For(file).Task.WaitAsync(cancellationToken);
+            File.WriteAllBytes(output, new byte[] { 0 });
+        }
+    }
+
+    private PreEncodeCoordinator PreEncoderOf(IRungEncoder encoder)
+    {
+        var media = new DemoRenditionPackaging();
+        return new PreEncodeCoordinator(() => new LocalRenditionJob(media, encoder, media, new DemoStudioServices())
+        {
+            ConfigureUploader = u =>
+            {
+                u.Read = _ => new byte[] { 0, 0, 0, 0, 0, 0, 0, 0 };
+                u.Pause = (_, _) => Task.CompletedTask;
+            },
+        }, Path.Combine(_dir, "work"));
+    }
+
+    private static async Task Until(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
+        Assert.True(condition());
+    }
+
+    /// <summary>
+    /// The owner's case: files that are encoded on this computer, one encode at a time. Two are sending; the first one's
+    /// encode runs and the second one's waits for its turn. Pause new uploads: when the first encode ends, the second must
+    /// not begin.
+    /// </summary>
+    [Fact]
+    public async Task PauseNewUploadsStartsNoNewEncode()
+    {
+        var (_, vm) = await CreateAsync();
+        var encoder = new HeldEncoder();
+        var pre = PreEncoderOf(encoder);
+        vm.PreEncoder = pre;
+        pre.MaxRunning = 1;
+        vm.PreEncode = true;
+        vm.AddFiles(new[] { Video("a.mp4"), Video("b.mp4"), Video("c.mp4") });
+        Assert.Equal(3, vm.Start());
+        var service = _services.Last();
+        service.Set("up1", UploadPhase.Uploading, 40, "v1");
+        service.Set("up2", UploadPhase.Uploading, 30, "v2");
+        vm.Tick();
+        await Until(() => encoder.HasBegun("a.mp4"));
+        Assert.True(pre.StatusOf("up2")?.Waiting);
+
+        vm.PauseNewUploads();
+        // The running encode finishes
+        encoder.For("a.mp4").SetResult();
+        await Until(() => pre.StatusOf("up1")?.Outcome != null);
+        service.Set("up1", UploadPhase.Uploading, 60, "v1");
+        vm.Tick();
+        await Task.Delay(200);
+
+        Assert.False(encoder.HasBegun("b.mp4"), "an encode began after Pause new uploads");
+        Assert.True(pre.StatusOf("up2")?.Waiting);
+        encoder.For("b.mp4").TrySetResult();
+        encoder.For("c.mp4").TrySetResult();
     }
 }
