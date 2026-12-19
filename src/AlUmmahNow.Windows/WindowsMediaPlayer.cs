@@ -100,7 +100,7 @@ public sealed class WindowsMediaPlayer : IMediaPlayer, INativePlayback
         {
             _attaching = surface;
             // The native player is made on the lane; the surface takes it on the UI thread once it is there.
-            _lane.Run(EnsurePlayer).ContinueWith(made => _ui.TryEnqueue(() =>
+            _lane.Run(() => { EnsurePlayer(); }).ContinueWith(made => _ui.TryEnqueue(() =>
             {
                 if (!ReferenceEquals(_attaching, surface) || !surface.IsLoaded) return;
                 if (made.Exception?.GetBaseException() is { } failure)
