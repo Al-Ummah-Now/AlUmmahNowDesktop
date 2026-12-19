@@ -742,7 +742,7 @@ public sealed class VideosPage
             if (empty)
             {
                 var remove = Gtk.Button.NewWithLabel(_l["studio.upload.remove"]);
-                remove.AddCssClass("flat");
+                remove.AddCssClass("secondary");
                 Ui.Named(remove, _l["studio.upload.remove"] + ": " + s.Text);
                 remove.OnClicked += (_, _) =>
                 {
