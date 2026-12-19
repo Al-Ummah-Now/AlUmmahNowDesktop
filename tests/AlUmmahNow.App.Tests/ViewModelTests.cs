@@ -146,6 +146,24 @@ public class WatchViewModelTests
         Assert.Equal(("https://cdn/v/360p/v.m3u8", 42d, false), p.Opened[^1]);
     }
 
+    [Fact]
+    public async Task No_caption_shows_over_a_video_that_is_still_starting()
+    {
+        var (vm, p, _, _) = Make("en");
+        await vm.LoadAsync("v");
+        p.Set(PlayerState.Loading);
+        p.Tick(1);
+        Assert.True(vm.IsStarting);
+        Assert.Equal("", vm.Caption);
+
+        p.Set(PlayerState.Playing);
+        Assert.Equal("Hello", vm.Caption);
+
+        // A video that fails never shows the caption it stopped on
+        p.Set(PlayerState.Failed);
+        Assert.Equal("", vm.Caption);
+    }
+
     [Theory]
     [InlineData("ar", "مرحبا")]
     [InlineData("en", "Hello")]

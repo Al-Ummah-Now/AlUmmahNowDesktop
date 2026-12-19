@@ -694,6 +694,21 @@ public sealed partial class MainWindow
         captionBox.Append(caption);
         captionBox.Append(credit);
         overlay.AddOverlay(captionBox);
+
+        // While the video opens (a slow media stack can take many seconds): a ring and a line, on the black surface.
+        var spinner = Gtk.Spinner.New();
+        spinner.SetSizeRequest(48, 48);
+        spinner.SetHalign(Gtk.Align.Center);
+        var startingText = Gtk.Label.New(_localizer["player.starting"]);
+        var starting = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
+        starting.SetHalign(Gtk.Align.Center);
+        starting.SetValign(Gtk.Align.Center);
+        starting.AddCssClass("player-starting");
+        starting.Append(spinner);
+        starting.Append(startingText);
+        starting.SetVisible(vm.IsStarting);
+        spinner.SetSpinning(vm.IsStarting);
+        overlay.AddOverlay(starting);
         if (shorts)
         {
             var portrait = Gtk.AspectFrame.New(0.5f, 0.5f, 9f / 16f, false);
@@ -824,6 +839,8 @@ public sealed partial class MainWindow
                 else captionBox.SetDirection(Gtk.TextDirection.None);
             }
             captionBox.SetVisible(vm.Caption.Length > 0 || vm.CaptionCredit != null);
+            starting.SetVisible(vm.IsStarting);
+            spinner.SetSpinning(vm.IsStarting);
             chapter.SetText(vm.CurrentChapter?.Title.For(_localizer.Language) ?? "");
             time.SetText(_localizer.Duration(vm.Position) + " / " + _localizer.Duration(vm.Duration));
             play.SetIconName(vm.IsPlaying ? "aun-media-playback-pause-symbolic" : "aun-media-playback-start-symbolic");

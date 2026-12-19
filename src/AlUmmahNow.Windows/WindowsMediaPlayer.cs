@@ -362,6 +362,9 @@ public sealed class WindowsMediaPlayer : IMediaPlayer, INativePlayback
         }), TaskScheduler.Default);
     }
 
+    /// <summary>Work for the system media controls: on the player's lane, after what the player was asked before it.</summary>
+    internal void OnLane(Action work, string what) => Native(work, what);
+
     private void Native(Action work, string what) => _lane.Run(work).ContinueWith(t =>
     {
         if (t.Exception?.GetBaseException() is { } error) Log.For("player").Warn($"Could not {what}", error);
@@ -383,6 +386,11 @@ public sealed class WindowsMediaPlayer : IMediaPlayer, INativePlayback
 
 
 /// <summary>System Media Transport Controls: media keys and the Windows volume flyout.</summary>
+/// <summary>
+/// The system media transport controls (keyboard media keys, the lock screen and the volume flyout). Like the
+/// player itself, every call into them is made on the player's lane, never on the UI thread: on a busy media stack
+/// they block as the player does. Only the lane touches <see cref="_smtc"/> and <see cref="_metadata"/>.
+/// </summary>
 public sealed class SmtcSession : IMediaSession
 {
     private global::Windows.Media.SystemMediaTransportControls? _smtc;
@@ -421,8 +429,11 @@ public sealed class SmtcSession : IMediaSession
     public void SetMetadata(string title, string artist, string? artworkUrl, double duration)
     {
         // Metadata arrives before Open and before the first surface loads.
-        _metadata = (title, artist, artworkUrl);
-        if (_player.CreatedPlayer is { } player) ApplyMetadata(GetControls(player));
+        _player.OnLane(() =>
+        {
+            _metadata = (title, artist, artworkUrl);
+            if (_player.CreatedPlayer is { } player) ApplyMetadata(GetControls(player));
+        }, "show the video in the system media controls");
     }
 
     private (string Title, string Artist, string? Artwork)? _metadata;
@@ -444,7 +455,10 @@ public sealed class SmtcSession : IMediaSession
         updater.Update();
     }
 
-    public void SetPlayback(PlayerState state, double position, double rate)
+    public void SetPlayback(PlayerState state, double position, double rate) =>
+        _player.OnLane(() => ApplyPlayback(state), "tell the system media controls the playback state");
+
+    private void ApplyPlayback(PlayerState state)
     {
         if (_player.CreatedPlayer is not { } player) return;
         var isNew = _smtc == null;
@@ -459,7 +473,9 @@ public sealed class SmtcSession : IMediaSession
         };
     }
 
-    public void Clear()
+    public void Clear() => _player.OnLane(ClearControls, "clear the system media controls");
+
+    private void ClearControls()
     {
         _metadata = null;
         if (_smtc == null) return;
