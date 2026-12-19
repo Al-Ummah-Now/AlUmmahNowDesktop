@@ -21,7 +21,11 @@ public sealed class ViewerMediaStartupTests
             .Single(method => method.Identifier.ValueText == "WindowsMediaPlayer");
         Assert.DoesNotContain(constructor.DescendantNodes().OfType<ObjectCreationExpressionSyntax>(),
             creation => creation.Type.ToString() is "MediaPlayer" or "MediaPlayerElement");
-        Assert.Contains(constructor.DescendantNodes().OfType<ObjectCreationExpressionSyntax>(),
-            creation => creation.Type.ToString() == "Lazy<MediaPlayer>");
+        // The player is made on first use, on the playback lane, never at launch or on the UI thread.
+        var creators = adapter.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Where(method => method.DescendantNodes().OfType<ObjectCreationExpressionSyntax>()
+                .Any(creation => creation.Type.ToString() == "MediaPlayer"))
+            .Select(method => method.Identifier.ValueText);
+        Assert.Equal(new[] { "EnsurePlayer" }, creators);
     }
 }
