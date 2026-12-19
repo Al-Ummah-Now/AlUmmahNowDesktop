@@ -259,7 +259,7 @@ public sealed class SettingsPage
             tag.AddCssClass("caption");
             text.Append(tag);
             row.Append(text);
-            var button = Ui.Button(_l["auth.signOut"], () => _ = signOut(account), "flat");
+            var button = Ui.QuietButton(_l["auth.signOut"], () => _ = signOut(account));
             button.AddCssClass("danger");
             Ui.Named(button, _l.Format("studio.shell.signOutOf", r.Name));
             button.SetValign(Gtk.Align.Center);
