@@ -23,6 +23,8 @@ public class PlaybackStartupTests
 
         public int ThreadId { get; } = Environment.CurrentManagedThreadId;
         public SerialLane Lane { get; } = new();
+        /// <summary>The virtual time a parked native call waits for, or null when none is parked.</summary>
+        public Func<long?> NativeWaitsUntil { get; set; } = () => null;
         public long Now => Interlocked.Read(ref _now);
         public long LongestTurnMs { get; private set; }
 
@@ -38,9 +40,13 @@ public class PlaybackStartupTests
                 startup.Tick();
                 LongestTurnMs = Math.Max(LongestTurnMs, turn.ElapsedMilliseconds);
                 at?.Invoke(Now);
+                // The clock moves only once the lane has caught up: idle, or parked on a time still ahead. A call
+                // whose time has come must return first, so a cold or busy worker cannot fall virtual seconds behind.
+                var fence = Lane.Run(() => { });
+                var caughtUp = Stopwatch.StartNew();
+                while (!fence.IsCompleted && !(NativeWaitsUntil() is { } parkedUntil && Now < parkedUntil)
+                       && caughtUp.ElapsedMilliseconds < 5000) Thread.Sleep(1);
                 Interlocked.Add(ref _now, 250);
-                // Gives the lane's worker time to run: virtual seconds pass much faster than real ones.
-                Thread.Sleep(2);
             }
 
             Settle();
@@ -64,6 +70,8 @@ public class PlaybackStartupTests
         public int Plays;
         public int Releases;
         public readonly ConcurrentBag<int> Threads = new();
+        private long _waitsUntil = -1;
+        public long? WaitsUntil => Interlocked.Read(ref _waitsUntil) is var until and >= 0 ? until : null;
 
         public void Assign(PlaybackAttempt attempt)
         {
@@ -90,7 +98,15 @@ public class PlaybackStartupTests
             // Waits for the virtual clock, but never more than two real seconds: a call made on the UI thread (where
             // the clock cannot move) then shows as a two-second turn instead of a hung test.
             var real = Stopwatch.StartNew();
-            while (ui.Now < until && real.ElapsedMilliseconds < 2000) Thread.Sleep(1);
+            Interlocked.Exchange(ref _waitsUntil, until);
+            try
+            {
+                while (ui.Now < until && real.ElapsedMilliseconds < 2000) Thread.Sleep(1);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _waitsUntil, -1);
+            }
         }
     }
 
@@ -98,6 +114,7 @@ public class PlaybackStartupTests
     {
         var ui = new Ui();
         var native = new SlowNative(ui);
+        ui.NativeWaitsUntil = () => native.WaitsUntil;
         var startup = new PlaybackStartup(native, ui.Lane, ui.Post, () => ui.Now);
         var failures = new List<Exception>();
         startup.Failed += (_, error) => failures.Add(error);
