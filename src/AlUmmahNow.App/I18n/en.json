@@ -137,6 +137,7 @@
   "player.subtitles.off": "Off",
   "player.chapters": "Chapters",
   "player.error": "This video can't be played right now.",
+  "player.starting": "Starting the video…",
   "settings.language": "Language",
   "settings.language.en": "English",
   "settings.language.ar": "العربية",

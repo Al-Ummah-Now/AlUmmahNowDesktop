@@ -52,6 +52,8 @@ namespace AlUmmahNow.App.Demo
         public static string? UpdateScene => V("AUN_DEMO_UPDATE");
         public static string? UpdateAnswer => V("AUN_DEMO_UPDATE_ANSWER");
         public static bool ExpectNoCaption => V("AUN_EXPECT_CAPTION") == "0";
+        /// <summary>CI holds the first video open this long, as a busy media stack did, to show and check a slow start.</summary>
+        public static int SlowOpenMs => int.TryParse(V("AUN_DEMO_SLOW_OPEN"), out var ms) && ms > 0 ? ms : 0;
         public static bool ExpectHighContrast => V("AUN_EXPECT_HIGH_CONTRAST") == "1";
 
         /// <summary>Studio: a folder of real whisper models for on-device transcription in CI.</summary>
@@ -140,6 +142,7 @@ namespace AlUmmahNow.App.Demo
         public static string? UpdateScene => null;
         public static string? UpdateAnswer => null;
         public static bool ExpectNoCaption => false;
+        public static int SlowOpenMs => 0;
         public static bool ExpectHighContrast => false;
         public static string? ModelsDir => null;
         public static bool RealMedia => false;

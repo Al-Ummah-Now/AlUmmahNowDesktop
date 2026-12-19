@@ -50,6 +50,8 @@ namespace AlUmmahNow.App.ViewModels
         [ObservableProperty] private double _speed = 1.0;
         [ObservableProperty] private bool _isPlaying;
         [ObservableProperty] private bool _playbackFailed;
+        /// <summary>The player is opening the video: the page shows that it is on its way.</summary>
+        [ObservableProperty] private bool _isStarting;
 
         public WatchViewModel(ICatalogClient catalog, IMediaPlayer player, IMediaSession session, Localizer localizer)
         {
@@ -279,6 +281,7 @@ namespace AlUmmahNow.App.ViewModels
         {
             IsPlaying = _player.State == PlayerState.Playing;
             PlaybackFailed = _player.State == PlayerState.Failed;
+            IsStarting = _player.State == PlayerState.Loading;
             _session.SetPlayback(_player.State, _player.Position, _player.Rate);
         }
 

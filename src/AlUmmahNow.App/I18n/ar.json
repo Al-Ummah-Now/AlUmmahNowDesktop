@@ -137,6 +137,7 @@
   "player.subtitles.off": "إيقاف",
   "player.chapters": "الفصول",
   "player.error": "تعذّر تشغيل هذا المرئي حالياً.",
+  "player.starting": "جارٍ تشغيل المرئي…",
   "settings.language": "اللغة",
   "settings.language.en": "English",
   "settings.language.ar": "العربية",

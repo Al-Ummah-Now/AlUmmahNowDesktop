@@ -217,8 +217,13 @@ public sealed partial class App : Application
             bool WaitingDuringPlayback() => furthest > 2 && IsBusy() && updates.View.Stage == UpdateStage.Waiting;
             var sample = _sampleTimer = ui.CreateTimer();
             sample.Interval = TimeSpan.FromMilliseconds(200);
+            // The longest the UI thread went without a turn while a video was starting (CI's slow-start scene).
+            long lastTick = 0, startingGap = 0;
             sample.Tick += (_, _) =>
             {
+                var now = Environment.TickCount64;
+                if (lastTick > 0 && shell.Watch?.IsStarting == true) startingGap = Math.Max(startingGap, now - lastTick - 200);
+                lastTick = now;
                 if (shell.Watch is { } w)
                 {
                     furthest = Math.Max(furthest, w.Position);
@@ -256,6 +261,7 @@ public sealed partial class App : Application
                     && (automation != "notifications-badge" || shell.NotificationsVisible)
                     && (automation != "notifications-open" || shell.NotificationsInboxLoaded)
                     && (!DemoHooks.ExpectHighContrast || (SystemBrushes.IsHighContrast && looked > 0));
+                if (DemoHooks.SlowOpenMs > 0) pass = pass && startingGap < 1000;
                 var mediaPlayerCreated = player.CreatedPlayer != null;
                 if (automation == "home") pass = pass && !mediaPlayerCreated;
                 if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
@@ -264,7 +270,7 @@ public sealed partial class App : Application
                 var resultPath = DemoHooks.Result ?? "aun-result.txt";
                 if (player.StartupTrace is { Length: > 0 } trace) File.WriteAllText(resultPath + ".media.txt", trace);
                 File.WriteAllText(resultPath,
-                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole}{notificationLine} RESULT {(pass ? "PASS" : "FAIL")}");
+                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole}{notificationLine}{(DemoHooks.SlowOpenMs > 0 ? $" startingGapMs={startingGap}" : "")} RESULT {(pass ? "PASS" : "FAIL")}");
                 player.Stop();
                 Exit();
             };

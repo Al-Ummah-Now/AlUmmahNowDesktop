@@ -85,6 +85,24 @@ jobs:
             if (-not (Select-String -Quiet "core=\d+\.\d+\.\d+" "artifacts/windows/$n.txt")) { throw "$n did not load the Rust core" }
             if (Test-Path "artifacts/windows/$n.txt.hang.txt") { throw "$n did not exit" }
           }
+      - name: Slow first open (Windows holds the video 18 s; the page shows it is starting, stays responsive, then plays)
+        env:
+          AUN_DEMO_TODAY: "2026-11-21"
+          AUN_DEMO_SLOW_OPEN: "18000"
+          AUN_EXPECT_CAPTION: "1"
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "src/AlUmmahNow.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNow.exe"
+          $env:AUN_FIXTURE_MEDIA = (Resolve-Path tests/fixtures/watch).Path
+          $out = (Resolve-Path artifacts/windows).Path
+          $failed = @()
+          foreach ($lang in "en","ar") { foreach ($theme in "dark","light") {
+            $name = "watch-starting-$lang-$theme"
+            # The frame is taken 8 s in, while the open is held; playback must still advance by 34 s.
+            ./scripts/windows-scenario.ps1 $exe $lang $theme "watch:fixture" $name $out 8 34
+            if (-not (Select-String -Quiet "startingGapMs=\d+ RESULT PASS" "$out/$name.txt")) { $failed += $name }
+          } }
+          if ($failed.Count -gt 0) { throw "failed: $failed" }
       - name: Review frames (demo catalog with title cards; the watch frames from the fixture runs)
         env:
           AUN_DEMO_TODAY: "2026-11-21"  # one demo "today" for every frame (DemoClock)
