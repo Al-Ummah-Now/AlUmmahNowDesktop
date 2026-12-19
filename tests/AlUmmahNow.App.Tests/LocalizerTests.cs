@@ -264,4 +264,14 @@ public sealed class FanousThemeTests
         var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
         Assert.Equal(expected, new Localizer("ar").RelativeTime(now.AddHours(hours).AddMinutes(minutes), now));
     }
+
+    [Theory]
+    [InlineData("ar", "\u2068٠:١٥\u2069\u200E / \u2068٠:٤٠\u2069")]
+    [InlineData("en", "\u20680:15\u2069\u200E / \u20680:40\u2069")]
+    public void The_player_clock_reads_position_then_duration_even_where_isolates_are_ignored(string language, string expected)
+    {
+        // The left-to-right mark after the position keeps the slash left to right between two Arabic-Indic
+        // numbers; without it WinUI showed «٠:٤٠ / ٠:١٥».
+        Assert.Equal(expected, new Localizer(language).PlayerClock(15, 40));
+    }
 }

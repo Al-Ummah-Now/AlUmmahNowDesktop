@@ -781,7 +781,7 @@ public sealed partial class Shell
             starting.Visibility = vm.IsStarting ? Visibility.Visible : Visibility.Collapsed;
             ring.IsActive = vm.IsStarting;
             chapter.Text = vm.CurrentChapter?.Title.For(_localizer.Language) ?? "";
-            time.Text = _localizer.Duration(vm.Position) + " / " + _localizer.Duration(vm.Duration);
+            time.Text = _localizer.PlayerClock(vm.Position, vm.Duration);
             ((FontIcon)play.Content).Glyph = vm.IsPlaying ? "" : "";
             AutomationName(play, _localizer[vm.IsPlaying ? "player.pause" : "player.play"]);
             if (speeds.IndexOf(vm.Speed) is var at && at >= 0 && speed.SelectedIndex != at) speed.SelectedIndex = at;
