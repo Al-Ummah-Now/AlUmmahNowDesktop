@@ -26,14 +26,14 @@ namespace AlUmmahNow.App.Demo
                 [Prayer.Isha] = 18 * 60 + 25,
             });
 
-        /// <summary>The provider's two months the frames need: Jumada II 1448 (30 days from 10 November 2026), then Rajab.</summary>
+        /// <summary>The provider's two months the frames need: Umm al-Qura's Jumada II 1448 (29 days from 11 November 2026), then Rajab.</summary>
         public static HijriDate? Hijri(DateTime day)
         {
-            var index = (day.Date - new DateTime(2026, 11, 10)).Days;
+            var index = (day.Date - new DateTime(2026, 11, 11)).Days;
             return index switch
             {
-                >= 0 and < 30 => new HijriDate(index + 1, 6, 1448),
-                >= 30 and < 59 => new HijriDate(index - 29, 7, 1448),
+                >= 0 and < 29 => new HijriDate(index + 1, 6, 1448),
+                >= 29 and < 59 => new HijriDate(index - 28, 7, 1448),
                 _ => (HijriDate?)null,
             };
         }

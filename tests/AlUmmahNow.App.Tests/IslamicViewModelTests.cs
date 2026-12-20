@@ -65,8 +65,8 @@ public class IslamicViewModelTests
     public void A_video_has_the_hijri_date_of_its_own_day()
     {
         var published = new DateTimeOffset(2026, 11, 17, 12, 0, 0, TimeSpan.Zero);
-        Assert.Equal("17 November 2026 \u00B7 8 Jumada II 1448 AH", Bare(Make("en").VideoDate(published)!));
-        Assert.Equal("١٧ نوفمبر ٢٠٢٦\u060C ٨ جمادى الآخرة ١٤٤٨ هـ", Bare(Make("ar").VideoDate(published)!));
+        Assert.Equal("17 November 2026 \u00B7 7 Jumada II 1448 AH", Bare(Make("en").VideoDate(published)!));
+        Assert.Equal("١٧ نوفمبر ٢٠٢٦\u060C ٧ جمادى الآخرة ١٤٤٨ هـ", Bare(Make("ar").VideoDate(published)!));
         Assert.Null(Make("en").VideoDate(null));
         // No month from the provider: the date alone, never a guess
         Assert.Equal("1 January 2020", Bare(Make("en").VideoDate(new DateTimeOffset(2020, 1, 1, 12, 0, 0, TimeSpan.Zero))!));
