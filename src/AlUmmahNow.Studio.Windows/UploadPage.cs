@@ -8,6 +8,7 @@ using AlUmmahNow.Studio.Demo;
 #endif
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
+using AlUmmahNow.Studio.Videos;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -762,7 +763,7 @@ internal sealed class UploadPage
 
     private void RenderError()
     {
-        Ui.Show(_error, _vm.ErrorKey is { } k ? _l[k] : null);
+        Ui.Show(_error, _vm.ErrorKey is { } k ? VideoTitleText.Show(_l, k) : null);
     }
 
     private void RenderWatching()
@@ -910,7 +911,12 @@ internal sealed class UploadPage
             var title = new TextBox { Text = plan.Title, PlaceholderText = l["studio.upload.titleEn"] };
             AutomationProperties.SetName(title, l.Format("studio.upload.titleFor", Localizer.IsolateFileName(file)));
             // A TextBox tells of its text later: the planned title it was given is not taken as the file's own
-            title.TextChanged += (_, _) => Edit(StagedField.TitleEn, title.Text);
+            var titleProblem = Ui.TitleProblem(l, plan.Title);
+            title.TextChanged += (_, _) =>
+            {
+                Edit(StagedField.TitleEn, title.Text);
+                Ui.Status(titleProblem, VideoTitleText.Problem(l, title.Text));
+            };
             var meta = new TextBlock
             {
                 TextReadingOrder = TextReadingOrder.UseFlowDirection,
@@ -920,6 +926,7 @@ internal sealed class UploadPage
             }.Dim(0.8);
             var text = new StackPanel { Spacing = 4 };
             text.Children.Add(title);
+            text.Children.Add(titleProblem);
             text.Children.Add(meta);
             // What was found beside the file, its metadata's values and whether it was uploaded before
             foreach (var line in StagedText.Lines(l, plan, vm.Playlists))
@@ -970,8 +977,14 @@ internal sealed class UploadPage
             TitleAr = new TextBox { Header = l["studio.upload.titlePatternAr"], Text = plan.TitleAr, FlowDirection = FlowDirection.RightToLeft };
             AutomationProperties.SetName(TitleAr, l.Format("studio.upload.titleArFor", Localizer.IsolateFileName(file)));
             AutomationProperties.SetAutomationId(TitleAr, "StagedTitleAr");
-            TitleAr.TextChanged += (_, _) => Edit(StagedField.TitleAr, TitleAr.Text);
+            var titleArProblem = Ui.TitleProblem(l, plan.TitleAr);
+            TitleAr.TextChanged += (_, _) =>
+            {
+                Edit(StagedField.TitleAr, TitleAr.Text);
+                Ui.Status(titleArProblem, VideoTitleText.Problem(l, TitleAr.Text));
+            };
             details.Children.Add(TitleAr);
+            details.Children.Add(titleArProblem);
             DescriptionEn = Description(l["studio.upload.descriptionEn"], plan.Description, FlowDirection.LeftToRight, StagedField.DescriptionEn);
             details.Children.Add(DescriptionEn);
             details.Children.Add(Description(l["studio.upload.descriptionAr"], plan.DescriptionAr, FlowDirection.RightToLeft, StagedField.DescriptionAr));
@@ -1022,6 +1035,8 @@ internal sealed class UploadPage
             AutomationProperties.SetAutomationId(Details, "StagedDetails");
             Details.Expanding += (_, _) => ShowFrames();
             Root.Children.Add(Details);
+            // What keeps the upload from starting is in sight
+            if (VideoTitle.IsTooLong(plan.TitleAr)) Details.IsExpanded = true;
             RenderThumbnail();
         }
 
@@ -1346,7 +1361,7 @@ internal sealed class UploadPage
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : l.Format(pre.LabelKey, l.Number(pre.Percent));
             var transcribe = _page._vm.TranscribeStatusOf(_id) is { } t ? l.Format(t.LabelKey, l.Number(t.Percent)) : null;
-            _status.Text = l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText, transcribe);
+            _status.Text = item.Phase == UploadPhase.Failed && item.Error?.Contains(VideoTitle.TooLongCode, StringComparison.Ordinal) == true ? l.Join(phase, VideoTitleText.TooLong(l)) : l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText, transcribe);
             AutomationProperties.SetName(_bar, l.Join(Localizer.Isolate(item.Title), phase));
             var preRunning = pre is { IsRunning: true };
             if (_phase == item.Phase && _preRunning == preRunning && _held == held) return;
@@ -1403,7 +1418,7 @@ internal sealed class UploadPage
             b.Click += (_, _) => Ui.Observe(async () =>
             {
                 if (_page._root() is not { } root) return;
-                if (await Confirm.AskAsync(root, _page._direction, l.Format("studio.upload.cancelTitle", Localizer.Isolate(item.Title)), l["studio.upload.cancelBody"], l["studio.upload.cancelConfirm"], l["studio.upload.keepUploading"]))
+                if (await Confirm.AskAsync(root, _page._direction, l.Format("studio.upload.cancelTitle", Localizer.Isolate(VideoTitle.Short(item.Title))), l["studio.upload.cancelBody"], l["studio.upload.cancelConfirm"], l["studio.upload.keepUploading"]))
                 {
                     await _page._vm.CancelAsync(_id);
                 }

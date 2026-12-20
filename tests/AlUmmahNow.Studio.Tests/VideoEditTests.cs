@@ -249,6 +249,29 @@ public sealed class VideoEditTests : IDisposable
     }
 
     [Fact]
+    public async Task ALongTitleIsSavedWholeAndOneOverTheCapIsRefused()
+    {
+        using var vm = await EditorAsync();
+        vm.TitleEn = new string('x', VideoTitle.Max + 1);
+        Assert.True(vm.TitleIsTooLong);
+        Assert.False(vm.CanSave);
+        Assert.False(await vm.SaveAsync());
+        Assert.Equal(VideoTitleText.TooLong(new Localizer("ar")), vm.Feedback!.Text.Show(new Localizer("ar")));
+        Assert.Empty(_server.Calls("PUT /v1/api/videos/v1"));
+
+        vm.TitleEn = new string('x', 101);
+        vm.TitleAr = VideoTitleTests.LongArabic;
+        Assert.True(vm.CanSave);
+        // The server's own refusal reads the same
+        _server.On("PUT /v1/api/videos/v1", 400, """{"success":false,"code":"title_too_long"}""");
+        Assert.False(await vm.SaveAsync());
+        Assert.Equal(VideoTitleText.TooLongKey, vm.Feedback!.Text.Key);
+        var sent = JsonDocument.Parse(_server.Calls("PUT /v1/api/videos/v1").Single().Text).RootElement.GetProperty("titleLocalized");
+        Assert.Equal(new string('x', 101), sent.GetProperty("en").GetString());
+        Assert.Equal(VideoTitleTests.LongArabic, sent.GetProperty("ar").GetString());
+    }
+
+    [Fact]
     public async Task BackAsksBeforeDiscarding()
     {
         using var vm = await EditorAsync();

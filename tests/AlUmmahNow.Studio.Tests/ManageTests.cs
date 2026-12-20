@@ -224,6 +224,15 @@ public sealed class VideosViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task ATitleTheServerFindsTooLongSaysSo()
+    {
+        _t.Responses["put_VideoUpdate"] = _ => throw StudioApiException.FromServer("no", 400, VideoTitle.TooLongCode);
+        var vm = await CreateAsync();
+        Assert.False(await vm.SaveAsync("v1", new VideoChanges { Title = "x" }));
+        Assert.Equal(VideoTitleText.TooLongKey, vm.ErrorKey);
+    }
+
+    [Fact]
     public async Task ForbiddenEditsSayWhy()
     {
         _t.Responses["put_VideoUpdate"] = _ => throw new StudioApiException("no", 403);

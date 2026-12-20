@@ -119,6 +119,9 @@ public sealed class PlannedUpload
 
     /// <summary>The title the server keeps as the video's title (web primaryText): English, else Arabic.</summary>
     public string PrimaryTitle => Title.Trim().Length > 0 ? Title.Trim() : TitleAr.Trim();
+
+    /// <summary>A title is over the cap: the file's row says so, and it is not uploaded until the title is shorter.</summary>
+    public bool TitleIsTooLong => VideoTitle.IsTooLong(Title) || VideoTitle.IsTooLong(TitleAr);
     public List<string> Tags { get; set; } = new();
     public List<string> PlaylistIds { get; set; } = new();
     public DateTimeOffset? PublishAt { get; set; }
@@ -195,7 +198,6 @@ public sealed record FileCheck(FileCheckState State, FileFingerprint? Fingerprin
 public static class TitlePatterns
 {
     public const string Default = "{filename}";
-    public const int MaxTitleLength = 100;
 
     private static readonly Regex Token = new(@"\{(filename|n|date)\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -212,23 +214,7 @@ public static class TitlePatterns
         });
         title = Regex.Replace(title, @"\s+", " ").Trim();
         if (title.Length == 0) title = Path.GetFileNameWithoutExtension(filePath);
-        return Truncate(title, MaxTitleLength);
-    }
-
-    /// <summary>Cuts at a text-element boundary so a combining mark or emoji is never split.</summary>
-    public static string Truncate(string text, int max)
-    {
-        if (text.Length <= max) return text;
-        var e = StringInfo.GetTextElementEnumerator(text);
-        var sb = new StringBuilder();
-        while (e.MoveNext())
-        {
-            var el = e.GetTextElement();
-            if (sb.Length + el.Length > max) break;
-            sb.Append(el);
-        }
-
-        return sb.ToString().TrimEnd();
+        return title;
     }
 }
 
@@ -318,8 +304,8 @@ public static class UploadPlanner
     {
         plan.Sidecars = sidecars;
         var m = sidecars.Metadata;
-        if (m.TitleEn is { } titleEn) plan.Title = TitlePatterns.Truncate(titleEn, TitlePatterns.MaxTitleLength);
-        if (m.TitleAr is { } titleAr) plan.TitleAr = TitlePatterns.Truncate(titleAr, TitlePatterns.MaxTitleLength);
+        if (m.TitleEn is { } titleEn) plan.Title = titleEn;
+        if (m.TitleAr is { } titleAr) plan.TitleAr = titleAr;
         if (m.DescriptionEn is { } descriptionEn) plan.Description = descriptionEn;
         if (m.DescriptionAr is { } descriptionAr) plan.DescriptionAr = descriptionAr;
         if (m.Tags.Count > 0) plan.Tags = ParseTags(string.Join(",", m.Tags));

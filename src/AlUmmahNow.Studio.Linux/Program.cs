@@ -840,7 +840,9 @@ app.OnActivate += (_, _) =>
                 // The filter bar: three chips set, with videos left to show
                 && (scene != "filters-three" || (videos.ChipCount == 3 && videos.BarIsOneLine))
                 // The editor's captions: both tracks of a language and an import waiting, scrolled into view
-                && (scene != "subtitle-tracks" || videos.Editor?.SubtitleTracksShown == true);
+                && (scene != "subtitle-tracks" || videos.Editor?.SubtitleTracksShown == true)
+                // A title over the cap says so beside its field
+                && (scene is not ("title-edit-over" or "title-editor-over") || videos.TitleProblemShown);
             // Settings pinned at the bottom of the sidebar, every page above it and reachable (0.1.7: pages under Settings)
             var sidebarProblem = window.SidebarProblem();
             pass = pass && (scene != "sidebar" || sidebarProblem.Length == 0);

@@ -1,6 +1,7 @@
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
+using AlUmmahNow.Studio.Videos;
 using Xunit;
 
 namespace AlUmmahNow.Studio.Tests;
@@ -125,6 +126,50 @@ public sealed class UploadsViewModelTests : IDisposable
         Assert.Empty(vm.Staged);
         Assert.Equal(2, vm.Items.Count);
         Assert.Null(vm.FinishStepFor("up1"));
+    }
+
+    [Fact]
+    public async Task ALongTitleIsUploadedWholeAndOneOverTheCapIsNot()
+    {
+        var (_, vm) = await CreateAsync();
+        var file = Video("a.mp4");
+        vm.AddFiles(new[] { file });
+        var en = new string('x', 101);
+        var ar = VideoTitleTests.LongArabic;
+
+        vm.EditStaged(file, StagedField.TitleEn, new string('x', VideoTitle.Max + 1));
+        Assert.Equal(VideoTitle.Max + 1, vm.Staged[0].Title.Length);
+        Assert.False(vm.CanStart);
+        Assert.Equal(0, vm.Start());
+        Assert.Single(vm.Staged);
+
+        vm.EditStaged(file, StagedField.TitleEn, en);
+        vm.EditStaged(file, StagedField.TitleAr, new string('ع', VideoTitle.Max + 1));
+        Assert.False(vm.CanStart);
+        vm.EditStaged(file, StagedField.TitleAr, ar);
+        Assert.True(vm.CanStart);
+        Assert.Equal(1, vm.Start());
+        var spec = Assert.Single(_services.Single().Specs);
+        Assert.Equal((en, en, ar), (spec.Title, spec.TitleLocalized["en"], spec.TitleLocalized["ar"]));
+    }
+
+    [Fact]
+    public async Task AWatchedFilesTitleOverTheCapWaitsForAPerson()
+    {
+        var (_, vm) = await CreateAsync();
+        var folder = Directory.CreateDirectory(Path.Combine(_dir, "watched")).FullName;
+        File.WriteAllText(Path.Combine(folder, "a.mp4"), "x");
+        File.WriteAllText(Path.Combine(folder, "a.json"), "{\"title\":\"" + new string('x', VideoTitle.Max + 1) + "\"}");
+        vm.Watch(folder);
+        for (var i = 0; i < 4; i++)
+        {
+            vm.Tick();
+            await vm.WatchCheck;
+        }
+
+        Assert.Empty(_services.SelectMany(s => s.Specs));
+        Assert.True(Assert.Single(vm.Staged).TitleIsTooLong);
+        Assert.Equal(VideoTitleText.TooLongKey, vm.ErrorKey);
     }
 
     private async Task<(UploadsViewModel Vm, FakeUploads Service)> WithUploadAsync()

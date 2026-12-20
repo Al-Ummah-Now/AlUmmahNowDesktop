@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Live;
+using AlUmmahNow.Studio.Videos;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -33,6 +34,7 @@ internal sealed partial class LivePage
     private readonly TextBox _descBox;
     private readonly CheckBox _privateCheck;
     private readonly Button _createButton;
+    private readonly TextBlock _titleProblem;
 
     private readonly TextBlock _loadingStreams;
     private readonly TextBlock _emptyStreams;
@@ -148,7 +150,6 @@ internal sealed partial class LivePage
         _titleBox = new TextBox
         {
             Header = H("studio.live.title"),
-            MaxLength = StudioLiveStream.MaxTitleChars,
             TextReadingOrder = TextReadingOrder.DetectFromContent,
             TextAlignment = TextAlignment.DetectFromContent,
         };
@@ -157,8 +158,11 @@ internal sealed partial class LivePage
         _titleBox.TextChanged += (_, _) =>
         {
             if (!_syncing) _vm.DraftTitle = _titleBox.Text;
+            RenderTitleProblem();
         };
         createBody.Children.Add(_titleBox);
+        _titleProblem = Ui.TitleProblem(l, "");
+        createBody.Children.Add(_titleProblem);
 
         _descBox = new TextBox
         {
@@ -496,6 +500,14 @@ internal sealed partial class LivePage
         return heading;
     }
 
+    /// <summary>A title over the cap says so under its field, and the stream is not created until it is shorter.</summary>
+    private void RenderTitleProblem()
+    {
+        var problem = VideoTitleText.Problem(_l, _titleBox.Text);
+        Ui.Status(_titleProblem, problem);
+        if (_createButton != null) _createButton.IsEnabled = _vm.CanManage && !_vm.IsCreating && problem == null;
+    }
+
     private static TextBlock BoldLine(string text = "") => new()
     {
         Text = text,
@@ -622,7 +634,7 @@ internal sealed partial class LivePage
     {
         Ui.Status(_quota, _vm.QuotaLine(_l));
         Ui.Status(_readOnly, _vm.ActiveChannel != null && !_vm.CanManage ? _l["studio.live.readOnly"] : null);
-        Ui.Status(_error, _vm.ErrorKey is { } err ? _l[err] : null);
+        Ui.Status(_error, _vm.ErrorKey is { } err ? VideoTitleText.Show(_l, err) : null);
         Ui.Status(_notice, _vm.FormattedNotice(_l));
 
         _createCard.Visibility = _vm.ShowsStreamForm ? Visibility.Visible : Visibility.Collapsed;
@@ -642,7 +654,7 @@ internal sealed partial class LivePage
         var createLabel = _vm.IsCreating ? _l["studio.live.creating"] : _l["studio.live.create"];
         _createButton.Content = createLabel;
         AutomationProperties.SetName(_createButton, createLabel);
-        _createButton.IsEnabled = _vm.CanManage && !_vm.IsCreating;
+        RenderTitleProblem();
         _titleBox.IsReadOnly = !_vm.CanManage || _vm.IsCreating;
         _descBox.IsReadOnly = !_vm.CanManage || _vm.IsCreating;
         _privateCheck.IsEnabled = _vm.CanManage && !_vm.IsCreating;
@@ -669,7 +681,7 @@ internal sealed partial class LivePage
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var text = new StackPanel { Spacing = 2 };
-            text.Children.Add(BoldLine(stream.Title));
+            text.Children.Add(Ui.Clamp(BoldLine(stream.Title)));
 
             var statusText = _l["studio.live.status." + StatusKey(stream.Status)];
             var kindText = stream.HasEncoderIngest ? null : _l["studio.live.premiere"];

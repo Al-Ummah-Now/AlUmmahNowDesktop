@@ -846,7 +846,7 @@ public sealed class SocialPage
             row.Append(mark);
             var main = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
             main.SetHexpand(true);
-            var title = Ui.Label(string.IsNullOrEmpty(d.EntityTitle) ? d.EntityId : d.EntityTitle!);
+            var title = Ui.VideoTitle(string.IsNullOrEmpty(d.EntityTitle) ? d.EntityId : d.EntityTitle!);
             title.AddCssClass("heading");
             main.Append(title);
             var when = d.UpdatedAt is { } at ? RelativeTime.Ago(_l, at, _now()) : "";

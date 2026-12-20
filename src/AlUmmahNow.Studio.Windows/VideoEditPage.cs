@@ -37,6 +37,7 @@ internal sealed class VideoEditPage
     private readonly List<(StackPanel Box, Action<StackPanel> Render)> _sections = new();
     private readonly Dictionary<string, TextBox> _texts = new();
     private readonly Dictionary<string, TextBlock> _notes = new();
+    private readonly Dictionary<string, TextBlock> _titleProblems = new();
     private readonly Dictionary<string, Button> _translateButtons = new();
     private readonly TranslateTransform _stick = new();
     private ScrollViewer? _scroller;
@@ -479,6 +480,7 @@ internal sealed class VideoEditPage
             if (field == "title")
             {
                 var suggested = Stack(2);
+                cell.Children.Add(_titleProblems[language] = Ui.TitleProblem(_l, _vm.TextOf(field, language)));
                 _sections.Add((suggested, b => SuggestedLine(b, language)));
                 SuggestedLine(suggested, language);
                 cell.Children.Add(suggested);
@@ -534,6 +536,7 @@ internal sealed class VideoEditPage
     /// <summary>A translation or an accepted suggestion changed a field: its text follows, without echoing back.</summary>
     private void SyncTexts()
     {
+        foreach (var (language, label) in _titleProblems) Ui.Status(label, VideoTitleText.Problem(_l, _vm.TextOf("title", language)));
         _syncing = true;
         try
         {
@@ -1457,8 +1460,11 @@ internal sealed class VideoEditPage
         _sectionTimer.Start();
     }
 
+    /// <summary>CI: a title's field says that it is over the cap.</summary>
+    public bool TitleProblemShown => _titleProblems.Values.Any(p => p.Visibility == Visibility.Visible);
+
     /// <summary>CI's "edit" scene: change a title, then Back asks whether to discard it (a checked Lantern Glass dialog).</summary>
-    public void RunEditScene()
+    public void RunEditScene(bool titleOver = false)
     {
         _sceneTimer = Root.DispatcherQueue.CreateTimer();
         _sceneTimer.Interval = TimeSpan.FromMilliseconds(150);
@@ -1467,6 +1473,15 @@ internal sealed class VideoEditPage
         {
             if (!_built || _root() == null) return;
             _sceneTimer.Stop();
+#if DEMO_HOOKS
+            if (titleOver)
+            {
+                if (_l.Language == "ar") _vm.TitleAr = AlUmmahNow.Studio.Demo.TitleScenes.Over("ar");
+                else _vm.TitleEn = AlUmmahNow.Studio.Demo.TitleScenes.Over("en");
+                return;
+            }
+#endif
+
             _vm.TitleEn += " ";
             Ui.Observe(BackAsync(), "BackAsync");
         };

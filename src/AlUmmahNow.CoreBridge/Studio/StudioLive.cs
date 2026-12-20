@@ -63,7 +63,6 @@ namespace AlUmmahNow.CoreBridge.Studio
     /// <summary>One live stream or premiere of the active channel (<c>/api/live-streams</c>).</summary>
     public sealed class StudioLiveStream
     {
-        public const int MaxTitleChars = 120;
         public const int MaxDescriptionChars = 5000;
 
         public string Id { get; set; } = "";

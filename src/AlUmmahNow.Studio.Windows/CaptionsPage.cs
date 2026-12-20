@@ -137,7 +137,7 @@ internal sealed class CaptionsPage
         try
         {
             _videoIds = _vm.Videos.Select(v => v.Id).ToList();
-            _video.ItemsSource = _vm.Videos.Select(v => v.Title).ToList();
+            _video.ItemsSource = _vm.Videos.Select(v => VideoTitle.Short(v.Title, 80)).ToList();
             _video.SelectedIndex = _vm.Video == null ? -1 : _videoIds.ToList().IndexOf(_vm.Video.Id);
             _modelIds = _vm.Models.Select(m => m.Id).ToList();
             _model.ItemsSource = _vm.Models.Select(m => _l.LineStart + _l.Format(m.Installed ? "studio.captions.device.installed" : "studio.captions.device.download", Localizer.Isolate(m.Id), Localizer.Isolate(Size(m.SizeBytes)))).ToList();

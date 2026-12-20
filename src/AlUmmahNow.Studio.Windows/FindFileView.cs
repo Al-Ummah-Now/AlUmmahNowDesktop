@@ -38,6 +38,8 @@ internal sealed class FindFileView
         {
             Text = l.Format("studio.videos.find.forVideo", Localizer.Isolate(search.Video.TitleFor(l.Language))),
             TextWrapping = TextWrapping.Wrap,
+            MaxLines = 3,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         });
 

@@ -435,7 +435,7 @@ jobs:
             ./scripts/windows-studio-shot.ps1 $exe $lang $theme $size filters-three $name $out videos
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
           } } }
-          foreach ($lang in $langs) { foreach ($scene in "search","edit","delete") {
+          foreach ($lang in $langs) { foreach ($scene in "search","edit","delete","title-long","title-edit","title-edit-over","title-editor-over") {
             $name = "windows-videos-$scene-$lang-dark-1440x900"
             ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 $scene $name $out videos
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }

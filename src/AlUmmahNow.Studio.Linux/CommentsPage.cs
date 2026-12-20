@@ -203,7 +203,7 @@ public sealed class CommentsPage
         _syncing = false;
 
         _target.SetVisible(_vm.Target != null);
-        _targetText.SetText(_vm.TargetTitle != null ? _l.Format("studio.comments.filters.target", _vm.TargetTitle) : "");
+        _targetText.SetText(_vm.TargetTitle != null ? _l.Format("studio.comments.filters.target", AlUmmahNow.CoreBridge.Studio.VideoTitle.Short(_vm.TargetTitle)) : "");
         Ui.Status(_indexing, _vm.Indexing ? _l[_vm.IndexingKey] : null);
         Ui.Status(_notice, _vm.Notice(_l));
 
@@ -273,7 +273,7 @@ public sealed class CommentsPage
         kind.SetMarginBottom(0);
         kind.SetValign(Gtk.Align.Center);
         on.Append(kind);
-        var link = Gtk.LinkButton.NewWithLabel("", _l.Format("studio.comments.on", c.TitleIn(lang)));
+        var link = Gtk.LinkButton.NewWithLabel("", _l.Format("studio.comments.on", AlUmmahNow.CoreBridge.Studio.VideoTitle.Short(c.TitleIn(lang), 80)));
         link.OnActivateLink += (_, _) =>
         {
             OpenTarget(c);

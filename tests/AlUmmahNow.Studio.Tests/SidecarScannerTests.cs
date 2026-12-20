@@ -421,10 +421,21 @@ public sealed class SidecarScannerTests : IDisposable
     }
 
     [Fact]
-    public void A_long_title_is_cut_to_the_upload_limit()
+    public void A_long_title_is_never_cut()
     {
-        var plan = PlanWith("{\"title\":\"" + new string('a', 150) + "\"}");
-        Assert.True(plan.Title.Length <= TitlePatterns.MaxTitleLength);
+        var title = new string('a', 150);
+        var plan = PlanWith("{\"title\":\"" + title + "\"}");
+        Assert.Equal(title, plan.Title);
+        Assert.False(plan.TitleIsTooLong);
+    }
+
+    [Fact]
+    public void A_title_over_the_cap_is_kept_whole_and_flagged()
+    {
+        var title = new string('a', VideoTitle.Max + 1);
+        var plan = PlanWith("{\"title\":\"" + title + "\"}");
+        Assert.Equal(title, plan.Title);
+        Assert.True(plan.TitleIsTooLong);
     }
 }
 

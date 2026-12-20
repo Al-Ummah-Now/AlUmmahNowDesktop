@@ -106,13 +106,13 @@ public sealed partial class UploadsViewModel
 
     public PlannedUpload? StagedFile(string path) => Staged.FirstOrDefault(s => s.FilePath == path);
 
-    /// <summary>One staged file's own text; kept when "Set for all" changes. Titles are cut at 100 characters.</summary>
+    /// <summary>One staged file's own text; kept when "Set for all" changes.</summary>
     public void EditStaged(string path, StagedField field, string value)
     {
         var plan = StagedFile(path);
         if (plan == null) return;
         if (!_edits.TryGetValue(path, out var edit)) _edits[path] = edit = new StagedEdit();
-        var text = field is StagedField.TitleEn or StagedField.TitleAr ? TitlePatterns.Truncate(value.Trim(), TitlePatterns.MaxTitleLength) : value;
+        var text = field is StagedField.TitleEn or StagedField.TitleAr ? value.Trim() : value;
         switch (field)
         {
             case StagedField.TitleEn: edit.TitleEn = text; break;

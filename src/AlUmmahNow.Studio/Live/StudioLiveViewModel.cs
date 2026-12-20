@@ -3,6 +3,7 @@ using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
+using AlUmmahNow.Studio.Videos;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.Live;
@@ -963,6 +964,12 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             return;
         }
 
+        if (VideoTitle.IsTooLong(title))
+        {
+            ErrorKey = VideoTitleText.TooLongKey;
+            return;
+        }
+
         var (start, startProblem) = Offers.Schedule ? ReadDraftStart(required: false) : (null, null);
         if (startProblem != null)
         {
@@ -1038,7 +1045,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         if (stream == null || !CanManage || _shell.ActiveChannel is not { } channel) return;
         var gen = _loadGeneration;
         var scopeKey = CurrentScopeKey;
-        if (!await Confirm("studio.live.deleteConfirm", new object[] { stream.Title })) return;
+        if (!await Confirm("studio.live.deleteConfirm", new object[] { VideoTitle.Short(stream.Title) })) return;
         if (gen != _loadGeneration || CurrentScopeKey != scopeKey || !CanManage || _shell.ActiveChannel?.Id != channel.Id) return;
 
         if (SelectedStream?.Id == stream.Id) CancelInFlightHealthPoll();
@@ -1224,6 +1231,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
     private static string MapLiveError(StudioApiException ex)
     {
+        if (VideoTitleText.IsTooLong(ex)) return VideoTitleText.TooLongKey;
         if (ex.Code != null && KnownErrorCodes.Contains(ex.Code))
         {
             return "studio.live.error." + ex.Code;

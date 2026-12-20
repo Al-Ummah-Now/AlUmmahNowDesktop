@@ -121,7 +121,7 @@ public sealed class PlaylistDuplicatesView
         var titleText = group.Available && group.Video != null
             ? group.Video.TitleFor(_l.Language)
             : _l["duplicates.playlist.unavailableVideo"];
-        var title = Ui.Label(Localizer.Isolate(titleText));
+        var title = Ui.VideoTitle(Localizer.Isolate(titleText));
         title.AddCssClass("heading");
         info.Append(title);
         if (group.Available && group.Video?.DurationSeconds is double dur)

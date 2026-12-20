@@ -122,7 +122,7 @@ internal sealed class PlaylistDuplicatesView
         var titleText = group.Available && group.Video != null
             ? group.Video.TitleFor(_l.Language)
             : _l["duplicates.playlist.unavailableVideo"];
-        var title = new TextBlock { Text = Localizer.Isolate(titleText), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.DetectFromContent };
+        var title = new TextBlock { Text = Localizer.Isolate(titleText), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.DetectFromContent };
         info.Children.Add(title);
         if (group.Available && group.Video?.DurationSeconds is double dur)
             info.Children.Add(Ui.Text(_l.Duration(dur), dim: true));

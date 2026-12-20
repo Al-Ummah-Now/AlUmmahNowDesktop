@@ -812,7 +812,7 @@ internal sealed class SocialPage
             main.Children.Add(new TextBlock
             {
                 Text = string.IsNullOrEmpty(d.EntityTitle) ? d.EntityId : d.EntityTitle, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap, TextReadingOrder = TextReadingOrder.DetectFromContent, MaxLines = 2,
+                TextWrapping = TextWrapping.Wrap, TextReadingOrder = TextReadingOrder.DetectFromContent, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
             });
             var when = d.UpdatedAt is { } at ? RelativeTime.Ago(_l, at, _now()) : "";
             main.Children.Add(Muted(_l.Join(new[] { Network(d.Network), _l["studio.social.events." + d.Event], when })));

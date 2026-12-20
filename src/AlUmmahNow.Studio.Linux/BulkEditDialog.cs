@@ -416,13 +416,23 @@ internal sealed class BulkEditDialog
                 var problems = row.Problems.Select(p => p switch
                 {
                     BulkRename.Problem.Empty => _l["studio.bulk.rename.problemEmpty"],
-                    BulkRename.Problem.TooLong => _l.Plural("studio.bulk.rename.problemTooLong", BulkRename.TitleMax),
+                    BulkRename.Problem.TooLong => _l.Plural("studio.bulk.rename.problemTooLong", VideoTitle.Max),
                     _ => _l["studio.bulk.rename.problemDuplicate"],
                 });
-                var label = Ui.Label((row.Before.Length > 0 ? row.Before : _l["studio.bulk.rename.emptyValue"]) + "  →  " + _l.Join(new[] { after }.Concat(problems).ToArray()));
+                var label = Ui.Label((row.Before.Length > 0 ? row.Before : _l["studio.bulk.rename.emptyValue"]) + "  →  " + after);
+                Ui.Clamp(label, 3);
                 Ui.SetTextDirection(label, row.Language == "ar");
-                if (row.Blocked) label.AddCssClass("error");
                 texts.Append(label);
+                // On a line of its own: a long title's ellipsis never hides it
+                var problem = Ui.Label(_l.Join(problems.ToArray()));
+                problem.SetVisible(row.Problems.Count > 0);
+                if (row.Blocked)
+                {
+                    label.AddCssClass("error");
+                    problem.AddCssClass("error");
+                }
+
+                texts.Append(problem);
             }
 
             line.Append(texts);
@@ -531,10 +541,11 @@ internal sealed class BulkEditDialog
             foreach (var o in _vm.FailedOutcomes)
             {
                 var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-                var title = Ui.Label(_vm.TitleOf(o.VideoId, _l.Language));
+                var title = Ui.VideoTitle(_vm.TitleOf(o.VideoId, _l.Language));
                 title.SetHexpand(true);
                 row.Append(title);
-                var why = Ui.Label(Reason(o.Code ?? "failed"));
+                var why = Ui.Label(o.Code == VideoTitle.TooLongCode ? VideoTitleText.TooLong(_l) : Reason(o.Code ?? "failed"));
+                why.SetMaxWidthChars(36);
                 why.AddCssClass("error");
                 row.Append(why);
                 list.Append(row);

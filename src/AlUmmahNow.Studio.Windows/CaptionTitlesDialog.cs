@@ -92,7 +92,7 @@ internal sealed class CaptionTitlesDialog
             var card = Ui.Card(4);
             var lang = _l.Language == "ar" ? "ar" : "en";
             var title = row.Current.TryGetValue(lang, out var t) ? t : _label(row.VideoId);
-            card.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            card.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis });
             var check = new CheckBox { Content = row.HandSet ? _l["studio.captionTitles.overwrite"] : _l["studio.captionTitles.use"], IsChecked = _vm.IsChecked(row.VideoId) };
             AutomationProperties.SetName(check, _l.JoinWrapped((string)check.Content, title));
             check.Click += (_, _) => _vm.SetChecked(row.VideoId, check.IsChecked == true);

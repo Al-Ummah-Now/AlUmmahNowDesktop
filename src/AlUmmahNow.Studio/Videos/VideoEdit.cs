@@ -26,7 +26,11 @@ public sealed class VideoEdit
     public string Tags { get; set; }
 
     /// <summary>An i18n key when the form can't be saved, else null.</summary>
-    public string? Problem => string.IsNullOrWhiteSpace(Title) ? "studio.videos.titleRequired" : null;
+    public string? Problem => string.IsNullOrWhiteSpace(Title) ? "studio.videos.titleRequired"
+        : TitleIsTooLong ? VideoTitleText.TooLongKey : null;
+
+    /// <summary>A changed title is over the cap (an imported one keeps its whole title until someone edits it).</summary>
+    public bool TitleIsTooLong => Title.Trim() != Original.Title && VideoTitle.IsTooLong(Title);
 
     public VideoChanges ChangesFrom()
     {
@@ -34,7 +38,7 @@ public sealed class VideoEdit
         var tags = UploadPlanner.ParseTags(Tags);
         return new VideoChanges
         {
-            Title = Title.Trim() != o.Title ? TitlePatterns.Truncate(Title.Trim(), TitlePatterns.MaxTitleLength) : null,
+            Title = Title.Trim() != o.Title ? Title.Trim() : null,
             Description = Description != o.Description ? Description : null,
             Category = Category != o.Category ? Category ?? "" : null,
             Language = Language != o.Language && Language != null ? Language : null,
