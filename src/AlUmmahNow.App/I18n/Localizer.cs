@@ -321,6 +321,9 @@ namespace AlUmmahNow.App.I18n
         public string MonthYear(DateTime month) =>
             month.ToString("MMMM", _language == "ar" ? Arabic : CultureInfo.InvariantCulture) + " " + Digits(month.Year.ToString(CultureInfo.InvariantCulture));
 
+        /// <summary>A full date: "12 December 2026" / «١٢ ديسمبر ٢٠٢٦» (the video page's date, with a Hijri date beside it).</summary>
+        public string FullDate(DateTime day) => DayOfMonth(day) + " " + MonthYear(day);
+
         /// <summary>A day of a calendar: "7" / «٧».</summary>
         public string DayOfMonth(DateTime day) => Digits(day.Day.ToString(CultureInfo.InvariantCulture));
 

@@ -225,6 +225,9 @@ public sealed partial class MainWindow
             case Route.Settings:
                 content = BuildSettings();
                 break;
+            case Route.PrayerTimes:
+                content = BuildPrayerTimes();
+                break;
             case Route.ChannelPost post:
                 var postBody = Gtk.ScrolledWindow.New();
                 postBody.SetChild(ExploreHeading(post.Content.For(_localizer.Language), "body"));
@@ -471,6 +474,7 @@ public sealed partial class MainWindow
         title.SetHalign(Gtk.Align.Start);
         title.AddCssClass("title-1");
         column.Append(title);
+        if (BuildIslamicSettings() is { } islamic) column.Append(islamic);
         column.Append(BuildCrashReports());
         column.Append(BuildDiagnostics());
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 14);
@@ -501,6 +505,8 @@ public sealed partial class MainWindow
         column.SetMarginBottom(24);
         column.SetMarginStart(20);
         column.SetMarginEnd(20);
+        if (BuildPrayerStrip() is { } strip) column.Append(strip);
+        if (BuildRamadanRail() is { } ramadan) column.Append(ramadan);
 
         if (_home.HasRankedRails && _home.Featured is { } featured)
         {
@@ -709,6 +715,7 @@ public sealed partial class MainWindow
         starting.SetVisible(vm.IsStarting);
         spinner.SetSpinning(vm.IsStarting);
         overlay.AddOverlay(starting);
+        var salah = shorts ? () => { } : IslamicPlayer(overlay, vm);
         if (shorts)
         {
             var portrait = Gtk.AspectFrame.New(0.5f, 0.5f, 9f / 16f, false);
@@ -761,6 +768,7 @@ public sealed partial class MainWindow
             channel.SetHalign(Gtk.Align.Start);
             channel.AddCssClass("dim-label");
             column.Append(channel);
+            if (WatchDate() is { } date) column.Append(date);
         }
 
         var seek = Gtk.Scale.NewWithRange(Gtk.Orientation.Horizontal, 0, Math.Max(1, vm.Duration), 1);
@@ -854,6 +862,7 @@ public sealed partial class MainWindow
             if (vm.Duration > 0) seek.SetRange(0, vm.Duration);
             seek.SetValue(vm.Position);
             syncing = false;
+            salah();
         }
 
         vm.PropertyChanged += Sync;

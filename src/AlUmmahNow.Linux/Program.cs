@@ -103,7 +103,7 @@ app.OnActivate += async (_, _) =>
     // The viewer's own symbolic icons, never the system theme's (Icons.cs)
     AlUmmahNow.Updates.Views.Icons.Register(Gdk.Display.GetDefault()!);
     var provider = Gtk.CssProvider.New();
-    provider.LoadFromString(Css);
+    provider.LoadFromString(Css + MainWindow.IslamicCss);
     Gtk.StyleContext.AddProviderForDisplay(Gdk.Display.GetDefault()!, provider, 600);
     // The Fawanees tokens from the shared registry (light or dark stylesheet, following Light/Dark).
     var tokens = Gtk.CssProvider.New();
@@ -280,6 +280,9 @@ app.OnActivate += async (_, _) =>
         await auth.SignInAsync();
         navigator.Push(new Route.Library(automation == "library-duplicates" ? "me" : null));
     }
+    else if (isDemo && automation is "islamic-settings-off" or "islamic-settings-on") navigator.Push(new Route.Settings());
+    else if (isDemo && automation == "islamic-prayer") navigator.Push(new Route.PrayerTimes());
+    else if (isDemo && automation is "islamic-salah" or "islamic-hijri") navigator.Push(new Route.Watch("fixture"));
     else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
     if (DemoHooks.LiveRoute(automation) is { } route)
     {

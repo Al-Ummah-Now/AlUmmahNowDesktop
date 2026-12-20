@@ -248,6 +248,9 @@ public sealed partial class Shell
             case Route.Settings:
                 content = BuildSettings();
                 break;
+            case Route.PrayerTimes:
+                content = BuildPrayerTimes();
+                break;
             case Route.ChannelPost post:
                 content = new ScrollViewer { Content = new TextBlock { Text = post.Content.For(_localizer.Language),
                     Margin = new Thickness(24), TextWrapping = TextWrapping.Wrap } };
@@ -438,6 +441,7 @@ public sealed partial class Shell
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
         var column = new StackPanel { Spacing = 18, Padding = new Thickness(24, 18, 24, 24) };
         column.Children.Add(title);
+        if (BuildIslamicSettings() is { } islamic) column.Children.Add(islamic);
         column.Children.Add(BuildCrashReports());
         column.Children.Add(BuildDiagnostics());
         var body = new StackPanel { Spacing = 14 };
@@ -513,6 +517,8 @@ public sealed partial class Shell
         }
 
         var column = new StackPanel { Spacing = 20, Padding = new Thickness(20, 8, 20, 24) };
+        if (BuildPrayerStrip() is { } strip) column.Children.Add(strip);
+        if (BuildRamadanRail() is { } ramadan) column.Children.Add(ramadan);
         if (Home.HasRankedRails && Home.Featured is { } featured)
         {
             column.Children.Add(ExploreHeading(_localizer["home.featured"]));
@@ -650,6 +656,7 @@ public sealed partial class Shell
         starting.Children.Add(new TextBlock { Text = _localizer["player.starting"], FontSize = 16, TextAlignment = TextAlignment.Center,
             Foreground = SystemBrushes.Brush(Parchment, HighContrastRole.Text) });
         surface.Children.Add(starting);
+        var salah = shorts ? () => { } : IslamicPlayer(surface, vm);
         if (!shorts) grid.Children.Add(surface);
 
         if (shorts)
@@ -693,8 +700,19 @@ public sealed partial class Shell
             Grid.SetRow(title, 1);
             grid.Children.Add(title);
             var channel = new TextBlock { Text = vm.Channel }.Dim(0.7);
-            Grid.SetRow(channel, 2);
-            grid.Children.Add(channel);
+            if (WatchDate() is { } date)
+            {
+                var byline = new StackPanel { Spacing = 2 };
+                byline.Children.Add(channel);
+                byline.Children.Add(date);
+                Grid.SetRow(byline, 2);
+                grid.Children.Add(byline);
+            }
+            else
+            {
+                Grid.SetRow(channel, 2);
+                grid.Children.Add(channel);
+            }
         }
 
         // Media controls stay left to right in Arabic, as on the website and Android: the transport, the seek bar,
@@ -789,6 +807,7 @@ public sealed partial class Shell
             if (vm.Duration > 0) slider.Maximum = vm.Duration;
             slider.Value = vm.Position;
             syncing = false;
+            salah();
         }
 
         vm.PropertyChanged += Sync;

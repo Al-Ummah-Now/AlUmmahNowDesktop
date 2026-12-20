@@ -353,6 +353,9 @@ public sealed partial class App : Application
             await auth.SignInAsync();
             navigator.Push(new Route.Library(automation == "library-duplicates" ? "me" : null));
         }
+        else if (DemoHooks.Demo && automation is "islamic-settings-off" or "islamic-settings-on") navigator.Push(new Route.Settings());
+        else if (DemoHooks.Demo && automation == "islamic-prayer") navigator.Push(new Route.PrayerTimes());
+        else if (DemoHooks.Demo && automation is "islamic-salah" or "islamic-hijri") navigator.Push(new Route.Watch("fixture"));
         else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
         if (DemoHooks.LiveRoute(automation) is { } route)
         {

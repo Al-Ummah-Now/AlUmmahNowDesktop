@@ -91,6 +91,9 @@ namespace AlUmmahNow.App.Navigation
 
         public sealed class Settings : Route { }
 
+        /// <summary>The prayer card: today's times, the Hijri date, the method and its credit, and the Qibla bearing (E21 21.1).</summary>
+        public sealed class PrayerTimes : Route { }
+
         /// <summary>Signed-in viewer library (Watch later and personal playlists).</summary>
         public sealed class Library : Route
         {
