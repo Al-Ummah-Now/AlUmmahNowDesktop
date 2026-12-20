@@ -58,6 +58,10 @@ public sealed class CoreUpdateChecker : IUpdateChecker, IReleaseVerifier
     {
         _fetch = fetch;
         _hasRootKey = rootKeys.Count > 0;
+#pragma warning disable CS0162 // Repo is one brand's
+        // The keys are of another brand's releases
+        if (Repo.Length == 0) return;
+#pragma warning restore CS0162
         try
         {
             _core = new UpdateChecker(Repo, rootKeys.ToArray(), version, IsBeta(version), state, hasKeyList ? KeyList("update-keys.json") : null, hasKeyList ? KeyList("update-keys.json.sig") : null);
