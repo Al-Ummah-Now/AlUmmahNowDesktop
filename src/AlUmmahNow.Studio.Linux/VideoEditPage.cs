@@ -1047,7 +1047,6 @@ public sealed class VideoEditPage
                 cancel.SetSensitive(!t.Busy && job.Status != CaptionJobStatus.Postprocessing);
                 row.Append(cancel);
                 box.Append(row);
-                if (job.Status == CaptionJobStatus.WaitingBudget) box.Append(Ui.Label(_l["studio.edit.translateCaptions.waitingBudgetHint"], dim: true));
             }
         }
 

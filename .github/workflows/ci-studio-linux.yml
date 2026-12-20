@@ -210,6 +210,9 @@ jobs:
           grep -P "\tيُحفظ دون نشر\. تبقى المسودة خاصة حتى تنشرها\.$" artifacts/studio/upload-options-ar.atspi.txt
           grep -P "\tالتعليقات$" artifacts/studio/upload-options-ar.atspi.txt
           grep -P "^button\tTranscribe on the server$" artifacts/studio/captions-en-dark.atspi.txt
+          # A job waiting for the site's caption budget never says so
+          grep -P "^label\t.*Waiting to start$" artifacts/studio/captions-en-dark.atspi.txt
+          grep -P "^label\t.*في انتظار البدء$" artifacts/studio/captions-ar-dark.atspi.txt
           # Captions (§16): installed whisper model row and its Remove button in both languages.
           grep -P "^label\t.*base-q5_1" artifacts/studio/captions-en-dark.atspi.txt
           grep -P "^button\tRemove$" artifacts/studio/captions-en-dark.atspi.txt

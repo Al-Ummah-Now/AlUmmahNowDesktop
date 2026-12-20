@@ -76,7 +76,7 @@ public sealed class DemoStudioSocial : IStudioSocialApi
             D("sd-2", "sa-tg", "telegram", "@noorchannel", "video", kahf, "link", "sent", 3, remote: "https://t.me/noorchannel/12"),
             D("sd-3", "sa-x", "x", "@noor_channel", "video", friday, "video", "failed", 30, error: "video_too_large: media is 612 MB"),
             D("sd-4", "sa-md", "mastodon", "@noor@mastodon.social", "post", _ar ? "سؤال الأسبوع" : "Question of the week", "link", "failed", 50, error: "auth: HTTP 401"),
-            D("sd-5", "sa-x", "x", "@noor_channel", "live", live, "link", "blocked", 70, error: "x_budget_reached"),
+            D("sd-5", "sa-x", "x", "@noor_channel", "live", live, "link", "blocked", 70, error: "paused_by_admin"),
             D("sd-6", "sa-tg", "telegram", "@noorchannel", "short", short1, "link", "queued", 0.1),
         };
         _webhooks = new List<SocialWebhook>

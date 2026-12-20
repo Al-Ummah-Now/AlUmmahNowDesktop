@@ -1035,7 +1035,6 @@ internal sealed class VideoEditPage
                 cancel.IsEnabled = !t.Busy && job.Status != CaptionJobStatus.Postprocessing;
                 row.Children.Add(cancel);
                 box.Children.Add(row);
-                if (job.Status == CaptionJobStatus.WaitingBudget) box.Children.Add(Muted(_l["studio.edit.translateCaptions.waitingBudgetHint"]));
             }
         }
 

@@ -215,7 +215,7 @@ public sealed class CaptionsViewModelTests
         Assert.Equal("demo-v1", vm.Video!.Id);
         Assert.Equal(new[] { "ar", "en" }, vm.Drafts!.Drafts.Select(d => d.Language).OrderBy(x => x));
         Assert.Equal(CaptionOrigin.OnDevice, vm.Drafts.Drafts.Single(d => d.Language == "ar").Origin);
-        Assert.Single(vm.Jobs);
+        Assert.Equal(new[] { CaptionJobStatus.WaitingBudget, CaptionJobStatus.Ready }, vm.Jobs.Select(j => j.Status));
         Assert.Equal(86, vm.Minutes!.Remaining);
         Assert.All(s.Channels.Where(c => c != null), c => Assert.Equal("c1", c));
     }
@@ -239,7 +239,7 @@ public sealed class CaptionsViewModelTests
         await vm.StartServerJobAsync();
         Assert.Equal(1, s.Count("startJob:replace"));
         Assert.Equal("studio.captions.jobStarted", vm.NoticeKey);
-        Assert.Equal(2, vm.Jobs.Count);
+        Assert.Equal(3, vm.Jobs.Count);
     }
 
     [Fact]

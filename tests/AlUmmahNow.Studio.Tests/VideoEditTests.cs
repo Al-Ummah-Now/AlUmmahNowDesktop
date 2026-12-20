@@ -586,6 +586,22 @@ public sealed class VideoEditTests : IDisposable
         Assert.Equal("studio.edit.translateCaptions.notReady", t.CostText!.Key);
     }
 
+    /// <summary>People are never told about the site's caption budget: no budget, capacity or "tomorrow".</summary>
+    [Fact]
+    public void AJobWaitingForTheSiteReadsLikeAQueuedOne()
+    {
+        var waiting = CaptionTranslateViewModel.StepText(new CaptionJob { Status = CaptionJobStatus.WaitingBudget });
+        Assert.Equal(CaptionTranslateViewModel.StepText(new CaptionJob { Status = CaptionJobStatus.Queued }).Key, waiting.Key);
+        foreach (var (lang, words) in new[] { ("en", "Waiting to start"), ("ar", "في انتظار البدء") })
+        {
+            var l = new Localizer(lang);
+            Assert.Equal(words, waiting.Show(l));
+            Assert.Equal(words, l["studio.captions.job.queued"]);
+            foreach (var key in new[] { "studio.edit.translate.budget", "studio.edit.suggestion.budget" })
+                Assert.DoesNotMatch("(?i)used|today|tomorrow|budget|limit|اليوم|غدًا|ميزانية|نفدت", l[key]);
+        }
+    }
+
     [Fact]
     public async Task CaptionTranslationAsksBeforeReplacingADraft()
     {

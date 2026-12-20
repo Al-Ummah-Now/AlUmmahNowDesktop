@@ -32,7 +32,7 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public static readonly IReadOnlyList<string> FailureReasons = new[]
         {
-            "paused_by_admin", "x_budget_reached", "no_longer_public", "reconnect_needed", "video_too_long", "video_too_large", "video_not_available", "network_not_configured", "generic",
+            "paused_by_admin", "no_longer_public", "reconnect_needed", "video_too_long", "video_too_large", "video_not_available", "network_not_configured", "generic",
         };
 
         public static readonly IReadOnlyList<string> TemplateFields = new[] { "title", "channel", "url", "text" };
@@ -517,6 +517,12 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public SocialDelivery Copy() => (SocialDelivery)MemberwiseClone();
 
+        /// <summary>
+        /// A post held by the site's own cap (<c>x_budget_reached</c>, sent by servers that still name it) only waits:
+        /// people are never told about site limits.
+        /// </summary>
+        private static bool WaitsForSite(JsonElement e) => J.Str(e, "error")?.Split(':')[0].Trim() == "x_budget_reached";
+
         internal static SocialDelivery Read(JsonElement e) => new SocialDelivery
         {
             Id = J.Str(e, "id") ?? "",
@@ -527,9 +533,9 @@ namespace AlUmmahNow.CoreBridge.Studio
             EntityId = J.Str(e, "entityId") ?? "",
             EntityTitle = J.Str(e, "entityTitle"),
             Format = J.Str(e, "format") ?? "link",
-            Status = J.Str(e, "status") ?? "queued",
+            Status = WaitsForSite(e) ? "queued" : J.Str(e, "status") ?? "queued",
             Attempts = (int)J.Long(e, "attempts"),
-            Error = J.Str(e, "error"),
+            Error = WaitsForSite(e) ? null : J.Str(e, "error"),
             RemoteUrl = J.Str(e, "remoteUrl"),
             CreatedAt = J.Date(e, "createdAt"),
             UpdatedAt = J.Date(e, "updatedAt"),

@@ -251,7 +251,7 @@ public sealed class CaptionsPage
     private static string JobKey(CaptionJobStatus s) => s switch
     {
         CaptionJobStatus.Queued => "queued",
-        CaptionJobStatus.WaitingBudget => "waiting",
+        CaptionJobStatus.WaitingBudget => "queued", // Never why: people are not told about the site's caption budget
         CaptionJobStatus.Extracting => "extracting",
         CaptionJobStatus.Transcribing => "transcribing",
         CaptionJobStatus.Postprocessing => "postprocessing",
