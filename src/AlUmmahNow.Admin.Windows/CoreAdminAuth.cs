@@ -1,5 +1,4 @@
 using AlUmmahNow.Admin.Auth;
-using AlUmmahNow.Admin.Brands;
 using AlUmmahNow.Core;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
@@ -18,18 +17,16 @@ internal sealed class CoreAdminAuth : IAdminAuth, IDisposable
     private static readonly string[] Scopes = { "openid", "profile", "email", "offline_access" };
     private static readonly Logger Logger = Log.For("auth");
 
-    private readonly string _brandId;
     private readonly IBrowserLauncher _browser;
     private readonly PasskeyFlows? _passkeys;
     private readonly object _gate = new();
     private TaskCompletionSource<string>? _pending;
 
-    public CoreAdminAuth(string brandId, Uri issuer, string clientId, ISecureStore store, IBrowserLauncher browser, PasskeyFlows? passkeys = null)
+    public CoreAdminAuth(BrandTenant tenant, string clientId, ISecureStore store, IBrowserLauncher browser, PasskeyFlows? passkeys = null)
     {
-        _brandId = brandId;
         _browser = browser;
         _passkeys = passkeys;
-        Manager = new AuthManager(new AuthConfig(issuer.AbsoluteUri.TrimEnd('/'), clientId, AdminRedirect.Uri, Scopes, null, null, null), new SecureStorageAdapter(store));
+        Manager = AuthManager.ForTenant(tenant.Core, new AuthConfig(tenant.Core.AuthUrl(), clientId, AdminRedirect.Uri, Scopes, null, null, null), new SecureStorageAdapter(store));
     }
 
     public AuthManager Manager { get; }
@@ -62,11 +59,7 @@ internal sealed class CoreAdminAuth : IAdminAuth, IDisposable
     {
         try
         {
-            var token = await Manager.AccessToken().WaitAsync(ct).ConfigureAwait(false);
-            if (token is null || BrandToken.Belongs(_brandId, token)) return token;
-            // Never handed out: it counts as signed out here
-            Logger.Warn("the saved sign-in is of another brand");
-            return null;
+            return await Manager.AccessToken().WaitAsync(ct).ConfigureAwait(false);
         }
         catch (AunException ex)
         {
@@ -122,7 +115,7 @@ internal sealed class CoreAdminAuth : IAdminAuth, IDisposable
             using (timeout.Token.Register(() => tcs.TrySetCanceled()))
             {
                 var redirect = await tcs.Task.ConfigureAwait(false);
-                return await OwnAsync(await Manager.CompleteLogin(redirect).ConfigureAwait(false)).ConfigureAwait(false);
+                return await Manager.CompleteLogin(redirect).ConfigureAwait(false);
             }
         }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
@@ -140,14 +133,6 @@ internal sealed class CoreAdminAuth : IAdminAuth, IDisposable
                 if (ReferenceEquals(_pending, tcs)) _pending = null;
             }
         }
-    }
-
-    /// <summary>The new sign-in, if it is this brand's; nothing of another's is kept in this one's store.</summary>
-    private async Task<AccountInfo> OwnAsync(AccountInfo account)
-    {
-        if (await Manager.AccessToken().ConfigureAwait(false) is not { } token || BrandToken.Belongs(_brandId, token)) return account;
-        Manager.SignOut(account.UserId);
-        throw new AuthFailedException("Sign-in failed: the account is of another brand");
     }
 
     public bool PasskeysAvailable => _passkeys?.IsAvailable == true;
@@ -169,11 +154,7 @@ internal sealed class CoreAdminAuth : IAdminAuth, IDisposable
         var redirect = await _passkeys.SignInAsync(request.Url, ct).ConfigureAwait(false);
         try
         {
-            await OwnAsync(await Manager.CompleteLogin(redirect).ConfigureAwait(false)).ConfigureAwait(false);
-        }
-        catch (AuthFailedException ex)
-        {
-            throw new PasskeyException(PasskeyError.Failed, ex.Message, ex);
+            await Manager.CompleteLogin(redirect).ConfigureAwait(false);
         }
         catch (AunException ex)
         {

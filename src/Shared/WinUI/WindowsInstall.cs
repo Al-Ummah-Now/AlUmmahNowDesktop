@@ -14,7 +14,7 @@ internal static class WindowsInstall
     /// <param name="app">"viewer" or "studio".</param>
     /// <param name="folder">The app's data folder; what is downloaded goes into it.</param>
     /// <param name="close">Closes the app, as its window's close button does.</param>
-    public static UpdateService Service(string app, Uri videosApi, string version, string userAgent, string folder, UpdateStore store, bool isDemo, Func<bool> isBusy, Action close)
+    public static UpdateService Service(string app, BrandTenant tenant, string version, string userAgent, string folder, UpdateStore store, bool isDemo, Func<bool> isBusy, Action close)
     {
 #if UPDATE_TEST
         // CI's update test is of a demo: the app itself asks nothing of a server
@@ -26,7 +26,7 @@ internal static class WindowsInstall
 #if !AUN_STORE
         if (!isDemo && UpdateInstalls.IsReleaseBuild) installer = VelopackInstaller.Find();
 #endif
-        var checker = new CoreUpdateChecker(videosApi, app, "windows", version, userAgent, store.Load().Core, installs: installer != null);
+        var checker = new CoreUpdateChecker(tenant, app, "windows", version, userAgent, store.Load().Core, installs: installer != null);
         var self = installer == null ? null : new SelfUpdater(checker, installer, SelfUpdater.CreateHandler(), checker.ReportAsync, Path.Combine(folder, "updates"), app, "windows", CoreUpdateChecker.Arch);
         var service = new UpdateService(checker, store, isDemo ? UpdateInstall.Development : Detect(installer != null), version, isBusy, new DownloadPageDelivery(new ShellBrowserLauncher()), self: self, close: close);
 #if UPDATE_TEST

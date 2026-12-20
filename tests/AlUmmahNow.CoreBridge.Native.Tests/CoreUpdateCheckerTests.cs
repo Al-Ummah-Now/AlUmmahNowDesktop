@@ -1,3 +1,4 @@
+using static AlUmmahNow.CoreBridge.Native.Tests.BrandTenantTests;
 using System.Text.Json;
 using AlUmmahNow.CoreBridge.Native;
 using Xunit;
@@ -245,7 +246,7 @@ public sealed class CoreUpdateCheckerTests
             context.Response.Close();
             return (context.Request.RawUrl!, context.Request.Headers["Authorization"], context.Request.Headers["X-AUN-Client"]);
         });
-        var checker = new CoreUpdateChecker(new Uri($"http://127.0.0.1:{port}/"), "studio", "linux", "1.4.2", "AlUmmahNowStudioLinux/1.4.2", null);
+        var checker = new CoreUpdateChecker(Local($"http://127.0.0.1:{port}/"), "studio", "linux", "1.4.2", "AlUmmahNowStudioLinux/1.4.2", null);
         Assert.Equal(UpdatePromptKind.Notice, (await checker.CheckAsync()).Kind);
         var (url, authorization, client) = await serve;
         Assert.StartsWith("/api/v1/app-config?", url);

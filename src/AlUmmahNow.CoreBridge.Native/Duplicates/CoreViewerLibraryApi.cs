@@ -37,16 +37,16 @@ internal sealed class AuthSessionTokenSource : TokenSource
 /// </summary>
 public sealed class CoreViewerDuplicatesHost
 {
-    private readonly string _baseUrl;
+    private readonly BrandTenant _tenant;
     private readonly string _userAgent;
     private readonly Func<string?> _locale;
     private readonly AuthSessionTokenSource _tokens;
     private readonly object _gate = new();
     private (string? Locale, ApiClient Client)? _client;
 
-    public CoreViewerDuplicatesHost(Uri videosApi, string userAgent, IAuthSession auth, Func<string?> locale)
+    public CoreViewerDuplicatesHost(BrandTenant tenant, string userAgent, IAuthSession auth, Func<string?> locale)
     {
-        _baseUrl = (videosApi ?? throw new ArgumentNullException(nameof(videosApi))).AbsoluteUri.TrimEnd('/');
+        _tenant = tenant ?? throw new ArgumentNullException(nameof(tenant));
         _userAgent = userAgent ?? throw new ArgumentNullException(nameof(userAgent));
         _tokens = new AuthSessionTokenSource(auth ?? throw new ArgumentNullException(nameof(auth)));
         _locale = locale ?? (() => "en");
@@ -64,8 +64,8 @@ public sealed class CoreViewerDuplicatesHost
         {
             if (_client is { } cached && string.Equals(cached.Locale, locale, StringComparison.Ordinal))
                 return cached.Client;
-            var config = new ApiClientConfig(_baseUrl, _userAgent, locale, 30_000, 3, AunClient.FromUserAgent(_userAgent));
-            var created = new ApiClient(config, _tokens);
+            var config = new ApiClientConfig(_tenant.Core.ApiUrl(), _userAgent, locale, 30_000, 3, AunClient.FromUserAgent(_userAgent));
+            var created = ApiClient.ForTenant(_tenant.Core, config, _tokens);
             _client = (locale, created);
             return created;
         }

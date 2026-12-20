@@ -127,6 +127,7 @@ public sealed partial class App : Application
         var demo = DemoHooks.Demo;
 
         var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
+        var tenant = new BrandTenant(AppBrand.Current, environment.Hosts);
         // Each CI scenario starts clean.
         var dataRoot = demo || DemoHooks.SimulateUploads
             ? Path.Combine(Path.GetTempPath(), "aun-studio-" + Guid.NewGuid().ToString("N"))
@@ -146,7 +147,7 @@ public sealed partial class App : Application
         var localizer = new Localizer(DemoHooks.Language is { Length: > 0 } l ? l : settings.Language);
         var userAgent = AppBrand.Token + "StudioWindows/" + version;
         // Demo mode and CI scenarios never report.
-        if (!demo) _telemetry = CoreTelemetryService.Start(environment.VideosApi, userAgent, version, localizer.Language, Path.Combine(dataRoot, "telemetry.json"), settings.TelemetryEnabled);
+        if (!demo) _telemetry = CoreTelemetryService.Start(tenant, userAgent, version, localizer.Language, Path.Combine(dataRoot, "telemetry.json"), settings.TelemetryEnabled);
 
         // The passkey sheet is modal to the Studio window; its handle is filled in once it exists.
         var hwnd = IntPtr.Zero;
@@ -234,11 +235,11 @@ public sealed partial class App : Application
 #endif
         {
             var passkeys = new PasskeyFlows(new NativePasskeyClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, environment.AuthIssuer, userAgent), new WindowsWebAuthn(() => hwnd));
-            var core = new CoreStudioAccounts(environment.AuthIssuer, environment.StudioClientId, new DpapiSecureStore(Path.Combine(dataRoot, "secure")), new ShellBrowserLauncher(), localizer["auth.browser.done"], passkeys: passkeys);
+            var core = new CoreStudioAccounts(tenant, environment.StudioClientId, new DpapiSecureStore(Path.Combine(dataRoot, "secure")), new ShellBrowserLauncher(), localizer["auth.browser.done"], passkeys: passkeys);
             accounts = core;
             var coreTransport = new CoreApiTransport(core, environment.VideosApi, userAgent, () => localizer.Language);
             transport = coreTransport;
-            uploadServiceFor = account => new CoreUploadService(core, environment.VideosApi, userAgent, Path.Combine(dataRoot, "uploads"), account);
+            uploadServiceFor = account => new CoreUploadService(core, tenant, userAgent, Path.Combine(dataRoot, "uploads"), account);
             var session = new AccountsAuthSession(core);
             var notificationsHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
             notificationsHttp.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
@@ -624,7 +625,7 @@ public sealed partial class App : Application
         bool IsBusy() => uploadsVm.IsWorking || encode.IsBusy;
         var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Installer, IsBusy);
         var updateStore = new UpdateStore(Path.Combine(dataRoot, "updates.json"));
-        var updates = updateScene?.Service ?? WindowsInstall.Service("studio", environment.VideosApi, version, userAgent, dataRoot, updateStore, demo, IsBusy, WindowsEnd.Close);
+        var updates = updateScene?.Service ?? WindowsInstall.Service("studio", tenant, version, userAgent, dataRoot, updateStore, demo, IsBusy, WindowsEnd.Close);
         var updateViews = new UpdateViews(updates, new UpdateText(localizer, UpdateApp.Studio, updates), UpdateText.Icon(UpdateApp.Studio), WindowsEnd.Close);
         window.UseUpdates(updateViews);
         var settingsPage = new SettingsPage(localizer, settings, settingsStore, shell, uploadsVm, PickFolderAsync, window.SignOut, window.AddPasskeyAsync, updates.InstalledVersion, updateViews, () =>

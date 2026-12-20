@@ -1,3 +1,4 @@
+using static AlUmmahNow.CoreBridge.Native.Tests.BrandTenantTests;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Native;
 using Xunit;
@@ -26,7 +27,7 @@ public class CoreTelemetryServiceTests
         if (!CoreLoads()) return;
         var dir = TempDir();
         var buffer = Path.Combine(dir, "telemetry.json");
-        using var telemetry = new CoreTelemetryService(new Uri("http://127.0.0.1:9"), "AlUmmahNowLinux/1.0.0", "1.0.0", "ar", buffer, enabled: false);
+        using var telemetry = new CoreTelemetryService(Local("http://127.0.0.1:9"), "AlUmmahNowLinux/1.0.0", "1.0.0", "ar", buffer, enabled: false);
 
         Assert.False(telemetry.Enabled);
         telemetry.ReportCrash(new InvalidOperationException("boom"));
@@ -39,7 +40,7 @@ public class CoreTelemetryServiceTests
         if (!CoreLoads()) return;
         var dir = TempDir();
         var buffer = Path.Combine(dir, "telemetry.json");
-        using var telemetry = new CoreTelemetryService(new Uri("http://127.0.0.1:9"), "AlUmmahNowLinux/1.0.0", "1.0.0", "en", buffer, enabled: true);
+        using var telemetry = new CoreTelemetryService(Local("http://127.0.0.1:9"), "AlUmmahNowLinux/1.0.0", "1.0.0", "en", buffer, enabled: true);
 
         Assert.True(telemetry.Enabled);
         telemetry.ReportCrash(new InvalidOperationException("boom for someone@example.com"));
@@ -58,7 +59,7 @@ public class CoreTelemetryServiceTests
     public async Task Flushing_without_an_ingest_url_or_network_never_throws()
     {
         if (!CoreLoads()) return;
-        using var telemetry = new CoreTelemetryService(new Uri("http://127.0.0.1:9"), "AlUmmahNowLinux/1.0.0", "1.0.0", "en", Path.Combine(TempDir(), "t.json"), enabled: true);
+        using var telemetry = new CoreTelemetryService(Local("http://127.0.0.1:9"), "AlUmmahNowLinux/1.0.0", "1.0.0", "en", Path.Combine(TempDir(), "t.json"), enabled: true);
         telemetry.ReportCrash(new Exception("x"));
         await telemetry.FlushAsync();
     }

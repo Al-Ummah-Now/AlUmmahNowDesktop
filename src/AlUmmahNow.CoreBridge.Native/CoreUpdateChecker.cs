@@ -46,8 +46,8 @@ public sealed class CoreUpdateChecker : IUpdateChecker, IReleaseVerifier
     /// <param name="platform">"windows" or "linux".</param>
     /// <param name="state">What <see cref="State"/> gave last time.</param>
     /// <param name="installs">This copy installs updates in place: it asks for those.</param>
-    public CoreUpdateChecker(Uri videosApi, string app, string platform, string version, string userAgent, string? state, bool installs = false)
-        : this(new Api(videosApi, app, platform, version, userAgent, installs), version, state)
+    public CoreUpdateChecker(BrandTenant tenant, string app, string platform, string version, string userAgent, string? state, bool installs = false)
+        : this(new Api(tenant, app, platform, version, userAgent, installs), version, state)
     {
     }
 
@@ -105,15 +105,13 @@ public sealed class CoreUpdateChecker : IUpdateChecker, IReleaseVerifier
         private readonly bool _installs;
         private readonly Lazy<ApiClient> _client;
 
-        public Api(Uri videosApi, string app, string platform, string version, string userAgent, bool installs)
+        public Api(BrandTenant tenant, string app, string platform, string version, string userAgent, bool installs)
         {
             (_app, _platform, _version, _installs) = (app, platform, version, installs);
 #if UPDATE_TEST
-            var server = TestHook("AUN_UPDATE_TEST_SERVER");
-#else
-            var server = videosApi.AbsoluteUri.TrimEnd('/');
+            tenant = tenant.At(new Uri(TestHook("AUN_UPDATE_TEST_SERVER")));
 #endif
-            _client = new(() => new ApiClient(new ApiClientConfig(server, userAgent, null, 20_000, 2, AunClient.FromUserAgent(userAgent)), null));
+            _client = new(() => ApiClient.ForTenant(tenant.Core, new ApiClientConfig(tenant.Core.ApiUrl(), userAgent, null, 20_000, 2, AunClient.FromUserAgent(userAgent)), null));
         }
 
         public async Task<string> FetchAsync(CancellationToken cancellationToken) =>

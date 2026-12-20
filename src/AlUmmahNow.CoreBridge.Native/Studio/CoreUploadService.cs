@@ -17,16 +17,18 @@ public sealed class CoreUploadService : IUploadService, IUploadParallelism
     private readonly string _lock;
     private int _stopped;
 
-    public CoreUploadService(CoreStudioAccounts accounts, Uri videosApi, string userAgent, string storeDir, string accountId)
+    public CoreUploadService(CoreStudioAccounts accounts, BrandTenant tenant, string userAgent, string storeDir, string accountId)
     {
         AccountId = accountId;
-        _lock = LockPath(storeDir, accountId);
         try
         {
-            var client = accounts.Manager.ApiClient(new ApiClientConfig(videosApi.AbsoluteUri.TrimEnd('/'), userAgent, null, 60_000, 4, AunClient.FromUserAgent(userAgent)), accountId);
+            // Where the core keeps this brand's queue, and its lock
+            var dir = tenant.Core.Path(storeDir);
+            _lock = LockPath(dir, accountId);
+            var client = accounts.Manager.ApiClient(new ApiClientConfig(tenant.Core.ApiUrl(), userAgent, null, 60_000, 4, AunClient.FromUserAgent(userAgent)), accountId);
             var config = AunCoreMethods.UploadConfigDefault();
-            Directory.CreateDirectory(storeDir);
-            _engine = new UploadEngine(client, storeDir, accountId, config, new SystemConnectivity());
+            Directory.CreateDirectory(dir);
+            _engine = UploadEngine.OpenForTenant(tenant.Core, client, storeDir, accountId, config, new SystemConnectivity());
             _engine.AddListener(new Listener(this));
         }
         catch (AunException ex)

@@ -59,6 +59,7 @@ const string Css = """
     """;
 
 var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
+var tenant = new BrandTenant(AppBrand.Current, environment.Hosts);
 var store = new SettingsStore(Path.Combine(dataRoot, "settings.json"));
 var settings = store.Load();
 if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang;
@@ -91,7 +92,7 @@ bool IsBusy() => viewer?.LiveWatch?.DefersUpdate == true;
 var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Flatpak, IsBusy);
 // Opt-in usage diagnostics (Settings → Diagnostics); demo mode never reports.
 var telemetry = isDemo ? NullTelemetryService.Instance
-    : CoreTelemetryService.Start(environment.VideosApi, AppBrand.Token + "Linux/" + version, version, localizer.Language, Path.Combine(dataRoot, "telemetry.json"), settings.TelemetryEnabled);
+    : CoreTelemetryService.Start(tenant, AppBrand.Token + "Linux/" + version, version, localizer.Language, Path.Combine(dataRoot, "telemetry.json"), settings.TelemetryEnabled);
 var updateStore = new UpdateStore(Path.Combine(dataRoot, "updates.json"));
 // Arabic text in Noto Sans Arabic, before GTK draws any (#190).
 AlUmmahNow.Updates.Views.ArabicFont.Apply();
@@ -124,12 +125,12 @@ app.OnActivate += async (_, _) =>
     MainWindow? window = null;
     app.OnShutdown += (_, _) => window?.Close();
     var updates = updateScene?.Service ?? new UpdateService(
-        new CoreUpdateChecker(environment.VideosApi, "viewer", "linux", version, AppBrand.Token + "Linux/" + version, updateStore.Load().Core),
+        new CoreUpdateChecker(tenant, "viewer", "linux", version, AppBrand.Token + "Linux/" + version, updateStore.Load().Core),
         updateStore, updateInstall, version, IsBusy, new DownloadPageDelivery(new ShellBrowserLauncher()));
     var closing = new CancellationTokenSource();
     app.OnShutdown += (_, _) => closing.Cancel();
     var viewerDemo = DemoHooks.ViewerLibrary(settings.Language);
-    var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, AppBrand.Token + "Linux/" + version, authSession, () => localizer.Language) : null;
+    var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(tenant, AppBrand.Token + "Linux/" + version, authSession, () => localizer.Language) : null;
     IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
     IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
     var notificationClientFor = NotificationsSession.ClientFactory(http, environment.VideosApi, authSession);
