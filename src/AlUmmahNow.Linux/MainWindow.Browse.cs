@@ -8,6 +8,9 @@ public sealed partial class MainWindow
 {
     private readonly ViewerNavigationViewModel? _browseNavigation;
 
+    /// <summary>The width from which the destinations sit beside the page; below it they are in the header menu.</summary>
+    private const int SidebarMinWidth = 1050;
+
     private Gtk.Widget AddSidebar(Gtk.Widget content)
     {
         if (_navigator.Current is Route.Watch or Route.Live) return content;
@@ -28,10 +31,15 @@ public sealed partial class MainWindow
         sidebar.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         sidebar.SetChild(links);
         layout.Append(sidebar);
+        // Folded or not from the first frame: shown and then hidden by the tick below, it left a few pixels of the page
+        // as laid out beside it (a dot by the page title in a 1024 px window).
+        var windowWidth = _window.GetWidth();
+        if (windowWidth <= 0) _window.GetDefaultSize(out windowWidth, out int _);
+        sidebar.SetVisible(windowWidth >= SidebarMinWidth);
         layout.AddTickCallback((widget, _) =>
         {
             var width = widget.GetWidth();
-            if (width > 0 && sidebar.GetVisible() != (width >= 1050)) sidebar.SetVisible(width >= 1050);
+            if (width > 0 && sidebar.GetVisible() != (width >= SidebarMinWidth)) sidebar.SetVisible(width >= SidebarMinWidth);
             return true;
         });
         content.SetHexpand(true);

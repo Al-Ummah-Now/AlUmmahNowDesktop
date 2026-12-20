@@ -74,6 +74,10 @@ jobs:
               scripts/linux-scenario.sh "$lang" "$theme" diagnostics "$name" artifacts/narrow > "artifacts/narrow/$name.log" 2>&1
             grep -q 'RESULT PASS' "artifacts/narrow/$name.log"
             test -s "artifacts/narrow/$name.png"
+            # Nothing but the page between the title and the cards: a sidebar folded after the first frame left a dot there.
+            if [ $lang = ar ]; then x=724; else x=160; fi
+            colors=$(convert "artifacts/narrow/$name.png" -crop 140x50+$x+60 +repage -format %k info:)
+            if [ "$colors" != 1 ]; then echo "$name: $colors colours beside the title" >&2; exit 1; fi
           done; done
       - uses: actions/upload-artifact@v4
         if: always()
