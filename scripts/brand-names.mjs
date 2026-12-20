@@ -5,7 +5,7 @@
  *   brand-names.mjs built <brand> <dir>…   fails when an app built for another brand carries one
  */
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, lstatSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { brand, DEFAULT, realBrands, renderedPaths } from './brands.mjs';
 
@@ -79,7 +79,7 @@ function built(id, dirs) {
 	let count = 0;
 	const bad = [];
 	for (const dir of dirs) {
-		const files = statSync(dir).isDirectory() ? readdirSync(dir, { recursive: true }).map((f) => join(dir, String(f))).filter((f) => statSync(f).isFile()) : [dir];
+		const files = statSync(dir).isDirectory() ? readdirSync(dir, { recursive: true }).map((f) => join(dir, String(f))).filter((f) => lstatSync(f).isFile()) : [dir];
 		for (const f of files) {
 			if (f.endsWith('.pdb')) continue;
 			count++;
