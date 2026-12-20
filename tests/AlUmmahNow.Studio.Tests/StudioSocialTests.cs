@@ -82,6 +82,20 @@ public sealed class StudioSocialTests : IDisposable
     }
 
     [Fact]
+    public async Task APostHeldByTheSitesCapOnlyWaits()
+    {
+        _server.On("GET /v1/api/social/channel/c1", 200, """
+            {"accounts":[],"deliveries":[
+              {"id":"d1","network":"x","status":"blocked","error":"x_budget_reached"},
+              {"id":"d2","network":"x","status":"blocked","error":"paused_by_admin"}]}
+            """);
+        var o = await _api.OverviewAsync("c1");
+        Assert.Equal(("queued", null), (o.Deliveries[0].Status, o.Deliveries[0].Error));
+        Assert.False(o.Deliveries[0].IsFailed);
+        Assert.Equal(("blocked", "paused_by_admin"), (o.Deliveries[1].Status, o.Deliveries[1].Error));
+    }
+
+    [Fact]
     public async Task ConnectSendsTheWebBodyAndReadsBothAnswers()
     {
         _server.On("POST /v1/api/social/channel/c1/connect", 200, "{\"kind\":\"telegram\",\"code\":\"AUN-1\",\"botUsername\":\"Bot\",\"expiresAt\":\"2026-12-06T12:30:00Z\"}");
@@ -238,7 +252,7 @@ public sealed class StudioSocialTests : IDisposable
     public void FailureReasonsAreTheWebs()
     {
         Assert.Equal("generic", SocialRules.FailureReason(null));
-        Assert.Equal("x_budget_reached", SocialRules.FailureReason("x_budget_reached: 0 left"));
+        Assert.DoesNotContain("x_budget_reached", SocialRules.FailureReasons);
         Assert.Equal("reconnect_needed", SocialRules.FailureReason("auth: expired"));
         Assert.Equal("reconnect_needed", SocialRules.FailureReason("upload failed (HTTP 401)"));
         Assert.Equal("video_too_large", SocialRules.FailureReason("media is 612 MB, the most is 512"));

@@ -590,8 +590,8 @@ public sealed partial class CaptionTranslateViewModel : ObservableObject
         CaptionJobStatus.Transcribing => job.ProgressTotal is int all && all > 0
             ? EditText.Of("studio.edit.translateCaptions.step.transcribing", job.ProgressDone ?? 0, all)
             : EditText.Of("studio.edit.translateCaptions.step.transcribingStart"),
-        CaptionJobStatus.Queued => EditText.Of("studio.edit.translateCaptions.step.queued"),
-        CaptionJobStatus.WaitingBudget => EditText.Of("studio.edit.translateCaptions.step.waiting"),
+        // Waiting for the site's caption budget reads like any queued job: people are never told about site limits
+        CaptionJobStatus.Queued or CaptionJobStatus.WaitingBudget => EditText.Of("studio.edit.translateCaptions.step.queued"),
         CaptionJobStatus.Extracting => EditText.Of("studio.edit.translateCaptions.step.extracting"),
         CaptionJobStatus.Postprocessing => EditText.Of("studio.edit.translateCaptions.step.postprocessing"),
         _ => EditText.Of("studio.edit.translateCaptions.step.queued"),

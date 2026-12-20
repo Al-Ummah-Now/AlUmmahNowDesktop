@@ -240,7 +240,12 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
     public Task<IReadOnlyList<CaptionJob>> JobsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default)
     {
         IReadOnlyList<CaptionJob> jobs = videoId == "demo-v1"
-            ? new[] { new CaptionJob { Id = "job-1", Language = "en", Status = CaptionJobStatus.Ready, MinutesReserved = 11, MinutesCharged = 11, CreatedAt = new DateTimeOffset(2026, 11, 12, 17, 40, 0, TimeSpan.Zero) } }
+            ? new[]
+            {
+                // Waiting for the site's caption budget: Studio only says "Waiting to start"
+                new CaptionJob { Id = "job-2", Language = "ur", Status = CaptionJobStatus.WaitingBudget, MinutesReserved = 11, CreatedAt = new DateTimeOffset(2026, 11, 12, 18, 5, 0, TimeSpan.Zero) },
+                new CaptionJob { Id = "job-1", Language = "en", Status = CaptionJobStatus.Ready, MinutesReserved = 11, MinutesCharged = 11, CreatedAt = new DateTimeOffset(2026, 11, 12, 17, 40, 0, TimeSpan.Zero) },
+            }
             : Array.Empty<CaptionJob>();
         return Task.FromResult(jobs);
     }
