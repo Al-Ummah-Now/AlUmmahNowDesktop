@@ -80,7 +80,7 @@ public sealed partial class MainWindow
         _settings = settings;
         _store = store;
         var discovery = DemoHooks.RankedHome(catalog) ?? search?.DiscoveryHome;
-        _home = new HomeViewModel(catalog, localizer, navigator, discovery);
+        _home = new HomeViewModel(catalog, localizer, navigator, discovery, DemoIslamic.SeasonOn);
         _window = Adw.ApplicationWindow.New(app);
         // Review frames ask for a size ("WIDTHxHEIGHT", AUN_WINDOW_SIZE), such as a full-page capture; else 1280x800.
         var size = (DemoHooks.WindowSize ?? "").Split('x');
@@ -225,6 +225,9 @@ public sealed partial class MainWindow
             case Route.Settings:
                 content = BuildSettings();
                 break;
+            case Route.IslamicSettings:
+                content = BuildIslamicSettings();
+                break;
             case Route.PrayerTimes:
                 content = BuildPrayerTimes();
                 break;
@@ -288,6 +291,7 @@ public sealed partial class MainWindow
     private void CloseWatch()
     {
         SampleHistory(flush: true);
+        _salah.Leave();
         _historyRecorder = null;
         _showQueueMessage = null;
         _watch?.Dispose();
@@ -474,7 +478,7 @@ public sealed partial class MainWindow
         title.SetHalign(Gtk.Align.Start);
         title.AddCssClass("title-1");
         column.Append(title);
-        if (BuildIslamicSettings() is { } islamic) column.Append(islamic);
+        if (BuildIslamicRow() is { } islamic) column.Append(islamic);
         column.Append(BuildCrashReports());
         column.Append(BuildDiagnostics());
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 14);
@@ -506,7 +510,6 @@ public sealed partial class MainWindow
         column.SetMarginStart(20);
         column.SetMarginEnd(20);
         if (BuildPrayerStrip() is { } strip) column.Append(strip);
-        if (BuildRamadanRail() is { } ramadan) column.Append(ramadan);
 
         if (_home.HasRankedRails && _home.Featured is { } featured)
         {
@@ -518,6 +521,7 @@ public sealed partial class MainWindow
             hero.SetChild(BuildCard(featured, containImage: featured.Video.IsUpright));
             column.Append(hero);
         }
+        if (BuildRamadanRail() is { } ramadan) column.Append(ramadan);
         if (_liveList.All.Count > 0) AppendLiveRail(column);
         foreach (var rail in _home.Rails)
         {
@@ -768,7 +772,7 @@ public sealed partial class MainWindow
             channel.SetHalign(Gtk.Align.Start);
             channel.AddCssClass("dim-label");
             column.Append(channel);
-            if (WatchDate() is { } date) column.Append(date);
+            if (WatchDate(vm) is { } date) column.Append(date);
         }
 
         var seek = Gtk.Scale.NewWithRange(Gtk.Orientation.Horizontal, 0, Math.Max(1, vm.Duration), 1);

@@ -59,6 +59,8 @@ namespace AlUmmahNow.App.Demo
                     PlayUrl = id == ShortId ? _short : _video,
                     DurationSeconds = id == ShortId ? 16 : 40,
                     IsUpright = id == ShortId,
+                    // Not the demo's today, so a date line that shows today's Hijri date is seen to be wrong
+                    PublishedAt = new DateTimeOffset(2026, 11, 17, 12, 0, 0, TimeSpan.Zero),
                     IsPublic = true,
                     UploadStatus = "ready",
                 })

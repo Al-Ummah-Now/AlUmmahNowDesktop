@@ -56,6 +56,7 @@ namespace AlUmmahNow.App.ViewModels
         private readonly Localizer _localizer;
         private readonly Navigator _navigator;
         private readonly IDiscoveryHomeClient? _discovery;
+        private readonly bool _ramadanSeason;
         private int _loadVersion;
 
         [ObservableProperty]
@@ -64,8 +65,9 @@ namespace AlUmmahNow.App.ViewModels
         [ObservableProperty]
         private VideoCardViewModel? _featured;
 
-        public HomeViewModel(ICatalogClient catalog, Localizer localizer, Navigator navigator, IDiscoveryHomeClient? discovery = null)
+        public HomeViewModel(ICatalogClient catalog, Localizer localizer, Navigator navigator, IDiscoveryHomeClient? discovery = null, bool ramadanSeason = false)
         {
+            _ramadanSeason = ramadanSeason;
             _catalog = catalog;
             _localizer = localizer;
             _navigator = navigator;
@@ -76,6 +78,9 @@ namespace AlUmmahNow.App.ViewModels
 
         public ObservableCollection<RailViewModel> Rails { get; } = new();
 
+        /// <summary>The Ramadan season's videos, for their own rail under the hero; null out of season.</summary>
+        public RailViewModel? RamadanRail { get; private set; }
+
         [RelayCommand]
         public async Task LoadAsync(CancellationToken cancellationToken = default)
         {
@@ -84,6 +89,13 @@ namespace AlUmmahNow.App.ViewModels
             HasRankedRails = false;
             Rails.Clear();
             Featured = null;
+            RamadanRail = null;
+            if (_ramadanSeason)
+            {
+                var season = await LoadRailAsync("islamic.ramadan.title", VideoSort.Date, "ramadan", cancellationToken);
+                if (load != _loadVersion || cancellationToken.IsCancellationRequested) return;
+                RamadanRail = season;
+            }
 
             if (_discovery != null)
             {

@@ -36,8 +36,8 @@ namespace AlUmmahNow.App.Islamic
         /// <summary>The viewer's own Hijri shift, −2 to +2 days.</summary>
         public int HijriShiftDays { get; set; }
 
-        /// <summary>Ramadan mode: opt-in, and seen only while the season is on.</summary>
-        public bool RamadanMode { get; set; }
+        /// <summary>Ramadan mode: on with the master switch, and seen only while the season is on.</summary>
+        public bool RamadanMode { get; set; } = true;
 
         public static readonly int[] HijriShifts = { -2, -1, 0, 1, 2 };
 
@@ -71,19 +71,17 @@ namespace AlUmmahNow.App.Islamic
         public int Year { get; }
     }
 
-    /// <summary>One day of the proxy's month for a city: minutes after local midnight for each time, and the provider's Hijri parts.</summary>
+    /// <summary>One day of the proxy's month for a city: minutes after local midnight for each time.</summary>
     public sealed class PrayerDay
     {
-        public PrayerDay(DateTime date, IReadOnlyDictionary<Prayer, int> minutes, HijriDate hijri)
+        public PrayerDay(DateTime date, IReadOnlyDictionary<Prayer, int> minutes)
         {
             Date = date;
             Minutes = minutes;
-            Hijri = hijri;
         }
 
         public DateTime Date { get; }
         public IReadOnlyDictionary<Prayer, int> Minutes { get; }
-        public HijriDate Hijri { get; }
     }
 
     /// <summary>A catalogue city: its public names and its Qibla bearing (computed on the device from the catalogue's coordinates).</summary>

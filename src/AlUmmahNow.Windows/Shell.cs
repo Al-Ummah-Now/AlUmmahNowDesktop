@@ -112,7 +112,7 @@ public sealed partial class Shell
         _settings = settings;
         _store = store;
         var discovery = DemoHooks.RankedHome(catalog) ?? search?.DiscoveryHome;
-        Home = new HomeViewModel(catalog, localizer, navigator, discovery);
+        Home = new HomeViewModel(catalog, localizer, navigator, discovery, DemoIslamic.SeasonOn);
         navigator.Changed += (_, _) =>
         {
             Render();
@@ -248,6 +248,9 @@ public sealed partial class Shell
             case Route.Settings:
                 content = BuildSettings();
                 break;
+            case Route.IslamicSettings:
+                content = BuildIslamicSettings();
+                break;
             case Route.PrayerTimes:
                 content = BuildPrayerTimes();
                 break;
@@ -312,6 +315,7 @@ public sealed partial class Shell
     {
         SampleHistory(flush: true);
         _historyRecorder = null;
+        _salah.Leave();
         _showQueueMessage = null;
         _watch?.Dispose();
         _watch = null;
@@ -441,7 +445,7 @@ public sealed partial class Shell
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
         var column = new StackPanel { Spacing = 18, Padding = new Thickness(24, 18, 24, 24) };
         column.Children.Add(title);
-        if (BuildIslamicSettings() is { } islamic) column.Children.Add(islamic);
+        if (BuildIslamicRow() is { } islamic) column.Children.Add(islamic);
         column.Children.Add(BuildCrashReports());
         column.Children.Add(BuildDiagnostics());
         var body = new StackPanel { Spacing = 14 };
@@ -518,7 +522,6 @@ public sealed partial class Shell
 
         var column = new StackPanel { Spacing = 20, Padding = new Thickness(20, 8, 20, 24) };
         if (BuildPrayerStrip() is { } strip) column.Children.Add(strip);
-        if (BuildRamadanRail() is { } ramadan) column.Children.Add(ramadan);
         if (Home.HasRankedRails && Home.Featured is { } featured)
         {
             column.Children.Add(ExploreHeading(_localizer["home.featured"]));
@@ -526,6 +529,7 @@ public sealed partial class Shell
             hero.MaxWidth = 480;
             column.Children.Add(hero);
         }
+        if (BuildRamadanRail() is { } ramadan) column.Children.Add(ramadan);
         if (LiveList.All.Count > 0) AppendLiveRail(column);
         foreach (var rail in Home.Rails)
         {
@@ -700,7 +704,7 @@ public sealed partial class Shell
             Grid.SetRow(title, 1);
             grid.Children.Add(title);
             var channel = new TextBlock { Text = vm.Channel }.Dim(0.7);
-            if (WatchDate() is { } date)
+            if (WatchDate(vm) is { } date)
             {
                 var byline = new StackPanel { Spacing = 2 };
                 byline.Children.Add(channel);

@@ -75,7 +75,7 @@ namespace AlUmmahNow.App.Demo
         public static ICatalogClient? Catalog(string language) => Demo ? new DemoCatalogClient(Thumbs, language) : null;
 
         public static IDiscoveryHomeClient? RankedHome(ICatalogClient catalog) =>
-            Demo && Automation == "ranked-home" ? new DemoDiscoveryHomeClient(catalog) : null;
+            Demo && Automation is "ranked-home" or "islamic-ramadan" ? new DemoDiscoveryHomeClient(catalog) : null;
 
         public static IViewerSearchClient? ViewerSearch() => Demo ? new DemoViewerSearchClient(Thumbs, Language) : null;
         public static IEventsClient? ViewerEvents(bool arabic) => Demo ? new DemoViewerEventsClient(arabic) : null;

@@ -18,7 +18,9 @@ public sealed partial class MainWindow
         .islamic-strip { background-color: @fanous_surface_raised; border: 1px solid @fanous_outline; border-radius: 12px; padding: 8px 12px 8px 16px; }
         .islamic-next { background-color: @fanous_surface_raised; border: 1px solid @fanous_primary_edge; border-radius: 10px; }
         .islamic-row { padding: 10px 14px; }
-        .islamic-chip { border: 1px solid @fanous_primary_edge; border-radius: 999px; padding: 3px 10px; font-weight: 600; font-size: 13px; }
+        button.islamic-open { padding: 18px; font-weight: normal; }
+        .islamic-segments > button:checked { background-color: @fanous_primary; color: @fanous_on_primary; }
+        button.islamic-resume { padding: 12px 24px; border-radius: 999px; font-size: 18px; }
         .islamic-salah { background-color: @fanous_surface; border: 1px solid @fanous_primary_edge; border-radius: 16px; padding: 24px 32px; color: @fanous_text_primary; }
         .islamic-accent { color: @fanous_primary; }
         .islamic-link { color: @fanous_link; font-weight: 600; }
@@ -31,8 +33,10 @@ public sealed partial class MainWindow
         """;
 
     private IslamicPreferences? _islamicPreferences;
-    private bool _salahShown;
-    private bool _salahOpen;
+    private readonly SalahPause _salah = new();
+
+    /// <summary>CI's gate for the player scenes; "" when the player is as the scene asks.</summary>
+    internal string IslamicWrong => DemoIslamic.Wrong(_salah, Watch);
 
     private IslamicPreferences IslamicPreferences => _islamicPreferences ??= DemoIslamic.Preferences(DemoIslamic.Scene);
 
@@ -106,11 +110,31 @@ public sealed partial class MainWindow
         return card;
     }
 
-    /// <summary>Settings → Islamic features: the master switch, and with it on the rows whose admin feature is on.</summary>
-    private Gtk.Widget? BuildIslamicSettings()
+    /// <summary>Settings' one row for the Islamic features; it opens their own page.</summary>
+    private Gtk.Widget? BuildIslamicRow()
+    {
+        if (Islamic is not { ShowSettings: true }) return null;
+        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 16);
+        var words = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        words.SetHexpand(true);
+        words.Append(IslamicText(_localizer["islamic.settings.title"], "title-4"));
+        words.Append(IslamicText(_localizer["islamic.settings.subtitle"], "dim-label", "islamic-small"));
+        row.Append(words);
+        var chevron = Gtk.Image.NewFromIconName("aun-pan-end-symbolic");
+        chevron.SetValign(Gtk.Align.Center);
+        row.Append(chevron);
+        var open = Gtk.Button.New();
+        open.SetChild(row);
+        foreach (var c in new[] { "flat", "update-card", "update-settings", "islamic-open" }) open.AddCssClass(c);
+        open.OnClicked += (_, _) => _navigator.Push(new Route.IslamicSettings());
+        return open;
+    }
+
+    /// <summary>The Islamic features page: the master switch, and with it on the rows whose admin feature is on.</summary>
+    private Gtk.Widget BuildIslamicSettings()
     {
         var vm = Islamic;
-        if (vm == null || !vm.ShowSettings) return null;
+        if (vm == null || !vm.ShowSettings) return StateMessage("state.empty", false);
         var p = vm.Preferences;
         var card = SettingsCard();
 
@@ -157,15 +181,17 @@ public sealed partial class MainWindow
                 Math.Max(0, methods.ToList().FindIndex(m => m.Id == p.CalculationMethod)), i => p.CalculationMethod = methods[i].Id);
             Add(SettingRow(_localizer["islamic.settings.method"], null, method));
 
-            var standard = Gtk.CheckButton.NewWithLabel(_localizer["islamic.asr.standard"]);
-            var hanafi = Gtk.CheckButton.NewWithLabel(_localizer["islamic.asr.hanafi"]);
+            var standard = Gtk.ToggleButton.NewWithLabel(_localizer["islamic.asr.standard"]);
+            var hanafi = Gtk.ToggleButton.NewWithLabel(_localizer["islamic.asr.hanafi"]);
             hanafi.SetGroup(standard);
             (p.AsrMethod == "hanafi" ? hanafi : standard).SetActive(true);
             hanafi.OnToggled += (_, _) => p.AsrMethod = hanafi.GetActive() ? "hanafi" : "standard";
-            var asr = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
+            var asr = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+            asr.AddCssClass("linked");
+            asr.AddCssClass("islamic-segments");
             asr.Append(standard);
             asr.Append(hanafi);
-            Add(SettingRow(_localizer["islamic.settings.asr"], null, asr));
+            Add(SettingRow(_localizer["islamic.settings.asr"], _localizer["islamic.asr.note"], asr));
 
             var reminders = Gtk.Box.New(Gtk.Orientation.Horizontal, 14);
             foreach (var prayer in IslamicPreferences.FivePrayers)
@@ -208,7 +234,17 @@ public sealed partial class MainWindow
         if (vm.ShowRamadanRow)
             Add(SettingRow(_localizer["islamic.settings.ramadan"], _localizer["islamic.settings.ramadan.note"],
                 IslamicSwitch(p.RamadanMode, on => p.RamadanMode = on)));
-        return card;
+        var page = Gtk.Box.New(Gtk.Orientation.Vertical, 18);
+        page.SetMarginStart(24);
+        page.SetMarginEnd(24);
+        page.SetMarginTop(18);
+        page.SetMarginBottom(24);
+        page.Append(IslamicText(_localizer["islamic.settings.title"], "islamic-title"));
+        page.Append(card);
+        var scroller = Gtk.ScrolledWindow.New();
+        scroller.SetVexpand(true);
+        scroller.SetChild(page);
+        return scroller;
     }
 
     private static Gtk.Widget Spacer(Gtk.Box box, int height)
@@ -229,10 +265,8 @@ public sealed partial class MainWindow
         strip.Append(icon);
         var line = IslamicText(vm.StripText, "islamic-strong");
         line.SetWrap(false);
+        line.SetHexpand(true);
         strip.Append(line);
-        var city = IslamicText(vm.CityName, "dim-label");
-        city.SetHexpand(true);
-        strip.Append(city);
         var open = Gtk.Button.NewWithLabel(_localizer["islamic.card.title"]);
         open.AddCssClass("flat");
         open.AddCssClass("islamic-link");
@@ -241,29 +275,15 @@ public sealed partial class MainWindow
         return strip;
     }
 
-    /// <summary>The Ramadan rail: only in season with Ramadan mode on. Suhoor and ifṭar markers, then the season's videos.</summary>
+    /// <summary>The Ramadan rail: only in season with Ramadan mode on. The ifṭar and suhoor line, then the season's videos.</summary>
     private Gtk.Widget? BuildRamadanRail()
     {
         var vm = Islamic;
         if (vm == null || !vm.ShowRamadan) return null;
-        var items = (_home.Rails.FirstOrDefault(r => r.TitleKey == "home.rail.ramadan") ?? _home.Rails.FirstOrDefault())?.Items;
-        if (items == null || items.Count == 0) return null;
+        if (_home.RamadanRail?.Items is not { Count: > 0 } items) return null;
         var column = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
-        var heading = Gtk.Box.New(Gtk.Orientation.Horizontal, 14);
-        var title = Gtk.Label.New(_localizer["islamic.ramadan.title"]);
-        title.AddCssClass("title-3");
-        title.SetSizeRequest(-1, RailHeadingLine);
-        heading.Append(title);
-        foreach (var marker in new[] { vm.SuhoorLine, vm.IftarLine })
-        {
-            var chip = Gtk.Label.New(marker);
-            chip.AddCssClass("islamic-chip");
-            chip.SetValign(Gtk.Align.Center);
-            heading.Append(chip);
-        }
-
-        column.Append(heading);
-        column.Append(IslamicText(_localizer["islamic.ramadan.source"], "dim-label", "islamic-small"));
+        column.Append(IslamicText(_localizer["islamic.ramadan.title"], "title-3"));
+        column.Append(IslamicText(vm.RamadanLine));
         var grid = Gtk.Grid.New();
         grid.SetColumnHomogeneous(true);
         grid.SetColumnSpacing(14);
@@ -318,7 +338,7 @@ public sealed partial class MainWindow
             times.Append(line);
         }
 
-        var method = IslamicText(vm.MethodLine, "dim-label", "islamic-small");
+        var method = IslamicText(vm.MethodName, "dim-label", "islamic-small");
         method.SetMarginTop(8);
         times.Append(method);
         var credit = Gtk.LinkButton.NewWithLabel("https://aladhan.com", _localizer["islamic.card.credit"]);
@@ -367,17 +387,18 @@ public sealed partial class MainWindow
         return scroller;
     }
 
-    /// <summary>The video's full date, with the Hijri date after it while the viewer shows Hijri dates.</summary>
-    private Gtk.Widget? WatchDate()
+    /// <summary>The video's own date, and that day's Hijri date after it while the viewer shows Hijri dates.</summary>
+    private Gtk.Widget? WatchDate(WatchViewModel watch)
     {
         var vm = Islamic;
         if (vm == null || !vm.Preferences.Enabled) return null;
-        return IslamicText(vm.FullDate(DemoIslamic.Day.Date), "dim-label");
+        return vm.VideoDate(watch.Video?.PublishedAt) is { } date ? IslamicText(date, "dim-label") : null;
     }
 
     /// <summary>
-    /// The Time for salah card over the paused player. It pauses once and never resumes by itself or plays adhan audio;
-    /// both buttons only close it. Returns what each change of the player runs.
+    /// The Time for salah card over the paused player. "Resume later" closes it and leaves the video paused, its place
+    /// saved, with Resume over the player; "Keep watching" closes it and plays on. It pauses once, never resumes by
+    /// itself and never plays adhan audio. Returns what each change of the player runs.
     /// </summary>
     private Action IslamicPlayer(Gtk.Overlay overlay, WatchViewModel watch)
     {
@@ -404,28 +425,64 @@ public sealed partial class MainWindow
         var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
         actions.SetHalign(Gtk.Align.Center);
         actions.SetMarginTop(8);
-        var resume = Gtk.Button.NewWithLabel(_localizer["islamic.salah.resume"]);
-        resume.AddCssClass("suggested-action");
-        var dismiss = Gtk.Button.NewWithLabel(_localizer["islamic.salah.dismiss"]);
-        actions.Append(resume);
-        actions.Append(dismiss);
+        var later = Gtk.Button.NewWithLabel(_localizer["islamic.salah.resume"]);
+        later.AddCssClass("suggested-action");
+        var keep = Gtk.Button.NewWithLabel(_localizer["islamic.salah.keep"]);
+        actions.Append(later);
+        actions.Append(keep);
         card.Append(actions);
-        card.SetVisible(_salahOpen);
-        void Close()
+
+        var resumeContent = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+        resumeContent.Append(Gtk.Image.NewFromIconName("aun-media-playback-start-symbolic"));
+        resumeContent.Append(Gtk.Label.New(_localizer["islamic.salah.resumeNow"]));
+        var resume = Gtk.Button.New();
+        resume.SetChild(resumeContent);
+        resume.AddCssClass("suggested-action");
+        resume.AddCssClass("islamic-resume");
+        resume.SetHalign(Gtk.Align.Center);
+        resume.SetValign(Gtk.Align.Center);
+
+        void Show()
         {
-            _salahOpen = false;
-            card.SetVisible(false);
+            card.SetVisible(_salah.Step == SalahStep.Card);
+            resume.SetVisible(_salah.Step == SalahStep.Resume);
         }
 
-        resume.OnClicked += (_, _) => Close();
-        dismiss.OnClicked += (_, _) => Close();
+        void ResumeLater()
+        {
+            SampleHistory(flush: true);
+            _salah.ResumeLater();
+            Show();
+        }
+
+        void Continue()
+        {
+            _salah.Continue();
+            if (!watch.IsPlaying) watch.TogglePlay();
+            Show();
+        }
+
+        later.OnClicked += (_, _) => ResumeLater();
+        keep.OnClicked += (_, _) => Continue();
+        resume.OnClicked += (_, _) => Continue();
         overlay.AddOverlay(card);
+        overlay.AddOverlay(resume);
         return () =>
         {
-            if (_salahShown || watch.Position < after || !watch.IsPlaying) return;
-            _salahShown = _salahOpen = true;
-            watch.TogglePlay();
-            card.SetVisible(true);
+            if (watch.Position >= after && _salah.TryPause(watch.IsPlaying))
+            {
+                watch.TogglePlay();
+                if (DemoIslamic.SalahAnswer is { } isLater)
+                    GLib.Functions.TimeoutAdd(0, 1500, () =>
+                    {
+                        if (isLater) ResumeLater();
+                        else Continue();
+                        return false;
+                    });
+            }
+
+            _salah.PlayerChanged(watch.IsPlaying);
+            Show();
         };
     }
 }

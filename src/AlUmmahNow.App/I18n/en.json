@@ -4579,7 +4579,7 @@
   "islamic.settings.city.note": "Your location stays on this device. We only save the city.",
   "islamic.settings.method": "Calculation method",
   "islamic.method.automatic": "Automatic — {0}",
-  "islamic.method.egypt": "Egyptian General Authority of Survey",
+  "islamic.method.egypt": "Egyptian General Authority",
   "islamic.method.mwl": "Muslim World League",
   "islamic.method.isna": "Islamic Society of North America",
   "islamic.method.umm_al_qura": "Umm al-Qura, Makkah",
@@ -4592,7 +4592,7 @@
   "islamic.settings.asr": "Asr time",
   "islamic.asr.standard": "Standard",
   "islamic.asr.hanafi": "Hanafi",
-  "islamic.asr.line": "Asr: {0}",
+  "islamic.asr.note": "Standard: Shafi'i, Maliki and Hanbali",
   "islamic.settings.reminders": "Prayer reminders",
   "islamic.settings.reminders.note": "10 minutes before, on this device only.",
   "islamic.settings.pause": "Pause videos at prayer time",
@@ -4634,10 +4634,10 @@
   "islamic.card.notice": "Calculated times, not a mosque announcement.",
   "islamic.salah.title": "Time for {0}",
   "islamic.salah.body": "The video is paused.",
+  "islamic.salah.resumeNow": "Resume",
   "islamic.salah.resume": "Resume later",
-  "islamic.salah.dismiss": "Dismiss",
+  "islamic.salah.keep": "Keep watching",
   "islamic.ramadan.title": "Ramadan",
   "islamic.ramadan.suhoor": "Suhoor ends {0}",
-  "islamic.ramadan.iftar": "Iftar {0}",
-  "islamic.ramadan.source": "Dates are calculated, not a confirmed moon sighting."
+  "islamic.ramadan.iftar": "Iftar {0}"
 }

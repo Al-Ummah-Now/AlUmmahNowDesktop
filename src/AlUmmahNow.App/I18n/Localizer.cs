@@ -324,6 +324,9 @@ namespace AlUmmahNow.App.I18n
         /// <summary>A full date: "12 December 2026" / «١٢ ديسمبر ٢٠٢٦» (the video page's date, with a Hijri date beside it).</summary>
         public string FullDate(DateTime day) => DayOfMonth(day) + " " + MonthYear(day);
 
+        /// <summary>The calendar day of a moment, in the time zone dates are shown in.</summary>
+        public DateTime LocalDay(DateTimeOffset value) => Local(value).Date;
+
         /// <summary>A day of a calendar: "7" / «٧».</summary>
         public string DayOfMonth(DateTime day) => Digits(day.Day.ToString(CultureInfo.InvariantCulture));
 

@@ -263,6 +263,8 @@ public sealed partial class App : Application
                     && (!DemoHooks.ExpectHighContrast || (SystemBrushes.IsHighContrast && looked > 0));
                 if (DemoHooks.SlowOpenMs > 0) pass = pass && startingGap < 1000;
                 var mediaPlayerCreated = player.CreatedPlayer != null;
+                var islamicWrong = shell.IslamicWrong;
+                pass = pass && islamicWrong.Length == 0;
                 if (automation == "home") pass = pass && !mediaPlayerCreated;
                 if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
                 if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && shell.Watch != null;
@@ -270,7 +272,7 @@ public sealed partial class App : Application
                 var resultPath = DemoHooks.Result ?? "aun-result.txt";
                 if (player.StartupTrace is { Length: > 0 } trace) File.WriteAllText(resultPath + ".media.txt", trace);
                 File.WriteAllText(resultPath,
-                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole}{notificationLine}{(DemoHooks.SlowOpenMs > 0 ? $" startingGapMs={startingGap}" : "")} RESULT {(pass ? "PASS" : "FAIL")}");
+                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' islamic='{islamicWrong}' titlesWhole={shell.LiveTitlesAreWhole}{notificationLine}{(DemoHooks.SlowOpenMs > 0 ? $" startingGapMs={startingGap}" : "")} RESULT {(pass ? "PASS" : "FAIL")}");
                 player.Stop();
                 Exit();
             };
@@ -353,9 +355,10 @@ public sealed partial class App : Application
             await auth.SignInAsync();
             navigator.Push(new Route.Library(automation == "library-duplicates" ? "me" : null));
         }
-        else if (DemoHooks.Demo && automation is "islamic-settings-off" or "islamic-settings-on") navigator.Push(new Route.Settings());
+        else if (DemoHooks.Demo && automation == "islamic-settings-row") navigator.Push(new Route.Settings());
+        else if (DemoHooks.Demo && automation is "islamic-settings-off" or "islamic-settings-on") navigator.Push(new Route.IslamicSettings());
         else if (DemoHooks.Demo && automation == "islamic-prayer") navigator.Push(new Route.PrayerTimes());
-        else if (DemoHooks.Demo && automation is "islamic-salah" or "islamic-hijri") navigator.Push(new Route.Watch("fixture"));
+        else if (DemoHooks.Demo && automation is "islamic-salah" or "islamic-salah-resume" or "islamic-salah-keep" or "islamic-hijri") navigator.Push(new Route.Watch("fixture"));
         else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
         if (DemoHooks.LiveRoute(automation) is { } route)
         {

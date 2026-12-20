@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Islamic;
+using AlUmmahNow.App.ViewModels;
 
 namespace AlUmmahNow.App.Demo
 {
@@ -23,8 +24,19 @@ namespace AlUmmahNow.App.Demo
                 [Prayer.Asr] = 14 * 60 + 47,
                 [Prayer.Maghrib] = 17 * 60 + 1,
                 [Prayer.Isha] = 18 * 60 + 25,
-            },
-            new HijriDate(3, 7, 1448));
+            });
+
+        /// <summary>The provider's two months the frames need: Jumada II 1448 (30 days from 10 November 2026), then Rajab.</summary>
+        public static HijriDate? Hijri(DateTime day)
+        {
+            var index = (day.Date - new DateTime(2026, 11, 10)).Days;
+            return index switch
+            {
+                >= 0 and < 30 => new HijriDate(index + 1, 6, 1448),
+                >= 30 and < 59 => new HijriDate(index - 29, 7, 1448),
+                _ => (HijriDate?)null,
+            };
+        }
 
         /// <summary>The demo clock: 2:00 PM.</summary>
         public const int NowMinute = 14 * 60;
@@ -64,14 +76,38 @@ namespace AlUmmahNow.App.Demo
         {
             var scene = Scene;
             if (scene.Length == 0) return null;
-            return new IslamicViewModel(localizer, preferences, new IslamicFeatures(), preferences.CityId == null ? null : Cairo, Day, NowMinute,
-                seasonOn: scene == "ramadan");
+            return new IslamicViewModel(localizer, preferences, new IslamicFeatures(), preferences.CityId == null ? null : Cairo, Day, Hijri, NowMinute,
+                seasonOn: SeasonOn);
         }
 
-        /// <summary>The salah scene pauses the playing video this many seconds in and shows the Time for salah card.</summary>
-        public static double? SalahAfterSeconds => Scene == "salah" ? 2.5 : (double?)null;
+        /// <summary>The Ramadan scene has the season on.</summary>
+        public static bool SeasonOn => Scene == "ramadan";
 
-        /// <summary>The prayer of the salah scene.</summary>
+        /// <summary>The salah scenes' prayer comes this many seconds into the video.</summary>
+        public static double? SalahAfterSeconds => Scene.StartsWith("salah", StringComparison.Ordinal) ? 2.5 : (double?)null;
+
+        /// <summary>The prayer of the salah scenes.</summary>
         public const Prayer SalahPrayer = Prayer.Maghrib;
+
+        /// <summary>The card's answer a scene gives by itself: true for Resume later, false for Keep watching, null for none.</summary>
+        public static bool? SalahAnswer => Scene switch { "salah-resume" => true, "salah-keep" => false, _ => (bool?)null };
+
+        /// <summary>What is wrong with a player scene's end state, or "" (CI's gate).</summary>
+        public static string Wrong(SalahPause pause, WatchViewModel? watch)
+        {
+            var isPlayer = Scene.StartsWith("salah", StringComparison.Ordinal) || Scene == "hijri";
+            if (!isPlayer) return "";
+            if (watch == null) return "no player";
+            var (step, playing) = Scene switch
+            {
+                "salah" => (SalahStep.Card, false),
+                "salah-resume" => (SalahStep.Resume, false),
+                _ => (SalahStep.None, true),
+            };
+            if (pause.HasPaused != (Scene != "hijri")) return "paused=" + pause.HasPaused;
+            if (pause.Step != step) return "step=" + pause.Step;
+            if (watch.IsPlaying != playing) return "playing=" + watch.IsPlaying;
+            return playing && watch.Position < 4 ? "playback did not go on" : "";
+        }
     }
 }

@@ -32,16 +32,19 @@ namespace AlUmmahNow.App.Islamic
     public sealed class IslamicViewModel
     {
         private readonly Localizer _localizer;
+        private readonly Func<DateTime, HijriDate?> _hijri;
 
         /// <param name="nowMinute">The device's local time, in minutes after midnight.</param>
+        /// <param name="hijri">The provider's Hijri date of a Gregorian day, or null where its month is not there.</param>
         /// <param name="seasonOn">Whether the Ramadan season is on (provider Hijri month 9 or an admin override).</param>
-        public IslamicViewModel(Localizer localizer, IslamicPreferences preferences, IslamicFeatures features, PrayerCity? city, PrayerDay? day, int nowMinute, bool seasonOn)
+        public IslamicViewModel(Localizer localizer, IslamicPreferences preferences, IslamicFeatures features, PrayerCity? city, PrayerDay? day, Func<DateTime, HijriDate?> hijri, int nowMinute, bool seasonOn)
         {
             _localizer = localizer;
             Preferences = preferences;
             Features = features;
             City = city;
             Day = day;
+            _hijri = hijri;
             NowMinute = nowMinute;
             SeasonOn = seasonOn;
         }
@@ -112,8 +115,8 @@ namespace AlUmmahNow.App.Islamic
             }
         }
 
-        /// <summary>The strip's line: "Asr 2:47 PM", "in 47 min" joined by Localizer.Join / «العصر ٢:٤٧ م، بعد ٤٧ دقيقة».</summary>
-        public string StripText => _localizer.Join(PrayerName(Next) + " " + TimeOf(Next), Countdown);
+        /// <summary>The strip's line: the next prayer and its time, the countdown, and the city, joined by Localizer.Join.</summary>
+        public string StripText => _localizer.Join(PrayerName(Next) + " " + TimeOf(Next), Countdown, CityName);
 
         public string CityName => City == null ? "" : City.Name(_localizer.Language);
 
@@ -121,28 +124,27 @@ namespace AlUmmahNow.App.Islamic
             ? Array.Empty<PrayerRow>()
             : Enum.GetValues(typeof(Prayer)).Cast<Prayer>().Select(p => new PrayerRow(p, PrayerName(p), TimeOf(p), p == Next)).ToList();
 
-        /// <summary>"3 Rajab 1448 AH" / «٣ رجب ١٤٤٨ هـ», after the viewer's shift.</summary>
-        public string Hijri
-        {
-            get
-            {
-                if (Day == null) return "";
-                var h = Day.Hijri;
-                // The design shows the provider's day with the shift added; the real view takes the shifted day from the
-                // month the proxy returned (and its neighbour), never by arithmetic across a month's end.
-                var day = Math.Max(1, Math.Min(30, h.Day + Preferences.HijriShiftDays));
-                return _localizer.Format("islamic.hijri.date", _localizer.Plain(day),
-                    _localizer[MonthKeys[Math.Max(1, Math.Min(12, h.Month)) - 1]], _localizer.Plain(h.Year));
-            }
-        }
+        /// <summary>Today's Hijri date, "3 Rajab 1448 AH" / «٣ رجب ١٤٤٨ هـ», after the viewer's shift.</summary>
+        public string Hijri => Day == null ? "" : HijriOn(Day.Date) ?? "";
+
+        /// <summary>
+        /// The Hijri date of any day: the provider's parts for that day, or for the day the viewer's shift moves it to;
+        /// null where no month with that day is there. Never computed on the device (E21-D2).
+        /// </summary>
+        public string? HijriOn(DateTime day) =>
+            _hijri(day.Date.AddDays(Preferences.HijriShiftDays)) is { } h
+                ? _localizer.Format("islamic.hijri.date", _localizer.Plain(h.Day), _localizer[MonthKeys[h.Month - 1]], _localizer.Plain(h.Year))
+                : null;
 
         private static readonly string[] MonthKeys = Enumerable.Range(1, 12).Select(m => "islamic.hijri.month." + m).ToArray();
 
-        /// <summary>A full date with the Hijri date after it when the viewer shows it: "12 December 2026" and "3 Rajab 1448 AH" joined by Localizer.Join.</summary>
-        public string FullDate(DateTime gregorian) =>
-            ShowHijri ? _localizer.Join(_localizer.FullDate(gregorian), Hijri) : _localizer.FullDate(gregorian);
+        /// <summary>A full date, and its own Hijri date after it while the viewer shows Hijri dates (Localizer.Join).</summary>
+        public string FullDate(DateTime day) => _localizer.Join(_localizer.FullDate(day), ShowHijri ? HijriOn(day) : null);
 
-        /// <summary>"136° from true north" / «١٣٦° من الشمال الحقيقي».</summary>
+        /// <summary>A video's date line: the day it was published, in local time, never today's Hijri date.</summary>
+        public string? VideoDate(DateTimeOffset? published) => published is { } at ? FullDate(_localizer.LocalDay(at)) : null;
+
+        /// <summary>"136° from true north" / «١٣٦ درجة من الشمال الحقيقي».</summary>
         public string QiblaBearing => City == null ? "" :
             _localizer.Format("islamic.qibla.bearing", _localizer.Plain((long)Math.Round(City.QiblaDegrees)));
 
@@ -151,15 +153,12 @@ namespace AlUmmahNow.App.Islamic
 
         public string ResolvedMethod => Preferences.CalculationMethod == "auto" ? City?.DefaultMethod ?? "mwl" : Preferences.CalculationMethod;
 
-        /// <summary>The method choices: "Automatic — Egyptian General Authority of Survey" first.</summary>
+        /// <summary>The method choices: "Automatic — Egyptian General Authority" first.</summary>
         public IReadOnlyList<(string Id, string Label)> MethodChoices =>
             new[] { ("auto", _localizer.Format("islamic.method.automatic", _localizer["islamic.method." + (City?.DefaultMethod ?? "mwl")])) }
                 .Concat(Methods.Select(m => (m, _localizer["islamic.method." + m]))).ToList();
 
         public static readonly string[] Methods = { "egypt", "mwl", "isna", "umm_al_qura", "karachi", "dubai", "qatar", "kuwait", "turkey", "singapore" };
-
-        /// <summary>The method line of the card: the method and "Asr: Standard" joined by Localizer.Join.</summary>
-        public string MethodLine => _localizer.Join(MethodName, _localizer.Format("islamic.asr.line", _localizer["islamic.asr." + Preferences.AsrMethod]));
 
         /// <summary>A shift choice: "−1 day", "No shift", "+2 days" / «−١ يوم»، «بلا تعديل».</summary>
         public string ShiftLabel(int shift) => shift == 0
@@ -168,8 +167,9 @@ namespace AlUmmahNow.App.Islamic
                 (shift > 0 ? "+" : "−") + _localizer.Plain(Math.Abs(shift)));
 
         /// <summary>The Ramadan rail's markers: suhoor ends at Fajr, ifṭar at Maghrib.</summary>
-        public string SuhoorLine => _localizer.Format("islamic.ramadan.suhoor", TimeOf(Prayer.Fajr));
-        public string IftarLine => _localizer.Format("islamic.ramadan.iftar", TimeOf(Prayer.Maghrib));
+        private string SuhoorLine => _localizer.Format("islamic.ramadan.suhoor", TimeOf(Prayer.Fajr));
+        private string IftarLine => _localizer.Format("islamic.ramadan.iftar", TimeOf(Prayer.Maghrib));
+        public string RamadanLine => _localizer.Join(IftarLine, SuhoorLine);
 
         /// <summary>The Time for salah card's title: "Time for Maghrib" / «حان وقت المغرب».</summary>
         public string SalahTitle(Prayer prayer) => _localizer.Format("islamic.salah.title", PrayerName(prayer));

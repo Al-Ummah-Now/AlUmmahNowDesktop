@@ -198,10 +198,12 @@ app.OnActivate += async (_, _) =>
             // No icon on screen is GTK's "image missing" page
             var missingIcons = AlUmmahNow.Updates.Views.Icons.Missing(window.Root);
             pass = pass && missingIcons.Length == 0;
+            var islamicWrong = window.IslamicWrong;
+            pass = pass && islamicWrong.Length == 0;
             var updateWrong = updateScene?.Wrong(window.Updates);
             pass = pass && updateWrong == null;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
-            Log.For("automation").Info($"AUTOMATION {automation} core={coreVersion} rails={window.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} titlesWhole={window.LiveTitlesAreWhole} missingIcons='{missingIcons}' RESULT {(pass ? "PASS" : "FAIL")}");
+            Log.For("automation").Info($"AUTOMATION {automation} core={coreVersion} rails={window.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} titlesWhole={window.LiveTitlesAreWhole} missingIcons='{missingIcons}' islamic='{islamicWrong}' RESULT {(pass ? "PASS" : "FAIL")}");
             exitCode = pass ? 0 : 3;
             app.Quit();
             return false;
@@ -280,9 +282,10 @@ app.OnActivate += async (_, _) =>
         await auth.SignInAsync();
         navigator.Push(new Route.Library(automation == "library-duplicates" ? "me" : null));
     }
-    else if (isDemo && automation is "islamic-settings-off" or "islamic-settings-on") navigator.Push(new Route.Settings());
+    else if (isDemo && automation == "islamic-settings-row") navigator.Push(new Route.Settings());
+    else if (isDemo && automation is "islamic-settings-off" or "islamic-settings-on") navigator.Push(new Route.IslamicSettings());
     else if (isDemo && automation == "islamic-prayer") navigator.Push(new Route.PrayerTimes());
-    else if (isDemo && automation is "islamic-salah" or "islamic-hijri") navigator.Push(new Route.Watch("fixture"));
+    else if (isDemo && automation is "islamic-salah" or "islamic-salah-resume" or "islamic-salah-keep" or "islamic-hijri") navigator.Push(new Route.Watch("fixture"));
     else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
     if (DemoHooks.LiveRoute(automation) is { } route)
     {

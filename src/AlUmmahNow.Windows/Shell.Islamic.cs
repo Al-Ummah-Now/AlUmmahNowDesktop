@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using FontWeights = Microsoft.UI.Text.FontWeights;
 
@@ -23,8 +24,10 @@ namespace AlUmmahNow.Windows;
 public sealed partial class Shell
 {
     private IslamicPreferences? _islamicPreferences;
-    private bool _salahShown;
-    private bool _salahOpen;
+    private readonly SalahPause _salah = new();
+
+    /// <summary>CI's gate for the player scenes; "" when the player is as the scene asks.</summary>
+    internal string IslamicWrong => DemoIslamic.Wrong(_salah, Watch);
 
     private IslamicPreferences IslamicPreferences => _islamicPreferences ??= DemoIslamic.Preferences(DemoIslamic.Scene);
 
@@ -88,11 +91,42 @@ public sealed partial class Shell
         Background = ViewerTheme.Brush("Divider", IsDark, HighContrastRole.Text),
     };
 
-    /// <summary>Settings → Islamic features: the master switch, and with it on the rows whose admin feature is on.</summary>
-    private FrameworkElement? BuildIslamicSettings()
+    /// <summary>Settings' one row for the Islamic features; it opens their own page.</summary>
+    private FrameworkElement? BuildIslamicRow()
+    {
+        if (Islamic is not { ShowSettings: true }) return null;
+        var words = new StackPanel { Spacing = 2 };
+        words.Children.Add(IslamicText(_localizer["islamic.settings.title"], 18, strong: true));
+        words.Children.Add(IslamicText(_localizer["islamic.settings.subtitle"], 13, muted: true));
+        var row = new Grid { ColumnSpacing = 16 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(words);
+        var chevron = new FontIcon { Glyph = "\uE76C", FontSize = 14, MirroredWhenRightToLeft = true, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(chevron, 1);
+        row.Children.Add(chevron);
+        var open = new Button
+        {
+            Content = row,
+            Padding = new Thickness(18),
+            CornerRadius = new CornerRadius(13),
+            BorderThickness = new Thickness(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        AutomationName(open, _localizer["islamic.settings.title"]);
+        open.Click += (_, _) => _navigator.Push(new Route.IslamicSettings());
+        var card = (Border)Updates.Card(open);
+        card.Padding = new Thickness(0);
+        return card;
+    }
+
+    /// <summary>The Islamic features page: the master switch, and with it on the rows whose admin feature is on.</summary>
+    private FrameworkElement BuildIslamicSettings()
     {
         var vm = Islamic;
-        if (vm == null || !vm.ShowSettings) return null;
+        if (vm == null || !vm.ShowSettings) return Message("state.empty", false);
         var p = vm.Preferences;
         var body = new StackPanel { Spacing = 0 };
 
@@ -145,12 +179,9 @@ public sealed partial class Shell
             method.MaxWidth = 380;
             Add(SettingRow(_localizer["islamic.settings.method"], null, method));
 
-            var asr = new RadioButtons { MaxColumns = 2, SelectedIndex = p.AsrMethod == "hanafi" ? 1 : 0 };
-            asr.Items.Add(_localizer["islamic.asr.standard"]);
-            asr.Items.Add(_localizer["islamic.asr.hanafi"]);
-            AutomationName(asr, _localizer["islamic.settings.asr"]);
-            asr.SelectionChanged += (_, _) => p.AsrMethod = asr.SelectedIndex == 1 ? "hanafi" : "standard";
-            Add(SettingRow(_localizer["islamic.settings.asr"], null, asr));
+            var asr = Segmented(_localizer["islamic.settings.asr"], new[] { _localizer["islamic.asr.standard"], _localizer["islamic.asr.hanafi"] },
+                p.AsrMethod == "hanafi" ? 1 : 0, i => p.AsrMethod = i == 1 ? "hanafi" : "standard");
+            Add(SettingRow(_localizer["islamic.settings.asr"], _localizer["islamic.asr.note"], asr));
 
             var reminders = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             foreach (var prayer in IslamicPreferences.FivePrayers)
@@ -192,7 +223,41 @@ public sealed partial class Shell
             Add(SettingRow(_localizer["islamic.settings.ramadan"], _localizer["islamic.settings.ramadan.note"],
                 IslamicSwitch(_localizer["islamic.settings.ramadan"], p.RamadanMode, on => p.RamadanMode = on)));
 
-        return Updates.Card(body);
+        var page = new StackPanel { Spacing = 18, Padding = new Thickness(24, 18, 24, 24) };
+        var title = IslamicText(_localizer["islamic.settings.title"], 26, strong: true);
+        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
+        page.Children.Add(title);
+        page.Children.Add(Updates.Card(body));
+        return new ScrollViewer { Content = page };
+    }
+
+    /// <summary>One of two choices, side by side.</summary>
+    private FrameworkElement Segmented(string name, IReadOnlyList<string> labels, int selected, Action<int> choose)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        AutomationName(row, name);
+        var parts = new List<ToggleButton>();
+        for (var i = 0; i < labels.Count; i++)
+        {
+            var index = i;
+            var part = new ToggleButton
+            {
+                Content = labels[i],
+                IsChecked = i == selected,
+                MinWidth = 96,
+                // The corners are in the page's direction: the grid that mirrors the row mirrors them too
+                CornerRadius = new CornerRadius(i == 0 ? 6 : 0, i == labels.Count - 1 ? 6 : 0, i == labels.Count - 1 ? 6 : 0, i == 0 ? 6 : 0),
+            };
+            part.Click += (_, _) =>
+            {
+                foreach (var other in parts) other.IsChecked = other == part;
+                choose(index);
+            };
+            parts.Add(part);
+            row.Children.Add(part);
+        }
+
+        return row;
     }
 
     /// <summary>Home's strip: the next prayer, its time and how long until it, and the city. It opens the prayer card.</summary>
@@ -208,7 +273,6 @@ public sealed partial class Shell
         strip.Children.Add(icon);
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         line.Children.Add(IslamicText(vm.StripText, 16, strong: true));
-        line.Children.Add(IslamicText(vm.CityName, 14, muted: true));
         Grid.SetColumn(line, 1);
         strip.Children.Add(line);
         var open = new HyperlinkButton { Content = _localizer["islamic.card.title"], Padding = new Thickness(8, 4, 8, 4) };
@@ -226,20 +290,15 @@ public sealed partial class Shell
         };
     }
 
-    /// <summary>The Ramadan rail: only in season with Ramadan mode on. Suhoor and ifṭar markers, then the season's videos.</summary>
+    /// <summary>The Ramadan rail: only in season with Ramadan mode on. The ifṭar and suhoor line, then the season's videos.</summary>
     private FrameworkElement? BuildRamadanRail()
     {
         var vm = Islamic;
         if (vm == null || !vm.ShowRamadan) return null;
-        var items = (Home.Rails.FirstOrDefault(r => r.TitleKey == "home.rail.ramadan") ?? Home.Rails.FirstOrDefault())?.Items;
-        if (items == null || items.Count == 0) return null;
+        if (Home.RamadanRail?.Items is not { Count: > 0 } items) return null;
         var column = new StackPanel { Spacing = 10 };
-        var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
-        heading.Children.Add(new TextBlock { Text = _localizer["islamic.ramadan.title"], FontSize = 20, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        heading.Children.Add(Chip(vm.SuhoorLine));
-        heading.Children.Add(Chip(vm.IftarLine));
-        column.Children.Add(heading);
-        column.Children.Add(IslamicText(_localizer["islamic.ramadan.source"], 13, muted: true));
+        column.Children.Add(new TextBlock { Text = _localizer["islamic.ramadan.title"], FontSize = 20, FontWeight = FontWeights.SemiBold });
+        column.Children.Add(IslamicText(vm.RamadanLine, 15));
         var grid = new Grid { ColumnSpacing = 14 };
         for (var i = 0; i < RailColumns; i++)
         {
@@ -253,16 +312,6 @@ public sealed partial class Shell
         column.Children.Add(grid);
         return column;
     }
-
-    private Border Chip(string text) => new()
-    {
-        Child = IslamicText(text, 13, strong: true),
-        Padding = new Thickness(12, 5, 12, 6),
-        CornerRadius = new CornerRadius(999),
-        BorderThickness = new Thickness(1),
-        BorderBrush = ViewerTheme.Brush("PrimaryEdge", IsDark, HighContrastRole.Text),
-        VerticalAlignment = VerticalAlignment.Center,
-    };
 
     /// <summary>The prayer card: five prayers and sunrise with the next one marked, the Hijri date, the method and its
     /// credit, and the Qibla as a number (a desktop has no compass).</summary>
@@ -313,7 +362,7 @@ public sealed partial class Shell
         }
 
         times.Children.Add(new Border { Height = 6 });
-        times.Children.Add(IslamicText(vm.MethodLine, 13, muted: true));
+        times.Children.Add(IslamicText(vm.MethodName, 13, muted: true));
         var credit = new HyperlinkButton { Content = _localizer["islamic.card.credit"], Padding = new Thickness(0, 2, 0, 2) };
         credit.Click += (_, _) => new ShellBrowserLauncher().Open(new Uri("https://aladhan.com"));
         times.Children.Add(credit);
@@ -360,17 +409,18 @@ public sealed partial class Shell
         return new ScrollViewer { Content = page };
     }
 
-    /// <summary>The video's full date, with the Hijri date after it while the viewer shows Hijri dates.</summary>
-    private FrameworkElement? WatchDate()
+    /// <summary>The video's own date, and that day's Hijri date after it while the viewer shows Hijri dates.</summary>
+    private FrameworkElement? WatchDate(WatchViewModel watch)
     {
         var vm = Islamic;
         if (vm == null || !vm.Preferences.Enabled) return null;
-        return IslamicText(vm.FullDate(DemoIslamic.Day.Date), 14, muted: true);
+        return vm.VideoDate(watch.Video?.PublishedAt) is { } date ? IslamicText(date, 14, muted: true) : null;
     }
 
     /// <summary>
-    /// The Time for salah card over the paused player. It pauses once and never resumes by itself or plays adhan audio;
-    /// both buttons only close it. Returns what each change of the player runs.
+    /// The Time for salah card over the paused player. "Resume later" closes it and leaves the video paused, its place
+    /// saved, with Resume over the player; "Keep watching" closes it and plays on. It pauses once, never resumes by
+    /// itself and never plays adhan audio. Returns what each change of the player runs.
     /// </summary>
     private Action IslamicPlayer(Grid surface, WatchViewModel watch)
     {
@@ -378,7 +428,7 @@ public sealed partial class Shell
         if (vm == null || !vm.Preferences.Enabled || !vm.Preferences.PauseAtPrayer || DemoIslamic.SalahAfterSeconds is not { } after) return () => { };
         var prayer = DemoIslamic.SalahPrayer;
         var card = new StackPanel { Spacing = 10 };
-        card.Children.Add(new FontIcon { Glyph = "", FontSize = 26, HorizontalAlignment = HorizontalAlignment.Center,
+        card.Children.Add(new FontIcon { Glyph = "\uE823", FontSize = 26, HorizontalAlignment = HorizontalAlignment.Center,
             Foreground = ViewerTheme.Brush("Primary", IsDark, HighContrastRole.Text) });
         var title = IslamicText(vm.SalahTitle(prayer), 26, strong: true);
         title.TextAlignment = TextAlignment.Center;
@@ -387,10 +437,10 @@ public sealed partial class Shell
         detail.TextAlignment = TextAlignment.Center;
         card.Children.Add(detail);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
-        var resume = new Button { Content = _localizer["islamic.salah.resume"], Style = ViewerTheme.AccentButton };
-        var dismiss = new Button { Content = _localizer["islamic.salah.dismiss"] };
-        actions.Children.Add(resume);
-        actions.Children.Add(dismiss);
+        var later = new Button { Content = _localizer["islamic.salah.resume"], Style = ViewerTheme.AccentButton };
+        var keep = new Button { Content = _localizer["islamic.salah.keep"] };
+        actions.Children.Add(later);
+        actions.Children.Add(keep);
         card.Children.Add(actions);
         var box = new Border
         {
@@ -403,24 +453,63 @@ public sealed partial class Shell
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MaxWidth = 460,
-            Visibility = _salahOpen ? Visibility.Visible : Visibility.Collapsed,
         };
         AutomationProperties.SetName(box, vm.SalahTitle(prayer));
-        void Close()
+        var resumeContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        resumeContent.Children.Add(new FontIcon { Glyph = "\uE768", FontSize = 18 });
+        resumeContent.Children.Add(new TextBlock { Text = _localizer["islamic.salah.resumeNow"], FontSize = 18, FontWeight = FontWeights.SemiBold });
+        var resume = new Button
         {
-            _salahOpen = false;
-            box.Visibility = Visibility.Collapsed;
+            Content = resumeContent,
+            Style = ViewerTheme.AccentButton,
+            Padding = new Thickness(24, 12, 24, 12),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationName(resume, _localizer["islamic.salah.resumeNow"]);
+
+        void Show()
+        {
+            box.Visibility = _salah.Step == SalahStep.Card ? Visibility.Visible : Visibility.Collapsed;
+            resume.Visibility = _salah.Step == SalahStep.Resume ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        resume.Click += (_, _) => Close();
-        dismiss.Click += (_, _) => Close();
+        void ResumeLater()
+        {
+            SampleHistory(flush: true);
+            _salah.ResumeLater();
+            Show();
+        }
+
+        void Continue()
+        {
+            _salah.Continue();
+            if (!watch.IsPlaying) watch.TogglePlay();
+            Show();
+        }
+
+        later.Click += (_, _) => ResumeLater();
+        keep.Click += (_, _) => Continue();
+        resume.Click += (_, _) => Continue();
         surface.Children.Add(box);
+        surface.Children.Add(resume);
         return () =>
         {
-            if (_salahShown || watch.Position < after || !watch.IsPlaying) return;
-            _salahShown = _salahOpen = true;
-            watch.TogglePlay();
-            box.Visibility = Visibility.Visible;
+            if (watch.Position >= after && _salah.TryPause(watch.IsPlaying))
+            {
+                watch.TogglePlay();
+                if (DemoIslamic.SalahAnswer is { } isLater) CrashLog.Observe(AnswerAsync(isLater), "answer the salah card");
+            }
+
+            _salah.PlayerChanged(watch.IsPlaying);
+            Show();
         };
+
+        async Task AnswerAsync(bool isLater)
+        {
+            await Task.Delay(1500);
+            if (isLater) ResumeLater();
+            else Continue();
+        }
     }
 }
