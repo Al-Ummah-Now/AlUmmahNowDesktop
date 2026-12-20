@@ -26,6 +26,7 @@ public sealed partial class MainWindow
         .islamic-big { font-size: 28px; font-weight: 700; }
         .islamic-title { font-size: 26px; font-weight: 700; }
         .islamic-small { font-size: 13px; }
+        .islamic-credit { padding: 2px 0; min-height: 0; }
         .islamic-divider { background-color: @fanous_divider; min-height: 1px; }
         """;
 
@@ -322,6 +323,7 @@ public sealed partial class MainWindow
         times.Append(method);
         var credit = Gtk.LinkButton.NewWithLabel("https://aladhan.com", _localizer["islamic.card.credit"]);
         credit.SetHalign(Gtk.Align.Start);
+        credit.AddCssClass("islamic-credit");
         credit.OnActivateLink += (_, _) =>
         {
             new ShellBrowserLauncher().Open(new Uri("https://aladhan.com"));

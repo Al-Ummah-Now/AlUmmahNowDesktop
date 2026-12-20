@@ -257,7 +257,7 @@ public sealed partial class Shell
     private Border Chip(string text) => new()
     {
         Child = IslamicText(text, 13, strong: true),
-        Padding = new Thickness(10, 3, 10, 4),
+        Padding = new Thickness(12, 5, 12, 6),
         CornerRadius = new CornerRadius(999),
         BorderThickness = new Thickness(1),
         BorderBrush = ViewerTheme.Brush("PrimaryEdge", IsDark, HighContrastRole.Text),
@@ -341,9 +341,12 @@ public sealed partial class Shell
         }
 
         // Side by side in a wide window, one above the other in a narrow one.
-        cards.SizeChanged += (_, e) =>
+        // The page's width decides (the grid's own would follow its cards): the cards share up to 1040 px.
+        page.SizeChanged += (_, e) =>
         {
-            var wide = e.NewSize.Width >= 760;
+            var width = Math.Max(0, e.NewSize.Width - 48);
+            cards.Width = Math.Min(1040, width);
+            var wide = width >= 760;
             cards.ColumnDefinitions[1].Width = wide ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
             cards.ColumnSpacing = wide ? 18 : 0;
             if (qiblaCard != null)
@@ -352,7 +355,6 @@ public sealed partial class Shell
                 Grid.SetRow(qiblaCard, wide ? 0 : 1);
             }
         };
-        cards.MaxWidth = 1040;
         cards.HorizontalAlignment = HorizontalAlignment.Left;
         page.Children.Add(cards);
         return new ScrollViewer { Content = page };
