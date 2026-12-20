@@ -35,11 +35,12 @@
     <ProjectReference Include="..\AlUmmahNow.CoreBridge.Native\AlUmmahNow.CoreBridge.Native.csproj" />
     <AppxManifest Include="$(BrandViewerDir)Package.appxmanifest" Condition="'$(BuildMsix)' == 'true'" />
     <Content Include="Assets\*.png" Condition="'$(BuildMsix)' == 'true' and '$(BrandViewerDir)' == ''" />
-    <Content Include="$(BrandViewerDir)Assets\*.png" Link="Assets\%(Filename)%(Extension)" Condition="'$(BuildMsix)' == 'true' and '$(BrandViewerDir)' != ''" />
+    <Content Include="$(BrandViewerDir)Assets\*.*" Link="Assets\%(Filename)%(Extension)" Condition="'$(BrandViewerDir)' != ''" />
   </ItemGroup>
   <PropertyGroup Condition="'$(BrandViewerDir)' != ''">
-    <!-- The Start menu's names are the brand's, below: not also those in Strings (a Remove here would come before the SDK adds them) -->
+    <!-- The brand's Start menu names and icons, not also those in Strings and Assets (a Remove here would come before the SDK adds them) -->
     <EnableDefaultPriItems>false</EnableDefaultPriItems>
+    <EnableDefaultAssets>false</EnableDefaultAssets>
   </PropertyGroup>
   <ItemGroup Condition="'$(BrandViewerDir)' != ''">
     <PRIResource Include="$(BrandViewerDir)Strings\ar-sa\Resources.resw" Link="Strings\ar-sa\Resources.resw" />

@@ -65,7 +65,7 @@ jobs:
         run: |
           mkdir -p artifacts/brand/frames
           eval "$(node scripts/brands.mjs values testbrand viewer)"
-          ./scripts/linux-launch-smoke.sh "$PWD/out/viewer/$BRAND_LINUX_NAME" "$PWD/artifacts/brand/frames"
+          bash scripts/linux-launch-smoke.sh "$PWD/out/viewer/$BRAND_LINUX_NAME" "$PWD/artifacts/brand/frames"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -89,17 +89,21 @@ jobs:
           node scripts/brands.mjs check
           node scripts/brands.mjs render testbrand
           echo AUN_BRAND=testbrand >> "$GITHUB_ENV"
-      - name: Build the viewer (MSIX), Studio and Admin
+      - name: Build the viewer and Studio (MSIX), and Admin
         shell: bash
         run: |
           dotnet build src/AlUmmahNow.Windows -c Release -p:Platform=x64 -p:DemoHooks=false -p:BuildMsix=true -p:AppxPackageDir="$(pwd -W)/artifacts/msix/"
-          dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64 -p:DemoHooks=false
+          dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64 -p:DemoHooks=false -p:BuildMsix=true -p:AppxPackageDir="$(pwd -W)/artifacts/msix/"
           # One app for every brand: here its list has the test brand too
           dotnet build src/AlUmmahNow.Admin.Windows -c Release -p:Platform=x64 -p:DemoHooks=false
       - name: The test brand's apps do not name another brand
         shell: bash
         run: |
-          mkdir -p out/msix
-          7z x -y -oout/msix "$(find artifacts/msix -name '*.msix' | head -1)" > /dev/null
-          grep -o '<Identity [^>]*>' out/msix/AppxManifest.xml
+          find artifacts/msix -name '*.msix' -not -path '*/Dependencies/*' | tee msix.txt
+          test "$(wc -l < msix.txt)" -eq 2
+          while read -r msix; do
+            name=$(basename "$msix" .msix)
+            7z x -y -o"out/msix/$name" "$msix" > /dev/null
+            grep -o '<Identity [^>]*>' "out/msix/$name/AppxManifest.xml"
+          done < msix.txt
           node scripts/brand-names.mjs built testbrand out/msix src/AlUmmahNow.Windows/bin/x64/Release src/AlUmmahNow.Studio.Windows/bin/x64/Release

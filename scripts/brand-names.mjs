@@ -5,6 +5,7 @@
  *   brand-names.mjs built <brand> <dir>…   fails when an app built for another brand carries one
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, lstatSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { brand, DEFAULT, realBrands, renderedPaths } from './brands.mjs';
@@ -78,12 +79,16 @@ function built(id, dirs) {
 	if (brand(id).isDefault || realBrands()[0] !== DEFAULT) throw new Error('built <another brand> <dir>');
 	let count = 0;
 	const bad = [];
+	const sum = (bytes) => createHash('sha256').update(bytes).digest('hex');
+	const art = new Set(execFileSync('git', ['ls-files', 'src/*/Assets/*', 'packaging/icons'], { encoding: 'utf8' }).split('\n').filter(Boolean).map((f) => sum(readFileSync(f))));
 	for (const dir of dirs) {
 		const files = statSync(dir).isDirectory() ? readdirSync(dir, { recursive: true }).map((f) => join(dir, String(f))).filter((f) => lstatSync(f).isFile()) : [dir];
 		for (const f of files) {
 			if (f.endsWith('.pdb')) continue;
 			count++;
-			const names = namesIn(readFileSync(f));
+			const bytes = readFileSync(f);
+			const names = namesIn(bytes);
+			if (art.has(sum(bytes))) bad.push(`${f}: Al Ummah Now's own picture`);
 			if (names.length && PLATFORM.test(f)) console.log(`::notice::Core's own file ${f} has ${names.join(', ')}`);
 			else if (names.length) bad.push(`${f}: ${names.join(', ')}`);
 		}
@@ -91,7 +96,7 @@ function built(id, dirs) {
 	if (!count) throw new Error(`nothing under ${dirs.join(', ')}`);
 	for (const b of bad) console.error(`::error::the ${id} build names Al Ummah Now in ${b}`);
 	if (bad.length) process.exit(1);
-	console.log(`${id}: no Al Ummah Now name, domain or ID in ${count} files`);
+	console.log(`${id}: no Al Ummah Now name, domain, ID or picture in ${count} files`);
 }
 
 const [command, id, ...dirs] = process.argv.slice(2);
