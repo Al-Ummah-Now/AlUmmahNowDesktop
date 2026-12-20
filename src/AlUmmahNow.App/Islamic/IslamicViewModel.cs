@@ -121,7 +121,7 @@ namespace AlUmmahNow.App.Islamic
             ? Array.Empty<PrayerRow>()
             : Enum.GetValues(typeof(Prayer)).Cast<Prayer>().Select(p => new PrayerRow(p, PrayerName(p), TimeOf(p), p == Next)).ToList();
 
-        /// <summary>"22 Jumada II 1448 AH" / «٢٢ جمادى الآخرة ١٤٤٨ هـ», after the viewer's shift.</summary>
+        /// <summary>"3 Rajab 1448 AH" / «٣ رجب ١٤٤٨ هـ», after the viewer's shift.</summary>
         public string Hijri
         {
             get
@@ -138,7 +138,7 @@ namespace AlUmmahNow.App.Islamic
 
         private static readonly string[] MonthKeys = Enumerable.Range(1, 12).Select(m => "islamic.hijri.month." + m).ToArray();
 
-        /// <summary>A full date with the Hijri date after it when the viewer shows it: "12 December 2026" and "22 Jumada II 1448 AH" joined by Localizer.Join.</summary>
+        /// <summary>A full date with the Hijri date after it when the viewer shows it: "12 December 2026" and "3 Rajab 1448 AH" joined by Localizer.Join.</summary>
         public string FullDate(DateTime gregorian) =>
             ShowHijri ? _localizer.Join(_localizer.FullDate(gregorian), Hijri) : _localizer.FullDate(gregorian);
 

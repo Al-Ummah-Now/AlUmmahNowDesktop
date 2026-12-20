@@ -7,7 +7,7 @@ namespace AlUmmahNow.App.Demo
 {
     /// <summary>
     /// The Islamic features design frames (AUN_AUTOMATION=islamic-…): Cairo, the Egyptian General Authority's times for
-    /// one fixed day (12 December 2026, 22 Jumada II 1448) and a fixed clock of 2:00 PM, so Asr is next in 47 minutes.
+    /// one fixed day (12 December 2026, 3 Rajab 1448) and a fixed clock of 2:00 PM, so Asr is next in 47 minutes.
     /// No network: the real views read the city proxy (E21 §3).
     /// </summary>
     public static class DemoIslamic
@@ -24,7 +24,7 @@ namespace AlUmmahNow.App.Demo
                 [Prayer.Maghrib] = 17 * 60 + 1,
                 [Prayer.Isha] = 18 * 60 + 25,
             },
-            new HijriDate(22, 6, 1448));
+            new HijriDate(3, 7, 1448));
 
         /// <summary>The demo clock: 2:00 PM.</summary>
         public const int NowMinute = 14 * 60;

@@ -23,8 +23,8 @@ public class IslamicViewModelTests
         Assert.Equal(Prayer.Asr, vm.Next);
         Assert.Equal("in 47 min", vm.Countdown);
         Assert.Equal("Asr 2:47 PM \u00B7 in 47 min", Bare(vm.StripText));
-        Assert.Equal("22 Jumada II 1448 AH", vm.Hijri);
-        Assert.Equal("12 December 2026 · 22 Jumada II 1448 AH", Bare(vm.FullDate(DemoIslamic.Day.Date)));
+        Assert.Equal("3 Rajab 1448 AH", vm.Hijri);
+        Assert.Equal("12 December 2026 · 3 Rajab 1448 AH", Bare(vm.FullDate(DemoIslamic.Day.Date)));
         Assert.Equal("136° from true north", vm.QiblaBearing);
         Assert.Equal(6, vm.Rows.Count);
         Assert.Single(vm.Rows, r => r.IsNext);
@@ -37,8 +37,8 @@ public class IslamicViewModelTests
         var vm = Make("ar");
         Assert.Equal("بعد ٤٧ دقيقة", vm.Countdown);
         Assert.Equal("العصر ٢:٤٧ م\u060C بعد ٤٧ دقيقة", Bare(vm.StripText));
-        Assert.Equal("٢٢ جمادى الآخرة ١٤٤٨ هـ", vm.Hijri);
-        Assert.Equal("١٢ ديسمبر ٢٠٢٦، ٢٢ جمادى الآخرة ١٤٤٨ هـ", Bare(vm.FullDate(DemoIslamic.Day.Date)));
+        Assert.Equal("٣ رجب ١٤٤٨ هـ", vm.Hijri);
+        Assert.Equal("١٢ ديسمبر ٢٠٢٦، ٣ رجب ١٤٤٨ هـ", Bare(vm.FullDate(DemoIslamic.Day.Date)));
         Assert.Equal("١٣٦° من الشمال الحقيقي", vm.QiblaBearing);
         foreach (var text in new[] { vm.StripText, vm.Hijri, vm.QiblaBearing, vm.SuhoorLine, vm.IftarLine, vm.SalahDetail(Prayer.Maghrib), vm.ShiftLabel(-2) })
             Assert.DoesNotMatch("[0-9]", text);
@@ -57,7 +57,7 @@ public class IslamicViewModelTests
     {
         Assert.False(Make("en").ShowRamadan);
         Assert.True(Make("en", season: true).ShowRamadan);
-        Assert.Equal("23 Jumada II 1448 AH", Make("en", shift: 1).Hijri);
+        Assert.Equal("4 Rajab 1448 AH", Make("en", shift: 1).Hijri);
         Assert.Equal("−2 days", Make("en").ShiftLabel(-2));
     }
 }
