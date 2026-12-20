@@ -69,6 +69,9 @@ internal static class ViewerTheme
         {
             t["AccentButtonBackground" + state] = B(fill);
             t["AccentButtonForeground" + state] = B("OnPrimary");
+            // The chosen part of a segmented choice: the framework's text on it is white in light mode, under 2:1 on gold
+            t["ToggleButtonBackgroundChecked" + state] = B(fill);
+            t["ToggleButtonForegroundChecked" + state] = B("OnPrimary");
             t["HyperlinkButtonForeground" + state] = B("Link");
             // Not gold in light mode, where it is under 3:1 on the page: the registry's accent is darker there
             t["SliderTrackValueFill" + state] = B("Accent");
