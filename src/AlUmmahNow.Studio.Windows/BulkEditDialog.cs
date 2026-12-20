@@ -422,13 +422,23 @@ internal sealed class BulkEditDialog
                 var problems = row.Problems.Select(p => p switch
                 {
                     BulkRename.Problem.Empty => _l["studio.bulk.rename.problemEmpty"],
-                    BulkRename.Problem.TooLong => _l.Format("studio.bulk.rename.problemTooLong", BulkRename.TitleMax),
+                    BulkRename.Problem.TooLong => _l.Format("studio.bulk.rename.problemTooLong", VideoTitleText.Cap(_l)),
                     _ => _l["studio.bulk.rename.problemDuplicate"],
                 });
-                var label = Ui.Text((row.Before.Length > 0 ? row.Before : _l["studio.bulk.rename.emptyValue"]) + "  →  " + _l.Join(new[] { after }.Concat(problems).ToArray()));
+                var label = Ui.Text((row.Before.Length > 0 ? row.Before : _l["studio.bulk.rename.emptyValue"]) + "  →  " + after);
+                Ui.Clamp(label, 3);
                 label.FlowDirection = Direction(row.Language);
-                if (row.Blocked) label.Foreground = LanternGlass.Res("StudioDangerBrush");
                 texts.Children.Add(label);
+                // On a line of its own: a long title's ellipsis never hides it
+                var problem = Ui.Text("");
+                Ui.Status(problem, _l.Join(problems.ToArray()));
+                if (row.Blocked)
+                {
+                    label.Foreground = LanternGlass.Res("StudioDangerBrush");
+                    problem.Foreground = LanternGlass.Res("StudioDangerBrush");
+                }
+
+                texts.Children.Add(problem);
             }
 
             Grid.SetColumn(texts, 2);
@@ -545,8 +555,8 @@ internal sealed class BulkEditDialog
                 var row = new Grid { ColumnSpacing = 8 };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.Children.Add(Ui.Text(_vm.TitleOf(o.VideoId, _l.Language)));
-                var why = new TextBlock { Text = Reason(o.Code ?? "failed"), Foreground = LanternGlass.Res("StudioDangerBrush") };
+                row.Children.Add(Ui.Clamp(Ui.Text(_vm.TitleOf(o.VideoId, _l.Language))));
+                var why = new TextBlock { Text = o.Code == VideoTitle.TooLongCode ? VideoTitleText.TooLong(_l) : Reason(o.Code ?? "failed"), TextWrapping = TextWrapping.Wrap, MaxWidth = 280, Foreground = LanternGlass.Res("StudioDangerBrush") };
                 Grid.SetColumn(why, 1);
                 row.Children.Add(why);
                 list.Children.Add(row);

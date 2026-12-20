@@ -3,6 +3,7 @@ using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
+using AlUmmahNow.Studio.Videos;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.Upload;
@@ -146,7 +147,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     public bool BulkScheduleOn => _shell.Features.IsOn(UserFeatures.BulkSchedule);
 
     public bool CanStart => Staged.Any(CanQueue) && _service != null && _shell.ActiveChannel != null && !ScheduleIsTooSoon && !IsChecking
-        && Staged.Where(p => !p.IsAlreadyUploaded).All(p => p.PrimaryTitle.Length > 0);
+        && Staged.Where(p => !p.IsAlreadyUploaded).All(p => p.PrimaryTitle.Length > 0 && !p.TitleIsTooLong);
 
     /// <summary>The first video's time has no room for the upload: nothing starts until another is chosen.</summary>
     public bool ScheduleIsTooSoon => Defaults.Visibility == UploadVisibility.Scheduled && Defaults.ScheduleStart is { } at && SchedulePick.IsSoon(at, _now());
@@ -237,8 +238,8 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     public int Start()
     {
         // Files uploaded before stay out, unless the person asked for them again
-        if (!ScheduleIsTooSoon && !IsChecking) return Queue(Staged.Where(CanQueue).ToList(), clearStaged: true);
-        // The time has come while the page was open
+        if (!ScheduleIsTooSoon && !IsChecking && !Staged.Any(p => !p.IsAlreadyUploaded && p.TitleIsTooLong)) return Queue(Staged.Where(CanQueue).ToList(), clearStaged: true);
+        // The time has come while the page was open, or a title is over the cap
         OnPropertyChanged(nameof(CanStart));
         return 0;
     }
@@ -644,7 +645,12 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
         var left = plans.Where(CanQueue).ToList();
         if (left.Count < plans.Count) Logger.Info($"a watched folder's {plans.Count - left.Count} files were uploaded before: not again");
-        Queue(left, clearStaged: false);
+        // A title over the cap (from the file's metadata) needs a person: the file is staged, where its row says so
+        var tooLong = left.Where(p => !p.IsAlreadyUploaded && p.TitleIsTooLong).Select(p => p.FilePath).ToList();
+        Queue(left.Where(p => !tooLong.Contains(p.FilePath)).ToList(), clearStaged: false);
+        if (tooLong.Count == 0) return;
+        AddFiles(tooLong);
+        ErrorKey = VideoTitleText.TooLongKey;
     }
 
     private void Act(Action<IUploadService> action)

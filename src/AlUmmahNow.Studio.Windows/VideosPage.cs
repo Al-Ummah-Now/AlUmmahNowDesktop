@@ -300,7 +300,7 @@ internal sealed class VideosPage
                     RenderMode();
                     break;
                 case nameof(VideosViewModel.ErrorKey):
-                    Ui.Show(_error, _vm.ErrorKey is { } k ? _l[k] : null);
+                    Ui.Show(_error, _vm.ErrorKey is { } k ? VideoTitleText.Show(_l, k) : null);
                     break;
                 case nameof(VideosViewModel.NoticeKey):
                     Ui.Show(_notice, _vm.NoticeKey != null ? _vm.NoticeText(_l.Format) : null);
@@ -591,6 +591,18 @@ internal sealed class VideosPage
                 // The full editor: change a title, then Back asks whether to discard it.
                 Editor?.RunEditScene();
                 break;
+#if DEMO_HOOKS
+            case AlUmmahNow.Studio.Demo.TitleScenes.Edit when _vm.Items.Count > 0:
+                Ui.Observe(QuickEditAsync(_vm.Items[0]), "QuickEditAsync");
+                break;
+            case AlUmmahNow.Studio.Demo.TitleScenes.EditOver when _vm.Items.Count > 0:
+                Ui.Observe(QuickEditAsync(_vm.Items[0], AlUmmahNow.Studio.Demo.TitleScenes.Over(_l.Language)), "QuickEditAsync");
+                break;
+            case AlUmmahNow.Studio.Demo.TitleScenes.EditorOver when _vm.Items.Count > 0:
+                Ui.Observe(EditAsync(_vm.Items[0]), "EditAsync");
+                Editor?.RunEditScene(titleOver: true);
+                break;
+#endif
             case "bulk":
                 _vm.SelectAll(true);
                 RenderList();
@@ -883,7 +895,7 @@ internal sealed class VideosPage
                 foreach (var match in group)
                 {
                     var text = new StackPanel { Spacing = 2 };
-                    text.Children.Add(new TextBlock { Text = match.Video.TitleFor(_l.Language), TextWrapping = TextWrapping.Wrap });
+                    text.Children.Add(Ui.Clamp(new TextBlock { Text = match.Video.TitleFor(_l.Language) }));
                     text.Children.Add(new TextBlock
                     {
                         Text = _l.Format("studio.videos.reupload.file", Localizer.Isolate(Path.GetFileName(match.FilePath)),
@@ -930,7 +942,7 @@ internal sealed class VideosPage
                     var row = new Grid { ColumnSpacing = 8 };
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    var title = new TextBlock { Text = v.TitleFor(_l.Language), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }.Dim(0.8);
+                    var title = Ui.Clamp(new TextBlock { Text = v.TitleFor(_l.Language), VerticalAlignment = VerticalAlignment.Center }).Dim(0.8);
                     row.Children.Add(title);
                     var find = FindButton(v, "studio.videos.reupload.findFile");
                     Grid.SetColumn(find, 1);
@@ -1004,8 +1016,9 @@ internal sealed class VideosPage
         }
         if (result != ContentDialogResult.Primary) return;
         var queued = _uploads.QueueReuploads(review.Checked, review.Result.ChannelId);
-        if (queued == 0) return;
-        _vm.Notify(new NoticePart("studio.videos.reupload.queued", queued));
+        // A title over the cap isn't queued: the Upload page says why
+        if (queued == 0 && _uploads.ErrorKey != VideoTitleText.TooLongKey) return;
+        if (queued > 0) _vm.Notify(new NoticePart("studio.videos.reupload.queued", queued));
         OpenUpload?.Invoke();
     }
 
@@ -1235,7 +1248,7 @@ internal sealed class VideosPage
             BorderThickness = new Thickness(0),
         };
         AutomationProperties.SetName(button, _l.Format("studio.videos.rowActions", v.TitleFor(_l.Language)));
-        ToolTipService.SetToolTip(button, _l.Format("studio.videos.rowActions", v.TitleFor(_l.Language)));
+        ToolTipService.SetToolTip(button, _l.Format("studio.videos.rowActions", VideoTitle.Short(v.TitleFor(_l.Language))));
         return button;
     }
 
@@ -1282,7 +1295,7 @@ internal sealed class VideosPage
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var text = new StackPanel();
-            text.Children.Add(new TextBlock { Text = d.Title });
+            text.Children.Add(Ui.Clamp(new TextBlock { Text = d.Title }));
             text.Children.Add(new TextBlock
             {
                 Text = d.CanRestore
@@ -1300,7 +1313,7 @@ internal sealed class VideosPage
                 var now = new Button { Content = _l["studio.videos.deleteNow"] };
                 now.Click += (_, _) => Ui.Observe(async () =>
                 {
-                    if (_root() is { } root && await Confirm.AskAsync(root, _direction, _l.Format("studio.videos.deleteNowTitle", Localizer.Isolate(d.Title)), _l["studio.videos.deleteNowBody"], _l["studio.videos.deleteNow"], _l["common.cancel"]))
+                    if (_root() is { } root && await Confirm.AskAsync(root, _direction, _l.Format("studio.videos.deleteNowTitle", Localizer.Isolate(VideoTitle.Short(d.Title))), _l["studio.videos.deleteNowBody"], _l["studio.videos.deleteNow"], _l["common.cancel"]))
                     {
                         await _vm.DeleteNowAsync(d.Id);
                     }
@@ -1318,12 +1331,12 @@ internal sealed class VideosPage
     {
         if (ids.Count == 0 || _root() is not { } root) return;
         var title = ids.Count == 1
-            ? _l.Format("studio.videos.deleteTitleOne", Localizer.Isolate(_vm.Items.FirstOrDefault(v => v.Id == ids[0])?.Title ?? ""))
+            ? _l.Format("studio.videos.deleteTitleOne", Localizer.Isolate(VideoTitle.Short(_vm.Items.FirstOrDefault(v => v.Id == ids[0])?.Title ?? "")))
             : _l.Format("studio.videos.deleteTitle", ids.Count);
         if (await Confirm.AskAsync(root, _direction, title, _l.Format("studio.videos.deleteBody", VideosViewModel.RestoreDays), _l["studio.videos.delete"], _l["common.cancel"])) await _vm.DeleteAsync(ids);
     }
 
-    private async Task<bool> FormAsync(string title, FrameworkElement form, string action)
+    private async Task<bool> FormAsync(string title, FrameworkElement form, string action, Action<ContentDialog>? ready = null)
     {
         if (_root() is not { } root) return false;
         var dialog = new ContentDialog
@@ -1335,6 +1348,7 @@ internal sealed class VideosPage
             CloseButtonText = _l["common.cancel"],
             DefaultButton = ContentDialogButton.Close,
         };
+        ready?.Invoke(dialog);
         // Edit and bulk edit: Apply/Save is the gold default.
         return await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root) == ContentDialogResult.Primary;
     }
@@ -1399,11 +1413,18 @@ internal sealed class VideosPage
         _listChildren = null;
     }
 
-    private async Task QuickEditAsync(StudioVideo v)
+    /// <summary>CI: the quick edit dialog or the full editor says that a title is over the cap.</summary>
+    public bool TitleProblemShown => _quickTitleProblem?.Visibility == Visibility.Visible || Editor?.TitleProblemShown == true;
+
+    private TextBlock? _quickTitleProblem;
+
+    /// <param name="typed">CI: a title typed into the open dialog.</param>
+    private async Task QuickEditAsync(StudioVideo v, string? typed = null)
     {
         var edit = new VideoEdit(v);
         var form = new StackPanel { Spacing = 10, MinWidth = 440 };
-        var title = new TextBox { Header = _l["studio.upload.titlePattern"], Text = edit.Title, MaxLength = TitlePatterns.MaxTitleLength };
+        var title = new TextBox { Header = _l["studio.upload.titlePattern"], Text = edit.Title };
+        var titleProblem = _quickTitleProblem = Ui.TitleProblem(_l, null);
         var description = new TextBox { Header = _l["studio.upload.description"], Text = edit.Description, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 90 };
         var categories = new[] { (string?)null }.Concat(StudioCatalog.Categories).ToList();
         var category = new ComboBox { Header = _l["studio.upload.category"], ItemsSource = categories.Select(c => c == null ? _l["studio.upload.none"] : _l["studio.category." + c]).ToList(), SelectedIndex = Math.Max(0, categories.IndexOf(edit.Category)) };
@@ -1411,8 +1432,18 @@ internal sealed class VideosPage
         var language = new ComboBox { Header = _l["studio.upload.language"], ItemsSource = languages.Select(c => c == null ? _l["studio.upload.none"] : _l["studio.language." + c]).ToList(), SelectedIndex = Math.Max(0, languages.IndexOf(edit.Language)) };
         var visibility = new ComboBox { Header = _l["studio.upload.visibility"], ItemsSource = new[] { _l["studio.upload.visibility.private"], _l["studio.upload.visibility.public"] }, SelectedIndex = edit.IsPublic ? 1 : 0 };
         var tags = new TextBox { Header = _l["studio.upload.tags"], Text = edit.Tags };
-        foreach (var c in new FrameworkElement[] { title, description, category, language, visibility, tags }) form.Children.Add(c);
-        if (!await FormAsync(_l["studio.videos.editTitle"], form, _l["studio.videos.save"])) return;
+        foreach (var c in new FrameworkElement[] { title, titleProblem, description, category, language, visibility, tags }) form.Children.Add(c);
+        // Over the cap the dialog says so as it is typed, and can't be saved: nothing typed is lost
+        if (!await FormAsync(_l["studio.videos.editTitle"], form, _l["studio.videos.save"], dialog =>
+            {
+                title.TextChanged += (_, _) =>
+                {
+                    edit.Title = title.Text;
+                    Ui.Status(titleProblem, edit.TitleIsTooLong ? VideoTitleText.TooLong(_l) : null);
+                    dialog.IsPrimaryButtonEnabled = !edit.TitleIsTooLong;
+                };
+                if (typed != null) title.Text = typed;
+            })) return;
         edit.Title = title.Text;
         edit.Description = description.Text;
         edit.Category = categories[Math.Max(0, category.SelectedIndex)];
@@ -1421,7 +1452,7 @@ internal sealed class VideosPage
         edit.Tags = tags.Text;
         if (edit.Problem is { } p)
         {
-            Ui.Show(_error, _l[p]);
+            Ui.Show(_error, VideoTitleText.Show(_l, p));
             return;
         }
 

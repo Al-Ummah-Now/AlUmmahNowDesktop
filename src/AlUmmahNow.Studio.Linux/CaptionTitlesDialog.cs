@@ -83,7 +83,7 @@ internal sealed class CaptionTitlesDialog
             var card = Ui.Card(4);
             var lang = _l.Language == "ar" ? "ar" : "en";
             var title = row.Current.TryGetValue(lang, out var t) ? t : _label(row.VideoId);
-            card.Append(Ui.Heading(title));
+            card.Append(Ui.Clamp(Ui.Heading(title)));
             var check = Gtk.CheckButton.NewWithLabel(row.HandSet ? _l["studio.captionTitles.overwrite"] : _l["studio.captionTitles.use"]);
             check.SetActive(_vm.IsChecked(row.VideoId));
             check.OnToggled += (_, _) => _vm.SetChecked(row.VideoId, check.GetActive());

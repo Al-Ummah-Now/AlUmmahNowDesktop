@@ -40,9 +40,17 @@ public sealed partial class UploadsViewModel
             }
 
             if (!videos.Add(match.Video.Id) || !inQueue.Add(match.FilePath)) continue;
+            var spec = SpecForReupload(match.Video, match.FilePath, channel.Id, _now());
+            if (VideoTitle.IsTooLong(spec.Title) || spec.TitleLocalized.Values.Any(VideoTitle.IsTooLong))
+            {
+                // The server would refuse it after the file was read: said now
+                ErrorKey = VideoTitleText.TooLongKey;
+                continue;
+            }
+
             try
             {
-                var id = service.Enqueue(SpecForReupload(match.Video, match.FilePath, channel.Id, _now()));
+                var id = service.Enqueue(spec);
                 if (PreEncode && PreEncoder != null) PreEncoder.Want(id, match.FilePath, channel.Id);
                 if (FinishForReupload(match.Video, channel.Id, _now()) is { } step) _steps.Add(id, step);
                 queued++;
@@ -92,7 +100,7 @@ public sealed partial class UploadsViewModel
         return new UploadSpec
         {
             FilePath = filePath,
-            Title = TitlePatterns.Truncate(title, TitlePatterns.MaxTitleLength),
+            Title = title,
             Description = string.IsNullOrWhiteSpace(video.Description) ? null : video.Description.Trim(),
             TitleLocalized = NonEmpty(video.TitleLocalized),
             DescriptionLocalized = NonEmpty(video.DescriptionLocalized),

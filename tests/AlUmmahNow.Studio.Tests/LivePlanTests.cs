@@ -156,6 +156,11 @@ public sealed class LivePlanTests
         Assert.All(vm.PremiereCandidates, v => Assert.False(v.IsPublic));
         vm.ChoosePremiereVideo(vm.PremiereCandidates[0], "en");
         Assert.Equal(vm.PremiereCandidates[0].TitleFor("en"), vm.PremiereTitle);
+        var chosen = vm.PremiereTitle;
+        vm.PremiereTitle = new string('x', VideoTitle.Max + 1);
+        await vm.SchedulePremiereAsync();
+        Assert.Equal(AlUmmahNow.Studio.Videos.VideoTitleText.TooLongKey, vm.PremiereErrorKey);
+        vm.PremiereTitle = chosen;
         await vm.SchedulePremiereAsync();
         Assert.Equal("studio.live.timeRequired", vm.PremiereErrorKey);
 

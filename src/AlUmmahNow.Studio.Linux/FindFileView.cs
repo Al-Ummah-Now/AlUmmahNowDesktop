@@ -31,7 +31,7 @@ internal sealed class FindFileView
         Root = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         Root.SetSizeRequest(520, -1);
 
-        var forVideo = Ui.Label(l.Format("studio.videos.find.forVideo", Localizer.Isolate(search.Video.TitleFor(l.Language))));
+        var forVideo = Ui.VideoTitle(l.Format("studio.videos.find.forVideo", Localizer.Isolate(search.Video.TitleFor(l.Language))), 3);
         forVideo.AddCssClass("heading");
         Root.Append(forVideo);
 

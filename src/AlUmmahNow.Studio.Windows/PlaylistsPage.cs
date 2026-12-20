@@ -746,7 +746,7 @@ internal sealed class PlaylistsPage
                 grid.Children.Add(thumb);
                 var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
                 var title = item.Video?.TitleIn(_l.Language) ?? _l["studio.playlists.unavailable"];
-                text.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.DetectFromContent });
+                text.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.DetectFromContent });
                 if (item.Video == null) text.Children.Add(Ui.Text(_l["studio.playlists.unavailableHelp"], dim: true));
                 else
                 {
@@ -857,7 +857,7 @@ internal sealed class PlaylistsPage
                 Grid.SetColumn(thumb, 1);
                 grid.Children.Add(thumb);
                 var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-                text.Children.Add(new TextBlock { Text = Localizer.Isolate(title), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.DetectFromContent });
+                text.Children.Add(new TextBlock { Text = Localizer.Isolate(title), TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.DetectFromContent });
                 text.Children.Add(Ui.Text(SuggestedPlaylistsView.Reason(_l, s), dim: true));
                 Grid.SetColumn(text, 2);
                 grid.Children.Add(text);
@@ -886,7 +886,7 @@ internal sealed class PlaylistsPage
                 Grid.SetColumn(thumb, 1);
                 grid.Children.Add(thumb);
                 var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-                text.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.DetectFromContent });
+                text.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.DetectFromContent });
                 var meta = Ui.Text("", dim: true);
                 text.Children.Add(meta);
                 Grid.SetColumn(text, 2);

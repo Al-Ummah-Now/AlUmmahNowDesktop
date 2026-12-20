@@ -1,6 +1,7 @@
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Live;
+using AlUmmahNow.Studio.Videos;
 
 namespace AlUmmahNow.Studio.Linux;
 
@@ -30,6 +31,7 @@ public sealed class LivePage
     private readonly Gtk.CheckButton _privateCheck;
     private readonly LivePlanUi _plan;
     private readonly Gtk.Button _createButton;
+    private readonly Gtk.Label _titleProblem;
 
     private readonly Gtk.Label _loadingStreams = Ui.Label("", dim: true);
     private readonly Gtk.Label _emptyStreams;
@@ -127,10 +129,10 @@ public sealed class LivePage
         // Card 1: New live stream (shown when active channel has live.manage)
         var createBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
         createBody.Append(Ui.CardTitle(l["studio.live.newStream"]));
-        _titleEntry.SetMaxLength(StudioLiveStream.MaxTitleChars);
         _titleEntry.OnChanged += (_, _) =>
         {
             if (!_syncing) _vm.DraftTitle = _titleEntry.GetText();
+            RenderTitleProblem();
         };
         _descEntry.SetMaxLength(StudioLiveStream.MaxDescriptionChars);
         _descEntry.OnChanged += (_, _) =>
@@ -138,6 +140,8 @@ public sealed class LivePage
             if (!_syncing) _vm.DraftDescription = _descEntry.GetText();
         };
         createBody.Append(Ui.LabelledAbove(l["studio.live.title"], _titleEntry));
+        _titleProblem = Ui.TitleProblem(l, "");
+        createBody.Append(_titleProblem);
         createBody.Append(Ui.LabelledAbove(l["studio.live.description"], _descEntry));
 
         var privateRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
@@ -441,11 +445,19 @@ public sealed class LivePage
         return block;
     }
 
+    /// <summary>A title over the cap says so under its field, and the stream is not created until it is shorter.</summary>
+    private void RenderTitleProblem()
+    {
+        var problem = VideoTitleText.Problem(_l, _titleEntry.GetText());
+        Ui.Status(_titleProblem, problem);
+        _createButton?.SetSensitive(_vm.CanManage && !_vm.IsCreating && problem == null);
+    }
+
     private void Render()
     {
         Ui.Status(_quota, _vm.QuotaLine(_l));
         Ui.Status(_readOnly, _vm.ActiveChannel != null && !_vm.CanManage ? _l["studio.live.readOnly"] : null);
-        Ui.Status(_error, _vm.ErrorKey is { } err ? _l[err] : null);
+        Ui.Status(_error, _vm.ErrorKey is { } err ? VideoTitleText.Show(_l, err) : null);
         Ui.Status(_notice, _vm.FormattedNotice(_l));
 
         _createCard.SetVisible(_vm.ShowsStreamForm);
@@ -463,7 +475,7 @@ public sealed class LivePage
         }
 
         _createButton.SetLabel(_vm.IsCreating ? _l["studio.live.creating"] : _l["studio.live.create"]);
-        _createButton.SetSensitive(_vm.CanManage && !_vm.IsCreating);
+        RenderTitleProblem();
         _titleEntry.SetEditable(_vm.CanManage && !_vm.IsCreating);
         _descEntry.SetEditable(_vm.CanManage && !_vm.IsCreating);
         _privateCheck.SetSensitive(_vm.CanManage && !_vm.IsCreating);
@@ -483,7 +495,7 @@ public sealed class LivePage
 
             var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
             text.SetHexpand(true);
-            var title = Ui.Label(stream.Title);
+            var title = Ui.VideoTitle(stream.Title);
             title.AddCssClass("heading");
             text.Append(title);
 

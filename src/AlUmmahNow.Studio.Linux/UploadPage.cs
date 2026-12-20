@@ -6,6 +6,7 @@ using AlUmmahNow.Studio.Demo;
 #endif
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
+using AlUmmahNow.Studio.Videos;
 
 namespace AlUmmahNow.Studio.Linux;
 
@@ -209,7 +210,7 @@ public sealed class UploadPage
                     break;
                 case nameof(UploadsViewModel.Playlists): RenderPlaylists(); break;
                 case nameof(UploadsViewModel.ErrorKey):
-                    _error.SetText(_vm.ErrorKey is { } k ? _l[k] : "");
+                    _error.SetText(_vm.ErrorKey is { } k ? VideoTitleText.Show(_l, k) : "");
                     _error.SetVisible(_vm.ErrorKey != null);
                     break;
                 case nameof(UploadsViewModel.WatchFolder): RenderWatching(); break;
@@ -912,6 +913,7 @@ public sealed class UploadPage
         private readonly Gtk.Label _thumbnailProblem = Ui.Label("");
         private readonly Dictionary<int, Gtk.ToggleButton> _frameButtons = new();
         private bool _framesShown;
+        private readonly Gtk.Label _titleProblem;
 
         public StagedRow(UploadPage page, PlannedUpload plan)
         {
@@ -927,13 +929,19 @@ public sealed class UploadPage
             title.SetHexpand(true);
             title.SetPlaceholderText(l["studio.upload.titleEn"]);
             Ui.Named(title, l.Format("studio.upload.titleFor", Localizer.IsolateFileName(_file)));
-            title.OnChanged += (_, _) => vm.EditStaged(_path, StagedField.TitleEn, title.GetText());
+            _titleProblem = Ui.TitleProblem(l, plan.Title);
+            title.OnChanged += (_, _) =>
+            {
+                vm.EditStaged(_path, StagedField.TitleEn, title.GetText());
+                Ui.Status(_titleProblem, VideoTitleText.Problem(l, title.GetText()));
+            };
             var meta = Ui.Label(l.JoinWrapped(Localizer.IsolateFileName(_file), l.BytesUpTo(plan.Size, 2),
                 plan.PublishAt is { } at ? l.Format("studio.upload.publishesAt", l.DateTime(at)) : null), dim: true);
             meta.AddCssClass("caption");
             var text = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
             text.SetHexpand(true);
             text.Append(title);
+            text.Append(_titleProblem);
             text.Append(meta);
             // What was found beside the file, its metadata's values and whether it was uploaded before
             foreach (var line in StagedText.Lines(l, plan, vm.Playlists))
@@ -989,8 +997,14 @@ public sealed class UploadPage
             titleAr.SetText(plan.TitleAr);
             Ui.SetTextDirection(titleAr, rtl: true);
             Ui.Named(titleAr, l.Format("studio.upload.titleArFor", Localizer.IsolateFileName(_file)));
-            titleAr.OnChanged += (_, _) => vm.EditStaged(_path, StagedField.TitleAr, titleAr.GetText());
+            var titleArProblem = Ui.TitleProblem(l, plan.TitleAr);
+            titleAr.OnChanged += (_, _) =>
+            {
+                vm.EditStaged(_path, StagedField.TitleAr, titleAr.GetText());
+                Ui.Status(titleArProblem, VideoTitleText.Problem(l, titleAr.GetText()));
+            };
             details.Append(Ui.LabelledAbove(l["studio.upload.titlePatternAr"], titleAr));
+            details.Append(titleArProblem);
             details.Append(Ui.LabelledAbove(l["studio.upload.descriptionEn"], Description(plan.Description, rtl: false, StagedField.DescriptionEn, out _descriptionEn)));
             details.Append(Ui.LabelledAbove(l["studio.upload.descriptionAr"], Description(plan.DescriptionAr, rtl: true, StagedField.DescriptionAr, out _)));
             TitleAr = titleAr;
@@ -1037,6 +1051,8 @@ public sealed class UploadPage
             Details.Opened += ShowFrames;
             Details.Root.SetMarginStart(96);
             Root.Append(Details.Root);
+            // What keeps the upload from starting is in sight
+            if (VideoTitle.IsTooLong(plan.TitleAr)) Details.Open();
             RenderThumbnail();
         }
 
@@ -1399,7 +1415,7 @@ public sealed class UploadPage
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : PreEncodeText(l, pre);
             var transcribe = _page._vm.TranscribeStatusOf(_id) is { } t ? l.Format(t.LabelKey, l.Number(t.Percent)) : null;
-            _status.SetText(l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText, transcribe));
+            _status.SetText(item.Phase == UploadPhase.Failed && item.Error?.Contains(VideoTitle.TooLongCode, StringComparison.Ordinal) == true ? l.Join(phase, VideoTitleText.TooLong(l)) : l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText, transcribe));
             Ui.Named(_bar, l.Join(Localizer.Isolate(item.Title), phase));
             var preRunning = pre is { IsRunning: true };
             if (_phase == item.Phase && _preRunning == preRunning && _held == held) return;
@@ -1441,7 +1457,7 @@ public sealed class UploadPage
         private Gtk.Button Cancel(UploadSnapshot item) => Ui.Button(_page._l["studio.upload.cancel"], async () =>
         {
             var l = _page._l;
-            if (await Confirm.AskAsync(_page._window, l.Format("studio.upload.cancelTitle", Localizer.Isolate(item.Title)), l["studio.upload.cancelBody"], l["studio.upload.cancelConfirm"], l["studio.upload.keepUploading"]))
+            if (await Confirm.AskAsync(_page._window, l.Format("studio.upload.cancelTitle", Localizer.Isolate(VideoTitle.Short(item.Title))), l["studio.upload.cancelBody"], l["studio.upload.cancelConfirm"], l["studio.upload.keepUploading"]))
             {
                 await _page._vm.CancelAsync(_id);
             }

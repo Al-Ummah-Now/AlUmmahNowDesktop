@@ -167,6 +167,12 @@ public sealed class DemoTransport : IApiTransport
         }).ToList();
         _owner = owner;
         if (owner) _videos = DemoOwnerChannel.Videos(Ago, s => Thumbnail(s % videos.Length, _language), _today);
+        if (TitleScenes.Is(AlUmmahNow.App.Demo.DemoHooks.Scene))
+        {
+            _videos[0]["title"] = TitleScenes.Long(_language);
+            _videos[0]["titleLocalized"] = new Dictionary<string, string> { ["en"] = TitleScenes.Long("en"), ["ar"] = TitleScenes.Long("ar") };
+        }
+
         if (!withDeleted) return;
         var deleted = new[]
         {

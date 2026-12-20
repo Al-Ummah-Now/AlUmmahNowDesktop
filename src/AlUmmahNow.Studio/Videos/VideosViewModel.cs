@@ -594,7 +594,8 @@ public sealed partial class VideosViewModel : ObservableObject
                 return true;
             case StudioApiException api:
                 Logger.Warn(key, api);
-                ErrorKey = api.Status == 403 ? "studio.videos.notAllowed" : api.Status == null ? "studio.error.offline" : key;
+                ErrorKey = api.Status == 403 ? "studio.videos.notAllowed" : api.Status == null ? "studio.error.offline"
+                    : VideoTitleText.IsTooLong(api) ? VideoTitleText.TooLongKey : key;
                 return true;
             case RateLimitedException:
                 ErrorKey = "studio.error.server";

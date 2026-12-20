@@ -8,8 +8,8 @@ using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Shell;
+using AlUmmahNow.Studio.Videos;
 using Xunit;
-
 namespace AlUmmahNow.Studio.Tests;
 
 public sealed class StudioLiveTests : IDisposable
@@ -381,6 +381,17 @@ public sealed class StudioLiveTests : IDisposable
         vm.DraftTitle = "   ";
         await vm.CreateStreamAsync();
         Assert.Equal("studio.live.titleRequired", vm.ErrorKey);
+
+        // A title over the cap is refused here, and the server's refusal reads the same
+        vm.DraftTitle = new string('x', VideoTitle.Max + 1);
+        await vm.CreateStreamAsync();
+        Assert.Equal(VideoTitleText.TooLongKey, vm.ErrorKey);
+        Assert.Empty(_server.Calls("POST /v1/api/live-streams"));
+        _server.On("POST /v1/api/live-streams", 400, """{"success":false,"code":"title_too_long"}""");
+        vm.DraftTitle = new string('x', 121);
+        await vm.CreateStreamAsync();
+        Assert.Equal(VideoTitleText.TooLongKey, vm.ErrorKey);
+        Assert.Contains(new string('x', 121), Assert.Single(_server.Calls("POST /v1/api/live-streams")).Text);
 
         // 402 live_hours_used shows error key without hiding the Live tab
         _server.On("POST /v1/api/live-streams", 402, """{"success":false,"code":"live_hours_used","error":"Hours exhausted."}""");

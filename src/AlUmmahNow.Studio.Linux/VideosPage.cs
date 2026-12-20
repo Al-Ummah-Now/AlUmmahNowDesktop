@@ -363,7 +363,7 @@ public sealed class VideosPage
                     RenderMode();
                     break;
                 case nameof(VideosViewModel.ErrorKey):
-                    _error.SetText(_vm.ErrorKey is { } k ? _l[k] : "");
+                    _error.SetText(_vm.ErrorKey is { } k ? VideoTitleText.Show(_l, k) : "");
                     _error.SetVisible(_vm.ErrorKey != null);
                     break;
                 case nameof(VideosViewModel.NoticeKey):
@@ -805,6 +805,18 @@ public sealed class VideosPage
                 // The full editor: a changed field, then Back asks before the change is lost.
                 Editor?.RunEditScene(scene);
                 break;
+#if DEMO_HOOKS
+            case AlUmmahNow.Studio.Demo.TitleScenes.Edit when _vm.Items.Count > 0:
+                _ = QuickEditAsync(_vm.Items[0]);
+                break;
+            case AlUmmahNow.Studio.Demo.TitleScenes.EditOver when _vm.Items.Count > 0:
+                _ = QuickEditAsync(_vm.Items[0], AlUmmahNow.Studio.Demo.TitleScenes.Over(_l.Language));
+                break;
+            case AlUmmahNow.Studio.Demo.TitleScenes.EditorOver when _vm.Items.Count > 0:
+                _ = EditAsync(_vm.Items[0]);
+                Editor?.RunEditScene(scene);
+                break;
+#endif
             case "selected":
                 _vm.SelectAll(true);
                 RenderList();
@@ -1186,7 +1198,7 @@ public sealed class VideosPage
             var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
             var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
             text.SetHexpand(true);
-            text.Append(Ui.Label(d.Title));
+            text.Append(Ui.VideoTitle(d.Title));
             text.Append(Ui.Label(DeletedMeta(d), dim: true));
             row.Append(text);
             if (d.CanRestore)
@@ -1196,7 +1208,7 @@ public sealed class VideosPage
                 row.Append(restore);
                 row.Append(Ui.Button(_l["studio.videos.deleteNow"], async () =>
                 {
-                    if (await Confirm.AskAsync(_window, _l.Format("studio.videos.deleteNowTitle", Localizer.Isolate(d.Title)), _l["studio.videos.deleteNowBody"], _l["studio.videos.deleteNow"], _l["common.cancel"]))
+                    if (await Confirm.AskAsync(_window, _l.Format("studio.videos.deleteNowTitle", Localizer.Isolate(VideoTitle.Short(d.Title))), _l["studio.videos.deleteNowBody"], _l["studio.videos.deleteNow"], _l["common.cancel"]))
                     {
                         await _vm.DeleteNowAsync(d.Id);
                     }
@@ -1216,7 +1228,7 @@ public sealed class VideosPage
     {
         if (ids.Count == 0) return;
         var title = ids.Count == 1
-            ? _l.Format("studio.videos.deleteTitleOne", Localizer.Isolate(_vm.Items.FirstOrDefault(v => v.Id == ids[0])?.Title ?? ""))
+            ? _l.Format("studio.videos.deleteTitleOne", Localizer.Isolate(VideoTitle.Short(_vm.Items.FirstOrDefault(v => v.Id == ids[0])?.Title ?? "")))
             : _l.Format("studio.videos.deleteTitle", ids.Count);
         if (await Confirm.AskAsync(_window, title, _l.Format("studio.videos.deleteBody", VideosViewModel.RestoreDays), _l["studio.videos.delete"], _l["common.cancel"])) await _vm.DeleteAsync(ids);
     }
@@ -1272,13 +1284,23 @@ public sealed class VideosPage
         _toasts.SetChild(_scroll);
     }
 
-    private async Task QuickEditAsync(StudioVideo v)
+    /// <summary>CI: the quick edit dialog or the full editor says that a title is over the cap.</summary>
+    public bool TitleProblemShown => _quickTitleProblem?.GetVisible() == true || Editor?.TitleProblemShown == true;
+
+    private Gtk.Label? _quickTitleProblem;
+
+    /// <param name="typed">CI: a title typed into the open dialog.</param>
+    private async Task QuickEditAsync(StudioVideo v, string? typed = null)
     {
         var edit = new VideoEdit(v);
         var form = Ui.Form();
         var title = Gtk.Entry.New();
         title.SetText(edit.Title);
-        Ui.FormRow(form, _l["studio.upload.titlePattern"], title);
+        var titleField = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        var titleProblem = _quickTitleProblem = Ui.TitleProblem(_l, null);
+        titleField.Append(title);
+        titleField.Append(titleProblem);
+        Ui.FormRow(form, _l["studio.upload.titlePattern"], titleField, top: true);
         var description = Gtk.TextView.New();
         description.SetWrapMode(Gtk.WrapMode.WordChar);
         description.SetSizeRequest(-1, 90);
@@ -1301,7 +1323,17 @@ public sealed class VideosPage
         tags.SetText(edit.Tags);
         Ui.FormRow(form, _l["studio.upload.tags"], tags);
 
-        if (!await Ask(_l["studio.videos.editTitle"], form, _l["studio.videos.save"])) return;
+        // Over the cap the dialog says so as it is typed, and can't be saved: nothing typed is lost
+        if (!await Ask(_l["studio.videos.editTitle"], form, _l["studio.videos.save"], dialog =>
+            {
+                title.OnChanged += (_, _) =>
+                {
+                    edit.Title = title.GetText();
+                    Ui.Status(titleProblem, edit.TitleIsTooLong ? VideoTitleText.TooLong(_l) : null);
+                    dialog.SetResponseEnabled("ok", !edit.TitleIsTooLong);
+                };
+                if (typed != null) title.SetText(typed);
+            })) return;
         edit.Title = title.GetText();
         var buffer = description.GetBuffer();
         buffer.GetBounds(out var s, out var e);
@@ -1312,7 +1344,7 @@ public sealed class VideosPage
         edit.Tags = tags.GetText();
         if (edit.Problem is { } p)
         {
-            _toasts.AddToast(Adw.Toast.New(_l[p]));
+            _toasts.AddToast(Adw.Toast.New(VideoTitleText.Show(_l, p)));
             return;
         }
 
@@ -1427,8 +1459,7 @@ public sealed class VideosPage
                 foreach (var match in group)
                 {
                     var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
-                    var title = Ui.Label(match.Video.TitleFor(_l.Language));
-                    title.SetWrap(true);
+                    var title = Ui.VideoTitle(match.Video.TitleFor(_l.Language));
                     text.Append(title);
                     var file = Ui.Label(_l.Format("studio.videos.reupload.file", Localizer.Isolate(System.IO.Path.GetFileName(match.FilePath)),
                         _l.Format("unit.mb", ReuploadReview.Megabytes(match.FileSize)), _l[ReuploadReview.ReasonKey(match.Reason)]), dim: true);
@@ -1479,8 +1510,7 @@ public sealed class VideosPage
                 foreach (var v in review.Missing)
                 {
                     var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-                    var missing = Ui.Label(v.TitleFor(_l.Language), dim: true);
-                    missing.SetWrap(true);
+                    var missing = Ui.VideoTitle(v.TitleFor(_l.Language), dim: true);
                     missing.SetHexpand(true);
                     row.Append(missing);
                     row.Append(FindButton(v, "studio.videos.reupload.findFile"));
@@ -1571,8 +1601,9 @@ public sealed class VideosPage
         _findView = null;
         if (!ok) return;
         var queued = _uploads.QueueReuploads(review.Checked, review.Result.ChannelId);
-        if (queued == 0) return;
-        _vm.Notify(new NoticePart("studio.videos.reupload.queued", queued));
+        // A title over the cap isn't queued: the Upload page says why
+        if (queued == 0 && _uploads.ErrorKey != VideoTitleText.TooLongKey) return;
+        if (queued > 0) _vm.Notify(new NoticePart("studio.videos.reupload.queued", queued));
         OpenUpload?.Invoke();
     }
 
@@ -1771,7 +1802,7 @@ public sealed class VideosPage
     }
 
     /// <summary>An in-app form dialog; Cancel closes it (Escape), the action must be chosen.</summary>
-    private Task<bool> Ask(string heading, Gtk.Widget form, string action)
+    private Task<bool> Ask(string heading, Gtk.Widget form, string action, Action<Adw.AlertDialog>? ready = null)
     {
         var done = new TaskCompletionSource<bool>();
         var dialog = Adw.AlertDialog.New(heading, null);
@@ -1781,6 +1812,7 @@ public sealed class VideosPage
         dialog.SetResponseAppearance("ok", Adw.ResponseAppearance.Suggested);
         dialog.SetCloseResponse("cancel");
         dialog.OnResponse += (_, a) => done.TrySetResult(a.Response == "ok");
+        ready?.Invoke(dialog);
         dialog.Present(_window);
         return done.Task;
     }

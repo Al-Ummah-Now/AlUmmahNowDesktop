@@ -199,6 +199,7 @@ internal sealed partial class LivePage
     private LiveOptionsUi _streamOptions = null!;
     private FrameworkElement _premiereCard = null!;
     private TextBlock _chosen = null!;
+    private TextBlock _premiereTitleProblem = null!;
     private Grid _chosenRow = null!;
     private TextBox _videoSearch = null!;
     private StackPanel _pickBox = null!;
@@ -257,7 +258,7 @@ internal sealed partial class LivePage
         premiere.Children.Add(CardHeading(l["studio.live.newPremiere"]));
         premiere.Children.Add(MutedLine(l["studio.live.premiereHelp"]));
         premiere.Children.Add(BoldLine(l["studio.live.video"]));
-        _chosen = BodyLine();
+        _chosen = Ui.Clamp(BodyLine());
         _chosenRow = new Grid { ColumnSpacing = 8 };
         _chosenRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _chosenRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -279,13 +280,18 @@ internal sealed partial class LivePage
         _premiereTitle = new TextBox
         {
             Header = l["studio.live.title"].Replace("_", "", StringComparison.Ordinal),
-            MaxLength = 200,
             TextReadingOrder = TextReadingOrder.DetectFromContent,
             TextAlignment = TextAlignment.DetectFromContent,
         };
         AutomationProperties.SetAutomationId(_premiereTitle, "LivePremiereTitle");
-        _premiereTitle.TextChanged += (_, _) => { if (!_syncing) _vm.PremiereTitle = _premiereTitle.Text; };
+        _premiereTitle.TextChanged += (_, _) => 
+        {
+            if (!_syncing) _vm.PremiereTitle = _premiereTitle.Text;
+            RenderPremiereTitleProblem();
+        };
         premiere.Children.Add(_premiereTitle);
+        _premiereTitleProblem = Ui.TitleProblem(l, "");
+        premiere.Children.Add(_premiereTitleProblem);
         _premiereStart = new LiveStartField(l, () => _vm.Now, optional: false, "LivePremiereStart", () => _vm.DraftStart, v => _vm.DraftStart = v);
         premiere.Children.Add(_premiereStart.Root);
         _premiereOptions = new LiveOptionsUi(l, "LivePremiere", () => _vm.DraftEventType, v => _vm.DraftEventType = v, () => _vm.DraftChat, _vm.SetDraftChat);
@@ -301,7 +307,7 @@ internal sealed partial class LivePage
     {
         var manage = new StackPanel { Spacing = 8 };
         manage.Children.Add(CardHeading(l["studio.live.premiereManage"]));
-        _manageTitle = BoldLine();
+        _manageTitle = Ui.Clamp(BoldLine());
         _manageStatus = BodyLine();
         _reminded = MutedLine();
         _manageNotice = AccentLine();
@@ -379,10 +385,17 @@ internal sealed partial class LivePage
         _noCandidates.Visibility = Shown(video == null && !_vm.IsFindingVideos && _vm.PremiereCandidates.Count == 0);
         _premiereStart.Render();
         _premiereOptions.Render(offers);
-        _premiereError.Text = _vm.PremiereErrorKey is { } e ? _l[e] : "";
+        _premiereError.Text = _vm.PremiereErrorKey is { } e ? AlUmmahNow.Studio.Videos.VideoTitleText.Show(_l, e) : "";
         _premiereError.Visibility = Shown(_vm.PremiereErrorKey != null);
         _schedule.Content = _l[_vm.IsSchedulingPremiere ? "studio.live.scheduling" : "studio.live.schedule"];
-        _schedule.IsEnabled = !_vm.IsSchedulingPremiere;
+        RenderPremiereTitleProblem();
+    }
+
+    private void RenderPremiereTitleProblem()
+    {
+        var problem = _vm.PremiereVideo == null ? null : AlUmmahNow.Studio.Videos.VideoTitleText.Problem(_l, _premiereTitle.Text);
+        Ui.Status(_premiereTitleProblem, problem);
+        if (_schedule != null) _schedule.IsEnabled = !_vm.IsSchedulingPremiere && problem == null;
     }
 
     private void RenderCandidates(StackPanel box, Action<StudioVideo> choose)
@@ -407,7 +420,7 @@ internal sealed partial class LivePage
 
             var title = video.TitleFor(_l.Language);
             var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(BodyLine(title));
+            text.Children.Add(Ui.Clamp(BodyLine(title)));
             if (video.DurationSeconds is { } secs) text.Children.Add(MutedLine(_l.Duration(TimeSpan.FromSeconds(secs))));
             Grid.SetColumn(text, 1);
             row.Children.Add(text);

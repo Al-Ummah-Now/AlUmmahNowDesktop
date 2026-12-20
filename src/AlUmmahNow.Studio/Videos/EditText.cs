@@ -17,7 +17,7 @@ public sealed record EditText(string Key, IReadOnlyList<object> Args, long? Coun
     public string Show(Localizer l)
     {
         if (Count is long n) return l.Plural(Key, n);
-        if (Args.Count == 0) return l[Key];
+        if (Args.Count == 0) return VideoTitleText.Show(l, Key);
         return l.Format(Key, Args.Select(a => Arg(l, a)).ToArray());
     }
 

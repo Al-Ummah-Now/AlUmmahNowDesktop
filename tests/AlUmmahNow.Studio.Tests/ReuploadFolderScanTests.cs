@@ -468,6 +468,23 @@ public sealed class ReuploadFolderScanTests : IDisposable
     }
 
     [Fact]
+    public async Task UploadAgainKeepsALongTitleAndRefusesOneOverTheCap()
+    {
+        var (_, shell, api) = Channel();
+        await shell.InitializeAsync();
+        Uploads? service = null;
+        var state = Directory.CreateDirectory(Path.Combine(_dir, "state")).FullName;
+        var uploads = new UploadsViewModel(shell, api, a => service = new Uploads(a), state);
+
+        Assert.True(uploads.QueueReupload(Failed("v1", new string('x', 101)), File("a.mp4")));
+        Assert.Equal(new string('x', 101), Assert.Single(service!.Specs).Title);
+        Assert.False(uploads.QueueReupload(Failed("v2", new string('x', VideoTitle.Max + 1)), File("b.mp4")));
+        Assert.Single(service.Specs);
+        Assert.Equal(VideoTitleText.TooLongKey, uploads.ErrorKey);
+        uploads.Dispose();
+    }
+
+    [Fact]
     public async Task UploadAgainOnOneVideoUploadsIntoThatVideo()
     {
         var (_, shell, api) = Channel();

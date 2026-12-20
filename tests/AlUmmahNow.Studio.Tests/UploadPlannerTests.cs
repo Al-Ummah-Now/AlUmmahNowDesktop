@@ -17,10 +17,10 @@ public sealed class UploadPlannerTests
         Assert.Equal(expected, TitlePatterns.Apply(pattern, file, index, count, Now));
 
     [Fact]
-    public void LongTitlesAreCutWithoutSplittingCharacters()
+    public void LongTitlesAreNeverCut()
     {
-        var title = TitlePatterns.Apply(new string('ب', 99) + "👍🏽", "/a.mp4", 0, 1, Now);
-        Assert.Equal(99, title.Length);
+        var title = new string('ب', 99) + "👍🏽 " + new string('ت', 60);
+        Assert.Equal(title, TitlePatterns.Apply(title, "/a.mp4", 0, 1, Now));
     }
 
     [Fact]

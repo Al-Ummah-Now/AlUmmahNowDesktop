@@ -293,6 +293,8 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     private void TitlesChanged()
     {
         Edited();
+        OnPropertyChanged(nameof(TitleIsTooLong));
+        OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(SuggestionEligible));
         OnPropertyChanged(nameof(ShowSuggestion));
         StartTitleSuggestion();
@@ -350,7 +352,10 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         Format = Format,
     };
 
-    public bool CanSave => !IsSaving && HasChanges && _data != null;
+    public bool CanSave => !IsSaving && HasChanges && _data != null && !TitleIsTooLong;
+
+    /// <summary>A title is over the cap: its field says so, and nothing is saved until it is shorter.</summary>
+    public bool TitleIsTooLong => VideoTitle.IsTooLong(TitleEn) || VideoTitle.IsTooLong(TitleAr);
 
     partial void OnHasChangesChanged(bool value) => OnPropertyChanged(nameof(CanSave));
 
@@ -364,6 +369,12 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         if (TitleEn.Trim().Length == 0 && TitleAr.Trim().Length == 0)
         {
             Feedback = EditNote.Fail("studio.edit.required");
+            return false;
+        }
+
+        if (TitleIsTooLong)
+        {
+            Feedback = EditNote.Fail(VideoTitleText.TooLongKey);
             return false;
         }
 
@@ -393,6 +404,7 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
             {
                 Feedback = EditNote.Fail(ex.Code switch
                 {
+                    VideoTitle.TooLongCode => VideoTitleText.TooLongKey,
                     "title_changed" => "studio.edit.suggestion.changed",
                     "thumbnail_shape" => "studio.edit.thumbnail.wrongShape",
                     "thumbnail_unreadable" or "thumbnail_host" => "studio.edit.thumbnail.unreadable",

@@ -23,6 +23,27 @@ public static class Ui
         return label;
     }
 
+    /// <summary>A video's title in a list or a dialog: up to <paramref name="lines"/> lines, then an ellipsis (titles have no short limit).</summary>
+    public static Gtk.Label VideoTitle(string text, int lines = 2, bool dim = false) => Clamp(Label(text, dim), lines);
+
+    public static Gtk.Label Clamp(Gtk.Label label, int lines = 2)
+    {
+        label.SetWrap(true);
+        label.SetWrapMode(Pango.WrapMode.WordChar);
+        label.SetLines(lines);
+        label.SetEllipsize(Pango.EllipsizeMode.End);
+        return label;
+    }
+
+    /// <summary>The message under a title's field while it is over the cap; hidden otherwise.</summary>
+    public static Gtk.Label TitleProblem(AlUmmahNow.App.I18n.Localizer l, string? title)
+    {
+        var label = Label("");
+        label.AddCssClass("error");
+        Status(label, AlUmmahNow.Studio.Videos.VideoTitleText.Problem(l, title));
+        return label;
+    }
+
     /// <summary>
     /// A text button. With no class, or "flat", it is a secondary action: a raised surface with an outline, as Windows'
     /// default button and the web's secondary button (GTK's flat style drew bare text that did not read as a button).

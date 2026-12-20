@@ -1,6 +1,7 @@
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Videos;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.Live;
@@ -214,6 +215,12 @@ public sealed partial class StudioLiveViewModel
         if (PremiereVideo is not { } video)
         {
             PremiereErrorKey = "studio.live.videoRequired";
+            return;
+        }
+
+        if (VideoTitle.IsTooLong(PremiereTitle))
+        {
+            PremiereErrorKey = VideoTitleText.TooLongKey;
             return;
         }
 

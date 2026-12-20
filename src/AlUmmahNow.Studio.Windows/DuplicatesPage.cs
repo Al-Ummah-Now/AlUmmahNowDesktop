@@ -298,6 +298,8 @@ internal sealed class DuplicatesPage
             Text = Localizer.Isolate(group.Keeper.TitleFor(_l.Language)),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
+            MaxLines = 2,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             TextAlignment = TextAlignment.DetectFromContent,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -405,6 +407,8 @@ internal sealed class DuplicatesPage
             Text = Localizer.Isolate(member.TitleFor(_l.Language)),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
+            MaxLines = 2,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             TextAlignment = TextAlignment.DetectFromContent,
         });
         info.Children.Add(Ui.Text(member.ChannelNameFor(_l.Language), dim: true));
@@ -554,6 +558,8 @@ internal sealed class DuplicatesPage
             Text = Localizer.Isolate(item.Video.TitleFor(_l.Language)),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
+            MaxLines = 2,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             TextAlignment = TextAlignment.DetectFromContent,
         });
         info.Children.Add(Ui.Text(_l.Join(

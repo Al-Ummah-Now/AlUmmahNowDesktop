@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using AlUmmahNow.CoreBridge.Studio;
 
 namespace AlUmmahNow.Studio.Videos;
 
@@ -11,7 +12,6 @@ namespace AlUmmahNow.Studio.Videos;
 /// </summary>
 public static class BulkRename
 {
-    public const int TitleMax = 100;
     public static readonly IReadOnlyList<string> Languages = new[] { "en", "ar" };
 
     public enum Mode { Pattern, Replace, Affix, Case }
@@ -205,7 +205,7 @@ public static class BulkRename
     }
 
     /// <summary>The preview: a row per video and chosen language, in the order given.</summary>
-    public static IReadOnlyList<Row> Preview(IReadOnlyList<Subject> subjects, Settings settings, int max = TitleMax)
+    public static IReadOnlyList<Row> Preview(IReadOnlyList<Subject> subjects, Settings settings, int max = VideoTitle.Max)
     {
         var rows = new List<Row>();
         foreach (var language in Languages)
@@ -239,7 +239,7 @@ public static class BulkRename
         foreach (var row in rows.Where(r => !r.Excluded && !r.SkippedNoTitle))
         {
             if (row.After.Trim().Length == 0) row.Problems.Add(Problem.Empty);
-            if (new StringInfo(row.After).LengthInTextElements > max) row.Problems.Add(Problem.TooLong);
+            if (VideoTitle.Length(row.After) > max) row.Problems.Add(Problem.TooLong);
             if (row.After.Trim().Length > 0) seen[Key(row)] = seen.GetValueOrDefault(Key(row)) + 1;
         }
 

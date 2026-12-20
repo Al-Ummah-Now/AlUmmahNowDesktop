@@ -319,7 +319,7 @@ public sealed class DuplicatesPage
         info.SetValign(Gtk.Align.Center);
 
         var titleRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var title = Ui.Label(Localizer.Isolate(group.Keeper.TitleFor(_l.Language)));
+        var title = Ui.VideoTitle(Localizer.Isolate(group.Keeper.TitleFor(_l.Language)));
         title.AddCssClass("heading");
         title.SetHexpand(true);
         titleRow.Append(title);
@@ -415,7 +415,7 @@ public sealed class DuplicatesPage
             headRight.Append(badge);
         }
 
-        var primaryTitle = Ui.Label(Localizer.Isolate(member.TitleFor(_l.Language)));
+        var primaryTitle = Ui.VideoTitle(Localizer.Isolate(member.TitleFor(_l.Language)));
         primaryTitle.AddCssClass("heading");
         headRight.Append(primaryTitle);
         headRight.Append(Ui.Label(member.ChannelNameFor(_l.Language), dim: true));
@@ -543,7 +543,7 @@ public sealed class DuplicatesPage
         var info = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         info.SetHexpand(true);
         info.SetValign(Gtk.Align.Center);
-        var title = Ui.Label(Localizer.Isolate(item.Video.TitleFor(_l.Language)));
+        var title = Ui.VideoTitle(Localizer.Isolate(item.Video.TitleFor(_l.Language)));
         title.AddCssClass("heading");
         info.Append(title);
 

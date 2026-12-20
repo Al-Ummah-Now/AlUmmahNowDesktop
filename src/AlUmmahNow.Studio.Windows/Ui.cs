@@ -42,6 +42,24 @@ internal static class Ui
         return t;
     }
 
+    /// <summary>A video's title in a list or a dialog: up to <paramref name="lines"/> lines, then an ellipsis (titles have no short limit).</summary>
+    public static TextBlock Clamp(TextBlock text, int lines = 2)
+    {
+        text.TextWrapping = TextWrapping.Wrap;
+        text.MaxLines = lines;
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        return text;
+    }
+
+    /// <summary>The message under a title's field while it is over the cap; hidden otherwise.</summary>
+    public static TextBlock TitleProblem(AlUmmahNow.App.I18n.Localizer l, string? title)
+    {
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = LanternGlass.Res("StudioDangerBrush") };
+        AutomationProperties.SetAutomationId(text, "TitleTooLong");
+        Status(text, AlUmmahNow.Studio.Videos.VideoTitleText.Problem(l, title));
+        return text;
+    }
+
     /// <summary>A raised panel: card fill, card stroke, rounded corners.</summary>
     public static StackPanel Card(double spacing = 6)
     {

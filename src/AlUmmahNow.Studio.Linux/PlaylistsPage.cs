@@ -791,7 +791,7 @@ public sealed class PlaylistsPage
                 text.SetHexpand(true);
                 text.SetValign(Gtk.Align.Center);
                 var title = item.Video?.TitleIn(_l.Language) ?? _l["studio.playlists.unavailable"];
-                text.Append(Ui.Label(title));
+                text.Append(Ui.VideoTitle(title));
                 if (item.Video == null) text.Append(Ui.Label(_l["studio.playlists.unavailableHelp"], dim: true));
                 else
                 {
@@ -908,7 +908,7 @@ public sealed class PlaylistsPage
                 var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
                 text.SetHexpand(true);
                 text.SetValign(Gtk.Align.Center);
-                text.Append(Ui.Label(Localizer.Isolate(title)));
+                text.Append(Ui.VideoTitle(Localizer.Isolate(title)));
                 text.Append(Ui.Label(SuggestedPlaylistsView.Reason(_l, s), dim: true));
                 row.Append(text);
                 _suggestedRows.Append(row);
@@ -937,7 +937,7 @@ public sealed class PlaylistsPage
                 var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
                 text.SetHexpand(true);
                 text.SetValign(Gtk.Align.Center);
-                text.Append(Ui.Label(title));
+                text.Append(Ui.VideoTitle(title));
                 var meta = Ui.Label("", dim: true);
                 text.Append(meta);
                 row.Append(text);

@@ -186,7 +186,7 @@ internal sealed class CommentsPage
         _syncing = false;
 
         _target.Visibility = _vm.Target != null ? Visibility.Visible : Visibility.Collapsed;
-        _targetText.Text = _vm.TargetTitle != null ? _l.Format("studio.comments.filters.target", _vm.TargetTitle) : "";
+        _targetText.Text = _vm.TargetTitle != null ? _l.Format("studio.comments.filters.target", AlUmmahNow.CoreBridge.Studio.VideoTitle.Short(_vm.TargetTitle)) : "";
         Ui.Show(_indexing, _vm.Indexing ? _l[_vm.IndexingKey] : null);
         Ui.Show(_notice, _vm.Notice(_l));
 
@@ -252,7 +252,7 @@ internal sealed class CommentsPage
             Child = new TextBlock { Text = _l[c.Kind == StudioCommentKind.Post ? "studio.comments.kind.post" : "studio.comments.kind.video"], FontSize = 12 },
             Padding = new Thickness(6, 1, 6, 1), CornerRadius = new CornerRadius(4), Background = LanternGlass.Res("StudioSelectedBrush"),
         });
-        var link = new HyperlinkButton { Content = _l.Format("studio.comments.on", c.TitleIn(lang)), Padding = new Thickness(0) };
+        var link = new HyperlinkButton { Content = _l.Format("studio.comments.on", AlUmmahNow.CoreBridge.Studio.VideoTitle.Short(c.TitleIn(lang), 80)), Padding = new Thickness(0) };
         link.Click += (_, _) => OpenTarget(c);
         on.Children.Add(link);
         main.Children.Add(on);

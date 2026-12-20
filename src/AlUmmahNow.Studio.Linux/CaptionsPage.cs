@@ -131,7 +131,7 @@ public sealed class CaptionsPage
         try
         {
             _videoIds = _vm.Videos.Select(v => v.Id).ToList();
-            _video.SetModel(Gtk.StringList.New(_vm.Videos.Select(v => v.Title).ToArray()));
+            _video.SetModel(Gtk.StringList.New(_vm.Videos.Select(v => VideoTitle.Short(v.Title, 80)).ToArray()));
             var at = _vm.Video == null ? -1 : _videoIds.ToList().IndexOf(_vm.Video.Id);
             if (at >= 0) _video.SetSelected((uint)at);
 

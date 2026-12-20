@@ -26,6 +26,7 @@ public sealed class VideoEditPage
     private readonly List<(Gtk.Box Box, Action<Gtk.Box> Render)> _sections = new();
     private readonly Dictionary<string, Gtk.Widget> _texts = new();
     private readonly Dictionary<string, Gtk.Label> _notes = new();
+    private readonly Dictionary<string, Gtk.Label> _titleProblems = new();
     private readonly Dictionary<string, Gtk.Button> _translateButtons = new();
     private readonly Gtk.ScrolledWindow _scroll = Gtk.ScrolledWindow.New();
     private Gtk.Box? _subtitles;
@@ -439,6 +440,7 @@ public sealed class VideoEditPage
             if (field == "title")
             {
                 var suggested = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+                cell.Append(_titleProblems[language] = Ui.TitleProblem(_l, _vm.TextOf(field, language)));
                 _sections.Add((suggested, b => SuggestedLine(b, language)));
                 SuggestedLine(suggested, language);
                 cell.Append(suggested);
@@ -495,6 +497,7 @@ public sealed class VideoEditPage
     /// <summary>A translation or an accepted suggestion changed a field: its text follows, without echoing back.</summary>
     private void SyncTexts()
     {
+        foreach (var (language, label) in _titleProblems) Ui.Status(label, VideoTitleText.Problem(_l, _vm.TextOf("title", language)));
         _syncing = true;
         try
         {
@@ -1527,6 +1530,15 @@ public sealed class VideoEditPage
                 return false;
             }
 
+#if DEMO_HOOKS
+            if (scene == AlUmmahNow.Studio.Demo.TitleScenes.EditorOver)
+            {
+                if (_l.Language == "ar") _vm.TitleAr = AlUmmahNow.Studio.Demo.TitleScenes.Over("ar");
+                else _vm.TitleEn = AlUmmahNow.Studio.Demo.TitleScenes.Over("en");
+                return false;
+            }
+#endif
+
             _vm.TitleEn += " ";
             _ = BackAsync();
             return false;
@@ -1551,6 +1563,9 @@ public sealed class VideoEditPage
             return false;
         });
     }
+
+    /// <summary>CI: a title's field says that it is over the cap.</summary>
+    public bool TitleProblemShown => _titleProblems.Values.Any(p => p.GetVisible());
 
     /// <summary>CI: the "subtitle-tracks" scene scrolled to the captions with their tracks.</summary>
     public bool SubtitleTracksShown { get; private set; }

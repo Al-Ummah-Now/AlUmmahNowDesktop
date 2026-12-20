@@ -58,7 +58,7 @@ public sealed class BulkEditTests
         // A duplicate is a warning; it still applies
         Assert.All(rows, r => Assert.True(r.Applies));
 
-        s.Rules["en"].Pattern = new string('x', 101);
+        s.Rules["en"].Pattern = new string('x', VideoTitle.Max + 1);
         Assert.All(BulkRename.Preview(new[] { Subject("a", "One") }, s), r => Assert.True(r.Blocked));
         s.Rules["en"].Mode = BulkRename.Mode.Replace;
         s.Rules["en"].Find = "One";
@@ -66,6 +66,22 @@ public sealed class BulkEditTests
         var empty = Assert.Single(BulkRename.Preview(new[] { Subject("a", "One") }, s));
         Assert.Contains(BulkRename.Problem.Empty, empty.Problems);
         Assert.Empty(BulkRename.Titles(new[] { empty }));
+    }
+
+    [Theory]
+    [InlineData(101)]
+    [InlineData(VideoTitle.Max)]
+    public void ALongTitleIsRenamedWhole(int length)
+    {
+        var s = new BulkRename.Settings { Languages = { "ar" } };
+        s.Rules["en"].Pattern = new string('x', length);
+        s.Rules["ar"].Pattern = new string('ع', length);
+        var rows = BulkRename.Preview(new[] { Subject("a", "One", "الأول") }, s);
+        Assert.All(rows, r => Assert.True(r.Applies));
+        Assert.All(rows, r => Assert.DoesNotContain(BulkRename.Problem.TooLong, r.Problems));
+        var titles = BulkRename.Titles(rows)["a"];
+        Assert.Equal(new string('x', length), titles["en"]);
+        Assert.Equal(new string('ع', length), titles["ar"]);
     }
 
     [Fact]

@@ -185,6 +185,7 @@ internal sealed class LivePlanUi
     private readonly Gtk.Label _noCandidates;
     private readonly Gtk.Entry _premiereTitle = Gtk.Entry.New();
     private readonly Gtk.Box _premiereTitleBox;
+    private readonly Gtk.Label _premiereTitleProblem;
     private readonly LiveStartField _premiereStart;
     private readonly LiveOptionsUi _premiereOptions;
     private readonly Gtk.Label _premiereError = Ui.Label("");
@@ -240,6 +241,7 @@ internal sealed class LivePlanUi
         premiere.Append(Ui.Label(l["studio.live.premiereHelp"], dim: true));
         premiere.Append(Ui.Label(l["studio.live.video"]));
         _chosen.SetHexpand(true);
+        Ui.Clamp(_chosen);
         _chosenRow.Append(_chosen);
         _chosenRow.Append(Ui.Button(l["studio.live.videoChange"], vm.ChangePremiereVideo));
         premiere.Append(_chosenRow);
@@ -251,10 +253,15 @@ internal sealed class LivePlanUi
         _pickBox.Append(_noCandidates);
         _pickBox.Append(_candidates);
         premiere.Append(_pickBox);
-        _premiereTitle.SetMaxLength(200);
-        _premiereTitle.OnChanged += (_, _) => { if (!_syncing) vm.PremiereTitle = _premiereTitle.GetText(); };
+        _premiereTitle.OnChanged += (_, _) => 
+        {
+            if (!_syncing) vm.PremiereTitle = _premiereTitle.GetText();
+            RenderTitleProblem();
+        };
         _premiereTitleBox = Ui.LabelledAbove(l["studio.live.title"], _premiereTitle);
         premiere.Append(_premiereTitleBox);
+        _premiereTitleProblem = Ui.TitleProblem(l, "");
+        premiere.Append(_premiereTitleProblem);
         _premiereStart = new LiveStartField(l, () => vm.Now, optional: false, () => vm.DraftStart, v => vm.DraftStart = v);
         premiere.Append(_premiereStart.Root);
         _premiereOptions = new LiveOptionsUi(l, () => vm.DraftEventType, v => vm.DraftEventType = v, () => vm.DraftChat, vm.SetDraftChat);
@@ -268,6 +275,7 @@ internal sealed class LivePlanUi
         var manage = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         manage.Append(Ui.CardTitle(l["studio.live.premiereManage"]));
         _manageTitle.AddCssClass("heading");
+        Ui.Clamp(_manageTitle);
         manage.Append(_manageTitle);
         manage.Append(_manageStatus);
         manage.Append(_reminded);
@@ -351,9 +359,16 @@ internal sealed class LivePlanUi
         _noCandidates.SetVisible(video == null && !_vm.IsFindingVideos && _vm.PremiereCandidates.Count == 0);
         _premiereStart.Render();
         _premiereOptions.Render(offers);
-        Ui.Status(_premiereError, _vm.PremiereErrorKey is { } e ? _l[e] : null);
+        Ui.Status(_premiereError, _vm.PremiereErrorKey is { } e ? AlUmmahNow.Studio.Videos.VideoTitleText.Show(_l, e) : null);
         _schedule.SetLabel(_l[_vm.IsSchedulingPremiere ? "studio.live.scheduling" : "studio.live.schedule"]);
-        _schedule.SetSensitive(!_vm.IsSchedulingPremiere);
+        RenderTitleProblem();
+    }
+
+    private void RenderTitleProblem()
+    {
+        var problem = _vm.PremiereVideo == null ? null : AlUmmahNow.Studio.Videos.VideoTitleText.Problem(_l, _premiereTitle.GetText());
+        Ui.Status(_premiereTitleProblem, problem);
+        _schedule?.SetSensitive(!_vm.IsSchedulingPremiere && problem == null);
     }
 
     private void RenderCandidates(Gtk.Box box, Action<StudioVideo> choose)
@@ -369,7 +384,7 @@ internal sealed class LivePlanUi
             var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
             text.SetHexpand(true);
             var title = video.TitleFor(_l.Language);
-            text.Append(Ui.Label(title));
+            text.Append(Ui.VideoTitle(title));
             if (video.DurationSeconds is { } secs) text.Append(Ui.Label(_l.Duration(TimeSpan.FromSeconds(secs)), dim: true));
             row.Append(text);
             var pick = video;
