@@ -428,19 +428,9 @@ public sealed class PostsPage
             backButton.SetHalign(Gtk.Align.Start);
             page.Append(backButton);
 
-            var head = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
             var heading = Ui.Label(l[vm.IsEditing ? "studio.posts.editHeading" : "studio.posts.newPost"]);
             heading.AddCssClass("title-2");
-            heading.SetHexpand(true);
-            head.Append(heading);
-            _publishNow = Ui.Button(l["studio.posts.publishNow"], () => _ = _vm.SaveAsync(publishNow: true));
-            _publishNow.SetVisible(vm.IsScheduledPost);
-            head.Append(_publishNow);
-            _primary = Ui.Button("", () => _ = _vm.IsEditing ? _vm.SaveAsync() : _vm.PublishAsync(), "suggested-action");
-            head.Append(_primary);
-            page.Append(head);
-            _error.AddCssClass("error");
-            page.Append(_error);
+            page.Append(heading);
 
             var columns = Gtk.Box.New(Gtk.Orientation.Horizontal, 16);
             var main = Gtk.Box.New(Gtk.Orientation.Vertical, 16);
@@ -450,6 +440,13 @@ public sealed class PostsPage
             _settings.SetValign(Gtk.Align.Start);
             columns.Append(_settings);
             page.Append(columns);
+
+            // Save (or Publish) ends the page, with what is wrong beside it
+            _error.AddCssClass("error");
+            _publishNow = Ui.Button(l["studio.posts.publishNow"], () => _ = _vm.SaveAsync(publishNow: true));
+            _publishNow.SetVisible(vm.IsScheduledPost);
+            _primary = Ui.Button("", () => _ = _vm.IsEditing ? _vm.SaveAsync() : _vm.PublishAsync(), "suggested-action");
+            page.Append(Ui.PageSave(_primary, _error, _publishNow));
 
             if (!vm.IsEditing)
             {

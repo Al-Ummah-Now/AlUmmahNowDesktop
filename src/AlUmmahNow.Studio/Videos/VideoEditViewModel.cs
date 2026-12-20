@@ -14,8 +14,9 @@ public sealed record PlaylistTick(StudioPlaylist Playlist, bool Contains);
 /// One video's editor, as web Studio's edit page (components/videoEdit, studio/editor): titles and descriptions in
 /// English and Arabic with Translate, the caption title suggestion, thumbnail, tags, category with the AI's
 /// suggestion, playlists, visibility (or the premiere that holds it), comments, offline downloads, Short or video,
-/// and the sections that save on their own: schedule, captions, audio tracks, chapters and the share kit.
-/// Save is on while something changed; Back asks before dropping changes.
+/// and the sections that act on their own: schedule, captions, audio tracks and the share kit.
+/// The page has one Save: it is on while something changed, open chapter edits among it, and stores all of it. Back asks
+/// before dropping changes.
 /// </summary>
 public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
 {
@@ -119,6 +120,7 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         Subtitles = new SubtitlesViewModel(context);
         Audio = new AudioTracksViewModel(context);
         Chapters = new ChaptersViewModel(context);
+        Chapters.Edited += (_, _) => ChaptersEdited();
         ShareKit = new ShareKitViewModel(context);
     }
 
@@ -141,6 +143,9 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
 
     /// <summary>Saved: the page goes back to the list.</summary>
     public event EventHandler<VideoEditData?>? Saved;
+
+    /// <summary>Save stopped at the chapters (one is wrong, or they were not stored): the page shows them.</summary>
+    public event EventHandler? ChaptersRefused;
 
     /// <summary>"Upload again" on a video whose file must be sent again.</summary>
     public event EventHandler? UploadAgainRequested;
@@ -267,7 +272,18 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     private void Recompute()
     {
         if (_data == null) return;
-        HasChanges = TitleEn != _initialTitleEn || TitleAr != _initialTitleAr
+        HasChanges = DetailsChanged || Chapters.IsDirty;
+    }
+
+    private void ChaptersEdited()
+    {
+        // While saving, closing the editor is part of it: Save says how it went
+        if (!IsSaving) Feedback = null;
+        Recompute();
+    }
+
+    private bool DetailsChanged => _data != null
+        && (TitleEn != _initialTitleEn || TitleAr != _initialTitleAr
             || DescriptionEn != _initialDescriptionEn || DescriptionAr != _initialDescriptionAr
             || ThumbnailUrl != _data.ThumbnailUrl
             || Visibility != _initialVisibility
@@ -276,8 +292,7 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
             || Category != _initialCategory
             || Format != _initialFormat
             || ConfirmsAiCategory
-            || EditMetadata.TagsChanged(_initialTags, Tags);
-    }
+            || EditMetadata.TagsChanged(_initialTags, Tags));
 
     private void Edited()
     {
@@ -361,12 +376,18 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
 
     partial void OnIsSavingChanged(bool value) => OnPropertyChanged(nameof(CanSave));
 
+    /// <summary>
+    /// Stores the open chapter edits, then the details. True when the page is done; with only chapters changed it stays,
+    /// and says they are saved.
+    /// </summary>
     public async Task<bool> SaveAsync()
     {
         if (_data == null || IsSaving) return false;
         Feedback = null;
         TermsRequired = false;
-        if (TitleEn.Trim().Length == 0 && TitleAr.Trim().Length == 0)
+        var chapters = Chapters.IsDirty;
+        var onlyChapters = chapters && !DetailsChanged;
+        if (!onlyChapters && TitleEn.Trim().Length == 0 && TitleAr.Trim().Length == 0)
         {
             Feedback = EditNote.Fail("studio.edit.required");
             return false;
@@ -381,6 +402,19 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         IsSaving = true;
         try
         {
+            if (chapters && !await Chapters.SaveManualAsync())
+            {
+                if (Chapters.Problem is { } problem) Feedback = EditNote.Fail(problem);
+                ChaptersRefused?.Invoke(this, EventArgs.Empty);
+                return false;
+            }
+
+            if (onlyChapters)
+            {
+                Feedback = EditNote.Ok("studio.edit.chapters.saved");
+                return false;
+            }
+
             var saved = await _ctx.Api.SaveVideoAsync(_ctx.ChannelId, _ctx.VideoId, BuildUpdate());
             _acceptedSuggestion = false;
             _allowDownloadsDirty = false;

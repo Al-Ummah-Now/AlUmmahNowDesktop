@@ -97,6 +97,7 @@ public sealed class LivePage
     private readonly Gtk.DropDown _aiHoldDrop;
     private readonly Gtk.Label _settingsNoticeLabel = Ui.Label("", dim: true);
     private readonly Gtk.Button _saveSettingsButton;
+    private readonly Gtk.Box _saveRow;
 
     private bool _syncing;
     private IntPtr _ownedClipboardContentHandle;
@@ -184,7 +185,6 @@ public sealed class LivePage
         streamsBody.Append(_loadMoreButton);
         page.Append(Ui.Card(streamsBody));
         page.Append(_plan.ManageCard);
-        page.Append(_plan.SettingsCard);
 
         // Card 3: Stream health & Go live / End stream controls
         var healthBody = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
@@ -350,11 +350,14 @@ public sealed class LivePage
             if (idx >= 0 && idx < AiHolds.Length) _chat.EditSettings(s => s.AiHold = AiHolds[idx]);
         };
         settingsBody.Append(Ui.LabelledAbove(l["studio.live.chat.aiHold"], _aiHoldDrop));
-        settingsBody.Append(_settingsNoticeLabel);
+        _chatSettingsCard = Ui.Card(settingsBody);
 
-        _saveSettingsButton = Ui.Button(l["studio.live.chat.saveSettings"], () => _ = _chat.SaveSettingsAsync());
-        _chatSettingsCard = Ui.Card(settingsBody, _saveSettingsButton);
+        // The open stream's settings come last: one Save stores them and the chat's
+        page.Append(_plan.SettingsCard);
         page.Append(_chatSettingsCard);
+        _saveSettingsButton = Ui.Button(l["studio.live.save"], () => _ = _vm.SaveAsync());
+        _saveRow = Ui.PageSave(_saveSettingsButton, _settingsNoticeLabel);
+        page.Append(_saveRow);
 
         _vm.PropertyChanged += (_, _) => Render();
         _chat.PropertyChanged += (_, _) => Render();
@@ -596,6 +599,18 @@ public sealed class LivePage
         }
 
         RenderChat();
+        RenderSave();
+    }
+
+    private void RenderSave()
+    {
+        _saveRow.SetVisible(_vm.ShowsSave);
+        _saveSettingsButton.SetLabel(_l[_vm.IsSaving ? "studio.live.saving" : "studio.live.save"]);
+        _saveSettingsButton.SetSensitive(!_vm.IsSaving);
+        var (key, isError) = _vm.SaveNotice;
+        Ui.Status(_settingsNoticeLabel, key != null ? _l[key] : null);
+        if (isError) _settingsNoticeLabel.AddCssClass("error");
+        else _settingsNoticeLabel.RemoveCssClass("error");
     }
 
     private void RenderChat()
@@ -770,10 +785,6 @@ public sealed class LivePage
             {
                 _syncing = false;
             }
-
-            _saveSettingsButton.SetLabel(_chat.IsSavingSettings ? _l["studio.live.chat.savingSettings"] : _l["studio.live.chat.saveSettings"]);
-            _saveSettingsButton.SetSensitive(!_chat.IsSavingSettings);
-            Ui.Status(_settingsNoticeLabel, _chat.SettingsNoticeKey is { } snk ? _l[snk] : null);
         }
     }
 

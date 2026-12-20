@@ -99,17 +99,6 @@ internal sealed class SocialPage
         body.Children.Add(_accountsNotice);
         body.Children.Add(_accountList);
 
-        // Post text
-        _saveTemplates = Ui.Button(l["studio.social.templates.save"], () => _vm.SaveTemplatesAsync(), accent: true, id: "SocialTemplatesSave");
-        (_templatesCard, body) = Section("studio.social.templates.heading", "studio.social.templates.intro", null, "SocialTemplates");
-        body.Children.Add(Ui.Text(l["studio.social.templates.hint"], dim: true));
-        foreach (var e in SocialRules.Events) body.Children.Add(TemplateGroup(e));
-        body.Children.Add(_templatesNotice);
-        var templateActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        templateActions.Children.Add(Ui.Button(l["studio.social.templates.reset"], _vm.ResetTemplates));
-        templateActions.Children.Add(_saveTemplates);
-        body.Children.Add(templateActions);
-
         // Recent posts
         (_deliveriesCard, body) = Section("studio.social.deliveries.heading", null, null, "SocialDeliveries");
         body.Children.Add(_deliveriesNotice);
@@ -142,6 +131,13 @@ internal sealed class SocialPage
         body.Children.Add(_webhooksNotice);
         body.Children.Add(_webhookList);
         body.Children.Add(_webhookLimit);
+
+        // Post text: the page's one Save, so it comes last
+        _saveTemplates = Ui.Button(l["studio.social.templates.save"], () => _vm.SaveTemplatesAsync(), accent: true, id: "SocialTemplatesSave");
+        (_templatesCard, body) = Section("studio.social.templates.heading", "studio.social.templates.intro", null, "SocialTemplates");
+        body.Children.Add(Ui.Text(l["studio.social.templates.hint"], dim: true));
+        foreach (var e in SocialRules.Events) body.Children.Add(TemplateGroup(e));
+        body.Children.Add(Ui.PageSave(_saveTemplates, _templatesNotice, Ui.Button(l["studio.social.templates.reset"], _vm.ResetTemplates)));
 
         _vm.PropertyChanged += OnChanged;
         Render(Part.All);

@@ -446,23 +446,9 @@ internal sealed class PostsPage
             AutomationProperties.SetAutomationId(backButton, "PostsBack");
             page.Children.Add(backButton);
 
-            var head = new Grid { ColumnSpacing = 8 };
-            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var heading = Ui.Heading(l[vm.IsEditing ? "studio.posts.editHeading" : "studio.posts.newPost"]);
             heading.Margin = new Thickness(0);
-            head.Children.Add(heading);
-            _publishNow = Ui.Button(l["studio.posts.publishNow"], () => _vm.SaveAsync(publishNow: true), id: "PostEditPublishNow");
-            _publishNow.Visibility = vm.IsScheduledPost ? Visibility.Visible : Visibility.Collapsed;
-            Grid.SetColumn(_publishNow, 1);
-            head.Children.Add(_publishNow);
-            _primary = Ui.Button("", () => _vm.IsEditing ? _vm.SaveAsync() : _vm.PublishAsync(), accent: true, id: vm.IsEditing ? "PostSave" : "PostPublish");
-            Grid.SetColumn(_primary, 2);
-            head.Children.Add(_primary);
-            page.Children.Add(head);
-            _error.Foreground = LanternGlass.Res("StudioDangerBrush");
-            page.Children.Add(_error);
+            page.Children.Add(heading);
 
             var columns = new Grid { ColumnSpacing = 16 };
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
@@ -474,6 +460,13 @@ internal sealed class PostsPage
             Grid.SetColumn(settingsCard, 1);
             columns.Children.Add(settingsCard);
             page.Children.Add(columns);
+
+            // Save (or Publish) ends the page, with what is wrong beside it
+            _error.Foreground = LanternGlass.Res("StudioDangerBrush");
+            _publishNow = Ui.Button(l["studio.posts.publishNow"], () => _vm.SaveAsync(publishNow: true), id: "PostEditPublishNow");
+            _publishNow.Visibility = vm.IsScheduledPost ? Visibility.Visible : Visibility.Collapsed;
+            _primary = Ui.Button("", () => _vm.IsEditing ? _vm.SaveAsync() : _vm.PublishAsync(), accent: true, id: vm.IsEditing ? "PostSave" : "PostPublish");
+            page.Children.Add(Ui.PageSave(_primary, _error, _publishNow));
 
             if (!vm.IsEditing)
             {

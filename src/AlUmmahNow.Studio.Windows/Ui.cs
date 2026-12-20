@@ -150,5 +150,75 @@ internal static class Ui
         text.Visibility = string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// <summary>
+    /// The row that ends a page or tab: how the last save went, the other buttons, then Save. Nothing goes below it, and
+    /// a page has one (SaveEndsPageTests).
+    /// </summary>
+    public static Grid PageSave(Button save, FrameworkElement? status = null, params FrameworkElement[] before)
+    {
+        var row = new Grid { ColumnSpacing = 12 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        if (status != null)
+        {
+            status.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(status);
+        }
+
+        var buttons = Row();
+        buttons.VerticalAlignment = VerticalAlignment.Center;
+        foreach (var button in before) buttons.Children.Add(button);
+        buttons.Children.Add(save);
+        Grid.SetColumn(buttons, 1);
+        row.Children.Add(buttons);
+        return row;
+    }
+
+    /// <summary>
+    /// Keeps the bar that ends a long page at the bottom of what is on screen until the page's end is reached, so Save is
+    /// always at hand. It is opaque: the page scrolls under it.
+    /// </summary>
+    public static Border EndBar(UIElement content)
+    {
+        var bar = new Border
+        {
+            Child = content,
+            Background = LanternGlass.Res("StudioPageBrush"),
+            BorderBrush = LanternGlass.Res("StudioEdgeBrush"),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 10, 0, 10),
+        };
+        var shift = new TranslateTransform();
+        bar.RenderTransform = shift;
+        Canvas.SetZIndex(bar, 10);
+        ScrollViewer? scroller = null;
+        void Place()
+        {
+            if (scroller == null || !bar.IsLoaded || VisualTreeHelper.GetParent(bar) is not UIElement parent) return;
+            // Where the layout put it: ActualOffset leaves the shift out
+            var top = parent.TransformToVisual(scroller).TransformPoint(new global::Windows.Foundation.Point(0, 0)).Y + bar.ActualOffset.Y;
+            var y = Math.Min(0, scroller.ViewportHeight - top - bar.ActualHeight);
+            if (Math.Abs(y - shift.Y) > 0.5) shift.Y = y;
+        }
+
+        void Scrolled(object? sender, ScrollViewerViewChangedEventArgs e) => Place();
+        bar.Loaded += (_, _) =>
+        {
+            DependencyObject? up = bar;
+            while (up is not (null or ScrollViewer)) up = VisualTreeHelper.GetParent(up);
+            if (scroller != null) scroller.ViewChanged -= Scrolled;
+            scroller = up as ScrollViewer;
+            if (scroller != null) scroller.ViewChanged += Scrolled;
+            Place();
+        };
+        bar.Unloaded += (_, _) =>
+        {
+            if (scroller != null) scroller.ViewChanged -= Scrolled;
+            scroller = null;
+        };
+        bar.LayoutUpdated += (_, _) => Place();
+        return bar;
+    }
+
     public static StackPanel Row(double spacing = 8) => new() { Orientation = Orientation.Horizontal, Spacing = spacing };
 }

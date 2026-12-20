@@ -76,8 +76,6 @@ internal sealed class BrandPage
         Root.Children.Add(Ui.Text(l["studio.brand.body"], dim: true));
         Root.Children.Add(_status);
         Root.Children.Add(_readOnly);
-        Root.Children.Add(_error);
-        Root.Children.Add(_notice);
 
         var form = new StackPanel { Spacing = 10, MinWidth = 320 };
         T Field<T>(T control) where T : Control
@@ -148,13 +146,6 @@ internal sealed class BrandPage
         split.Children.Add(previewBox);
         Root.Children.Add(split);
 
-        var actions = Ui.Row();
-        _save = Ui.Button(l["studio.brand.save"], () => _vm.SaveAsync(), accent: true);
-        _revert = Ui.Button(l["studio.brand.revert"], () => _vm.Revert());
-        actions.Children.Add(_save);
-        actions.Children.Add(_revert);
-        Root.Children.Add(actions);
-
         var assetsHead = new Grid();
         assetsHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         assetsHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -167,6 +158,14 @@ internal sealed class BrandPage
         Root.Children.Add(Ui.Text(l["studio.assets.body"], dim: true));
         Root.Children.Add(_usage);
         Root.Children.Add(_assets);
+
+        // Save ends the page, with how it went beside it
+        var said = new StackPanel { Spacing = 4 };
+        said.Children.Add(_error);
+        said.Children.Add(_notice);
+        _save = Ui.Button(l["studio.brand.save"], () => _vm.SaveAsync(), accent: true, id: "BrandSave");
+        _revert = Ui.Button(l["studio.brand.revert"], () => _vm.Revert());
+        Root.Children.Add(Ui.PageSave(_save, said, _revert));
 
         _vm.PropertyChanged += (_, _) => Render();
         Render();

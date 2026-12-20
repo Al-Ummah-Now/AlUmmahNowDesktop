@@ -124,24 +124,6 @@ public sealed class StudioSitePage
         _content.Append(overview);
         _content.Append(_form);
 
-        // Save and Preview: after the settings, before Pages, as on the web
-        _save = Ui.Button(l["studio.site.save"], () => _ = _vm.SaveAsync(), "suggested-action");
-        _preview = Ui.Button(l["studio.site.preview"], () => _ = _vm.PreviewAsync());
-        Ui.Named(_preview, l["studio.site.previewHint"]);
-        _message.SetHexpand(true);
-        _message.SetWrap(true);
-        _message.SetValign(Gtk.Align.Center);
-        _reload = Ui.Button(l["studio.site.reload"], () => _ = _vm.LoadAsync(), "flat");
-        _bar.Append(_save);
-        _bar.Append(_preview);
-        _bar.Append(_message);
-        _bar.Append(_reload);
-        var barCard = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
-        barCard.Append(_bar);
-        barCard.Append(Muted(l["studio.site.previewHint"]));
-        _content.Append(barCard);
-        _cards["save"] = barCard;
-
         // Pages
         (_pagesCard, var pages) = Section("pages", "studio.site.pages.title", null, null);
         pages.Append(_pagesHint);
@@ -161,6 +143,18 @@ public sealed class StudioSitePage
         _domainsBody.Append(_domainList);
         _domainsBody.Append(_recordsHint);
         domains.Append(_domainsNotice);
+
+        // Save ends the page, as on the web
+        _save = Ui.Button(l["studio.site.save"], () => _ = _vm.SaveAsync(), "suggested-action");
+        _preview = Ui.Button(l["studio.site.preview"], () => _ = _vm.PreviewAsync());
+        Ui.Named(_preview, l["studio.site.previewHint"]);
+        _message.SetWrap(true);
+        _reload = Ui.Button(l["studio.site.reload"], () => _ = _vm.LoadAsync(), "flat");
+        var end = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
+        end.Append(Muted(l["studio.site.previewHint"]));
+        end.Append(Ui.PageSave(_save, _message, _reload, _preview));
+        _content.Append(end);
+        _cards["save"] = end;
 
         _views.AddNamed(_scroll, "settings");
 
@@ -1230,19 +1224,13 @@ public sealed class StudioSitePage
         if (_editor is not { } ed) return;
         var save = Ui.Button(ed.IsBusyWith("save") ? _l["studio.site.pages.saving"] : _l["studio.site.pages.save"], () => _ = ed.SaveAsync(), "suggested-action");
         save.SetSensitive(ed.CanSave);
-        _editorBar.Append(save);
         var publish = Ui.Button(_l[ed.IsPublished ? "studio.site.pages.unpublish" : "studio.site.pages.publish"], () => _ = ed.TogglePublishAsync());
         publish.SetSensitive(ed.CanPublish);
-        _editorBar.Append(publish);
         var preview = Ui.Button(_l["studio.site.pages.preview"], () => _ = ed.PreviewAsync());
         preview.SetSensitive(ed.Busy == null);
-        _editorBar.Append(preview);
         var delete = Ui.Button(_l["studio.site.pages.delete"], () => _ = ed.DeleteAsync(), "flat");
         delete.SetSensitive(ed.Busy == null);
-        _editorBar.Append(delete);
         var message = Ui.Label("");
-        message.SetHexpand(true);
-        message.SetValign(Gtk.Align.Center);
         if (ed.Problem is { } problem)
         {
             message.AddCssClass("error");
@@ -1253,7 +1241,7 @@ public sealed class StudioSitePage
         {
             Notice(message, ed.Notice, _l);
         }
-        _editorBar.Append(message);
+        _editorBar.Append(Ui.PageSave(save, message, delete, preview, publish));
     }
 
     // ---------------------------------------------------------------- CI

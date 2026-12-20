@@ -177,6 +177,7 @@ internal sealed class SectionsList
     private readonly StackPanel _ready = new() { Spacing = 12 };
     private readonly Button _publish;
     private readonly TextBlock _note = Ui.Text("");
+    private readonly TextBlock _unpublished = Ui.Text("", dim: true);
     private readonly TextBlock _error = LayoutView.Problem();
     private readonly TextBlock _count = Ui.Text("", dim: true);
     private readonly StackPanel _list = new() { Spacing = 8 };
@@ -196,22 +197,10 @@ internal sealed class SectionsList
         panel.Children.Add(_failed);
         panel.Children.Add(_ready);
 
-        var head = new Grid { ColumnSpacing = 12 };
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var text = new StackPanel { Spacing = 4 };
         text.Children.Add(Ui.Heading(l["studio.sections.title"]));
         text.Children.Add(Ui.Text(l.Format("studio.sections.description", l.Plural("studio.sections.sectionCount", SectionRules.MaxSections)), dim: true));
-        head.Children.Add(text);
-        _publish = Ui.Button(l["studio.sections.publish"], () => vm.PublishAsync(), id: "SectionsPublish");
-        _publish.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(_publish, 1);
-        head.Children.Add(_publish);
-        _ready.Children.Add(head);
-        _note.Foreground = Ui.Brush("SystemFillColorSuccessBrush");
-        AutomationProperties.SetLiveSetting(_note, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        _ready.Children.Add(_note);
-        _ready.Children.Add(_error);
+        _ready.Children.Add(text);
         _ready.Children.Add(_count);
         _ready.Children.Add(_list);
         _add = Ui.Button(l["studio.sections.addSection"], () => AddAsync(), id: "SectionsAdd");
@@ -219,6 +208,16 @@ internal sealed class SectionsList
         _ready.Children.Add(_add);
         _max = Ui.Text(l["studio.sections.maxReached"]);
         _ready.Children.Add(_max);
+
+        // Publish ends the tab, with what is waiting and how it went beside it
+        _note.Foreground = Ui.Brush("SystemFillColorSuccessBrush");
+        AutomationProperties.SetLiveSetting(_note, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        var said = new StackPanel { Spacing = 4 };
+        said.Children.Add(_unpublished);
+        said.Children.Add(_note);
+        said.Children.Add(_error);
+        _publish = Ui.Button(l["studio.sections.publish"], () => vm.PublishAsync(), id: "SectionsPublish");
+        _ready.Children.Add(Ui.PageSave(_publish, said));
         Root = panel;
 
         vm.PropertyChanged += (_, _) => Render();
@@ -244,7 +243,8 @@ internal sealed class SectionsList
         Ui.Status(_error, _vm.ErrorKey is { } e ? _l[e] : null);
         var max = _l.Plural("studio.sections.sectionCount", SectionRules.MaxSections);
         var count = _vm.Sections.Count == 0 ? _l.Format("studio.sections.noneUsed", max) : _l.Format("studio.sections.used", _vm.Sections.Count, max);
-        _count.Text = _vm.HasChanges ? count + "  " + _l["studio.sections.unpublishedChanges"] : count;
+        _count.Text = count;
+        Ui.Status(_unpublished, _vm.HasChanges ? _l["studio.sections.unpublishedChanges"] : null);
         LayoutView.Shown(_add, _vm.CanAdd);
         LayoutView.Shown(_max, _vm.MaxReached);
     }
@@ -943,23 +943,20 @@ internal sealed class TabsList
         _failed.Children.Add(Ui.Button(l["studio.shell.retry"], () => vm.RetryAsync()));
         panel.Children.Add(_failed);
         panel.Children.Add(_ready);
-        var head = new Grid { ColumnSpacing = 12 };
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var text = new StackPanel { Spacing = 4 };
         text.Children.Add(Ui.Heading(l["studio.tabs.title"]));
         text.Children.Add(Ui.Text(l["studio.tabs.description"], dim: true));
-        head.Children.Add(text);
-        _save = Ui.Button(l["studio.tabs.saveChanges"], () => vm.SaveAsync(), id: "TabsSave");
-        _save.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(_save, 1);
-        head.Children.Add(_save);
-        _ready.Children.Add(head);
-        AutomationProperties.SetLiveSetting(_note, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        _ready.Children.Add(_note);
-        _info = Ui.Text(l["studio.tabs.defaultMustBeVisible"], dim: true);
-        _ready.Children.Add(_info);
+        _ready.Children.Add(text);
         _ready.Children.Add(_list);
+
+        // Save ends the tab, with how it went beside it
+        AutomationProperties.SetLiveSetting(_note, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        _info = Ui.Text(l["studio.tabs.defaultMustBeVisible"], dim: true);
+        var said = new StackPanel { Spacing = 4 };
+        said.Children.Add(_info);
+        said.Children.Add(_note);
+        _save = Ui.Button(l["studio.tabs.saveChanges"], () => vm.SaveAsync(), id: "TabsSave");
+        _ready.Children.Add(Ui.PageSave(_save, said));
         Root = panel;
         vm.PropertyChanged += (_, e) =>
         {

@@ -30,6 +30,7 @@ public sealed class VideoEditPage
     private readonly Dictionary<string, Gtk.Button> _translateButtons = new();
     private readonly Gtk.ScrolledWindow _scroll = Gtk.ScrolledWindow.New();
     private Gtk.Box? _subtitles;
+    private Gtk.Box? _chapters;
     private Gtk.Widget? _thumbnail;
     private bool _syncing;
     private bool _built;
@@ -56,19 +57,26 @@ public sealed class VideoEditPage
         back.OnClicked += (_, _) => _ = BackAsync();
         _save = Ui.Button(l["studio.edit.save"], () => _ = SaveAsync(), "suggested-action");
         _unsaved = Ui.Label(l["studio.edit.unsaved"], dim: true);
-        _unsaved.SetHexpand(true);
-        _unsaved.SetHalign(Gtk.Align.End);
-        var bar = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
-        bar.Append(back);
-        bar.Append(_unsaved);
-        bar.Append(_save);
-        var top = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        back.SetHalign(Gtk.Align.Start);
+        var top = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
         top.SetMarginStart(24);
         top.SetMarginEnd(24);
         top.SetMarginTop(8);
         top.SetMarginBottom(8);
-        top.Append(bar);
-        top.Append(_feedback);
+        top.Append(back);
+
+        // The page's one Save ends it, always on screen, with what is unsaved and how it went beside it
+        var said = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        said.Append(_unsaved);
+        said.Append(_feedback);
+        var save = Ui.PageSave(_save, said);
+        save.SetMarginStart(24);
+        save.SetMarginEnd(24);
+        save.SetMarginTop(8);
+        save.SetMarginBottom(8);
+        var end = Adw.Clamp.New();
+        end.SetMaximumSize(980);
+        end.SetChild(save);
 
         var scroll = _scroll;
         scroll.SetVexpand(true);
@@ -82,11 +90,13 @@ public sealed class VideoEditPage
         var view = Adw.ToolbarView.New();
         view.AddTopBar(top);
         view.SetContent(scroll);
+        view.AddBottomBar(end);
         Root = view;
 
         _body.Append(_status);
         Ui.Status(_status, l["studio.edit.loading"]);
         vm.PropertyChanged += OnChanged;
+        vm.ChaptersRefused += (_, _) => ShowChapters();
         RenderBar();
     }
 
@@ -217,10 +227,18 @@ public sealed class VideoEditPage
         _body.Append(Sub(Schedule, _vm.Schedule));
         _body.Append(_subtitles = Sub(Subtitles, _vm.Subtitles, _vm.Subtitles.Translate));
         _body.Append(Sub(Audio, _vm.Audio));
-        _body.Append(Sub(Chapters, _vm.Chapters));
+        _body.Append(_chapters = Sub(Chapters, _vm.Chapters));
         _body.Append(Sub(ShareKit, _vm.ShareKit));
         RenderBar();
     }
+
+    /// <summary>Save stopped at the chapters: what is wrong with them, scrolled into view.</summary>
+    private void ShowChapters() => GLib.Functions.TimeoutAdd(0, 100, () =>
+    {
+        // Once the section is drawn again with its errors
+        if (_chapters != null && _scroll.GetVadjustment() is { } v && _chapters.TranslateCoordinates(_body, 0, 0, out _, out var y)) v.SetValue(Math.Min(y - 12, v.GetUpper() - v.GetPageSize()));
+        return false;
+    });
 
     /// <summary>A section drawn from the editor's own fields (redrawn with them).</summary>
     private Gtk.Box Main(Action<Gtk.Box> render)
@@ -1342,6 +1360,7 @@ public sealed class VideoEditPage
             time.SetSensitive(i > 0);
             time.SetDirection(Gtk.TextDirection.Ltr);
             Ui.Say(time, _l["studio.edit.chapters.timestamp"]);
+            time.OnChanged += (_, _) => c.TypeTime(chapter.Id, time.GetText());
             time.OnActivate += (_, _) => c.SetTime(chapter.Id, time.GetText());
             var focus = Gtk.EventControllerFocus.New();
             focus.OnLeave += (_, _) =>
@@ -1382,12 +1401,11 @@ public sealed class VideoEditPage
             }
         }
 
-        var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var save = Ui.Button(_l[c.Saving ? "studio.edit.saving" : "studio.edit.chapters.save"], () => _ = c.SaveManualAsync(), "suggested-action");
-        save.SetSensitive(!c.Saving);
-        actions.Append(save);
-        actions.Append(Ui.Button(_l["studio.edit.cancel"], c.Close, "flat"));
-        card.Append(actions);
+        // No Save of its own: the page's Save stores the chapters with the rest
+        var cancel = Ui.Button(_l["studio.edit.cancel"], c.Close, "flat");
+        cancel.SetHalign(Gtk.Align.Start);
+        card.Append(cancel);
+        card.SetSensitive(!c.Saving);
         box.Append(card);
     }
 

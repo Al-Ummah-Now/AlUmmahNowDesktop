@@ -30,7 +30,6 @@ internal sealed class VideoEditPage
     private readonly Button _back;
     private readonly TextBlock _unsaved;
     private readonly TextBlock _feedback = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-    private readonly Grid _bar = new() { ColumnSpacing = 12, Padding = new Thickness(0, 8, 0, 8) };
     private readonly StackPanel _top = new() { Spacing = 4 };
     private readonly StackPanel _body = new() { Spacing = 20, MaxWidth = 980, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _status = Ui.Text("", dim: true);
@@ -45,6 +44,7 @@ internal sealed class VideoEditPage
     private bool _built;
     private FrameworkElement? _thumbnailSection;
     private FrameworkElement? _subtitlesSection;
+    private FrameworkElement? _chaptersSection;
     private bool _redrawPending;
 
     /// <summary>Back was pressed with nothing unsaved in the way, or Save finished: the list comes back.</summary>
@@ -67,17 +67,9 @@ internal sealed class VideoEditPage
         AutomationProperties.SetAutomationId(back, "VideoEditBack");
         back.Click += (_, _) => Ui.Observe(BackAsync(), "BackAsync");
         _save = Ui.Button(l["studio.edit.save"], () => SaveAsync(), accent: true, id: "VideoEditSave");
-        _unsaved = new TextBlock { Text = l["studio.edit.unsaved"], VerticalAlignment = VerticalAlignment.Center, Foreground = LanternGlass.Res("StudioMutedBrush"), HorizontalAlignment = HorizontalAlignment.Right };
-        _bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        _bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(_unsaved, 1);
-        Grid.SetColumn(_save, 2);
-        _bar.Children.Add(back);
-        _bar.Children.Add(_unsaved);
-        _bar.Children.Add(_save);
-        _top.Children.Add(_bar);
-        _top.Children.Add(_feedback);
+        _unsaved = new TextBlock { Text = l["studio.edit.unsaved"], Foreground = LanternGlass.Res("StudioMutedBrush"), TextWrapping = TextWrapping.Wrap };
+        _top.Padding = new Thickness(0, 8, 0, 8);
+        _top.Children.Add(back);
         _top.Background = LanternGlass.Res("StudioPageBrush");
         _top.BorderBrush = LanternGlass.Res("StudioEdgeBrush");
         _top.BorderThickness = new Thickness(0, 0, 0, 1);
@@ -87,11 +79,20 @@ internal sealed class VideoEditPage
         Root = new StackPanel { Spacing = 14 };
         Root.Children.Add(_top);
         Root.Children.Add(_body);
+        // The page's one Save ends it, always on screen, with what is unsaved and how it went beside it
+        var said = new StackPanel { Spacing = 4 };
+        said.Children.Add(_unsaved);
+        said.Children.Add(_feedback);
+        Root.Children.Add(Ui.EndBar(Ui.PageSave(_save, said)));
         _body.Children.Add(_status);
         Ui.Status(_status, l["studio.edit.loading"]);
+        AutomationProperties.SetLiveSetting(_feedback, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         vm.PropertyChanged += OnChanged;
+        // Save stopped at the chapters: what is wrong with them, scrolled into view
+        vm.ChaptersRefused += (_, _) => Root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => _chaptersSection?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3 }));
         RenderBar();
-        // The bar stays at the top as the page scrolls (web's sticky bar).
+        // Back stays at the top as the page scrolls, and Save at the bottom.
         Root.Loaded += (_, _) =>
         {
             DependencyObject? parent = Root;
@@ -249,7 +250,7 @@ internal sealed class VideoEditPage
         _body.Children.Add(Sub(Schedule, _vm.Schedule));
         _body.Children.Add(_subtitlesSection = Sub(Subtitles, _vm.Subtitles, _vm.Subtitles.Translate));
         _body.Children.Add(Sub(Audio, _vm.Audio));
-        _body.Children.Add(Sub(Chapters, _vm.Chapters));
+        _body.Children.Add(_chaptersSection = Sub(Chapters, _vm.Chapters));
         _body.Children.Add(Sub(ShareKit, _vm.ShareKit));
         RenderBar();
     }
@@ -1286,6 +1287,7 @@ internal sealed class VideoEditPage
                 PlaceholderText = _l.InDigits("0:00"),
             };
             AutomationProperties.SetName(time, _l["studio.edit.chapters.timestamp"]);
+            time.TextChanged += (_, _) => c.TypeTime(chapter.Id, time.Text);
             time.LostFocus += (_, _) =>
             {
                 if (time.Text != ChapterText.Clock(chapter.StartTime)) c.SetTime(chapter.Id, time.Text);
@@ -1307,13 +1309,13 @@ internal sealed class VideoEditPage
             if (c.Errors.TryGetValue(chapter.Id, out var error)) card.Children.Add(Danger(_l[error]));
         }
 
-        var actions = Ui.Row();
-        var save = Ui.Button(_l[c.Saving ? "studio.edit.saving" : "studio.edit.chapters.save"], () => c.SaveManualAsync(), accent: true);
-        save.IsEnabled = !c.Saving;
-        actions.Children.Add(save);
-        actions.Children.Add(Flat(_l["studio.edit.cancel"], c.Close));
-        card.Children.Add(actions);
-        box.Children.Add(Card(card));
+        // No Save of its own: the page's Save stores the chapters with the rest
+        card.Children.Add(Flat(_l["studio.edit.cancel"], c.Close));
+        box.Children.Add(new ContentControl
+        {
+            Content = Card(card), IsEnabled = !c.Saving, IsTabStop = false,
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        });
     }
 
     private static Button Icon(string glyph, string name, bool enabled, Action click)

@@ -98,18 +98,6 @@ public sealed class SocialPage
         accounts.Append(_accountsNotice);
         accounts.Append(_accountList);
 
-        // Post text
-        _saveTemplates = Ui.Button(l["studio.social.templates.save"], () => _ = _vm.SaveTemplatesAsync(), "suggested-action");
-        (_templatesCard, var templates) = Section("studio.social.templates.heading", "studio.social.templates.intro", null);
-        templates.Append(Ui.Label(l["studio.social.templates.hint"], dim: true));
-        foreach (var e in SocialRules.Events) templates.Append(TemplateGroup(e));
-        templates.Append(_templatesNotice);
-        var templateActions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        templateActions.SetHalign(Gtk.Align.End);
-        templateActions.Append(Ui.Button(l["studio.social.templates.reset"], _vm.ResetTemplates));
-        templateActions.Append(_saveTemplates);
-        templates.Append(templateActions);
-
         // Recent posts
         (_deliveriesCard, var deliveries) = Section("studio.social.deliveries.heading", null, null);
         deliveries.Append(_deliveriesNotice);
@@ -147,6 +135,13 @@ public sealed class SocialPage
         webhooks.Append(_webhooksNotice);
         webhooks.Append(_webhookList);
         webhooks.Append(_webhookLimit);
+
+        // Post text: the page's one Save, so it comes last
+        _saveTemplates = Ui.Button(l["studio.social.templates.save"], () => _ = _vm.SaveTemplatesAsync(), "suggested-action");
+        (_templatesCard, var templates) = Section("studio.social.templates.heading", "studio.social.templates.intro", null);
+        templates.Append(Ui.Label(l["studio.social.templates.hint"], dim: true));
+        foreach (var e in SocialRules.Events) templates.Append(TemplateGroup(e));
+        templates.Append(Ui.PageSave(_saveTemplates, _templatesNotice, Ui.Button(l["studio.social.templates.reset"], _vm.ResetTemplates)));
 
         _vm.PropertyChanged += OnChanged;
         Render(Part.All);

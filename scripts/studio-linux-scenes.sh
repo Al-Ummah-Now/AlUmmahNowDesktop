@@ -190,6 +190,14 @@ for lang in ar en; do
     run $lang site shell $scene-$lang artifacts/studio "" $scene
   done
 done
+# Save ends the page: the end of every page and tab that has one.
+for lang in ar en; do
+  for frame in "site " "site site-page" "brand " "playlists playlists-edit" "general general-template" "customization profile-edit" \
+      "customization layout-sections" "customization layout-tabs" "videos edit" "posts posts-edit" "social " "live " "captions captions-editor"; do
+    tab=${frame%% *} scene=${frame#* }
+    AUN_PAGE_END=1 AUN_THEME=dark AUN_DEMO_THUMBS=$PWD/tests/fixtures/studio-thumbs run $lang "$tab" shell end-${scene:-$tab}-$lang artifacts/studio "" "$scene"
+  done
+done
 # Editor (19.5): the cut timeline in both languages and themes, a real GES export, and a real pre-encode
 # (GStreamer per rung, Core packaging) against the demo server.
 for theme in dark light; do

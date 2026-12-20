@@ -198,6 +198,29 @@ public sealed class LivePlanTests
     }
 
     [Fact]
+    public async Task ThePagesOneSaveStoresTheStreamsSettingsAndItsChats()
+    {
+        var (vm, _, _) = await PageAsync();
+        await vm.SelectStreamAsync(vm.Streams.First(s => s.Id == "demo-live-1"));
+        Assert.True(vm.ShowsSave && vm.ShowsSettings && vm.Chat.CanManageSettings);
+        vm.SettingsEventType = null;
+        vm.Chat.EditSettings(s => s.SlowModeSeconds = 30);
+        await vm.SaveAsync();
+        Assert.Null(vm.SelectedStream!.EventType);
+        Assert.Equal((30, false), (vm.Chat.SavedSettings.SlowModeSeconds, vm.Chat.SettingsDirty));
+        Assert.Equal(("studio.live.saved", false), vm.SaveNotice);
+
+        // Chat settings waiting to be saved: the last answer is no longer said
+        vm.Chat.EditSettings(s => s.SlowModeSeconds = 0);
+        Assert.Null(vm.SaveNotice.Key);
+        // A start that is refused says so, and the chat's settings are stored all the same
+        vm.SettingsStart = Now.AddHours(-1);
+        await vm.SaveAsync();
+        Assert.Equal(("studio.live.timeTooSoon", true), vm.SaveNotice);
+        Assert.Equal(0, vm.Chat.SavedSettings.SlowModeSeconds);
+    }
+
+    [Fact]
     public async Task TheOpenStreamsStartAndEventAreChangedUntilItStarts()
     {
         var (vm, _, _) = await PageAsync();

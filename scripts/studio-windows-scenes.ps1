@@ -140,6 +140,18 @@ foreach ($theme in "dark","light") {
     }
   }
 }
+# Save ends the page: the end of every page and tab that has one.
+$env:AUN_THEME = "dark"
+$env:AUN_PAGE_END = "1"
+$env:AUN_DEMO_THUMBS = (Resolve-Path tests/fixtures/studio-thumbs).Path
+foreach ($lang in "ar","en") {
+  foreach ($r in @("site",""), @("site","site-page"), @("brand",""), @("playlists","playlists-edit"), @("general","general-template"), @("customization","profile-edit"), @("customization","layout-sections"), @("customization","layout-tabs"), @("videos","edit"), @("posts","posts-edit"), @("social",""), @("live",""), @("captions","captions-editor")) {
+    $n = if ($r[1]) { $r[1] } else { $r[0] }
+    Invoke-StudioScene $exe $lang $r[0] shell "end-$n-$lang" $out "" $r[1]
+  }
+}
+$env:AUN_PAGE_END = ""
+$env:AUN_DEMO_THUMBS = ""
 # Move from YouTube (AUN-YT-IMPORT): every step of the wizard, the browser wait, the Terms pause and the finished
 # import, from the demo import API and a real demo Takeout (two zip parts, one broken).
 $env:AUN_THEME = "dark"

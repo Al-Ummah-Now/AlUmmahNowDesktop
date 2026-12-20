@@ -144,35 +144,6 @@ internal sealed class CustomizationPage
         _imageError.Foreground = Ui.Brush("SystemFillColorCriticalBrush");
         _profile.Children.Add(_imageError);
 
-        // The unsaved-changes bar (count, Save, Discard; View channel once saved)
-        var barRow = new Grid { ColumnSpacing = 8 };
-        barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _barStatus.VerticalAlignment = VerticalAlignment.Center;
-        AutomationProperties.SetLiveSetting(_barStatus, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        barRow.Children.Add(_barStatus);
-        _viewSaved = Ui.Button(l["studio.profile.viewChannel"], ViewChannel);
-        _discard = Ui.Button(l["studio.profile.discard"], vm.Discard, id: "ProfileDiscard");
-        _save = Ui.Button(l["studio.profile.saveChanges"], () => vm.SaveAsync(), accent: true, id: "ProfileSave");
-        Grid.SetColumn(_viewSaved, 1);
-        Grid.SetColumn(_discard, 2);
-        Grid.SetColumn(_save, 3);
-        barRow.Children.Add(_viewSaved);
-        barRow.Children.Add(_discard);
-        barRow.Children.Add(_save);
-        _bar = new Border
-        {
-            Child = barRow,
-            Padding = new Thickness(16, 10, 16, 10),
-            CornerRadius = new CornerRadius(8),
-            Background = Ui.Brush("CardBackgroundFillColorDefaultBrush"),
-            BorderBrush = Ui.Brush("AccentFillColorDefaultBrush"),
-            BorderThickness = new Thickness(1),
-        };
-        _profile.Children.Add(_bar);
-
         // The header as visitors see it: banner, picture, name, handle, description
         var header = new StackPanel { Spacing = 12 };
         var coverHost = new Grid();
@@ -279,6 +250,14 @@ internal sealed class CustomizationPage
 
         _translation = new TranslationCard(l, vm.Translation);
         _profile.Children.Add(_translation.Root);
+
+        // The unsaved-changes bar (count, Discard, Save; View channel once saved) ends the tab and stays on screen
+        AutomationProperties.SetLiveSetting(_barStatus, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        _viewSaved = Ui.Button(l["studio.profile.viewChannel"], ViewChannel);
+        _discard = Ui.Button(l["studio.profile.discard"], vm.Discard, id: "ProfileDiscard");
+        _save = Ui.Button(l["studio.profile.saveChanges"], () => vm.SaveAsync(), accent: true, id: "ProfileSave");
+        _bar = Ui.EndBar(Ui.PageSave(_save, _barStatus, _viewSaved, _discard));
+        _profile.Children.Add(_bar);
 
         Root = page;
         vm.PropertyChanged += OnChanged;
@@ -801,7 +780,6 @@ internal sealed class TranslationCard
     private UIElement Row(QuranEditionRow row)
     {
         var card = Ui.Card(6);
-        Button? saveButton = null;
         void Fill()
         {
             card.Children.Clear();
@@ -823,36 +801,34 @@ internal sealed class TranslationCard
                 var line = new Grid { ColumnSpacing = 8 };
                 line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var editions = row.Editions;
                 var choose = new ComboBox
                 {
                     Header = _l["studio.translation.edition"],
-                    ItemsSource = editions == null ? new List<string> { row.Name } : editions.Select(e => e.Label).ToList(),
+                    ItemsSource = editions == null ? (row.Name.Length > 0 ? new List<string> { row.Name } : new List<string>()) : editions.Select(e => e.Label).ToList(),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
-                    IsEnabled = editions != null && !row.Busy,
+                    IsEnabled = row.CanPick,
+                    // Nothing chosen yet for a language just added
+                    PlaceholderText = row.Name.Length > 0 ? row.Name : _l["studio.translation.edition"],
                 };
                 AutomationProperties.SetName(choose, _l["studio.translation.edition"] + " — " + _l[row.LanguageKey]);
-                choose.SelectedIndex = editions == null ? 0 : editions.ToList().FindIndex(e => e.Id == row.Picked);
+                choose.SelectedIndex = editions == null ? (row.Name.Length > 0 ? 0 : -1) : editions.ToList().FindIndex(e => e.Id == row.Picked);
                 choose.SelectionChanged += (_, _) =>
                 {
                     if (row.Editions is not { } list) return;
                     var i = choose.SelectedIndex;
-                    if (i >= 0 && i < list.Count && list[i].Id != row.Picked) row.Picked = list[i].Id;
+                    if (i < 0 || i >= list.Count || list[i].Id == row.Picked) return;
+                    // Stored as it is picked: the page's own Save is for the profile. After this event, because the row is drawn again.
+                    var id = list[i].Id;
+                    choose.DispatcherQueue.TryEnqueue(() => Ui.Observe(row.PickAsync(id), "PickAsync"));
                 };
                 line.Children.Add(choose);
-                var save = Ui.Button(_l["studio.translation.save"], () => row.SaveAsync(), accent: true);
-                save.VerticalAlignment = VerticalAlignment.Bottom;
-                save.IsEnabled = row.CanSave;
-                saveButton = save;
-                Grid.SetColumn(save, 1);
-                line.Children.Add(save);
                 if (row.Source == QuranEditionSource.Channel)
                 {
                     var reset = Ui.Button(_l["studio.translation.reset"], () => row.ResetAsync());
                     reset.VerticalAlignment = VerticalAlignment.Bottom;
                     reset.IsEnabled = row.CanReset;
-                    Grid.SetColumn(reset, 2);
+                    Grid.SetColumn(reset, 1);
                     line.Children.Add(reset);
                 }
 
@@ -868,17 +844,7 @@ internal sealed class TranslationCard
         }
 
         Fill();
-        row.PropertyChanged += (_, e) =>
-        {
-            // Picking an edition only enables Save: the list being picked from stays as it is
-            if (e.PropertyName is nameof(QuranEditionRow.Picked) or nameof(QuranEditionRow.CanSave))
-            {
-                if (saveButton != null) saveButton.IsEnabled = row.CanSave;
-                return;
-            }
-
-            Fill();
-        };
+        row.PropertyChanged += (_, _) => Fill();
         return card;
     }
 }

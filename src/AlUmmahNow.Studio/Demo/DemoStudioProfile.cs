@@ -158,6 +158,12 @@ public sealed class DemoStudioProfile : IStudioProfileApi
 
     public async Task<IReadOnlyList<ChannelQuranEdition>> SetQuranEditionAsync(string channelId, string language, long id, CancellationToken cancellationToken = default)
     {
+        if (FailNextUpdate is { } fail)
+        {
+            FailNextUpdate = null;
+            throw fail;
+        }
+
         var name = (await QuranEditionsAsync(language, cancellationToken)).FirstOrDefault(e => e.Id == id)?.Name ?? "";
         _editions.RemoveAll(e => e.Language == language);
         _editions.Add(new ChannelQuranEdition { Language = language, Id = id, Name = name, Source = QuranEditionSource.Channel });

@@ -315,8 +315,8 @@ jobs:
           grep -P "^button\tRemove message by Sara Al-Mansour$" artifacts/studio/live-en-dark.atspi.txt
           grep -P "^button\tBlock Sara Al-Mansour$" artifacts/studio/live-en-dark.atspi.txt
           ! grep -q "Block Noor Channel" artifacts/studio/live-en-dark.atspi.txt
-          grep -P "^button\tSave chat settings$" artifacts/studio/live-en-dark.atspi.txt
-          grep -P "^button\tحفظ إعدادات المحادثة$" artifacts/studio/live-ar-dark.atspi.txt
+          grep -P "^button\tSave$" artifacts/studio/live-en-dark.atspi.txt
+          grep -P "^button\tحفظ$" artifacts/studio/live-ar-dark.atspi.txt
           grep "Only the channel's owner and admins can create live streams" artifacts/studio/live-team-en-dark.atspi.txt
           # Move from YouTube: the connect button, the browser wait, the Terms pause and Start import, in both languages
           grep -P "^button\tConnect YouTube$" artifacts/studio/youtube-en.atspi.txt

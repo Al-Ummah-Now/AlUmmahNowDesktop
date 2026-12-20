@@ -232,25 +232,21 @@ public sealed class DesignView
         scroll.SetChild(page);
 
         // The bar: status, Undo and Publish
-        var bar = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
+        var statusBox = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        Ui.Say(_status, l["studio.design.statusLabel"]);
+        statusBox.Append(_status);
+        _publishError.AddCssClass("error");
+        statusBox.Append(_publishError);
+        _undo = Ui.Button(l["studio.design.undo"], vm.Undo, "flat");
+        _undo.SetTooltipText(l["studio.design.undoChange"]);
+        Ui.Say(_undo, l["studio.design.undoChange"]);
+        _publish = Ui.Button(l["studio.design.publish"], () => _ = vm.PublishAsync(), "suggested-action");
+        var bar = Ui.PageSave(_publish, statusBox, _undo);
         bar.AddCssClass("toolbar");
         bar.SetMarginStart(20);
         bar.SetMarginEnd(20);
         bar.SetMarginTop(8);
         bar.SetMarginBottom(8);
-        var statusBox = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
-        statusBox.SetHexpand(true);
-        Ui.Say(_status, l["studio.design.statusLabel"]);
-        statusBox.Append(_status);
-        _publishError.AddCssClass("error");
-        statusBox.Append(_publishError);
-        bar.Append(statusBox);
-        _undo = Ui.Button(l["studio.design.undo"], vm.Undo, "flat");
-        _undo.SetTooltipText(l["studio.design.undoChange"]);
-        Ui.Say(_undo, l["studio.design.undoChange"]);
-        bar.Append(_undo);
-        _publish = Ui.Button(l["studio.design.publish"], () => _ = vm.PublishAsync(), "suggested-action");
-        bar.Append(_publish);
         _bar = bar;
 
         Root = Gtk.Box.New(Gtk.Orientation.Vertical, 0);

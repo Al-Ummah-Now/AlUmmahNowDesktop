@@ -1095,6 +1095,23 @@ public sealed partial class ChaptersViewModel : ObservableObject
     /// <summary>The video's length in seconds.</summary>
     public int Duration { get; set; }
 
+    /// <summary>
+    /// The hand editor's chapters, a title or a typed time changed. Not a property change: a page redraws the section on
+    /// those, and a redraw while typing would lose the field.
+    /// </summary>
+    public event EventHandler? Edited;
+
+    /// <summary>Open chapter edits the page's Save has to store, a typed time that was refused among them.</summary>
+    public bool IsDirty => Mode == ChapterMode.Manual && (DraftChanged || Draft.Any(IsTimeRefused));
+
+    /// <summary>A typed time that is not the chapter's: saving must not drop it silently.</summary>
+    private bool IsTimeRefused(VideoChapter c) =>
+        Times.TryGetValue(c.Id, out var typed) && typed != ChapterText.Clock(c.StartTime) && ChapterText.ParseTimestamp(typed) != c.StartTime;
+
+    partial void OnDraftChanged(IReadOnlyList<VideoChapter> value) => Edited?.Invoke(this, EventArgs.Empty);
+
+    partial void OnModeChanged(ChapterMode value) => Edited?.Invoke(this, EventArgs.Empty);
+
     /// <summary>The text in each row's time field.</summary>
     public Dictionary<string, string> Times { get; } = new();
 
@@ -1106,9 +1123,10 @@ public sealed partial class ChaptersViewModel : ObservableObject
 
     public void OpenManual()
     {
-        _initialDraft = Chapters.Count > 0 ? Chapters.Select(c => c.Copy()).ToList() : new List<VideoChapter>();
-        var rows = _initialDraft.Count > 0 ? _initialDraft.Select(c => c.Copy()).ToList()
+        var rows = Chapters.Count > 0 ? Chapters.Select(c => c.Copy()).ToList()
             : new List<VideoChapter> { new() { Id = Guid.NewGuid().ToString(), StartTime = 0, EndTime = Duration, Title = "" } };
+        // Opening the editor changes nothing yet, also with the first empty row
+        _initialDraft = rows.Select(c => c.Copy()).ToList();
         Times.Clear();
         foreach (var row in rows) Times[row.Id] = ChapterText.Clock(row.StartTime);
         Errors = new Dictionary<string, string>();
@@ -1172,7 +1190,17 @@ public sealed partial class ChaptersViewModel : ObservableObject
 
     public void SetTitle(string id, string title)
     {
-        if (Draft.FirstOrDefault(c => c.Id == id) is { } row) row.Title = title.Length > ChapterText.MaxTitle ? title.Substring(0, ChapterText.MaxTitle) : title;
+        if (Draft.FirstOrDefault(c => c.Id == id) is not { } row) return;
+        row.Title = title.Length > ChapterText.MaxTitle ? title.Substring(0, ChapterText.MaxTitle) : title;
+        Edited?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>A time as it is being typed: the page's Save is on at once, and <see cref="SetTime"/> applies it.</summary>
+    public void TypeTime(string id, string text)
+    {
+        if (Times.TryGetValue(id, out var typed) && typed == text) return;
+        Times[id] = text;
+        Edited?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>A typed time: kept as typed, applied when it is valid (web's updateChapterTimestamp).</summary>
@@ -1199,12 +1227,19 @@ public sealed partial class ChaptersViewModel : ObservableObject
         {
             errors[id] = error;
             Errors = errors;
+            Edited?.Invoke(this, EventArgs.Empty);
             return;
         }
 
         errors.Remove(id);
         Errors = errors;
         Draft = rows;
+    }
+
+    /// <summary>Times still only typed (Save pressed from the field itself) are applied, and a refused one says why.</summary>
+    private void ApplyTypedTimes()
+    {
+        foreach (var id in Draft.Where(IsTimeRefused).Select(c => c.Id).ToList()) SetTime(id, Times[id]);
     }
 
     /// <summary>Chapters are a timeline: moving one swaps the titles of the two slots.</summary>
@@ -1218,6 +1253,9 @@ public sealed partial class ChaptersViewModel : ObservableObject
         Draft = rows;
     }
 
+    /// <summary>What is wrong with the chapters, as one line for the page's Save.</summary>
+    public string? Problem => GlobalError ?? Draft.Select(c => Errors.TryGetValue(c.Id, out var e) ? e : null).FirstOrDefault(e => e != null);
+
     /// <summary>The first at 0:00, every title written, every chapter at least 10 seconds.</summary>
     public bool Validate()
     {
@@ -1227,31 +1265,41 @@ public sealed partial class ChaptersViewModel : ObservableObject
         {
             if (c.Title.Trim().Length == 0) errors[c.Id] = "studio.edit.chapters.titleRequired";
             if (c.EndTime - c.StartTime < ChapterText.MinSeconds) errors[c.Id] = "studio.edit.chapters.tooClose";
+            if (IsTimeRefused(c)) errors[c.Id] = Errors.TryGetValue(c.Id, out var why) ? why : "studio.edit.chapters.invalidFormat";
         }
 
         Errors = errors;
         return errors.Count == 0 && GlobalError == null;
     }
 
-    public async Task SaveManualAsync()
+    /// <summary>
+    /// Stores the edited chapters and closes the editor; false keeps it open with what is wrong. The page's one Save calls it
+    /// (the editor has no Save of its own).
+    /// </summary>
+    public async Task<bool> SaveManualAsync()
     {
-        if (Saving || !Validate()) return;
+        if (Saving) return false;
+        ApplyTypedTimes();
+        if (!Validate()) return false;
         Saving = true;
         try
         {
             var rows = Draft.Select(c => c.Copy()).ToList();
             await _ctx.Api.SaveChaptersAsync(_ctx.ChannelId, _ctx.VideoId, rows, "manual");
             Chapters = rows;
-            Note = EditNote.Ok("studio.edit.chapters.parsed");
+            Note = null;
             Mode = ChapterMode.None;
+            return true;
         }
         catch (Exception ex) when (_ctx.Expired(ex))
         {
+            return false;
         }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
             VideoEditContext.Logger.Warn("chapters not saved", ex);
             GlobalError = "studio.edit.genericError";
+            return false;
         }
         finally
         {

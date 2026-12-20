@@ -69,10 +69,6 @@ public sealed class BrandPage
         page.Append(_status);
         _readOnly.AddCssClass("warning");
         page.Append(_readOnly);
-        _error.AddCssClass("error");
-        page.Append(_error);
-        _notice.AddCssClass("success");
-        page.Append(_notice);
 
         var form = Gtk.Grid.New();
         form.SetColumnSpacing(12);
@@ -146,13 +142,6 @@ public sealed class BrandPage
         split.Append(previewBox);
         page.Append(split);
 
-        var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        _save = Ui.Button(l["studio.brand.save"], () => _ = _vm.SaveAsync(), "suggested-action");
-        _revert = Ui.Button(l["studio.brand.revert"], () => _vm.Revert(), "flat");
-        actions.Append(_save);
-        actions.Append(_revert);
-        page.Append(actions);
-
         var assetsHead = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         var ah = Ui.Heading(l["studio.assets.title"]);
         ah.SetHexpand(true);
@@ -163,6 +152,16 @@ public sealed class BrandPage
         page.Append(Ui.Label(l["studio.assets.body"], dim: true));
         page.Append(_usage);
         page.Append(_assets);
+
+        // Save ends the page, with how it went beside it
+        _error.AddCssClass("error");
+        _notice.AddCssClass("success");
+        var said = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        said.Append(_error);
+        said.Append(_notice);
+        _save = Ui.Button(l["studio.brand.save"], () => _ = _vm.SaveAsync(), "suggested-action");
+        _revert = Ui.Button(l["studio.brand.revert"], () => _vm.Revert(), "flat");
+        page.Append(Ui.PageSave(_save, said, _revert));
 
         _vm.PropertyChanged += (_, _) => Render();
         Render();
