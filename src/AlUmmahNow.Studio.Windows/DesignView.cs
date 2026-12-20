@@ -62,7 +62,6 @@ internal sealed class DesignView
     private readonly StackPanel _previews = new() { Spacing = 16 };
     private readonly TextBlock _derivedFor = Ui.Text("", dim: true);
     private readonly StackPanel _history = new();
-    private readonly Border _bar;
     private readonly TextBlock _status = Ui.Text("");
     private readonly TextBlock _publishError = LayoutView.Problem();
     private readonly Button _undo;
@@ -109,44 +108,13 @@ internal sealed class DesignView
         head.Children.Add(Ui.Text(l["studio.design.intro"], dim: true));
         _ready.Children.Add(head);
 
-        // The bar: status, Undo and Publish
-        var barRow = new Grid { ColumnSpacing = 8 };
-        barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var statusBox = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(_status, l["studio.design.statusLabel"]);
-        AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
-        statusBox.Children.Add(_status);
-        statusBox.Children.Add(_publishError);
-        barRow.Children.Add(statusBox);
-        _undo = Ui.Button(l["studio.design.undo"], vm.Undo, name: l["studio.design.undoChange"], id: "DesignUndo");
-        ToolTipService.SetToolTip(_undo, l["studio.design.undoChange"]);
-        Grid.SetColumn(_undo, 1);
-        barRow.Children.Add(_undo);
-        _publish = Ui.Button(l["studio.design.publish"], () => vm.PublishAsync(), accent: true, id: "DesignPublish");
-        Grid.SetColumn(_publish, 2);
-        barRow.Children.Add(_publish);
-        _bar = new Border
-        {
-            Child = barRow,
-            Padding = new Thickness(16, 10, 16, 10),
-            CornerRadius = new CornerRadius(8),
-            Background = Ui.Brush("CardBackgroundFillColorDefaultBrush"),
-            BorderBrush = Ui.Brush("AccentFillColorDefaultBrush"),
-            BorderThickness = new Thickness(1),
-        };
-        _ready.Children.Add(_bar);
-
         _conflict.ActionButton = Ui.Button(l["studio.design.reload"], () => vm.LoadAsync(true));
-        _ready.Children.Add(_conflict);
 
         // "Your channel design is published", with Undo publish for ten seconds
         _undoPublish = Ui.Button(l["studio.design.undoPublish"], () => vm.UndoPublishAsync(), id: "DesignUndoPublish");
         _published.ActionButton = _undoPublish;
         _published.IsClosable = true;
         _published.CloseButtonClick += (_, _) => vm.DismissPublished();
-        _ready.Children.Add(_published);
 
         var columns = new Grid { ColumnSpacing = 28 };
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -285,6 +253,21 @@ internal sealed class DesignView
         page.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
 
         Root = page;
+        // The bar ends the tab and stays on screen: what happened, then status, Undo and Publish
+        var statusBox = new StackPanel { Spacing = 2 };
+        AutomationProperties.SetName(_status, l["studio.design.statusLabel"]);
+        AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
+        statusBox.Children.Add(_status);
+        statusBox.Children.Add(_publishError);
+        _undo = Ui.Button(l["studio.design.undo"], vm.Undo, name: l["studio.design.undoChange"], id: "DesignUndo");
+        ToolTipService.SetToolTip(_undo, l["studio.design.undoChange"]);
+        _publish = Ui.Button(l["studio.design.publish"], () => vm.PublishAsync(), accent: true, id: "DesignPublish");
+        var bar = new StackPanel { Spacing = 8 };
+        bar.Children.Add(_conflict);
+        bar.Children.Add(_published);
+        bar.Children.Add(Ui.PageSave(_publish, statusBox, _undo));
+        _ready.Children.Add(Ui.EndBar(bar));
+
         vm.PropertyChanged += (_, _) => Schedule();
         Render();
     }

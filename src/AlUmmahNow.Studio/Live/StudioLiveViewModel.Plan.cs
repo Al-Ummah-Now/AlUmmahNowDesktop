@@ -327,6 +327,29 @@ public sealed partial class StudioLiveViewModel
         }
     }
 
+    private bool ShowsChatSettings => Chat.IsVisible && Chat.CanManageSettings;
+
+    /// <summary>The page ends with a Save: the open stream has settings here, its chat's among them.</summary>
+    public bool ShowsSave => ShowsSettings || ShowsChatSettings;
+
+    public bool IsSaving => IsSavingSettings || Chat.IsSavingSettings;
+
+    /// <summary>The page's one Save: the stream's settings and its chat's. Each is stored on its own, so one that fails keeps its edits.</summary>
+    public async Task SaveAsync()
+    {
+        if (IsSaving) return;
+        var chat = ShowsChatSettings && (Chat.SettingsDirty || !ShowsSettings);
+        if (ShowsSettings) await SaveSettingsAsync();
+        if (chat) await Chat.SaveSettingsAsync();
+    }
+
+    /// <summary>How the last Save went: what failed first, and nothing while chat settings wait to be saved.</summary>
+    public (string? Key, bool IsError) SaveNotice =>
+        ShowsSettings && SettingsNoticeKey != null && SettingsNoticeIsError ? (SettingsNoticeKey, true)
+        : ShowsChatSettings && Chat.SettingsNoticeKey != null && Chat.SettingsNoticeIsError ? (Chat.SettingsNoticeKey, true)
+        : ShowsChatSettings && Chat.SettingsDirty ? (null, false)
+        : ((ShowsSettings ? SettingsNoticeKey : null) ?? (ShowsChatSettings ? Chat.SettingsNoticeKey : null), false);
+
     private void SetSettingsNotice(string key, bool error)
     {
         SettingsNoticeIsError = error;

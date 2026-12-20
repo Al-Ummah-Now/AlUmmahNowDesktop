@@ -35,6 +35,8 @@ public sealed class StudioGeneralPage
     private readonly Action _openPermissions;
     private readonly Gtk.ScrolledWindow _scroll = Gtk.ScrolledWindow.New();
     private readonly Gtk.Box _page;
+    // The page's cards, or (while a template is edited) the template's form alone, so its Save ends what is on screen
+    private readonly Gtk.Box _settings = Gtk.Box.New(Gtk.Orientation.Vertical, 16);
     private readonly Gtk.Label _notice = Ui.Label("");
     private readonly Dictionary<string, Gtk.Box> _cards = new(StringComparer.Ordinal);
     private readonly Gtk.Box _ownership = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
@@ -74,20 +76,22 @@ public sealed class StudioGeneralPage
         _page.Append(Ui.Heading(l["studio.general.heading"]));
         _page.Append(_notice);
         _notice.SetVisible(false);
+        _page.Append(_settings);
+        _page.Append(_editor);
 
         var ownership = Ui.Card(12);
         ownership.Append(Ui.CardTitle(l["studio.general.ownership"]));
         ownership.Append(_ownership);
-        _page.Append(ownership);
+        _settings.Append(ownership);
         _cards["ownership"] = ownership;
 
-        _page.Append(_moveCard);
+        _settings.Append(_moveCard);
         _cards["move"] = _moveCard;
 
         var limits = Ui.Card(12);
         limits.Append(Ui.CardTitle(l["studio.general.limits"]));
         limits.Append(_limits);
-        _page.Append(limits);
+        _settings.Append(limits);
         _cards["limits"] = limits;
 
         _uploadsCard.Append(Ui.CardTitle(l["studio.general.uploadDefaults"]));
@@ -96,13 +100,12 @@ public sealed class StudioGeneralPage
         var create = Ui.Button(l["studio.uploadDefaults.create"], _uploads.New, "suggested-action");
         create.SetHalign(Gtk.Align.Start);
         _uploadsCard.Append(create);
-        _uploadsCard.Append(_editor);
         _uploadsCard.Append(_templates);
-        _page.Append(_uploadsCard);
+        _settings.Append(_uploadsCard);
         _cards["uploadDefaults"] = _uploadsCard;
 
         _danger.AddCssClass("danger-card");
-        _page.Append(_danger);
+        _settings.Append(_danger);
         _cards["danger"] = _danger;
 
         _vm.PropertyChanged += OnChanged;
@@ -557,20 +560,16 @@ public sealed class StudioGeneralPage
         _editorError = null;
         _editorSave = null;
         _insertInto = null;
-        if (_uploads.Editing is not { } draft || !_uploads.IsAvailable)
-        {
-            _editor.SetVisible(false);
-            return;
-        }
-
-        _editor.SetVisible(true);
+        var shown = _uploads.Editing != null && _uploads.IsAvailable;
+        var changed = _editor.GetVisible() != shown;
+        _editor.SetVisible(shown);
+        _settings.SetVisible(!shown);
+        // The form opens at its top; closing it returns to the templates
+        if (changed) ScrollTo("uploadDefaults");
+        if (!shown || _uploads.Editing is not { } draft) return;
         _editor.AddCssClass("card");
         _editor.AddCssClass("aun-pad");
         _editor.Append(Ui.Heading(_l[_uploads.IsNew ? "studio.uploadDefaults.editor.create" : "studio.uploadDefaults.editor.edit"]));
-        _editorError = Ui.Label("");
-        _editorError.AddCssClass("error");
-        Ui.Status(_editorError, _uploads.EditorErrorKey is { } key ? _l[key] : null);
-        _editor.Append(_editorError);
 
         // Template information
         _editor.Append(Ui.CardTitle(_l["studio.uploadDefaults.info"]));
@@ -622,13 +621,12 @@ public sealed class StudioGeneralPage
         choices.Append(Field(_l["studio.uploadDefaults.language"], language));
         _editor.Append(choices);
 
-        var bar = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        bar.SetHalign(Gtk.Align.End);
-        bar.Append(Ui.Button(_l["studio.uploadDefaults.cancel"], _uploads.CancelEdit));
+        _editorError = Ui.Label("");
+        _editorError.AddCssClass("error");
+        Ui.Status(_editorError, _uploads.EditorErrorKey is { } key ? _l[key] : null);
         _editorSave = Ui.Button(_uploads.Saving ? _l["studio.uploadDefaults.saving"] : _l["studio.uploadDefaults.save"], () => _ = _uploads.SaveAsync(), "suggested-action");
         _editorSave.SetSensitive(!_uploads.Saving);
-        bar.Append(_editorSave);
-        _editor.Append(bar);
+        _editor.Append(Ui.PageSave(_editorSave, _editorError, Ui.Button(_l["studio.uploadDefaults.cancel"], _uploads.CancelEdit)));
     }
 
     /// <summary>A title or description field the variable guide's Insert writes into (the last one focused).</summary>
@@ -788,7 +786,8 @@ public sealed class StudioGeneralPage
         if (!_cards.TryGetValue(section, out var card) || _scroll.GetVadjustment() is not { } v) return;
         GLib.Functions.TimeoutAdd(0, 300, () =>
         {
-            if (card.ComputeBounds(_page, out var at)) v.SetValue(Math.Min(Math.Max(0, at.GetY() - 12), v.GetUpper() - v.GetPageSize()));
+            if (_editor.GetVisible()) v.SetValue(0);
+            else if (card.ComputeBounds(_page, out var at)) v.SetValue(Math.Min(Math.Max(0, at.GetY() - 12), v.GetUpper() - v.GetPageSize()));
             return false;
         });
     }

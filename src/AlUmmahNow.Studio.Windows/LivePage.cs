@@ -108,6 +108,7 @@ internal sealed partial class LivePage
     private readonly ComboBox _aiHoldCombo;
     private readonly TextBlock _settingsNoticeText;
     private readonly Button _saveSettingsButton;
+    private readonly Grid _saveRow;
     private bool _syncing;
     private string? _pendingSecretText;
     private ulong _pendingSecretToken;
@@ -215,7 +216,6 @@ internal sealed partial class LivePage
         Root.Children.Add(LanternGlass.Card(streamsBody));
         BuildPlanCards(l);
         Root.Children.Add(_manageCard);
-        Root.Children.Add(_settingsCard);
 
         // Card 3: Stream health & Go live / End stream controls
         var healthBody = new StackPanel { Spacing = 10 };
@@ -433,12 +433,15 @@ internal sealed partial class LivePage
         };
         settingsBody.Children.Add(_aiHoldCombo);
 
-        _settingsNoticeText = AccentLine();
-        settingsBody.Children.Add(_settingsNoticeText);
+        _chatSettingsCard = LanternGlass.Card(settingsBody);
 
-        _saveSettingsButton = Ui.Button(l["studio.live.chat.saveSettings"], () => _chat.SaveSettingsAsync(), id: "LiveChatSaveSettings");
-        _chatSettingsCard = LanternGlass.Card(settingsBody, _saveSettingsButton);
+        // The open stream's settings come last: one Save stores them and the chat's
+        Root.Children.Add(_settingsCard);
         Root.Children.Add(_chatSettingsCard);
+        _settingsNoticeText = AccentLine();
+        _saveSettingsButton = Ui.Button(l["studio.live.save"], () => _vm.SaveAsync(), id: "LiveSave");
+        _saveRow = Ui.PageSave(_saveSettingsButton, _settingsNoticeText);
+        Root.Children.Add(_saveRow);
 
         _vm.PropertyChanged += (_, _) => Render();
         _chat.PropertyChanged += (_, _) => Render();
@@ -785,6 +788,19 @@ internal sealed partial class LivePage
         }
 
         RenderChat();
+        RenderSave();
+    }
+
+    private void RenderSave()
+    {
+        _saveRow.Visibility = Shown(_vm.ShowsSave);
+        var label = _l[_vm.IsSaving ? "studio.live.saving" : "studio.live.save"];
+        _saveSettingsButton.Content = label;
+        AutomationProperties.SetName(_saveSettingsButton, label);
+        _saveSettingsButton.IsEnabled = !_vm.IsSaving;
+        var (key, isError) = _vm.SaveNotice;
+        _settingsNoticeText.Foreground = LanternGlass.Res(isError ? "StudioDangerBrush" : "StudioLinkBrush");
+        Ui.Status(_settingsNoticeText, key != null ? _l[key] : null);
     }
 
     private void RenderChat()
@@ -949,13 +965,6 @@ internal sealed partial class LivePage
             {
                 _syncing = false;
             }
-
-            var saveLabel = _chat.IsSavingSettings ? _l["studio.live.chat.savingSettings"] : _l["studio.live.chat.saveSettings"];
-            _saveSettingsButton.Content = saveLabel;
-            AutomationProperties.SetName(_saveSettingsButton, saveLabel);
-            _saveSettingsButton.IsEnabled = !_chat.IsSavingSettings;
-            _settingsNoticeText.Foreground = LanternGlass.Res(_chat.SettingsNoticeIsError ? "StudioDangerBrush" : "StudioLinkBrush");
-            Ui.Status(_settingsNoticeText, _chat.SettingsNoticeKey is { } snk ? _l[snk] : null);
         }
     }
 

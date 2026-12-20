@@ -225,8 +225,6 @@ internal sealed partial class LivePage
     private StackPanel _settingsStartBox = null!;
     private LiveStartField _settingsStart = null!;
     private LiveOptionsUi _settingsOptions = null!;
-    private TextBlock _planSettingsNotice = null!;
-    private Button _saveSettings = null!;
     private string _candidatesShown = "\0";
 
     /// <summary>The kind choice, the stream form's extras and the premiere form; called before the create card is made.</summary>
@@ -329,10 +327,7 @@ internal sealed partial class LivePage
         settings.Children.Add(_settingsStartBox);
         _settingsOptions = new LiveOptionsUi(l, "LiveSettings", () => _vm.SettingsEventType, v => _vm.SettingsEventType = v, null, null);
         settings.Children.Add(_settingsOptions.Root);
-        _planSettingsNotice = AccentLine();
-        settings.Children.Add(_planSettingsNotice);
-        _saveSettings = Ui.Button(l["studio.live.save"], () => _vm.SaveSettingsAsync(), id: "LiveSettingsSave");
-        _settingsCard = LanternGlass.Card(settings, _saveSettings);
+        _settingsCard = LanternGlass.Card(settings);
     }
 
     private static Visibility Shown(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
@@ -452,10 +447,5 @@ internal sealed partial class LivePage
         _settingsStartBox.Visibility = Shown(_vm.SettingsTimed);
         if (_vm.SettingsTimed) _settingsStart.Render();
         _settingsOptions.Render(offers);
-        _planSettingsNotice.Text = _vm.SettingsNoticeKey is { } n ? _l[n] : "";
-        _planSettingsNotice.Foreground = LanternGlass.Res(_vm.SettingsNoticeIsError ? "StudioDangerBrush" : "StudioLinkBrush");
-        _planSettingsNotice.Visibility = Shown(_vm.SettingsNoticeKey != null);
-        _saveSettings.Content = _l[_vm.IsSavingSettings ? "studio.live.saving" : "studio.live.save"];
-        _saveSettings.IsEnabled = !_vm.IsSavingSettings;
     }
 }

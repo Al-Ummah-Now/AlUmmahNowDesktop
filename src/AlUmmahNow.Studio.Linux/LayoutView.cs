@@ -184,6 +184,7 @@ public sealed class SectionsList
     private readonly Gtk.Box _ready = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
     private readonly Gtk.Button _publish;
     private readonly Gtk.Label _note = Ui.Label("");
+    private readonly Gtk.Label _unpublished = Ui.Label("", dim: true);
     private readonly Gtk.Label _error = Ui.Label("");
     private readonly Gtk.Label _count = Ui.Label("", dim: true);
     private readonly Gtk.Box _list = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
@@ -205,22 +206,10 @@ public sealed class SectionsList
         Root.Append(_failed);
         Root.Append(_ready);
 
-        var head = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
         var text = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
-        text.SetHexpand(true);
         text.Append(Ui.Heading(l["studio.sections.title"]));
         text.Append(Ui.Label(l.Format("studio.sections.description", l.Plural("studio.sections.sectionCount", SectionRules.MaxSections)), dim: true));
-        head.Append(text);
-        _publish = Ui.Button(l["studio.sections.publish"], () => _ = vm.PublishAsync());
-        _publish.SetValign(Gtk.Align.Center);
-        head.Append(_publish);
-        _ready.Append(head);
-        _note.AddCssClass("success");
-        Ui.Status(_note, null);
-        _ready.Append(_note);
-        _error.AddCssClass("error");
-        Ui.Status(_error, null);
-        _ready.Append(_error);
+        _ready.Append(text);
         _ready.Append(_count);
         _ready.Append(_list);
         _add = Ui.Button(l["studio.sections.addSection"], () => _ = AddAsync());
@@ -228,6 +217,16 @@ public sealed class SectionsList
         _ready.Append(_add);
         _max = Ui.Label(l["studio.sections.maxReached"]);
         _ready.Append(_max);
+
+        // Publish ends the tab, with what is waiting and how it went beside it
+        _note.AddCssClass("success");
+        _error.AddCssClass("error");
+        var said = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        said.Append(_unpublished);
+        said.Append(_note);
+        said.Append(_error);
+        _publish = Ui.Button(l["studio.sections.publish"], () => _ = vm.PublishAsync());
+        _ready.Append(Ui.PageSave(_publish, said));
 
         vm.PropertyChanged += (_, _) => Render();
         vm.Sections.CollectionChanged += (_, _) => Rows();
@@ -253,7 +252,8 @@ public sealed class SectionsList
         Ui.Status(_error, _vm.ErrorKey is { } e ? _l[e] : null);
         var max = _l.Plural("studio.sections.sectionCount", SectionRules.MaxSections);
         var count = _vm.Sections.Count == 0 ? _l.Format("studio.sections.noneUsed", max) : _l.Format("studio.sections.used", _vm.Sections.Count, max);
-        _count.SetText(_vm.HasChanges ? count + "  " + _l["studio.sections.unpublishedChanges"] : count);
+        _count.SetText(count);
+        Ui.Status(_unpublished, _vm.HasChanges ? _l["studio.sections.unpublishedChanges"] : null);
         _add.SetVisible(_vm.CanAdd);
         _max.SetVisible(_vm.MaxReached);
     }
@@ -1030,23 +1030,21 @@ public sealed class TabsList
         Root.Append(_failed);
         Root.Append(_ready);
 
-        var head = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
         var text = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
-        text.SetHexpand(true);
         text.Append(Ui.Heading(l["studio.tabs.title"]));
         var description = Ui.Label(l["studio.tabs.description"], dim: true);
         description.SetWrap(true);
         text.Append(description);
-        head.Append(text);
-        _save = Ui.Button(l["studio.tabs.saveChanges"], () => _ = vm.SaveAsync());
-        _save.SetValign(Gtk.Align.Center);
-        head.Append(_save);
-        _ready.Append(head);
-        Ui.Status(_note, null);
-        _ready.Append(_note);
-        _info = Ui.Label(l["studio.tabs.defaultMustBeVisible"], dim: true);
-        _ready.Append(_info);
+        _ready.Append(text);
         _ready.Append(_list);
+
+        // Save ends the tab, with how it went beside it
+        _info = Ui.Label(l["studio.tabs.defaultMustBeVisible"], dim: true);
+        var said = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        said.Append(_info);
+        said.Append(_note);
+        _save = Ui.Button(l["studio.tabs.saveChanges"], () => _ = vm.SaveAsync());
+        _ready.Append(Ui.PageSave(_save, said));
 
         vm.PropertyChanged += (_, e) =>
         {

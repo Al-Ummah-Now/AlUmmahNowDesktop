@@ -335,21 +335,14 @@ public sealed class CueEditorView
         _save = Ui.Button(l["studio.captions.editor.save"], () => _ = _vm.SaveAsync());
         _publish = Ui.Button(l["studio.captions.editor.publish"], () => _ = _vm.PublishAsync(), "suggested-action");
         var delete = Ui.Button(l["studio.captions.editor.delete"], () => _ = _vm.DeleteDraftAsync(), "destructive-action");
-        foreach (var b in new[] { _undo, _redo, _save, _publish }) actions.Append(b);
-        var spacer = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
-        spacer.SetHexpand(true);
-        actions.Append(spacer);
-        actions.Append(delete);
+        actions.Append(_undo);
+        actions.Append(_redo);
         outer.Append(actions);
 
         var info = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         info.SetMarginStart(20);
         info.SetMarginEnd(20);
         info.Append(Ui.Label(l["studio.captions.editor.hint"], dim: true));
-        _error.AddCssClass("error");
-        info.Append(_error);
-        _notice.AddCssClass("success");
-        info.Append(_notice);
         outer.Append(info);
 
         var scroll = Gtk.ScrolledWindow.New();
@@ -358,6 +351,18 @@ public sealed class CueEditorView
         page.Append(_cues);
         scroll.SetChild(page);
         outer.Append(scroll);
+
+        // Save ends the editor, always on screen under the lines, with how it went beside it
+        _error.AddCssClass("error");
+        _notice.AddCssClass("success");
+        var said = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        said.Append(_error);
+        said.Append(_notice);
+        var end = Ui.PageSave(_save, said, delete, _publish);
+        end.SetMarginStart(20);
+        end.SetMarginEnd(20);
+        end.SetMarginBottom(12);
+        outer.Append(end);
 
         var keys = Gtk.ShortcutController.New();
         keys.SetScope(Gtk.ShortcutScope.Managed);

@@ -808,7 +808,6 @@ internal sealed class TranslationCard
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         card.AddCssClass("card");
         card.AddCssClass("aun-pad");
-        Gtk.Button? saveButton = null;
         void Fill()
         {
             Ui.Clear(card);
@@ -826,28 +825,30 @@ internal sealed class TranslationCard
             {
                 var line = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
                 var editions = row.Editions;
-                var labels = editions == null ? new[] { row.Name } : editions.Select(e => e.Label).ToArray();
-                var choose = Gtk.DropDown.NewFromStrings(labels);
+                // Until one is chosen (a language just added) the list opens with a line that chooses nothing
+                var at = editions?.ToList().FindIndex(e => e.Id == row.Picked) ?? -1;
+                var first = at < 0 ? 1 : 0;
+                var labels = (editions ?? Array.Empty<QuranEdition>()).Select(e => e.Label);
+                if (first == 1) labels = labels.Prepend(row.Name.Length > 0 ? row.Name : _l["studio.translation.edition"]);
+                var choose = Gtk.DropDown.NewFromStrings(labels.ToArray());
                 choose.SetHexpand(true);
-                choose.SetSensitive(editions != null && !row.Busy);
-                if (editions != null)
-                {
-                    var at = editions.ToList().FindIndex(e => e.Id == row.Picked);
-                    if (at >= 0) choose.SetSelected((uint)at);
-                }
+                choose.SetSensitive(row.CanPick);
+                if (at >= 0) choose.SetSelected((uint)at);
 
                 choose.OnNotify += (_, e) =>
                 {
                     if (e.Pspec.GetName() != "selected" || row.Editions is not { } list) return;
-                    var i = (int)choose.GetSelected();
-                    if (i >= 0 && i < list.Count && list[i].Id != row.Picked) row.Picked = list[i].Id;
+                    var i = (int)choose.GetSelected() - first;
+                    if (i < 0 || i >= list.Count || list[i].Id == row.Picked) return;
+                    // Stored as it is picked: the page's own Save is for the profile. After this signal, because the row is drawn again.
+                    var id = list[i].Id;
+                    GLib.Functions.IdleAdd(0, () =>
+                    {
+                        row.PickAsync(id);
+                        return false;
+                    });
                 };
                 line.Append(Ui.LabelledAbove(_l["studio.translation.edition"], choose));
-                var save = Ui.Button(_l["studio.translation.save"], () => _ = row.SaveAsync(), "suggested-action");
-                save.SetValign(Gtk.Align.End);
-                save.SetSensitive(row.CanSave);
-                saveButton = save;
-                line.Append(save);
                 if (row.Source == QuranEditionSource.Channel)
                 {
                     var reset = Ui.Button(_l["studio.translation.reset"], () => _ = row.ResetAsync(), "flat");
@@ -868,17 +869,7 @@ internal sealed class TranslationCard
         }
 
         Fill();
-        row.PropertyChanged += (_, e) =>
-        {
-            // Picking an edition only enables Save: the list being picked from stays as it is
-            if (e.PropertyName is nameof(QuranEditionRow.Picked) or nameof(QuranEditionRow.CanSave))
-            {
-                saveButton?.SetSensitive(row.CanSave);
-                return;
-            }
-
-            Fill();
-        };
+        row.PropertyChanged += (_, _) => Fill();
         return card;
     }
 }

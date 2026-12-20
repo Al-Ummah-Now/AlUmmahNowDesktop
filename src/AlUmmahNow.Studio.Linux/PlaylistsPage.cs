@@ -357,6 +357,7 @@ public sealed class PlaylistsPage
         private readonly Gtk.Label _picked = Ui.Label("", dim: true);
         private readonly Gtk.Button _pickerMore;
         private readonly Gtk.Button _addPicked;
+        private readonly Gtk.Box _pickerActions;
         private readonly Gtk.Box _suggested = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         private readonly Gtk.ScrolledWindow _scroll;
         private readonly Gtk.Box _page;
@@ -407,8 +408,6 @@ public sealed class PlaylistsPage
             head.Append(_share);
             page.Append(head);
 
-            _notice.SetWrap(true);
-            page.Append(_notice);
             _job.AddCssClass("card");
             _job.AddCssClass("aun-pad");
             page.Append(_job);
@@ -476,9 +475,7 @@ public sealed class PlaylistsPage
             details.Append(Ui.Label(l["studio.playlists.coverHelp"], dim: true));
             details.Append(_coverBox);
 
-            _save = Ui.Button("", () => _ = _vm.SaveAsync(), "suggested-action");
-            _save.SetHalign(Gtk.Align.End);
-            page.Append(Ui.Card(details, _save));
+            page.Append(Ui.Card(details));
 
             // Videos.
             var videosHead = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
@@ -540,11 +537,17 @@ public sealed class PlaylistsPage
             _picker.Append(_pickerMore);
             var pickerActions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
             pickerActions.Append(Ui.Button(l["common.cancel"], () => _vm.ClosePicker()));
-            _addPicked = Ui.Button("", () => _ = _vm.IsNew ? _vm.SaveAsync() : _vm.AddPickedAsync(), "suggested-action");
+            _addPicked = Ui.Button("", () => _ = _vm.AddPickedAsync());
             pickerActions.Append(_addPicked);
             pickerActions.SetHalign(Gtk.Align.End);
+            _pickerActions = pickerActions;
             _picker.Append(pickerActions);
             page.Append(Ui.Card(_picker));
+
+            // Save (or Create) ends the page: a new playlist's chosen videos go with it
+            _notice.SetWrap(true);
+            _save = Ui.Button("", () => _ = _vm.SaveAsync(), "suggested-action");
+            page.Append(Ui.PageSave(_save, _notice));
 
             _vm.PropertyChanged += OnChanged;
             Sync();
@@ -644,7 +647,9 @@ public sealed class PlaylistsPage
                 foreach (var w in new Gtk.Widget[] { _manual, _auto, _field, _direction }) w.SetSensitive(!_vm.IsBusy);
 
                 _save.SetLabel(_vm.IsSaving ? (isNew ? _l["studio.playlists.creating"] : _l["studio.playlists.saving"])
-                    : isNew ? _l["studio.playlist.createPlaylist"] : _l["studio.playlists.save"]);
+                    : !isNew ? _l["studio.playlists.save"]
+                    : _vm.Picked.Count == 0 ? _l["studio.playlist.createPlaylist"]
+                    : _vm.Picked.Count == 1 ? _l["studio.playlists.createWithOne"] : _l.Format("studio.playlists.createWithOther", _vm.Picked.Count));
                 _save.SetSensitive(!_vm.IsSaving);
 
                 if (changed is null or nameof(PlaylistEditorViewModel.NoticeKey) or nameof(PlaylistEditorViewModel.NoticeArgs) or nameof(PlaylistEditorViewModel.NoticeIsError)) RenderNotice();
@@ -842,21 +847,10 @@ public sealed class PlaylistsPage
                 : null);
             _pickerRetry.SetVisible(_vm.PickerFailed && !_vm.PickerLoading);
             _pickerMore.SetVisible(_vm.PickerCursor != null);
-            if (_vm.IsNew)
-            {
-                _addPicked.SetLabel(_vm.IsSaving ? _l["studio.playlists.creating"]
-                    : picked == 0 ? _l["studio.playlist.createPlaylist"]
-                    : picked == 1 ? _l["studio.playlists.createWithOne"] : _l.Format("studio.playlists.createWithOther", picked));
-                _addPicked.SetSensitive(!_vm.IsSaving);
-                _addPicked.GetPrevSibling()?.SetVisible(false);
-            }
-            else
-            {
-                _addPicked.SetLabel(_vm.IsBusy ? _l["studio.playlists.adding"]
-                    : picked == 1 ? _l["studio.playlists.addSelectedOne"] : _l.Format("studio.playlists.addSelectedOther", picked));
-                _addPicked.SetSensitive(picked > 0 && !_vm.IsBusy);
-                _addPicked.GetPrevSibling()?.SetVisible(true);
-            }
+            _pickerActions.SetVisible(!_vm.IsNew);
+            _addPicked.SetLabel(_vm.IsBusy ? _l["studio.playlists.adding"]
+                : picked == 1 ? _l["studio.playlists.addSelectedOne"] : _l.Format("studio.playlists.addSelectedOther", picked));
+            _addPicked.SetSensitive(picked > 0 && !_vm.IsBusy);
             foreach (var (id, check) in _suggestedChecks) check.SetActive(_vm.Picked.Contains(id));
             foreach (var (id, row) in _pickerRows)
             {

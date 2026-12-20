@@ -40,6 +40,8 @@ internal sealed class StudioGeneralPage
     private readonly Action _openPermissions;
     private readonly DispatcherQueue _queue;
     private readonly TextBlock _notice = Notice();
+    // The page's cards, or (while a template is edited) the template's form alone, so its Save ends what is on screen
+    private readonly StackPanel _settings = new() { Spacing = 16 };
     private readonly Dictionary<string, FrameworkElement> _cards = new(StringComparer.Ordinal);
     private readonly StackPanel _ownership = new() { Spacing = 10 };
     private readonly StackPanel _move = new() { Spacing = 12 };
@@ -78,6 +80,9 @@ internal sealed class StudioGeneralPage
         AutomationProperties.SetAutomationId(_notice, "GeneralNotice");
         AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite);
         Root.Children.Add(_notice);
+        Root.Children.Add(_settings);
+        Root.Children.Add(_editor);
+        _editor.Visibility = Visibility.Collapsed;
 
         Section("ownership", l["studio.general.ownership"], "GeneralOwnership", _ownership);
         _moveCard = Section("move", null, "GeneralMove", _move);
@@ -88,7 +93,6 @@ internal sealed class StudioGeneralPage
         uploads.Children.Add(Ui.Text(l["studio.uploadDefaults.body"], dim: true));
         var create = Ui.Button(l["studio.uploadDefaults.create"], _uploads.New, accent: true, id: "TemplateCreate");
         uploads.Children.Add(create);
-        uploads.Children.Add(_editor);
         uploads.Children.Add(_templates);
         _uploadsCard = Section("uploadDefaults", l["studio.general.uploadDefaults"], "GeneralUploadDefaults", uploads);
         _dangerCard = Section("danger", null, "GeneralDanger", _danger);
@@ -116,7 +120,7 @@ internal sealed class StudioGeneralPage
         all.Children.Add(body);
         var card = LanternGlass.Card(all);
         AutomationProperties.SetAutomationId(card, id);
-        Root.Children.Add(card);
+        _settings.Children.Add(card);
         _cards[key] = card;
         return card;
     }
@@ -575,20 +579,16 @@ internal sealed class StudioGeneralPage
         _editorError = null;
         _editorSave = null;
         _insertInto = null;
-        if (_uploads.Editing is not { } draft || !_uploads.IsAvailable)
-        {
-            _editor.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        _editor.Visibility = Visibility.Visible;
+        var shown = _uploads.Editing != null && _uploads.IsAvailable;
+        var changed = _editor.Visibility == Visibility.Visible != shown;
+        _editor.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        _settings.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+        // The form opens at its top; closing it returns to the templates
+        if (changed) _queue.TryEnqueue(() => ScrollTo("uploadDefaults"));
+        if (!shown || _uploads.Editing is not { } draft) return;
         var card = Ui.Card(12);
         AutomationProperties.SetAutomationId(card, "TemplateEditor");
         card.Children.Add(Ui.Heading(_l[_uploads.IsNew ? "studio.uploadDefaults.editor.create" : "studio.uploadDefaults.editor.edit"]));
-        _editorError = Error("");
-        AutomationProperties.SetLiveSetting(_editorError, AutomationLiveSetting.Assertive);
-        Ui.Status(_editorError, _uploads.EditorErrorKey is { } key ? _l[key] : null);
-        card.Children.Add(_editorError);
 
         // Template information
         card.Children.Add(new TextBlock { Text = _l["studio.uploadDefaults.info"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
@@ -629,13 +629,12 @@ internal sealed class StudioGeneralPage
             Field(_l["studio.uploadDefaults.visibility"], visibility),
             Field(_l["studio.uploadDefaults.language"], language)));
 
-        var bar = Ui.Row(8);
-        bar.HorizontalAlignment = HorizontalAlignment.Right;
-        bar.Children.Add(Ui.Button(_l["studio.uploadDefaults.cancel"], _uploads.CancelEdit, id: "TemplateCancel"));
+        _editorError = Error("");
+        AutomationProperties.SetLiveSetting(_editorError, AutomationLiveSetting.Assertive);
+        Ui.Status(_editorError, _uploads.EditorErrorKey is { } key ? _l[key] : null);
         _editorSave = Ui.Button(_uploads.Saving ? _l["studio.uploadDefaults.saving"] : _l["studio.uploadDefaults.save"], () => _uploads.SaveAsync(), accent: true, id: "TemplateSave");
         _editorSave.IsEnabled = !_uploads.Saving;
-        bar.Children.Add(_editorSave);
-        card.Children.Add(bar);
+        card.Children.Add(Ui.PageSave(_editorSave, _editorError, Ui.Button(_l["studio.uploadDefaults.cancel"], _uploads.CancelEdit, id: "TemplateCancel")));
         _editor.Children.Add(card);
     }
 
@@ -772,6 +771,7 @@ internal sealed class StudioGeneralPage
     /// <summary>Scrolls a card into view (CI frames).</summary>
     public void ScrollTo(string section)
     {
-        if (_cards.TryGetValue(section, out var card)) card.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+        var at = _editor.Visibility == Visibility.Visible ? Root : _cards.GetValueOrDefault(section);
+        at?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
     }
 }

@@ -54,6 +54,7 @@ public sealed partial class App : Application
     private UploadsViewModel? _uploads;
 #if DEMO_HOOKS
     private DispatcherQueueTimer? _sceneTimer;
+    private DispatcherQueueTimer? _pageEndTimer;
     private DispatcherQueueTimer? _endTimer;
 #endif
     private DispatcherQueueTimer? _updateTimer;
@@ -807,6 +808,27 @@ public sealed partial class App : Application
         }
 
 #if DEMO_HOOKS
+        // Again and again: the page grows as it loads and as its scene plays
+        if (DemoHooks.PageEnd)
+        {
+            _pageEndTimer = ui.CreateTimer();
+            _pageEndTimer.Interval = TimeSpan.FromMilliseconds(300);
+            _pageEndTimer.Tick += (_, _) =>
+            {
+                ScrollViewer? page = null;
+                void Find(DependencyObject part)
+                {
+                    if (part is UIElement { Visibility: Visibility.Collapsed }) return;
+                    if (part is ScrollViewer s && (page == null || s.ActualWidth * s.ActualHeight > page.ActualWidth * page.ActualHeight)) page = s;
+                    for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(part); i++) Find(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(part, i));
+                }
+
+                if (window.Window.Content is { } content) Find(content);
+                if (page != null && page.ScrollableHeight - page.VerticalOffset > 1) page.ChangeView(null, page.ScrollableHeight, null, disableAnimation: true);
+            };
+            _pageEndTimer.Start();
+        }
+
         // "highcontrast-delete": the scene "delete", in high contrast
         var act = scene.StartsWith("highcontrast-", StringComparison.Ordinal) ? scene["highcontrast-".Length..] : scene;
         var isPassiveScene = scene.Length == 0 || act is "nochannel" or "diagnostics" or "avatar" or "searchhover" or "cardhover" or "highcontrast" or "highcontrastswitch" or "dashboard-welcome" or "dashboard-invite";

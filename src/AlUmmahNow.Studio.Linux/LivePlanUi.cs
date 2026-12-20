@@ -202,8 +202,6 @@ internal sealed class LivePlanUi
     private readonly Gtk.Box _swapBox = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
     private readonly LiveStartField _settingsStart;
     private readonly LiveOptionsUi _settingsOptions;
-    private readonly Gtk.Label _settingsNotice = Ui.Label("");
-    private readonly Gtk.Button _save;
     private readonly Gtk.Box _settingsStartBox = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
     private bool _syncing;
     private string _candidatesShown = "\0";
@@ -295,9 +293,7 @@ internal sealed class LivePlanUi
         settings.Append(_settingsStartBox);
         _settingsOptions = new LiveOptionsUi(l, () => vm.SettingsEventType, v => vm.SettingsEventType = v, null, null);
         settings.Append(_settingsOptions.Root);
-        settings.Append(_settingsNotice);
-        _save = Ui.Button(l["studio.live.save"], () => _ = vm.SaveSettingsAsync());
-        SettingsCard = Ui.Card(settings, _save);
+        SettingsCard = Ui.Card(settings);
     }
 
     public Gtk.Box KindChoice { get; } = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -412,10 +408,5 @@ internal sealed class LivePlanUi
         _settingsStartBox.SetVisible(_vm.SettingsTimed);
         if (_vm.SettingsTimed) _settingsStart.Render();
         _settingsOptions.Render(offers);
-        Ui.Status(_settingsNotice, _vm.SettingsNoticeKey is { } n ? _l[n] : null);
-        if (_vm.SettingsNoticeIsError) _settingsNotice.AddCssClass("error");
-        else _settingsNotice.RemoveCssClass("error");
-        _save.SetLabel(_l[_vm.IsSavingSettings ? "studio.live.saving" : "studio.live.save"]);
-        _save.SetSensitive(!_vm.IsSavingSettings);
     }
 }

@@ -673,6 +673,25 @@ app.OnActivate += (_, _) =>
     }
 
 #if DEMO_HOOKS
+    // Again and again: the page grows as it loads and as its scene plays
+    if (DemoHooks.PageEnd)
+    {
+        GLib.Functions.TimeoutAdd(0, 300, () =>
+        {
+            Gtk.ScrolledWindow? page = null;
+            void Find(Gtk.Widget widget)
+            {
+                if (!widget.GetMapped()) return;
+                if (widget is Gtk.ScrolledWindow s && (page == null || s.GetWidth() * s.GetHeight() > page.GetWidth() * page.GetHeight())) page = s;
+                for (var child = widget.GetFirstChild(); child != null; child = child.GetNextSibling()) Find(child);
+            }
+
+            Find(window.Window);
+            if (page?.GetVadjustment() is { } v) v.SetValue(v.GetUpper() - v.GetPageSize());
+            return true;
+        });
+    }
+
     if (scene.Length > 0)
     {
         GLib.Functions.TimeoutAdd(0, 4000, () =>

@@ -328,18 +328,23 @@ internal sealed class CueEditorView
         var buttons = Ui.Row();
         _undo = Ui.Button(l["studio.captions.editor.undo"], () => _vm.Undo());
         _redo = Ui.Button(l["studio.captions.editor.redo"], () => _vm.Redo());
-        _save = Ui.Button(l["studio.captions.editor.save"], () => _vm.SaveAsync());
+        _save = Ui.Button(l["studio.captions.editor.save"], () => _vm.SaveAsync(), id: "CaptionsEditorSave");
         _publish = Ui.Button(l["studio.captions.editor.publish"], () => _vm.PublishAsync(), accent: true);
         var delete = Ui.Button(l["studio.captions.editor.delete"], () => _vm.DeleteDraftAsync());
         delete.Foreground = Ui.Brush("SystemFillColorCriticalBrush");
-        foreach (var b in new[] { _undo, _redo, _save, _publish, delete }) buttons.Children.Add(b);
+        buttons.Children.Add(_undo);
+        buttons.Children.Add(_redo);
         Grid.SetColumn(buttons, 2);
         bar.Children.Add(buttons);
         outer.Children.Add(bar);
         outer.Children.Add(Ui.Text(l["studio.captions.editor.hint"], dim: true));
-        outer.Children.Add(_error);
-        outer.Children.Add(_notice);
         outer.Children.Add(_cues);
+
+        // Save ends the editor, always on screen under the lines, with how it went beside it
+        var said = new StackPanel { Spacing = 4 };
+        said.Children.Add(_error);
+        said.Children.Add(_notice);
+        outer.Children.Add(Ui.EndBar(Ui.PageSave(_save, said, delete, _publish)));
 
         Accelerator(outer, VirtualKey.Z, VirtualKeyModifiers.Control, () => _vm.Undo());
         Accelerator(outer, VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _vm.Redo());

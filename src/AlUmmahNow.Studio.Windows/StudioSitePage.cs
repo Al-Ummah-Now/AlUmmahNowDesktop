@@ -80,7 +80,7 @@ internal sealed class StudioSitePage
 
     // Page editor
     private readonly StackPanel _editorPage = new() { Spacing = 16, Visibility = Visibility.Collapsed };
-    private readonly StackPanel _editorBar = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    private readonly StackPanel _editorBar = new();
     private readonly TextBlock _editorMessage = Notice();
     private SitePageViewModel? _editor;
 
@@ -118,32 +118,6 @@ internal sealed class StudioSitePage
         overviewBody.Children.Add(_checklist);
         _content.Children.Add(_form);
 
-        // Save and Preview: after the settings, before Pages, as on the web
-        _save = Ui.Button(l["studio.site.save"], () => _vm.SaveAsync(), accent: true, id: "SiteSave");
-        _preview = Ui.Button(l["studio.site.preview"], () => _vm.PreviewAsync(), id: "SitePreview");
-        ToolTipService.SetToolTip(_preview, l["studio.site.previewHint"]);
-        _reload = Ui.Button(l["studio.site.reload"], () => _vm.LoadAsync(), id: "SiteReload");
-        var bar = new Grid { ColumnSpacing = 8 };
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        bar.Children.Add(_save);
-        Grid.SetColumn(_preview, 1);
-        bar.Children.Add(_preview);
-        _message.VerticalAlignment = VerticalAlignment.Center;
-        AutomationProperties.SetAutomationId(_message, "SiteMessage");
-        AutomationProperties.SetLiveSetting(_message, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        Grid.SetColumn(_message, 2);
-        bar.Children.Add(_message);
-        Grid.SetColumn(_reload, 3);
-        bar.Children.Add(_reload);
-        var barPanel = new StackPanel { Spacing = 6 };
-        barPanel.Children.Add(bar);
-        barPanel.Children.Add(Muted(l["studio.site.previewHint"]));
-        _content.Children.Add(barPanel);
-        _cards["save"] = barPanel;
-
         // Pages
         Section("pages", "studio.site.pages.title", null, "SitePages", out var pages);
         pages.Children.Add(_pagesHint);
@@ -160,6 +134,19 @@ internal sealed class StudioSitePage
         domains.Children.Add(_domainList);
         domains.Children.Add(_recordsHint);
         domains.Children.Add(_domainsNotice);
+
+        // Save ends the page, as on the web
+        _save = Ui.Button(l["studio.site.save"], () => _vm.SaveAsync(), accent: true, id: "SiteSave");
+        _preview = Ui.Button(l["studio.site.preview"], () => _vm.PreviewAsync(), id: "SitePreview");
+        ToolTipService.SetToolTip(_preview, l["studio.site.previewHint"]);
+        _reload = Ui.Button(l["studio.site.reload"], () => _vm.LoadAsync(), id: "SiteReload");
+        AutomationProperties.SetAutomationId(_message, "SiteMessage");
+        AutomationProperties.SetLiveSetting(_message, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        var end = new StackPanel { Spacing = 6 };
+        end.Children.Add(Muted(l["studio.site.previewHint"]));
+        end.Children.Add(Ui.PageSave(_save, _message, _reload, _preview));
+        _content.Children.Add(end);
+        _cards["save"] = end;
 
         _vm.PropertyChanged += OnChanged;
         Render(Part.All);
@@ -1161,19 +1148,16 @@ internal sealed class StudioSitePage
     private void RenderEditorBar()
     {
         _editorBar.Children.Clear();
+        (_editorMessage.Parent as Panel)?.Children.Remove(_editorMessage);
         if (_editor is not { } ed) return;
         var save = Push(ed.IsBusyWith("save") ? _l["studio.site.pages.saving"] : _l["studio.site.pages.save"], () => Ui.Observe(ed.SaveAsync(), "SaveAsync"), id: "SitePageSave", accent: true);
         save.IsEnabled = ed.CanSave;
-        _editorBar.Children.Add(save);
         var publish = Push(_l[ed.IsPublished ? "studio.site.pages.unpublish" : "studio.site.pages.publish"], () => Ui.Observe(ed.TogglePublishAsync(), "TogglePublishAsync"), id: "SitePagePublish");
         publish.IsEnabled = ed.CanPublish;
-        _editorBar.Children.Add(publish);
         var preview = Push(_l["studio.site.pages.preview"], () => Ui.Observe(ed.PreviewAsync(), "PreviewAsync"), id: "SitePagePreview");
         preview.IsEnabled = ed.Busy == null;
-        _editorBar.Children.Add(preview);
         var delete = Push(_l["studio.site.pages.delete"], () => Ui.Observe(ed.DeleteAsync(), "DeleteAsync"), id: "SitePageDelete");
         delete.IsEnabled = ed.Busy == null;
-        _editorBar.Children.Add(delete);
         if (ed.Problem is { } problem)
         {
             _editorMessage.Foreground = Ui.Brush("SystemFillColorCriticalBrush");
@@ -1183,10 +1167,8 @@ internal sealed class StudioSitePage
         {
             Show(_editorMessage, ed.Notice);
         }
-        _editorMessage.VerticalAlignment = VerticalAlignment.Center;
-        _editorMessage.MaxWidth = 420;
         AutomationProperties.SetAutomationId(_editorMessage, "SitePageMessage");
-        _editorBar.Children.Add(_editorMessage);
+        _editorBar.Children.Add(Ui.PageSave(save, _editorMessage, delete, preview, publish));
     }
 
     // ---------------------------------------------------------------- CI

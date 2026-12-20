@@ -29,6 +29,9 @@ namespace AlUmmahNow.App.Demo
         public static string? Language => V("AUN_LANG");
         public static string? WindowSize => V("AUN_WINDOW_SIZE");
 
+        /// <summary>CI, Studio: the frame shows the end of the page, where its Save is.</summary>
+        public static bool PageEnd => V("AUN_PAGE_END") == "1";
+
         /// <summary>CI: the display's work area in effective pixels ("WIDTHxHEIGHT"), as a scaled laptop has it (1366x768 at 150%: 911x480).</summary>
         public static string? WorkArea => V("AUN_WORK_AREA");
         public static bool SimulateUploads => V("AUN_SIMULATE_UPLOADS") == "1";
@@ -120,6 +123,7 @@ namespace AlUmmahNow.App.Demo
         public static string Scene => "";
         public static int ExitAfter => 0;
         public static string? Result => null;
+        public static bool PageEnd => false;
         public static string? Theme => null;
         public static string? Language => null;
         public static string? WindowSize => null;

@@ -698,12 +698,117 @@ public sealed class VideoEditTests : IDisposable
         Assert.True(c.DraftChanged);
 
         _server.On("PUT /v1/api/videos/v1/chapters", 200, """{"success":true}""");
-        await c.SaveManualAsync();
+        // The refused time still stands in its field, so it is not dropped without a word
+        Assert.False(await c.SaveManualAsync());
+        Assert.Equal("studio.edit.chapters.firstAtZero", c.Problem);
+        c.SetTime(c.Draft[0].Id, "0:00");
+        Assert.True(await c.SaveManualAsync());
         Assert.Equal(ChapterMode.None, c.Mode);
         Assert.Equal(2, c.Chapters.Count);
         var body = JsonDocument.Parse(_server.Calls("PUT /v1/api/videos/v1/chapters").Single().Text).RootElement;
         Assert.Equal("manual", body.GetProperty("source").GetString());
         Assert.Equal(60, body.GetProperty("chapters")[0].GetProperty("endTime").GetInt32());
+    }
+
+    // The page has one Save, which stores open chapter edits too (web VideoEdit.save.test.tsx)
+
+    [Fact]
+    public async Task OpeningTheChapterEditorChangesNothingAndTypingInItTurnsSaveOn()
+    {
+        using var vm = await EditorAsync();
+        vm.Chapters.OpenManual();
+        Assert.False(vm.HasChanges);
+        Assert.False(vm.CanSave);
+        vm.Chapters.SetTitle(vm.Chapters.Draft[0].Id, "Intro");
+        Assert.True(vm.CanSave);
+        _answer = false;
+        Assert.False(await vm.CanLeaveAsync());
+        // Cancel drops the chapter edits only
+        vm.Chapters.Close();
+        Assert.False(vm.HasChanges);
+    }
+
+    [Fact]
+    public async Task SaveStoresOnlyChaptersAndStaysOnThePage()
+    {
+        using var vm = await EditorAsync();
+        _server.On("PUT /v1/api/videos/v1/chapters", 200, """{"success":true}""");
+        vm.Chapters.OpenManual();
+        vm.Chapters.SetTitle(vm.Chapters.Draft[0].Id, "Intro");
+        Assert.False(await vm.SaveAsync());
+        Assert.Equal(("studio.edit.chapters.saved", false), (vm.Feedback!.Text.Key, vm.Feedback.Error));
+        Assert.Single(_server.Calls("PUT /v1/api/videos/v1/chapters"));
+        Assert.Empty(_server.Calls("PUT /v1/api/videos/v1"));
+        Assert.Equal(ChapterMode.None, vm.Chapters.Mode);
+        Assert.Equal("Intro", Assert.Single(vm.Chapters.Chapters).Title);
+        Assert.False(vm.HasChanges);
+    }
+
+    [Fact]
+    public async Task SaveStoresChaptersWithTheDetails()
+    {
+        using var vm = await EditorAsync();
+        _server.On("PUT /v1/api/videos/v1/chapters", 200, """{"success":true}""");
+        _server.On("PUT /v1/api/videos/v1", 200, Video);
+        vm.TitleEn = "New";
+        vm.Chapters.OpenManual();
+        vm.Chapters.SetTitle(vm.Chapters.Draft[0].Id, "Intro");
+        Assert.True(await vm.SaveAsync());
+        Assert.Single(_server.Calls("PUT /v1/api/videos/v1/chapters"));
+        Assert.Single(_server.Calls("PUT /v1/api/videos/v1"));
+        Assert.False(vm.HasChanges);
+    }
+
+    [Fact]
+    public async Task AWrongChapterStopsSaveBeforeAnythingIsSent()
+    {
+        using var vm = await EditorAsync();
+        var shown = 0;
+        vm.ChaptersRefused += (_, _) => shown++;
+        vm.TitleEn = "New";
+        vm.Chapters.OpenManual();
+        vm.Chapters.Add();
+        Assert.False(await vm.SaveAsync());
+        Assert.Equal(("studio.edit.chapters.titleRequired", true, 1), (vm.Feedback!.Text.Key, vm.Feedback.Error, shown));
+        foreach (var row in vm.Chapters.Draft) vm.Chapters.SetTitle(row.Id, "T");
+        // A time only typed counts as a change, and one that is refused is not dropped
+        vm.Chapters.TypeTime(vm.Chapters.Draft[1].Id, "abc");
+        Assert.Null(vm.Feedback);
+        Assert.False(await vm.SaveAsync());
+        Assert.Equal("studio.edit.chapters.invalidFormat", vm.Feedback!.Text.Key);
+        Assert.Empty(_server.Calls("PUT /v1/api/videos/v1/chapters"));
+        Assert.Empty(_server.Calls("PUT /v1/api/videos/v1"));
+        Assert.Equal(ChapterMode.Manual, vm.Chapters.Mode);
+    }
+
+    [Fact]
+    public async Task ChaptersThatAreNotStoredKeepTheirEditsAndHoldTheDetailsBack()
+    {
+        using var vm = await EditorAsync();
+        _server.On("PUT /v1/api/videos/v1/chapters", 500, """{"success":false}""");
+        vm.TitleEn = "New";
+        vm.Chapters.OpenManual();
+        vm.Chapters.SetTitle(vm.Chapters.Draft[0].Id, "Intro");
+        Assert.False(await vm.SaveAsync());
+        Assert.Equal(("studio.edit.genericError", true), (vm.Feedback!.Text.Key, vm.Feedback.Error));
+        Assert.Equal("Intro", vm.Chapters.Draft[0].Title);
+        Assert.Empty(_server.Calls("PUT /v1/api/videos/v1"));
+        Assert.True(vm.HasChanges);
+    }
+
+    [Fact]
+    public async Task ATimeStillInItsFieldIsAppliedWhenSaved()
+    {
+        var c = new ChaptersViewModel(Context()) { Duration = 100 };
+        c.OpenManual();
+        c.Add();
+        Assert.True(c.IsDirty);
+        foreach (var row in c.Draft) c.SetTitle(row.Id, "T");
+        _server.On("PUT /v1/api/videos/v1/chapters", 200, """{"success":true}""");
+        c.TypeTime(c.Draft[1].Id, "1:00");
+        Assert.Equal(50, c.Draft[1].StartTime);
+        Assert.True(await c.SaveManualAsync());
+        Assert.Equal(60, c.Chapters[1].StartTime);
     }
 
     [Fact]

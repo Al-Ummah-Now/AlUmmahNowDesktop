@@ -500,11 +500,14 @@ public sealed class ProfileViewModelTests
         Assert.Equal(new[] { "en", "ur" }, rows.Select(r => r.Language));
         await ScreensSetup.Until(() => rows.All(r => r.Editions != null));
         var en = rows[0];
-        Assert.False(en.CanSave);
+        Assert.True(en.CanPick);
         Assert.False(en.CanReset);
-        en.Picked = 85;
-        Assert.True(en.CanSave);
-        await en.SaveAsync();
+        // Picking the one it has, or one that is not offered, stores nothing
+        await en.PickAsync(en.Id);
+        await en.PickAsync(0);
+        Assert.Null(en.NoteKey);
+        await en.PickAsync(85);
+        Assert.Equal(85, en.Picked);
         Assert.Equal((QuranEditionSource.Channel, 85L, "studio.translation.saved"), (en.Source, en.Id, en.NoteKey));
         Assert.True(en.CanReset);
         await en.ResetAsync();
@@ -516,12 +519,31 @@ public sealed class ProfileViewModelTests
         var fr = rows.Last();
         Assert.Equal("fr", fr.Language);
         await ScreensSetup.Until(() => fr.Editions != null);
-        Assert.Equal(31, fr.Picked);
-        Assert.True(fr.CanSave);
+        // None is chosen for a language just added until the creator picks one
+        Assert.Equal((0L, 0L), (fr.Picked, fr.Id));
+        await fr.PickAsync(31);
+        Assert.Equal((QuranEditionSource.Channel, 31L), (fr.Source, fr.Id));
         Assert.DoesNotContain("fr", t.Addable);
 
         await t.SetViewerTitlesAsync(false);
         Assert.False(t.Settings!.ViewerTitles);
+    }
+
+    [Fact]
+    public async Task AnEditionThatIsNotStoredGoesBackToTheOneItHad()
+    {
+        var (vm, demo, _, _) = await LoadAsync();
+        await vm.Translation.LoadAsync();
+        var en = vm.Translation.Rows![0];
+        await ScreensSetup.Until(() => en.Editions != null);
+        var had = en.Id;
+        foreach (var (code, note) in new[] { ("quran_unavailable", "studio.translation.unavailable"), ("internal", "studio.translation.failed") })
+        {
+            demo.FailNextUpdate = StudioApiException.FromServer("PUT failed", 503, code);
+            await en.PickAsync(85);
+            Assert.Equal((had, had, note, true), (en.Picked, en.Id, en.NoteKey, en.NoteIsError));
+            Assert.True(en.CanPick);
+        }
     }
 
     [Fact]

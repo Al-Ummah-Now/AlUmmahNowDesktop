@@ -240,8 +240,8 @@ jobs:
           if (-not (Select-String -Quiet "`tLiveChatRemove_demo-msg-2`tRemove message by Sara Al-Mansour" artifacts/studio/live-en-dark.uia.txt)) { throw "chat remove button not exposed" }
           if (-not (Select-String -Quiet "`tLiveChatBlock_demo-msg-2`tBlock Sara Al-Mansour" artifacts/studio/live-en-dark.uia.txt)) { throw "chat block author button not exposed" }
           if (Select-String -Quiet -SimpleMatch "LiveChatBlock_demo-msg-1" artifacts/studio/live-en-dark.uia.txt) { throw "host message should not expose block button" }
-          if (-not (Select-String -Quiet "`tLiveChatSaveSettings`tSave chat settings" artifacts/studio/live-en-dark.uia.txt)) { throw "chat settings save button not exposed" }
-          if (-not (Select-String -Quiet "`tLiveChatSaveSettings`tحفظ إعدادات المحادثة" artifacts/studio/live-ar-dark.uia.txt)) { throw "Arabic chat settings save button not exposed" }
+          if (-not (Select-String -Quiet "`tLiveSave`tSave" artifacts/studio/live-en-dark.uia.txt)) { throw "live Save not exposed" }
+          if (-not (Select-String -Quiet "`tLiveSave`tحفظ" artifacts/studio/live-ar-dark.uia.txt)) { throw "Arabic live Save not exposed" }
           if (-not (Select-String -Quiet -SimpleMatch "Only the channel's owner and admins can create live streams" artifacts/studio/live-team-en-dark.uia.txt)) { throw "read-only live notice not announced" }
           if (-not (Select-String -Quiet -SimpleMatch "Split at playhead" artifacts/studio/editor-en-dark.uia.txt)) { throw "editor tools not exposed" }
           if (-not (Select-String -Quiet -SimpleMatch "opening" artifacts/studio/editor-en-dark.uia.txt)) { throw "editor clip list not exposed" }

@@ -237,6 +237,31 @@ public static class Ui
         }
     }
 
+    /// <summary>
+    /// The row that ends a page or tab: how the last save went, the other buttons, then Save. Nothing goes below it, and
+    /// a page has one (SaveEndsPageTests).
+    /// </summary>
+    public static Gtk.Box PageSave(Gtk.Button save, Gtk.Widget? status = null, params Gtk.Widget[] before)
+    {
+        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        var room = status ?? Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        var words = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        words.SetHexpand(true);
+        room.SetHexpand(true);
+        room.SetValign(Gtk.Align.Center);
+        words.Append(room);
+        row.Append(words);
+        foreach (var button in before)
+        {
+            button.SetValign(Gtk.Align.Center);
+            row.Append(button);
+        }
+
+        save.SetValign(Gtk.Align.Center);
+        row.Append(save);
+        return row;
+    }
+
     public static void Clear(Gtk.Box box)
     {
         while (box.GetFirstChild() is { } child) box.Remove(child);

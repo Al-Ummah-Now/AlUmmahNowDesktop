@@ -8,8 +8,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace AlUmmahNow.Studio.Customization;
 
 /// <summary>
-/// One language's Quran translation (web EditionRow): the editions to pick from, Save, and Use the default when the
-/// channel chose its own.
+/// One language's Quran translation (web EditionRow): the editions to pick from, stored as one is picked (the page's Save is
+/// for the profile), and Use the default when the channel chose its own.
 /// </summary>
 public sealed partial class QuranEditionRow : ObservableObject
 {
@@ -51,7 +51,8 @@ public sealed partial class QuranEditionRow : ObservableObject
         _ => "studio.translation.sourceDefault",
     };
 
-    public bool CanSave => !Busy && Editions != null && Picked != Id;
+    /// <summary>The editions are read and nothing is being stored.</summary>
+    public bool CanPick => !Busy && Editions != null;
 
     public bool CanReset => !Busy && Source == QuranEditionSource.Channel;
 
@@ -67,10 +68,8 @@ public sealed partial class QuranEditionRow : ObservableObject
     {
         try
         {
-            var list = await _owner.Api.QuranEditionsAsync(Language);
-            Editions = list;
-            // A newly added language starts on its first edition
-            if (!list.Any(e => e.Id == Picked) && list.Count > 0) Picked = list[0].Id;
+            // A newly added language has none chosen until the creator picks one
+            Editions = await _owner.Api.QuranEditionsAsync(Language);
         }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException or HttpRequestException or AuthRequiredException)
         {
@@ -79,7 +78,13 @@ public sealed partial class QuranEditionRow : ObservableObject
         }
     }
 
-    public Task SaveAsync() => CanSave ? RunAsync(channel => _owner.Api.SetQuranEditionAsync(channel, Language, Picked)) : Task.CompletedTask;
+    /// <summary>Stores the picked edition at once; when that fails the row goes back to the stored one and says why.</summary>
+    public Task PickAsync(long id)
+    {
+        if (!CanPick || id == Id || Editions!.All(e => e.Id != id)) return Task.CompletedTask;
+        Picked = id;
+        return RunAsync(channel => _owner.Api.SetQuranEditionAsync(channel, Language, id));
+    }
 
     public Task ResetAsync() => CanReset ? RunAsync(channel => _owner.Api.ResetQuranEditionAsync(channel, Language)) : Task.CompletedTask;
 
@@ -97,6 +102,7 @@ public sealed partial class QuranEditionRow : ObservableObject
         }
         catch (StudioApiException ex) when (ex.Code == "quran_unavailable")
         {
+            Picked = Id;
             NoteIsError = true;
             NoteKey = "studio.translation.unavailable";
         }
@@ -104,6 +110,7 @@ public sealed partial class QuranEditionRow : ObservableObject
         {
             if (ex is AuthRequiredException) _owner.ReportAuthRequired();
             Logger.Warn("quran edition not saved", ex);
+            Picked = Id;
             NoteIsError = true;
             NoteKey = "studio.translation.failed";
         }
@@ -113,15 +120,11 @@ public sealed partial class QuranEditionRow : ObservableObject
         }
     }
 
-    partial void OnIdChanged(long value) => OnPropertyChanged(nameof(CanSave));
-
-    partial void OnPickedChanged(long value) => OnPropertyChanged(nameof(CanSave));
-
-    partial void OnEditionsChanged(IReadOnlyList<QuranEdition>? value) => OnPropertyChanged(nameof(CanSave));
+    partial void OnEditionsChanged(IReadOnlyList<QuranEdition>? value) => OnPropertyChanged(nameof(CanPick));
 
     partial void OnBusyChanged(bool value)
     {
-        OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(CanPick));
         OnPropertyChanged(nameof(CanReset));
     }
 

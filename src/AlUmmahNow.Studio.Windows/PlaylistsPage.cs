@@ -377,7 +377,7 @@ internal sealed class PlaylistsPage
         private Button _pickerRetry = null!;
         private readonly TextBlock _picked = new() { VerticalAlignment = VerticalAlignment.Center };
         private readonly Button _pickerMore;
-        private readonly Button _pickerCancel;
+        private readonly StackPanel _pickerActions;
         private readonly Button _addPicked;
         private readonly Dictionary<string, (CheckBox Check, TextBlock Meta)> _pickerRows = new();
         private readonly Border _suggested;
@@ -422,7 +422,6 @@ internal sealed class PlaylistsPage
             Grid.SetColumn(headActions, 1);
             head.Children.Add(headActions);
             page.Children.Add(head);
-            page.Children.Add(_notice);
             _jobCard = LanternGlass.Card(_job);
             page.Children.Add(_jobCard);
             page.Children.Add(_duplicatesHost);
@@ -478,8 +477,7 @@ internal sealed class PlaylistsPage
             details.Children.Add(Section(l["studio.playlists.coverLabel"]));
             details.Children.Add(Ui.Text(l["studio.playlists.coverHelp"], dim: true));
             details.Children.Add(_coverBox);
-            _save = Ui.Button("", () => _vm.SaveAsync(), accent: true, id: "PlaylistSave");
-            page.Children.Add(LanternGlass.Card(details, _save));
+            page.Children.Add(LanternGlass.Card(details));
 
             // Videos.
             var videos = new StackPanel { Spacing = 8 };
@@ -552,12 +550,18 @@ internal sealed class PlaylistsPage
             _pickerMore.HorizontalAlignment = HorizontalAlignment.Center;
             picker.Children.Add(_pickerMore);
             var pickerActions = Ui.Row();
-            _pickerCancel = Ui.Button(l["common.cancel"], () => _vm.ClosePicker());
-            pickerActions.Children.Add(_pickerCancel);
-            _addPicked = Ui.Button("", () => _vm.IsNew ? _vm.SaveAsync() : _vm.AddPickedAsync(), accent: true, id: "PlaylistAddPicked");
+            pickerActions.HorizontalAlignment = HorizontalAlignment.Right;
+            pickerActions.Children.Add(Ui.Button(l["common.cancel"], () => _vm.ClosePicker()));
+            _addPicked = Ui.Button("", () => _vm.AddPickedAsync(), id: "PlaylistAddPicked");
             pickerActions.Children.Add(_addPicked);
-            _pickerCard = LanternGlass.Card(picker, pickerActions);
+            _pickerActions = pickerActions;
+            picker.Children.Add(pickerActions);
+            _pickerCard = LanternGlass.Card(picker);
             page.Children.Add(_pickerCard);
+
+            // Save (or Create) ends the page: a new playlist's chosen videos go with it
+            _save = Ui.Button("", () => _vm.SaveAsync(), accent: true, id: "PlaylistSave");
+            page.Children.Add(Ui.PageSave(_save, _notice));
 
             _vm.PropertyChanged += (_, e) => Sync(e.PropertyName);
             Sync();
@@ -622,7 +626,9 @@ internal sealed class PlaylistsPage
                 _modes.IsEnabled = _field.IsEnabled = _direction.IsEnabled = !_vm.IsBusy;
 
                 _save.Content = _vm.IsSaving ? (isNew ? _l["studio.playlists.creating"] : _l["studio.playlists.saving"])
-                    : isNew ? _l["studio.playlist.createPlaylist"] : _l["studio.playlists.save"];
+                    : !isNew ? _l["studio.playlists.save"]
+                    : _vm.Picked.Count == 0 ? _l["studio.playlist.createPlaylist"]
+                    : _vm.Picked.Count == 1 ? _l["studio.playlists.createWithOne"] : _l.Format("studio.playlists.createWithOther", _vm.Picked.Count);
                 _save.IsEnabled = !_vm.IsSaving;
 
                 if (changed is null or nameof(PlaylistEditorViewModel.NoticeKey) or nameof(PlaylistEditorViewModel.NoticeArgs) or nameof(PlaylistEditorViewModel.NoticeIsError))
@@ -801,20 +807,10 @@ internal sealed class PlaylistsPage
                 : null);
             Shown(_pickerRetry, _vm.PickerFailed && !_vm.PickerLoading);
             Shown(_pickerMore, _vm.PickerCursor != null);
-            Shown(_pickerCancel, !_vm.IsNew);
-            if (_vm.IsNew)
-            {
-                _addPicked.Content = _vm.IsSaving ? _l["studio.playlists.creating"]
-                    : picked == 0 ? _l["studio.playlist.createPlaylist"]
-                    : picked == 1 ? _l["studio.playlists.createWithOne"] : _l.Format("studio.playlists.createWithOther", picked);
-                _addPicked.IsEnabled = !_vm.IsSaving;
-            }
-            else
-            {
-                _addPicked.Content = _vm.IsBusy ? _l["studio.playlists.adding"]
-                    : picked == 1 ? _l["studio.playlists.addSelectedOne"] : _l.Format("studio.playlists.addSelectedOther", picked);
-                _addPicked.IsEnabled = picked > 0 && !_vm.IsBusy;
-            }
+            Shown(_pickerActions, !_vm.IsNew);
+            _addPicked.Content = _vm.IsBusy ? _l["studio.playlists.adding"]
+                : picked == 1 ? _l["studio.playlists.addSelectedOne"] : _l.Format("studio.playlists.addSelectedOther", picked);
+            _addPicked.IsEnabled = picked > 0 && !_vm.IsBusy;
             foreach (var (id, check) in _suggestedChecks) check.IsChecked = _vm.Picked.Contains(id);
             foreach (var (id, row) in _pickerRows)
             {
