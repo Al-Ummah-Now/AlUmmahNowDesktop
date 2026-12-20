@@ -1,0 +1,32 @@
+# CI bundle: packages a self-contained publish produced by the workflow.
+# Flathub submission must instead build from source with generated NuGet sources (see docs/OWNER_INPUTS.md).
+app-id: {{LINUX_VIEWER_ID}}
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+command: {{LINUX_VIEWER_NAME}}
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --own-name=org.mpris.MediaPlayer2.{{LINUX_VIEWER_NAME}}
+modules:
+  - name: {{LINUX_VIEWER_NAME}}
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/{{LINUX_VIEWER_NAME}} /app/bin
+      - cp -r publish/. /app/lib/{{LINUX_VIEWER_NAME}}/
+      - ln -s /app/lib/{{LINUX_VIEWER_NAME}}/{{LINUX_VIEWER_NAME}} /app/bin/{{LINUX_VIEWER_NAME}}
+      - install -Dm644 {{LINUX_VIEWER_ID}}.desktop /app/share/applications/{{LINUX_VIEWER_ID}}.desktop
+      - for size in 16 24 32 48 64 128 256 512; do install -Dm644 icons/hicolor/${size}x${size}/apps/{{LINUX_VIEWER_ID}}.png /app/share/icons/hicolor/${size}x${size}/apps/{{LINUX_VIEWER_ID}}.png; done
+    sources:
+      - type: dir
+        path: {{ROOT}}artifacts/flatpak-input
+      - type: file
+        path: {{LINUX_VIEWER_ID}}.desktop
+      - type: dir
+        path: ../icons
+        dest: icons

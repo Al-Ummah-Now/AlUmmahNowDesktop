@@ -1,0 +1,17 @@
+<Project>
+  <!-- Written by scripts/brands.mjs from brands/. Do not edit. -->
+  <PropertyGroup>
+    <BrandName>Al Ummah Now</BrandName>
+    <BrandPublisher>Al Ummah Now</BrandPublisher>
+    <BrandWindowsViewerExe>AlUmmahNow</BrandWindowsViewerExe>
+    <BrandWindowsStudioExe>AlUmmahNowStudio</BrandWindowsStudioExe>
+    <BrandLinuxViewerName>alummahnow</BrandLinuxViewerName>
+    <BrandLinuxStudioName>alummahnow-studio</BrandLinuxStudioName>
+    <BrandTvExe>AlUmmahNow.Tizen</BrandTvExe>
+    <BrandViewerDir></BrandViewerDir>
+    <BrandStudioDir></BrandStudioDir>
+    <BrandIconsDir>..\..\packaging\icons\</BrandIconsDir>
+    <BrandThemeDir>Theme\fanous\</BrandThemeDir>
+    <BrandTvManifest></BrandTvManifest>
+  </PropertyGroup>
+</Project>

@@ -80,8 +80,8 @@ public static class RowActions
 /// <summary>Where a video's pages are: its watch page (the short link), and its analytics in web Studio.</summary>
 public static class VideoLinks
 {
-    /// <summary>The site a short-link host opens (alummahnow.link → alummahnow.net).</summary>
-    public static string SiteHost(string shortLinkHost) => shortLinkHost == ShortLinks.QaHost ? "qa.alummahnow.net" : "alummahnow.net";
+    /// <summary>The site a short-link host opens (the brand's own).</summary>
+    public static string SiteHost(string shortLinkHost) => (shortLinkHost == ShortLinks.QaHost ? AppBrand.Current.Qa : AppBrand.Current.Production).Site;
 
     public static string? Watch(string videoId, string shortLinkHost, string language) => ShortLinks.Video(videoId, shortLinkHost, lang: language);
 

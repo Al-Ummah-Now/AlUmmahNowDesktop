@@ -12,6 +12,20 @@ namespace AlUmmahNow.App.Theme
     /// </summary>
     public static class Fanous
     {
+        /// <summary>The brand's theme, Light and Dark: the native registry's GTK stylesheets.</summary>
+        public const string NativeLight = "native-" + CoreBridge.AppBrand.Theme + ".css";
+        public const string NativeDark = "native-" + CoreBridge.AppBrand.Theme + "-dark.css";
+
+        private static readonly Lazy<Dictionary<string, uint>> Dark = new Lazy<Dictionary<string, uint>>(() => ReadXamlColors(File("Fanous.Colors.xaml"))["Default"]);
+
+        /// <summary>The theme's accent as it is on the night surfaces (Al Ummah Now's lantern gold), its light edge and its sheen; ARGB.</summary>
+        public static uint Accent => Dark.Value["FanousPrimaryColor"];
+        public static uint AccentEdge => Dark.Value["FanousPrimaryEdgeColor"];
+        public static uint AccentSheen => Dark.Value["FanousPrimarySheenColor"];
+
+        /// <summary>"#f4ae3a"</summary>
+        public static string Hex(uint argb) => $"#{argb & 0xFFFFFF:x6}";
+
         /// <summary>"Fanous.Colors.xaml", "Fanous.Tokens.xaml", "style.css" (light), "style-dark.css".</summary>
         public static string File(string name)
         {

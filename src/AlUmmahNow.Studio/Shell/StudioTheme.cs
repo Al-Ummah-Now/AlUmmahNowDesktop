@@ -14,11 +14,14 @@ public static class StudioTheme
     /// <summary>"Fanous.Colors.xaml", "Fanous.Tokens.xaml", "style.css", "style-dark.css".</summary>
     public static string Fanous(string file) => AlUmmahNow.App.Theme.Fanous.File(file);
 
-    /// <summary>The native registry's GTK stylesheet for Fawanees (colours and materials), Light or Dark.</summary>
-    public static string NativeGtk(bool dark) => AlUmmahNow.App.Theme.Fanous.File(dark ? "native-fawanees-dark.css" : "native-fawanees.css");
+    /// <summary>The native registry's GTK stylesheet for the brand's theme (colours and materials), Light or Dark.</summary>
+    public static string NativeGtk(bool dark) => AlUmmahNow.App.Theme.Fanous.File(dark ? AlUmmahNow.App.Theme.Fanous.NativeDark : AlUmmahNow.App.Theme.Fanous.NativeLight);
 
     /// <summary>The Studio's own styles: "Glass.xaml" (WinUI), "glass.css" (GTK).</summary>
-    public static string Studio(string file) => Text("studio/theme/" + file);
+    public static string Studio(string file) => Text("studio/theme/" + file)
+        .Replace("@ACCENT@", Hex(AlUmmahNow.App.Theme.Fanous.Accent)).Replace("@ACCENT_EDGE@", Hex(AlUmmahNow.App.Theme.Fanous.AccentEdge)).Replace("@ACCENT_SHEEN@", Hex(AlUmmahNow.App.Theme.Fanous.AccentSheen));
+
+    private static string Hex(uint argb) => AlUmmahNow.App.Theme.Fanous.Hex(argb);
 
     /// <summary>The lantern-string band (PNG, 1920×115, transparent), cropped from the Fawanees street art.</summary>
     public static Stream LanternString() => Open("studio/lantern-string.png");

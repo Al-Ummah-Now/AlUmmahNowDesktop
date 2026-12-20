@@ -1,6 +1,7 @@
 using AlUmmahNow.Updates.Views;
 using System.Reflection;
 using AlUmmahNow.Admin.Auth;
+using AlUmmahNow.Admin.Brands;
 #if DEMO_HOOKS
 using AlUmmahNow.Admin.Demo;
 #endif
@@ -56,22 +57,24 @@ public sealed partial class App : Application
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
         var demo = DemoHooks.Demo;
-        var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
+        var brands = Program.OpenBrands();
+        var brand = brands.Current;
+        var environment = AppEnvironment.Of(brand, AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault).Name == "prod");
         // CI keeps each scenario's log next to its result (artifact); demo data is canned text only.
         var dataRoot = demo
             ? Path.Combine(ResultPath is { } r ? Path.GetDirectoryName(Path.GetFullPath(r))! : Path.GetTempPath(), "admin-data-" + Path.GetFileNameWithoutExtension(ResultPath ?? Guid.NewGuid().ToString("N")))
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNowAdmin");
+            : brands.Folder;
         Log.AddSink(new FileLogSink(Path.Combine(dataRoot, "logs", "admin.log")));
         var log = Log.For("app");
         var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-        log.Info($"Al Ummah Now Admin {version} for Windows, environment {environment.Name}, core {CoreRuntime.VersionOrNone()}");
+        log.Info($"{AdminApp.Name} {version} for Windows, brand {brand.Id}, environment {environment.Name}, core {CoreRuntime.VersionOrNone()}");
 
         var settingsPath = Path.Combine(dataRoot, "settings.json");
         var settings = AdminSettings.Load(settingsPath);
         if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang == "ar" ? "ar" : "en";
         if (DemoHooks.Theme is { Length: > 0 } theme) settings.Theme = theme == "dark" ? "dark" : "light";
         settings.Save(settingsPath);
-        var localizer = new Localizer(settings.Language);
+        var localizer = new Localizer(settings.Language, brand: brand);
 #if DEMO_HOOKS
         // A review frame uses only Settings controls. The real Admin window always excludes screen capture.
         if (demo && DemoHooks.Scene == "crash-settings")
@@ -80,7 +83,7 @@ public sealed partial class App : Application
             return;
         }
 #endif
-        var userAgent = "AlUmmahNowAdminWindows/" + version;
+        var userAgent = AdminApp.Token + "Windows/" + version;
 
         IReviewService service;
         IPushRegistry registry;
@@ -100,7 +103,7 @@ public sealed partial class App : Application
         {
             // Native passkeys: the Windows security sheet over this window, modal to it.
             var passkeys = new PasskeyFlows(new NativePasskeyClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, environment.AuthIssuer, userAgent), new WindowsWebAuthn(() => _window?.Hwnd ?? IntPtr.Zero));
-            var auth = new CoreAdminAuth(environment.AuthIssuer, environment.AdminClientId, new DpapiSecureStore(Path.Combine(dataRoot, "secure")), new ShellBrowserLauncher(), passkeys);
+            var auth = new CoreAdminAuth(brand.Id, environment.AuthIssuer, environment.AdminClientId, new DpapiSecureStore(Path.Combine(dataRoot, "secure")), new ShellBrowserLauncher(), passkeys);
             _auth = auth;
             var api = new AdminApiReviewService(environment.AdminApi, environment.VideosApi, auth.AccessTokenAsync, userAgent,
                 fallbackAccount: () => auth.UserId == null ? null : new StaffProfile(auth.UserId, auth.DisplayName, Array.Empty<string>()));
@@ -111,6 +114,17 @@ public sealed partial class App : Application
 
         var identity = typeof(App).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "AdminPackageIdentity")?.Value;
         var pushConfig = new PushConfig(identity, WindowsPush.IsPackaged());
+        // Unregister while the token still works; if the server can't be told, retire
+        // this install id so the stale registration never reaches the next account.
+        async Task EndPushAsync()
+        {
+            if (_push != null && !await _push.StopAsync())
+            {
+                settings.InstallId = "win-" + Guid.NewGuid().ToString("N");
+                settings.Save(settingsPath);
+            }
+        }
+
         var context = new AdminContext
         {
             L = localizer,
@@ -128,15 +142,14 @@ public sealed partial class App : Application
                 if (_push != null) await _push.StartAsync(version);
                 if (_window != null) _window.ShowPushState(_push?.Message);
             },
-            BeforeSignOut = async () =>
+            BeforeSignOut = EndPushAsync,
+            Brands = brands,
+            // An alert of a brand that is not open could be taken for one of the brand that is: none comes while it is closed
+            OpenBrand = async id =>
             {
-                // Unregister while the token still works; if the server can't be told, retire
-                // this install id so the stale registration never reaches the next account.
-                if (_push != null && !await _push.StopAsync())
-                {
-                    settings.InstallId = "win-" + Guid.NewGuid().ToString("N");
-                    settings.Save(settingsPath);
-                }
+                if (id == brand.Id) return;
+                await EndPushAsync();
+                if (brands.Choose(id)) AppInstance.Restart("");
             },
         };
         context.PushMessage = pushConfig.CanRegister ? null : localizer["admin.push.off"];

@@ -1,37 +1,23 @@
 using System;
+using AlUmmahNow.CoreBridge;
 
 namespace AlUmmahNow.App.Services
 {
     public sealed class AppEnvironment
     {
-        public static readonly AppEnvironment Qa = new AppEnvironment(
-            "qa",
-            new Uri("https://videos.api.qa.alummahnow.net"),
-            new Uri("https://auth.qa.alummahnow.net"),
-            viewerClientId: "ce7de8a4-59dd-4682-ab4d-105399105294",
-            studioClientId: "29b4792a-caad-4814-a83f-4337bc6a1aeb",
-            adminClientId: "306b6f10-d9f0-4609-84a1-23c92da978e9",
-            adminApi: new Uri("https://admin.api.qa.alummahnow.net"));
+        /// <summary>Of the brand this app is built for.</summary>
+        public static readonly AppEnvironment Qa = Of(AppBrand.Current, production: false);
+        public static readonly AppEnvironment Production = Of(AppBrand.Current, production: true);
 
-        public static readonly AppEnvironment Production = new AppEnvironment(
-            "prod",
-            new Uri("https://videos.api.alummahnow.net"),
-            new Uri("https://auth.alummahnow.net"),
-            viewerClientId: "f97abe68-ef61-41b6-bf08-d86650cc7cb3",
-            studioClientId: "950e2b3b-6353-4472-affe-7c1f57f4e6a4",
-            adminClientId: "288b80b9-ecc6-4927-8b5a-bded5aa00e55",
-            adminApi: new Uri("https://admin.api.alummahnow.net"));
-
-        private AppEnvironment(string name, Uri videosApi, Uri authIssuer, string viewerClientId, string studioClientId, string adminClientId, Uri adminApi)
+        private AppEnvironment(string name, BrandHosts hosts)
         {
             Name = name;
-            VideosApi = videosApi;
-            AuthIssuer = authIssuer;
-            ViewerClientId = viewerClientId;
-            StudioClientId = studioClientId;
-            AdminClientId = adminClientId;
-            AdminApi = adminApi;
+            Hosts = hosts;
         }
+
+        /// <summary>An environment of a brand: Admin opens any of them.</summary>
+        public static AppEnvironment Of(BrandInfo brand, bool production) =>
+            production ? new AppEnvironment("prod", brand.Production) : new AppEnvironment("qa", brand.Qa);
 
         /// <summary>
         /// Production for every tagged release, preview or full (AunProd=true); QA for local, dev and CI builds.
@@ -44,24 +30,28 @@ namespace AlUmmahNow.App.Services
 #endif
 
         public string Name { get; }
+        public BrandHosts Hosts { get; }
 
         /// <summary>The short-link host whose links open this environment's site.</summary>
-        public string ShortLinkHost => Name == "prod" ? CoreBridge.ShortLinks.ProdHost : CoreBridge.ShortLinks.QaHost;
-        public Uri VideosApi { get; }
+        public string ShortLinkHost => Hosts.ShortLinks;
+        public Uri VideosApi => Hosts.VideosApi;
 
-        /// <summary>The videos site (videos.alummahnow.net, videos.qa.alummahnow.net): its pages, such as Upgrade.</summary>
-        public Uri Site => new Uri("https://" + VideosApi.Host.Replace("videos.api.", "videos.") + "/");
-        public Uri AuthIssuer { get; }
+        /// <summary>The videos site: its pages, such as Upgrade.</summary>
+        public Uri Site => Hosts.Web;
+
+        /// <summary>Where Studio opens help, watch and channel pages.</summary>
+        public string StudioPages => Hosts.StudioPages;
+        public Uri AuthIssuer => Hosts.Auth;
 
         /// <summary>Public PKCE clients registered in the auth server (no secret).</summary>
-        public string ViewerClientId { get; }
-        public string StudioClientId { get; }
+        public string ViewerClientId => Hosts.ViewerClient;
+        public string StudioClientId => Hosts.StudioClient;
 
-        /// <summary>"Admin (Windows)" (Auth migration 0038): redirect alummahnow-admin://auth/callback.</summary>
-        public string AdminClientId { get; }
+        /// <summary>"Admin (Windows)" (Auth migration 0038).</summary>
+        public string AdminClientId => Hosts.AdminClient;
 
         /// <summary>admin-api, where the review queue lives.</summary>
-        public Uri AdminApi { get; }
+        public Uri AdminApi => Hosts.AdminApi;
 
         /// <summary>Picks the environment from AUN_ENV; unset means the build default.</summary>
         public static AppEnvironment Resolve(string? value, AppEnvironment buildDefault) =>

@@ -1,0 +1,26 @@
+{
+  "shortName": { "en": "Test Brand", "ar": "علامة اختبار" },
+  "arabicGender": "feminine",
+  "token": "TestBrand",
+  "publisher": "Test Brand",
+  "maintainer": "Test Brand <hello@testbrand.test>",
+  "homepage": "https://testbrand.test",
+  "theme": "zujaj",
+  "background": "#1D1B3A",
+  "tvAccent": "#3FB6A8",
+  "generatedIcons": "#3FB6A8",
+  "clients": {
+    "production": { "viewer": "00000000-0000-4000-8000-000000000001", "studio": "00000000-0000-4000-8000-000000000002", "admin": "00000000-0000-4000-8000-000000000003" },
+    "qa": { "viewer": "00000000-0000-4000-8000-000000000011", "studio": "00000000-0000-4000-8000-000000000012", "admin": "00000000-0000-4000-8000-000000000013" }
+  },
+  "windows": {
+    "publisherId": "CN=TestBrandDev",
+    "viewer": { "exe": "TestBrand", "dataFolder": "TestBrand", "upgradeCode": "00000000-0000-4000-8000-0000000000A1" },
+    "studio": { "exe": "TestBrandStudio", "dataFolder": "TestBrandStudio", "upgradeCode": "00000000-0000-4000-8000-0000000000A2" }
+  },
+  "linux": {
+    "secretSchema": "test.testbrand.Tokens",
+    "viewer": { "name": "testbrand", "description": "Test Brand - watch videos" },
+    "studio": { "name": "testbrand-studio", "description": "Test Brand Studio - upload and manage your channel's videos" }
+  }
+}

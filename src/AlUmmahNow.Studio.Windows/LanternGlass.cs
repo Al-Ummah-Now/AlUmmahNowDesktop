@@ -26,8 +26,13 @@ internal static class LanternGlass
     public static readonly Color NightTop = Color.FromArgb(0xFF, 0x0B, 0x1D, 0x2A);
     public static readonly Color OnNight = Color.FromArgb(0xFF, 0xF7, 0xF1, 0xE8);
     public static readonly Color OnNightMuted = Color.FromArgb(0xFF, 0xC9, 0xD5, 0xDA);
-    public static readonly Color Gold = Color.FromArgb(0xFF, 0xF4, 0xAE, 0x3A);
-    public static readonly Color GoldEdge = Color.FromArgb(0xFF, 0xFF, 0xD9, 0x8A);
+    public static readonly Color Gold = Of(AlUmmahNow.App.Theme.Fanous.Accent);
+    public static readonly Color GoldEdge = Of(AlUmmahNow.App.Theme.Fanous.AccentEdge);
+
+    /// <summary>The theme's accent (gold in Fawanees) at an alpha.</summary>
+    public static Color GoldAt(byte alpha) => Color.FromArgb(alpha, Gold.R, Gold.G, Gold.B);
+
+    private static Color Of(uint argb) => Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
 
     /// <summary>Loads the Fawanees colours and the Studio brushes into the application resources.</summary>
     public static void Apply(Application app)
@@ -729,8 +734,8 @@ internal static class LanternGlass
         {
             // New stops: a radial gradient is not drawn again for another color of one
             stage.GradientStops.Clear();
-            stage.GradientStops.Add(new GradientStop { Color = high ? Colors.Transparent : Color.FromArgb(0x26, 0xF4, 0xAE, 0x3A), Offset = 0 });
-            stage.GradientStops.Add(new GradientStop { Color = high ? Colors.Transparent : Color.FromArgb(0x00, 0xF4, 0xAE, 0x3A), Offset = 1 });
+            stage.GradientStops.Add(new GradientStop { Color = high ? Colors.Transparent : GoldAt(0x26), Offset = 0 });
+            stage.GradientStops.Add(new GradientStop { Color = high ? Colors.Transparent : GoldAt(0x00), Offset = 1 });
         });
         return stage;
     }

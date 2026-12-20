@@ -363,7 +363,7 @@ internal sealed class UploadPage
             CornerRadius = new CornerRadius(36),
             BorderThickness = new Thickness(2),
             BorderBrush = LanternGlass.Brush(LanternGlass.GoldEdge, HighContrastRole.Text),
-            Background = LanternGlass.Brush(global::Windows.UI.Color.FromArgb(0x33, 0xF4, 0xAE, 0x3A), HighContrastRole.Window),
+            Background = LanternGlass.Brush(LanternGlass.GoldAt(0x33), HighContrastRole.Window),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(14, 0, 0, 0),
             Child = new FontIcon { Glyph = "\uE898", FontSize = 30, Foreground = LanternGlass.Brush(LanternGlass.Gold, HighContrastRole.Highlight) },

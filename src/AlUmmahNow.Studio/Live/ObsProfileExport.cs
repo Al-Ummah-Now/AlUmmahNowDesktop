@@ -5,6 +5,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 using Microsoft.Win32.SafeHandles;
 
@@ -19,7 +20,7 @@ public static class ObsProfileExport
 {
     public const string HiddenKeyMask = "••••••••••••••••";
     public const string InlineSecretMask = "••••••••";
-    private const string BaseProfilePrefix = "Al Ummah Now";
+    private const string BaseProfilePrefix = AppBrand.Name;
     private const int MaxProfileFolderChars = 64;
     private const int MaxUniqueCollisionAttempts = 999;
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);

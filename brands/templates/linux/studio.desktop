@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Studio
+Name[ar]=الاستوديو
+X-GNOME-FullName={{NAME}} Studio
+X-GNOME-FullName[ar]=استوديو {{NAME_AR}}
+Exec={{LINUX_STUDIO_NAME}}
+Icon={{LINUX_STUDIO_ID}}
+Categories=AudioVideo;Video;AudioVideoEditing;
+Terminal=false

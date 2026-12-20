@@ -1,3 +1,4 @@
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 
 namespace AlUmmahNow.Studio.YoutubeImport;
@@ -164,7 +165,7 @@ public static class ImportWizard
     public static string ImportErrorKey(string? code) => code == "youtube_not_connected" ? "import_disconnected" : "import_failed";
 
     /// <summary>The line a creator pastes into a YouTube description (shared linkBackLine).</summary>
-    public static string LinkBackLine(string url, string language) => language == "ar" ? "شاهده أيضًا على الأمة الآن: " + url : "Also on Al Ummah Now: " + url;
+    public static string LinkBackLine(string url, string language) => language == "ar" ? "شاهده أيضًا على " + AppBrand.Current.NameAr + ": " + url : "Also on " + AppBrand.Current.NameEn + ": " + url;
 
     /// <summary>?error= of Google's redirect, as a key of studio.youtube.errors (unknown codes read as failed).</summary>
     public static string? ConnectErrorKey(string? code) => string.IsNullOrEmpty(code) ? null : code is "youtube_denied" or "youtube_no_channel" ? code : "failed";

@@ -9,7 +9,8 @@
   <ItemGroup>
     <!-- Lantern Glass: the owner's lantern-string art and the Fawanees tokens (scripts/sync-fanous.sh). -->
     <EmbeddedResource Include="Assets\lantern-string.png" LogicalName="studio/lantern-string.png" />
-    <EmbeddedResource Include="Assets\app-icon.png" LogicalName="studio/app-icon.png" />
+    <EmbeddedResource Include="Assets\app-icon.png" LogicalName="studio/app-icon.png" Condition="'$(BrandStudioDir)' == ''" />
+    <EmbeddedResource Include="$(BrandStudioDir)app-icon.png" LogicalName="studio/app-icon.png" Condition="'$(BrandStudioDir)' != ''" />
     <EmbeddedResource Include="Theme\*.xaml" LogicalName="studio/theme/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Theme\*.css" LogicalName="studio/theme/%(Filename)%(Extension)" />
     <!-- Customization → Design's preview: the web theme library's roles, parts and built-in packages (tools/theme-data.mjs). -->

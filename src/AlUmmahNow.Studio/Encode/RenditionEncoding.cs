@@ -1,4 +1,5 @@
 using System.Globalization;
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Engines;
 
@@ -87,8 +88,8 @@ public sealed class LocalRenditionJob
         _api = api;
     }
 
-    /// <summary>"Al Ummah Now Studio 1.2.3 (Linux)", sent as <c>encoder</c>.</summary>
-    public string EncoderName { get; set; } = "Al Ummah Now Studio";
+    /// <summary>"… Studio 1.2.3 (Linux)", sent as <c>encoder</c>.</summary>
+    public string EncoderName { get; set; } = AppBrand.Name + " Studio";
 
     /// <summary>Lets tests replace the uploader's file reads and retry pauses.</summary>
     public Action<RenditionUploader>? ConfigureUploader { get; set; }

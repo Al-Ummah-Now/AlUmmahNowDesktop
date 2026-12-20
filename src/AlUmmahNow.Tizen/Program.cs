@@ -10,6 +10,7 @@ using AlUmmahNow.App.Media;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.Services;
 using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Temporary;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
@@ -21,9 +22,16 @@ namespace AlUmmahNow.TizenTv
     {
         private const int ScreenWidth = 1920, Margin = 96, CardWidth = 400, CardHeight = 225, CardGap = 32, RowHeight = 400, TopInset = 120;
 
-        private static readonly Color Night = new Color(9f / 255, 48f / 255, 65f / 255, 1);
-        private static readonly Color Lantern = new Color(1, 160f / 255, 55f / 255, 1);
+        private static readonly Color Night = Of(AppBrand.Background);
+        private static readonly Color Lantern = Of(AppBrand.TvAccent);
         private static readonly Color Text = new Color(247f / 255, 241f / 255, 232f / 255, 1);
+
+        /// <summary>A brand's "#RRGGBB".</summary>
+        private static Color Of(string hex)
+        {
+            var v = Convert.ToInt32(hex.Substring(1), 16);
+            return new Color(((v >> 16) & 255) / 255f, ((v >> 8) & 255) / 255f, (v & 255) / 255f, 1);
+        }
 
         private Localizer _localizer = null!;
         private Navigator _navigator = null!;

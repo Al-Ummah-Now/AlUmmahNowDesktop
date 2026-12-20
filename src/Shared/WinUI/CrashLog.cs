@@ -15,13 +15,14 @@ internal static class CrashLog
 
     public static string? Path => _path;
 
-    /// <param name="dataFolder">The app's folder under %LOCALAPPDATA% (AlUmmahNow, AlUmmahNowStudio).</param>
-    public static void Start(string product, string dataFolder)
+    /// <param name="dataFolder">The app's folder under %LOCALAPPDATA%, or a full path.</param>
+    /// <param name="language">The report's language before one is chosen.</param>
+    public static void Start(string product, string dataFolder, string language = "ar")
     {
         var root = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), dataFolder);
         _path = System.IO.Path.Combine(root, "logs", "crash.log");
         _reports = DesktopCrashReports.Start(product, UpdateText.VersionOf(typeof(CrashLog).Assembly),
-            root, System.IO.Path.Combine(root, "settings.json"), dataFolder == "AlUmmahNowAdmin" ? "en" : "ar");
+            root, System.IO.Path.Combine(root, "settings.json"), language);
         // Any thread, before or after the window: the last word of a process that ends
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Write("unhandled" + (e.IsTerminating ? " (ending)" : ""), e.ExceptionObject?.ToString());
     }

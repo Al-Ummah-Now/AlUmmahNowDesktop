@@ -1,3 +1,4 @@
+using AlUmmahNow.Admin.Brands;
 using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -11,13 +12,17 @@ namespace AlUmmahNow.Admin.WindowsApp;
 /// </summary>
 public static class Program
 {
+    /// <summary>The brands, and the one that was open last.</summary>
+    internal static AdminBrands OpenBrands() =>
+        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AdminApp.DataFolder), AdminBrands.Offered);
+
     [STAThread]
     private static int Main(string[] args)
     {
-        CrashLog.Start("Al Ummah Now Admin", "AlUmmahNowAdmin");
+        CrashLog.Start(AdminApp.Name, OpenBrands().Folder, "en");
         Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
-        var current = AppInstance.FindOrRegisterForKey("al-ummah-now-admin");
+        var current = AppInstance.FindOrRegisterForKey(AdminApp.InstanceKey);
         if (!current.IsCurrent)
         {
             var activation = AppInstance.GetCurrent().GetActivatedEventArgs();

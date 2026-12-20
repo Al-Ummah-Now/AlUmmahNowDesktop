@@ -44,14 +44,14 @@ using AlUmmahNow.Studio.YoutubeImport;
 string XdgDir(string variable, string fallback)
 {
     var value = Environment.GetEnvironmentVariable(variable);
-    return Path.Combine(string.IsNullOrEmpty(value) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), fallback) : value, "alummahnow-studio");
+    return Path.Combine(string.IsNullOrEmpty(value) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), fallback) : value, AppBrand.LinuxStudioName);
 }
 
 var configDir = XdgDir("XDG_CONFIG_HOME", ".config");
 var stateDir = XdgDir("XDG_STATE_HOME", Path.Combine(".local", "state"));
 var dataDir = XdgDir("XDG_DATA_HOME", Path.Combine(".local", "share"));
 var version = UpdateText.VersionOf(System.Reflection.Assembly.GetExecutingAssembly());
-var crashReports = DesktopCrashReports.Start("Al Ummah Now Studio", version, stateDir, Path.Combine(configDir, "settings.json"), "ar");
+var crashReports = DesktopCrashReports.Start(AppBrand.Name + " Studio", version, stateDir, Path.Combine(configDir, "settings.json"), "ar");
 // GirCore catches exceptions from GTK callbacks before they reach AppDomain.
 GLib.UnhandledException.SetHandler(exception =>
 {
@@ -77,7 +77,7 @@ var exitAfter = DemoHooks.ExitAfter;
 var demo = DemoHooks.Demo;
 
 var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
-log.Info($"Al Ummah Now Studio {version} for Linux, environment {environment.Name}, core {CoreRuntime.VersionOrNone()}");
+log.Info($"{AppBrand.Name} Studio {version} for Linux, environment {environment.Name}, core {CoreRuntime.VersionOrNone()}");
 
 var settingsStore = new SettingsStore(Path.Combine(configDir, "settings.json"));
 var settings = settingsStore.Load();
@@ -87,7 +87,7 @@ if (DemoHooks.Theme is "dark" or "light") settings.Theme = DemoHooks.Theme == "l
 // The saved language (Settings), Arabic by default; CI and screenshots force one with AUN_LANG.
 var localizer = new Localizer(DemoHooks.Language is { Length: > 0 } lang ? lang : settings.Language);
 
-var userAgent = "AlUmmahNowStudioLinux/" + version;
+var userAgent = AppBrand.Token + "StudioLinux/" + version;
 // Opt-in usage diagnostics (Settings → Diagnostics); demo mode never reports.
 var telemetry = demo ? NullTelemetryService.Instance
     : CoreTelemetryService.Start(environment.VideosApi, userAgent, version, localizer.Language, Path.Combine(stateDir, "telemetry.json"), settings.TelemetryEnabled);
@@ -174,7 +174,7 @@ if (demo)
 else
 #endif
 {
-    var core = new CoreStudioAccounts(environment.AuthIssuer, environment.StudioClientId, new LibSecretStore("alummahnow-studio"), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
+    var core = new CoreStudioAccounts(environment.AuthIssuer, environment.StudioClientId, new LibSecretStore(AppBrand.LinuxStudioName), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
     accounts = core;
     var coreTransport = new CoreApiTransport(core, environment.VideosApi, userAgent, () => localizer.Language);
     transport = coreTransport;
@@ -224,7 +224,7 @@ else
 {
     var packaging = new CoreRenditionPackaging();
     var rungEncoder = new GStreamerRungEncoder();
-    preEncoder = new PreEncodeCoordinator(() => new LocalRenditionJob(probe, rungEncoder, packaging, renditionsApi) { EncoderName = $"Al Ummah Now Studio {version} (Linux)" }, Path.Combine(stateDir, "renditions"));
+    preEncoder = new PreEncodeCoordinator(() => new LocalRenditionJob(probe, rungEncoder, packaging, renditionsApi) { EncoderName = $"{AppBrand.Name} Studio {version} (Linux)" }, Path.Combine(stateDir, "renditions"));
 }
 
 var api = new StudioApiClient(transport);
@@ -242,7 +242,7 @@ var updateInstall = demo ? UpdateInstall.Development : UpdateInstalls.OnLinux(Up
 
 // Arabic text in Noto Sans Arabic, before GTK draws any (#190).
 AlUmmahNow.Updates.Views.ArabicFont.Apply();
-var app = Adw.Application.New("net.alummahnow.Studio", Gio.ApplicationFlags.NonUnique);
+var app = Adw.Application.New(AppBrand.LinuxStudioId, Gio.ApplicationFlags.NonUnique);
 var exitCode = 0;
 
 app.OnActivate += (_, _) =>
@@ -332,7 +332,7 @@ app.OnActivate += (_, _) =>
     // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
     var pages = new StudioPages(shell, analyticsVm, tabName);
     var browser = new ShellBrowserLauncher();
-    var webHost = environment.Name == "prod" ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+    var webHost = environment.StudioPages;
     // Demo frames never open the browser (Google's consent, the channel page): the page waits as it would.
     Action<Uri> openBrowser = demo ? _ => { } : browser.Open;
     var youtubeVm = new YoutubeImportViewModel(shell, youtubeApi, youtubeUploads, openBrowser, () => localizer.Language, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
@@ -428,7 +428,7 @@ app.OnActivate += (_, _) =>
     var social = new SocialPage(localizer, socialVm, window.Window, lang =>
     {
         // Never a production page from a demo or QA build
-        var host = environment.Name == "prod" && !demo ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+        var host = (demo ? AppEnvironment.Qa : environment).StudioPages;
         if (!demo) browser.Open(new Uri(host + "/" + lang + "/help/social"));
     }, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     var siteVm = new SiteViewModel(shell, siteApi, environment.Name)
@@ -452,7 +452,7 @@ app.OnActivate += (_, _) =>
     liveVm.OpenWatchPage = stream =>
     {
         // Never a production page from a demo or QA build
-        var host = environment.Name == "prod" && !demo ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+        var host = (demo ? AppEnvironment.Qa : environment).StudioPages;
         if (!demo) browser.Open(LivePlan.WatchUri(host, localizer.Language, stream.Id));
     };
     liveVm.OpenVideo = id =>

@@ -874,7 +874,7 @@ internal sealed class TimelinePage
         var sound = LanternGlass.Down(global::Windows.UI.Color.FromArgb(0xFF, 0x8E, 0x6C, 0x53), global::Windows.UI.Color.FromArgb(0xFF, 0x6B, 0x4F, 0x3C));
         var bars = LanternGlass.Brush(global::Windows.UI.Color.FromArgb(0xD9, 0xF5, 0xCF, 0x92), HighContrastRole.Text);
         var onFill = LanternGlass.Brush(LanternGlass.OnNight, HighContrastRole.Text);
-        var edge = LanternGlass.Brush(global::Windows.UI.Color.FromArgb(0x73, 0xFF, 0xD9, 0x8A), HighContrastRole.Text);
+        var edge = LanternGlass.Brush(global::Windows.UI.Color.FromArgb(0x73, LanternGlass.GoldEdge.R, LanternGlass.GoldEdge.G, LanternGlass.GoldEdge.B), HighContrastRole.Text);
         var glowEdge = LanternGlass.Brush(LanternGlass.GoldEdge, HighContrastRole.Highlight);
         var gold = LanternGlass.Brush(LanternGlass.Gold, HighContrastRole.Highlight);
         foreach (var c in _vm.Clips)
@@ -901,7 +901,7 @@ internal sealed class TimelinePage
         var px = v.ToX(_vm.PlayheadMs);
         const double under = TimelineRuler.LabelRoom;
         var below = Math.Max(0, Lanes[^1].Bottom + 2 - under);
-        var glow = new Rectangle { Width = 8, Height = below, Fill = LanternGlass.Brush(global::Windows.UI.Color.FromArgb(0x40, 0xF4, 0xAE, 0x3A), HighContrastRole.None) };
+        var glow = new Rectangle { Width = 8, Height = below, Fill = LanternGlass.Brush(LanternGlass.GoldAt(0x40), HighContrastRole.None) };
         Canvas.SetLeft(glow, px - 4);
         Canvas.SetTop(glow, under);
         _canvas.Children.Add(glow);

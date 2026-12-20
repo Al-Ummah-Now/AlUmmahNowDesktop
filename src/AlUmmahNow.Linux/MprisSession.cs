@@ -1,3 +1,4 @@
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using System.Globalization;
 using AlUmmahNow.App.Media;
@@ -40,7 +41,7 @@ public sealed class MprisSession : IMediaSession, IPathMethodHandler
             var connection = new DBusConnection(address);
             await connection.ConnectAsync();
             connection.AddMethodHandler(this);
-            await connection.RequestNameAsync("org.mpris.MediaPlayer2.alummahnow", RequestNameOptions.None);
+            await connection.RequestNameAsync("org.mpris.MediaPlayer2." + AppBrand.LinuxViewerName, RequestNameOptions.None);
             _connection = connection;
             Log.For("mpris").Info("registered");
         }
@@ -168,8 +169,8 @@ public sealed class MprisSession : IMediaSession, IPathMethodHandler
         ["CanQuit"] = false,
         ["CanRaise"] = false,
         ["HasTrackList"] = false,
-        ["Identity"] = "Al Ummah Now",
-        ["DesktopEntry"] = "net.alummahnow.AlUmmahNow",
+        ["Identity"] = AppBrand.Name,
+        ["DesktopEntry"] = AppBrand.LinuxViewerId,
         ["SupportedUriSchemes"] = new Array<string>(),
         ["SupportedMimeTypes"] = new Array<string>(),
     };

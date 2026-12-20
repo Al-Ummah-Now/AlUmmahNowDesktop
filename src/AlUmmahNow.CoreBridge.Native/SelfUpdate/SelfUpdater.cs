@@ -92,7 +92,7 @@ public sealed class SelfUpdater : ISelfUpdate
 #endif
 
     /// <summary>Where a release's manifest is. From the tag alone: no address is taken from an answer.</summary>
-    internal static string ManifestUrl(string tag) => $"https://github.com/Al-Ummah-Now/{CoreUpdateChecker.Repo}/releases/download/{Uri.EscapeDataString(tag)}/app-release.json";
+    internal static string ManifestUrl(string tag) => $"https://github.com/{AppBrand.UpdateOwner}/{CoreUpdateChecker.Repo}/releases/download/{Uri.EscapeDataString(tag)}/app-release.json";
 
     public async Task<VerifiedUpdate> VerifyAsync(string tag, string version, CancellationToken cancellationToken = default)
     {

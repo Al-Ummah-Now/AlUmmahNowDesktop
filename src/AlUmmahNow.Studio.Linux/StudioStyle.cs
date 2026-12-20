@@ -72,7 +72,7 @@ public static class StudioStyle
     {
         try
         {
-            var dir = Path.Combine(Environment.GetEnvironmentVariable("XDG_CACHE_HOME") is { Length: > 0 } c ? c : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache"), "alummahnow-studio");
+            var dir = Path.Combine(Environment.GetEnvironmentVariable("XDG_CACHE_HOME") is { Length: > 0 } c ? c : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache"), AlUmmahNow.CoreBridge.AppBrand.LinuxStudioName);
             Directory.CreateDirectory(dir);
             var path = Path.Combine(dir, "lantern-string.png");
             using (var source = StudioTheme.LanternString())

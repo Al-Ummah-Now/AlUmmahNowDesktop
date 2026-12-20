@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Reflection;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 
 namespace AlUmmahNow.App.Updates
@@ -118,7 +119,7 @@ namespace AlUmmahNow.App.Updates
         /// <summary>The app's icon (PNG).</summary>
         public static Stream Icon(UpdateApp app)
         {
-            var name = "icons/net.alummahnow." + (app == UpdateApp.Studio ? "Studio" : "AlUmmahNow") + ".png";
+            var name = "icons/" + (app == UpdateApp.Studio ? AppBrand.LinuxStudioId : AppBrand.LinuxViewerId) + ".png";
             return typeof(UpdateText).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException("missing resource " + name);
         }
 

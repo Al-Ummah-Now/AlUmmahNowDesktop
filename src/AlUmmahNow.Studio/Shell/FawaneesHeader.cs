@@ -57,6 +57,9 @@ public sealed record FawaneesHeader(
     Rgba SearchFocus,
     double SearchRadius)
 {
+    /// <summary>The brand's theme; Al Ummah Now's is Fawanees.</summary>
+    private static readonly FanousThemeId Brand = FanousThemes.FromSite(AlUmmahNow.CoreBridge.AppBrand.Theme);
+
     /// <summary>
     /// The web header search (<c>.ah-search</c>, apps/web/src/theme/system.css): a 40 px pill
     /// (<c>border-radius: var(--r-pill)</c>) with a 1 px inset nav-search-border, text 15 px with 16 px
@@ -75,7 +78,7 @@ public sealed record FawaneesHeader(
     /// <summary>The header for Dark (<c>dark: true</c>) or Light, from the shared native registry (FanousThemes).</summary>
     public static FawaneesHeader For(bool dark)
     {
-        var mode = FanousThemes.Get(FanousThemeId.Fawanees).Mode(dark);
+        var mode = FanousThemes.Get(Brand).Mode(dark);
         var parts = mode.Parts;
         // The header material is one 90° linear layer: nav-bg, the gold-tinted middle, nav-bg.
         var stops = mode.Material.Header[0].Stops;
@@ -96,13 +99,13 @@ public sealed record FawaneesHeader(
             R(parts.NavSearchText),
             R(parts.NavSearchPlaceholder),
             R(parts.UploadFocus),
-            FanousThemes.Get(FanousThemeId.Fawanees).Radius.Pill);
+            FanousThemes.Get(Brand).Radius.Pill);
     }
 
     /// <summary>The Fawanees page (the registry's page material: one solid colour since AlUmmahNow#1596).</summary>
     public static Rgba Page(bool dark)
     {
-        var page = FanousThemes.Get(FanousThemeId.Fawanees).Mode(dark).Material.Page;
+        var page = FanousThemes.Get(Brand).Mode(dark).Material.Page;
         var fill = page[page.Length - 1];
         var c = fill.Kind == FanousFillKind.Solid ? fill.Color : fill.Stops[0].Color;
         return new Rgba(c.R, c.G, c.B, c.Alpha);

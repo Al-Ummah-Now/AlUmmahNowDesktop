@@ -1,0 +1,29 @@
+{
+  "shortName": { "en": "Ummah Now", "ar": "الأمة الآن" },
+  "arabicGender": "feminine",
+  "token": "AlUmmahNow",
+  "publisher": "Al Ummah Now",
+  "maintainer": "Al Ummah Now (https://github.com/Al-Ummah-Now/AlUmmahNowDesktop)",
+  "homepage": "https://alummahnow.net",
+  "theme": "fawanees",
+  "background": "#093041",
+  "tvAccent": "#FFA037",
+  "site": { "production": "alummahnow.net", "qa": "qa.alummahnow.net" },
+  "studioPages": { "production": "https://alummahnow.com", "qa": "https://qa.alummahnow.com" },
+  "channelSites": { "domain": "alummahnow.org", "qaTest": "qa-sites.alummahnow.com", "stageTest": "stage-sites.alummahnow.com" },
+  "updates": { "owner": "Al-Ummah-Now", "repo": "AlUmmahNowDesktop" },
+  "clients": {
+    "production": { "viewer": "f97abe68-ef61-41b6-bf08-d86650cc7cb3", "studio": "950e2b3b-6353-4472-affe-7c1f57f4e6a4", "admin": "288b80b9-ecc6-4927-8b5a-bded5aa00e55" },
+    "qa": { "viewer": "ce7de8a4-59dd-4682-ab4d-105399105294", "studio": "29b4792a-caad-4814-a83f-4337bc6a1aeb", "admin": "306b6f10-d9f0-4609-84a1-23c92da978e9" }
+  },
+  "windows": {
+    "publisherId": "CN=AlUmmahNowDev",
+    "viewer": { "exe": "AlUmmahNow", "dataFolder": "AlUmmahNow", "upgradeCode": "0DAC7B41-DEF7-4BCA-B1D5-AF7683E1D605" },
+    "studio": { "exe": "AlUmmahNowStudio", "dataFolder": "AlUmmahNowStudio", "upgradeCode": "174DD000-F5DA-4A3E-944A-13F95EFA96C0" }
+  },
+  "linux": {
+    "secretSchema": "net.alummahnow.Tokens",
+    "viewer": { "name": "alummahnow", "description": "Al Ummah Now - watch Islamic videos" },
+    "studio": { "name": "alummahnow-studio", "description": "Al Ummah Now Studio - upload and manage your channel's videos" }
+  }
+}

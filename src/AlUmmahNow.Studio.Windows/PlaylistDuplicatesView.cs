@@ -171,7 +171,7 @@ internal sealed class PlaylistDuplicatesView
                     CornerRadius = new CornerRadius(12),
                     Padding = new Thickness(10, 4, 10, 4),
                     BorderThickness = new Thickness(0),
-                    Background = LanternGlass.Brush(global::Windows.UI.Color.FromArgb(44, 0xF4, 0xAE, 0x3A), HighContrastRole.Highlight),
+                    Background = LanternGlass.Brush(LanternGlass.GoldAt(44), HighContrastRole.Highlight),
                     VerticalAlignment = VerticalAlignment.Center,
                     Child = keptRow,
                 };

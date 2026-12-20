@@ -92,10 +92,12 @@ namespace AlUmmahNow.CoreBridge.Studio
         /// <summary>The test-domain suffix own domains must end in on QA and stage; none in production.</summary>
         public static string? TestDomainSuffix(string environment) => environment switch
         {
-            "qa" => "qa-sites.alummahnow.com",
-            "stage" => "stage-sites.alummahnow.com",
+            "qa" => TestSites(AppBrand.QaTestSites),
+            "stage" => TestSites(AppBrand.StageTestSites),
             _ => null,
         };
+
+        private static string? TestSites(string suffix) => suffix.Length == 0 ? null : suffix;
 
         private static bool Within(string? value, int max) => value != null && value.Length <= max;
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Turns store/microsoft/<app>/<language>/ into Partner Center baseListing fields.
+"""Turns store/microsoft/<app>/<language>/ into Partner Center baseListing fields. Another brand (AUN_BRAND) has its own
+listing in brands/<brand>/store/microsoft: it must stand on its own, so nothing is copied from this one.
 
 Usage: store-listing.py viewer|studio [out.json]   (stdout when no file; the file is always UTF-8)
 
@@ -14,7 +15,9 @@ import os
 import pathlib
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent / "store" / "microsoft"
+REPO = pathlib.Path(__file__).resolve().parent.parent
+BRAND = os.environ.get("AUN_BRAND") or "default"
+ROOT = (REPO if BRAND == "default" else REPO / "brands" / BRAND) / "store" / "microsoft"
 TEXT = {"title": "title.txt", "description": "description.txt", "shortDescription": "short-description.txt", "releaseNotes": "release-notes.txt"}
 LISTS = {"features": "features.txt", "keywords": "keywords.txt"}
 

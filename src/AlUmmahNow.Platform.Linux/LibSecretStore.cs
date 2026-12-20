@@ -27,7 +27,7 @@ public sealed class LibSecretStore : ISecureStore
         var attributes = g_hash_table_new(StrHash, StrEqual);
         // A value of 0 is SECRET_SCHEMA_ATTRIBUTE_STRING.
         g_hash_table_insert(attributes, StaticString("app"), IntPtr.Zero);
-        _schema = secret_schema_newv("net.alummahnow.Tokens", SchemaFlagsNone, attributes);
+        _schema = secret_schema_newv(AppBrand.LinuxSecretSchema, SchemaFlagsNone, attributes);
         g_hash_table_unref(attributes);
     }
 
@@ -75,7 +75,7 @@ public sealed class LibSecretStore : ISecureStore
     private void WriteAll(Dictionary<string, string> values)
     {
         var attributes = Attributes();
-        var ok = secret_password_storev_sync(_schema, attributes, IntPtr.Zero, "Al Ummah Now sign-in", JsonSerializer.Serialize(values), IntPtr.Zero, out var error);
+        var ok = secret_password_storev_sync(_schema, attributes, IntPtr.Zero, AppBrand.Name + " sign-in", JsonSerializer.Serialize(values), IntPtr.Zero, out var error);
         g_hash_table_unref(attributes);
         ThrowIfError(error);
         if (!ok) throw new IOException("The keyring refused the item");

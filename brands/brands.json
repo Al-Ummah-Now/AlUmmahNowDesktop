@@ -1,0 +1,159 @@
+{
+  "$schema": "./brands.schema.json",
+  "version": 1,
+  "qaAppIdSuffix": ".qa",
+  "sharedApps": {
+    "apple": {
+      "admin": "net.alummahnow.admin",
+      "adminMac": "net.alummahnow.admin.mac"
+    },
+    "android": {
+      "admin": "net.alummahnow.admin"
+    },
+    "windows": {
+      "admin": "AlUmmahNow.Admin",
+      "tools": "AlUmmahNow.Tools"
+    },
+    "linux": {
+      "tools": "net.alummahnow.tools"
+    },
+    "urlSchemes": {
+      "admin": "alummahnow-admin"
+    }
+  },
+  "brands": [
+    {
+      "id": "default",
+      "name": {
+        "en": "Al Ummah Now",
+        "ar": "الأمة الآن"
+      },
+      "supportEmail": "support@alummahnow.net",
+      "environments": {
+        "production": {
+          "hosts": {
+            "web": "videos.alummahnow.net",
+            "api": "videos.api.alummahnow.net",
+            "admin": "admin.alummahnow.net",
+            "adminApi": "admin.api.alummahnow.net",
+            "realtime": "realtime.alummahnow.net",
+            "media": "media.alummahnow.net",
+            "live": "live.alummahnow.net",
+            "images": "images.alummahnow.net",
+            "shortLinks": "alummahnow.link",
+            "status": "status.alummahnow.net",
+            "mcp": "mcp.alummahnow.net",
+            "auth": "auth.alummahnow.net",
+            "profile": "profile.auth.alummahnow.net",
+            "authAdmin": "admin.auth.alummahnow.net",
+            "www": "www.alummahnow.net",
+            "cms": "cms.alummahnow.net"
+          },
+          "linkDomains": [
+            "videos.alummahnow.net",
+            "alummahnow.link"
+          ],
+          "links": {
+            "help": "https://videos.alummahnow.net/{lang}/help",
+            "contact": "https://videos.alummahnow.net/{lang}/contact",
+            "guidelines": "https://videos.alummahnow.net/{lang}/community-guidelines",
+            "privacy": "https://www.alummahnow.net/{lang}/privacy/",
+            "terms": "https://www.alummahnow.net/{lang}/terms/"
+          }
+        },
+        "stage": {
+          "hosts": {
+            "web": "videos.stage.alummahnow.net",
+            "api": "videos.api.stage.alummahnow.net",
+            "admin": "admin.stage.alummahnow.net",
+            "adminApi": "admin.api.stage.alummahnow.net",
+            "realtime": "realtime.stage.alummahnow.net",
+            "media": "media.stage.alummahnow.net",
+            "live": "live.stage.alummahnow.net",
+            "images": "images.alummahnow.net",
+            "shortLinks": "stage.alummahnow.link",
+            "status": "status.stage.alummahnow.net",
+            "mcp": "mcp.stage.alummahnow.net",
+            "auth": "auth.stage.alummahnow.net",
+            "profile": "profile.auth.stage.alummahnow.net",
+            "authAdmin": "admin.auth.stage.alummahnow.net",
+            "www": "www.stage.alummahnow.net",
+            "cms": "cms.stage.alummahnow.net"
+          },
+          "linkDomains": [
+            "videos.stage.alummahnow.net",
+            "stage.alummahnow.link"
+          ],
+          "links": {
+            "help": "https://videos.stage.alummahnow.net/{lang}/help",
+            "contact": "https://videos.stage.alummahnow.net/{lang}/contact",
+            "guidelines": "https://videos.stage.alummahnow.net/{lang}/community-guidelines",
+            "privacy": "https://www.stage.alummahnow.net/{lang}/privacy/",
+            "terms": "https://www.stage.alummahnow.net/{lang}/terms/"
+          }
+        },
+        "qa": {
+          "hosts": {
+            "web": "videos.qa.alummahnow.net",
+            "api": "videos.api.qa.alummahnow.net",
+            "admin": "admin.qa.alummahnow.net",
+            "adminApi": "admin.api.qa.alummahnow.net",
+            "realtime": "realtime.qa.alummahnow.net",
+            "media": "media.qa.alummahnow.net",
+            "live": "live.qa.alummahnow.net",
+            "images": "images.alummahnow.net",
+            "shortLinks": "qa.alummahnow.link",
+            "status": "status.qa.alummahnow.net",
+            "mcp": "mcp.qa.alummahnow.net",
+            "auth": "auth.qa.alummahnow.net",
+            "profile": "profile.auth.qa.alummahnow.net",
+            "authAdmin": "admin.auth.qa.alummahnow.net",
+            "www": "www.qa.alummahnow.net",
+            "cms": "cms.qa.alummahnow.net"
+          },
+          "linkDomains": [
+            "videos.qa.alummahnow.net",
+            "qa.alummahnow.link"
+          ],
+          "links": {
+            "help": "https://videos.qa.alummahnow.net/{lang}/help",
+            "contact": "https://videos.qa.alummahnow.net/{lang}/contact",
+            "guidelines": "https://videos.qa.alummahnow.net/{lang}/community-guidelines",
+            "privacy": "https://www.qa.alummahnow.net/{lang}/privacy/",
+            "terms": "https://www.qa.alummahnow.net/{lang}/terms/"
+          }
+        }
+      },
+      "apps": {
+        "apple": {
+          "viewer": "net.alummahnow.viewer",
+          "viewerClip": "net.alummahnow.viewer.clip",
+          "viewerTv": "net.alummahnow.viewer.tv",
+          "viewerMac": "net.alummahnow.viewer.mac",
+          "studio": "net.alummahnow.studio",
+          "studioMac": "net.alummahnow.studio.mac"
+        },
+        "android": {
+          "viewer": "net.alummahnow.app",
+          "tv": "net.alummahnow.tv",
+          "studio": "net.alummahnow.studio"
+        },
+        "windows": {
+          "viewer": "AlUmmahNow.Viewer",
+          "studio": "AlUmmahNow.Studio"
+        },
+        "linux": {
+          "viewer": "net.alummahnow.AlUmmahNow",
+          "studio": "net.alummahnow.Studio"
+        },
+        "samsungTv": {
+          "viewer": "net.alummahnow.tv"
+        },
+        "urlSchemes": {
+          "viewer": "alummahnow",
+          "studio": "alummahnow-studio"
+        }
+      }
+    }
+  ]
+}

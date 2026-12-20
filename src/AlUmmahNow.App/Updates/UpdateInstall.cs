@@ -1,4 +1,5 @@
 using System;
+using AlUmmahNow.CoreBridge;
 
 namespace AlUmmahNow.App.Updates
 {
@@ -39,7 +40,8 @@ namespace AlUmmahNow.App.Updates
         /// The only page the app opens for a new version. Compiled in: no answer of the server, and no file, can send a
         /// person elsewhere.
         /// </summary>
-        public static readonly Uri DownloadPage = new Uri("https://github.com/Al-Ummah-Now/AlUmmahNowDesktop/releases");
+        public static readonly Uri DownloadPage = AppBrand.UpdateRepo.Length == 0 ? AppBrand.Current.Production.Web
+            : new Uri("https://github.com/" + AppBrand.UpdateOwner + "/" + AppBrand.UpdateRepo + "/releases");
 
         /// <summary>Built by the release workflow (it alone passes <c>AunProd</c>).</summary>
 #if AUN_RELEASE
@@ -76,13 +78,13 @@ namespace AlUmmahNow.App.Updates
         }
 
         /// <summary>The package's name (scripts/build-deb.sh, release.yml).</summary>
-        public static string DebPackage(UpdateApp app) => app == UpdateApp.Studio ? "alummahnow-studio" : "alummahnow";
+        public static string DebPackage(UpdateApp app) => app == UpdateApp.Studio ? AppBrand.LinuxStudioName : AppBrand.LinuxViewerName;
 
         /// <summary>What a person types to install the downloaded file; null where they open it.</summary>
         public static string? Command(UpdateInstall install, UpdateApp app) => install switch
         {
             UpdateInstall.Deb => "sudo apt install ./" + DebPackage(app) + "_*_amd64.deb",
-            UpdateInstall.Flatpak => "flatpak install ./AlUmmahNow-" + (app == UpdateApp.Studio ? "Studio-" : "") + "Linux-*-x86_64.flatpak",
+            UpdateInstall.Flatpak => "flatpak install ./" + AppBrand.Token + "-" + (app == UpdateApp.Studio ? "Studio-" : "") + "Linux-*-x86_64.flatpak",
             _ => null,
         };
 
