@@ -327,7 +327,7 @@ public sealed class LivePage
         _subscribersOnlyCheck.OnToggled += (_, _) => { if (!_syncing) _chat.EditSettings(s => s.SubscribersOnly = _subscribersOnlyCheck.GetActive()); };
         settingsBody.Append(_subscribersOnlyCheck);
 
-        var slowOptions = SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Format("studio.live.chat.slowModeEvery", l.Number(sec))).ToArray();
+        var slowOptions = SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Plural("studio.live.chat.slowModeEvery", sec)).ToArray();
         _slowModeDrop = Gtk.DropDown.NewFromStrings(slowOptions);
         _slowModeDrop.OnNotify += (_, e) =>
         {

@@ -401,7 +401,7 @@ internal sealed partial class LivePage
         _subscribersOnlyCheck.Unchecked += (_, _) => { if (!_syncing) _chat.EditSettings(s => s.SubscribersOnly = false); };
         settingsBody.Children.Add(_subscribersOnlyCheck);
 
-        var slowOptions = SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Format("studio.live.chat.slowModeEvery", l.Number(sec))).ToList();
+        var slowOptions = SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Plural("studio.live.chat.slowModeEvery", sec)).ToList();
         _slowModeCombo = new ComboBox
         {
             Header = H("studio.live.chat.slowMode"),
