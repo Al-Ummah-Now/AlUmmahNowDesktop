@@ -205,7 +205,7 @@ internal sealed class AnalyticsPage
     {
         AnalyticsRangePreset.Days7 => _l.Format("studio.analytics.days7", 7),
         AnalyticsRangePreset.AllTime => _l["studio.analytics.allTime"],
-        _ => _l.Format("studio.analytics.days", AnalyticsDateWindow.DaysFor(preset)),
+        _ => _l.Plural("studio.analytics.days", AnalyticsDateWindow.DaysFor(preset)),
     };
 
     private static TextBlock Heading(string text)

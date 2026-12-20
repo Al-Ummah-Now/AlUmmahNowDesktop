@@ -772,7 +772,7 @@ public sealed class VideosPage
         }
 
         _suggestions.SetVisible(items.Count > 0);
-        _suggestionCount.SetText(!empty && items.Count > 0 ? _l.Format("studio.videos.suggestions", items.Count) : "");
+        _suggestionCount.SetText(!empty && items.Count > 0 ? _l.Plural("studio.videos.suggestions", items.Count) : "");
         _suggestionCount.SetVisible(!empty && items.Count > 0);
     }
 

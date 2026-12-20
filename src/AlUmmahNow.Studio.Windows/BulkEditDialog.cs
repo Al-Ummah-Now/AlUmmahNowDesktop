@@ -422,7 +422,7 @@ internal sealed class BulkEditDialog
                 var problems = row.Problems.Select(p => p switch
                 {
                     BulkRename.Problem.Empty => _l["studio.bulk.rename.problemEmpty"],
-                    BulkRename.Problem.TooLong => _l.Format("studio.bulk.rename.problemTooLong", BulkRename.TitleMax),
+                    BulkRename.Problem.TooLong => _l.Plural("studio.bulk.rename.problemTooLong", BulkRename.TitleMax),
                     _ => _l["studio.bulk.rename.problemDuplicate"],
                 });
                 var label = Ui.Text((row.Before.Length > 0 ? row.Before : _l["studio.bulk.rename.emptyValue"]) + "  →  " + _l.Join(new[] { after }.Concat(problems).ToArray()));

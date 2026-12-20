@@ -37,7 +37,7 @@ internal sealed class InsightsPage
         Root = new StackPanel { Spacing = 12, Padding = new Thickness(20) };
 
         var controls = Ui.Row(12);
-        var range = new ComboBox { Header = l["studio.analytics.range"].Replace("_", "", StringComparison.Ordinal), ItemsSource = InsightsViewModel.Ranges.Select(d => l.Format("studio.analytics.days", d)).ToList(), SelectedIndex = 1 };
+        var range = new ComboBox { Header = l["studio.analytics.range"].Replace("_", "", StringComparison.Ordinal), ItemsSource = InsightsViewModel.Ranges.Select(d => l.Plural("studio.analytics.days", d)).ToList(), SelectedIndex = 1 };
         range.SelectionChanged += (_, _) => _vm.Days = InsightsViewModel.Ranges[Math.Max(0, range.SelectedIndex)];
         controls.Children.Add(range);
         _scope = new ComboBox { Header = l["studio.insights.scope"].Replace("_", "", StringComparison.Ordinal), MinWidth = 320 };

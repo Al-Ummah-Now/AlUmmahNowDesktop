@@ -435,13 +435,13 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         {
             if (q.Unlimited || q.HoursMonth is not double totalHours) return null;
             return q.MaxStreamMinutes is int maxMinutes && maxMinutes > 0
-                ? l.Format("studio.live.quota.usage", l.Decimal(usedHours), l.Decimal(totalHours), l.Number(maxMinutes))
-                : l.Format("studio.live.quota.usageNoMax", l.Decimal(usedHours), l.Decimal(totalHours));
+                ? l.Format("studio.live.quota.usage", l.Decimal(usedHours), l.PluralDecimal("studio.live.quota.hours", totalHours), l.Plural("studio.live.quota.minutes", maxMinutes))
+                : l.Format("studio.live.quota.usageNoMax", l.Decimal(usedHours), l.PluralDecimal("studio.live.quota.hours", totalHours));
         }
 
         if (q.Reason == "hours_used")
         {
-            return l.Format("studio.live.quota.hoursUsed", l.Decimal(usedHours), l.Decimal(q.HoursMonth ?? 0));
+            return l.Format("studio.live.quota.hoursUsed", l.Decimal(usedHours), l.PluralDecimal("studio.live.quota.hours", q.HoursMonth ?? 0));
         }
 
         if (q.Reason == "pending_deletion")
