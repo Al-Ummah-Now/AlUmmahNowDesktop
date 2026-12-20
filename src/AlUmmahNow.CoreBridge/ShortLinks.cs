@@ -49,13 +49,13 @@ namespace AlUmmahNow.CoreBridge
     }
 
     /// <summary>
-    /// Canonical <c>alummahnow.link</c> short-link builder and parser (Epic 22 / #39), matching
+    /// Canonical short-link builder and parser (Epic 22 / #39), matching
     /// <c>aun-common::short_links</c> and <c>packages/shared-types/src/short-links.ts</c>.
     /// </summary>
     public static class ShortLinks
     {
-        public const string ProdHost = "alummahnow.link";
-        public const string QaHost = "qa.alummahnow.link";
+        public const string ProdHost = AppBrand.ProductionShortLinks;
+        public const string QaHost = AppBrand.QaShortLinks;
         public const long MaxTimestampSeconds = 86_400;
 
         private static readonly Regex SafeIdRegex = new Regex("^[A-Za-z0-9_-]{1,128}$", RegexOptions.Compiled);
@@ -188,7 +188,7 @@ namespace AlUmmahNow.CoreBridge
                 playlistIndex = idx;
             }
 
-            if (string.Equals(uri.Scheme, "alummahnow", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(uri.Scheme, AppBrand.UrlScheme, StringComparison.OrdinalIgnoreCase))
             {
                 if (!string.Equals(uri.Host, "watch", StringComparison.OrdinalIgnoreCase)) return null;
                 var segs = Segments(uri.AbsolutePath);

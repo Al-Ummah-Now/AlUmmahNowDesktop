@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>alummahnow-studio</AssemblyName>
+    <AssemblyName>$(BrandLinuxStudioName)</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="GirCore.Gtk-4.0" />

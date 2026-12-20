@@ -23,7 +23,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             _listener = new TcpListener(IPAddress.Loopback, 0);
             _listener.Start();
             Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-            _successHtml = "<!doctype html><meta charset=utf-8><title>Al Ummah Now Studio</title>"
+            _successHtml = "<!doctype html><meta charset=utf-8><title>" + WebUtility.HtmlEncode(AppBrand.Name) + " Studio</title>"
                 + "<body style=\"font-family:sans-serif;text-align:center;margin-top:20vh\"><p dir=auto>"
                 + WebUtility.HtmlEncode(successMessage) + "</p>";
         }

@@ -16,9 +16,9 @@ using AlUmmahNow.Linux;
 
 var configHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
 if (string.IsNullOrEmpty(configHome)) configHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
-var dataRoot = Path.Combine(configHome, "alummahnow");
+var dataRoot = Path.Combine(configHome, AppBrand.LinuxViewerName);
 var version = UpdateText.VersionOf(System.Reflection.Assembly.GetExecutingAssembly());
-var crashReports = DesktopCrashReports.Start("Al Ummah Now", version, dataRoot, Path.Combine(dataRoot, "settings.json"), "ar");
+var crashReports = DesktopCrashReports.Start(AppBrand.Name, version, dataRoot, Path.Combine(dataRoot, "settings.json"), "ar");
 // GirCore catches exceptions from GTK callbacks before they reach AppDomain.
 GLib.UnhandledException.SetHandler(exception =>
 {
@@ -33,7 +33,7 @@ var gstArgs = Array.Empty<string>();
 Gst.Functions.Init(ref gstArgs);
 
 const string Css = """
-    .caption-credit { color: #f7f1e8; background: #093041; font-size: 14px; text-decoration: underline; padding: 1px 4px; min-height: 0; }
+    .caption-credit { color: #f7f1e8; background: @BACKGROUND@; font-size: 14px; text-decoration: underline; padding: 1px 4px; min-height: 0; }
     .viewer-category-art { background-color: #143e4e; color: #f7f1e8; font-size: 34px; border-radius: 8px; }
     .shorts-channel { color: #f7f1e8; font-size: 14px; }
     .caption-overlay { background-color: rgba(9,48,65,0.82); color: #f7f1e8; padding: 6px 14px; border-radius: 6px; font-size: 20px; }
@@ -59,7 +59,7 @@ const string Css = """
     """;
 
 var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
-var store = new SettingsStore(Path.Combine(configHome, "alummahnow", "settings.json"));
+var store = new SettingsStore(Path.Combine(dataRoot, "settings.json"));
 var settings = store.Load();
 if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang;
 if (Enum.TryParse<ThemePreference>(DemoHooks.Theme, true, out var theme)) settings.Theme = theme;
@@ -68,13 +68,13 @@ var automation = DemoHooks.Automation;
 var exitAfter = DemoHooks.ExitAfter;
 
 var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-http.DefaultRequestHeaders.UserAgent.ParseAdd("AlUmmahNowLinux/0.1");
+http.DefaultRequestHeaders.UserAgent.ParseAdd(AppBrand.Token + "Linux/0.1");
 // AUN_DEMO=1: the fixture catalog for review frames and store screenshots (no network, never in a normal launch).
 var localizer = new Localizer(settings.Language);
 var navigator = new Navigator();
 var demoAuth = DemoHooks.Auth();
 AlUmmahNow.CoreBridge.IAuthSession authSession = demoAuth
-    ?? new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, new LibSecretStore("alummahnow"), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
+    ?? new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, new LibSecretStore(AppBrand.LinuxViewerName), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
 var auth = new AuthViewModel(authSession);
 AlUmmahNow.CoreBridge.ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
 // CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
@@ -91,11 +91,11 @@ bool IsBusy() => viewer?.LiveWatch?.DefersUpdate == true;
 var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Flatpak, IsBusy);
 // Opt-in usage diagnostics (Settings → Diagnostics); demo mode never reports.
 var telemetry = isDemo ? NullTelemetryService.Instance
-    : CoreTelemetryService.Start(environment.VideosApi, "AlUmmahNowLinux/" + version, version, localizer.Language, Path.Combine(configHome, "alummahnow", "telemetry.json"), settings.TelemetryEnabled);
-var updateStore = new UpdateStore(Path.Combine(configHome, "alummahnow", "updates.json"));
+    : CoreTelemetryService.Start(environment.VideosApi, AppBrand.Token + "Linux/" + version, version, localizer.Language, Path.Combine(dataRoot, "telemetry.json"), settings.TelemetryEnabled);
+var updateStore = new UpdateStore(Path.Combine(dataRoot, "updates.json"));
 // Arabic text in Noto Sans Arabic, before GTK draws any (#190).
 AlUmmahNow.Updates.Views.ArabicFont.Apply();
-var app = Adw.Application.New("net.alummahnow.AlUmmahNow", Gio.ApplicationFlags.NonUnique);
+var app = Adw.Application.New(AppBrand.LinuxViewerId, Gio.ApplicationFlags.NonUnique);
 var exitCode = 0;
 
 app.OnActivate += async (_, _) =>
@@ -103,12 +103,12 @@ app.OnActivate += async (_, _) =>
     // The viewer's own symbolic icons, never the system theme's (Icons.cs)
     AlUmmahNow.Updates.Views.Icons.Register(Gdk.Display.GetDefault()!);
     var provider = Gtk.CssProvider.New();
-    provider.LoadFromString(Css);
+    provider.LoadFromString(Css.Replace("@BACKGROUND@", AppBrand.Background));
     Gtk.StyleContext.AddProviderForDisplay(Gdk.Display.GetDefault()!, provider, 600);
     // The Fawanees tokens from the shared registry (light or dark stylesheet, following Light/Dark).
     var tokens = Gtk.CssProvider.New();
     var styles = Adw.StyleManager.GetDefault();
-    void LoadTokens() => tokens.LoadFromString(AlUmmahNow.App.Theme.Fanous.File(styles.GetDark() ? "native-fawanees-dark.css" : "native-fawanees.css"));
+    void LoadTokens() => tokens.LoadFromString(AlUmmahNow.App.Theme.Fanous.File(styles.GetDark() ? AlUmmahNow.App.Theme.Fanous.NativeDark : AlUmmahNow.App.Theme.Fanous.NativeLight));
     LoadTokens();
     styles.OnNotify += (_, e) =>
     {
@@ -124,12 +124,12 @@ app.OnActivate += async (_, _) =>
     MainWindow? window = null;
     app.OnShutdown += (_, _) => window?.Close();
     var updates = updateScene?.Service ?? new UpdateService(
-        new CoreUpdateChecker(environment.VideosApi, "viewer", "linux", version, "AlUmmahNowLinux/" + version, updateStore.Load().Core),
+        new CoreUpdateChecker(environment.VideosApi, "viewer", "linux", version, AppBrand.Token + "Linux/" + version, updateStore.Load().Core),
         updateStore, updateInstall, version, IsBusy, new DownloadPageDelivery(new ShellBrowserLauncher()));
     var closing = new CancellationTokenSource();
     app.OnShutdown += (_, _) => closing.Cancel();
     var viewerDemo = DemoHooks.ViewerLibrary(settings.Language);
-    var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowLinux/" + version, authSession, () => localizer.Language) : null;
+    var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, AppBrand.Token + "Linux/" + version, authSession, () => localizer.Language) : null;
     IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
     IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
     var notificationClientFor = NotificationsSession.ClientFactory(http, environment.VideosApi, authSession);

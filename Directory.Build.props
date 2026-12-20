@@ -1,12 +1,20 @@
 <Project>
+  <!-- One build per brand (docs/BRANDS.md). Al Ummah Now unless AUN_BRAND or -p:AunBrand names another, whose files
+       `node scripts/brands.mjs render <brand>` writes first. -->
+  <PropertyGroup>
+    <AunBrand Condition="'$(AunBrand)' == ''">$(AUN_BRAND)</AunBrand>
+    <AunBrand Condition="'$(AunBrand)' == ''">default</AunBrand>
+    <AunBrandDir>$(MSBuildThisFileDirectory)brands/$(AunBrand)/generated/</AunBrandDir>
+  </PropertyGroup>
+  <Import Project="$(AunBrandDir)brand.props" />
   <PropertyGroup>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <Company>Al Ummah Now</Company>
-    <Product>Al Ummah Now</Product>
+    <Company>$(BrandPublisher)</Company>
+    <Product>$(BrandName)</Product>
     <!-- Every tagged release, preview or full, passes AunProd=true so it defaults to production. Local, dev and
          CI builds (and release dry runs) default to QA; AUN_ENV=qa|prod picks one at run time. -->
     <DefineConstants Condition="'$(AunProd)' == 'true'">$(DefineConstants);AUN_PROD</DefineConstants>

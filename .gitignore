@@ -28,3 +28,7 @@ flatpak-repo/
 
 # Owner-review frames, kept locally per story/date/head
 review-shots/
+
+# Rendered from brands/templates at build time (scripts/brands.mjs); Al Ummah Now's own are committed
+brands/*/generated/
+!brands/default/generated/

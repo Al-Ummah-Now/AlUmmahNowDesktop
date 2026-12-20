@@ -8,10 +8,14 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { brand } from './brands.mjs';
 
 // What a release may read from the environment: README.md tells pre-release testers to set AUN_ENV=prod.
 const ALLOWED = new Set(['AUN_ENV']);
 const UPDATE_TEST = 'AUN_UPDATE_TEST_';
+// Another brand's app has an assembly name of its own
+const BRAND = process.env.AUN_BRAND || 'default';
+const BRAND_APPS = BRAND === 'default' ? [] : Object.values(brand(BRAND).windows).map((w) => w.exe);
 const PREFIX = Buffer.from('AUN_', 'utf16le'); // .NET keeps string literals as UTF-16
 
 /** Every AUN_NAME that an assembly keeps as a string literal. */
@@ -28,7 +32,7 @@ function hookNames(bytes) {
 const isDemo = (name) => !name.startsWith(UPDATE_TEST) && !ALLOWED.has(name);
 
 const [dir, flag] = process.argv.slice(2);
-const dlls = readdirSync(dir, { recursive: true }).map(String).filter((f) => /(^|[\\/])AlUmmahNow[^\\/]*\.dll$/.test(f));
+const dlls = readdirSync(dir, { recursive: true }).map(String).filter((f) => /(^|[\\/])AlUmmahNow[^\\/]*\.dll$/.test(f) || BRAND_APPS.some((exe) => f.endsWith(`${exe}.dll`)));
 if (!dlls.some((f) => f.endsWith('AlUmmahNow.CoreBridge.Native.dll'))) throw new Error(`no AlUmmahNow.CoreBridge.Native.dll under ${dir}`);
 const found = new Map(dlls.map((f) => [f, hookNames(readFileSync(join(dir, f)))]));
 const withUpdateTest = [...found].filter(([, names]) => [...names].some((n) => n.startsWith(UPDATE_TEST))).map(([f]) => f);

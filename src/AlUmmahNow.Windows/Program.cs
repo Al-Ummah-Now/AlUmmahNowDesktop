@@ -90,10 +90,10 @@ public sealed partial class App : Application
         // What a person can send when something goes wrong: %LOCALAPPDATA%\AlUmmahNow\logs (with crash.log)
         if (!DemoHooks.Demo)
         {
-            Log.AddSink(new FileLogSink(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "logs", "viewer.log")));
-            Log.For("app").Info($"Al Ummah Now {UpdateText.VersionOf(typeof(App).Assembly)} for Windows, environment {environment.Name}, core {CoreRuntime.VersionOrNone()}");
+            Log.AddSink(new FileLogSink(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder, "logs", "viewer.log")));
+            Log.For("app").Info($"{AppBrand.Name} {UpdateText.VersionOf(typeof(App).Assembly)} for Windows, environment {environment.Name}, core {CoreRuntime.VersionOrNone()}");
         }
-        var store = new SettingsStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "settings.json"));
+        var store = new SettingsStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder, "settings.json"));
         var settings = store.Load();
         if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang;
         if (Enum.TryParse<ThemePreference>(DemoHooks.Theme, true, out var theme)) settings.Theme = theme;
@@ -103,11 +103,11 @@ public sealed partial class App : Application
         var exitAfter = DemoHooks.ExitAfter;
 
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("AlUmmahNowWindows/0.1");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(AppBrand.Token + "Windows/0.1");
         // AUN_DEMO=1: fixture catalog for the store screenshots (no network, never in a normal launch).
         var localizer = new Localizer(settings.Language);
         var navigator = new Navigator();
-        var secureStore = new DpapiSecureStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "secure"));
+        var secureStore = new DpapiSecureStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder, "secure"));
         var demoAuth = DemoHooks.Auth();
         IAuthSession authSession = demoAuth
             ?? new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, secureStore, new ShellBrowserLauncher(), localizer["auth.browser.done"]);
@@ -133,15 +133,15 @@ public sealed partial class App : Application
         Shell? shown = null;
         bool IsBusy() => shown?.LiveWatch?.DefersUpdate == true;
         var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Msix, IsBusy);
-        var updateStore = new UpdateStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "updates.json"));
-        var updates = updateScene?.Service ?? WindowsInstall.Service("viewer", environment.VideosApi, version, "AlUmmahNowWindows/" + version,
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow"), updateStore, DemoHooks.Demo, IsBusy, WindowsEnd.Close);
+        var updateStore = new UpdateStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder, "updates.json"));
+        var updates = updateScene?.Service ?? WindowsInstall.Service("viewer", environment.VideosApi, version, AppBrand.Token + "Windows/" + version,
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder), updateStore, DemoHooks.Demo, IsBusy, WindowsEnd.Close);
         // Demo mode and CI scenarios never report.
         if (!DemoHooks.Demo)
-            _telemetry = CoreTelemetryService.Start(environment.VideosApi, "AlUmmahNowWindows/" + version, version, localizer.Language,
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "telemetry.json"), settings.TelemetryEnabled);
+            _telemetry = CoreTelemetryService.Start(environment.VideosApi, AppBrand.Token + "Windows/" + version, version, localizer.Language,
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder, "telemetry.json"), settings.TelemetryEnabled);
         var viewerDemo = DemoHooks.ViewerLibrary(settings.Language);
-        var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, "AlUmmahNowWindows/" + version, authSession, () => localizer.Language) : null;
+        var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, AppBrand.Token + "Windows/" + version, authSession, () => localizer.Language) : null;
         IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
         IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
         var notificationClientFor = NotificationsSession.ClientFactory(http, environment.VideosApi, authSession);

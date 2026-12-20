@@ -16,10 +16,11 @@ namespace AlUmmahNow.CoreBridge.Native;
 /// </summary>
 public sealed class CoreUpdateChecker : IUpdateChecker, IReleaseVerifier
 {
-    public const string Repo = "AlUmmahNowDesktop";
+    /// <summary>Where the brand's signed releases are. Empty: it has none yet, and its apps ask for no update (docs/BRANDS.md).</summary>
+    public const string Repo = AppBrand.UpdateRepo;
     public const string Path = "/api/v1/app-config";
 
-    /// <summary>The repo's offline root public key (AlUmmahNowDesktop). Compiled in, never from the network.</summary>
+    /// <summary>The repo's offline root public key (Al Ummah Now's releases). Compiled in, never from the network.</summary>
 #if UPDATE_TEST
     // CI's update test alone (scripts/update-test.mjs): keys made for the run. scripts/no-test-hooks.mjs refuses a release with it.
     public static readonly IReadOnlyList<string> RootKeys = new[] { TestHook("AUN_UPDATE_TEST_ROOT") };
@@ -156,6 +157,9 @@ public sealed class CoreUpdateChecker : IUpdateChecker, IReleaseVerifier
 
     public async Task<UpdateAnswer> CheckAsync(CancellationToken cancellationToken = default)
     {
+#pragma warning disable CS0162 // Repo is one brand's
+        if (Repo.Length == 0) return new UpdateAnswer { Enabled = false, Kind = UpdatePromptKind.None };
+#pragma warning restore CS0162
         if (_core == null) throw new UpdateCheckFailedException("no core, or no version");
         try
         {

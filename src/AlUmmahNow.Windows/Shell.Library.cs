@@ -320,7 +320,7 @@ public sealed partial class Shell
                             CornerRadius = new CornerRadius(12),
                             Padding = new Thickness(10, 4, 10, 4),
                             BorderThickness = new Thickness(0),
-                            Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(44, 0xF4, 0xAE, 0x3A), HighContrastRole.Highlight),
+                            Background = SystemBrushes.Brush(ViewerTheme.AccentAt(44), HighContrastRole.Highlight),
                             VerticalAlignment = VerticalAlignment.Center,
                             Child = keptRow,
                         };

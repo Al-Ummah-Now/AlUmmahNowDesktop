@@ -39,7 +39,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
             _clientId = clientId;
             _store = store;
             _browser = browser;
-            _successHtml = "<!doctype html><meta charset=utf-8><title>Al Ummah Now</title><body style=\"font-family:sans-serif;text-align:center;margin-top:20vh\"><p dir=auto>"
+            _successHtml = "<!doctype html><meta charset=utf-8><title>" + WebUtility.HtmlEncode(AppBrand.Name) + "</title><body style=\"font-family:sans-serif;text-align:center;margin-top:20vh\"><p dir=auto>"
                 + WebUtility.HtmlEncode(successMessage) + "</p>";
             _signInTimeout = signInTimeout ?? TimeSpan.FromMinutes(5);
         }

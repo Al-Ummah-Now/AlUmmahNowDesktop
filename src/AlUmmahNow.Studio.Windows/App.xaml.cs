@@ -74,7 +74,7 @@ public sealed partial class App : Application
         var theme = DemoHooks.Theme;
         if (theme is not ("dark" or "light"))
         {
-            var saved = new SettingsStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNowStudio", "settings.json")).Load();
+            var saved = new SettingsStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsStudioFolder, "settings.json")).Load();
             theme = saved.Theme == ThemePreference.Light ? "light" : "dark";
         }
 
@@ -130,12 +130,12 @@ public sealed partial class App : Application
         // Each CI scenario starts clean.
         var dataRoot = demo || DemoHooks.SimulateUploads
             ? Path.Combine(Path.GetTempPath(), "aun-studio-" + Guid.NewGuid().ToString("N"))
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNowStudio");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsStudioFolder);
         Log.AddSink(new FileLogSink(Path.Combine(dataRoot, "logs", "studio.log")));
         Log.AddSink(new DebugLogSink());
         var log = Log.For("app");
         var version = UpdateText.VersionOf(typeof(App).Assembly);
-        log.Info($"Al Ummah Now Studio {version} for Windows, environment {environment.Name}, core {CoreRuntime.VersionOrNone()}");
+        log.Info($"{AppBrand.Name} Studio {version} for Windows, environment {environment.Name}, core {CoreRuntime.VersionOrNone()}");
 
         var settingsStore = new SettingsStore(Path.Combine(dataRoot, "settings.json"));
         var settings = settingsStore.Load();
@@ -144,7 +144,7 @@ public sealed partial class App : Application
         if (DemoHooks.Theme is "dark" or "light") settings.Theme = RequestedTheme == ApplicationTheme.Light ? ThemePreference.Light : ThemePreference.Dark;
         // The saved language (Settings), Arabic by default; CI and screenshots force one with AUN_LANG.
         var localizer = new Localizer(DemoHooks.Language is { Length: > 0 } l ? l : settings.Language);
-        var userAgent = "AlUmmahNowStudioWindows/" + version;
+        var userAgent = AppBrand.Token + "StudioWindows/" + version;
         // Demo mode and CI scenarios never report.
         if (!demo) _telemetry = CoreTelemetryService.Start(environment.VideosApi, userAgent, version, localizer.Language, Path.Combine(dataRoot, "telemetry.json"), settings.TelemetryEnabled);
 
@@ -285,7 +285,7 @@ public sealed partial class App : Application
         {
             var packaging = new CoreRenditionPackaging();
             var rungEncoder = new MediaFoundationRungEncoder();
-            preEncoder = new PreEncodeCoordinator(() => new LocalRenditionJob(probe, rungEncoder, packaging, renditionsApi) { EncoderName = $"Al Ummah Now Studio {version} (Windows)" }, Path.Combine(dataRoot, "renditions"));
+            preEncoder = new PreEncodeCoordinator(() => new LocalRenditionJob(probe, rungEncoder, packaging, renditionsApi) { EncoderName = $"{AppBrand.Name} Studio {version} (Windows)" }, Path.Combine(dataRoot, "renditions"));
         }
 
         var api = new StudioApiClient(transport);
@@ -416,7 +416,7 @@ public sealed partial class App : Application
         // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
         var pages = new StudioPages(shell, analyticsVm, tabName);
         var browser = new ShellBrowserLauncher();
-        var webHost = environment.Name == "prod" ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+        var webHost = environment.StudioPages;
         // Demo frames never open the browser (Google's consent, the channel page): the page waits as it would.
         Action<Uri> openBrowser = demo ? _ => { } : browser.Open;
         var youtubeVm = new YoutubeImportViewModel(shell, youtubeApi, youtubeUploads, openBrowser, () => localizer.Language, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
@@ -522,7 +522,7 @@ public sealed partial class App : Application
         var social = new SocialPage(localizer, socialVm, () => window.Window.Content?.XamlRoot, lang =>
         {
             // Never a production page from a demo or QA build
-            var host = environment.Name == "prod" && !demo ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+            var host = (demo ? AppEnvironment.Qa : environment).StudioPages;
             if (!demo) browser.Open(new Uri(host + "/" + lang + "/help/social"));
         }, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         var siteVm = new SiteViewModel(shell, siteApi, environment.Name)
@@ -550,7 +550,7 @@ public sealed partial class App : Application
         liveVm.OpenWatchPage = stream =>
         {
             // Never a production page from a demo or QA build
-            var host = environment.Name == "prod" && !demo ? "https://alummahnow.com" : "https://qa.alummahnow.com";
+            var host = (demo ? AppEnvironment.Qa : environment).StudioPages;
             if (!demo) browser.Open(LivePlan.WatchUri(host, localizer.Language, stream.Id));
         };
         liveVm.OpenVideo = id =>

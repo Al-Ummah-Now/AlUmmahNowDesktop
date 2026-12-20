@@ -3,6 +3,7 @@ using AlUmmahNow.App.Services;
 using System.ComponentModel;
 using System.Runtime.InteropServices.WindowsRuntime;
 using AlUmmahNow.Admin.Auth;
+using AlUmmahNow.Admin.Brands;
 using AlUmmahNow.Admin.Media;
 using AlUmmahNow.Admin.Review;
 using AlUmmahNow.Admin.Security;
@@ -46,6 +47,10 @@ internal sealed class AdminContext
     public string? PushMessage { get; set; }
     public Func<Task>? AfterSignIn { get; init; }
     public Func<Task>? BeforeSignOut { get; init; }
+    public required AdminBrands Brands { get; init; }
+
+    /// <summary>Starts the app again on another brand. For the chooser, shown when <see cref="AdminBrands.ShowsChooser"/>.</summary>
+    public required Func<string, Task> OpenBrand { get; init; }
 }
 
 /// <summary>
@@ -488,6 +493,8 @@ internal sealed class AdminWindow
             _c.SaveSettings();
             _ui.TryEnqueue(Build);
         };
+        // No brand to choose, nothing to see. Its look waits for the approved design (AdminBrands.ChooserApproved)
+        if (_c.Brands.ShowsChooser) tools.Children.Add(BrandBox());
         tools.Children.Add(theme);
         tools.Children.Add(language);
         tools.Children.Add(CrashSettingsButton(L, _c.Settings, _c.SaveSettings));
@@ -515,6 +522,20 @@ internal sealed class AdminWindow
         Grid.SetColumn(tools, 1);
         grid.Children.Add(tools);
         return grid;
+    }
+
+    private ComboBox BrandBox()
+    {
+        var box = new ComboBox { MinWidth = 110, IsEnabled = _state != AdminState.SigningIn };
+        foreach (var brand in _c.Brands.All) box.Items.Add(new ComboBoxItem { Content = brand.Name(L.Language), Tag = brand.Id });
+        box.SelectedIndex = _c.Brands.All.ToList().IndexOf(_c.Brands.Current);
+        AutomationProperties.SetName(box, L["admin.settings.brand"]);
+        AutomationProperties.SetAutomationId(box, "Brand");
+        box.SelectionChanged += (_, _) =>
+        {
+            if (box.SelectedItem is ComboBoxItem { Tag: string id } && id != _c.Brands.Current.Id) CrashLog.Observe(_c.OpenBrand(id), "OpenBrand");
+        };
+        return box;
     }
 
     private void BuildQueue()

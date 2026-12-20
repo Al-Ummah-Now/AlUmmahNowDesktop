@@ -27,7 +27,9 @@ public class WindowsBuildTests
         Assert.Single(manifests);
         Assert.Null(manifests[0].Attribute("Condition"));
         Assert.Null(manifests[0].Parent!.Attribute("Condition"));
-        Assert.Equal("app.manifest", manifests[0].Value);
+        // Beside the project for Al Ummah Now and Admin; another brand's is written from the same template (scripts/brands.mjs)
+        var brand = project switch { "AlUmmahNow.Windows" => "$(BrandViewerDir)", "AlUmmahNow.Studio.Windows" => "$(BrandStudioDir)", _ => "" };
+        Assert.Equal(brand + "app.manifest", manifests[0].Value);
 
         var manifest = XDocument.Load(Path.Combine(dir, "app.manifest"));
         string Setting(string name) => manifest.Descendants().Single(e => e.Name.LocalName == name).Value.Trim();

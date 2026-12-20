@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name={{SHORT_EN}}
+Name[ar]={{SHORT_AR}}
+X-GNOME-FullName={{NAME}}
+X-GNOME-FullName[ar]={{NAME_AR}}
+Exec={{LINUX_VIEWER_NAME}}
+Icon={{LINUX_VIEWER_ID}}
+Categories=AudioVideo;Video;Player;
+Terminal=false

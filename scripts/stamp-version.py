@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Writes the release version into the store manifests. Usage: stamp-version.py 1.2.3"""
+import os
 import re
 import sys
 
@@ -18,6 +19,10 @@ def stamp(path, pattern, replacement):
         f.write(updated)
 
 
-for manifest in ("src/AlUmmahNow.Windows/Package.appxmanifest", "src/AlUmmahNow.Studio.Windows/Package.appxmanifest"):
+brand = os.environ.get("AUN_BRAND") or "default"
+generated = "brands/" + brand + "/generated/"
+windows, tv = (("src/AlUmmahNow.Windows/Package.appxmanifest", "src/AlUmmahNow.Studio.Windows/Package.appxmanifest"), "src/AlUmmahNow.Tizen/tizen-manifest.xml") if brand == "default" else (
+    (generated + "windows/viewer/Package.appxmanifest", generated + "windows/studio/Package.appxmanifest"), generated + "samsung/tizen-manifest.xml")
+for manifest in windows:
     stamp(manifest, r'(<Identity [^>]*Version=")[^"]+(")', r"\g<1>" + version + r".0\g<2>")
-stamp("src/AlUmmahNow.Tizen/tizen-manifest.xml", r'(package="net\.alummahnow\.tv" version=")[^"]+(")', r"\g<1>" + version + r"\g<2>")
+stamp(tv, r'(package="[a-z0-9.]+" version=")[^"]+(")', r"\g<1>" + version + r"\g<2>")

@@ -2,13 +2,13 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- The owner's art, cropped (scripts/make-app-icons.swift): exe, taskbar and Start shortcut icon. -->
-    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationIcon>$(BrandViewerDir)Assets\app.ico</ApplicationIcon>
     <!-- DPI awareness (sharp text at any scaling), for the unpackaged and the MSIX builds alike. -->
-    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationManifest>$(BrandViewerDir)app.manifest</ApplicationManifest>
     <TargetFramework>net9.0-windows10.0.22621.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>AlUmmahNow.Windows</RootNamespace>
-    <AssemblyName>AlUmmahNow</AssemblyName>
+    <AssemblyName>$(BrandWindowsViewerExe)</AssemblyName>
     <UseWinUI>true</UseWinUI>
     <ImplicitUsings>enable</ImplicitUsings>
     <Platforms>x64</Platforms>
@@ -33,8 +33,15 @@
     <ProjectReference Include="..\AlUmmahNow.App\AlUmmahNow.App.csproj" />
     <ProjectReference Include="..\AlUmmahNow.CoreBridge\AlUmmahNow.CoreBridge.csproj" />
     <ProjectReference Include="..\AlUmmahNow.CoreBridge.Native\AlUmmahNow.CoreBridge.Native.csproj" />
-    <AppxManifest Include="Package.appxmanifest" Condition="'$(BuildMsix)' == 'true'" />
-    <Content Include="Assets\*.png" Condition="'$(BuildMsix)' == 'true'" />
+    <AppxManifest Include="$(BrandViewerDir)Package.appxmanifest" Condition="'$(BuildMsix)' == 'true'" />
+    <Content Include="Assets\*.png" Condition="'$(BuildMsix)' == 'true' and '$(BrandViewerDir)' == ''" />
+    <Content Include="$(BrandViewerDir)Assets\*.png" Link="Assets\%(Filename)%(Extension)" Condition="'$(BuildMsix)' == 'true' and '$(BrandViewerDir)' != ''" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(BrandViewerDir)' != ''">
+    <!-- The Start menu's names -->
+    <PRIResource Remove="Strings\**\*.resw" />
+    <PRIResource Include="$(BrandViewerDir)Strings\ar-sa\Resources.resw" Link="Strings\ar-sa\Resources.resw" />
+    <PRIResource Include="$(BrandViewerDir)Strings\en-us\Resources.resw" Link="Strings\en-us\Resources.resw" />
   </ItemGroup>
   <Import Project="..\Shared\WinUI\SelfUpdate.props" />
 </Project>

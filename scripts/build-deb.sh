@@ -5,6 +5,9 @@
 # (<icons-dir> is packaging/icons/hicolor, from scripts/make-app-icons.swift).
 set -euo pipefail
 publish=$1 package=$2 version=$3 appid=$4 exe=$5 desktop=$6 icons=$7 description=$8 out=$9
+# The brand's names (docs/BRANDS.md); Al Ummah Now unless AUN_BRAND names another
+names=$(node "$(dirname "$0")/brands.mjs" values "${AUN_BRAND:-default}" viewer)
+eval "$names"
 root=$(mktemp -d)
 mkdir -p "$root/DEBIAN" "$root/opt/$package" "$root/usr/bin" "$root/usr/share/applications"
 cp -r "$publish"/. "$root/opt/$package/"
@@ -22,18 +25,18 @@ debversion=${version/-/\~}
 # The viewer draws video with gtk4paintablesink (gstreamer1.0-gtk4); without it the viewer ends at start (v0.1.2). Ubuntu 26.04 and
 # Debian 13 have it, Ubuntu 24.04 has not: the viewer's .deb needs 26.04, Studio's still installs on 24.04 (libadwaita 1.5).
 video=""
-if [ "$package" = alummahnow ]; then video=", gstreamer1.0-gtk4"; fi
+if [ "$package" = "$BRAND_LINUX_NAME" ]; then video=", gstreamer1.0-gtk4"; fi
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: $package
 Version: $debversion
 Architecture: amd64
-Maintainer: Al Ummah Now (https://github.com/Al-Ummah-Now/AlUmmahNowDesktop)
+Maintainer: $BRAND_MAINTAINER
 Installed-Size: $size
 Depends: libgtk-4-1, libadwaita-1-0 (>= 1.5), libsecret-1-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good$video, libicu78 | libicu76 | libicu74 | libicu72 | libicu-dev, ca-certificates
 Recommends: gstreamer1.0-plugins-bad, gstreamer1.0-libav, gnome-keyring
 Section: video
 Priority: optional
-Homepage: https://alummahnow.net
+Homepage: $BRAND_HOMEPAGE
 Description: $description
 CONTROL
 mkdir -p "$out"

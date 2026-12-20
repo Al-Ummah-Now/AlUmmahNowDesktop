@@ -1,0 +1,24 @@
+{
+  "id": "testbrand",
+  "name": { "en": "Test Brand", "ar": "علامة اختبار" },
+  "supportEmail": "hello@testbrand.test",
+  "environments": {
+    "production": {
+      "hosts": { "web": "testbrand.test", "api": "api.testbrand.test", "admin": "admin.testbrand.test", "adminApi": "admin-api.testbrand.test", "shortLinks": "go.testbrand.test", "auth": "auth.testbrand.test" },
+      "linkDomains": ["testbrand.test", "go.testbrand.test"],
+      "links": { "help": "https://testbrand.test/{lang}/help" }
+    },
+    "stage": { "hosts": {}, "linkDomains": [], "links": {} },
+    "qa": {
+      "hosts": { "web": "qa.testbrand.test", "api": "api.qa.testbrand.test", "admin": "admin.qa.testbrand.test", "adminApi": "admin-api.qa.testbrand.test", "shortLinks": "go.qa.testbrand.test", "auth": "auth.qa.testbrand.test" },
+      "linkDomains": ["qa.testbrand.test", "go.qa.testbrand.test"],
+      "links": { "help": "https://qa.testbrand.test/{lang}/help" }
+    }
+  },
+  "apps": {
+    "windows": { "viewer": "TestBrand.Viewer", "studio": "TestBrand.Studio" },
+    "linux": { "viewer": "test.testbrand.Viewer", "studio": "test.testbrand.Studio" },
+    "samsungTv": { "viewer": "test.testbrand.tv" },
+    "urlSchemes": { "viewer": "testbrand", "studio": "testbrand-studio" }
+  }
+}

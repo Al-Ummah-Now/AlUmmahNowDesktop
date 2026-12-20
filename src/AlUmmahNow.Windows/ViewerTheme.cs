@@ -38,6 +38,13 @@ internal static class ViewerTheme
     /// <summary>A registry color ("Primary", "OnPrimary") of the viewer's theme, for the parts that are no control.</summary>
     public static SolidColorBrush Brush(string name, bool dark) => new(ColorOf(name, dark));
 
+    /// <summary>The theme's accent as on night surfaces, at an alpha.</summary>
+    public static Color AccentAt(byte alpha)
+    {
+        var c = AlUmmahNow.App.Theme.Fanous.Accent;
+        return Color.FromArgb(alpha, (byte)(c >> 16), (byte)(c >> 8), (byte)c);
+    }
+
     /// <summary>The same, and the system's color in high contrast.</summary>
     public static SolidColorBrush Brush(string name, bool dark, HighContrastRole role) => SystemBrushes.Brush(ColorOf(name, dark), role);
 

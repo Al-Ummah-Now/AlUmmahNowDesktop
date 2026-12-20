@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using AlUmmahNow.CoreBridge;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.App.I18n
@@ -27,10 +28,11 @@ namespace AlUmmahNow.App.I18n
         private string _language;
 
         /// <param name="zone">The time zone of days and times; the device's when null.</param>
-        public Localizer(string language = "ar", TimeZoneInfo? zone = null)
+        /// <param name="brand">Whose name the texts have: the app's own when null. Admin gives the open brand.</param>
+        public Localizer(string language = "ar", TimeZoneInfo? zone = null, BrandInfo? brand = null)
         {
             _zone = zone;
-            foreach (var code in SupportedLanguages) _bundles[code] = Load(code);
+            foreach (var code in SupportedLanguages) _bundles[code] = Load(code, brand ?? AppBrand.Current);
             _language = Normalize(language);
         }
 
@@ -630,14 +632,14 @@ namespace AlUmmahNow.App.I18n
         private static string Normalize(string language) =>
             language != null && language.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "en" : "ar";
 
-        private static IReadOnlyDictionary<string, string> Load(string code)
+        private static IReadOnlyDictionary<string, string> Load(string code, BrandInfo brand)
         {
             using var stream = typeof(Localizer).Assembly.GetManifestResourceStream("i18n." + code + ".json")
                 ?? throw new InvalidOperationException("Missing bundle " + code);
             using var reader = new StreamReader(stream, Encoding.UTF8);
             using var doc = JsonDocument.Parse(reader.ReadToEnd());
             var map = new Dictionary<string, string>();
-            foreach (var entry in doc.RootElement.EnumerateObject()) map[entry.Name] = entry.Value.GetString() ?? "";
+            foreach (var entry in doc.RootElement.EnumerateObject()) map[entry.Name] = BrandText.Fill(entry.Value.GetString() ?? "", brand, code);
             return map;
         }
     }

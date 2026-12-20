@@ -1,0 +1,104 @@
+# One build per brand (docs/BRANDS.md). The made-up test brand compiles once on each system, in these two jobs only; every other
+# workflow builds the first brand, as before.
+name: CI Brands
+on:
+  push:
+  workflow_dispatch:
+concurrency:
+  group: ci-brands-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  brands:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: The brands file is the recorded copy, and the first brand's files are what it says
+        run: |
+          node scripts/brands.mjs check
+          node scripts/brands.mjs stale
+      - name: No brand name or domain is written into code, scripts or packaging
+        run: node scripts/brand-names.mjs source
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Fetch AlUmmahNow.Core
+        run: ./scripts/fetch-core.sh
+      - name: Write the test brand's files
+        run: |
+          node scripts/brands.mjs render testbrand
+          echo AUN_BRAND=testbrand >> "$GITHUB_ENV"
+      - name: Test what is true of every brand
+        run: |
+          dotnet test tests/AlUmmahNow.App.Tests -c Release --filter Brand=any
+          dotnet test tests/AlUmmahNow.Admin.Tests -c Release --filter Brand=any
+      - name: Build the Linux viewer and Studio, and their .deb packages
+        run: |
+          mkdir -p artifacts/brand/deb
+          for app in viewer studio; do
+            eval "$(node scripts/brands.mjs values testbrand $app)"
+            project=src/AlUmmahNow.Linux; if [ $app = studio ]; then project=src/AlUmmahNow.Studio.Linux; fi
+            dotnet publish $project -c Release -r linux-x64 --self-contained -p:DemoHooks=false -o out/$app
+            bash scripts/build-deb.sh out/$app "$BRAND_LINUX_NAME" 0.0.1 "$BRAND_LINUX_ID" "$BRAND_LINUX_NAME" "$BRAND_DESKTOP" "$BRAND_ICONS" "$BRAND_DESCRIPTION" artifacts/brand/deb
+          done
+          ls -l artifacts/brand/deb
+      - name: Build the Samsung TV app
+        run: |
+          dotnet build src/AlUmmahNow.Tizen -c Release -p:DemoHooks=false
+          mkdir -p out/tv
+          unzip -q "$(find src/AlUmmahNow.Tizen/bin -name '*.tpk' | head -1)" -d out/tv
+      - name: The test brand's apps do not name another brand
+        run: |
+          mkdir out/deb
+          for deb in artifacts/brand/deb/*.deb; do dpkg-deb -R "$deb" "out/deb/$(basename "$deb" .deb)"; done
+          node scripts/brand-names.mjs built testbrand out/deb out/tv
+      - name: Install GTK, libadwaita, GStreamer
+        uses: ./.github/actions/apt-install
+        with:
+          packages: >-
+            libgtk-4-1 libadwaita-1-0 xvfb xdotool imagemagick openbox dbus-x11 gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+            gstreamer1.0-gtk4 fonts-noto-core libgl1-mesa-dri adwaita-icon-theme libsecret-1-0
+      - name: The viewer starts (frame)
+        run: |
+          mkdir -p artifacts/brand/frames
+          eval "$(node scripts/brands.mjs values testbrand viewer)"
+          ./scripts/linux-launch-smoke.sh "$PWD/out/viewer/$BRAND_LINUX_NAME" "$PWD/artifacts/brand/frames"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: brand-linux
+          path: artifacts/brand/frames
+
+  brands-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Fetch AlUmmahNow.Core
+        shell: bash
+        run: ./scripts/fetch-core.sh
+      - name: Write the test brand's files
+        shell: bash
+        run: |
+          node scripts/brands.mjs check
+          node scripts/brands.mjs render testbrand
+          echo AUN_BRAND=testbrand >> "$GITHUB_ENV"
+      - name: Build the viewer (MSIX), Studio and Admin
+        shell: bash
+        run: |
+          dotnet build src/AlUmmahNow.Windows -c Release -p:Platform=x64 -p:DemoHooks=false -p:BuildMsix=true -p:AppxPackageDir="$(pwd -W)/artifacts/msix/"
+          dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64 -p:DemoHooks=false
+          # One app for every brand: here its list has the test brand too
+          dotnet build src/AlUmmahNow.Admin.Windows -c Release -p:Platform=x64 -p:DemoHooks=false
+      - name: The test brand's apps do not name another brand
+        shell: bash
+        run: |
+          mkdir -p out/msix
+          7z x -y -oout/msix "$(find artifacts/msix -name '*.msix' | head -1)" > /dev/null
+          grep -o '<Identity [^>]*>' out/msix/AppxManifest.xml
+          node scripts/brand-names.mjs built testbrand out/msix src/AlUmmahNow.Windows/bin/x64/Release src/AlUmmahNow.Studio.Windows/bin/x64/Release

@@ -26,8 +26,8 @@ public static class StepUp
 /// <summary>The redirect the Admin app registers (all platforms).</summary>
 public static class AdminRedirect
 {
-    public const string Scheme = "alummahnow-admin";
-    public const string Uri = "alummahnow-admin://auth/callback";
+    public const string Scheme = Brands.AdminApp.Scheme;
+    public const string Uri = Scheme + "://auth/callback";
 
     /// <summary>A protocol activation is ours only if it is exactly the callback (query aside).</summary>
     public static bool IsCallback(string? value) =>

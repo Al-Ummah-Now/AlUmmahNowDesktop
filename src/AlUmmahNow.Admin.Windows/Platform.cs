@@ -1,4 +1,5 @@
 using AlUmmahNow.Admin.Auth;
+using AlUmmahNow.Admin.Brands;
 using AlUmmahNow.CoreBridge.Logging;
 using Microsoft.Win32;
 using Microsoft.Windows.AppLifecycle;
@@ -14,7 +15,7 @@ internal static class ProtocolRegistration
         try
         {
             var exe = Environment.ProcessPath ?? throw new InvalidOperationException("no process path");
-            ActivationRegistrationManager.RegisterForProtocolActivation(AdminRedirect.Scheme, exe + ",0", "Al Ummah Now Admin", exe);
+            ActivationRegistrationManager.RegisterForProtocolActivation(AdminRedirect.Scheme, exe + ",0", AdminApp.Name, exe);
         }
         catch (Exception ex)
         {

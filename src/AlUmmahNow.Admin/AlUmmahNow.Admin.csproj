@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Every brand: Admin alone is for all of them -->
+    <Compile Include="$(AunBrandDir)AdminBrands.g.cs" Link="Brands\AdminBrands.g.cs" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <ProjectReference Include="..\AlUmmahNow.CoreBridge\AlUmmahNow.CoreBridge.csproj" />
     <ProjectReference Include="..\AlUmmahNow.App\AlUmmahNow.App.csproj" />

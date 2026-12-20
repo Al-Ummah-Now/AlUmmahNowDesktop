@@ -119,6 +119,8 @@ scripts/                          fetch-core, scenarios, deb/flatpak packaging, 
 spikes/                           throwaway validation (D9)
 ```
 
+One build per brand: names, hosts and IDs come from `brands/`, never from code. See [docs/BRANDS.md](docs/BRANDS.md).
+
 ## Releases
 
 Releases come only from `.github/workflows/release.yml`, from a tag on `main`. Nothing is uploaded by hand.

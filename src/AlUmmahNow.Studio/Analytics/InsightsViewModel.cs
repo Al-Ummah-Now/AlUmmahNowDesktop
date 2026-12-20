@@ -189,6 +189,6 @@ public sealed partial class InsightsViewModel : ObservableObject
         var (from, to) = Period();
         var scope = VideoId ?? _shell.ActiveChannel?.Handle ?? _shell.ActiveChannel?.Id ?? "channel";
         var safe = new string(scope.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '-').ToArray());
-        return $"alummahnow-{safe}-{what}-{from.UtcDateTime:yyyy-MM-dd}-{to.UtcDateTime:yyyy-MM-dd}.csv";
+        return $"{AppBrand.LinuxViewerName}-{safe}-{what}-{from.UtcDateTime:yyyy-MM-dd}-{to.UtcDateTime:yyyy-MM-dd}.csv";
     }
 }

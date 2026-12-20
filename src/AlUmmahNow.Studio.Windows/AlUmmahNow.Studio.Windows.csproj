@@ -2,13 +2,13 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- The owner's art, cropped (scripts/make-app-icons.swift): exe, taskbar and Start shortcut icon. -->
-    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationIcon>$(BrandStudioDir)Assets\app.ico</ApplicationIcon>
     <!-- DPI awareness (sharp text at any scaling), for the unpackaged and the MSIX builds alike. -->
-    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationManifest>$(BrandStudioDir)app.manifest</ApplicationManifest>
     <TargetFramework>net9.0-windows10.0.22621.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>AlUmmahNow.Studio.WindowsApp</RootNamespace>
-    <AssemblyName>AlUmmahNowStudio</AssemblyName>
+    <AssemblyName>$(BrandWindowsStudioExe)</AssemblyName>
     <UseWinUI>true</UseWinUI>
     <ImplicitUsings>enable</ImplicitUsings>
     <Platforms>x64</Platforms>
@@ -29,8 +29,9 @@
     <Compile Include="..\Shared\WinUI\*.cs" Link="Updates\%(Filename)%(Extension)" />
     <!-- GDI+ draws titles (Uniscribe shapes Arabic) for the preview and the export. -->
     <PackageReference Include="System.Drawing.Common" />
-    <AppxManifest Include="Package.appxmanifest" Condition="'$(BuildMsix)' == 'true'" />
-    <Content Include="Assets\*.png" Condition="'$(BuildMsix)' == 'true'" />
+    <AppxManifest Include="$(BrandStudioDir)Package.appxmanifest" Condition="'$(BuildMsix)' == 'true'" />
+    <Content Include="Assets\*.png" Condition="'$(BuildMsix)' == 'true' and '$(BrandStudioDir)' == ''" />
+    <Content Include="$(BrandStudioDir)Assets\*.png" Link="Assets\%(Filename)%(Extension)" Condition="'$(BuildMsix)' == 'true' and '$(BrandStudioDir)' != ''" />
     <!-- Brushes that follow high contrast, of both apps -->
     <Compile Include="..\Shared\HighContrast\*.cs" Link="HighContrast\%(Filename)%(Extension)" />
     <ProjectReference Include="..\AlUmmahNow.App\AlUmmahNow.App.csproj" />
