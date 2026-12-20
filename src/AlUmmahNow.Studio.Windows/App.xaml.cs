@@ -813,19 +813,7 @@ public sealed partial class App : Application
         {
             _pageEndTimer = ui.CreateTimer();
             _pageEndTimer.Interval = TimeSpan.FromMilliseconds(300);
-            _pageEndTimer.Tick += (_, _) =>
-            {
-                ScrollViewer? page = null;
-                void Find(DependencyObject part)
-                {
-                    if (part is UIElement { Visibility: Visibility.Collapsed }) return;
-                    if (part is ScrollViewer s && (page == null || s.ActualWidth * s.ActualHeight > page.ActualWidth * page.ActualHeight)) page = s;
-                    for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(part); i++) Find(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(part, i));
-                }
-
-                if (window.Window.Content is { } content) Find(content);
-                if (page != null && page.ScrollableHeight - page.VerticalOffset > 1) page.ChangeView(null, page.ScrollableHeight, null, disableAnimation: true);
-            };
+            _pageEndTimer.Tick += (_, _) => window.ScrollPageToEnd();
             _pageEndTimer.Start();
         }
 
@@ -1159,6 +1147,9 @@ public sealed partial class App : Application
                     && (act is not ("edit" or "bulk" or "delete" or "channels" or "schedulepick" or "schedulesoonpick") || !LanternGlass.IsHighContrast || window.HasPopup);
                 var sceneOk = SceneOk();
                 pass = pass && sceneOk;
+                // The frame must show the page's end, not only have asked for it
+                var pageEndOk = !DemoHooks.PageEnd || window.IsPageAtEnd;
+                pass = pass && pageEndOk;
                 var updateWrong = updateScene?.Wrong(updateViews);
                 if (updateWrong == null && updateScene != null && !updateViews.IsPainted) updateWrong = "not the system's colors";
                 if (updateWrong == null && captureHold && updateScene is { IsInSettings: true } && updateViews.IsSectionShown && !settingsPage.IsUpdateCardInView)
@@ -1173,6 +1164,7 @@ public sealed partial class App : Application
                     settled = (placedPath == null || File.Exists(placedPath))
                         && sceneActed
                         && updateActed
+                        && pageEndOk
                         && window.Window.Content is FrameworkElement { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 } content
                         && LanternGlass.ImagesAreLoaded(content)
                         // Every switch drawn in its state, not still sliding to it (its words change at once)
@@ -1250,7 +1242,7 @@ public sealed partial class App : Application
                 var notificationLine = act.StartsWith("notifications-", StringComparison.Ordinal) ? $" notifications={window.NotificationsCaptureState}" : "";
                 var shotLine = captureShot ? $" settled={settled} switches={switches.Switches} movingSwitches={switches.Moving} timedOut={timedOut} readyMs={Environment.TickCount64 - (placedAt ?? launchedAt)}" : "";
                 var captureLine = captureUpdate ? $" pid={Environment.ProcessId} hwnd={hwnd.ToInt64()} lang={localizer.Language} updatesScrolled={triedUpdateScroll}" : "";
-                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk}{notificationLine} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} chips={videos.ChipCount} barOneLine={videos.BarIsOneLine} sidebar='{window.SidebarProblem}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
+                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk} pageEndOk={pageEndOk}{notificationLine} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} chips={videos.ChipCount} barOneLine={videos.BarIsOneLine} sidebar='{window.SidebarProblem}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
                 if (captureHold)
                 {
                     // Publish the completed validation before letting the capture script release the window.

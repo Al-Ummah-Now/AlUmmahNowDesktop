@@ -601,6 +601,18 @@ internal sealed class StudioWindow
 
     public string? PageOnScreen => _hosts.FirstOrDefault(h => ReferenceEquals(h.Value, _page.Content)).Key;
 
+    /// <summary>
+    /// CI: the end of the page is on screen. Read from the page's host, which is what scrolls: a ScrollViewer inside it
+    /// (Posts, Playlists) is as tall as its content and has nothing to scroll.
+    /// </summary>
+    public bool IsPageAtEnd => _page.Content is ScrollViewer { ActualHeight: > 0 } host && host.ScrollableHeight - host.VerticalOffset <= 1;
+
+    /// <summary>CI: scrolls the page on screen to its end.</summary>
+    public void ScrollPageToEnd()
+    {
+        if (!IsPageAtEnd && _page.Content is ScrollViewer host) host.ChangeView(null, host.ScrollableHeight, null, disableAnimation: true);
+    }
+
     /// <summary>CI: what <see cref="CheckSidebarAsync"/> found wrong with the sidebar, "" when nothing, null before it ran.</summary>
     public string? SidebarProblem { get; private set; }
 
