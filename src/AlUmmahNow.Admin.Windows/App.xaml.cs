@@ -103,7 +103,7 @@ public sealed partial class App : Application
         {
             // Native passkeys: the Windows security sheet over this window, modal to it.
             var passkeys = new PasskeyFlows(new NativePasskeyClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, environment.AuthIssuer, userAgent), new WindowsWebAuthn(() => _window?.Hwnd ?? IntPtr.Zero));
-            var auth = new CoreAdminAuth(brand.Id, environment.AuthIssuer, environment.AdminClientId, new DpapiSecureStore(Path.Combine(dataRoot, "secure")), new ShellBrowserLauncher(), passkeys);
+            var auth = new CoreAdminAuth(new BrandTenant(brand, environment.Hosts), environment.AdminClientId, new DpapiSecureStore(Path.Combine(dataRoot, "secure")), new ShellBrowserLauncher(), passkeys);
             _auth = auth;
             var api = new AdminApiReviewService(environment.AdminApi, environment.VideosApi, auth.AccessTokenAsync, userAgent,
                 fallbackAccount: () => auth.UserId == null ? null : new StaffProfile(auth.UserId, auth.DisplayName, Array.Empty<string>()));

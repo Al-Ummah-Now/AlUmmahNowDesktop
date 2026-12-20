@@ -12,18 +12,18 @@ public sealed class CoreTelemetryService : ITelemetryService, IDisposable
 {
     private readonly TelemetryClient _client;
 
-    /// <param name="videosApi">The videos API; reports go only to an https one (none in local dev).</param>
+    /// <param name="tenant">The brand; reports go to its videos API, only to an https one (none in local dev).</param>
     /// <param name="userAgent">The app's User-Agent, e.g. <c>AlUmmahNowStudioWindows/1.4.0</c>.</param>
     /// <param name="appVersion">The app's version.</param>
     /// <param name="locale">The UI language, <c>ar</c> or <c>en</c>.</param>
     /// <param name="bufferPath">The buffer file, in the app's own data folder.</param>
     /// <param name="enabled">The saved choice; off unless the person turned it on.</param>
-    public CoreTelemetryService(Uri videosApi, string userAgent, string appVersion, string locale, string bufferPath, bool enabled)
+    public CoreTelemetryService(BrandTenant tenant, string userAgent, string appVersion, string locale, string bufferPath, bool enabled)
     {
         var os = AunClient.CurrentOs();
-        _client = new TelemetryClient(new TelemetryClientConfig(
+        _client = TelemetryClient.ForTenant(tenant.Core, new TelemetryClientConfig(
             new TelemetryAppInfo(Platform(os.Name), appVersion, os.Version, "desktop", locale),
-            IngestUrl: IngestUrl(videosApi),
+            IngestUrl: IngestUrl(tenant.VideosApi),
             UserAgent: userAgent,
             ClientHeader: AunClient.FromUserAgent(userAgent),
             BufferPath: bufferPath));
@@ -34,7 +34,7 @@ public sealed class CoreTelemetryService : ITelemetryService, IDisposable
     /// The app's usage telemetry: sends what an earlier run left and then sends every 15
     /// minutes. Falls back to doing nothing where the core library cannot load.
     /// </summary>
-    public static ITelemetryService Start(Uri videosApi, string userAgent, string appVersion, string locale, string bufferPath, bool enabled)
+    public static ITelemetryService Start(BrandTenant tenant, string userAgent, string appVersion, string locale, string bufferPath, bool enabled)
     {
         ITelemetryService telemetry;
         try
@@ -44,7 +44,7 @@ public sealed class CoreTelemetryService : ITelemetryService, IDisposable
             var usagePath = Path.Combine(Path.GetDirectoryName(bufferPath)!, "usage-" + Path.GetFileName(bufferPath));
             try { File.Delete(bufferPath); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            telemetry = new CoreTelemetryService(videosApi, userAgent, appVersion, locale, usagePath, enabled);
+            telemetry = new CoreTelemetryService(tenant, userAgent, appVersion, locale, usagePath, enabled);
         }
         catch (Exception)
         {

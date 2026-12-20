@@ -26,15 +26,16 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
     private IReadOnlyList<StudioAccount> _accounts = Array.Empty<StudioAccount>();
     private StudioAccount? _active;
 
-    public CoreStudioAccounts(Uri issuer, string clientId, ISecureStore store, IBrowserLauncher browser, string successMessage, TimeSpan? signInTimeout = null, PasskeyFlows? passkeys = null)
+    public CoreStudioAccounts(BrandTenant tenant, string clientId, ISecureStore store, IBrowserLauncher browser, string successMessage, TimeSpan? signInTimeout = null, PasskeyFlows? passkeys = null)
     {
         _browser = browser;
         _passkeys = passkeys;
         _successMessage = successMessage;
         _signInTimeout = signInTimeout ?? TimeSpan.FromMinutes(5);
         // The registered redirect is a loopback URL; each sign-in passes its own port.
-        Manager = new AuthManager(
-            new AuthConfig(issuer.AbsoluteUri.TrimEnd('/'), clientId, PasskeyRedirect, Scopes, null, null, null),
+        Manager = AuthManager.ForTenant(
+            tenant.Core,
+            new AuthConfig(tenant.Core.AuthUrl(), clientId, PasskeyRedirect, Scopes, null, null, null),
             new SecureStorageAdapter(store));
         Manager.AddListener(new Listener(this));
     }

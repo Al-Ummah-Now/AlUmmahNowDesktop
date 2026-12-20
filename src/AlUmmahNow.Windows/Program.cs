@@ -87,6 +87,7 @@ public sealed partial class App : Application
     {
 
         var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
+        var tenant = new BrandTenant(AppBrand.Current, environment.Hosts);
         // What a person can send when something goes wrong: %LOCALAPPDATA%\AlUmmahNow\logs (with crash.log)
         if (!DemoHooks.Demo)
         {
@@ -134,14 +135,14 @@ public sealed partial class App : Application
         bool IsBusy() => shown?.LiveWatch?.DefersUpdate == true;
         var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Msix, IsBusy);
         var updateStore = new UpdateStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder, "updates.json"));
-        var updates = updateScene?.Service ?? WindowsInstall.Service("viewer", environment.VideosApi, version, AppBrand.Token + "Windows/" + version,
+        var updates = updateScene?.Service ?? WindowsInstall.Service("viewer", tenant, version, AppBrand.Token + "Windows/" + version,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder), updateStore, DemoHooks.Demo, IsBusy, WindowsEnd.Close);
         // Demo mode and CI scenarios never report.
         if (!DemoHooks.Demo)
-            _telemetry = CoreTelemetryService.Start(environment.VideosApi, AppBrand.Token + "Windows/" + version, version, localizer.Language,
+            _telemetry = CoreTelemetryService.Start(tenant, AppBrand.Token + "Windows/" + version, version, localizer.Language,
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder, "telemetry.json"), settings.TelemetryEnabled);
         var viewerDemo = DemoHooks.ViewerLibrary(settings.Language);
-        var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(environment.VideosApi, AppBrand.Token + "Windows/" + version, authSession, () => localizer.Language) : null;
+        var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(tenant, AppBrand.Token + "Windows/" + version, authSession, () => localizer.Language) : null;
         IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
         IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
         var notificationClientFor = NotificationsSession.ClientFactory(http, environment.VideosApi, authSession);

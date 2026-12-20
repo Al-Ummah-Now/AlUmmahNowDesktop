@@ -62,7 +62,7 @@ These apps use a core from before tenants. AlUmmahNowCore #101 adds them; when i
    `ApiClient.ForTenant` (duplicates, updates), `UploadEngine.OpenForTenant`, `TelemetryClient.ForTenant`. These apps do not use the
    core's offline queue, sync engine, download store or activity log.
 3. Paths stay the same for every brand: the core moves another brand's to `aun-tenants/<id>/` and leaves Al Ummah Now's alone.
-4. `BrandToken` in Admin goes away: the core refuses another brand's token itself (`Unauthorized`, code `wrong_tenant`).
+4. That branch also removes `BrandToken` from Admin: the core refuses another brand's token itself (`Unauthorized`, code `wrong_tenant`).
 
 A brand other than `default` can only sign in once the auth server puts `tenant_id` in its tokens.
 

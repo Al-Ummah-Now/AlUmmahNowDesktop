@@ -77,6 +77,7 @@ var exitAfter = DemoHooks.ExitAfter;
 var demo = DemoHooks.Demo;
 
 var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault);
+var tenant = new BrandTenant(AppBrand.Current, environment.Hosts);
 log.Info($"{AppBrand.Name} Studio {version} for Linux, environment {environment.Name}, core {CoreRuntime.VersionOrNone()}");
 
 var settingsStore = new SettingsStore(Path.Combine(configDir, "settings.json"));
@@ -90,7 +91,7 @@ var localizer = new Localizer(DemoHooks.Language is { Length: > 0 } lang ? lang 
 var userAgent = AppBrand.Token + "StudioLinux/" + version;
 // Opt-in usage diagnostics (Settings → Diagnostics); demo mode never reports.
 var telemetry = demo ? NullTelemetryService.Instance
-    : CoreTelemetryService.Start(environment.VideosApi, userAgent, version, localizer.Language, Path.Combine(stateDir, "telemetry.json"), settings.TelemetryEnabled);
+    : CoreTelemetryService.Start(tenant, userAgent, version, localizer.Language, Path.Combine(stateDir, "telemetry.json"), settings.TelemetryEnabled);
 IStudioAccounts accounts;
 IApiTransport transport;
 Func<string, IUploadService> uploadServiceFor;
@@ -174,11 +175,11 @@ if (demo)
 else
 #endif
 {
-    var core = new CoreStudioAccounts(environment.AuthIssuer, environment.StudioClientId, new LibSecretStore(AppBrand.LinuxStudioName), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
+    var core = new CoreStudioAccounts(tenant, environment.StudioClientId, new LibSecretStore(AppBrand.LinuxStudioName), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
     accounts = core;
     var coreTransport = new CoreApiTransport(core, environment.VideosApi, userAgent, () => localizer.Language);
     transport = coreTransport;
-    uploadServiceFor = account => new CoreUploadService(core, environment.VideosApi, userAgent, Path.Combine(stateDir, "uploads"), account);
+    uploadServiceFor = account => new CoreUploadService(core, tenant, userAgent, Path.Combine(stateDir, "uploads"), account);
     var session = new AccountsAuthSession(core);
     var notificationsHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
     notificationsHttp.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
@@ -532,7 +533,7 @@ app.OnActivate += (_, _) =>
     var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Deb, IsBusy);
     var updateStore = new UpdateStore(Path.Combine(stateDir, "updates.json"));
     var updates = updateScene?.Service ?? new UpdateService(
-        new CoreUpdateChecker(environment.VideosApi, "studio", "linux", version, userAgent, updateStore.Load().Core),
+        new CoreUpdateChecker(tenant, "studio", "linux", version, userAgent, updateStore.Load().Core),
         updateStore, updateInstall, version, IsBusy, new DownloadPageDelivery(new ShellBrowserLauncher()));
     var updateViews = new UpdateViews(updates, new UpdateText(localizer, UpdateApp.Studio, updates), window.Window, UpdateText.Icon(UpdateApp.Studio), app.Quit);
     window.UseUpdates(updateViews);

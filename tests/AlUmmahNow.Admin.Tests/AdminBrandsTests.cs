@@ -81,23 +81,6 @@ public sealed class AdminBrandsTests : IDisposable
         Assert.True(Open("default", "other").ShowsChooser);
     }
 
-    [Theory]
-    [InlineData("default", "{\"sub\":\"u\"}", true)]
-    [InlineData("other", "{\"sub\":\"u\"}", false)]
-    [InlineData("other", "{\"tenant_id\":\"other\"}", true)]
-    [InlineData("default", "{\"tenant_id\":\"other\"}", false)]
-    [InlineData("default", "{\"tenant_id\":\"default\",\"properties\":{\"tenantId\":\"other\"}}", false)]
-    [InlineData("default", "{\"tenant_id\":7}", false)]
-    public void A_token_is_the_brands_it_names(string brand, string claims, bool own) =>
-        Assert.Equal(own, BrandToken.Belongs(brand, "h." + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(claims)).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".s"));
-
-    [Fact]
-    public void A_token_that_cannot_be_read_names_no_brand()
-    {
-        Assert.True(BrandToken.Belongs("default", "opaque"));
-        Assert.False(BrandToken.Belongs("other", "opaque"));
-    }
-
     [Fact]
     public void Released_builds_list_no_made_up_brand()
     {

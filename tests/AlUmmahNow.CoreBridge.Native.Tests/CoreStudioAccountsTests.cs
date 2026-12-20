@@ -1,3 +1,4 @@
+using static AlUmmahNow.CoreBridge.Native.Tests.BrandTenantTests;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
@@ -59,7 +60,7 @@ public sealed class CoreStudioAccountsTests : IDisposable
     [Fact]
     public async Task SignsInOnALoopbackRedirectAddsSwitchesAndRevokesOnSignOut()
     {
-        using var accounts = new CoreStudioAccounts(new Uri(_issuer), "studio-desktop", new MemoryStore(), new FollowingBrowser(this), "done", TimeSpan.FromSeconds(20));
+        using var accounts = new CoreStudioAccounts(Local(_issuer), "studio-desktop", new MemoryStore(), new FollowingBrowser(this), "done", TimeSpan.FromSeconds(20));
         var changed = 0;
         accounts.Changed += (_, _) => Interlocked.Increment(ref changed);
 
@@ -97,7 +98,7 @@ public sealed class CoreStudioAccountsTests : IDisposable
     [Fact]
     public async Task ATimedOutSignInFailsCleanly()
     {
-        using var accounts = new CoreStudioAccounts(new Uri(_issuer), "studio-desktop", new MemoryStore(), new NoBrowser(), "done", TimeSpan.FromMilliseconds(300));
+        using var accounts = new CoreStudioAccounts(Local(_issuer), "studio-desktop", new MemoryStore(), new NoBrowser(), "done", TimeSpan.FromMilliseconds(300));
         await Assert.ThrowsAsync<AuthFailedException>(() => accounts.SignInAsync(SignInMode.Default));
         Assert.Empty(accounts.Accounts);
     }
