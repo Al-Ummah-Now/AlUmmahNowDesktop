@@ -448,14 +448,25 @@ internal sealed class VideosPage
     private void ExpandStatus(object? sender, object e)
     {
         _filterMenu.Opened -= ExpandStatus;
+        // Asked again until it is open: on a busy runner one request, made while the menu still opens, is lost, and the
+        // frame then waited for the submenu until the app's time ran out. A submenu that never opens still fails the frame.
+        var tries = 0;
         var timer = _list.DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(300);
-        timer.IsRepeating = false;
+        timer.IsRepeating = true;
         timer.Tick += (_, _) =>
         {
+            if (++tries > 20 || !_filterMenu.IsOpen)
+            {
+                timer.Stop();
+                return;
+            }
+
             if (_statusSub == null) return;
             var peer = FrameworkElementAutomationPeer.FromElement(_statusSub) ?? FrameworkElementAutomationPeer.CreatePeerForElement(_statusSub);
-            (peer?.GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider)?.Expand();
+            if (peer?.GetPattern(PatternInterface.ExpandCollapse) is not IExpandCollapseProvider expander) return;
+            if (expander.ExpandCollapseState == ExpandCollapseState.Expanded) timer.Stop();
+            else expander.Expand();
         };
         timer.Start();
     }
