@@ -5,6 +5,7 @@ using AlUmmahNow.App.Theme;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.Contrast;
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
