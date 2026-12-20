@@ -807,13 +807,13 @@ public sealed class VideosPage
                 break;
 #if DEMO_HOOKS
             case AlUmmahNow.Studio.Demo.TitleScenes.Edit when _vm.Items.Count > 0:
-                _ = QuickEditAsync(_vm.Items[0]);
+                _ = QuickEditAsync(AlUmmahNow.Studio.Demo.TitleScenes.Video(_vm.Items, _l.Language));
                 break;
             case AlUmmahNow.Studio.Demo.TitleScenes.EditOver when _vm.Items.Count > 0:
-                _ = QuickEditAsync(_vm.Items[0], AlUmmahNow.Studio.Demo.TitleScenes.Over(_l.Language));
+                _ = QuickEditAsync(AlUmmahNow.Studio.Demo.TitleScenes.Video(_vm.Items, _l.Language), AlUmmahNow.Studio.Demo.TitleScenes.Over(_l.Language));
                 break;
             case AlUmmahNow.Studio.Demo.TitleScenes.EditorOver when _vm.Items.Count > 0:
-                _ = EditAsync(_vm.Items[0]);
+                _ = EditAsync(AlUmmahNow.Studio.Demo.TitleScenes.Video(_vm.Items, _l.Language));
                 Editor?.RunEditScene(scene);
                 break;
 #endif

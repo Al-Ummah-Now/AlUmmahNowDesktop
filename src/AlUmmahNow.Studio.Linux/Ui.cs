@@ -40,6 +40,8 @@ public static class Ui
     {
         var label = Label("");
         label.AddCssClass("error");
+        // As wide as the field, so the message wraps at the field's edge
+        label.SetHalign(Gtk.Align.Fill);
         Status(label, AlUmmahNow.Studio.Videos.VideoTitleText.Problem(l, title));
         return label;
     }

@@ -593,13 +593,13 @@ internal sealed class VideosPage
                 break;
 #if DEMO_HOOKS
             case AlUmmahNow.Studio.Demo.TitleScenes.Edit when _vm.Items.Count > 0:
-                Ui.Observe(QuickEditAsync(_vm.Items[0]), "QuickEditAsync");
+                Ui.Observe(QuickEditAsync(AlUmmahNow.Studio.Demo.TitleScenes.Video(_vm.Items, _l.Language)), "QuickEditAsync");
                 break;
             case AlUmmahNow.Studio.Demo.TitleScenes.EditOver when _vm.Items.Count > 0:
-                Ui.Observe(QuickEditAsync(_vm.Items[0], AlUmmahNow.Studio.Demo.TitleScenes.Over(_l.Language)), "QuickEditAsync");
+                Ui.Observe(QuickEditAsync(AlUmmahNow.Studio.Demo.TitleScenes.Video(_vm.Items, _l.Language), AlUmmahNow.Studio.Demo.TitleScenes.Over(_l.Language)), "QuickEditAsync");
                 break;
             case AlUmmahNow.Studio.Demo.TitleScenes.EditorOver when _vm.Items.Count > 0:
-                Ui.Observe(EditAsync(_vm.Items[0]), "EditAsync");
+                Ui.Observe(EditAsync(AlUmmahNow.Studio.Demo.TitleScenes.Video(_vm.Items, _l.Language)), "EditAsync");
                 Editor?.RunEditScene(titleOver: true);
                 break;
 #endif
@@ -1442,7 +1442,8 @@ internal sealed class VideosPage
                     Ui.Status(titleProblem, edit.TitleIsTooLong ? VideoTitleText.TooLong(_l) : null);
                     dialog.IsPrimaryButtonEnabled = !edit.TitleIsTooLong;
                 };
-                if (typed != null) title.Text = typed;
+                // Typed once the field is on screen: text set before that never raises TextChanged
+                if (typed != null) title.Loaded += (_, _) => title.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => title.Text = typed);
             })) return;
         edit.Title = title.Text;
         edit.Description = description.Text;

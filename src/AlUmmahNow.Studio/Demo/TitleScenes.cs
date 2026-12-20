@@ -26,6 +26,10 @@ public static class TitleScenes
         ? "تأملات في سورة الكهف، الجزء الأول: قصة الفتية الذين آمنوا بربهم، وما فيها من الثبات على الحق والصبر والتوكل على الله، مع أسئلة المشاهدين التي وصلتنا هذا الأسبوع وأجوبتها، ونصائح عملية للشباب والأسرة في كل بيت"
         : "Reflections on Surah Al-Kahf, part one: the story of the young people who believed in their Lord, what it teaches about staying firm, patience and trust in Allah, with answers to the questions you sent us this week";
 
+    /// <summary>The video whose title is <see cref="Long"/>: not always the first one (a stuck upload is listed above it).</summary>
+    public static StudioVideo Video(IReadOnlyList<StudioVideo> items, string language) =>
+        items.FirstOrDefault(v => v.Title == Long(language)) ?? items[0];
+
     public static string Over(string language)
     {
         var text = Long(language);
