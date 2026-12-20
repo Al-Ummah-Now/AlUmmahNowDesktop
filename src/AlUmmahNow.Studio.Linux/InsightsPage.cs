@@ -37,7 +37,7 @@ public sealed class InsightsPage
         Root.SetChild(page);
 
         var controls = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
-        var range = Gtk.DropDown.NewFromStrings(InsightsViewModel.Ranges.Select(d => l.Format("studio.analytics.days", d)).ToArray());
+        var range = Gtk.DropDown.NewFromStrings(InsightsViewModel.Ranges.Select(d => l.Plural("studio.analytics.days", d)).ToArray());
         range.SetSelected(1);
         range.OnNotify += (_, e) =>
         {

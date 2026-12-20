@@ -116,7 +116,7 @@ internal sealed class LiveOptionsUi
         _slow = new ComboBox
         {
             Header = H("studio.live.chat.slowMode"),
-            ItemsSource = SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Format("studio.live.chat.slowModeEvery", l.Number(sec))).ToList(),
+            ItemsSource = SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Plural("studio.live.chat.slowModeEvery", sec)).ToList(),
             MinWidth = 220,
         };
         AutomationProperties.SetName(_slow, H("studio.live.chat.slowMode"));

@@ -21,7 +21,7 @@ public class DisplayDigitsTests
         l.Bytes(12_900_000), l.Bytes(512), l.Money(12.69m, "USD"), l.Money(1500m, "EUR"),
         l.Views(1234), l.SignedPercent(0.12), l.SignedPercent(-0.05), l.WatchTime(54000), l.WatchTime(1800),
         l.CountNoun(1234, "likes"), l.CountNoun(42, "comments"), l.RelativeTime(Day.AddMinutes(-5), Day),
-        l.ShortDateTime(Day), l.Format("studio.analytics.days", 28), l.Format("studio.upload.progress", l.Bytes(1024), l.Bytes(2048)),
+        l.ShortDateTime(Day), l.Plural("studio.analytics.days", 28), l.Format("studio.upload.progress", l.Bytes(1024), l.Bytes(2048)),
         l.Format("studio.videos.deleteBody", 30), l.Format("admin.stepup.body", 15), l.Format("passkey.error.limit", 10),
     };
 
@@ -155,7 +155,7 @@ public class DisplayDigitsTests
         Assert.Equal("1080p", en.Quality(1080, 0));
         Assert.Equal("800 kbps", en.Quality(0, 800_000));
         Assert.Equal("1.2K views", en.Views(1234));
-        Assert.Equal("Last 28 days", en.Format("studio.analytics.days", 28));
+        Assert.Equal("Last 28 days", en.Plural("studio.analytics.days", 28));
         foreach (var text in All(en)) Assert.DoesNotMatch("[٠-٩۰-۹]", text);
     }
 

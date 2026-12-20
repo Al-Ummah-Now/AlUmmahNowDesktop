@@ -105,7 +105,7 @@ internal sealed class LiveOptionsUi
         _allow = Check(l["studio.live.chat.allowChat"], (s, on) => s.AllowChat = on, editChat);
         _replay = Check(l["studio.live.chat.chatReplay"], (s, on) => s.ChatReplay = on, editChat);
         _subscribers = Check(l["studio.live.chat.subscribersOnly"], (s, on) => s.SubscribersOnly = on, editChat);
-        _slow = Gtk.DropDown.NewFromStrings(SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Format("studio.live.chat.slowModeEvery", l.Number(sec))).ToArray());
+        _slow = Gtk.DropDown.NewFromStrings(SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Plural("studio.live.chat.slowModeEvery", sec)).ToArray());
         _slow.OnNotify += (_, e) =>
         {
             var i = (int)_slow.GetSelected();

@@ -233,6 +233,19 @@ namespace AlUmmahNow.App.I18n
         /// <summary>The message for <paramref name="key"/> in the form the count takes (<c>.one</c>, <c>.few</c>, …).</summary>
         public string Plural(string key, long count) => Format(key + "." + PluralCategory(count), count);
 
+        /// <summary>
+        /// The message for <paramref name="key"/> in the form <paramref name="count"/> takes, filled with
+        /// <paramref name="args"/> (for messages whose count is not the first placeholder, or that carry more values).
+        /// </summary>
+        public string PluralWith(string key, long count, params object[] args) => Format(key + "." + PluralCategory(count), args);
+
+        /// <summary>
+        /// A count that may have a decimal ("2.5 live hours", «٢٫٥ ساعة بث»): a whole number takes its CLDR form,
+        /// a fraction the <c>.other</c> form, as on the web.
+        /// </summary>
+        public string PluralDecimal(string key, double count) =>
+            Format(key + "." + (count == Math.Floor(count) ? PluralCategory((long)count) : "other"), Decimal(count));
+
         /// <summary>The CLDR plural category of a whole number in the active language.</summary>
         private string PluralCategory(long n)
         {

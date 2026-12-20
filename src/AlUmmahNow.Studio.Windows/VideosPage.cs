@@ -545,7 +545,7 @@ internal sealed class VideosPage
     {
         var items = _vm.Search.Suggestions.Select(s => new SuggestionItem(s.Text, s.Kind == SuggestionKind.Query ? _l["studio.videos.recent"] : _l["studio.tab.videos"])).ToList();
         _search.ItemsSource = items;
-        Announce(items.Count > 0 ? _l.Format("studio.videos.suggestions", items.Count) : "");
+        Announce(items.Count > 0 ? _l.Plural("studio.videos.suggestions", items.Count) : "");
     }
 
     private void ShowRecents()

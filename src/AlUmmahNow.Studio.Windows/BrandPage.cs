@@ -380,7 +380,7 @@ internal sealed class BrandPage
         _assets.Children.Clear();
         if (lib != null)
         {
-            _usage.Text = _l.Format("studio.assets.usage", _l.Number(lib.Assets.Count), _l.Number(lib.MaxAssets), Size(lib.Bytes), Size(lib.MaxTotalBytes));
+            _usage.Text = _l.PluralWith("studio.assets.usage", lib.MaxAssets, _l.Number(lib.Assets.Count), _l.Number(lib.MaxAssets), Size(lib.Bytes), Size(lib.MaxTotalBytes));
             if (lib.Assets.Count == 0) _assets.Children.Add(Ui.Text(_l["studio.assets.none"], dim: true));
             foreach (var a in lib.Assets)
             {

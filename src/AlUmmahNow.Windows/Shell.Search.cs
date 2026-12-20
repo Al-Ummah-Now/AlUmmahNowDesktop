@@ -203,7 +203,7 @@ public sealed partial class Shell
                 HorizontalAlignment = HorizontalAlignment.Stretch,
             });
             var badge = item.Type == "live" ? _localizer["viewer.card.live"] : item.Duration is { } duration ? _localizer.Duration(duration) :
-                item.Type == "playlist" && item.Count is { } count ? _localizer.Format("viewer.card.videos", _localizer.Compact(count, spellOutMillion: true)) : null;
+                item.Type == "playlist" && item.Count is { } count ? _localizer.CountNoun(count, "viewer.card.videos") : null;
             if (badge != null)
                 art.Children.Add(new Border
                 {

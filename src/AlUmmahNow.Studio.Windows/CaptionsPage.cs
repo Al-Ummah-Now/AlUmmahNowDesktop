@@ -165,8 +165,8 @@ internal sealed class CaptionsPage
         {
             _minutes.Text = m.Unlimited ? _l["studio.captions.minutes.unlimited"]
                 : m.HasNoPlan ? _l["studio.captions.minutes.none"]
-                : m.MinutesNeeded is { } need ? _l.Format("studio.captions.minutes.needed", _l.Number((long)Math.Ceiling(need)), _l.Number((long)Math.Floor(m.Remaining ?? 0)))
-                : _l.Format("studio.captions.minutes.left", _l.Number((long)Math.Floor(m.Remaining ?? 0)));
+                : m.MinutesNeeded is { } need ? _l.PluralWith("studio.captions.minutes.needed", (long)Math.Ceiling(need), (long)Math.Ceiling(need), (long)Math.Floor(m.Remaining ?? 0))
+                : _l.Plural("studio.captions.minutes.left", (long)Math.Floor(m.Remaining ?? 0));
         }
 
         _server.IsEnabled = _vm.Video != null && _vm.Minutes?.CanStart == true && !_vm.Jobs.Any(j => j.IsActive);

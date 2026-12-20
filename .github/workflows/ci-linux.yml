@@ -54,6 +54,36 @@ jobs:
         with:
           name: linux-viewer-diagnostics
           path: artifacts/diagnostics
+      - name: Narrow Settings frames (1024x700, the sidebar folded into the menu)
+        env:
+          AUN_DEMO: "1"
+          AUN_DEMO_LIVE: "off"
+          AUN_DEMO_DIAGNOSTICS: "off"
+          AUN_SHOT_AFTER: "9"
+          AUN_EXIT_AFTER: "12"
+          AUN_WINDOW_SIZE: 1024x700
+          GDK_BACKEND: x11
+          GSK_RENDERER: cairo
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/narrow
+          for lang in en ar; do for theme in dark light; do
+            name="linux-viewer-settings-narrow-$lang-$theme"
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1024x700x24" \
+              scripts/linux-scenario.sh "$lang" "$theme" diagnostics "$name" artifacts/narrow > "artifacts/narrow/$name.log" 2>&1
+            grep -q 'RESULT PASS' "artifacts/narrow/$name.log"
+            test -s "artifacts/narrow/$name.png"
+            # Nothing but the page between the title and the cards: a sidebar folded after the first frame left a dot there.
+            if [ $lang = ar ]; then x=724; else x=160; fi
+            colors=$(convert "artifacts/narrow/$name.png" -crop 140x50+$x+60 +repage -format %k info:)
+            if [ "$colors" != 1 ]; then echo "$name: $colors colours beside the title" >&2; exit 1; fi
+          done; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-viewer-narrow-settings
+          path: artifacts/narrow
       - name: Run viewer scenarios (ar and en, home and watch)
         env:
           AUN_DEMO_TODAY: "2026-11-21"  # one demo "today" for every frame (DemoClock)

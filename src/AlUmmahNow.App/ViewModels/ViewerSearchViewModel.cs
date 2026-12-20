@@ -91,8 +91,7 @@ namespace AlUmmahNow.App.ViewModels
             item.Attribution?.For(_localizer.Language) is { Length: > 0 } localized ? localized : item.Subtitle;
 
         public string CardMetadata(ViewerSearchItem item) => _localizer.JoinWrapped(
-            item.Count is { } count ? _localizer.Format(item.Type == "channel" ? "viewer.card.subscribers" : "viewer.card.videos",
-                _localizer.Compact(count, spellOutMillion: true)) : null,
+            item.Count is { } count ? _localizer.CountNoun(count, item.Type == "channel" ? "viewer.card.subscribers" : "viewer.card.videos") : null,
             item.Views is { } views ? _localizer.Views(views, spellOutMillion: true) : null,
             item.PublishedAt is { } published ? _localizer.RelativeTime(published, AlUmmahNow.App.Demo.DemoClock.Now) : null);
 
