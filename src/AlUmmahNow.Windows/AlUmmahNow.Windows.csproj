@@ -37,9 +37,11 @@
     <Content Include="Assets\*.png" Condition="'$(BuildMsix)' == 'true' and '$(BrandViewerDir)' == ''" />
     <Content Include="$(BrandViewerDir)Assets\*.png" Link="Assets\%(Filename)%(Extension)" Condition="'$(BuildMsix)' == 'true' and '$(BrandViewerDir)' != ''" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(BrandViewerDir)' != ''">
+    <!-- The Start menu's names are the brand's, below: not also those in Strings (a Remove here would come before the SDK adds them) -->
+    <EnableDefaultPriItems>false</EnableDefaultPriItems>
+  </PropertyGroup>
   <ItemGroup Condition="'$(BrandViewerDir)' != ''">
-    <!-- The Start menu's names -->
-    <PRIResource Remove="Strings\**\*.resw" />
     <PRIResource Include="$(BrandViewerDir)Strings\ar-sa\Resources.resw" Link="Strings\ar-sa\Resources.resw" />
     <PRIResource Include="$(BrandViewerDir)Strings\en-us\Resources.resw" Link="Strings\en-us\Resources.resw" />
   </ItemGroup>

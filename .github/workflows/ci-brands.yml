@@ -37,10 +37,11 @@ jobs:
       - name: Build the Linux viewer and Studio, and their .deb packages
         run: |
           mkdir -p artifacts/brand/deb
+          dotnet publish src/AlUmmahNowCrashReporter -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out/reporter
           for app in viewer studio; do
             eval "$(node scripts/brands.mjs values testbrand $app)"
             project=src/AlUmmahNow.Linux; if [ $app = studio ]; then project=src/AlUmmahNow.Studio.Linux; fi
-            dotnet publish $project -c Release -r linux-x64 --self-contained -p:DemoHooks=false -o out/$app
+            dotnet publish $project -c Release -r linux-x64 --self-contained -p:DemoHooks=false -p:CrashReporterBinary="$PWD/out/reporter/AlUmmahNowCrashReporter" -o out/$app
             bash scripts/build-deb.sh out/$app "$BRAND_LINUX_NAME" 0.0.1 "$BRAND_LINUX_ID" "$BRAND_LINUX_NAME" "$BRAND_DESKTOP" "$BRAND_ICONS" "$BRAND_DESCRIPTION" artifacts/brand/deb
           done
           ls -l artifacts/brand/deb
