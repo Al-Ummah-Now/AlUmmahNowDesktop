@@ -4641,5 +4641,13 @@
   "studio.videos.filters.duplicatesCount": "له نسخ مكررة ({0})",
   "studio.videos.statuses.all": "الكل",
   "studio.videos.empty.all": "لا توجد مرئيات بعد. تظهر هنا المرئيات التي ترفعها.",
-  "studio.videos.filters.status": "الحالة"
+  "studio.videos.filters.status": "الحالة",
+  "profile.create.title": "إنشاء ملفك الشخصي",
+  "profile.create.subtitle": "اختر الاسم المعروض الذي يراه الآخرون في تعليقاتك وملفك الشخصي.",
+  "profile.create.displayNameLabel": "الاسم المعروض",
+  "profile.create.displayNamePlaceholder": "اسمك المعروض",
+  "profile.create.submit": "إنشاء الملف الشخصي",
+  "profile.create.saving": "جارٍ الحفظ…",
+  "profile.create.displayNameRequired": "أدخل اسمًا معروضًا.",
+  "profile.create.failed": "تعذّر إنشاء ملفك الشخصي. حاول مرة أخرى."
 }

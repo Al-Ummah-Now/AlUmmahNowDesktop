@@ -290,8 +290,9 @@ public sealed partial class App : Application
         }
 
         var api = new StudioApiClient(transport);
+        var profileClient = new ProfileClient(transport);
         var shell = new StudioShellViewModel(accounts, api, new FeaturesClient(transport),
-            profiles: new ProfileClient(transport), language: localizer.Language,
+            profiles: profileClient, language: localizer.Language,
             knownNames: settings.AccountNames, saveNames: names =>
             {
                 settings.AccountNames = names.ToDictionary(kv => kv.Key, kv => kv.Value);
@@ -561,6 +562,22 @@ public sealed partial class App : Application
             Ui.Observe(videos.EditAsync(api, ch.Id, id), "EditAsync");
         };
         var notifications = new NotificationsSession(shell, () => shell.ActiveAccount is { NeedsReauth: false } account ? account.UserId : null, notificationClientFor, localizer);
+        var videosProfiles = new VideosProfileSession(
+            shell,
+            () => shell.ActiveAccount is { NeedsReauth: false, UserId.Length: > 0 } account ? new VideosProfileAccount(account.UserId, account.Email, account.DisplayName) : null,
+            profileClient,
+            localizer,
+            onCreated: shell.SetAccountProfileName,
+            onAuthRequired: shell.ReportAuthRequired);
+        var videosProfileView = new VideosProfileView(
+            videosProfiles,
+            localizer,
+            () => window.Window.Content as FrameworkElement,
+            () =>
+            {
+                if (shell.ActiveAccount is { } active) Ui.Observe(shell.SignOutAsync(active.UserId), "SignOutFromProfileCreate");
+            },
+            d => LanternGlass.Dialog(d, destructive: false));
         window.AttachNotifications(notifications, item => Ui.Observe(NotificationNavigation.OpenAsync(
             item, webHost, localizer.Language, shell, window.ShowPage, liveVm.OpenVideo!, async id =>
             {
@@ -571,6 +588,8 @@ public sealed partial class App : Application
         window.Window.Closed += (_, _) =>
         {
             WindowsEnd.Trail("window closed");
+            videosProfileView.Dispose();
+            videosProfiles.Dispose();
             notifications.Dispose();
             WindowsEnd.Trail("notifications stopped");
         };

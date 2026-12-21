@@ -258,8 +258,9 @@ app.OnActivate += (_, _) =>
     if (theme is not ("dark" or "light")) theme = settings.Theme == ThemePreference.Light ? "light" : "dark";
     Adw.StyleManager.GetDefault().SetColorScheme(theme == "dark" ? Adw.ColorScheme.ForceDark : Adw.ColorScheme.ForceLight);
     // The view-model posts its updates to the GTK main loop's synchronization context.
+    var profileClient = new ProfileClient(transport);
     var shell = new StudioShellViewModel(accounts, api, new FeaturesClient(transport),
-            profiles: new ProfileClient(transport), language: localizer.Language,
+            profiles: profileClient, language: localizer.Language,
             knownNames: settings.AccountNames, saveNames: names =>
             {
                 settings.AccountNames = names.ToDictionary(kv => kv.Key, kv => kv.Value);
@@ -463,6 +464,21 @@ app.OnActivate += (_, _) =>
         _ = videos.EditAsync(api, ch.Id, id);
     };
     var notifications = new NotificationsSession(shell, () => shell.ActiveAccount is { NeedsReauth: false } account ? account.UserId : null, notificationClientFor, localizer);
+    var videosProfiles = new VideosProfileSession(
+        shell,
+        () => shell.ActiveAccount is { NeedsReauth: false, UserId.Length: > 0 } account ? new VideosProfileAccount(account.UserId, account.Email, account.DisplayName) : null,
+        profileClient,
+        localizer,
+        onCreated: shell.SetAccountProfileName,
+        onAuthRequired: shell.ReportAuthRequired);
+    var videosProfileView = new VideosProfileView(
+        videosProfiles,
+        localizer,
+        window.Window,
+        () =>
+        {
+            if (shell.ActiveAccount is { } active) _ = shell.SignOutAsync(active.UserId);
+        });
     window.AttachNotifications(notifications, item => _ = NotificationNavigation.OpenAsync(
         item, webHost, localizer.Language, shell, window.ShowPage, liveVm.OpenVideo!, async id =>
         {
@@ -470,7 +486,12 @@ app.OnActivate += (_, _) =>
             if (liveVm.Streams.FirstOrDefault(stream => stream.Id == id) is { } stream)
                 await liveVm.SelectStreamAsync(stream);
         }, openBrowser));
-    app.OnShutdown += (_, _) => notifications.Dispose();
+    app.OnShutdown += (_, _) =>
+    {
+        videosProfileView.Dispose();
+        videosProfiles.Dispose();
+        notifications.Dispose();
+    };
     var livePage = new LivePage(localizer, liveVm, window.Window);
     var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
     var posts = new PostsPage(localizer, postsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));

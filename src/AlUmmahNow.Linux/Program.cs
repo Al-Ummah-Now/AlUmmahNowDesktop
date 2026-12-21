@@ -8,6 +8,7 @@ using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Services;
 using AlUmmahNow.App.Updates;
 using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.CoreBridge.Native.Duplicates;
 using AlUmmahNow.CoreBridge.Temporary;
@@ -155,7 +156,24 @@ app.OnActivate += async (_, _) =>
     viewer = window;
     window.UseIdentity(identity);
     _ = identity.RefreshAsync();
-    app.OnShutdown += (_, _) => notifications.Dispose();
+    IVideosProfileApi videosProfileApi = new HttpVideosProfileClient(http, environment.VideosApi, authSession);
+#if DEMO_HOOKS
+    if (DemoHooks.Demo || demoAuth != null)
+        videosProfileApi = AlwaysExistsVideosProfileApi.Instance;
+#endif
+    var videosProfiles = new VideosProfileSession(
+        auth,
+        () => authSession.Account is { Subject.Length: > 0 } a ? new VideosProfileAccount(a.Subject, a.Email, a.DisplayName) : null,
+        videosProfileApi,
+        localizer,
+        onCreated: (_, _) => _ = identity.RefreshAsync());
+    var videosProfileView = new VideosProfileView(videosProfiles, localizer, window.Root, auth.SignOut);
+    app.OnShutdown += (_, _) =>
+    {
+        videosProfileView.Dispose();
+        videosProfiles.Dispose();
+        notifications.Dispose();
+    };
     try
     {
         auth.Restore();

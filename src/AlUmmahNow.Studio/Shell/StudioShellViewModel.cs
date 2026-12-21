@@ -406,6 +406,18 @@ public sealed partial class StudioShellViewModel : ObservableObject
         ActiveChannel = fresh;
     }
 
+    /// <summary>Records a newly created or resolved profile display name for <paramref name="userId"/>.</summary>
+    public void SetAccountProfileName(string userId, string name)
+    {
+        var cleaned = name?.Trim();
+        if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(cleaned) || cleaned.StartsWith("@", StringComparison.Ordinal)) return;
+        if (_names.TryGetValue(userId, out var old) && old == cleaned) return;
+        _names[userId] = cleaned;
+        _saveNames?.Invoke(_names);
+        if (ActiveAccount?.UserId == userId) OnPropertyChanged(nameof(ActiveAccountName));
+        OnPropertyChanged(nameof(AccountList));
+    }
+
     /// <summary>Reads the active account's resolved name. A failure keeps the name already known.</summary>
     private async Task RefreshNameAsync(string userId)
     {

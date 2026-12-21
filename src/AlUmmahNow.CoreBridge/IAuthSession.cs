@@ -6,14 +6,16 @@ namespace AlUmmahNow.CoreBridge
 {
     public sealed class AuthAccount
     {
-        public AuthAccount(string subject, string? email)
+        public AuthAccount(string subject, string? email, string? displayName = null)
         {
             Subject = subject;
             Email = email;
+            DisplayName = displayName;
         }
 
         public string Subject { get; }
         public string? Email { get; }
+        public string? DisplayName { get; }
     }
 
     /// <summary>Thrown when an action needs sign-in, or a stored session is no longer valid.</summary>
