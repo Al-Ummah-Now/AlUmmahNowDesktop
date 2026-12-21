@@ -28,7 +28,11 @@ internal static class WindowsEnd
         var ui = window.DispatcherQueue;
         // First: what stops no longer says that it was running
         var all = AppEnd.Each(begin.Prepend(updates.BeginEnd).ToArray());
-        var end = _current = new AppEnd(() => OnUi(ui, all), stop, updates.HandOver, () => allowRestart && updates.IsRestartAsked,
+        var end = _current = new AppEnd(() =>
+            {
+                OnUi(ui, all);
+                Trail("begun");
+            }, stop, updates.HandOver, () => allowRestart && updates.IsRestartAsked,
             StartAgain, () => ui.TryEnqueue(Application.Current.Exit), Log);
         window.AppWindow.Closing += (_, e) =>
         {
@@ -36,7 +40,7 @@ internal static class WindowsEnd
             Close();
         };
         // One that could not be cancelled: the loop ends, and AppStart waits for the end
-        window.Closed += (_, _) => _ = end.End(EndKind.Asked);
+        window.Closed += (_, _) => _ = end.End(EndKind.Asked).ContinueWith(_ => Trail("ended"), TaskScheduler.Default);
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             Trail("process exit");
