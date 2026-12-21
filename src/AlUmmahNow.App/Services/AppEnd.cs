@@ -96,6 +96,7 @@ namespace AlUmmahNow.App.Services
 
             _log("ending " + kind);
             Try("the end's beginning", _begin);
+            _log("begun");
             // Off the asking thread: a stop that blocks must not block the UI thread, which what stops may need
             _ = Task.Run(() => EndAsync(kind));
             return _ended.Task;
@@ -139,6 +140,7 @@ namespace AlUmmahNow.App.Services
             }
 
             _ended.TrySetResult(true);
+            _log("ended");
             if (kind == EndKind.Asked) Try("the exit", _exit);
         }
 

@@ -37,7 +37,11 @@ internal static class WindowsEnd
         };
         // One that could not be cancelled: the loop ends, and AppStart waits for the end
         window.Closed += (_, _) => _ = end.End(EndKind.Asked);
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => end.EndAndWait(EndKind.Process, AppEnd.Total);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            Trail("process exit");
+            end.EndAndWait(EndKind.Process, AppEnd.Total);
+        };
 
         // WinUI tells nothing of the end of the session: the window's own messages do, on the UI thread
         _proc = (hwnd, message, w, l) =>
@@ -91,7 +95,35 @@ internal static class WindowsEnd
     }
 
     /// <summary>The app's loop has returned: the process ends when the end is done.</summary>
-    public static void WaitForEnd() => _current?.EndAndWait(EndKind.Process, AppEnd.Total);
+    public static void WaitForEnd()
+    {
+        Trail("loop returned");
+        _current?.EndAndWait(EndKind.Process, AppEnd.Total);
+        Trail("end waited");
+    }
+
+    /// <summary>
+    /// CI's review frames: a file beside the frame's result, where each step of the end is written with its time, so an
+    /// exit that is late says which step it was at. None in the app people use.
+    /// </summary>
+    public static string? TrailPath { get; set; }
+
+    private static long _trailStart;
+
+    public static void Trail(string line)
+    {
+        if (TrailPath is not { } path) return;
+        var now = Environment.TickCount64;
+        if (_trailStart == 0) _trailStart = now;
+        try
+        {
+            File.AppendAllText(path, $"{now - _trailStart,6} ms [{Environment.CurrentManagedThreadId}] {line}\n");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Only CI reads it
+        }
+    }
 
     private static void StartAgain()
     {
@@ -103,5 +135,6 @@ internal static class WindowsEnd
 #if UPDATE_TEST
         UpdateTestWatch.Log("end " + line);
 #endif
+        Trail(line);
     }
 }

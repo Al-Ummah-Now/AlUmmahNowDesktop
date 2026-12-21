@@ -568,7 +568,12 @@ public sealed partial class App : Application
                 if (liveVm.Streams.FirstOrDefault(stream => stream.Id == id) is { } stream)
                     await liveVm.SelectStreamAsync(stream);
             }, openBrowser), "notification navigation"));
-        window.Window.Closed += (_, _) => notifications.Dispose();
+        window.Window.Closed += (_, _) =>
+        {
+            WindowsEnd.Trail("window closed");
+            notifications.Dispose();
+            WindowsEnd.Trail("notifications stopped");
+        };
         var livePage = new LivePage(localizer, liveVm, () => window.Window.Content?.XamlRoot, PickFolderAsync,
             suggested => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggested), localizer["studio.live.obs.fileType"], ".json"));
         var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
@@ -753,7 +758,23 @@ public sealed partial class App : Application
         Ui.Observe(updates.RunAsync(closing.Token), "run Studio update checks");
         WindowsEnd.Attach(window.Window, updates, new Action[] { closing.Cancel, () => _refresh?.Stop(), serverProjectVm.Dispose, liveVm.ClearCopiedSecret },
             // Uploads (and the details of finished ones), encodes, and bounded secret cleanup, at once and within the end's limit
-            stop => Task.WhenAll(uploadsVm.StopAsync(stop), encode.StopAsync(stop), ClearSecretBoundedAsync(liveVm, stop)), allowRestart: updateScene == null);
+            stop => Task.WhenAll(Stopped("uploads", uploadsVm.StopAsync(stop)), Stopped("encodes", encode.StopAsync(stop)), Stopped("stream key", ClearSecretBoundedAsync(liveVm, stop))),
+            allowRestart: updateScene == null);
+
+        // Each part of the work, in the end's trail (CI's review frames)
+        static async Task Stopped(string what, Task stopping)
+        {
+            try
+            {
+                await stopping.ConfigureAwait(false);
+                WindowsEnd.Trail(what + " stopped");
+            }
+            catch (Exception ex)
+            {
+                WindowsEnd.Trail(what + " failed: " + ex.GetType().Name);
+                throw;
+            }
+        }
 
         _refresh = ui.CreateTimer();
         _refresh.Interval = TimeSpan.FromMilliseconds(300);
@@ -782,6 +803,8 @@ public sealed partial class App : Application
         var captureShot = DemoHooks.StoreShot && !string.IsNullOrEmpty(DemoHooks.EndFile) && (updateScene == null || scene == "diagnostics");
         var captureHold = captureUpdate || captureShot;
         var placedPath = captureShot ? DemoHooks.EndFile + ".placed" : null;
+        // A late exit fails the frame: the trail says where the end was
+        if (captureShot) WindowsEnd.TrailPath = ResultPath + ".exit.txt";
         var updateActed = updateScene == null;
 #endif
         if (updateScene != null)
@@ -1056,6 +1079,7 @@ public sealed partial class App : Application
 
                 if (resultWritten)
                 {
+                    WindowsEnd.Trail("exit asked");
                     Exit();
                     return;
                 }
