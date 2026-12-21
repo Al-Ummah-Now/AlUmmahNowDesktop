@@ -76,10 +76,12 @@ foreach ($stale in @(Get-Process -Name $processName -ErrorAction SilentlyContinu
 $maxReadySeconds = if ($Scene -in "diagnostics", "highcontrastswitch", "editor", "editor-titles", "preencode") { 15 } else { 10 }
 $resultFile = Join-Path $Out "$Name.txt"
 $end = "$resultFile.end"
+# Studio writes each step of its end here, so an exit that is late says where it was
+$exitTrail = "$resultFile.exit.txt"
 $placed = "$end.placed"
 $pngFile = Join-Path $Out "$Name.png"
 
-foreach ($f in $resultFile, "$resultFile.pending", "$resultFile.crash.txt", "$resultFile.hang.txt", $end, $placed, $pngFile) {
+foreach ($f in $resultFile, "$resultFile.pending", "$resultFile.crash.txt", "$resultFile.hang.txt", $exitTrail, $end, $placed, $pngFile) {
   if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }
 }
 
@@ -260,11 +262,26 @@ try {
   Set-Content -LiteralPath $end -Value ""
   $exitSw = [Diagnostics.Stopwatch]::StartNew()
   if (-not $p.WaitForExit(5000)) {
-    $p.Kill()
-    "EXIT HANG" | Add-Content "$resultFile.hang.txt"
+    # Still a failure. First what held it: whether the app's own end (at most 22 s) got there, where its trail stopped,
+    # and what its threads were doing
+    $endedLate = $p.WaitForExit(20000)
+    $threads = ""
+    if (-not $endedLate) {
+      $p.Refresh()
+      $threads = ($p.Threads | ForEach-Object { "$($_.Id):$($_.ThreadState)$(if ($_.ThreadState -eq 'Wait') { '/' + $_.WaitReason })" }) -join " "
+      $p.Kill()
+    }
+    $trail = if (Test-Path -LiteralPath $exitTrail) { (Get-Content -LiteralPath $exitTrail) -join "`n" } else { "(no trail)" }
+    $hang = "EXIT HANG after=$([math]::Round($exitSw.Elapsed.TotalSeconds, 2))s endedByItself=$endedLate`n$trail$(if ($threads) { "`nthreads: $threads" })"
+    $hang | Add-Content "$resultFile.hang.txt"
+    Write-Host $hang
     throw "FAST-FAIL: Studio hung on exit (>5s after capture) for $Name"
   }
   $exitElapsed = $exitSw.Elapsed.TotalSeconds
+  # Usually about 0.2 s: one that is slow but in time shows its trail, before it is ever late
+  if ($exitElapsed -ge 1.5 -and (Test-Path -LiteralPath $exitTrail)) {
+    Write-Host "SLOW EXIT ${exitElapsed}s for ${Name}:`n$((Get-Content -LiteralPath $exitTrail) -join "`n")"
+  }
 
   $printed = & "$PSScriptRoot/windows-result.ps1" $resultFile
   $printed | Out-Host
@@ -281,7 +298,7 @@ try {
     }
     $p.Dispose()
   }
-  foreach ($cleanupFile in $end, $placed) {
+  foreach ($cleanupFile in $end, $placed, $exitTrail) {
     if (Test-Path -LiteralPath $cleanupFile) { Remove-Item -LiteralPath $cleanupFile -Force -ErrorAction SilentlyContinue }
   }
   $env:AUN_END_FILE = ""
