@@ -23,6 +23,7 @@ namespace AlUmmahNow.App.ViewModels
         public string? Subject => _session.Account?.Subject;
         public bool IsSignedIn => _session.Account != null;
         public string AccountName => _session.Account?.Email ?? "";
+        public string? AuthDisplayName => _session.Account?.DisplayName;
 
         public void Restore()
         {
@@ -66,8 +67,10 @@ namespace AlUmmahNow.App.ViewModels
 
         private void RaiseAccount()
         {
+            OnPropertyChanged(nameof(Subject));
             OnPropertyChanged(nameof(IsSignedIn));
             OnPropertyChanged(nameof(AccountName));
+            OnPropertyChanged(nameof(AuthDisplayName));
         }
     }
 }

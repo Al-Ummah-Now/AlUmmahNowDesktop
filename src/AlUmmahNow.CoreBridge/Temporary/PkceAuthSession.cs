@@ -65,7 +65,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 _tokens = null;
             }
 
-            SetAccount(_tokens == null ? null : ReadAccount(_tokens.Access));
+            SetAccount(_tokens == null ? null : ReadAccount(_tokens.Access, _tokens.IdToken));
         }
 
         public async Task SignInAsync(CancellationToken cancellationToken = default)
@@ -168,7 +168,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 // No keyring available: the session lasts until the app closes.
             }
 
-            SetAccount(ReadAccount(tokens.Access));
+            SetAccount(ReadAccount(tokens.Access, tokens.IdToken));
         }
 
         private void Clear()
@@ -188,7 +188,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
 
         private void SetAccount(AuthAccount? account)
         {
-            if (Account?.Subject == account?.Subject && Account?.Email == account?.Email) return;
+            if (Account?.Subject == account?.Subject && Account?.Email == account?.Email && Account?.DisplayName == account?.DisplayName) return;
             Account = account;
             AccountChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -215,9 +215,10 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
                 var root = doc.RootElement;
                 var access = root.GetProperty("access_token").GetString() ?? throw new CatalogException("No access token");
+                var idToken = root.TryGetProperty("id_token", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString() : null;
                 var expires = root.TryGetProperty("expires_in", out var e) && e.ValueKind == JsonValueKind.Number ? e.GetDouble() : 900;
                 var refresh = root.TryGetProperty("refresh_token", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : previousRefresh;
-                return new Tokens { Access = access, Refresh = refresh, ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(expires) };
+                return new Tokens { Access = access, IdToken = idToken, Refresh = refresh, ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(expires) };
             }
         }
 
@@ -309,10 +310,17 @@ namespace AlUmmahNow.CoreBridge.Temporary
             return result;
         }
 
-        private static AuthAccount? ReadAccount(string jwt)
+        private static AuthAccount? ReadAccount(string jwt, string? idJwt = null)
+        {
+            var (accessSub, accessEmail, accessName) = ReadClaims(jwt);
+            var (idSub, idEmail, idName) = string.IsNullOrEmpty(idJwt) ? (null, null, null) : ReadClaims(idJwt!);
+            return new AuthAccount(accessSub ?? idSub ?? "unknown", accessEmail ?? idEmail, idName ?? accessName);
+        }
+
+        private static (string? Subject, string? Email, string? DisplayName) ReadClaims(string jwt)
         {
             var parts = jwt.Split('.');
-            if (parts.Length < 2) return new AuthAccount("unknown", null);
+            if (parts.Length < 2) return (null, null, null);
             try
             {
                 var padded = parts[1].Replace('-', '+').Replace('_', '/');
@@ -320,12 +328,17 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 using var doc = JsonDocument.Parse(Convert.FromBase64String(padded));
                 var root = doc.RootElement;
                 var props = root.TryGetProperty("properties", out var p) && p.ValueKind == JsonValueKind.Object ? p : root;
-                var subject = Text(root, "sub") ?? Text(props, "id") ?? "unknown";
-                return new AuthAccount(subject, Text(root, "email") ?? Text(props, "email"));
+                var subject = Text(root, "sub") ?? Text(props, "id");
+                var email = Text(root, "email") ?? Text(props, "email");
+                var rawName = Text(root, "name") ?? Text(props, "displayName") ?? Text(props, "name");
+                var first = Text(root, "given_name") ?? Text(props, "firstName");
+                var last = Text(root, "family_name") ?? Text(props, "lastName");
+                var displayName = Studio.AccountName.Resolve(null, rawName, first, last);
+                return (subject, email, displayName);
             }
             catch (Exception ex) when (ex is FormatException || ex is JsonException)
             {
-                return new AuthAccount("unknown", null);
+                return (null, null, null);
             }
         }
 
@@ -345,6 +358,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
         private sealed class Tokens
         {
             public string Access { get; set; } = "";
+            public string? IdToken { get; set; }
             public string? Refresh { get; set; }
             public DateTimeOffset ExpiresAt { get; set; }
         }

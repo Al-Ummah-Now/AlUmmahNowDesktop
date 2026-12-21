@@ -169,7 +169,24 @@ public sealed partial class App : Application
         var closing = new CancellationTokenSource();
 
         var window = _window = new Window();
-        window.Closed += (_, _) => notifications.Dispose();
+        IVideosProfileApi videosProfileApi = new HttpVideosProfileClient(http, environment.VideosApi, authSession);
+#if DEMO_HOOKS
+        if (DemoHooks.Demo || demoAuth != null)
+            videosProfileApi = AlwaysExistsVideosProfileApi.Instance;
+#endif
+        var videosProfiles = new VideosProfileSession(
+            auth,
+            () => authSession.Account is { Subject.Length: > 0 } a ? new VideosProfileAccount(a.Subject, a.Email, a.DisplayName) : null,
+            videosProfileApi,
+            localizer,
+            onCreated: (_, _) => CrashLog.Observe(identity.RefreshAsync(), "refresh viewer identity after profile create"));
+        var videosProfileView = new VideosProfileView(videosProfiles, localizer, () => shell.Root, auth.SignOut);
+        window.Closed += (_, _) =>
+        {
+            videosProfileView.Dispose();
+            videosProfiles.Dispose();
+            notifications.Dispose();
+        };
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         void ApplyCaptionLanguage()
         {

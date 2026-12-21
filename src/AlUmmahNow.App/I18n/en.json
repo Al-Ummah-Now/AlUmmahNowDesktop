@@ -4641,5 +4641,13 @@
   "studio.videos.filters.duplicatesCount": "Has duplicates ({0})",
   "studio.videos.statuses.all": "All",
   "studio.videos.empty.all": "No videos yet. Videos you upload appear here.",
-  "studio.videos.filters.status": "Status"
+  "studio.videos.filters.status": "Status",
+  "profile.create.title": "Create your profile",
+  "profile.create.subtitle": "Choose the display name others see on your comments and profile.",
+  "profile.create.displayNameLabel": "Display name",
+  "profile.create.displayNamePlaceholder": "Your display name",
+  "profile.create.submit": "Create profile",
+  "profile.create.saving": "Saving…",
+  "profile.create.displayNameRequired": "Enter a display name.",
+  "profile.create.failed": "Your profile could not be created. Try again."
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -67,7 +68,7 @@ namespace AlUmmahNow.CoreBridge.Studio
         Task<string?> MyNameAsync(string? language, CancellationToken cancellationToken = default);
     }
 
-    public sealed class ProfileClient : IProfileApi
+    public sealed class ProfileClient : IProfileApi, IVideosProfileApi
     {
         public const string Route = "/api/profile";
 
@@ -80,6 +81,39 @@ namespace AlUmmahNow.CoreBridge.Studio
             var r = ApiRequest.Path("GET", Route);
             if (!string.IsNullOrEmpty(language)) r.Query["lang"] = language!;
             return AccountName.FromProfileJson(await _transport.SendAsync(r, cancellationToken).ConfigureAwait(false));
+        }
+
+        public async Task<VideosProfileCheckResult> CheckCurrentAsync(string? language = null, CancellationToken cancellationToken = default)
+        {
+            var r = ApiRequest.Path("GET", Route);
+            if (!string.IsNullOrEmpty(language)) r.Query["lang"] = language!;
+            try
+            {
+                var json = await _transport.SendAsync(r, cancellationToken).ConfigureAwait(false);
+                return new VideosProfileCheckResult(VideosProfileStatus.Exists, AccountName.FromProfileJson(json));
+            }
+            catch (StudioApiException ex) when (ex.Status == 404 && !ex.IsFeatureOff)
+            {
+                return new VideosProfileCheckResult(VideosProfileStatus.Missing);
+            }
+            catch (StudioApiException ex) when (ex.Status == 403)
+            {
+                return new VideosProfileCheckResult(VideosProfileStatus.Forbidden);
+            }
+            catch (Exception ex) when (ex is StudioApiException || ex is AuthRequiredException || ex is RateLimitedException)
+            {
+                return new VideosProfileCheckResult(VideosProfileStatus.Unavailable);
+            }
+        }
+
+        public async Task<string> CreateAsync(string displayName, string? timezone, string? language = null, CancellationToken cancellationToken = default)
+        {
+            var valid = VideosProfile.ValidateDisplayName(displayName) ?? throw new System.ArgumentException("Display name is required.", nameof(displayName));
+            var r = ApiRequest.Path("POST", VideosProfile.CreateRoute);
+            if (!string.IsNullOrEmpty(language)) r.Query["lang"] = language!;
+            r.BodyJson = VideosProfile.BuildCreateBodyJson(valid, timezone);
+            var json = await _transport.SendAsync(r, cancellationToken).ConfigureAwait(false);
+            return AccountName.FromProfileJson(json) ?? valid;
         }
     }
 }

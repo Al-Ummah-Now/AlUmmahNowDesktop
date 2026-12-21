@@ -16,7 +16,7 @@ public sealed class AccountsAuthSession : IAuthSession
 
     public event EventHandler? AccountChanged;
 
-    public AuthAccount? Account => _accounts.Active is { } a ? new AuthAccount(a.UserId, a.Email) : null;
+    public AuthAccount? Account => _accounts.Active is { } a ? new AuthAccount(a.UserId, a.Email, a.DisplayName) : null;
 
     public void Restore() => _accounts.Reload();
 
