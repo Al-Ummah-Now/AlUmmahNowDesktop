@@ -89,13 +89,13 @@ public sealed partial class MainWindow
             size.Length == 2 && int.TryParse(size[1], out var h) && h >= 700 ? h : 800);
 
         var keys = Gtk.EventControllerKey.New();
-        keys.OnKeyPressed += (_, a) => OnKey(a.Keyval);
+        keys.OnKeyPressed += (_, a) => OnKey(a.Keyval, a.State);
         _window.AddController(keys);
 
         // Hidden or behind another workspace: nothing is asked for
         _window.OnNotify += (_, e) =>
         {
-            if (e.Pspec.GetName() == "suspended" && LiveWatch != null) LiveWatch.IsHidden = _window.IsSuspended();
+            if (e.Pspec.GetName() == "suspended" && LiveWatch != null) LiveWatch.IsHidden = _window.IsSuspended() && _compactWindow == null;
         };
 
         navigator.Changed += (_, _) =>
@@ -146,7 +146,7 @@ public sealed partial class MainWindow
         if (_navigator.Current is Route.Home) Render();
     }
 
-    private bool OnKey(uint key)
+    private bool OnKey(uint key, Gdk.ModifierType modifiers)
     {
         var focus = _window.GetFocus();
         if (Watch is not { } watch || focus is Gtk.Text or Gtk.Entry || focus?.HasCssClass("caption-credit") == true || focus?.HasCssClass(ChannelActionClass) == true) return false;
@@ -159,7 +159,8 @@ public sealed partial class MainWindow
                 return true;
             }
         }
-        if (key == KeySpace) watch.TogglePlay();
+        if (IsPipKey(key, modifiers)) watch.TogglePictureInPicture();
+        else if (key == KeySpace) watch.TogglePlay();
         else if (key is KeyLeft or KeyRight) watch.SkipByArrow(right: key == KeyRight);
         else return false;
         return true;
@@ -200,6 +201,7 @@ public sealed partial class MainWindow
             CloseWatch();
             root.Append(Updates.Forced);
             _window.SetContent(root);
+            DestroyCompactWindow();
             Updates.FocusForced();
             return;
         }
@@ -251,6 +253,7 @@ public sealed partial class MainWindow
                 break;
         }
 
+        if (Watch?.Pip.Active != true) DestroyCompactWindow();
         root.Append(_browseNavigation != null ? AddSidebar(content) : content);
         _window.SetContent(root);
     }
@@ -709,6 +712,45 @@ public sealed partial class MainWindow
         starting.SetVisible(vm.IsStarting);
         spinner.SetSpinning(vm.IsStarting);
         overlay.AddOverlay(starting);
+
+        void SyncSurface(object? s, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            caption.SetText(vm.Caption);
+            caption.SetVisible(vm.Caption.Length > 0);
+            if (e.PropertyName is null or nameof(WatchViewModel.CaptionCredit))
+            {
+                var attribution = vm.CaptionCredit;
+                credit.SetVisible(attribution != null);
+                if (attribution != null)
+                {
+                    var direction = attribution.Language == "ar" ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
+                    captionBox.SetDirection(direction);
+                    credit.SetDirection(direction);
+                    credit.SetHalign(Gtk.Align.End);
+                    credit.SetLabel(attribution.DisplayLabel!);
+                    AccessibleName.Set(credit, vm.CaptionCreditAccessibleName!);
+                }
+                else captionBox.SetDirection(Gtk.TextDirection.None);
+            }
+            captionBox.SetVisible(vm.Caption.Length > 0 || vm.CaptionCredit != null);
+            starting.SetVisible(vm.IsStarting);
+            spinner.SetSpinning(vm.IsStarting);
+        }
+
+        vm.Pip.Changed += Render;
+        vm.PropertyChanged += SyncSurface;
+        _unbindWatch += () =>
+        {
+            vm.Pip.Changed -= Render;
+            vm.PropertyChanged -= SyncSurface;
+        };
+        SyncSurface(null, new System.ComponentModel.PropertyChangedEventArgs(null));
+        if (vm.Pip.Active)
+        {
+            captionBox.SetMarginBottom(6);
+            return CompactView(vm, overlay);
+        }
+
         if (shorts)
         {
             var portrait = Gtk.AspectFrame.New(0.5f, 0.5f, 9f / 16f, false);
@@ -812,6 +854,7 @@ public sealed partial class MainWindow
         var tracks = vm.SubtitleTracks.ToList();
         var subtitleLabels = new[] { _localizer["player.subtitles.off"] }.Concat(tracks.Select(t => t.Label)).ToArray();
         controls.Append(BuildSelector("player.subtitles", subtitleLabels, vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1, i => _ = vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1])));
+        controls.Append(PipButton(vm));
         var pageDirection = _localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
         for (var child = controls.GetFirstChild(); child != null; child = child.GetNextSibling())
             if (child is Gtk.DropDown menu) menu.SetDirection(pageDirection);
@@ -820,26 +863,6 @@ public sealed partial class MainWindow
 
         void Sync(object? s, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            caption.SetText(vm.Caption);
-            caption.SetVisible(vm.Caption.Length > 0);
-            if (e.PropertyName is null or nameof(WatchViewModel.CaptionCredit))
-            {
-                var attribution = vm.CaptionCredit;
-                credit.SetVisible(attribution != null);
-                if (attribution != null)
-                {
-                    var direction = attribution.Language == "ar" ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
-                    captionBox.SetDirection(direction);
-                    credit.SetDirection(direction);
-                    credit.SetHalign(Gtk.Align.End);
-                    credit.SetLabel(attribution.DisplayLabel!);
-                    AccessibleName.Set(credit, vm.CaptionCreditAccessibleName!);
-                }
-                else captionBox.SetDirection(Gtk.TextDirection.None);
-            }
-            captionBox.SetVisible(vm.Caption.Length > 0 || vm.CaptionCredit != null);
-            starting.SetVisible(vm.IsStarting);
-            spinner.SetSpinning(vm.IsStarting);
             chapter.SetText(vm.CurrentChapter?.Title.For(_localizer.Language) ?? "");
             time.SetText(_localizer.PlayerClock(vm.Position, vm.Duration));
             play.SetIconName(vm.IsPlaying ? "aun-media-playback-pause-symbolic" : "aun-media-playback-start-symbolic");

@@ -149,6 +149,8 @@
   "state.empty": "Nothing here yet.",
   "action.retry": "Try again",
   "video.live": "Live",
+  "player.pip": "Picture-in-picture (P)",
+  "player.pipReturn": "Back to app (P)",
   "player.play": "Play",
   "player.pause": "Pause",
   "player.seekBack": "Back 10 seconds",

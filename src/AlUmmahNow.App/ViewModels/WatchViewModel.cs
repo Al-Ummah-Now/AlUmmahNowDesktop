@@ -26,6 +26,12 @@ namespace AlUmmahNow.App.ViewModels
 
     public sealed partial class WatchViewModel : ObservableObject, IDisposable
     {
+        public PictureInPicture Pip { get; } = new();
+        public void TogglePictureInPicture()
+        {
+            if (!_isDisposed && State == LoadState.Content) Pip.Toggle(_player.State);
+        }
+
         public const double SkipSeconds = 10;
         public static readonly IReadOnlyList<double> Speeds = new[] { 0.5, 0.75, 1.0, 1.25, 1.5, 2.0 };
 
@@ -237,6 +243,7 @@ namespace AlUmmahNow.App.ViewModels
         public void Dispose()
         {
             _isDisposed = true;
+            Pip.Return();
             _player.StateChanged -= OnPlayerState;
             _player.PositionChanged -= OnPlayerPosition;
             _session.Command -= OnSessionCommand;
@@ -281,6 +288,7 @@ namespace AlUmmahNow.App.ViewModels
 
         private void OnPlayerState(object? sender, EventArgs e)
         {
+            Pip.PlaybackChanged(_player.State);
             IsPlaying = _player.State == PlayerState.Playing;
             PlaybackFailed = _player.State == PlayerState.Failed;
             IsStarting = _player.State == PlayerState.Loading;

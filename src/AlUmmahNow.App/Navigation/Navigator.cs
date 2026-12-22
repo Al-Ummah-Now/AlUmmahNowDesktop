@@ -130,6 +130,16 @@ namespace AlUmmahNow.App.Navigation
             Changed?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>Closing the floating player must not start another stream underneath it.</summary>
+        public void ClosePlayback()
+        {
+            if (Current is not (Route.Watch or Route.Live)) return;
+            do { _stack.Pop(); }
+            while (_stack.Count > 0 && Current is Route.Watch or Route.Live);
+            if (_stack.Count == 0) _stack.Push(new Route.Home());
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
         public bool Back()
         {
             if (!CanGoBack) return false;

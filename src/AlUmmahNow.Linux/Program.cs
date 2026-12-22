@@ -192,6 +192,7 @@ app.OnActivate += async (_, _) =>
 
     var sawCaption = false;
     double furthest = 0;
+    var pipScene = automation is "pip" or "pip-portrait" or "pip-return" ? new PictureInPictureScene(automation) : null;
     if (exitAfter > 0)
     {
         GLib.Functions.TimeoutAdd(0, 200, () =>
@@ -199,6 +200,7 @@ app.OnActivate += async (_, _) =>
             if (window.Watch is { } w)
             {
                 if (w.Caption.Length > 0) sawCaption = true;
+                pipScene?.Sample(w);
                 furthest = Math.Max(furthest, w.Position);
             }
 
@@ -207,9 +209,9 @@ app.OnActivate += async (_, _) =>
         GLib.Functions.TimeoutAdd(0, (uint)exitAfter * 1000, () =>
         {
             var isPlayback = automation.StartsWith("watch:", StringComparison.Ordinal)
-                || automation is "playlist-player" or "shorts-player" or "watch-channel" or "watch-channel-no-logo";
+                || pipScene != null || automation is "playlist-player" or "shorts-player" or "watch-channel" or "watch-channel-no-logo";
             var pass = isPlayback
-                ? furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && window.Watch?.PlaybackFailed == false
+                ? (pipScene?.Ready ?? true) && furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && window.Watch?.PlaybackFailed == false
                 : automation is "library" or "library-duplicates"
                 ? window.Library.Collections.Count > 0 && (automation != "library-duplicates" || window.Library.ActiveCleanup?.Groups.Count > 0)
                 : DemoHooks.LivePassed(automation, window.LiveList, window.LiveWatch, auth, furthest) is { } asAsked
@@ -226,6 +228,8 @@ app.OnActivate += async (_, _) =>
                 pass = pass && window.WatchChannel is { CanOpen: true, SubscribersText.Length: > 0 } row && row.IsSubscribed == (automation == "watch-channel-no-logo");
             // No icon on screen is GTK's "image missing" page
             var missingIcons = AlUmmahNow.Updates.Views.Icons.Missing(window.Root);
+            if (window.CompactWindow is { } compact) missingIcons += AlUmmahNow.Updates.Views.Icons.Missing(compact);
+            if (pipScene != null) pass = pass && (window.CompactWindow?.GetMapped() == true) == (automation is "pip" or "pip-portrait");
             pass = pass && missingIcons.Length == 0;
             var updateWrong = updateScene?.Wrong(window.Updates);
             pass = pass && updateWrong == null;
@@ -286,7 +290,8 @@ app.OnActivate += async (_, _) =>
             new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: automation == "shorts-player");
         navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
     }
-    else if (isDemo && automation == "watch-channel") navigator.Push(new Route.Watch("fixture"));
+    else if (isDemo && automation == "pip-portrait") navigator.Push(new Route.Watch("fixture-short"));
+    else if (isDemo && automation is ("watch-channel" or "pip" or "pip-return")) navigator.Push(new Route.Watch("fixture"));
     else if (isDemo && automation == "watch-channel-no-logo")
     {
         await auth.SignInAsync();

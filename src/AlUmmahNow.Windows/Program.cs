@@ -173,6 +173,7 @@ public sealed partial class App : Application
         var closing = new CancellationTokenSource();
 
         var window = _window = new Window();
+        shell.ViewerWindow = window.AppWindow;
         IVideosProfileApi videosProfileApi = new HttpVideosProfileClient(http, environment.VideosApi, authSession);
 #if DEMO_HOOKS
         if (DemoHooks.Demo || demoAuth != null)
@@ -222,7 +223,7 @@ public sealed partial class App : Application
             if (_window.AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
         }
         var leaving = Task.CompletedTask;
-        WindowsEnd.Attach(_window, updates, new Action[] { closing.Cancel, player.Stop, () => leaving = shell.LeaveLive() },
+        WindowsEnd.Attach(_window, updates, new Action[] { closing.Cancel, shell.EndPresentation, player.Stop, () => leaving = shell.LeaveLive() },
             stop => Task.WhenAny(leaving, Task.Delay(TimeSpan.FromSeconds(2), stop)), allowRestart: updateScene == null);
         _window.VisibilityChanged += (_, e) => shell.SetHidden(!e.Visible);
         _window.Activate();
@@ -230,12 +231,13 @@ public sealed partial class App : Application
 #if DEMO_HOOKS
         var furthest = 0d;
         var sawCaption = false;
+        var pipScene = automation is "pip" or "pip-portrait" or "pip-return" ? new PictureInPictureScene(automation) : null;
         if (exitAfter > 0)
         {
             var capture = AutomationEnd.FromEnvironment();
             var waitsForLive = updateScene?.Name == "waiting";
-            var isQueuePlayer = automation is "playlist-player" or "shorts-player" or "watch-channel" or "watch-channel-no-logo";
-            bool PlaybackHasAdvanced() => furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && shell.Watch?.PlaybackFailed == false;
+            var isQueuePlayer = pipScene != null || automation is "playlist-player" or "shorts-player" or "watch-channel" or "watch-channel-no-logo";
+            bool PlaybackHasAdvanced() => (pipScene?.Ready ?? true) && furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && shell.Watch?.PlaybackFailed == false;
             bool WaitingDuringPlayback() => furthest > 2 && IsBusy() && updates.View.Stage == UpdateStage.Waiting;
             var sample = _sampleTimer = ui.CreateTimer();
             sample.Interval = TimeSpan.FromMilliseconds(200);
@@ -248,6 +250,7 @@ public sealed partial class App : Application
                 lastTick = now;
                 if (shell.Watch is { } w)
                 {
+                    pipScene?.Sample(w);
                     furthest = Math.Max(furthest, w.Position);
                     sawCaption |= w.Caption.Length > 0;
                     if ((waitsForLive && WaitingDuringPlayback()) || (isQueuePlayer && PlaybackHasAdvanced())) capture.Ready();
@@ -297,6 +300,7 @@ public sealed partial class App : Application
                 if (player.StartupTrace is { Length: > 0 } trace) File.WriteAllText(resultPath + ".media.txt", trace);
                 File.WriteAllText(resultPath,
                     $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole}{notificationLine}{(DemoHooks.SlowOpenMs > 0 ? $" startingGapMs={startingGap}" : "")} RESULT {(pass ? "PASS" : "FAIL")}");
+                shell.EndPresentation();
                 player.Stop();
                 Exit();
             };
@@ -356,7 +360,8 @@ public sealed partial class App : Application
                 new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: automation == "shorts-player");
             navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
         }
-        else if (DemoHooks.Demo && automation == "watch-channel") navigator.Push(new Route.Watch("fixture"));
+        else if (DemoHooks.Demo && automation == "pip-portrait") navigator.Push(new Route.Watch("fixture-short"));
+        else if (DemoHooks.Demo && automation is ("watch-channel" or "pip" or "pip-return")) navigator.Push(new Route.Watch("fixture"));
         else if (DemoHooks.Demo && automation == "watch-channel-no-logo")
         {
             await auth.SignInAsync();

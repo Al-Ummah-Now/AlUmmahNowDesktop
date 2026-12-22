@@ -12,7 +12,8 @@ To add one, copy its `-symbolic.svg` (and any `-rtl`/`-ltr` form) from the Adwai
 
 ## Licence
 
-These files are unchanged copies of icons from the [Adwaita icon theme](https://gitlab.gnome.org/GNOME/adwaita-icon-theme)
+The picture-in-picture icon (`aun-picture-in-picture-symbolic.svg`) is original to this project.
+The other files are unchanged copies of icons from the [Adwaita icon theme](https://gitlab.gnome.org/GNOME/adwaita-icon-theme)
 version 46, © the GNOME Project and the Adwaita icon theme authors, licensed under either the GNU Lesser General Public
 License version 3 or the Creative Commons Attribution-Share Alike 3.0 United States License
 (https://creativecommons.org/licenses/by-sa/3.0/us/).

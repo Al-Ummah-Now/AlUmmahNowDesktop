@@ -72,6 +72,7 @@ public sealed partial class MainWindow
     {
         var panel = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
         panel.SetValign(Gtk.Align.End);
+        panel.Append(PipButton(vm));
         if (_search?.CardActions is { } actions && vm.Video is { } video)
         {
             var liked = false;
