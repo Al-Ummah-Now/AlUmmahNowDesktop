@@ -1,23 +1,60 @@
+using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.WindowsApp;
-using Windows.Media.MediaProperties;
+using Windows.Media.Editing;
+using Windows.Media.Transcoding;
+using Windows.Storage;
+using Windows.UI;
 
-var wrong = new List<string>();
-void Check(string name, object? actual, object expected)
+// CI has no camera: a made-up film goes through the real settings, Windows' own encoder and the real stream.
+// With a folder as the argument, the segments are kept there.
+const int seconds = 9;
+var wav = Path.Combine(Path.GetTempPath(), "studio-capture-tone.wav");
+WriteTone(wav, seconds);
+foreach (var bitrate in new[] { 2500000, 600000 })
 {
-    Console.WriteLine($"{name}: {actual}");
-    if (!Equals(actual, expected)) wrong.Add($"{name} is {actual ?? "missing"}, not {expected}");
+    var film = new MediaComposition();
+    for (int i = 0; i < seconds; i++)
+        film.Clips.Add(MediaClip.CreateFromColor(Color.FromArgb(255, (byte)(i * 25), 90, 160), TimeSpan.FromSeconds(1)));
+    film.BackgroundAudioTracks.Add(await BackgroundAudioTrack.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(wav)));
+    List<LiveFragment> cut = [];
+    using var stream = new FragmentStream(cut.Add, cutAtKeyFrames: true);
+    using var output = stream.AsRandomAccessStream();
+    var job = await new MediaTranscoder { HardwareAccelerationEnabled = false }
+        .PrepareMediaStreamSourceTranscodeAsync(film.GenerateMediaStreamSource(), output, WindowsLiveSource.Profile(bitrate));
+    if (!job.CanTranscode) throw new InvalidDataException($"Windows refuses the recording settings: {job.FailureReason}");
+    await job.TranscodeAsync();
+    stream.Complete();
+
+    var lengths = string.Join(", ", cut.Select(f => f.Seconds.ToString("F2")));
+    Console.WriteLine($"{bitrate}: segments of {lengths} s, {string.Join(", ", cut.Select(f => f.Media.Length))} bytes");
+    if (args is [var folder])
+    {
+        var kept = Directory.CreateDirectory(Path.Combine(folder, $"{bitrate}")).FullName;
+        File.WriteAllBytes(Path.Combine(kept, "init.mp4"), cut[0].Init);
+        for (int i = 0; i < cut.Count; i++) File.WriteAllBytes(Path.Combine(kept, $"{i + 1}.m4s"), cut[i].Media);
+    }
+    if (cut.Count < 4 || cut.Any(f => f.Seconds > 2.6) || Math.Abs(cut.Sum(f => f.Seconds) - seconds) > 0.2)
+        throw new InvalidDataException($"Expected a segment about every 2 seconds: {lengths}");
+    // The master playlist promises avc1.4D401F and mp4a: a player refuses a picture with another profile
+    var init = cut[0].Init;
+    int config = init.AsSpan().IndexOf("avcC"u8);
+    if (config < 0 || init.AsSpan().IndexOf("mp4a"u8) < 0) throw new InvalidDataException("A track is missing");
+    Console.WriteLine($"avc1.{Convert.ToHexString(init, config + 5, 3)}");
+    if (init[config + 5] != 0x4D || init[config + 7] > 0x1F) throw new InvalidDataException("Not H.264 Main, level 3.1 or lower");
 }
 
-foreach (var rate in new[] { 2500000, 600000 })
+static void WriteTone(string path, int seconds)
 {
-    var profile = WindowsLiveSource.Profile(rate);
-    Check("video profile", profile.Video.ProfileId, H264ProfileIds.Main);
-    Check("video bitrate", profile.Video.Bitrate, (uint)rate);
-    Check("video width", profile.Video.Width, 1280u);
-    Check("video height", profile.Video.Height, 720u);
-    Check("frame rate", profile.Video.FrameRate.Numerator, 30u);
-    Check("audio rate", profile.Audio.SampleRate, 48000u);
-    Check("audio codec", profile.Audio.Subtype, MediaEncodingSubtypes.Aac);
-    Check("container", profile.Container.Subtype?.Trim('{', '}').ToLowerInvariant(), "9ba876f1-419f-4b77-a1e0-35959d9d4004");
+    const int rate = 48000;
+    int count = rate * seconds;
+    using var file = new BinaryWriter(File.Create(path));
+    file.Write("RIFF"u8); file.Write(36 + count * 4); file.Write("WAVEfmt "u8); file.Write(16);
+    file.Write((short)1); file.Write((short)2); file.Write(rate); file.Write(rate * 4); file.Write((short)4); file.Write((short)16);
+    file.Write("data"u8); file.Write(count * 4);
+    for (int i = 0; i < count; i++)
+    {
+        var sample = (short)(8000 * Math.Sin(i * 440 * Math.Tau / rate));
+        file.Write(sample);
+        file.Write(sample);
+    }
 }
-if (wrong.Count > 0) throw new InvalidDataException(string.Join("; ", wrong));

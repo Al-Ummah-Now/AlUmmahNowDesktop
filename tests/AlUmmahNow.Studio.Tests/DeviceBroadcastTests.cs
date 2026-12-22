@@ -171,33 +171,108 @@ public sealed class DeviceBroadcastTests : IDisposable
         return [.. BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(body.Length + 8)), .. Encoding.ASCII.GetBytes(type), .. body];
     }
 
-    // One second of video whose length and flags come from trex, as Media Foundation may write it
+    // Pictures of 0.5 s and sounds of 0.25 s, with lengths that come from trex
     private static readonly byte[] Movie = Box("moov",
         Box("trak", Box("tkhd", 0, 0, 0, 1), Box("mdia", Box("mdhd", 0, 0, 0, 30), Box("hdlr", 0, 0, "vide"))),
-        Box("mvex", Box("trex", 0, 1, 1, 1, 0, 0x10000)));
-    private static byte[] Second(bool key) =>
-        [.. Box("moof", Box("traf", Box("tfhd", 0, 1), key ? Box("trun", 4, 30, 0) : Box("trun", 0, 30))), .. Box("mdat", key ? 1 : 0)];
+        Box("trak", Box("tkhd", 0, 0, 0, 2), Box("mdia", Box("mdhd", 0, 0, 0, 40), Box("hdlr", 0, 0, "soun"))),
+        Box("mvex", Box("trex", 0, 1, 1, 15, 4, 0x10000), Box("trex", 0, 2, 1, 10, 4, 0)));
+
+    // As Media Foundation writes it: places in the whole file, no start times, key frames anywhere
+    private static byte[] Second(int at, int first, params bool[] keys)
+    {
+        var flags = keys.Select(k => (object)(k ? 0 : 0x10000)).ToArray();
+        byte[] Head(int data) => Box("moof",
+            Box("traf", Box("tfhd", 1, 1, 0, data), Box("trun", [0x401, keys.Length, 0, .. flags])),
+            Box("traf", Box("tfhd", 1, 2, 0, data), Box("trun", 1, 4, 4 * keys.Length)));
+        int body = at + Head(0).Length + 8;
+        return [.. Head(body), .. Box("mdat", [.. Enumerable.Range(first, keys.Length + 4).Select(n => (object)n)])];
+    }
+
+    private static byte[] Windows()
+    {
+        byte[] stream = [.. Box("ftyp", "mp42"), .. Box("pdin", 0), .. Movie];
+        bool[][] keys = [[true, false], [false, false], [false, true], [false, false], [false, false], [true, false]];
+        for (int i = 0; i < keys.Length; i++) stream = [.. stream, .. Second(stream.Length, 100 * (i + 1), keys[i])];
+        return stream;
+    }
+
+    private sealed record Part(int Track, int Start, int[] Flags, int[] Samples);
+    private static List<Part> Parts(byte[] media)
+    {
+        int U(int at) => System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(media.AsSpan(at));
+        string T(int at) => Encoding.ASCII.GetString(media, at + 4, 4);
+        Assert.Equal("moof", T(0));
+        Assert.Equal("mdat", T(U(0)));
+        Assert.Equal(media.Length, U(0) + U(U(0)));
+        List<Part> parts = [];
+        for (int at = 24; at < U(0); at += U(at))
+        {
+            int time = at + 24, run = at + 44, count = U(run + 12), data = U(run + 16);
+            Assert.Equal(("traf", "tfhd", "tfdt", "trun"), (T(at), T(at + 8), T(time), T(run)));
+            Assert.Equal(0x20000, U(at + 16));
+            parts.Add(new(U(at + 20), U(time + 16), [.. Enumerable.Range(0, count).Select(i => U(run + 28 + 16 * i))],
+                [.. Enumerable.Range(0, count).Select(i => U(data + 4 * i))]));
+        }
+        return parts;
+    }
 
     [Fact]
-    public void ASegmentStaysOpenUntilTheNextKeyFrame()
+    public void SegmentsAreCutAtAKeyFrameInsideAFragmentAndStandAlone()
     {
-        byte[] stream = [.. Movie, .. Second(true), .. Second(false), .. Second(false), .. Second(true), .. Second(false), .. Second(true)];
-        List<LiveFragment> cut = [], fixedLength = [];
-        using (var parser = new FragmentStream(cut.Add, untilKeyFrame: true))
-        {
-            foreach (var part in stream.Chunk(7)) parser.Write(part);
-            Assert.Equal([3d, 2d], cut.Select(f => Math.Round(f.Seconds, 3)));
-            parser.Complete();
-        }
-        Assert.Equal([.. Second(true), .. Second(false), .. Second(false)], cut[0].Media);
-        Assert.Equal([.. Second(true), .. Second(false)], cut[1].Media);
-        Assert.Equal(Second(true), cut[2].Media);
-        Assert.All(cut, f => Assert.Equal(Movie, f.Init));
-        using (var parser = new FragmentStream(fixedLength.Add)) parser.Write(stream);
-        Assert.Equal([2d, 2d, 2d], fixedLength.Select(f => Math.Round(f.Seconds, 3)));
+        List<LiveFragment> cut = [];
+        using var parser = new FragmentStream(cut.Add, cutAtKeyFrames: true);
+        foreach (var part in Windows().Chunk(7)) parser.Write(part);
+        Assert.Equal([2.5, 2.5], cut.Select(f => Math.Round(f.Seconds, 3)));
+        parser.Complete();
+        Assert.Equal(1, cut[2].Seconds, 3);
+        Assert.All(cut, f => Assert.Equal([.. Box("ftyp", "mp42"), .. Movie], f.Init));
+
+        var parts = cut.Select(f => Parts(f.Media)).ToArray();
+        Assert.All(parts, p => Assert.Equal([1, 2], p.Select(t => t.Track)));
+        Assert.All(parts, p => Assert.Equal(0, p[0].Flags[0]));
+        Assert.All(parts, p => Assert.All(p[0].Flags[1..], f => Assert.Equal(0x10000, f)));
+        // Each track starts where it stopped, and nothing is lost or sent twice
+        Assert.Equal([0, 75, 150], parts.Select(p => p[0].Start));
+        Assert.Equal([0, 100, 200], parts.Select(p => p[1].Start));
+        Assert.Equal([100, 101, 200, 201, 300], parts[0][0].Samples);
+        Assert.Equal([301, 400, 401, 500, 501], parts[1][0].Samples);
+        Assert.Equal([600, 601], parts[2][0].Samples);
+        Assert.Equal(Enumerable.Range(1, 6).SelectMany(i => Enumerable.Range(100 * i + 2, 4)), parts.SelectMany(p => p[1].Samples));
         var list = new LivePlaylist(false);
         list.Add(new(1, 0, 2500000, cut[0]), "init.mp4");
         Assert.Contains("#EXT-X-TARGETDURATION:3\n", list.ToString());
+    }
+
+    [Fact]
+    public void WindowsMayRewriteTheHeaderAtTheEndButNothingElse()
+    {
+        var stream = Windows();
+        List<LiveFragment> cut = [];
+        using var parser = new FragmentStream(cut.Add, cutAtKeyFrames: true);
+        parser.Write(stream);
+        parser.Position = 8;
+        parser.Write(new byte[16]);
+        Assert.Equal(24, parser.Position);
+        parser.Position = stream.Length;
+        parser.Write(Box("mfra", 1, 2, 3));
+        parser.Complete();
+        Assert.Equal(3, cut.Count);
+        Assert.Equal([600, 601], Parts(cut[2].Media)[0].Samples);
+        Assert.Throws<NotSupportedException>(() => parser.Position = parser.Length + 1);
+        parser.Write(Box("free", 1)[..10]);
+        Assert.Throws<NotSupportedException>(() => parser.Position = parser.Length - 4);
+    }
+
+    [Fact]
+    public void AMuxerThatCutsAtKeyFramesIsPassedOnUnchanged()
+    {
+        byte[] Piece(int n) => [.. Box("moof", Box("traf", Box("tfhd", 0, 1), Box("trun", 0, 4))), .. Box("mdat", n)];
+        List<LiveFragment> cut = [];
+        using var parser = new FragmentStream(cut.Add);
+        parser.Write([.. Movie, .. Piece(1), .. Piece(2)]);
+        Assert.Equal([2d, 2d], cut.Select(f => Math.Round(f.Seconds, 3)));
+        Assert.Equal(Piece(2), cut[1].Media);
+        Assert.Equal(Movie, cut[0].Init);
     }
 
     private sealed class Echo : HttpMessageHandler

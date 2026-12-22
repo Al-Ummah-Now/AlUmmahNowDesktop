@@ -17,6 +17,7 @@ public sealed class WindowsLiveSource : ILiveSource
     // MFTranscodeContainerType_FMPEG4 and CODECAPI_AVEncMPVGOPSize.
     private const string FragmentedMp4 = "9ba876f1-419f-4b77-a1e0-35959d9d4004";
     private static readonly Guid Gop = new("95f31b26-95a4-41aa-9303-246a7fc6eef1");
+    private const uint KeyFrameEvery = 60;
     private TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private IRandomAccessStream? sink;
     private FragmentStream? fragments;
@@ -40,7 +41,8 @@ public sealed class WindowsLiveSource : ILiveSource
     {
         var profile = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD720p);
         profile.Container.Subtype = FragmentedMp4;
-        profile.Video = VideoEncodingProperties.CreateH264();
+        // Change the MP4 profile's own video settings: CreateH264() describes a raw H.264 stream,
+        // which the MP4 recorder refuses (MF_E_TOPO_CODEC_NOT_FOUND).
         profile.Video.Width = 1280;
         profile.Video.Height = 720;
         profile.Video.FrameRate.Numerator = 30;
@@ -48,6 +50,7 @@ public sealed class WindowsLiveSource : ILiveSource
         profile.Video.PixelAspectRatio.Numerator = profile.Video.PixelAspectRatio.Denominator = 1;
         profile.Video.ProfileId = H264ProfileIds.Main;
         profile.Video.Bitrate = (uint)bitrate;
+        profile.Video.Properties[Gop] = KeyFrameEvery;
         profile.Audio = AudioEncodingProperties.CreateAac(48000, 2, 128000);
         return profile;
     }
@@ -72,10 +75,12 @@ public sealed class WindowsLiveSource : ILiveSource
         if (output == null) return;
         mutedBefore = capture.AudioDeviceController.Muted;
         Mute(muted);
-        fragments = new FragmentStream(output, untilKeyFrame: true);
+        fragments = new FragmentStream(output, cutAtKeyFrames: true);
         sink = fragments.AsRandomAccessStream();
         recording = await capture.PrepareLowLagRecordToStreamAsync(Profile(bitrate), sink);
-        capture.SetEncoderProperty(MediaStreamType.VideoRecord, Gop, 60u);
+        // The profile asks for it too: some cameras' own encoders refuse this call
+        try { capture.SetEncoderProperty(MediaStreamType.VideoRecord, Gop, KeyFrameEvery); }
+        catch (Exception ex) { Log.For("live").Warn($"Key frame spacing refused: {ex.HResult:X8}"); }
         await recording.StartAsync();
     }
 
