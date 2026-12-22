@@ -19,6 +19,7 @@ using AlUmmahNow.Windowing;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -165,7 +166,7 @@ public sealed partial class Shell
         var accelerator = new KeyboardAccelerator { Key = key };
         accelerator.Invoked += (_, a) =>
         {
-            if (FocusManager.GetFocusedElement(_root.XamlRoot) is HyperlinkButton { Name: "QuranCaptionCreditLink" }) return;
+            if (FocusManager.GetFocusedElement(_root.XamlRoot) is ButtonBase { Name: "QuranCaptionCreditLink" or ChannelLinkName or SubscribeName }) return;
             if (FocusManager.GetFocusedElement(_root.XamlRoot) is TextBox) return;
             if (Watch == null) return;
             action();
@@ -670,9 +671,8 @@ public sealed partial class Shell
                 Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(210, 12, 24, 32), HighContrastRole.Window) };
             overlay.Children.Add(new TextBlock { Text = vm.Title, TextWrapping = TextWrapping.Wrap, Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text), FontSize = 18 });
             var channelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            channelRow.Children.Add(ViewerAvatar(vm.Channel, vm.Video?.ChannelAvatarUrl, 30));
-            channelRow.Children.Add(new TextBlock { Text = vm.Channel, TextWrapping = TextWrapping.Wrap, MaxWidth = 94,
-                Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text), VerticalAlignment = VerticalAlignment.Center });
+            channelRow.Children.Add(ChannelLink(WatchChannelOf(vm), 30, new TextBlock { Text = vm.Channel, TextWrapping = TextWrapping.Wrap, MaxWidth = 94,
+                Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text), VerticalAlignment = VerticalAlignment.Center }));
             if (_search?.CardActions != null && vm.Video?.ChannelId is { } channelId)
                 channelRow.Children.Add(SubscribeButton(channelId));
             overlay.Children.Add(channelRow);
@@ -692,7 +692,7 @@ public sealed partial class Shell
             var title = new TextBlock { Text = vm.Title, FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
             Grid.SetRow(title, 1);
             grid.Children.Add(title);
-            var channel = new TextBlock { Text = vm.Channel }.Dim(0.7);
+            var channel = BuildWatchChannel(vm);
             Grid.SetRow(channel, 2);
             grid.Children.Add(channel);
         }

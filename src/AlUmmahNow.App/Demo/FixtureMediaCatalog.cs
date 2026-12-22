@@ -19,18 +19,18 @@ namespace AlUmmahNow.App.Demo
         public const string VideoId = "fixture";
         public const string ShortId = "fixture-short";
 
+        /// <summary><see cref="VideoId"/> from a channel without a logo.</summary>
+        public const string NoLogoId = "fixture-no-logo";
+
         private readonly ICatalogClient _inner;
         private readonly string _video;
         private readonly string _short;
         private readonly string _captions;
         private readonly string _arabicCaptions;
 
-        private readonly string _language;
-
-        public FixtureMediaCatalog(ICatalogClient inner, string folder, string language = "ar")
+        public FixtureMediaCatalog(ICatalogClient inner, string folder)
         {
             _inner = inner;
-            _language = language;
             var root = Path.GetFullPath(folder);
             _video = new Uri(Path.Combine(root, "watch.mp4")).AbsoluteUri;
             _short = new Uri(Path.Combine(root, "short.mp4")).AbsoluteUri;
@@ -42,16 +42,16 @@ namespace AlUmmahNow.App.Demo
             _inner.ListVideosAsync(query, cancellationToken);
 
         public Task<Video> GetVideoAsync(string id, CancellationToken cancellationToken = default) =>
-            id is VideoId or ShortId
+            id is VideoId or ShortId or NoLogoId
                 ? Task.FromResult(new Video
                 {
                     Id = id,
                     // The frames show this page: a real-looking video (its own title card), never "fixture" text.
                     Title = new LocalizedText("Reflections on Surah Al-Kahf, part 1", new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Kahf, part 1", ["ar"] = "تأملات في سورة الكهف، الجزء الأول" }),
                     Description = new LocalizedText(""),
-                    ChannelName = DemoCatalogClient.ChannelName(2, _language),
-                    ChannelId = "demo-channel",
-                    ChannelAvatarUrl = DemoHooks.Thumbs is { } thumbs
+                    ChannelName = DemoCatalogClient.ChannelNames(id == NoLogoId ? 1 : 2),
+                    ChannelId = id == NoLogoId ? DemoViewerSearchClient.SubscribedChannelId : "demo-channel-2",
+                    ChannelAvatarUrl = id != NoLogoId && DemoHooks.Thumbs is { } thumbs
                         ? new Uri(Path.GetFullPath(Path.Combine(thumbs, "channel-avatar.jpg"))).AbsoluteUri : null,
                     LikesCount = id == ShortId ? 124 : null,
                     CommentsCount = id == ShortId ? 3 : null,
@@ -65,7 +65,7 @@ namespace AlUmmahNow.App.Demo
                 : _inner.GetVideoAsync(id, cancellationToken);
 
         public Task<IReadOnlyList<SubtitleTrack>> GetSubtitleTracksAsync(string videoId, CancellationToken cancellationToken = default) =>
-            videoId is VideoId or ShortId
+            videoId is VideoId or ShortId or NoLogoId
                 ? Task.FromResult<IReadOnlyList<SubtitleTrack>>(new[] { new SubtitleTrack("en", "English", _captions, true), new SubtitleTrack("ar", "العربية", _arabicCaptions, false) })
                 : _inner.GetSubtitleTracksAsync(videoId, cancellationToken);
 

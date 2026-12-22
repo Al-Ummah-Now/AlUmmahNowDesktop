@@ -84,8 +84,8 @@ namespace AlUmmahNow.App.Demo
         public static IEventsClient? ViewerEvents(bool arabic) => Demo ? new DemoViewerEventsClient(arabic) : null;
 
         /// <summary>CI's watch scenario plays a local fixture, never a remote stream.</summary>
-        public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) =>
-            FixtureMedia is { Length: > 0 } folder ? new FixtureMediaCatalog(catalog, folder, language) : catalog;
+        public static ICatalogClient WithFixtureMedia(ICatalogClient catalog) =>
+            FixtureMedia is { Length: > 0 } folder ? new FixtureMediaCatalog(catalog, folder) : catalog;
 
         /// <summary>The fake sign-in of review frames, or null in a normal launch.</summary>
         public static IAuthSession? Auth() => V("AUN_DEMO_AUTH") is { Length: > 0 } mode ? new DemoAuthSession(mode == "waiting", Automation != "accounts-menu" ? new string[0] : Language == "ar" ? new[] { "مريم الخطيب", "يوسف الحسن" } : new[] { "Maryam Al-Khatib", "Yusuf Al-Hasan" }) : null;
@@ -158,7 +158,7 @@ namespace AlUmmahNow.App.Demo
         public static IDiscoveryHomeClient? RankedHome(ICatalogClient catalog) => null;
         public static IViewerSearchClient? ViewerSearch() => null;
         public static IEventsClient? ViewerEvents(bool arabic) => null;
-        public static ICatalogClient WithFixtureMedia(ICatalogClient catalog, string language) => catalog;
+        public static ICatalogClient WithFixtureMedia(ICatalogClient catalog) => catalog;
         public static IAuthSession? Auth() => null;
         public static ILiveClient? Live(string language) => null;
         public static FailClosedViewerLibraryApi? ViewerLibrary(string language) => null;

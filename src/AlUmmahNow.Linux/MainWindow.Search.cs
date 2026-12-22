@@ -1,4 +1,5 @@
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.App.Identity;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
@@ -242,7 +243,7 @@ public sealed partial class MainWindow
 
     private Gtk.Widget ViewerAvatar(string name, string? url, int size)
     {
-        var avatar = Adw.Avatar.New(size, name, true);
+        var avatar = Adw.Avatar.New(size, Initials.FirstLetter(name), true);
         avatar.SetHalign(Gtk.Align.Center);
         if (!string.IsNullOrEmpty(url)) _ = LoadAvatar();
         return avatar;

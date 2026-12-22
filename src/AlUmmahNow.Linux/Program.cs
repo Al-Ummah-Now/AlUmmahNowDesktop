@@ -37,6 +37,8 @@ Gst.Functions.Init(ref gstArgs);
 const string Css = """
     .caption-credit { color: #f7f1e8; background: @BACKGROUND@; font-size: 14px; text-decoration: underline; padding: 1px 4px; min-height: 0; }
     .viewer-category-art { background-color: #143e4e; color: #f7f1e8; font-size: 34px; border-radius: 8px; }
+    button.watch-channel-action.flat { padding: 4px 8px; margin-left: -8px; margin-right: -8px; }
+    .watch-channel-error { color: @fanous_error_text; }
     .shorts-channel { color: #f7f1e8; font-size: 14px; }
     .caption-overlay { background-color: rgba(9,48,65,0.82); color: #f7f1e8; padding: 6px 14px; border-radius: 6px; font-size: 20px; }
     /* Over the black video surface in both modes: parchment text, the gold ring. */
@@ -84,7 +86,7 @@ AlUmmahNow.CoreBridge.IAuthSession authSession = demoAuth ?? AccountsAuthSession
 var auth = new AuthViewModel(authSession);
 AlUmmahNow.CoreBridge.ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
 // CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
-catalog = DemoHooks.WithFixtureMedia(catalog, settings.Language);
+catalog = DemoHooks.WithFixtureMedia(catalog);
 // AUN_DEMO_LIVE=1: fixture streams for review frames and the live scenarios (no network, never in a normal launch).
 AlUmmahNow.CoreBridge.ILiveClient live = DemoHooks.Live(settings.Language) ?? new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
 var coreVersion = CoreRuntime.VersionOrNone();
@@ -205,7 +207,7 @@ app.OnActivate += async (_, _) =>
         GLib.Functions.TimeoutAdd(0, (uint)exitAfter * 1000, () =>
         {
             var isPlayback = automation.StartsWith("watch:", StringComparison.Ordinal)
-                || automation is "playlist-player" or "shorts-player";
+                || automation is "playlist-player" or "shorts-player" or "watch-channel" or "watch-channel-no-logo";
             var pass = isPlayback
                 ? furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && window.Watch?.PlaybackFailed == false
                 : automation is "library" or "library-duplicates"
@@ -219,6 +221,9 @@ app.OnActivate += async (_, _) =>
             if (automation == "accounts-menu") pass = pass && identity.OtherAccounts.Count == 2;
             if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
             if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && window.Watch != null;
+            // The channel row under the video: its count has come, and Subscribe says what the review account is
+            if (automation is "watch-channel" or "watch-channel-no-logo")
+                pass = pass && window.WatchChannel is { CanOpen: true, SubscribersText.Length: > 0 } row && row.IsSubscribed == (automation == "watch-channel-no-logo");
             // No icon on screen is GTK's "image missing" page
             var missingIcons = AlUmmahNow.Updates.Views.Icons.Missing(window.Root);
             pass = pass && missingIcons.Length == 0;
@@ -280,6 +285,12 @@ app.OnActivate += async (_, _) =>
         var item = new ViewerSearchItem("video", automation == "shorts-player" ? "fixture-short" : "fixture",
             new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: automation == "shorts-player");
         navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
+    }
+    else if (isDemo && automation == "watch-channel") navigator.Push(new Route.Watch("fixture"));
+    else if (isDemo && automation == "watch-channel-no-logo")
+    {
+        await auth.SignInAsync();
+        navigator.Push(new Route.Watch("fixture-no-logo"));
     }
     else if (isDemo && automation == "sidebar") await auth.SignInAsync();
     else if (isDemo && automation is "act-as-menu" or "act-as-comment" or "accounts-menu")

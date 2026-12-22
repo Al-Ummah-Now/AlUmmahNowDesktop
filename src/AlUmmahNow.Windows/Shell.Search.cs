@@ -2,6 +2,7 @@ using AlUmmahNow.App.Theme;
 using AlUmmahNow.Contrast;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.App.Identity;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
@@ -252,7 +253,7 @@ public sealed partial class Shell
         var art = new Grid();
         art.Children.Add(new TextBlock
         {
-            Text = AvatarInitial(name), FontSize = size / 2d, HorizontalAlignment = HorizontalAlignment.Center,
+            Text = Initials.FirstLetter(name), FontSize = size / 2d, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = SystemBrushes.Brush(Microsoft.UI.Colors.White, HighContrastRole.Text),
         });
@@ -265,9 +266,6 @@ public sealed partial class Shell
             Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(255, 21, 86, 104), HighContrastRole.Window),
         };
     }
-
-    private static string AvatarInitial(string name) =>
-        string.IsNullOrWhiteSpace(name) ? "•" : new System.Globalization.StringInfo(name.Trim()).SubstringByTextElements(0, 1).ToUpperInvariant();
 
     private static void AddViewerGrid(StackPanel parent, IEnumerable<FrameworkElement> cards)
     {

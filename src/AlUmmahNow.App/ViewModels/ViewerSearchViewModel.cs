@@ -85,7 +85,7 @@ namespace AlUmmahNow.App.ViewModels
 
         public string Display(ViewerSearchItem item) => _localizer.JoinWrapped(item.Title.For(_localizer.Language),
             item.Type is "video" or "channel" or "playlist" or "post" ? _localizer["viewer.search.kind." + (item.IsShort ? "short" : item.Type)] : null,
-            item.Subtitle, item.Views is { } views ? _localizer.Views(views, spellOutMillion: true) : null);
+            CardSubtitle(item), item.Views is { } views ? _localizer.Views(views, spellOutMillion: true) : null);
 
         public string? CardSubtitle(ViewerSearchItem item) =>
             item.Attribution?.For(_localizer.Language) is { Length: > 0 } localized ? localized : item.Subtitle;

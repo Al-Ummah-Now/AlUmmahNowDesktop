@@ -66,6 +66,10 @@ namespace AlUmmahNow.App.Demo
         public static string ChannelName(int index, string language) =>
             language == "ar" ? Channels[index % Channels.Length].Ar : Channels[index % Channels.Length].En;
 
+        /// <summary>The same as the API sends it: the default (English) name with the name in each language.</summary>
+        internal static LocalizedText ChannelNames(int index) =>
+            new LocalizedText(ChannelName(index, "en"), new Dictionary<string, string> { ["en"] = ChannelName(index, "en"), ["ar"] = ChannelName(index, "ar") });
+
         private readonly IReadOnlyList<Video> _videos;
         internal IReadOnlyList<Video> ReviewVideos => _videos;
 
@@ -78,7 +82,7 @@ namespace AlUmmahNow.App.Demo
                 Id = "demo-v" + (i + 1),
                 Title = new LocalizedText(f.En, new Dictionary<string, string> { ["en"] = f.En, ["ar"] = f.Ar }),
                 Description = new LocalizedText(""),
-                ChannelName = ChannelName(f.Channel, language),
+                ChannelName = ChannelNames(f.Channel),
                 ThumbnailUrl = Thumbnail(thumbnailFolder, i, language),
                 // Never fetched: the screenshots stay on the home page.
                 PlayUrl = "https://demo.invalid/" + (i + 1) + ".m3u8",

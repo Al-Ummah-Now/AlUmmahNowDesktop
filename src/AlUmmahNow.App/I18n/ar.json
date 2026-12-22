@@ -1,5 +1,6 @@
 {
   "viewer.card.subscribed": "مشترك",
+  "viewer.card.subscribeFailed": "لم يتغيّر اشتراكك. حاول مرة أخرى.",
   "viewer.card.like": "إعجاب",
   "viewer.card.liked": "أعجبني",
   "viewer.card.comments": "التعليقات",

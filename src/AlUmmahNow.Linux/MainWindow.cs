@@ -149,7 +149,7 @@ public sealed partial class MainWindow
     private bool OnKey(uint key)
     {
         var focus = _window.GetFocus();
-        if (Watch is not { } watch || focus is Gtk.Text or Gtk.Entry || focus?.HasCssClass("caption-credit") == true) return false;
+        if (Watch is not { } watch || focus is Gtk.Text or Gtk.Entry || focus?.HasCssClass("caption-credit") == true || focus?.HasCssClass(ChannelActionClass) == true) return false;
         if (_navigator.Current is Route.PlaybackQueue { IsShorts: true } queue)
         {
             if (key == KeyDown) { _ = AdvanceQueueAsync(queue); return true; }
@@ -732,11 +732,12 @@ public sealed partial class MainWindow
             info.AddCssClass("caption-overlay");
             info.Append(ExploreHeading(vm.Title, "title-4"));
             var channelRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
-            channelRow.Append(ViewerAvatar(vm.Channel, vm.Video?.ChannelAvatarUrl, 30));
             var channelName = ExploreHeading(vm.Channel, "shorts-channel");
             channelName.SetEllipsize(Pango.EllipsizeMode.End);
             channelName.SetHexpand(true);
-            channelRow.Append(channelName);
+            var channelLink = ChannelLink(WatchChannelOf(vm), 30, channelName);
+            channelLink.SetHexpand(true);
+            channelRow.Append(channelLink);
             if (_search?.CardActions != null && vm.Video?.ChannelId is { } channelId)
                 channelRow.Append(SubscribeButton(channelId));
             info.Append(channelRow);
@@ -757,10 +758,7 @@ public sealed partial class MainWindow
             title.AddCssClass("title-2");
             column.Append(title);
 
-            var channel = Gtk.Label.New(vm.Channel);
-            channel.SetHalign(Gtk.Align.Start);
-            channel.AddCssClass("dim-label");
-            column.Append(channel);
+            column.Append(BuildWatchChannel(vm));
         }
 
         var seek = Gtk.Scale.NewWithRange(Gtk.Orientation.Horizontal, 0, Math.Max(1, vm.Duration), 1);

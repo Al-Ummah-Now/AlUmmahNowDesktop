@@ -65,6 +65,8 @@ internal static class ViewerTheme
         t["AccentFillColorSecondaryBrush"] = B("PrimaryHover");
         t["AccentFillColorTertiaryBrush"] = B("PrimaryPressed");
         t["AccentFillColorDisabledBrush"] = B("PrimaryDisabled");
+        t["AccentButtonBackgroundDisabled"] = B("PrimaryDisabled");
+        t["AccentButtonForegroundDisabled"] = B("OnPrimaryDisabled");
         t["TextOnAccentFillColorPrimaryBrush"] = B("OnPrimary");
         t["TextOnAccentFillColorSecondaryBrush"] = B("OnPrimary");
         t["AccentTextFillColorPrimaryBrush"] = B("Link");

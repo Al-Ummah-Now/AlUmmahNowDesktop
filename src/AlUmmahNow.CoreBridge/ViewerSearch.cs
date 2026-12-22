@@ -54,8 +54,16 @@ namespace AlUmmahNow.CoreBridge
         Task<ViewerSearchPage> SubscriptionsAsync(string? cursor, CancellationToken cancellationToken);
     }
 
+    /// <summary>Whether the acting identity is subscribed to a channel, and how many are (null when the server does not say).</summary>
+    public sealed record ChannelSubscription(bool IsSubscribed, long? Subscribers);
+
     public interface IViewerCardActions
     {
+        /// <summary>GET /api/channels/:id/subscriptions/status; signed out too, for the count.</summary>
+        Task<ChannelSubscription> SubscriptionAsync(string channelId, CancellationToken token);
+
+        /// <summary>Subscribes or unsubscribes; asking for what already is changes nothing.</summary>
+        Task<ChannelSubscription> SetSubscribedAsync(string channelId, bool subscribed, CancellationToken token);
         Task<bool> ToggleSubscriptionAsync(string channelId, CancellationToken token);
         Task SetLikedAsync(string videoId, bool liked, CancellationToken token);
         Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token);

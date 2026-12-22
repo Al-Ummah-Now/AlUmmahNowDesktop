@@ -81,7 +81,7 @@ namespace AlUmmahNow.App.ViewModels
 
         public string Title => Video?.Title.For(_localizer.Language) ?? "";
         public string Description => Video?.Description.For(_localizer.Language) ?? "";
-        public string Channel => Video?.ChannelName ?? "";
+        public string Channel => Video?.ChannelName.For(_localizer.Language) ?? "";
         public string ShareAtPositionLabel => _localizer.Format("watch.shareAtTime", _localizer.Duration(Position));
 
         /// <summary>Builds the canonical <c>alummahnow.link</c> short URL for the loaded video (#39).</summary>
@@ -106,7 +106,7 @@ namespace AlUmmahNow.App.ViewModels
                 _player.Rate = 1;
             }
 
-            Video = new Video { Title = new LocalizedText(title), ChannelName = channel, ThumbnailUrl = thumbnailUrl, PlayUrl = url };
+            Video = new Video { Title = new LocalizedText(title), ChannelName = new LocalizedText(channel), ThumbnailUrl = thumbnailUrl, PlayUrl = url };
             OnPropertyChanged(nameof(Title));
             OnPropertyChanged(nameof(Channel));
             Qualities.Clear();

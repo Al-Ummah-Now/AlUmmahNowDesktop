@@ -119,7 +119,7 @@ public sealed partial class App : Application
         var auth = new AuthViewModel(authSession);
         ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
         // CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
-        catalog = DemoHooks.WithFixtureMedia(catalog, settings.Language);
+        catalog = DemoHooks.WithFixtureMedia(catalog);
         auth.Restore();
         // AUN_DEMO_LIVE=1: fixture streams for review frames and the live scenarios (no network, never in a normal launch).
         ILiveClient live = DemoHooks.Live(settings.Language) ?? new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
@@ -234,7 +234,7 @@ public sealed partial class App : Application
         {
             var capture = AutomationEnd.FromEnvironment();
             var waitsForLive = updateScene?.Name == "waiting";
-            var isQueuePlayer = automation is "playlist-player" or "shorts-player";
+            var isQueuePlayer = automation is "playlist-player" or "shorts-player" or "watch-channel" or "watch-channel-no-logo";
             bool PlaybackHasAdvanced() => furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && shell.Watch?.PlaybackFailed == false;
             bool WaitingDuringPlayback() => furthest > 2 && IsBusy() && updates.View.Stage == UpdateStage.Waiting;
             var sample = _sampleTimer = ui.CreateTimer();
@@ -289,6 +289,9 @@ public sealed partial class App : Application
                 if (automation == "accounts-menu") pass = pass && identity.OtherAccounts.Count == 2;
                 if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
                 if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && shell.Watch != null;
+                // The channel row under the video: its count has come, and Subscribe says what the review account is
+                if (automation is "watch-channel" or "watch-channel-no-logo")
+                    pass = pass && shell.WatchChannel is { CanOpen: true, SubscribersText.Length: > 0 } row && row.IsSubscribed == (automation == "watch-channel-no-logo");
                 var notificationLine = automation.StartsWith("notifications-", StringComparison.Ordinal) ? $" notifications={shell.NotificationsCaptureState}" : "";
                 var resultPath = DemoHooks.Result ?? "aun-result.txt";
                 if (player.StartupTrace is { Length: > 0 } trace) File.WriteAllText(resultPath + ".media.txt", trace);
@@ -352,6 +355,12 @@ public sealed partial class App : Application
             var item = new ViewerSearchItem("video", automation == "shorts-player" ? "fixture-short" : "fixture",
                 new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: automation == "shorts-player");
             navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
+        }
+        else if (DemoHooks.Demo && automation == "watch-channel") navigator.Push(new Route.Watch("fixture"));
+        else if (DemoHooks.Demo && automation == "watch-channel-no-logo")
+        {
+            await auth.SignInAsync();
+            navigator.Push(new Route.Watch("fixture-no-logo"));
         }
         else if (DemoHooks.Demo && automation == "sidebar") await auth.SignInAsync();
         else if (DemoHooks.Demo && automation is "act-as-menu" or "act-as-comment" or "accounts-menu")

@@ -71,7 +71,7 @@ namespace AlUmmahNow.App.Demo
                 },
                 Kind = id is PremiereId or PremiereEndedId or PremiereCanceledId ? LiveKind.Premiere : LiveKind.Live,
                 EventType = Event(id),
-                ChannelName = review?.ChannelName ?? T("Masjid Live", "المسجد مباشر"),
+                ChannelName = review?.ChannelName.For(_arabic ? "ar" : "en") ?? T("Masjid Live", "المسجد مباشر"),
                 ThumbnailUrl = review?.ThumbnailUrl ?? (id == LiveId ? _livePoster : null),
                 ScheduledStart = Start(id),
                 Viewers = id == LiveId ? 128 : review?.Views,

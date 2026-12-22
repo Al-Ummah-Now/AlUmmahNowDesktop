@@ -18,7 +18,7 @@ namespace AlUmmahNow.App.ViewModels
         public Video Video { get; }
         public string Id => Video.Id;
         public string Title => Video.Title.For(_localizer.Language);
-        public string Channel => Video.ChannelName;
+        public string Channel => Video.ChannelName.For(_localizer.Language);
         public string? ThumbnailUrl => Video.ThumbnailUrl;
         public string Duration => Video.DurationSeconds is { } d ? _localizer.Duration(d) : "";
 

@@ -15,6 +15,13 @@ namespace AlUmmahNow.App.Identity
     /// </summary>
     public static class Initials
     {
+        /// <summary>
+        /// The website's letter for a channel without a logo (lib/avatar-initial.ts): the name's first character as it
+        /// is written, upper-cased. A dot for a name with nothing in it.
+        /// </summary>
+        public static string FirstLetter(string? name) =>
+            string.IsNullOrWhiteSpace(name) ? "•" : StringInfo.GetNextTextElement(name!.Trim()).ToUpperInvariant();
+
         public static string? For(string? name)
         {
             if (string.IsNullOrWhiteSpace(name)) return null;

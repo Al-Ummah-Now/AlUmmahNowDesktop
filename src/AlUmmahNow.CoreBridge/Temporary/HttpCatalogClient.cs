@@ -119,8 +119,9 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 Id = Str(e, "id") ?? "",
                 Title = Localized(e, "title", "titleLocalized"),
                 Description = Localized(e, "description", "descriptionLocalized"),
-                ChannelName = Str(e, "channelName") ?? "",
+                ChannelName = ChannelNameOf(e),
                 ChannelId = Str(e, "channelId"),
+                OwnerId = Str(e, "userId"),
                 ChannelAvatarUrl = Str(e, "channelAvatarUrl"),
                 ThumbnailUrl = Str(e, "thumbnailUrl"),
                 PlayUrl = Str(e, "playUrl"),
@@ -138,6 +139,27 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 UploadStatus = Str(e, "uploadStatus") ?? "",
                 Chapters = ParseChapters(e),
             };
+        }
+
+        /// <summary>
+        /// The channel's names on anything that carries them, by the website's rule (lib/channel-name.ts): the language's own
+        /// name, else the default one, else any other language's.
+        /// </summary>
+        internal static LocalizedText ChannelNameOf(JsonElement e, string plain = "channelName", string localized = "channelNameLocalized")
+        {
+            var fallback = Str(e, plain)?.Trim() ?? "";
+            var names = new Dictionary<string, string>();
+            if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty(localized, out var map) && map.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var entry in map.EnumerateObject())
+                {
+                    if (entry.Value.ValueKind != JsonValueKind.String || entry.Value.GetString()?.Trim() is not { Length: > 0 } name) continue;
+                    names[entry.Name] = name;
+                    if (fallback.Length == 0) fallback = name;
+                }
+            }
+
+            return new LocalizedText(fallback, names);
         }
 
         private static IReadOnlyList<Chapter> ParseChapters(JsonElement e)
