@@ -53,7 +53,7 @@ namespace AlUmmahNow.App.ViewModels
         public StudioChannel? ActiveChannel { get; private set; }
 
         /// <inheritdoc/>
-        public string? ChannelId => _auth.IsSignedIn ? ActiveChannel?.Id : null;
+        public string? ChannelId => _auth.IsSignedIn && _auth.Subject == _subject ? ActiveChannel?.Id : null;
 
         /// <summary>The person's label: profile name, else email, else id. Never an @handle.</summary>
         public string PersonName => AccountName.Label(Person?.Name, _auth.AccountName, _auth.Subject ?? "");

@@ -98,16 +98,17 @@ public sealed class AccountsAuthSession : IMultiAccountSession
 
     public async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default)
     {
+        // The account that asks gets its own token or none, whatever is chosen while the refresh runs
+        if (_accounts.Active?.UserId is not { } userId) throw new AuthRequiredException("Not signed in");
         try
         {
-            if (await _accounts.Manager.AccessToken().WaitAsync(cancellationToken).ConfigureAwait(false) is { } token) return token;
+            if (await TokenOfAsync(userId, cancellationToken).ConfigureAwait(false) is { } token) return token;
             // The core marked the account in its record; read it before deciding
             _accounts.Reload();
-            if (_accounts.Active is { NeedsReauth: true } a && !SignedOut(a))
+            if (_accounts.Active is { NeedsReauth: true } a && a.UserId == userId && !SignedOut(a))
             {
-                await ReauthorizeOnceAsync(a.UserId).WaitAsync(cancellationToken).ConfigureAwait(false);
-                // Never another account's token for a request this one started
-                if (_accounts.Active?.UserId == a.UserId && await _accounts.Manager.AccessToken().WaitAsync(cancellationToken).ConfigureAwait(false) is { } renewed) return renewed;
+                await ReauthorizeOnceAsync(userId).WaitAsync(cancellationToken).ConfigureAwait(false);
+                if (await TokenOfAsync(userId, cancellationToken).ConfigureAwait(false) is { } renewed) return renewed;
             }
         }
         catch (AunException ex)
@@ -118,6 +119,12 @@ public sealed class AccountsAuthSession : IMultiAccountSession
         }
 
         throw new AuthRequiredException("Not signed in");
+    }
+
+    private async Task<string?> TokenOfAsync(string userId, CancellationToken cancellationToken)
+    {
+        var token = await _accounts.Manager.TokenForAccount(userId, false).WaitAsync(cancellationToken).ConfigureAwait(false);
+        return _accounts.Active?.UserId == userId ? token : throw new AuthRequiredException("The active account changed");
     }
 
     public void SignOut()

@@ -169,6 +169,16 @@ public class ViewerActAsTests : IDisposable
         }, handler.Sent.Select(s => (s.Method.Method, s.Path, s.Channel)));
         Assert.Equal("""{"text":"Beautiful recitation"}""", handler.Sent[0].Body);
 
+        // Another identity chosen between the read and the change: nothing is changed as it
+        handler.Sent.Clear();
+        handler.Answer = _ =>
+        {
+            acting.ChannelId = "c2";
+            return """{"result":{"isSubscribed":false}}""";
+        };
+        await Assert.ThrowsAsync<AuthRequiredException>(() => client.ToggleSubscriptionAsync("ch9", default));
+        Assert.Equal("GET", Assert.Single(handler.Sent).Method.Method);
+
         // As the person: no header at all (the API then acts as the member)
         handler.Sent.Clear();
         acting.ChannelId = null;
