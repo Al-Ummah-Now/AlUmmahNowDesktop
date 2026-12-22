@@ -92,11 +92,13 @@ internal static class WindowsEnd
     /// <summary>Studio can defer closing while a creator decides whether to end a broadcast.</summary>
     public static Func<Task<bool>>? BeforeClose { get; set; }
 
-    public static async void Close()
+    public static void Close() => CrashLog.Observe(CloseAsync(), "Close");
+
+    private static async Task CloseAsync()
     {
         if (_current is not { } end || (BeforeClose != null && !await BeforeClose())) return;
         // Before the window goes: the player stops as it is hidden, and would not say that it was playing
-        _ = end.End(EndKind.Asked);
+        CrashLog.Observe(end.End(EndKind.Asked), "End");
         _window?.AppWindow.Hide();
     }
 

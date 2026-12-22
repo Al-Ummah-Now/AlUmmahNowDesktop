@@ -31,6 +31,8 @@ runs:
           # shellcheck disable=SC2086 # PACKAGES is a word list (and may hold a glob)
           if bash "$SETUP" && timeout 600 sudo apt-get install -y -qq "${extra[@]}" $PACKAGES; then exit 0; fi
           echo "::warning::apt-get install $PACKAGES failed (attempt $attempt), retrying"
+          # A timed-out install leaves dpkg half done, and every later attempt then fails with "dpkg was interrupted"
+          sudo dpkg --configure -a || true
           sleep $((attempt * 15))
         done
         exit 1
