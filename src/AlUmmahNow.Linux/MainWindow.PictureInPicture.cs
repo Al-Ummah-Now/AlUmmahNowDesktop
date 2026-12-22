@@ -140,9 +140,10 @@ public sealed partial class MainWindow
     /// <summary>The small window's title bar: the app's mark, the video's title, back to the app and close.</summary>
     private Gtk.Widget CompactBar(WatchViewModel vm, Gtk.Label title, Action close)
     {
-        var bar = Gtk.Box.New(Gtk.Orientation.Horizontal, 2);
+        // A grid, not a box: in a horizontal box GTK's Tab goes left to right even when the box is mirrored.
+        var bar = Gtk.Grid.New();
+        bar.SetColumnSpacing(2);
         bar.AddCssClass("pip-bar");
-        bar.SetSizeRequest(-1, PictureInPicture.BarHeight);
         if (_mark == null)
         {
             using var bytes = new MemoryStream();
@@ -154,13 +155,14 @@ public sealed partial class MainWindow
         mark.SetPixelSize(18);
         mark.SetMarginStart(10);
         mark.SetMarginEnd(6);
-        bar.Append(mark);
+        bar.Attach(mark, 0, 0, 1, 1);
         title.AddCssClass("pip-title");
         title.SetEllipsize(Pango.EllipsizeMode.End);
         title.SetSingleLineMode(true);
         title.SetXalign(0);
         title.SetHexpand(true);
-        bar.Append(title);
+        title.SetSizeRequest(-1, PictureInPicture.BarHeight);
+        bar.Attach(title, 1, 0, 1, 1);
         var back = PlayerButton("aun-go-previous-symbolic", "player.pipReturn", vm.Pip.Return);
         var end = PlayerButton("aun-window-close-symbolic", "common.close", close);
         end.SetMarginEnd(4);
@@ -169,8 +171,10 @@ public sealed partial class MainWindow
             button.SetValign(Gtk.Align.Center);
             // A click leaves Space to the video
             button.SetFocusOnClick(false);
-            bar.Append(button);
         }
+
+        bar.Attach(back, 2, 0, 1, 1);
+        bar.Attach(end, 3, 0, 1, 1);
 
         return bar;
     }

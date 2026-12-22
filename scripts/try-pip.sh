@@ -8,5 +8,7 @@ export XDG_CONFIG_HOME
 xfwm4 --compositor=on --vblank=off &
 wm=$!
 trap 'kill "$wm" 2>/dev/null || true' EXIT
-sleep 2
+# An app that starts first gets a window with no shadow and no edges.
+timeout 30 bash -c 'until xprop -root _NET_SUPPORTED | grep -q _GTK_FRAME_EXTENTS; do sleep .2; done'
+sleep 1
 /usr/bin/python3 -u scripts/try-pip.py
