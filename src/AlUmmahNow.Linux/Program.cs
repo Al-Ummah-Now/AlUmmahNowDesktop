@@ -41,6 +41,7 @@ const string Css = """
     .watch-channel-error { color: @fanous_error_text; }
     .shorts-channel { color: #f7f1e8; font-size: 14px; }
     .caption-overlay { background-color: rgba(9,48,65,0.82); color: #f7f1e8; padding: 6px 14px; border-radius: 6px; font-size: 20px; }
+    .caption-overlay.compact { padding: 2px 8px; font-size: 13px; }
     /* Over the black video surface in both modes: parchment text, the gold ring. */
     .player-starting { color: #f7f1e8; font-size: 16px; }
     .player-starting spinner { color: @fanous_primary; }

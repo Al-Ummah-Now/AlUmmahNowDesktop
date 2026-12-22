@@ -748,6 +748,7 @@ public sealed partial class MainWindow
         if (vm.Pip.Active)
         {
             captionBox.SetMarginBottom(6);
+            captionBox.AddCssClass("compact");
             return CompactView(vm, overlay);
         }
 
