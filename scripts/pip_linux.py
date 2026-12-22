@@ -1,4 +1,4 @@
-"""Openbox client geometry, xdotool input and GTK accessibility for try-pip.py."""
+"""Client geometry under xfwm4, xdotool input and GTK accessibility for try-pip.py."""
 import os
 import re
 import subprocess as sp
@@ -88,7 +88,7 @@ def focused():
 
 def controls(hwnd):
     title = run("xdotool", "getwindowname", hwnd)
-    left, top, _, _ = bounds(hwnd)
+    left, top, _, _ = visible(hwnd)
     for app in pyatspi.Registry.getDesktop(0):
         if app is None or app.get_process_id() != viewer_pid:
             continue

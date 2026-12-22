@@ -374,6 +374,8 @@ def trial():
     check("upright", portrait[3] > portrait[2], f"{portrait}")
     dressed(portrait=True)
     advancing("Short", sample())
+    away()
+    sleep(2.4)  # The picture is looked at without the controls' scrim.
     shot("portrait")
     wait("Short near end", lambda: (cue() or (0,))[0] >= 14, 16)
     sleep(2.3)
