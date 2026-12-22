@@ -112,7 +112,8 @@ public sealed partial class Shell
 
     private FrameworkElement CompactView(WatchViewModel vm, Grid surface)
     {
-        var panel = new Grid();
+        // The navigation shortcut belongs to the window. Do not show its tooltip over the video.
+        var panel = new Grid { KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden };
         panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         panel.RowDefinitions.Add(new RowDefinition { Height = ControlHeight });
         panel.Children.Add(surface);
