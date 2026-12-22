@@ -45,8 +45,12 @@ public sealed partial class MainWindow
         return panel;
     }
 
-    private Gtk.Button SubscribeButton(string id) => CardAction("viewer.card.subscribe", async token =>
-        await _search!.CardActions!.ToggleSubscriptionAsync(id, token) ? "viewer.card.subscribed" : "viewer.card.subscribe");
+    private Gtk.Button? SubscribeButton(string id)
+    {
+        if (_search?.CardActions is not { } actions || _identity?.CanSubscribeTo(id) == false) return null;
+        return CardAction("viewer.card.subscribe", async token =>
+            await actions.ToggleSubscriptionAsync(id, token) ? "viewer.card.subscribed" : "viewer.card.subscribe");
+    }
 
     private Gtk.Button CardAction(string label, Func<CancellationToken, Task<string>> action)
     {

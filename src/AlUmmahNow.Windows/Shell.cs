@@ -674,8 +674,8 @@ public sealed partial class Shell
             var channelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             channelRow.Children.Add(ChannelLink(WatchChannelOf(vm), 30, new TextBlock { Text = vm.Channel, TextWrapping = TextWrapping.Wrap, MaxWidth = 94,
                 Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text), VerticalAlignment = VerticalAlignment.Center }));
-            if (_search?.CardActions != null && vm.Video?.ChannelId is { } channelId)
-                channelRow.Children.Add(SubscribeButton(channelId));
+            if (vm.Video?.ChannelId is { } channelId && SubscribeButton(channelId) is { } subscribe)
+                channelRow.Children.Add(subscribe);
             overlay.Children.Add(channelRow);
             surface.Children.Add(overlay);
             element.Stretch = Stretch.UniformToFill;

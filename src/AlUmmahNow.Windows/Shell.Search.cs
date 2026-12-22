@@ -164,10 +164,10 @@ public sealed partial class Shell
 
     private FrameworkElement SearchResultCard(ViewerSearchItem item)
     {
-        if (item.Type != "channel" || item.Id is not { } id || _search?.CardActions == null) return SearchItemButton(item);
+        if (item.Type != "channel" || item.Id is not { } id || SubscribeButton(id) is not { } subscribe) return SearchItemButton(item);
         var card = new StackPanel { Spacing = 6 };
         card.Children.Add(SearchItemButton(item));
-        card.Children.Add(SubscribeButton(id));
+        card.Children.Add(subscribe);
         return card;
     }
 

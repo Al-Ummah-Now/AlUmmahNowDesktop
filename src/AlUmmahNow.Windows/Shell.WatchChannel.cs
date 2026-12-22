@@ -20,7 +20,7 @@ public sealed partial class Shell
     /// <summary>The row of the page that is there (CI's scenarios ask).</summary>
     internal WatchChannelViewModel? WatchChannel { get; private set; }
 
-    private WatchChannelViewModel WatchChannelOf(WatchViewModel vm) => new(vm.Video!, _search?.CardActions, _auth.Subject, _localizer,
+    private WatchChannelViewModel WatchChannelOf(WatchViewModel vm) => new(vm.Video!, _search?.CardActions, _identity, _localizer,
         _search?.Browse != null && _browseNavigation != null ? id => _navigator.Push(new Route.Channel(id)) : null, () => _auth.SignInAsync());
 
     private FrameworkElement BuildWatchChannel(WatchViewModel vm)

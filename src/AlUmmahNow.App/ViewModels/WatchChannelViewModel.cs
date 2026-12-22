@@ -17,6 +17,7 @@ namespace AlUmmahNow.App.ViewModels
     public sealed partial class WatchChannelViewModel : ObservableObject
     {
         private readonly Video _video;
+        private readonly ViewerIdentityViewModel? _identity;
         private readonly IViewerCardActions? _actions;
         private readonly Localizer _localizer;
         private readonly Action<string>? _open;
@@ -28,18 +29,17 @@ namespace AlUmmahNow.App.ViewModels
         [ObservableProperty] private bool _isBusy;
         [ObservableProperty] private bool _failed;
 
-        /// <param name="viewerId">Who is signed in; null when nobody is.</param>
+        /// <param name="identity">The viewer's channel access. The video owner field identifies the uploader.</param>
         /// <param name="open">Opens a channel's page; null where the app has none.</param>
-        public WatchChannelViewModel(Video video, IViewerCardActions? actions, string? viewerId, Localizer localizer, Action<string>? open, Func<Task> signIn)
+        public WatchChannelViewModel(Video video, IViewerCardActions? actions, ViewerIdentityViewModel? identity, Localizer localizer, Action<string>? open, Func<Task> signIn)
         {
             _video = video;
+            _identity = identity;
             _actions = actions;
             _localizer = localizer;
             _open = open;
             _signIn = signIn;
             HasChannel = !string.IsNullOrEmpty(video.ChannelId);
-            // Nobody subscribes to their own channel
-            CanSubscribe = HasChannel && actions != null && (viewerId == null || viewerId != video.OwnerId);
         }
 
         public string Name => _video.ChannelName.For(_localizer.Language);
@@ -47,7 +47,7 @@ namespace AlUmmahNow.App.ViewModels
         public string? AvatarUrl => _video.ChannelAvatarUrl;
         public bool HasChannel { get; }
         public bool CanOpen => HasChannel && _open != null;
-        public bool CanSubscribe { get; }
+        public bool CanSubscribe => HasChannel && _actions != null && _identity?.CanSubscribeTo(_video.ChannelId!) != false;
 
         /// <summary>"1.2K subscribers"; empty until it is known.</summary>
         public string SubscribersText => Subscribers is { } count ? _localizer.CountNoun(count, "viewer.card.subscribers") : "";

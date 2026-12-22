@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     /// <summary>The row of the page that is there (CI's scenarios ask).</summary>
     public WatchChannelViewModel? WatchChannel { get; private set; }
 
-    private WatchChannelViewModel WatchChannelOf(WatchViewModel vm) => new(vm.Video!, _search?.CardActions, _auth.Subject, _localizer,
+    private WatchChannelViewModel WatchChannelOf(WatchViewModel vm) => new(vm.Video!, _search?.CardActions, _identity, _localizer,
         _search?.Browse != null && _browseNavigation != null ? id => _navigator.Push(new Route.Channel(id)) : null, () => _auth.SignInAsync());
 
     private Gtk.Widget BuildWatchChannel(WatchViewModel vm)

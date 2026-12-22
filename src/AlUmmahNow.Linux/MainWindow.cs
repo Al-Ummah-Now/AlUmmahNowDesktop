@@ -738,8 +738,8 @@ public sealed partial class MainWindow
             var channelLink = ChannelLink(WatchChannelOf(vm), 30, channelName);
             channelLink.SetHexpand(true);
             channelRow.Append(channelLink);
-            if (_search?.CardActions != null && vm.Video?.ChannelId is { } channelId)
-                channelRow.Append(SubscribeButton(channelId));
+            if (vm.Video?.ChannelId is { } channelId && SubscribeButton(channelId) is { } subscribe)
+                channelRow.Append(subscribe);
             info.Append(channelRow);
             overlay.AddOverlay(info);
             var click = Gtk.GestureClick.New();

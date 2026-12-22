@@ -26,6 +26,7 @@ namespace AlUmmahNow.App.ViewModels
         private readonly Localizer _localizer;
         private int _generation;
         private string? _subject;
+        private HashSet<string>? _channelIds;
 
         public ViewerIdentityViewModel(AuthViewModel auth, AppSettings settings, SettingsStore store, Localizer localizer)
         {
@@ -54,6 +55,10 @@ namespace AlUmmahNow.App.ViewModels
 
         /// <inheritdoc/>
         public string? ChannelId => _auth.IsSignedIn && _auth.Subject == _subject ? ActiveChannel?.Id : null;
+
+        /// <summary>Wait for this account's access list. Every role counts, whichever identity is active.</summary>
+        public bool CanSubscribeTo(string channelId) =>
+            !_auth.IsSignedIn || (_auth.Subject == _subject && _channelIds != null && !_channelIds.Contains(channelId));
 
         /// <summary>The person's label: profile name, else email, else id. Never an @handle.</summary>
         public string PersonName => AccountName.Label(Person?.Name, _auth.AccountName, _auth.Subject ?? "");
@@ -107,6 +112,7 @@ namespace AlUmmahNow.App.ViewModels
             {
                 // Never one account's name or channel with another's token, not even while the new ones load
                 Person = null;
+                _channelIds = null;
                 Channels = Array.Empty<StudioChannel>();
                 ActiveChannel = null;
                 Changed?.Invoke(this, EventArgs.Empty);
@@ -116,33 +122,47 @@ namespace AlUmmahNow.App.ViewModels
             if (subject == null || Client is not { } client)
             {
                 Person = null;
+                _channelIds = null;
                 Channels = Array.Empty<StudioChannel>();
                 ActiveChannel = null;
                 Changed?.Invoke(this, EventArgs.Empty);
                 return;
             }
 
-            ViewerPerson? person = null;
-            IReadOnlyList<StudioChannel> channels = Array.Empty<StudioChannel>();
+            var profile = ReadPersonAsync(client, cancellationToken);
+            IReadOnlyList<StudioChannel>? channels = null;
             try
             {
-                var me = client.MeAsync(_localizer.Language, cancellationToken);
-                var mine = client.MyChannelsAsync(cancellationToken);
-                person = await me;
-                channels = (await mine).Where(c => !c.IsSuspended).ToList();
+                channels = await client.MyChannelsAsync(cancellationToken);
             }
             catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
             {
-                // The person can still act as themselves; the channels show again on the next refresh
+                // Keep known ownership while the acting menu falls back to the person.
             }
 
+            var person = await profile;
             // Another account (or a sign-out) came meanwhile: this answer is stale
             if (generation != _generation || _auth.Subject != subject) return;
             Person = person;
-            Channels = channels;
+            if (channels != null) _channelIds = new HashSet<string>(channels.Select(c => c.Id));
+            _channelIds ??= new HashSet<string>();
+            Channels = channels == null ? Array.Empty<StudioChannel>() : channels.Where(c => !c.IsSuspended).ToList();
             var savedId = _settings.ActingChannels != null && _settings.ActingChannels.TryGetValue(subject, out var id) ? id : null;
-            ActiveChannel = savedId == null ? null : channels.FirstOrDefault(c => c.Id == savedId);
+            ActiveChannel = savedId == null ? null : Channels.FirstOrDefault(c => c.Id == savedId);
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        // A missing profile must not discard the account's channel access.
+        private async Task<ViewerPerson?> ReadPersonAsync(IViewerIdentityClient client, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await client.MeAsync(_localizer.Language, cancellationToken);
+            }
+            catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
+            {
+                return null;
+            }
         }
 
         private string Text(string key) => _localizer[key];

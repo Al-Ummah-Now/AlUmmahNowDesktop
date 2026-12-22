@@ -1,4 +1,5 @@
 using System.Net;
+using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Identity;
 using AlUmmahNow.App.Services;
@@ -50,7 +51,8 @@ public class ViewerActAsTests : IDisposable
         public Task<ViewerPerson> MeAsync(string? language, CancellationToken cancellationToken) =>
             Task.FromResult(new ViewerPerson(language == "ar" ? "عبد الله الأمين" : "Abdullah Al-Amin", null));
 
-        public Task<IReadOnlyList<StudioChannel>> MyChannelsAsync(CancellationToken cancellationToken) => Task.FromResult(Channels);
+        public TaskCompletionSource<IReadOnlyList<StudioChannel>>? Pending;
+        public Task<IReadOnlyList<StudioChannel>> MyChannelsAsync(CancellationToken cancellationToken) => Pending?.Task ?? Task.FromResult(Channels);
     }
 
     private (ViewerIdentityViewModel Vm, FakeAuth Session, AppSettings Settings, SettingsStore Store) Make(string language = "en")
@@ -60,6 +62,31 @@ public class ViewerActAsTests : IDisposable
         var settings = store.Load();
         var vm = new ViewerIdentityViewModel(new AuthViewModel(session), settings, store, new Localizer(language)) { Client = new FakeIdentityClient() };
         return (vm, session, settings, store);
+    }
+
+    [Fact]
+    public async Task Subscription_controls_follow_late_access_across_acting_identities_and_sign_out()
+    {
+        var (vm, session, _, _) = Make();
+        var client = new FakeIdentityClient { Pending = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        vm.Client = client;
+        var row = new WatchChannelViewModel(new Video { ChannelId = "c2", OwnerId = "importer" },
+            new DemoViewerSearchClient(null, "en"), vm, new Localizer("en"), null, () => Task.CompletedTask);
+        Assert.True(row.CanSubscribe);
+        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.Changed += (_, _) => loaded.TrySetResult();
+        await session.SignInAsync();
+        Assert.False(row.CanSubscribe);
+        Assert.False(vm.CanSubscribeTo("other"));
+        client.Pending.SetResult(client.Channels);
+        await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(vm.CanSubscribeTo("other"));
+        Assert.False(vm.CanSubscribeTo("c1"));
+        Assert.False(row.CanSubscribe);
+        vm.Choose(vm.Rows.Single(r => r.Id == "c1"));
+        Assert.False(row.CanSubscribe);
+        session.SignOut();
+        Assert.True(row.CanSubscribe);
     }
 
     [Fact]
