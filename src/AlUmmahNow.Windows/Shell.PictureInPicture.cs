@@ -73,10 +73,42 @@ public sealed partial class Shell
 
     private static readonly GridLength ControlHeight = new(44);
 
-    // Let the system run its normal caption drag, including across monitors and in RTL.
-    [DllImport("user32.dll")] private static extern bool ReleaseCapture();
-    [DllImport("user32.dll")] private static extern uint GetMessagePos();
-    [DllImport("user32.dll")] private static extern bool PostMessageW(nint hwnd, uint message, nuint wParam, nint lParam);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out PointInt32 point);
+
+    // A MediaPlayerElement can consume presses even with its controls hidden. Capture
+    // on the grid behind it and use screen coordinates so moving the window cannot
+    // change the grab point, even when the client area is mirrored.
+    private void EnableVideoDrag(Grid surface)
+    {
+        uint? dragging = null;
+        PointInt32 offset = default;
+        surface.PointerPressed += (_, e) =>
+        {
+            if (dragging != null || !e.GetCurrentPoint(surface).Properties.IsLeftButtonPressed
+                || !GetCursorPos(out var point) || !surface.CapturePointer(e.Pointer)) return;
+            var origin = ViewerWindow.Position;
+            offset = new PointInt32(point.X - origin.X, point.Y - origin.Y);
+            dragging = e.Pointer.PointerId;
+            e.Handled = true;
+        };
+        surface.PointerMoved += (_, e) =>
+        {
+            if (dragging != e.Pointer.PointerId || !GetCursorPos(out var point)) return;
+            ViewerWindow.Move(new PointInt32(point.X - offset.X, point.Y - offset.Y));
+            e.Handled = true;
+        };
+        surface.PointerReleased += (_, e) =>
+        {
+            if (dragging != e.Pointer.PointerId) return;
+            dragging = null;
+            surface.ReleasePointerCapture(e.Pointer);
+            e.Handled = true;
+        };
+        surface.PointerCaptureLost += (_, e) =>
+        {
+            if (dragging == e.Pointer.PointerId) dragging = null;
+        };
+    }
 
     private FrameworkElement CompactView(WatchViewModel vm, Grid surface)
     {
@@ -84,13 +116,7 @@ public sealed partial class Shell
         panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         panel.RowDefinitions.Add(new RowDefinition { Height = ControlHeight });
         panel.Children.Add(surface);
-        surface.PointerPressed += (_, e) =>
-        {
-            if (!e.GetCurrentPoint(surface).Properties.IsLeftButtonPressed) return;
-            var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(ViewerWindow.Id);
-            ReleaseCapture();
-            e.Handled = PostMessageW(hwnd, 0x00A1, 2, (nint)GetMessagePos()); // WM_NCLBUTTONDOWN, HTCAPTION
-        };
+        EnableVideoDrag(surface);
         var back = new KeyboardAccelerator { Key = VirtualKey.Left, Modifiers = VirtualKeyModifiers.Menu };
         back.Invoked += (_, e) => e.Handled = _navigator.Back();
         panel.KeyboardAccelerators.Add(back);
