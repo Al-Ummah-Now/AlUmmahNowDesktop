@@ -182,13 +182,19 @@ public sealed partial class MainWindow
         _advancingQueue = true;
         try
         {
-            if (!await _search.AdvanceAsync(queue) && ReferenceEquals(_navigator.Current, queue))
-                _showQueueMessage?.Invoke("viewer.queue.end");
+            if (!await _search.AdvanceAsync(queue) && ReferenceEquals(_navigator.Current, queue)) Stopped("viewer.queue.end");
         }
         catch (Exception e) when (e is CatalogException or AuthRequiredException or OperationCanceledException)
         {
-            if (ReferenceEquals(_navigator.Current, queue)) _showQueueMessage?.Invoke("viewer.explore.error");
+            if (ReferenceEquals(_navigator.Current, queue)) Stopped("viewer.explore.error");
         }
         finally { _advancingQueue = false; }
+
+        // Said in the app, and nothing more plays in the small window
+        void Stopped(string message)
+        {
+            if (_player.State == PlayerState.Ended) _watch?.Pip.Return();
+            _showQueueMessage?.Invoke(message);
+        }
     }
 }

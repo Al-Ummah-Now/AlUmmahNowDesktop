@@ -42,6 +42,26 @@ const string Css = """
     .shorts-channel { color: #f7f1e8; font-size: 14px; }
     .caption-overlay { background-color: rgba(9,48,65,0.82); color: #f7f1e8; padding: 6px 14px; border-radius: 6px; font-size: 20px; }
     .caption-overlay.compact { padding: 2px 8px; font-size: 13px; }
+    /* The small window: its own bar in the theme's surface, then the video to every edge. */
+    .pip-bar { background-color: @fanous_surface; color: @fanous_text_primary; }
+    .pip-title { font-size: 13px; font-weight: 600; }
+    .pip-bar button { min-width: 32px; min-height: 28px; padding: 0; border-radius: 6px; background: none; box-shadow: none; color: @fanous_text_secondary; }
+    .pip-bar button:hover { background-color: alpha(@fanous_text_primary, 0.10); color: @fanous_text_primary; }
+    .pip-bar button:active { background-color: alpha(@fanous_text_primary, 0.18); color: @fanous_text_primary; }
+    .pip-bar button:focus-visible { outline: 2px solid @fanous_focus_ring; outline-offset: -2px; }
+    .pip-video { background-color: black; }
+    /* Over a video, so in the dark theme's colours in both. GTK drops the fade when animations are off. */
+    .pip-controls { opacity: 0; transition: opacity 160ms ease-out; color: @ON_NIGHT@;
+        background-image: linear-gradient(to bottom, alpha(@NIGHT@, 0.45), alpha(@NIGHT@, 0.50) 60%, alpha(@NIGHT@, 0.85)); }
+    .pip-controls.shown { opacity: 1; }
+    .pip-controls button { min-width: 36px; min-height: 36px; padding: 0; border-radius: 999px; box-shadow: none; border: 1px solid transparent;
+        background: alpha(@NIGHT@, 0.55); color: @ON_NIGHT@; }
+    .pip-controls button.pip-play { min-width: 54px; min-height: 54px; -gtk-icon-size: 26px; }
+    .pip-controls button:hover { background: alpha(@NIGHT@, 0.80); border-color: alpha(@ON_NIGHT@, 0.55); }
+    .pip-controls button:active { background: @NIGHT@; border-color: @ON_NIGHT@; }
+    .pip-controls button:focus-visible { outline: 2px solid @NIGHT_RING@; outline-offset: 1px; }
+    .pip-progress > trough { min-height: 3px; border-radius: 0; background-color: alpha(@ON_NIGHT@, 0.35); }
+    .pip-progress > trough > progress { min-height: 3px; border-radius: 0; background-color: @NIGHT_ACCENT@; }
     /* Over the black video surface in both modes: parchment text, the gold ring. */
     .player-starting { color: #f7f1e8; font-size: 16px; }
     .player-starting spinner { color: @fanous_primary; }
@@ -112,7 +132,9 @@ app.OnActivate += async (_, _) =>
     // The viewer's own symbolic icons, never the system theme's (Icons.cs)
     AlUmmahNow.Updates.Views.Icons.Register(Gdk.Display.GetDefault()!);
     var provider = Gtk.CssProvider.New();
-    provider.LoadFromString(Css.Replace("@BACKGROUND@", AppBrand.Background));
+    static string Night(string name) => AlUmmahNow.App.Theme.Fanous.Hex(AlUmmahNow.App.Theme.Fanous.Night(name));
+    provider.LoadFromString(Css.Replace("@BACKGROUND@", AppBrand.Background).Replace("@NIGHT@", Night("Background"))
+        .Replace("@ON_NIGHT@", Night("TextPrimary")).Replace("@NIGHT_ACCENT@", Night("Accent")).Replace("@NIGHT_RING@", Night("FocusRing")));
     Gtk.StyleContext.AddProviderForDisplay(Gdk.Display.GetDefault()!, provider, 600);
     // The Fawanees tokens from the shared registry (light or dark stylesheet, following Light/Dark).
     var tokens = Gtk.CssProvider.New();
@@ -291,6 +313,7 @@ app.OnActivate += async (_, _) =>
             new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: automation == "shorts-player");
         navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
     }
+    else if (isDemo && automation == "pip-queue") navigator.Push(PictureInPictureScene.Queue(localizer));
     else if (isDemo && automation == "pip-portrait") navigator.Push(new Route.Watch("fixture-short"));
     else if (isDemo && automation is ("watch-channel" or "pip" or "pip-return")) navigator.Push(new Route.Watch("fixture"));
     else if (isDemo && automation == "watch-channel-no-logo")

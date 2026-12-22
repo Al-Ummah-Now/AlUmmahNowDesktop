@@ -3,6 +3,7 @@ using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.App.Media;
 using AlUmmahNow.App.Navigation;
+using AlUmmahNow.App.Theme;
 using AlUmmahNow.App.ViewModels;
 using Xunit;
 
@@ -146,4 +147,150 @@ public class PictureInPictureTests
     [InlineData(0.1, false, 180, 384)]
     public void UsesDecodedAspectBeforeFallback(double ratio, bool shorts, int width, int height) =>
         Assert.Equal((width, height), PictureInPicture.Size(ratio, shorts));
+
+    [Fact]
+    public void AsksForANewSizeOnlyWhenTheShapeChanges()
+    {
+        var shape = new PictureInPictureShape();
+        Assert.Equal((384, 216), shape.Update(0, shorts: false));
+        // The shape is what was guessed: the window has it
+        Assert.Null(shape.Update(16d / 9, shorts: false));
+        Assert.Null(shape.Update(16d / 9, shorts: false));
+        // The next video opens: a size the person chose stays until its shape is known, and after it when it is the same
+        Assert.Null(shape.Update(0, shorts: false));
+        Assert.Null(shape.Update(double.NaN, shorts: false));
+        Assert.Null(shape.Update(16d / 9, shorts: false));
+        Assert.Equal((216, 384), shape.Update(9d / 16, shorts: false));
+    }
+
+    [Fact]
+    public void TheEndOfAQueuesVideoKeepsTheSmallWindowAndOtherEndsDoNot()
+    {
+        var pip = new PictureInPicture { StaysAtEnd = true };
+        pip.Toggle(PlayerState.Playing);
+        pip.PlaybackChanged(PlayerState.Ended);
+        Assert.True(pip.Active);
+        pip.PlaybackChanged(PlayerState.Failed);
+        Assert.False(pip.Active);
+
+        var next = new PictureInPicture();
+        next.Continue();
+        Assert.True(next.Active);
+        next.PlaybackChanged(PlayerState.Ended);
+        Assert.False(next.Active);
+    }
+
+    [Fact]
+    public async Task ClosingWhileTheNextVideoOpensLeavesItReadyAndStill()
+    {
+        var catalog = new FakeCatalog { Gate = new() };
+        var player = new FakePlayer();
+        using var watch = new WatchViewModel(catalog, player, new FakeSession(), new Localizer("en"));
+        watch.Pip.Continue();
+        var loading = watch.LoadAsync("v");
+        Assert.True(watch.ClosePictureInPicture());
+        catalog.Gate.SetResult(FakeCatalog.Ready("v"));
+        await loading;
+        Assert.Equal(LoadState.Content, watch.State);
+        Assert.Empty(player.Opened);
+        watch.TogglePlay();
+        Assert.Single(player.Opened);
+    }
+
+    [Fact]
+    public async Task AVideoThatCannotBeShownReturnsToTheApp()
+    {
+        var catalog = new FakeCatalog { Gate = new() };
+        using var watch = new WatchViewModel(catalog, new FakePlayer(), new FakeSession(), new Localizer("en"));
+        watch.Pip.Continue();
+        var loading = watch.LoadAsync("v");
+        Assert.True(watch.Pip.Active);
+        catalog.Gate.SetException(new CatalogException("gone"));
+        await loading;
+        Assert.Equal(LoadState.Error, watch.State);
+        Assert.False(watch.Pip.Active);
+    }
+
+    [Fact]
+    public void ThePipKeyReturnsWhileTheNextVideoOpens()
+    {
+        using var watch = new WatchViewModel(new FakeCatalog(), new FakePlayer(), new FakeSession(), new Localizer("en"));
+        watch.TogglePictureInPicture();
+        Assert.False(watch.Pip.Active);
+        watch.Pip.Continue();
+        watch.TogglePictureInPicture();
+        Assert.False(watch.Pip.Active);
+    }
+
+    [Fact]
+    public void ControlsHideTwoSecondsAfterThePointerStops()
+    {
+        var controls = new CompactControls(isPlaying: true, isStarting: false, now: 10);
+        var changes = 0;
+        controls.Changed += () => changes++;
+        Assert.True(controls.IsVisible);
+        controls.PointerAt(5, 5, 11);
+        controls.Tick(12.9);
+        Assert.True(controls.IsVisible);
+        controls.Tick(13);
+        Assert.False(controls.IsVisible);
+        // The toolkit repeats a resting pointer
+        controls.PointerAt(5, 5, 14);
+        Assert.False(controls.IsVisible);
+        controls.PointerAt(6, 5, 15);
+        Assert.True(controls.IsVisible);
+        controls.Tick(17);
+        controls.Show(18);
+        Assert.True(controls.IsVisible);
+        Assert.Equal(4, changes);
+    }
+
+    [Fact]
+    public void ControlsStayWhilePausedAndWhileTheKeyboardIsOnThem()
+    {
+        var controls = new CompactControls(isPlaying: true, isStarting: false, now: 0);
+        controls.Tick(5);
+        Assert.False(controls.IsVisible);
+        controls.Playback(isPlaying: false, isStarting: false, 6);
+        controls.Tick(60);
+        Assert.True(controls.IsVisible);
+        controls.Playback(isPlaying: true, isStarting: false, 61);
+        controls.Tick(62);
+        Assert.True(controls.IsVisible);
+        controls.Tick(63);
+        Assert.False(controls.IsVisible);
+        controls.Keyboard(true, 64);
+        controls.Tick(100);
+        Assert.True(controls.IsVisible);
+        controls.Keyboard(false, 101);
+        controls.Tick(103);
+        Assert.False(controls.IsVisible);
+    }
+
+    [Fact]
+    public void ControlsNeverCoverTheRingOfAVideoThatOpens()
+    {
+        var controls = new CompactControls(isPlaying: false, isStarting: true, now: 0);
+        Assert.False(controls.IsVisible);
+        controls.PointerAt(1, 1, 1);
+        controls.Keyboard(true, 1);
+        Assert.False(controls.IsVisible);
+        controls.Keyboard(false, 2);
+        controls.Playback(isPlaying: true, isStarting: false, 3);
+        Assert.True(controls.IsVisible);
+        controls.Tick(5);
+        Assert.False(controls.IsVisible);
+    }
+
+    [Fact]
+    public void ControlsCanBeReadOverAWhiteVideo()
+    {
+        // The scrim at its thinnest under a button, and at the bottom edge under the progress line
+        var night = App.Theme.Fanous.Night("Background");
+        var button = ColorMath.Over(night, ColorMath.Over(night, 0xFFFFFFFF, 0.45), 0.55);
+        Assert.True(ColorMath.Contrast(App.Theme.Fanous.Night("TextPrimary"), button) >= 4.5);
+        var edge = ColorMath.Over(night, 0xFFFFFFFF, 0.85);
+        Assert.True(ColorMath.Contrast(App.Theme.Fanous.Night("Accent"), edge) >= 3);
+        Assert.True(ColorMath.Contrast(App.Theme.Fanous.Night("Accent"), ColorMath.Over(App.Theme.Fanous.Night("TextPrimary"), edge, 0.35)) >= 2);
+    }
 }

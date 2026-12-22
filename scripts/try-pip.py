@@ -1,4 +1,8 @@
-"""Drive the viewer with real desktop input. Run via .github/workflows/try-pip.yml."""
+"""Drive the viewer with real desktop input. Run via .github/workflows/try-pip.yml.
+
+AUN_TRIAL_PART: "use" records entering, moving, pausing, returning and closing. "look" takes the stills of the small
+window and checks its bar, its controls, the keyboard, resizing and a playlist that goes on.
+"""
 import json
 import os
 from pathlib import Path
@@ -18,10 +22,13 @@ else:
     import pip_linux as desktop
 
 lang = os.environ["AUN_LANG"]
+part = os.environ.get("AUN_TRIAL_PART", "use")
+BAR = 36
 strings = json.loads(Path(f"src/AlUmmahNow.App/I18n/{lang}.json").read_text(encoding="utf-8-sig"))
 out = Path("artifacts/trial")
 out.mkdir(parents=True, exist_ok=True)
-movie = out / (("windows-" if windows else "linux-") + lang + ".mp4")
+kind = "windows" if windows else "linux"
+movie = out / f"{kind}-{lang}{'' if part == 'use' else '-look'}.mp4"
 log = (out / "trial.txt").open("w", encoding="utf-8")
 children = []
 
@@ -64,6 +71,30 @@ def shot(name):
         pixels = frame.crop(center).convert("RGB").resize((48, 32))
         blue = sum(b > 60 and b > r + 32 and b > g for r, g, b in pixels.getdata())
         check(f"{name} picture", blue > 48*32//3, f"{blue}/1536 blue samples in {center}")
+
+
+def still(name):
+    # At full resolution, with some of the desktop around it: the corners and the edges are seen too.
+    x, y, w, h = desktop.visible(current)
+    frame = ImageGrab.grab().crop((max(0, x-20), max(0, y-20), x+w+20, y+h+20))
+    frame.save(out / f"{kind}-{lang}-{name}.png")
+
+
+def light():
+    # The picture does not change, so what darkens this part of it, beside the buttons, is the controls' scrim.
+    x, y, w, h = desktop.visible(current)
+    box = (x+round(w*.89), y+BAR+round((h-BAR)*.4), x+round(w*.97), y+BAR+round((h-BAR)*.6))
+    pixels = list(ImageGrab.grab(box).convert("L").getdata())
+    return sum(pixels) / len(pixels)
+
+
+def scrim(step, plain, shown):
+    now = light()
+    check(step, now < plain*.8 if shown else abs(now-plain) < plain*.05, f"brightness {now:.0f}, {plain:.0f} without controls")
+
+
+def away():
+    move(1180, 860)
 
 
 def move(x, y, steps=12):
@@ -174,19 +205,43 @@ def back(normal, maximized=False):
     advancing("back with captions", before)
 
 
-def overlap(bounds):
-    x, y, w, h = bounds
+def dressed(portrait):
+    """Our bar, nothing of the system's, and a window that is the bar and the picture's shape."""
+    x, y, w, h = desktop.visible(current)
+    expected = (216, 384+BAR) if portrait else (384, 216+BAR)
+    check("shape", abs(w-expected[0]) <= 3 and abs(h-expected[1]) <= 3, f"{w}x{h}, asked for {expected}")
+    buttons = {node[1]: node[2] for node in desktop.controls(current) if node[0] == "button"}
+    ours = {strings[key] for key in ("player.pipReturn", "common.close", "player.seekBack", "player.seekForward")}
+    playing = strings["player.pause"] if strings["player.pause"] in buttons else strings["player.play"]
+    check("buttons", set(buttons) == ours | {playing}, sorted(buttons))
+    back, close = buttons[strings["player.pipReturn"]], buttons[strings["common.close"]]
+    inside = all(y-2 <= b[1] and b[1]+b[3] <= y+BAR+2 and x <= b[0] and b[0]+b[2] <= x+w for b in (back, close))
+    ends = close[0] < back[0] < x+w//2 if lang == "ar" else close[0] > back[0] > x+w//2
+    check("bar", inside and ends, f"back={back} close={close} window={(x, y, w, h)}")
+    ahead, behind = buttons[strings["player.seekForward"]], buttons[strings["player.seekBack"]]
+    check("transport left to right", behind[0] < ahead[0], f"{behind} {ahead}")
+    return x, y, w, h
+
+
+def titled(number):
+    text = ("تأملات في سورة الكهف، الجزء " + ("الأول", "الثاني")[number-1] if lang == "ar"
+            else f"Reflections on Surah Al-Kahf, part {number}")
+    return next((node for node in desktop.controls(current) if node[0] == "label" and node[1] == text), None)
+
+
+def overlap():
+    x, y, w, h = desktop.visible(current)
     notes = sp.Popen(desktop.other)
     children.append(notes)
     hwnd = wait("other app", lambda: next(iter(desktop.windows(notes.pid)), None))
     desktop.overlap(hwnd, max(0, x-15), max(0, y-15))
     sleep(.5)
     # Click an exposed part of the other app to give it keyboard focus.
-    a, b, width, height = desktop.bounds(hwnd)
+    a, b, width, height = desktop.visible(hwnd)
     click(a+width-55, b+height-75)
     order = desktop.stack()
     focused = desktop.focus()
-    x, y, w, h = desktop.bounds(current)
+    x, y, w, h = desktop.visible(current)
     area = max(0, min(a+width, x+w)-max(a, x)) * max(0, min(b+height, y+h)-max(b, y))
     shot("above")
     check("above", focused == hwnd and area > w*h*.7 and order.index(current) > order.index(hwnd),
@@ -196,28 +251,29 @@ def overlap(bounds):
     wait("other app closed", lambda: hwnd not in desktop.stack())
 
 
-def drag():
-    old = desktop.bounds(current)
+def drag(by):
+    old = desktop.visible(current)
     x, y, w, h = old
+    # The title in the bar, or the picture above its buttons
+    left, top = x+w//2, y+(BAR//2 if by == "bar" else h//3)
     dx, dy = (260 if x < 750 else -260), (155 if y < 450 else -155)
-    move(x+w//2, y+h//3)
+    move(left, top)
     before = sample()
     desktop.mouse("down")
     try:
         sleep(.15)
-        move(x+w//2+dx, y+h//3+dy, 30)
+        move(left+dx, top+dy, 30)
     finally:
         desktop.mouse("up")
     sleep(.35)
-    new = desktop.bounds(current)
-    check("drag video", abs(new[0]-x-dx) < 35 and abs(new[1]-y-dy) < 35, f"{old} -> {new}")
+    new = desktop.visible(current)
+    check(f"drag by the {by}", abs(new[0]-x-dx) < 35 and abs(new[1]-y-dy) < 35, f"{old} -> {new}")
     advancing("playing through drag", before)
-    shot("moved")
 
 
-def start(short=False):
+def start(automation="watch:fixture", theme="dark"):
     global viewer, current, main
-    os.environ["AUN_AUTOMATION"] = "watch:fixture-short" if short else "watch:fixture"
+    os.environ.update(AUN_AUTOMATION=automation, AUN_THEME=theme)
     viewer = sp.Popen(desktop.exe)
     children.append(viewer)
     desktop.viewer_pid = viewer.pid
@@ -236,8 +292,11 @@ def trial():
     small = compact()
     check("PiP button", small[2] > small[3], f"{normal} -> {small}")
     advancing("same video", before)
-    overlap(small)
-    drag()
+    dressed(portrait=False)
+    overlap()
+    drag("picture")
+    shot("moved")
+    drag("bar")
     press("player.pause")
     wait("paused", lambda: find("button", "player.play"))
     paused = sample()
@@ -246,6 +305,11 @@ def trial():
     check("pause", paused[0] == still[0], f"{paused[0]} -> {still[0]}s in {still[1]-paused[1]:.2f}s")
     press("player.play")
     advancing("play", sample())
+    desktop.key("space")
+    wait("paused by Space", lambda: find("button", "player.play"))
+    desktop.key("space")
+    wait("playing by Space", lambda: find("button", "player.pause"))
+    advancing("Space twice", sample())
     back(normal)
     shot("returned")
     if windows:
@@ -280,12 +344,9 @@ def trial():
     desktop.key("Escape")
     restored(full)
     press("player.pip")
-    x, y, w, h = compact()
+    compact()
     advancing("before close", sample())
-    if windows:
-        click(x+(25 if lang == "ar" else w-25), y+18)
-    else:
-        press("common.close")
+    press("common.close")
     restored(full)
     wait("watch page Play", lambda: find("button", "player.play"))
     stopped = clock()
@@ -307,10 +368,11 @@ def trial():
     shot("home")
     desktop.key("alt+F4")
     viewer.wait(timeout=12)
-    normal = start(short=True)
+    normal = start("watch:fixture-short")
     press("player.pip")
     portrait = compact()
     check("upright", portrait[3] > portrait[2], f"{portrait}")
+    dressed(portrait=True)
     advancing("Short", sample())
     shot("portrait")
     wait("Short near end", lambda: (cue() or (0,))[0] >= 14, 16)
@@ -323,10 +385,106 @@ def trial():
     sleep(1.2)  # Leave the restored watch page visible in the recording.
 
 
+def quit_viewer():
+    global current
+    press("player.pipReturn")
+    current = main
+    wait("watch page", lambda: find("button", "player.pip"))
+    desktop.key("alt+F4")
+    viewer.wait(timeout=12)
+
+
+def small_window(automation="watch:fixture", theme="dark", portrait=False):
+    start(automation, theme)
+    press("player.pip")
+    compact()
+    return dressed(portrait)
+
+
+def look():
+    x, y, w, h = small_window()
+    away()
+    _, _, (_, top, _, high), _ = wait("title", lambda: titled(1))
+    check("title in the bar", top >= y-2 and top+high <= y+BAR+2, f"{top}+{high} in {y}+{BAR}")
+    sleep(2.6)
+    plain = light()
+    still("hidden")
+    move(x+round(w*.8), y+BAR+30)
+    sleep(.45)
+    scrim("controls under the pointer", plain, True)
+    still("controls")
+    sleep(2.4)
+    scrim("hidden two seconds after it stops", plain, False)
+    press("player.pause")
+    away()
+    sleep(2.6)
+    scrim("controls while paused", plain, True)
+    still("paused")
+    desktop.key("space")
+    wait("playing", lambda: find("button", "player.pause"))
+    sleep(2.6)
+    scrim("hidden while playing", plain, False)
+
+    # Tab goes round the bar and then the controls, seen or not.
+    keys = ("player.pipReturn", "common.close", "player.seekBack", "player.pause", "player.seekForward")
+    order, names = [strings[key] for key in keys], []
+    for _ in range(9):
+        desktop.key("Tab")
+        sleep(.25)
+        names.append(desktop.focused())
+        if names[-1] == order[0]:
+            still("focus-bar")
+        if len(names) >= 5 and names[-1] == order[2]:
+            break
+    begin = order.index(names[0]) if names[0] in order else -1
+    check("Tab order", begin >= 0 and names == [order[(begin+i) % 5] for i in range(len(names))], names)
+    sleep(.4)
+    scrim("controls under the keyboard", plain, True)
+    still("focus")
+    _, _, (a, b, c, d), _ = find("button", "common.close")
+    move(a+c//2, b+d//2)
+    sleep(.3)
+    still("hover-close")
+
+    before = sample()
+    move(x+w+2, y+h+2)
+    desktop.mouse("down")
+    try:
+        sleep(.15)
+        move(x+w+92, y+h+52, 24)
+    finally:
+        desktop.mouse("up")
+    sleep(.4)
+    _, _, wide, high = desktop.visible(current)
+    check("resize by the corner", abs(wide-w-90) < 12 and abs(high-h-50) < 12, f"{w}x{h} -> {wide}x{high}")
+    advancing("playing through resize", before)
+    still("resized")
+    quit_viewer()
+
+    # An upright video, then the playlist's next one, a wide one, in the same small window
+    x, y, w, h = small_window("pip-queue", portrait=True)
+    move(x+round(w*.8), y+BAR+60)
+    sleep(.45)
+    still("portrait")
+    away()
+    small = current
+    wait("the next video's title in the small window", lambda: titled(2), 24)
+    advancing("the next video", sample())
+    check("same small window", small in desktop.windows(viewer.pid), small)
+    dressed(portrait=False)
+    still("next")
+    quit_viewer()
+
+    x, y, w, h = small_window(theme="light")
+    move(x+round(w*.8), y+BAR+30)
+    sleep(.45)
+    still("light")
+
+
 def run():
     with tempfile.TemporaryDirectory() as tmp:
         fixtures(Path(tmp))
-        os.environ.update(AUN_DEMO="1", AUN_DEMO_AUTH="in", AUN_DEMO_LIVE="off", AUN_THEME="light",
+        os.environ.update(AUN_DEMO="1", AUN_DEMO_AUTH="in", AUN_DEMO_LIVE="off",
                           AUN_FIXTURE_MEDIA=tmp, AUN_DEMO_THUMBS=str(Path("tests/fixtures/viewer-thumbs").resolve()),
                           AUN_WINDOW_SIZE="1280x800", AUN_EXIT_AFTER="0")
         if windows:
@@ -335,7 +493,7 @@ def run():
                              "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
                              "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(movie)], stdin=sp.PIPE)
         try:
-            trial()
+            trial() if part == "use" else look()
         except Exception as error:
             report(f"FAIL {error}")
             shot("failure")
@@ -352,7 +510,7 @@ def run():
                     child.wait(timeout=8)
         seconds = float(sp.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration",
                                          "-of", "csv=p=0", str(movie)]))
-        check("recording", recorder.returncode == 0 and 30 <= seconds <= 90, f"{movie} {seconds}s")
+        check("recording", recorder.returncode == 0 and 30 <= seconds <= 120, f"{movie} {seconds}s")
 
 
 if __name__ == "__main__":

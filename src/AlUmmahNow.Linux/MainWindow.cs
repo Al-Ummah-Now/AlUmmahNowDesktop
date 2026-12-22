@@ -261,11 +261,15 @@ public sealed partial class MainWindow
     private void EnsureWatch(Route.Watch route)
     {
         if (_watch != null && ReferenceEquals(_watchRoute, route) && _watchSubject == _auth.Subject) return;
+        // A queue goes on in the small window it was in.
+        var staysSmall = _watch?.Pip.Active == true && route is Route.PlaybackQueue && _watchRoute is Route.PlaybackQueue;
         CloseWatch();
         _watchRoute = route;
         _watchSubject = _auth.Subject;
         _historyRecorder = _auth.Subject is { } subject && _search?.Collections is { } collections ? new ViewerHistoryRecorder(collections, subject) : null;
         var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer);
+        vm.Pip.StaysAtEnd = route is Route.PlaybackQueue queue && (queue.IsShorts || _search?.CanAdvance(queue) == true);
+        if (staysSmall) vm.Pip.Continue();
         _page.After(() =>
         {
             if (ReferenceEquals(vm, _watch)) _ = LoadWatchAsync(vm, route.VideoId, route.ResumeSeconds);
@@ -665,6 +669,19 @@ public sealed partial class MainWindow
     /// <param name="heading">What stands under the video in place of the title and the channel.</param>
     private Gtk.Widget BuildWatch(WatchViewModel vm, Gtk.Widget? heading = null, bool shorts = false)
     {
+        if (vm.State == LoadState.Loading && vm.Pip.Active)
+        {
+            // The next video of a queue is on its way: the small window stays.
+            var next = Gtk.Overlay.New();
+            var (waiting, ring) = StartingView();
+            ring.SetSpinning(true);
+            next.SetChild(Gtk.Box.New(Gtk.Orientation.Vertical, 0));
+            next.AddOverlay(waiting);
+            vm.Pip.Changed += Render;
+            _unbindWatch += () => vm.Pip.Changed -= Render;
+            return CompactView(vm, next);
+        }
+
         if (vm.State == LoadState.Loading) return StateMessage("state.loading", false);
         if (vm.State != LoadState.Content) return StateMessage(vm.State == LoadState.Error ? "state.error" : "state.empty", false);
 
@@ -699,16 +716,7 @@ public sealed partial class MainWindow
         overlay.AddOverlay(captionBox);
 
         // While the video opens (a slow media stack can take many seconds): a ring and a line, on the black surface.
-        var spinner = Gtk.Spinner.New();
-        spinner.SetSizeRequest(48, 48);
-        spinner.SetHalign(Gtk.Align.Center);
-        var startingText = Gtk.Label.New(_localizer["player.starting"]);
-        var starting = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
-        starting.SetHalign(Gtk.Align.Center);
-        starting.SetValign(Gtk.Align.Center);
-        starting.AddCssClass("player-starting");
-        starting.Append(spinner);
-        starting.Append(startingText);
+        var (starting, spinner) = StartingView();
         starting.SetVisible(vm.IsStarting);
         spinner.SetSpinning(vm.IsStarting);
         overlay.AddOverlay(starting);
@@ -747,7 +755,8 @@ public sealed partial class MainWindow
         SyncSurface(null, new System.ComponentModel.PropertyChangedEventArgs(null));
         if (vm.Pip.Active)
         {
-            captionBox.SetMarginBottom(6);
+            // Clear of the progress line at the bottom edge
+            captionBox.SetMarginBottom(10);
             captionBox.AddCssClass("compact");
             return CompactView(vm, overlay);
         }
@@ -885,6 +894,20 @@ public sealed partial class MainWindow
         _unbindWatch += () => vm.PropertyChanged -= Sync;
         Sync(null, new System.ComponentModel.PropertyChangedEventArgs(null));
         return column;
+    }
+
+    private (Gtk.Box View, Gtk.Spinner Ring) StartingView()
+    {
+        var ring = Gtk.Spinner.New();
+        ring.SetSizeRequest(48, 48);
+        ring.SetHalign(Gtk.Align.Center);
+        var view = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
+        view.SetHalign(Gtk.Align.Center);
+        view.SetValign(Gtk.Align.Center);
+        view.AddCssClass("player-starting");
+        view.Append(ring);
+        view.Append(Gtk.Label.New(_localizer["player.starting"]));
+        return (view, ring);
     }
 
     private Gtk.DropDown BuildSelector(string labelKey, string[] items, int selected, Action<int> onChange)

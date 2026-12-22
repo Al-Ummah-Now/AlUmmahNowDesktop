@@ -38,7 +38,7 @@ def send(event):
 
 
 def key(chord):
-    codes = [{"alt": 18, "Left": 37, "F4": 115, "p": 80, "Escape": 27}[k] for k in chord.split("+")]
+    codes = [{"alt": 18, "Left": 37, "F4": 115, "p": 80, "Escape": 27, "Tab": 9, "space": 32}[k] for k in chord.split("+")]
     for flags, order in [(0, codes), (2, reversed(codes))]:
         for code in order:
             send(Input(1, InputData(key=Keyboard(code, 0, flags))))
@@ -88,6 +88,14 @@ def bounds(hwnd):
     return r.left, r.top, r.right - r.left, r.bottom - r.top
 
 
+def visible(hwnd):
+    # The window's rectangle has the invisible borders that resize it: DWM knows what is drawn.
+    r = w.RECT()
+    if c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(hwnd), 9, c.byref(r), c.sizeof(r)):
+        raise c.WinError()
+    return r.left, r.top, r.right - r.left, r.bottom - r.top
+
+
 def windows(pid):
     result = []
     for hwnd in stack():
@@ -110,6 +118,10 @@ def overlap(hwnd, x, y):
 
 def maximized(hwnd):
     return bool(user.IsZoomed(hwnd))
+
+
+def focused():
+    return automation.GetFocusedElement().CurrentName
 
 
 def controls(hwnd):
