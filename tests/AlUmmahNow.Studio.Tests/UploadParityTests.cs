@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using AlUmmahNow.CoreBridge.Studio;
@@ -139,7 +140,7 @@ public sealed class UploadParityTests : IDisposable
             Inputs = new Dictionary<string, string> { ["series_name"] = " Seerah ", ["episode"] = "4" },
         }, new DateTime(2026, 11, 10, 9, 5, 3));
         Assert.Equal("Seerah 4 – 11/10/2026 Tuesday", values.TitleEn);
-        Assert.Equal("Lanterns ذو القعدة 1447", values.TitleAr);
+        Assert.Equal("Lanterns جمادى الأولى 1448", values.TitleAr);
         Assert.Equal("Costs $1 and $$ at 9:05:03 AM", values.DescriptionEn);
         Assert.Equal(UploadVisibility.Unlisted, values.Visibility);
         Assert.Equal("ar", values.Language);
@@ -184,22 +185,22 @@ public sealed class UploadParityTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, "Muharram", "محرم")]
-    [InlineData(2, "Safar", "صفر")]
-    [InlineData(3, "Rabi al-Awwal", "ربيع الأول")]
-    [InlineData(4, "Rabi al-Thani", "ربيع الثاني")]
-    [InlineData(5, "Jumada al-Awwal", "جمادى الأولى")]
-    [InlineData(6, "Jumada al-Thani", "جمادى الثانية")]
-    [InlineData(7, "Rajab", "رجب")]
-    [InlineData(8, "Shaban", "شعبان")]
-    [InlineData(9, "Ramadan", "رمضان")]
-    [InlineData(10, "Shawwal", "شوال")]
-    [InlineData(11, "Dhul-Qadah", "ذو القعدة")]
-    [InlineData(12, "Dhul-Hijjah", "ذو الحجة")]
-    public void MonthAndWeekdayNamesAreInTheLanguageOfTheField(int month, string english, string arabic)
+    [InlineData("2026-06-16", "Muharram", "محرم")]
+    [InlineData("2026-07-15", "Safar", "صفر")]
+    [InlineData("2026-08-15", "Rabi al-Awwal", "ربيع الأول")]
+    [InlineData("2026-09-15", "Rabi al-Thani", "ربيع الثاني")]
+    [InlineData("2026-10-15", "Jumada al-Awwal", "جمادى الأولى")]
+    [InlineData("2026-11-15", "Jumada al-Thani", "جمادى الثانية")]
+    [InlineData("2026-01-15", "Rajab", "رجب")]
+    [InlineData("2026-02-15", "Shaban", "شعبان")]
+    [InlineData("2026-03-01", "Ramadan", "رمضان")]
+    [InlineData("2026-04-15", "Shawwal", "شوال")]
+    [InlineData("2026-05-15", "Dhul-Qadah", "ذو القعدة")]
+    [InlineData("2026-06-15", "Dhul-Hijjah", "ذو الحجة")]
+    public void MonthAndWeekdayNamesAreInTheLanguageOfTheField(string date, string english, string arabic)
     {
         const string text = "{{hijri_month}}/{{islamic_month}}/{{weekday}}";
-        var day = new DateTime(2026, month, 1);
+        var day = DateTime.Parse(date, CultureInfo.InvariantCulture);
         var values = UploadTemplateFill.Apply(new UploadTemplate { TitleEn = text, DescriptionEn = text, TitleAr = text, DescriptionAr = text }, new TemplateContext(), day);
 
         Assert.Equal($"{english}/{english}/{day.DayOfWeek}", values.TitleEn);
@@ -207,6 +208,50 @@ public sealed class UploadParityTests : IDisposable
         Assert.StartsWith($"{arabic}/{arabic}/", values.TitleAr);
         Assert.DoesNotMatch("[A-Za-z]", values.TitleAr);
         Assert.Equal(values.TitleAr, values.DescriptionAr);
+    }
+
+    // The same table as the web's (lib/upload/__tests__/template-variables.test.ts): change both together.
+    [Theory]
+    // The turn of a year
+    [InlineData("2025-06-25", "29/12/1446", "Dhul-Hijjah", "ذو الحجة")]
+    [InlineData("2025-06-26", "1/1/1447", "Muharram", "محرم")]
+    // Ramadan starts and ends, in months that are not the ninth
+    [InlineData("2026-02-17", "29/8/1447", "Shaban", "شعبان")]
+    [InlineData("2026-02-18", "1/9/1447", "Ramadan", "رمضان")]
+    [InlineData("2026-03-01", "12/9/1447", "Ramadan", "رمضان")]
+    [InlineData("2026-03-19", "30/9/1447", "Ramadan", "رمضان")]
+    [InlineData("2026-03-20", "1/10/1447", "Shawwal", "شوال")]
+    // The turn of a year after a month of 29 days, and after one of 30
+    [InlineData("2026-06-15", "29/12/1447", "Dhul-Hijjah", "ذو الحجة")]
+    [InlineData("2026-06-16", "1/1/1448", "Muharram", "محرم")]
+    [InlineData("2027-06-05", "30/12/1448", "Dhul-Hijjah", "ذو الحجة")]
+    [InlineData("2027-06-06", "1/1/1449", "Muharram", "محرم")]
+    [InlineData("2028-02-29", "4/10/1449", "Shawwal", "شوال")]
+    // From 2029 a browser's own calendar can be a day away from the website's and the desktop's
+    [InlineData("2030-05-03", "1/1/1452", "Muharram", "محرم")]
+    // The last day of the published table
+    [InlineData("2077-11-16", "30/12/1500", "Dhul-Hijjah", "ذو الحجة")]
+    public void HijriVariablesAreTheUmmAlQuraDateAllDayLong(string day, string date, string english, string arabic)
+    {
+        const string text = "{{hijri_date}} {{hijri_year}} {{hijri_month}} {{islamic_month}} {{year}}-{{month}}-{{day}}";
+        var year = date.Split('/')[2];
+        foreach (var time in new[] { "00:00:00", "12:00:00", "23:59:59" })
+        {
+            var now = DateTime.Parse($"{day}T{time}", CultureInfo.InvariantCulture);
+            var values = UploadTemplateFill.Apply(new UploadTemplate { TitleEn = text, TitleAr = text }, new TemplateContext(), now);
+            Assert.Equal($"{date} {year} {english} {english} {day}", values.TitleEn);
+            Assert.Equal($"{date} {year} {arabic} {arabic} {day}", values.TitleAr);
+        }
+    }
+
+    [Theory]
+    [InlineData(2077, 11, 17)]
+    [InlineData(1900, 4, 29)]
+    public void HijriVariablesAreLeftOutOnADayTheCalendarDoesNotCover(int year, int month, int day)
+    {
+        const string text = "Talk {{hijri_date}} {{hijri_year}} {{hijri_month}} {{islamic_month}} {{year}}";
+        var values = UploadTemplateFill.Apply(new UploadTemplate { TitleEn = text }, new TemplateContext(), new DateTime(year, month, day, 12, 0, 0));
+        Assert.Equal($"Talk {year}", values.TitleEn);
     }
 
     [Fact]
