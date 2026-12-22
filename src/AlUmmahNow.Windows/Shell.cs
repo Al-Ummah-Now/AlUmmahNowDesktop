@@ -667,7 +667,8 @@ public sealed partial class Shell
                 surface.Width = width;
                 surface.Height = width * 16 / 9;
             };
-            var overlay = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(12),
+            // Dark in both themes, so its buttons take the dark theme's colours
+            var overlay = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(12), RequestedTheme = ElementTheme.Dark,
                 Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(210, 12, 24, 32), HighContrastRole.Window) };
             overlay.Children.Add(new TextBlock { Text = vm.Title, TextWrapping = TextWrapping.Wrap, Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text), FontSize = 18 });
             var channelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
