@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AlUmmahNow.Studio.Tests" />
+    <InternalsVisibleTo Include="Studio.Capture.Windows" />
   </ItemGroup>
   <ItemGroup>
     <!-- Lantern Glass: the owner's lantern-string art and the Fawanees tokens (scripts/sync-fanous.sh). -->

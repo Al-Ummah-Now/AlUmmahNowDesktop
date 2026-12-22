@@ -42,8 +42,12 @@ public sealed class FragmentStream : Stream
     private long written, position;
     private uint video, scale, defaultDuration;
     private double duration;
-    private bool hasMedia;
+    private bool hasMedia, hasSound;
     internal const int Limit = 24 * 1024 * 1024;
+
+    /// <summary>With <c>cutAtKeyFrames</c>: sound that was recorded before this many seconds of the recording is replaced
+    /// with silence, also when it is still on its way through the encoder. Infinity while muted.</summary>
+    public double SilentUntil { set => Volatile.Write(ref segments!.SilentUntil, value); }
 
     public FragmentStream(Action<LiveFragment> emit, bool cutAtKeyFrames = false)
     {
@@ -62,7 +66,9 @@ public sealed class FragmentStream : Stream
             var child = Mp4.Take(ref boxes);
             if (Mp4.Type(child) != "trak") continue;
             var media = Mp4.Find(child[8..], "mdia");
-            if (!Mp4.Find(media, "hdlr").Slice(8, 4).SequenceEqual("vide"u8)) continue;
+            var kind = Mp4.Find(media, "hdlr").Slice(8, 4);
+            hasSound |= kind.SequenceEqual("soun"u8);
+            if (!kind.SequenceEqual("vide"u8)) continue;
             var tk = Mp4.Find(child[8..], "tkhd");
             var md = Mp4.Find(media, "mdhd");
             video = Mp4.U32(tk, tk[0] == 1 ? 20 : 12);
@@ -174,7 +180,9 @@ public sealed class FragmentStream : Stream
             return;
         }
         if (!hasMedia || duration <= 0 || box.Length != 0 || init == null) return;
-        Emit(group.ToArray(), duration);
+        // An encoder stopped before its first sound writes a movie of pictures only. A player that was promised
+        // both stops for good at such a segment; its few frames are not worth that.
+        if (hasSound) Emit(group.ToArray(), duration);
         group.SetLength(0);
         duration = 0;
     }

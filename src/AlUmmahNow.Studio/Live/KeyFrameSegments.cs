@@ -24,6 +24,9 @@ internal sealed class KeyFrameSegments(Action<byte[], double> emit)
     private const uint NotKeyFrame = 0x10000;
     // An encoder asked for a key frame every 2 seconds may be a few frames early: waiting for the next one doubles the delay
     private const double Shortest = 1.5;
+    // A whole AAC-LC frame of two silent channels
+    private static readonly byte[] Silence = [0x21, 0x00, 0x49, 0x90, 0x02, 0x19, 0x00, 0x23, 0x80];
+    public double SilentUntil;
     private readonly List<Track> tracks = [];
     private readonly List<Pending> pending = [];
     private Track? video;
@@ -113,8 +116,11 @@ internal sealed class KeyFrameSegments(Action<byte[], double> emit)
             long at = next.At - start;
             if (at < 0 || at + next.Size > data.Length) throw new InvalidDataException();
             if (next.Track == video && (next.Flags & NotKeyFrame) == 0 && Seconds >= Shortest) Close(all: false);
-            next.Track.Samples.Add(new(next.Duration, next.Flags, next.Shift, data.Slice((int)at, (int)next.Size).ToArray()));
-            held += next.Size;
+            bool silent = next.Track != video
+                && (next.Track.Start + next.Track.Length) / (double)next.Track.Scale < Volatile.Read(ref SilentUntil);
+            var bytes = silent ? Silence : data.Slice((int)at, (int)next.Size).ToArray();
+            next.Track.Samples.Add(new(next.Duration, next.Flags, next.Shift, bytes));
+            held += bytes.Length;
         }
         pending.Clear();
         if (held > FragmentStream.Limit) throw new InvalidDataException();

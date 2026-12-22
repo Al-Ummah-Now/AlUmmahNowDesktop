@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.Studio.Live;
 using Windows.Devices.Enumeration;
@@ -22,7 +23,7 @@ public sealed class WindowsLiveSource : ILiveSource
     private IRandomAccessStream? sink;
     private FragmentStream? fragments;
     private LowLagMediaRecording? recording;
-    private bool? mutedBefore;
+    private long recordingSince;
     private MediaFrameReader? reader;
     private AudioGraph? meter;
     private AudioFrameOutputNode? meterOutput;
@@ -73,14 +74,14 @@ public sealed class WindowsLiveSource : ILiveSource
         }
         catch (Exception ex) when (ex is not LiveException) { throw CaptureError((uint)ex.HResult); }
         if (output == null) return;
-        mutedBefore = capture.AudioDeviceController.Muted;
-        Mute(muted);
         fragments = new FragmentStream(output, cutAtKeyFrames: true);
         sink = fragments.AsRandomAccessStream();
         recording = await capture.PrepareLowLagRecordToStreamAsync(Profile(bitrate), sink);
         // The profile asks for it too: some cameras' own encoders refuse this call
         try { capture.SetEncoderProperty(MediaStreamType.VideoRecord, Gop, KeyFrameEvery); }
         catch (Exception ex) { Log.For("live").Warn($"Key frame spacing refused: {ex.HResult:X8}"); }
+        recordingSince = Stopwatch.GetTimestamp();
+        Mute(muted);
         await recording.StartAsync();
     }
 
@@ -132,17 +133,27 @@ public sealed class WindowsLiveSource : ILiveSource
     {
         if (graph != meter || meterOutput == null) return;
         using var frame = meterOutput.GetFrame();
+        MicrophonePeak?.Invoke(Math.Min(Peak(frame), 1));
+    }
+
+    internal static float Peak(AudioFrame frame)
+    {
         using var buffer = frame.LockBuffer(AudioBufferAccessMode.Read);
-        using var data = DataReader.FromBuffer(global::Windows.Storage.Streams.Buffer.CreateCopyFromMemoryBuffer(buffer));
+        var copy = global::Windows.Storage.Streams.Buffer.CreateCopyFromMemoryBuffer(buffer);
+        // The copy holds the sound but says it is empty
+        copy.Length = buffer.Length;
+        using var data = DataReader.FromBuffer(copy);
         data.ByteOrder = ByteOrder.LittleEndian;
         float peak = 0;
         while (data.UnconsumedBufferLength >= sizeof(float)) peak = Math.Max(peak, Math.Abs(data.ReadSingle()));
-        MicrophonePeak?.Invoke(Math.Min(peak, 1));
+        return peak;
     }
 
+    // In our own stream: Windows' switch belongs to the microphone and to every app that uses it, and some drivers ignore it
     public void Mute(bool muted)
     {
-        if (Capture != null) Capture.AudioDeviceController.Muted = muted;
+        if (fragments != null)
+            fragments.SilentUntil = muted ? double.PositiveInfinity : Stopwatch.GetElapsedTime(recordingSince).TotalSeconds;
     }
 
     private void Failed(MediaCapture capture, MediaCaptureFailedEventArgs args)
@@ -183,11 +194,6 @@ public sealed class WindowsLiveSource : ILiveSource
         finally
         {
             recording = null;
-            // Windows mutes the microphone for every app: leave it as it was
-            if (mutedBefore is { } before)
-                try { capture.AudioDeviceController.Muted = before; }
-                catch (Exception ex) { Log.For("live").Warn($"Microphone state not restored: {ex.HResult}"); }
-            mutedBefore = null;
             capture.Dispose();
             sink?.Dispose();
             fragments?.Dispose();

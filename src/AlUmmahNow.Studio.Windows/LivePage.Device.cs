@@ -14,6 +14,11 @@ namespace AlUmmahNow.Studio.WindowsApp;
 
 internal sealed partial class LivePage
 {
+    private Func<bool> _deviceFits = () => true;
+
+    /// <summary>CI: the camera page ends where the page does, also in the smallest window.</summary>
+    public bool DeviceFits => _deviceFits();
+
     private void BuildDevice(StackPanel encoder, WindowsLiveSource? source, Func<XamlRoot?> root)
     {
         var vm = _vm;
@@ -41,9 +46,11 @@ internal sealed partial class LivePage
         choose.Children.Add(Ui.Button(l.Join(l["studio.live.goLive"], T("this")), vm.PreviewDeviceAsync, true, T("this")));
         choose.Children.Add(Ui.Button(T("encoder"), () => _titleBox.Focus(FocusState.Programmatic), name: T("encoder")));
         Root.Children.Add(choose);
-        var columns = Columns(7, 3);
+        var columns = Columns(1, 0);
         columns.ColumnSpacing = 18;
-        columns.ColumnDefinitions[1].MinWidth = 308;
+        // Three tenths of the page, and room for the buttons in a narrow window. A star column with a minimum width does
+        // not take the difference from the other one: the page was wider than its window.
+        columns.SizeChanged += (_, e) => columns.ColumnDefinitions[1].Width = new(Math.Max(308, (e.NewSize.Width - columns.ColumnSpacing) * .3));
         Root.Children.Add(columns);
         var left = Column();
         var leftCard = LanternGlass.Card(left);
@@ -144,6 +151,8 @@ internal sealed partial class LivePage
 
         var side = Column();
         Add(columns, 1, side);
+        _deviceFits = () => side.TransformToVisual(columns).TransformPoint(new(side.ActualWidth, 0)).X <= columns.ActualWidth + 1
+            && columns.ActualWidth <= Root.ActualWidth - Root.Padding.Left - Root.Padding.Right + 1;
         var setup = Column();
         var setupCard = LanternGlass.Card(setup);
         side.Children.Add(setupCard);
