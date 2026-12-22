@@ -592,7 +592,7 @@ app.OnActivate += (_, _) =>
         StudioPages.Live => scene switch
         {
             "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
-            _ when StudioLiveViewModel.IsDeviceScene(scene) => liveVm.SceneFrame != null,
+            _ when StudioLiveViewModel.IsDeviceScene(scene) => liveVm.SceneFrame != null && livePage.DeviceFits,
             _ when LivePlanScenes.Is(scene) => LivePlanScenes.Ok(liveVm, scene),
             "live-onair" => liveVm.Phase == StudioGoLivePhase.Live && liveVm.IsSignalArriving && liveVm.StreamState?.BitrateKbps > 0
                 && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
@@ -886,7 +886,7 @@ app.OnActivate += (_, _) =>
                 : automation == "preencode" ? preEncoded == RenditionOutcomeKind.Ready
                 : uploadsDone || tabName != "uploads";
             // The screen of an unsupported version is in place of the sidebar
-            pass = pass && uploads.ScheduleIs(scene) && (updateViews.IsForced || scene == "nochannel" || window.RailIsCentered) && (scene != "searchfocus" || window.SearchHasFocus) && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown)
+            pass = pass && uploads.ScheduleIs(scene) && (updateViews.IsForced || scene == "nochannel" || (window.RailIsCentered && window.RailFollowsWidth)) && (scene != "searchfocus" || window.SearchHasFocus) && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown)
                 // Every page of the list as you scroll (0.1.7 stopped at 30 of the owner's 73), as many as its pill counts
                 && (scene != "allvideos" || videos.ListIsWhole)
                 // Re-upload: the review, and "Find file" with the video's file found by name

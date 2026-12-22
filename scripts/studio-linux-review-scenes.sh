@@ -59,11 +59,11 @@ shot_timeout=${STUDIO_SHOT_TIMEOUT:-180}
 out=${AUN_REVIEW_SHOTS_DIR:-artifacts/review}
 if [[ $studio_list == false ]]; then mkdir -p "$out"; fi
 
-shot() { # <tab> <scene> <lang> <theme> <WIDTHxHEIGHT>
-  local name="linux-$1-${2:-closed}-$3-$4-$5"
+shot() { # <tab> <scene> <lang> <theme> <WIDTHxHEIGHT> [the WIDTHxHEIGHT the desktop then resizes it to]
+  local name="linux-$1-${2:-closed}-$3-$4-$5${6:+-to-$6}"
   studio_scene_selected "$name" || return 0
   local rc=0
-  AUN_WINDOW_SIZE=$5 AUN_THEME=$4 timeout --signal=TERM --kill-after=15 "$shot_timeout" \
+  AUN_WINDOW_SIZE=$5 AUN_RESIZE=${6:-} AUN_THEME=$4 timeout --signal=TERM --kill-after=15 "$shot_timeout" \
     dbus-run-session -- xvfb-run -a -s "-screen 0 ${5}x24" \
     scripts/studio-scenario.sh $3 $1 shell "$name" "$out" "" "$2" > "$out/$name.log" 2>&1 || rc=$?
   if [[ $rc -eq 124 || $rc -eq 137 ]]; then
@@ -198,7 +198,12 @@ for theme in dark light; do
   if [[ $theme == dark ]]; then
     for state in setup onair weak poor reconnecting end ended ready access obs retry camera mic busy missing refused elsewhere; do
       shot live live-device-$state "$lang" dark 1440x900
+      # The smallest window, and the window of a 1366x768 laptop at 150%
+      shot live live-device-$state "$lang" dark 1024x700
+      shot live live-device-$state "$lang" dark 911x512
     done
+    # Snapped to half the screen in one step: the sidebar becomes the rail and the whole page stays inside
+    shot live live-device-ready "$lang" dark 1440x900 1024x700
   fi
   # Live planning (wiki E17): a planned stream, the premiere form and a premiere's own page.
   shot live live-plan $lang $theme 1440x900; shot live live-premiere $lang $theme 1440x900; shot live live-premiere-manage $lang $theme 1440x900

@@ -25,12 +25,19 @@ if [ -n "${AUN_COMPOSITOR:-}" ] && command -v picom >/dev/null; then
 fi
 dotnet src/AlUmmahNow.Studio.Linux/bin/Release/net9.0/alummahnow-studio.dll &
 app=$!
-sleep 15
+sleep 12
+# AUN_RESIZE (WIDTHxHEIGHT): the desktop resizes the open window in one step, as when it snaps to half the screen.
+if [ -n "${AUN_RESIZE:-}" ]; then
+  window=$(xdotool search --onlyvisible --pid "$app" | tail -1)
+  xdotool windowsize --sync "$window" "${AUN_RESIZE%x*}" "${AUN_RESIZE#*x}"
+  xdotool getwindowgeometry "$window"
+fi
+sleep 3
 if command -v python3 >/dev/null && python3 -c "import pyatspi" 2>/dev/null; then
   python3 scripts/atspi-dump.py alummahnow-studio "$out/$name.atspi.txt" || true
 fi
 sleep 2
-import -window root "$out/$name.png"
+import -window root ${AUN_RESIZE:+-crop "$AUN_RESIZE+0+0" +repage} "$out/$name.png"
 # AUN_ATSPI_PRESS: press this control and read the app again ($name.pressed.atspi.txt), after the frame.
 if [ -n "${AUN_ATSPI_PRESS:-}" ]; then
   python3 scripts/atspi-dump.py alummahnow-studio /dev/null "$AUN_ATSPI_PRESS" || true
