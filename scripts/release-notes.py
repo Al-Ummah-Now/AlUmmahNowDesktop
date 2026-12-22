@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Release notes for the desktop packages. Usage: release-notes.py <version> <prerelease: true|false>"""
 import sys
+from pathlib import Path
 
 version, prerelease = sys.argv[1], sys.argv[2] == "true"
 # Every tagged release, preview or full, defaults to production (release.yml passes AunProd=true).
 env = "production (videos.api.alummahnow.net, auth.alummahnow.net)"
 print(f"""## Al Ummah Now desktop {version}{' (pre-release)' if prerelease else ''}
 
+{Path("whats-new.md").read_text(encoding="utf-8")}
 > [!WARNING]
 > **These packages are not code-signed.** Windows SmartScreen shows "Windows protected your PC": choose
 > *More info* then *Run anyway*, and the MSI asks for administrator rights. Check the download

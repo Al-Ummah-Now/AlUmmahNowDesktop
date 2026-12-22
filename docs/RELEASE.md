@@ -16,6 +16,34 @@ only, for a build someone explicitly wants tested first.
 Never upload to a store by hand; the one exception is the very first Microsoft Store submission, which Partner Center requires to be
 made in its web UI (step 2.4 below).
 
+## What's new
+
+Describe what people will notice in the pull request body. For example,
+
+```text
+Release note: Studio now checks free space before preparing a video.
+Release note (ar): يتحقق الاستوديو الآن من المساحة الفارغة قبل تجهيز المرئي.
+Release note apps: studio
+```
+
+For internal changes use only `Release note: none`. The PR check requires both languages otherwise.
+Use plain text, with no Latin letters, ASCII digits or middle dots in Arabic. Mention the platform when
+a change is specific to one. The optional comma-separated apps line (studio, viewer, tv) overrides the
+title scope, e.g. `fix(viewer): …`. Without an app scope, including for `(windows)` and `(linux)`, the
+generator follows project references and linked shared sources from the Windows, Linux and Tizen apps.
+Use the apps line to narrow a change in a shared project or to include packaging-only changes.
+
+Full and preview tags both collect merged PRs after the previous full tag through the tagged commit.
+The verify job generates one artifact for the three destinations. GitHub lists all three apps in both
+languages. Each Microsoft Store listing gets its own notes. The signed manifest has one shared pair,
+so each note names the desktop apps it affects. Whole bilingual pairs fit newest first within 1,500
+UTF-16 units per language including labels and bullets. The checked-in files under
+`packaging/release-notes/` and the Store release note files are generic fallbacks only.
+
+Run `python3 scripts/whats-new.test.py` offline. With full Git history, tags and authenticated gh,
+preview without writing via `python3 scripts/whats-new.py write --until origin/main`. Add
+`--since v1.2.3` to set the baseline or `--out generated-notes` to write the artifact.
+
 ## What a release tag does today
 
 Nothing fails because an owner value is missing: that step is skipped with a `::notice::` naming what is missing, and
@@ -197,7 +225,6 @@ screen when theirs is below the minimum an admin set. The screen waits for a run
 - Settings → Updates has "Install updates automatically": the person's choice, else the admins' `updates.autoInstallDefault`.
 - **Update test** (`update-test.yml`) installs a real setup on a Windows runner and takes it from N to N+1 both ways, and
   through everything that must not be installed, against a local server with keys made for the run.
-- `packaging/release-notes/{en,ar}.txt` are the notes the apps show: write them for each release.
 - They carry the repo's root public key and the root-signed key list (`src/AlUmmahNow.CoreBridge.Native/UpdateKeys`,
   signed byte for byte, see `.gitattributes`), so they tell only of releases the server has verified (`signed`).
 - Only builds of `release.yml` check (it alone passes `AunProd`). The Microsoft Store copy does not: the Store updates it.

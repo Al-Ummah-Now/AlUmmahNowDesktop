@@ -1,0 +1,25 @@
+name: PR release note
+
+# Every pull request says what people will notice, in English and Arabic, or `Release note: none`. The apps' "What's
+# new" for each release is made from these lines (scripts/whats-new.py).
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  release-note:
+    name: Release note
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/whats-new.test.py
+      - env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 scripts/whats-new.py check
