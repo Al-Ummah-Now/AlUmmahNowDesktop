@@ -40,7 +40,7 @@ Every release, preview or full, connects to production. Local, dev and CI builds
 - Watch page: HLS playback, quality selection, playback speed, skip forward and back, WebVTT subtitle tracks rendered identically on every platform, with the reciter credit on Quran captions; share a short link, optionally at the current time.
 - Live: a list of live and upcoming streams, premieres with a countdown, the recording after a stream ends, the chat beside the stream, and a reminder before a stream starts (signed in).
 - Notifications inbox with an unread badge and mark-all-read, quiet hours, and an events calendar with a type filter. Quiet hours and the calendar follow the server's feature switches.
-- Sign in and out through the browser. Settings for language, theme, app updates and diagnostics (consent-gated crash and performance reports through Core).
+- Sign in through the browser with several accounts, and switch, add or sign out of them in the account menu. When a session ends, the app first asks the browser to sign the same person in again without a form; signing out the last account signs the browser out too. Settings for language, theme, app updates and diagnostics (consent-gated crash and performance reports through Core).
 - App updates: a bar or a screen when a new version is out, a forced screen when the server sets a minimum version, and Settings → Updates with "Install updates automatically". The per-user Windows setup updates itself (Velopack) after checking the signed manifest with Core; the MSI, the zip, a downloaded MSIX and the Linux packages open the releases page instead. All of it is behind the server's `appUpdates` switch.
 - System media controls: SMTC on Windows, MPRIS on Linux. Screen readers through UI Automation and AT-SPI.
 

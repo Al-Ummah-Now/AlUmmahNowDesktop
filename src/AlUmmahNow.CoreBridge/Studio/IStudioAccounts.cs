@@ -86,7 +86,10 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         void Switch(string userId);
 
-        /// <summary>Removes the account from this device and revokes its refresh token on the server.</summary>
+        /// <summary>
+        /// Removes the account from this device and revokes its refresh token on the server. After the last one, opens
+        /// auth's sign-out in the browser, so the web apps sign out too.
+        /// </summary>
         Task SignOutAsync(string userId);
 
         /// <summary>Remembers the active account's channel.</summary>

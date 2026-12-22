@@ -13,7 +13,7 @@ apps and that the cited files exist.
 | Shares the user's location | No | No | `src/AlUmmahNow.Windows/Package.appxmanifest`, `src/AlUmmahNow.Studio.Windows/Package.appxmanifest` |
 | Shares personal information with third parties | No | No | `store/microsoft/privacy.md` |
 | Digital purchases | No | No | `Directory.Packages.props` |
-| Unrestricted internet access | No | No | `src/AlUmmahNow.CoreBridge/Temporary/PkceAuthSession.cs` |
+| Unrestricted internet access | No | No | `src/AlUmmahNow.CoreBridge.Native/Studio/CoreStudioAccounts.cs` |
 | Violence | Infrequent | No | `store/microsoft/age-rating.md` |
 | Graphic violence | No | No | `store/microsoft/age-rating.md` |
 | Sexual content | No | No | `store/microsoft/age-rating.md` |

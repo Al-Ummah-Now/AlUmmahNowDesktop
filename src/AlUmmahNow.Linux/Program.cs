@@ -11,6 +11,7 @@ using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.CoreBridge.Native.Duplicates;
+using AlUmmahNow.CoreBridge.Native.Studio;
 using AlUmmahNow.CoreBridge.Temporary;
 using AlUmmahNow.Platform.Linux;
 using AlUmmahNow.Linux;
@@ -75,8 +76,11 @@ http.DefaultRequestHeaders.UserAgent.ParseAdd(AppBrand.Token + "Linux/0.1");
 var localizer = new Localizer(settings.Language);
 var navigator = new Navigator();
 var demoAuth = DemoHooks.Auth();
-AlUmmahNow.CoreBridge.IAuthSession authSession = demoAuth
-    ?? new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, new LibSecretStore(AppBrand.LinuxViewerName), new ShellBrowserLauncher(), localizer["auth.browser.done"]);
+AlUmmahNow.CoreBridge.IAuthSession authSession = demoAuth ?? AccountsAuthSession.ForViewer(tenant, environment.ViewerClientId, new LibSecretStore(AppBrand.LinuxViewerName), new ShellBrowserLauncher(), localizer["auth.browser.done"],
+    (oldId, newId) =>
+    {
+        if (settings.RenameAccount(oldId, newId)) store.Save(settings);
+    });
 var auth = new AuthViewModel(authSession);
 AlUmmahNow.CoreBridge.ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
 // CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
@@ -212,6 +216,7 @@ app.OnActivate += async (_, _) =>
             pass = pass && window.LiveTitlesAreWhole
                 && (automation != "notifications-badge" || window.NotificationsVisible)
                 && (automation != "notifications-open" || window.NotificationsInboxLoaded);
+            if (automation == "accounts-menu") pass = pass && identity.OtherAccounts.Count == 2;
             if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
             if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && window.Watch != null;
             // No icon on screen is GTK's "image missing" page
@@ -277,7 +282,7 @@ app.OnActivate += async (_, _) =>
         navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
     }
     else if (isDemo && automation == "sidebar") await auth.SignInAsync();
-    else if (isDemo && automation is "act-as-menu" or "act-as-comment")
+    else if (isDemo && automation is "act-as-menu" or "act-as-comment" or "accounts-menu")
     {
         await auth.SignInAsync();
         await identity.RefreshAsync();

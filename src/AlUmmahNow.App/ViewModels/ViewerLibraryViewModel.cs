@@ -37,17 +37,21 @@ namespace AlUmmahNow.App.ViewModels
             _duplicates = duplicates ?? throw new ArgumentNullException(nameof(duplicates));
             _auth = auth ?? throw new ArgumentNullException(nameof(auth));
             _delay = delay;
+            var subject = _auth.Subject;
             _auth.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(AuthViewModel.IsSignedIn))
                 {
-                    if (!_auth.IsSignedIn)
+                    if (!_auth.IsSignedIn || _auth.Subject != subject)
                     {
+                        // Signed out, or another account: nothing of the last one stays
                         CloseCleanup();
                         Features = UserFeatures.None;
                         Collections = Array.Empty<ViewerLibraryCollection>();
                     }
-                    else
+
+                    subject = _auth.Subject;
+                    if (_auth.IsSignedIn)
                     {
                         _ = LoadAsync();
                     }
@@ -76,8 +80,12 @@ namespace AlUmmahNow.App.ViewModels
             LoadFailed = false;
             try
             {
-                Features = await _library.GetFeaturesAsync(_life.Token);
-                Collections = await _library.ListCollectionsAsync(_life.Token);
+                var subject = _auth.Subject;
+                var features = await _library.GetFeaturesAsync(_life.Token);
+                var collections = await _library.ListCollectionsAsync(_life.Token);
+                if (_auth.Subject != subject) return;
+                Features = features;
+                Collections = collections;
             }
             catch (OperationCanceledException)
             {

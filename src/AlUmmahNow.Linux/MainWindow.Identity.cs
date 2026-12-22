@@ -7,7 +7,8 @@ namespace AlUmmahNow.Linux;
 
 /// <summary>
 /// Act as: the account button shows the acting identity's avatar and opens the one menu where it is
-/// chosen (the person with "Personal", then the channels with "Channel"). Action UIs only show the
+/// chosen (the person with "Personal", then the channels with "Channel"), and where accounts are
+/// switched, added and signed out. Action UIs only show the
 /// acting avatar, never a picker (owner rule).
 /// </summary>
 public sealed partial class MainWindow
@@ -30,30 +31,21 @@ public sealed partial class MainWindow
         menu.SetMarginBottom(6);
         menu.SetMarginStart(6);
         menu.SetMarginEnd(6);
-        var heading = Gtk.Label.New(_localizer[ActingAs.HeadingKey]);
-        heading.SetXalign(0);
-        heading.AddCssClass("heading");
-        heading.AddCssClass("dim-label");
-        heading.SetMarginStart(8);
-        heading.SetMarginEnd(8);
-        heading.SetMarginBottom(4);
-        heading.AccessibleRole = Gtk.AccessibleRole.Heading;
-        menu.Append(heading);
+        menu.Append(MenuHeading(_localizer[ActingAs.HeadingKey]));
         var popover = Gtk.Popover.New();
-        foreach (var row in _identity.Rows) menu.Append(IdentityMenuRow(row, popover));
+        foreach (var row in _identity.Rows) menu.Append(IdentityMenuRow(row, popover, row.AccessibleName, () => _identity?.Choose(row)));
         var separator = Gtk.Separator.New(Gtk.Orientation.Horizontal);
         separator.SetMarginTop(6);
         separator.SetMarginBottom(6);
         menu.Append(separator);
-        var signOut = Gtk.Button.NewWithLabel(_localizer["auth.signOut"]);
-        signOut.AddCssClass("flat");
-        (signOut.GetChild() as Gtk.Label)?.SetXalign(0);
-        signOut.OnClicked += (_, _) =>
+        if (_identity.OtherAccounts is { Count: > 0 } others)
         {
-            popover.Popdown();
-            _auth.SignOut();
-        };
-        menu.Append(signOut);
+            menu.Append(MenuHeading(_localizer[IdentityMenu.AccountsHeadingKey]));
+            foreach (var row in others) menu.Append(IdentityMenuRow(row, popover, _localizer.Format("studio.shell.switchTo", row.AccessibleName), () => _ = _auth.SwitchAsync(row.Id)));
+        }
+
+        if (_auth.CanAddAccount) menu.Append(MenuAction(_localizer["studio.shell.addAccount"], popover, () => _ = _auth.AddAccountAsync()));
+        menu.Append(MenuAction(_identity.SignOutText, popover, _auth.SignOut));
         popover.SetChild(menu);
 
         var button = Gtk.MenuButton.New();
@@ -63,11 +55,42 @@ public sealed partial class MainWindow
         button.SetPopover(popover);
         button.SetTooltipText(current.AccessibleName);
         SayName(button, _identity.CurrentName);
-        if (DemoHooks.Automation == "act-as-menu") button.OnMap += (_, _) => button.Popup();
+        if (DemoHooks.Automation is "act-as-menu" or "accounts-menu") button.OnMap += (_, _) => button.Popup();
         return button;
     }
 
-    private Gtk.Widget IdentityMenuRow(IdentityRow row, Gtk.Popover popover)
+    private static Gtk.Widget MenuHeading(string text)
+    {
+        var heading = Gtk.Label.New(text);
+        heading.SetXalign(0);
+        heading.AddCssClass("heading");
+        heading.AddCssClass("dim-label");
+        heading.SetMarginStart(8);
+        heading.SetMarginEnd(8);
+        heading.SetMarginBottom(4);
+        heading.AccessibleRole = Gtk.AccessibleRole.Heading;
+        return heading;
+    }
+
+    private static Gtk.Widget MenuAction(string text, Gtk.Popover popover, Action run)
+    {
+        var button = Gtk.Button.NewWithLabel(text);
+        button.AddCssClass("flat");
+        if (button.GetChild() is Gtk.Label label)
+        {
+            label.SetXalign(0);
+            label.SetEllipsize(Pango.EllipsizeMode.End);
+        }
+
+        button.OnClicked += (_, _) =>
+        {
+            popover.Popdown();
+            run();
+        };
+        return button;
+    }
+
+    private Gtk.Widget IdentityMenuRow(IdentityRow row, Gtk.Popover popover, string accessibleName, Action choose)
     {
         var line = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
         line.Append(ViewerAvatar(row.Initials ?? row.Name, row.AvatarUrl, 32));
@@ -91,11 +114,11 @@ public sealed partial class MainWindow
         var button = Gtk.Button.New();
         button.SetChild(line);
         button.AddCssClass("flat");
-        SayName(button, row.AccessibleName);
+        SayName(button, accessibleName);
         button.OnClicked += (_, _) =>
         {
             popover.Popdown();
-            _identity?.Choose(row);
+            choose();
         };
         return button;
     }

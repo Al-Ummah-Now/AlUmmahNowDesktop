@@ -11,7 +11,7 @@ review. Partner Center has no form to import; fill the questions below by hand (
 | Every server address is `https://` (videos API, Auth, admin API, QA and production) | `src/AlUmmahNow.App/Services/AppEnvironment.cs` |
 | No third-party advertising or tracking SDK. A separate first-party reporter sends scrubbed crash reports by default. Usage diagnostics are off by default. | `Directory.Packages.props` |
 | Logs stay on the device (a file under the app's local data folder or standard error) and tokens, codes, emails and search text are scrubbed before writing | `src/AlUmmahNow.CoreBridge/Logging/LogScrubber.cs`, `src/AlUmmahNow.CoreBridge/Logging/Sinks.cs` |
-| Sign-in happens in the system browser on the Auth site (PKCE, loopback redirect); the app never sees the password | `src/AlUmmahNow.CoreBridge/Temporary/PkceAuthSession.cs` |
+| Sign-in happens in the system browser on the Auth site (PKCE, loopback redirect); the app never sees the password | `src/AlUmmahNow.CoreBridge.Native/Studio/CoreStudioAccounts.cs` |
 | Tokens are stored encrypted for the current Windows user (DPAPI) or in the Linux keyring | `src/AlUmmahNow.CoreBridge.Native/CoreRuntime.cs`, `src/AlUmmahNow.Platform.Linux/LibSecretStore.cs` |
 | Language, theme, watch folder and Studio's recent searches are saved in a local settings file only | `src/AlUmmahNow.App/Services/SettingsStore.cs` |
 | No location, contacts, camera, microphone or other device capabilities: the packages ask only for `internetClient` (and `runFullTrust`, the Windows App SDK desktop model) | `src/AlUmmahNow.Windows/Package.appxmanifest`, `src/AlUmmahNow.Studio.Windows/Package.appxmanifest` |
@@ -22,7 +22,7 @@ review. Partner Center has no form to import; fill the questions below by hand (
 | App | Data | When | Source |
 |---|---|---|---|
 | Viewer (Windows, Linux) | Public catalogue requests (lists, video details, subtitles) | always; no account needed | `src/AlUmmahNow.CoreBridge/Temporary/HttpCatalogClient.cs` |
-| Viewer (Windows, Linux) | Account access token | only when the person signs in (optional) | `src/AlUmmahNow.CoreBridge/Temporary/PkceAuthSession.cs` |
+| Viewer (Windows, Linux) | Account access token | only when the person signs in (optional) | `src/AlUmmahNow.CoreBridge.Native/Studio/CoreStudioAccounts.cs` |
 | Studio (Windows, Linux) | Account access token | signed-in calls to the videos API | `src/AlUmmahNow.CoreBridge.Native/Studio/CoreStudioAccounts.cs`, `src/AlUmmahNow.CoreBridge.Native/Studio/CoreApiTransport.cs` |
 | Studio | Video files | only the files the person picks, or puts in the watch folder they chose | `src/AlUmmahNow.Studio.Windows/UploadPage.cs`, `src/AlUmmahNow.CoreBridge.Native/Studio/CoreUploadService.cs` |
 | Studio | Titles, descriptions, tags, category, language, playlists, schedules, delete and restore actions | when the person edits their videos | `src/AlUmmahNow.CoreBridge/Studio/StudioApiClient.cs` |
