@@ -31,6 +31,7 @@ on:
       - .github/workflows/release.yml
       - packaging/**
       - scripts/build-deb.sh
+      - scripts/build-live-mux.sh
       - scripts/release-notes.py
       - scripts/whats-new.py
       - scripts/app-release.mjs
@@ -399,12 +400,19 @@ jobs:
       - uses: ./.github/actions/apt-install
         with:
           packages: flatpak flatpak-builder
+      - uses: ./.github/actions/apt-install
+        if: matrix.project == 'AlUmmahNow.Studio.Linux'
+        with:
+          packages: libgstreamer-plugins-base1.0-dev gstreamer1.0-tools
       - name: Publish the crash reporter
         run: |
           dotnet publish src/AlUmmahNowCrashReporter -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ needs.verify.outputs.numeric }} -o artifacts/reporter
           echo "AUN_REPORTER_BINARY=$PWD/artifacts/reporter/AlUmmahNowCrashReporter" >> "$GITHUB_ENV"
       - name: Publish self-contained
         run: dotnet publish src/${{ matrix.project }} -c Release -r linux-x64 --self-contained -p:CrashReporterBinary="$AUN_REPORTER_BINARY" -p:AunProd=${{ needs.verify.outputs.prod }} -p:Version=${{ needs.verify.outputs.numeric }} -p:InformationalVersion=${{ needs.verify.outputs.version }} -o artifacts/flatpak-input/publish
+      - name: Bundle Studio fragmented MP4 muxers
+        if: matrix.project == 'AlUmmahNow.Studio.Linux'
+        run: bash scripts/build-live-mux.sh artifacts/flatpak-input/publish
       - name: No test hooks
         run: node scripts/no-test-hooks.mjs artifacts/flatpak-input/publish
       - name: Build and check the portable tarball

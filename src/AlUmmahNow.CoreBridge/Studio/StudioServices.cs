@@ -87,8 +87,14 @@ namespace AlUmmahNow.CoreBridge.Studio
         Task CancelAsync(string videoId, string stagingId, string? channelId, CancellationToken cancellationToken = default);
     }
 
+    public interface IDeviceLiveApi
+    {
+        Task<StudioLiveIngestView> GetDeviceIngestAsync(string streamId, string? channelId, CancellationToken cancellationToken);
+        Task<StudioLiveState> EndLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default);
+    }
+
     /// <summary>The NAT-S2 and Studio Live routes over <see cref="StudioHttpClient"/>.</summary>
-    public sealed partial class StudioServicesClient : ICaptionsApi, IInstitutionApi, IInsightsApi, IRenditionsApi, IStudioLiveApi
+    public sealed partial class StudioServicesClient : IDeviceLiveApi, ICaptionsApi, IInstitutionApi, IInsightsApi, IRenditionsApi, IStudioLiveApi
     {
         private readonly StudioHttpClient _http;
 
@@ -322,6 +328,9 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public async Task DeleteLiveStreamAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default) =>
             (await _http.SendJsonAsync(HttpMethod.Delete, LiveStreamPath(streamId), channelId, null, null, cancellationToken).ConfigureAwait(false)).Dispose();
+
+        public Task<StudioLiveIngestView> GetDeviceIngestAsync(string streamId, string? channelId, CancellationToken cancellationToken) =>
+            Json(HttpMethod.Get, LiveStreamPath(streamId) + "/ingest", channelId, null, StudioLiveIngestView.Read, new Dictionary<string, string> { ["protocol"] = "https-hls" }, cancellationToken);
 
         public Task<StudioLiveIngestView> GetLiveIngestAsync(string streamId, string? channelId = null, CancellationToken cancellationToken = default) =>
             Json(HttpMethod.Get, LiveStreamPath(streamId) + "/ingest", channelId, null, StudioLiveIngestView.Read, null, cancellationToken);
