@@ -123,11 +123,15 @@ public sealed class ImportUploader
     /// <summary>Goes on after the creator accepted the Terms.</summary>
     public void Resume()
     {
-        if (IsStopped || !_pausedForTerms) return;
-        _pausedForTerms = false;
-        _resumes++;
         List<YtImportItem> waiting;
-        lock (_gate) waiting = _queue.ToList();
+        lock (_gate)
+        {
+            if (IsStopped || !_pausedForTerms) return;
+            _pausedForTerms = false;
+            _resumes++;
+            waiting = _queue.ToList();
+        }
+
         foreach (var item in waiting) _onState(item.Id, WaitingState);
         Pump();
     }
@@ -234,17 +238,25 @@ public sealed class ImportUploader
             switch (code)
             {
                 case "terms_required":
-                    // Back at the front: resuming sends it again. It waits; nothing failed
-                    lock (_gate) _queue.Insert(0, item);
-                    if (sentAfter != _resumes)
+                    // Back at the front: resuming sends it again. It waits; nothing failed.
+                    // Two uploads can be refused at once: only the first one asks the creator
+                    bool resumed, first;
+                    lock (_gate)
+                    {
+                        _queue.Insert(0, item);
+                        resumed = sentAfter != _resumes;
+                        first = !resumed && !_pausedForTerms;
+                        if (first) _pausedForTerms = true;
+                    }
+
+                    if (resumed)
                     {
                         _onState(item.Id, new LiveState(LivePhase.Waiting));
                         return;
                     }
 
                     _onState(item.Id, new LiveState(LivePhase.Paused));
-                    if (_pausedForTerms) return;
-                    _pausedForTerms = true;
+                    if (!first) return;
                     Logger.Info("paused until the creator Terms are accepted");
                     _onTermsRequired();
                     return;

@@ -522,6 +522,31 @@ public sealed class YoutubeImportTests : IDisposable
     }
 
     [Fact]
+    public async Task UploadsRefusedAtTheSameMomentAskForTheTermsOnce()
+    {
+        for (var round = 0; round < 50; round++)
+        {
+            var (set, items) = await LooseFilesAsync(2);
+            var api = new FakeUploads();
+            api.InitiateFails = _ => StudioApiException.FromServer("terms", 403, "terms_required");
+            using var refused = new Barrier(2);
+            var states = new System.Collections.Concurrent.ConcurrentDictionary<string, LiveState>();
+            void Changed(string id, LiveState? state)
+            {
+                if (state!.Phase == LivePhase.Paused) refused.SignalAndWait(TimeSpan.FromMilliseconds(100));
+                states[id] = state;
+            }
+
+            var asked = 0;
+            var uploader = new ImportUploader(api, "c1", "imp1", set, Changed, onTermsRequired: () => Interlocked.Increment(ref asked)) { ChunkSize = 10 };
+            uploader.Enqueue(items);
+            await Until(() => states.Values.Count(s => s.Phase == LivePhase.Paused) == 2);
+            await uploader.StopAsync();
+            Assert.Equal(1, asked);
+        }
+    }
+
+    [Fact]
     public async Task ATakenItemFollowsTheServerAndAGoneUploadContinuesWithANewSession()
     {
         var (set, items) = await LooseFilesAsync(2);
