@@ -42,6 +42,7 @@ jobs:
       - if: runner.os == 'Windows'
         run: ./scripts/install-ffmpeg.ps1
       - name: Exercise WinUI
+        shell: pwsh
         if: runner.os == 'Windows'
         run: |
           ./scripts/set-resolution.ps1 1600 900

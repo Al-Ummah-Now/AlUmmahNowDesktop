@@ -54,7 +54,16 @@ def wait(description, probe, timeout=6):
 
 
 def shot(name):
-    ImageGrab.grab().save(out / f"{name}.png")
+    frame = ImageGrab.grab()
+    frame.save(out / f"{name}.png")
+    if name in ("watch", "above", "moved", "returned", "portrait"):
+        # Both fixture title cards have a blue gradient. A clock can keep ticking
+        # when a native surface has gone black or is behind another window.
+        x, y, w, h = desktop.bounds(current)
+        center = (x+w//4, y+h//4, x+3*w//4, y+h//2)
+        pixels = frame.crop(center).convert("RGB").resize((48, 32))
+        blue = sum(b > 60 and b > r + 32 and b > g for r, g, b in pixels.getdata())
+        check(f"{name} picture", blue > 48*32//3, f"{blue}/1536 blue samples in {center}")
 
 
 def move(x, y, steps=12):
@@ -136,6 +145,7 @@ def clock():
 
 def compact():
     global current
+
     def small():
         for hwnd in desktop.windows(viewer.pid):
             if (windows or hwnd != main) and max(desktop.bounds(hwnd)[2:]) < 620:
@@ -148,6 +158,7 @@ def compact():
 def restored(expected):
     global current
     current = main
+
     def original():
         handles = desktop.windows(viewer.pid)
         return handles == [main] and all(abs(a-b) <= 2 for a, b in zip(desktop.bounds(main), expected))
@@ -170,7 +181,7 @@ def overlap(bounds):
     hwnd = wait("other app", lambda: next(iter(desktop.windows(notes.pid)), None))
     desktop.overlap(hwnd, max(0, x-15), max(0, y-15))
     sleep(.5)
-    # Click an exposed part of the editor to give it keyboard focus.
+    # Click an exposed part of the other app to give it keyboard focus.
     a, b, width, height = desktop.bounds(hwnd)
     click(a+width-55, b+height-75)
     order = desktop.stack()
@@ -237,9 +248,17 @@ def trial():
     advancing("play", sample())
     back(normal)
     shot("returned")
-    x, y, w, h = normal
-    click(x+w//4, y+(18 if windows else 32), twice=True)
+    if windows:
+        x, y, w, _ = normal
+        click(x+w//2, y+18, twice=True)
+    else:
+        # The GTK header contains account and theme buttons on opposite sides in RTL.
+        # The GTK window buttons use the runner locale, independently of AUN_LANG.
+        _, _, (x, y, w, h), _ = wait("maximize button", lambda: next(
+            (node for node in desktop.controls(main) if node[:2] == ("button", "Maximize")), None))
+        click(x+w//2, y+h//2)
     wait("maximized watch", lambda: desktop.maximized(main))
+    sleep(.4)
     full = desktop.bounds(main)
     press("player.pip")
     compact()
@@ -248,14 +267,18 @@ def trial():
     small = compact()
     sleep(.85)
     desktop.key("p")
-    check("P twice", restored(full) == full, f"{full} -> {small} -> {desktop.bounds(main)}")
+    check("P twice", restored(full) == full and desktop.maximized(main),
+          f"{full} -> {small} -> {desktop.bounds(main)}")
     press()
     desktop.key("p")
     sleep(.6)
     search = find("edit")
-    check("search", search and search[3] == "p" and restored(full) == full, f"{search} viewer={desktop.bounds(main)}")
+    check("search", search and search[3] == "p" and desktop.bounds(main) == full
+          and find("button", "player.pip") and not find("button", "player.pipReturn"),
+          f"{search} viewer={desktop.bounds(main)}")
     shot("search")
     desktop.key("Escape")
+    restored(full)
     press("player.pip")
     x, y, w, h = compact()
     advancing("before close", sample())
@@ -268,7 +291,8 @@ def trial():
     stopped = clock()
     sleep(1.35)
     later = clock()
-    check("close", stopped == later == (0, 40) and not cue() and viewer.poll() is None,
+    check("close", stopped == later == (0, 40) and not cue() and viewer.poll() is None
+          and find("button", "player.pip") and desktop.maximized(main),
           f"watch pid={viewer.pid} clock={stopped} -> {later}")
     shot("stopped")
     press("player.play")
@@ -289,7 +313,7 @@ def trial():
     check("upright", portrait[3] > portrait[2], f"{portrait}")
     advancing("Short", sample())
     shot("portrait")
-    wait("Short near end", lambda: sample()[0] >= 14, 16)
+    wait("Short near end", lambda: (cue() or (0,))[0] >= 14, 16)
     sleep(2.3)
     restored(normal)
     ended = clock()

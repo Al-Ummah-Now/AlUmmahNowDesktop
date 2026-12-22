@@ -75,6 +75,10 @@ public class PictureInPictureTests
         Assert.Equal("Title", watch.Title);
         Assert.Equal(PlayerState.Idle, session.LastState);
         Assert.False(watch.ClosePictureInPicture());
+        watch.SkipForward();
+        Assert.Equal(live ? 0 : 10, watch.Position);
+        watch.SkipBack();
+        Assert.Equal(0, watch.Position);
         watch.Seek(5);
         if (live) session.Raise(MediaCommand.Play);
         else watch.TogglePlay();
