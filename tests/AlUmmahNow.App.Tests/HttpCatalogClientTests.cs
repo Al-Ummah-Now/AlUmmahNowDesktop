@@ -58,6 +58,21 @@ public class HttpCatalogClientTests
         Assert.Equal("Post", page.Items[3].Title.Fallback);
     }
 
+    [Fact]
+    public async Task Video_dates_prefer_publication_and_fall_back_to_upload_in_results_and_suggestions()
+    {
+        var (catalog, handler) = Make("""
+        {"results":[{"type":"video","id":"v","video":{"title":"Example","publishedAt":"2026-12-20","uploadedAt":"2026-12-19"}}]}
+        """);
+        var client = new HttpViewerSearchClient(catalog, new Uri("https://api.test"));
+        var page = await client.SearchAsync(new ViewerSearchQuery("Example"), default);
+        Assert.Equal(20, Assert.Single(page.Items).PublishedAt?.Day);
+        handler.Body = """[{"type":"video","text":"Example","id":"v","views":12,"publishedAt":"invalid","uploadedAt":"2026-12-19"}]""";
+        var suggestion = Assert.Single(await client.SuggestAsync("Example", default));
+        Assert.Equal(19, suggestion.PublishedAt?.Day);
+        Assert.Equal(12, suggestion.Views);
+    }
+
     [Theory]
     [InlineData("""[{"type":"video","text":"Example","id":"v"}]""")]
     [InlineData("""{"data":[{"type":"video","text":"Example","id":"v"}]}""")]

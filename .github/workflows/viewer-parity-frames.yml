@@ -135,6 +135,41 @@ jobs:
               }
             } finally { $frame.Dispose() }
           }
+      - name: Install Studio review dependencies
+        if: github.ref_name == 'feat/cards-search-language' && matrix.width == 'wide' && runner.os == 'Linux'
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libges-1.0-0 gstreamer1.0-plugins-bad xdotool adwaita-icon-theme
+      - name: Capture Studio language settings on Linux
+        if: github.ref_name == 'feat/cards-search-language' && matrix.width == 'wide' && runner.os == 'Linux'
+        env:
+          AUN_STORE_SHOT: "1"
+          AUN_EXIT_AFTER: "25"
+          AUN_WINDOW_SIZE: 1440x900
+          AUN_DEMO_UPDATE: uptodate
+          AUN_THEME: ${{ matrix.theme }}
+        run: |
+          dotnet build src/AlUmmahNow.Studio.Linux -c Release
+          name="studio-language-$REVIEW_LANG-$REVIEW_THEME"
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" \
+            scripts/studio-scenario.sh "$REVIEW_LANG" settings shell "$name" artifacts/parity "" diagnostics 2>&1 | tee "artifacts/parity/$name.log"
+          grep -q 'page=settings .*RESULT PASS' "artifacts/parity/$name.log"
+          test -s "artifacts/parity/$name.png"
+      - name: Capture Studio language settings on Windows
+        if: github.ref_name == 'feat/cards-search-language' && matrix.width == 'wide' && runner.os == 'Windows'
+        shell: pwsh
+        env:
+          AUN_DEMO_UPDATE: uptodate
+        run: |
+          dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { throw "Studio build failed" }
+          $exe = Resolve-Path "src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowStudio.exe"
+          $name = "studio-language-$env:REVIEW_LANG-$env:REVIEW_THEME"
+          $out = (Resolve-Path artifacts/parity).Path
+          ./scripts/windows-studio-shot.ps1 $exe $env:REVIEW_LANG $env:REVIEW_THEME 1440x900 diagnostics $name $out settings
+          if (-not (Test-Path "$out/$name.png") -or -not (Select-String -Quiet "page=settings .*RESULT PASS" "$out/$name.txt")) {
+            throw "$name failed"
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -20,6 +20,19 @@ public class AdminApiReviewServiceTests
         new(Admin, Videos, _ => Task.FromResult<string?>("token-1"), "AlUmmahNowAdminWindows/test", PrivateHttp.Create(handler: handler));
 
     [Fact]
+    public async Task Review_requests_follow_language_changes()
+    {
+        var handler = new StubHandler((_, _) => StubHandler.Json(HttpStatusCode.OK, """{"result":{"items":[]}}"""));
+        var language = "ar";
+        var service = new AdminApiReviewService(Admin, Videos, _ => Task.FromResult<string?>("test"), "test",
+            PrivateHttp.Create(handler: handler), language: () => language);
+        await service.QueueAsync(ReviewTab.ActionNeeded, "", null);
+        language = "en";
+        await service.QueueAsync(ReviewTab.ActionNeeded, "", null);
+        Assert.Equal(new[] { "ar", "en" }, handler.Seen.Select(r => Assert.Single(r.Request.Headers.GetValues("X-App-Locale"))));
+    }
+
+    [Fact]
     public async Task Queue_reads_rows_with_numeric_flags_and_sends_the_tab_and_search()
     {
         var handler = new StubHandler((_, _) => StubHandler.Json(HttpStatusCode.OK,

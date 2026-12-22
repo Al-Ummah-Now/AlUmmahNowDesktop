@@ -600,7 +600,7 @@ public sealed partial class MainWindow
 
     /// <summary>Line boxes for the rail heading and a card's title and meta lines: above the natural line height of both
     /// Latin and Arabic (with any fallback glyph), so a card and a rail are the same height in either language.</summary>
-    private const int RailHeadingLine = 36, TitleLine = 32, TitleTextLine = 24, MetaLine = 26;
+    private const int RailHeadingLine = 36, TitleTextLine = 24, MetaLine = 26;
 
     private Gtk.Widget BuildCard(VideoCardViewModel card, bool containImage = false)
     {
@@ -626,6 +626,7 @@ public sealed partial class MainWindow
             badge.SetMarginEnd(5);
             badge.SetMarginBottom(5);
             badge.AddCssClass("caption-overlay");
+            badge.AddCssClass("compact");
             art.AddOverlay(badge);
         }
         box.Append(art);
@@ -635,7 +636,11 @@ public sealed partial class MainWindow
         title.SetHalign(Gtk.Align.Start);
         // Fixed line boxes: a line that falls back to another font for one glyph (an Arabic decimal mark, a shadda) is a
         // few pixels taller, which put the meta lines of neighbouring cards out of line.
-        title.SetSizeRequest(-1, TitleLine);
+        title.SetWrap(true);
+        title.SetWrapMode(Pango.WrapMode.WordChar);
+        title.SetYalign(0);
+        title.SetLines(2);
+        title.SetSizeRequest(-1, 2 * TitleTextLine);
         title.SetEllipsize(Pango.EllipsizeMode.End);
         title.SetMaxWidthChars(30);
         title.AddCssClass("heading");

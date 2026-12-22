@@ -158,12 +158,12 @@ public sealed partial class Shell
                 if (state.Channels.Count > 0)
                 {
                     results.Children.Add(ExploreHeading(_localizer["viewer.explore.channels"]));
-                    AddViewerGrid(results, state.Channels.Select(c => SearchButton(c.Title.For(_localizer.Language), () => _search!.Open(c))));
+                    AddViewerGrid(results, state.Channels.Select(c => DiscoveryButton(c.Title.For(_localizer.Language), () => _search!.Open(c))));
                 }
                 if (state.Topics.Count > 0)
                 {
                     results.Children.Add(ExploreHeading(_localizer["viewer.explore.categories"]));
-                    AddViewerGrid(results, state.Topics.Select(t => SearchButton(t.Title.For(_localizer.Language), () => state.Discovery.Browse(t))));
+                    AddViewerGrid(results, state.Topics.Select(t => DiscoveryButton(t.Title.For(_localizer.Language), () => state.Discovery.Browse(t))));
                 }
             }
             if (state.Failed || state.HasMore && !state.Loading)
@@ -301,6 +301,14 @@ public sealed partial class Shell
             grid.Children.Add(card);
         }
         if (grid.Children.Count > 0) parent.Children.Add(grid);
+    }
+
+    private static Button DiscoveryButton(string label, Action action)
+    {
+        var button = SearchButton(label, action);
+        button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        button.HorizontalContentAlignment = HorizontalAlignment.Left;
+        return button;
     }
 
     private static Button SearchButton(string label, Action action)

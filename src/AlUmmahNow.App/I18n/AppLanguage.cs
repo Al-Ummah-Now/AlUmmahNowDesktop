@@ -30,7 +30,7 @@ namespace AlUmmahNow.App.I18n
     public sealed class ViewerLanguageHandler : DelegatingHandler
     {
         private readonly Localizer _localizer;
-        public ViewerLanguageHandler(Localizer localizer) : base(new HttpClientHandler()) => _localizer = localizer;
+        public ViewerLanguageHandler(Localizer localizer, HttpMessageHandler? inner = null) : base(inner ?? new HttpClientHandler()) => _localizer = localizer;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
