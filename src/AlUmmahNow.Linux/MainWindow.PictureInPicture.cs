@@ -86,13 +86,13 @@ public sealed partial class MainWindow
         window.OnMap += (_, _) => X11Above.Request(window);
         window.OnCloseRequest += (_, _) =>
         {
-            // Leaving the route disposes the player and live session. Return uses a separate button.
-            _navigator.ClosePlayback();
+            Watch?.ClosePictureInPicture();
             return true;
         };
         var keys = Gtk.EventControllerKey.New();
         keys.OnKeyPressed += (_, a) =>
         {
+            if (a.Keyval == KeyLeft && a.State.HasFlag(Gdk.ModifierType.AltMask)) return _navigator.Back();
             if (IsPipKey(a.Keyval, a.State)) Watch?.Pip.Return();
             else if (a.Keyval == KeySpace) Watch?.TogglePlay();
             else return false;

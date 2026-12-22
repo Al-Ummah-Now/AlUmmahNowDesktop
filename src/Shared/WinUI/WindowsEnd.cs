@@ -22,7 +22,7 @@ internal static class WindowsEnd
     /// <param name="begin">On the UI thread, before the work stops, each whatever the others do.</param>
     /// <param name="stop">Stops the work. Off the UI thread, and without it: that one may be blocked by the end, or its loop gone.</param>
     /// <param name="allowRestart">Whether to relaunch if a requested restart is not handled by the updater. Update scenes simulate their own restart.</param>
-    public static void Attach(Window window, UpdateService updates, Action[] begin, Func<CancellationToken, Task> stop, bool allowRestart)
+    public static void Attach(Window window, UpdateService updates, Action[] begin, Func<CancellationToken, Task> stop, bool allowRestart, Func<bool>? handleClose = null)
     {
         _window = window;
         var ui = window.DispatcherQueue;
@@ -37,7 +37,7 @@ internal static class WindowsEnd
         window.AppWindow.Closing += (_, e) =>
         {
             e.Cancel = true;
-            Close();
+            if (handleClose?.Invoke() != true) Close();
         };
         // One that could not be cancelled: the loop ends, and AppStart waits for the end
         window.Closed += (_, _) => _ = end.End(EndKind.Asked).ContinueWith(_ => Trail("ended"), TaskScheduler.Default);
