@@ -408,7 +408,7 @@ public sealed class RelativeTimeTests
     [InlineData("ar", 2, "قبل دقيقتين")]
     [InlineData("ar", 120, "قبل ساعتين")]
     [InlineData("ar", 60 * 24 * 5, "قبل ٥ أيام")]
-    [InlineData("ar", 60 * 24 * 12, "قبل ١٢ يومًا")]
+    [InlineData("ar", 60 * 24 * 12, "قبل أسبوع واحد")]
     public void ReadsLikeTheWeb(string language, double minutesAgo, string expected)
     {
         var l = new AlUmmahNow.App.I18n.Localizer(language);

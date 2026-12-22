@@ -162,7 +162,7 @@ public sealed partial class MainWindow
                 }
                 if (state.Filtered)
                 {
-                    var clear = SearchButton(_localizer["studio.videos.filters.clear"], () => _navigator.Replace(new Route.Search(state.Cleared)));
+                    var clear = SearchButton(_localizer["viewer.search.clearFilters"], () => _navigator.Replace(new Route.Search(state.Cleared)));
                     clear.SetHalign(Gtk.Align.Start);
                     results.Append(clear);
                 }
