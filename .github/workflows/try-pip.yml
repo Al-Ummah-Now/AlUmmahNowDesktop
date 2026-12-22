@@ -1,8 +1,6 @@
 name: Try picture-in-picture
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/picture-in-picture]
 
 permissions:
   contents: read
