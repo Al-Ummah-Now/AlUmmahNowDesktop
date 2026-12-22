@@ -330,7 +330,7 @@ public sealed class StudioPermissionsPage
                     var cancel = Ui.Button(_vm.Busy == invite.Id ? _l["studio.team.inviting"] : _l["studio.team.cancelInvite"], () => _ = _vm.CancelInviteAsync(invite), "flat");
                     cancel.SetSensitive(_vm.Busy == null);
                     cancel.SetValign(Gtk.Align.Center);
-                    Ui.Say(cancel, _l.Format("studio.team.cancelInviteLabel", who));
+                    if (_vm.Busy != invite.Id) Ui.Say(cancel, _l.Format("studio.team.cancelInviteLabel", who));
                     row.Append(cancel);
                 }
 

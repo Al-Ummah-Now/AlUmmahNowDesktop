@@ -394,7 +394,7 @@ public sealed class PlaylistsPage
             head.Append(titles);
             _findDuplicates = Ui.Button(l["duplicates.findDuplicates"], () => _ = _vm.OpenDuplicatesAsync());
             _findDuplicates.SetValign(Gtk.Align.Center);
-            Ui.SayButton(_findDuplicates, l["duplicates.findDuplicates"]);
+            Ui.Say(_findDuplicates, l["duplicates.findDuplicates"]);
             head.Append(_findDuplicates);
             _view = Ui.Button(l["studio.playlist.viewPlaylist"], () =>
             {

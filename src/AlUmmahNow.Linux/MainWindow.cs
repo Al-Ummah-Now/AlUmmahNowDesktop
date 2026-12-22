@@ -835,10 +835,7 @@ public sealed partial class MainWindow
                     credit.SetDirection(direction);
                     credit.SetHalign(Gtk.Align.End);
                     credit.SetLabel(attribution.DisplayLabel!);
-                    var values = new[] { new GObject.Value(vm.CaptionCreditAccessibleName!) };
-                    using var handle = GObject.Internal.ValueArray2OwnedHandle.Create(values);
-                    Gtk.Internal.Accessible.UpdateProperty(credit.Handle.DangerousGetHandle(), 1, new[] { Gtk.AccessibleProperty.Label }, handle);
-                    GC.KeepAlive(values);
+                    AccessibleName.Set(credit, vm.CaptionCreditAccessibleName!);
                 }
                 else captionBox.SetDirection(Gtk.TextDirection.None);
             }

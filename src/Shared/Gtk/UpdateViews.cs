@@ -58,7 +58,7 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         _close.AddCssClass("circular");
         _close.SetValign(Gtk.Align.Center);
         _close.SetTooltipText(text["updates.close"]);
-        Say(_close, text["updates.close"]);
+        AccessibleName.Set(_close, text["updates.close"]);
         _close.OnClicked += (_, _) => service.Dismiss();
         var bar = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
         bar.AddCssClass("update-bar");
@@ -333,17 +333,9 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         text.SetHexpand(true);
         row.Append(text);
         control.SetValign(Gtk.Align.Center);
-        Say(control, label);
+        AccessibleName.Set(control, label);
         row.Append(control);
         return row;
-    }
-
-    private static void Say(Gtk.Widget widget, string name)
-    {
-        var values = new[] { new GObject.Value(name) };
-        using var handle = GObject.Internal.ValueArray2OwnedHandle.Create(values);
-        Gtk.Internal.Accessible.UpdateProperty(widget.Handle.DangerousGetHandle(), 1, new[] { Gtk.AccessibleProperty.Label }, handle);
-        GC.KeepAlive(values);
     }
 
     /// <summary>From the theme's colors, so it follows Light and Dark in both apps.</summary>

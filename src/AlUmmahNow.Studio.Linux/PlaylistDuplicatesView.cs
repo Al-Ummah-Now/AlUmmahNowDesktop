@@ -32,7 +32,7 @@ public sealed class PlaylistDuplicatesView
         heading.SetHexpand(true);
         head.Append(heading);
         var close = Ui.Button(l["duplicates.close"], _onClose, "flat");
-        Ui.SayButton(close, l["duplicates.close"]);
+        Ui.Say(close, l["duplicates.close"]);
         head.Append(close);
         _root.Append(head);
 
@@ -52,7 +52,6 @@ public sealed class PlaylistDuplicatesView
         var footer = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         footer.SetHalign(Gtk.Align.End);
         _remove = Ui.Button(l["duplicates.removeDuplicates"], () => _ = _vm.RemoveSelectedAsync(), "destructive-action");
-        Ui.SayButton(_remove, l["duplicates.removeDuplicates"]);
         footer.Append(_remove);
         _root.Append(footer);
 
@@ -87,7 +86,7 @@ public sealed class PlaylistDuplicatesView
             if (_vm.CanRetryFailedJob)
             {
                 var retry = Ui.Button(_l["duplicates.retry"], () => _ = _vm.RetryFailedJobAsync());
-                Ui.SayButton(retry, _l["duplicates.retry"]);
+                Ui.Say(retry, _l["duplicates.retry"]);
                 banner.Append(retry);
             }
             _jobsBox.Append(banner);
@@ -158,7 +157,7 @@ public sealed class PlaylistDuplicatesView
             else
             {
                 var keepBtn = Ui.Button(_l["duplicates.playlist.keepEntry"], () => _vm.SetKeeper(group.VideoId, entry.Id));
-                Ui.SayButton(keepBtn, _l["duplicates.playlist.keepEntry"] + ": " + posText);
+                Ui.Say(keepBtn, _l["duplicates.playlist.keepEntry"] + ": " + posText);
                 row.Append(keepBtn);
 
                 var check = Gtk.CheckButton.NewWithLabel(_l["duplicates.playlist.removeEntry"]);

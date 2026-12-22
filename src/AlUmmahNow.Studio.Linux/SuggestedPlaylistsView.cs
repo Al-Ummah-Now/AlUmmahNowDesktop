@@ -56,7 +56,7 @@ public sealed class SuggestedPlaylistsView
 
         var backButton = Ui.Button(l["playlistSuggest.back"], back, "flat");
         backButton.SetHalign(Gtk.Align.Start);
-        Ui.SayButton(backButton, l["playlistSuggest.back"]);
+        Ui.Say(backButton, l["playlistSuggest.back"]);
         _page.Append(backButton);
 
         var head = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
@@ -70,7 +70,6 @@ public sealed class SuggestedPlaylistsView
         head.Append(titles);
         _find = Ui.Button(l["playlistSuggest.find"], () => _ = _vm.FindAsync());
         _find.SetValign(Gtk.Align.Start);
-        Ui.SayButton(_find, l["playlistSuggest.find"]);
         head.Append(_find);
         _page.Append(head);
 
@@ -223,7 +222,7 @@ public sealed class SuggestedPlaylistsView
         {
             var b = Ui.Button(action, click);
             b.SetValign(Gtk.Align.Center);
-            Ui.SayButton(b, action);
+            Ui.Say(b, action);
             row.Append(b);
         }
         return row;
@@ -268,7 +267,7 @@ public sealed class SuggestedPlaylistsView
         {
             var again = Ui.Button(_l["playlistSuggest.showAgain"], () => _ = _vm.RestoreAsync(s), "suggested-action");
             again.SetSensitive(!busy);
-            Ui.SayButton(again, _l["playlistSuggest.showAgain"] + ": " + s.TitleFor(_l.Language));
+            Ui.Say(again, _l["playlistSuggest.showAgain"] + ": " + s.TitleFor(_l.Language));
             actions.Append(again);
         }
         else
@@ -276,11 +275,11 @@ public sealed class SuggestedPlaylistsView
             var reviewing = _vm.ReviewingId == s.Id;
             var label = _l[reviewing ? "playlistSuggest.hide" : "playlistSuggest.review"];
             var review = Ui.Button(label, () => _ = _vm.ReviewAsync(s.Id), "suggested-action");
-            Ui.SayButton(review, label + ": " + s.TitleFor(_l.Language));
+            Ui.Say(review, label + ": " + s.TitleFor(_l.Language));
             actions.Append(review);
             var notNow = Ui.Button(_l["playlistSuggest.notNow"], () => _ = _vm.DismissAsync(s), "flat");
             notNow.SetSensitive(!busy && !_vm.IsCreating);
-            Ui.SayButton(notNow, _l["playlistSuggest.notNow"] + ": " + s.TitleFor(_l.Language));
+            Ui.Say(notNow, _l["playlistSuggest.notNow"] + ": " + s.TitleFor(_l.Language));
             actions.Append(notNow);
         }
         info.Append(actions);
@@ -397,7 +396,7 @@ public sealed class SuggestedPlaylistsView
             "suggested-action");
         create.SetHalign(Gtk.Align.Start);
         create.SetSensitive(_vm.CanCreate);
-        Ui.SayButton(create, _l["playlistSuggest.create"]);
+        Ui.Say(create, _l["playlistSuggest.create"]);
         box.Append(create);
         return box;
     }

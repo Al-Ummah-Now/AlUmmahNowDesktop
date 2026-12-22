@@ -379,12 +379,14 @@ public sealed class StudioSitePage
     }
 
     /// <summary>A button that runs <paramref name="busyKey"/>'s work: it says <paramref name="busyText"/> meanwhile and is off while anything runs.</summary>
-    private Gtk.Button BusyButton(string text, string busyKey, string busyText, Action click, string? css = null)
+    private Gtk.Button BusyButton(string text, string busyKey, string busyText, Action click, string? css = null, string? name = null)
     {
         var button = Ui.Button(text, click, css);
         void Sync()
         {
-            button.SetLabel(_vm.IsBusyWith(busyKey) ? busyText : text);
+            var isBusy = _vm.IsBusyWith(busyKey);
+            button.SetLabel(isBusy ? busyText : text);
+            if (name != null) Ui.Say(button, isBusy ? busyText : name);
             button.SetSensitive(_vm.Busy == null);
         }
         Sync();
@@ -605,9 +607,9 @@ public sealed class StudioSitePage
         titles.Append(Muted(_l[hintKey]));
         row.Append(titles);
         if (!string.IsNullOrEmpty(url)) row.Append(Image(url, 48, 48));
-        var upload = BusyButton(_l["studio.site.upload"], kind, _l["studio.site.uploading"], () => _ = UploadAsync(kind));
+        var upload = BusyButton(_l["studio.site.upload"], kind, _l["studio.site.uploading"], () => _ = UploadAsync(kind),
+            name: _l.Join(_l["studio.site.upload"], _l[titleKey]));
         upload.SetValign(Gtk.Align.Center);
-        Ui.Say(upload, _l.Join(_l["studio.site.upload"], _l[titleKey]));
         row.Append(upload);
         if (!string.IsNullOrEmpty(url))
         {
@@ -1016,7 +1018,7 @@ public sealed class StudioSitePage
         line.Append(code);
         var copy = Ui.Button(_vm.CopiedId == id ? _l["studio.site.domains.copied"] : _l["studio.site.domains.copy"], () => _vm.Copy(text, id), "flat");
         copy.SetValign(Gtk.Align.Start);
-        Ui.Say(copy, _l.Format("studio.site.domains.copyLabel", what));
+        if (_vm.CopiedId != id) Ui.Say(copy, _l.Format("studio.site.domains.copyLabel", what));
         line.Append(copy);
         box.Append(line);
         if (purpose != null) box.Append(Muted(purpose));
@@ -1175,7 +1177,7 @@ public sealed class StudioSitePage
                 var upload = Ui.Button(ed.IsBusyWith("img:" + i) ? _l["studio.site.uploading"] : _l["studio.site.upload"], () => _ = UploadBlockImageAsync(ed, i));
                 upload.SetValign(Gtk.Align.Center);
                 upload.SetSensitive(ed.Busy == null);
-                Ui.Say(upload, _l.Format("studio.site.pages.blockAction", _l["studio.site.upload"], named));
+                if (!ed.IsBusyWith("img:" + i)) Ui.Say(upload, _l.Format("studio.site.pages.blockAction", _l["studio.site.upload"], named));
                 row.Append(upload);
                 card.Append(Field(_l["studio.site.pages.imageUrl"], row));
                 card.Append(Field(_l["studio.site.pages.imageAlt"], Entry(b.Alt, 300, rtl, v => ed.EditBlock(i, x => x.Alt = v))));
