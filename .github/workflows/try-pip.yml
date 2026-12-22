@@ -12,10 +12,13 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
         language: [en, ar]
+        # Each on its own machine: what is recorded, and the stills with the checks of the looks
+        part: [use, look]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     env:
       AUN_LANG: ${{ matrix.language }}
+      AUN_TRIAL_PART: ${{ matrix.part }}
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pip-${{ runner.os }}-${{ matrix.language }}
+          name: pip-${{ runner.os }}-${{ matrix.language }}-${{ matrix.part }}
           path: artifacts/trial
           if-no-files-found: error

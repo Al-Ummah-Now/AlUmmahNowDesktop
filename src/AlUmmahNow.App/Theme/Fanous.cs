@@ -23,6 +23,9 @@ namespace AlUmmahNow.App.Theme
         public static uint AccentEdge => Dark.Value["FanousPrimaryEdgeColor"];
         public static uint AccentSheen => Dark.Value["FanousPrimarySheenColor"];
 
+        /// <summary>A registry color ("Background", "TextPrimary") as it is in the dark theme, for what lies over a video in both.</summary>
+        public static uint Night(string name) => Dark.Value["Fanous" + name + "Color"];
+
         /// <summary>"#f4ae3a"</summary>
         public static string Hex(uint argb) => $"#{argb & 0xFFFFFF:x6}";
 

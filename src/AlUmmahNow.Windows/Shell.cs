@@ -291,11 +291,15 @@ public sealed partial class Shell
     private void EnsureWatch(Route.Watch route)
     {
         if (_watch != null && ReferenceEquals(_watchRoute, route) && _watchSubject == _auth.Subject) return;
+        // A queue goes on in the small window it was in.
+        var staysSmall = _watch?.Pip.Active == true && route is Route.PlaybackQueue && _watchRoute is Route.PlaybackQueue;
         CloseWatch();
         _watchRoute = route;
         _watchSubject = _auth.Subject;
         _historyRecorder = _auth.Subject is { } subject && _search?.Collections is { } collections ? new ViewerHistoryRecorder(collections, subject) : null;
         var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer);
+        vm.Pip.StaysAtEnd = route is Route.PlaybackQueue queue && (queue.IsShorts || _search?.CanAdvance(queue) == true);
+        if (staysSmall) vm.Pip.Continue();
         _page.After(() =>
         {
             if (ReferenceEquals(vm, _watch)) CrashLog.Observe(LoadWatchAsync(vm, route.VideoId, route.ResumeSeconds), "load viewer video");
@@ -602,6 +606,17 @@ public sealed partial class Shell
     /// <param name="heading">What stands under the video in place of the title and the channel.</param>
     private FrameworkElement BuildWatch(WatchViewModel vm, FrameworkElement? heading = null, bool shorts = false)
     {
+        if (vm.State == LoadState.Loading && vm.Pip.Active)
+        {
+            // The next video of a queue is on its way: the small window stays.
+            var next = new Grid { Background = SystemBrushes.Brush(Colors.Black, HighContrastRole.Window) };
+            next.Children.Add(StartingView().View);
+            vm.Pip.Changed += Render;
+            _unbind += () => vm.Pip.Changed -= Render;
+            _compactView = CompactView(vm, next);
+            return new Grid();
+        }
+
         if (vm.State == LoadState.Loading) return Message("state.loading", false);
         if (vm.State != LoadState.Content) return Message(vm.State == LoadState.Error ? "state.error" : "state.empty", false);
 
@@ -653,12 +668,7 @@ public sealed partial class Shell
         };
         surface.Children.Add(captionBox);
         // While Windows opens the video (seconds on a busy machine): the page says it is on its way.
-        var starting = new StackPanel { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var ring = new ProgressRing { IsActive = true, Width = 48, Height = 48, HorizontalAlignment = HorizontalAlignment.Center };
-        AutomationName(ring, _localizer["player.starting"]);
-        starting.Children.Add(ring);
-        starting.Children.Add(new TextBlock { Text = _localizer["player.starting"], FontSize = 16, TextAlignment = TextAlignment.Center,
-            Foreground = SystemBrushes.Brush(Parchment, HighContrastRole.Text) });
+        var (starting, ring) = StartingView();
         surface.Children.Add(starting);
 
         void SyncSurface(object? s, PropertyChangedEventArgs e)
@@ -701,7 +711,8 @@ public sealed partial class Shell
             element.IsHitTestVisible = false;
             caption.FontSize = 13;
             captionBox.Padding = new Thickness(8, 2, 8, 2);
-            captionBox.Margin = new Thickness(4);
+            // Clear of the progress line at the bottom edge
+            captionBox.Margin = new Thickness(4, 4, 4, 10);
             _compactView = CompactView(vm, surface);
             return new Grid();
         }
@@ -829,6 +840,17 @@ public sealed partial class Shell
         _unbind += () => vm.PropertyChanged -= Sync;
         Sync(null, new PropertyChangedEventArgs(null));
         return grid;
+    }
+
+    private (StackPanel View, ProgressRing Ring) StartingView()
+    {
+        var view = new StackPanel { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var ring = new ProgressRing { IsActive = true, Width = 48, Height = 48, HorizontalAlignment = HorizontalAlignment.Center };
+        AutomationName(ring, _localizer["player.starting"]);
+        view.Children.Add(ring);
+        view.Children.Add(new TextBlock { Text = _localizer["player.starting"], FontSize = 16, TextAlignment = TextAlignment.Center,
+            Foreground = SystemBrushes.Brush(Parchment, HighContrastRole.Text) });
+        return (view, ring);
     }
 
     private Button Icon(string glyph, string key, Action action)

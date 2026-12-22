@@ -22,6 +22,9 @@ namespace AlUmmahNow.App.Demo
         /// <summary><see cref="VideoId"/> from a channel without a logo.</summary>
         public const string NoLogoId = "fixture-no-logo";
 
+        /// <summary><see cref="VideoId"/> as the next part, after the Short in the picture-in-picture trial's queue.</summary>
+        public const string NextId = "fixture-next";
+
         private readonly ICatalogClient _inner;
         private readonly string _video;
         private readonly string _short;
@@ -42,12 +45,14 @@ namespace AlUmmahNow.App.Demo
             _inner.ListVideosAsync(query, cancellationToken);
 
         public Task<Video> GetVideoAsync(string id, CancellationToken cancellationToken = default) =>
-            id is VideoId or ShortId or NoLogoId
+            id is VideoId or ShortId or NoLogoId or NextId
                 ? Task.FromResult(new Video
                 {
                     Id = id,
                     // The frames show this page: a real-looking video (its own title card), never "fixture" text.
-                    Title = new LocalizedText("Reflections on Surah Al-Kahf, part 1", new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Kahf, part 1", ["ar"] = "تأملات في سورة الكهف، الجزء الأول" }),
+                    Title = id == NextId
+                        ? new LocalizedText("Reflections on Surah Al-Kahf, part 2", new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Kahf, part 2", ["ar"] = "تأملات في سورة الكهف، الجزء الثاني" })
+                        : new LocalizedText("Reflections on Surah Al-Kahf, part 1", new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Kahf, part 1", ["ar"] = "تأملات في سورة الكهف، الجزء الأول" }),
                     Description = new LocalizedText(""),
                     ChannelName = DemoCatalogClient.ChannelNames(id == NoLogoId ? 1 : 2),
                     ChannelId = id == NoLogoId ? DemoViewerSearchClient.SubscribedChannelId : "demo-channel-2",
@@ -65,7 +70,7 @@ namespace AlUmmahNow.App.Demo
                 : _inner.GetVideoAsync(id, cancellationToken);
 
         public Task<IReadOnlyList<SubtitleTrack>> GetSubtitleTracksAsync(string videoId, CancellationToken cancellationToken = default) =>
-            videoId is VideoId or ShortId or NoLogoId
+            videoId is VideoId or ShortId or NoLogoId or NextId
                 ? Task.FromResult<IReadOnlyList<SubtitleTrack>>(new[] { new SubtitleTrack("en", "English", _captions, true), new SubtitleTrack("ar", "العربية", _arabicCaptions, false) })
                 : _inner.GetSubtitleTracksAsync(videoId, cancellationToken);
 

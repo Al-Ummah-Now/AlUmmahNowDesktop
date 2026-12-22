@@ -38,6 +38,14 @@ def bounds(hwnd):
                  for field in ["Absolute upper-left X", "Absolute upper-left Y", "Width", "Height"])
 
 
+def visible(hwnd):
+    # GTK draws its own shadow inside the X window and says how wide it is.
+    x, y, w, h = bounds(hwnd)
+    extents = re.findall(r"\d+", run("xprop", "-id", hwnd, "_GTK_FRAME_EXTENTS").partition("=")[2])
+    left, right, top, bottom = map(int, extents) if len(extents) == 4 else (0, 0, 0, 0)
+    return x + left, y + top, w - left - right, h - top - bottom
+
+
 def windows(pid):
     # xmessage (Xt) may have no _NET_WM_PID. Match its explicit title in this private display.
     return [h for h in stack() if str(pid) == run("xprop", "-id", h, "_NET_WM_PID").split()[-1]
@@ -63,6 +71,19 @@ def walk(node):
     yield node
     for child in node:
         yield from walk(child)
+
+
+def focused():
+    for app in pyatspi.Registry.getDesktop(0):
+        if app is None or app.get_process_id() != viewer_pid:
+            continue
+        for window in app:
+            if window is None or not window.getState().contains(pyatspi.STATE_ACTIVE):
+                continue
+            for node in walk(window):
+                if "button" in node.getRoleName() and node.getState().contains(pyatspi.STATE_FOCUSED):
+                    return node.name
+    return None
 
 
 def controls(hwnd):

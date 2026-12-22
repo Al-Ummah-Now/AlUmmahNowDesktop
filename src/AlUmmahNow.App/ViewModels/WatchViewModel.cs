@@ -29,7 +29,7 @@ namespace AlUmmahNow.App.ViewModels
         public PictureInPicture Pip { get; } = new();
         public void TogglePictureInPicture()
         {
-            if (!_isDisposed && State == LoadState.Content) Pip.Toggle(_player.State);
+            if (!_isDisposed && (Pip.Active || State == LoadState.Content)) Pip.Toggle(_player.State);
         }
 
         // Close releases the source but leaves this page, its track selection and Play available.
@@ -37,6 +37,8 @@ namespace AlUmmahNow.App.ViewModels
         public bool ClosePictureInPicture()
         {
             if (_isDisposed || !Pip.Active) return false;
+            // The next video of a queue may still be on its way: it must not start by itself afterwards.
+            _closedWhileLoading = State == LoadState.Loading;
             _player.Stop();
             Position = 0;
             Pip.Return();
@@ -56,6 +58,7 @@ namespace AlUmmahNow.App.ViewModels
         private bool _showsCaptions;
         private int _subtitleRequest;
         private bool _isDisposed;
+        private bool _closedWhileLoading;
 
         [ObservableProperty] private LoadState _state = LoadState.Loading;
         [ObservableProperty] private Video? _video;
@@ -94,6 +97,12 @@ namespace AlUmmahNow.App.ViewModels
         public void OpenCaptionCredit(IBrowserLauncher browser)
         {
             if (CaptionCredit != null) browser.Open(QuranCaptionCredit.Url);
+        }
+
+        // The small window shows videos only: what cannot be shown is said in the app.
+        partial void OnStateChanged(LoadState value)
+        {
+            if (value is LoadState.Error or LoadState.Empty) Pip.Return();
         }
 
         public string Title => Video?.Title.For(_localizer.Language) ?? "";
@@ -181,6 +190,12 @@ namespace AlUmmahNow.App.ViewModels
 
             State = LoadState.Content;
             _session.SetMetadata(Title, Channel, video.ThumbnailUrl, video.DurationSeconds ?? 0);
+            if (_closedWhileLoading)
+            {
+                _closedWhileLoading = false;
+                return;
+            }
+
             _player.Open(Quality!.Url, start?.Invoke() ?? 0, autoPlay: true);
         }
 

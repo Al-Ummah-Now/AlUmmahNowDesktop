@@ -48,6 +48,15 @@ internal static class ViewerTheme
     /// <summary>The same, and the system's color in high contrast.</summary>
     public static SolidColorBrush Brush(string name, bool dark, HighContrastRole role) => SystemBrushes.Brush(ColorOf(name, dark), role);
 
+    /// <summary>A registry color at an alpha: a tint over a surface, or a scrim over a video.</summary>
+    public static SolidColorBrush Brush(string name, bool dark, double alpha, HighContrastRole role) => SystemBrushes.Brush(At(name, dark, alpha), role);
+
+    public static Color At(string name, bool dark, double alpha)
+    {
+        var c = ColorOf(name, dark);
+        return Color.FromArgb((byte)Math.Round(alpha * 255), c.R, c.G, c.B);
+    }
+
     // The registry's dark dictionary is "Default" (the brand is dark-first).
     private static Color ColorOf(string name, bool dark) => Colors.Value[dark ? "Default" : "Light"]["Fanous" + name + "Color"];
 

@@ -225,7 +225,7 @@ public sealed partial class App : Application
         var leaving = Task.CompletedTask;
         WindowsEnd.Attach(_window, updates, new Action[] { closing.Cancel, shell.EndPresentation, player.Stop, () => leaving = shell.LeaveLive() },
             stop => Task.WhenAny(leaving, Task.Delay(TimeSpan.FromSeconds(2), stop)), allowRestart: updateScene == null,
-            handleClose: () => shell.Watch?.ClosePictureInPicture() == true);
+            handleClose: shell.CloseCompact);
         _window.VisibilityChanged += (_, e) => shell.SetHidden(!e.Visible);
         _window.Activate();
 
@@ -361,6 +361,7 @@ public sealed partial class App : Application
                 new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: automation == "shorts-player");
             navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
         }
+        else if (DemoHooks.Demo && automation == "pip-queue") navigator.Push(PictureInPictureScene.Queue(localizer));
         else if (DemoHooks.Demo && automation == "pip-portrait") navigator.Push(new Route.Watch("fixture-short"));
         else if (DemoHooks.Demo && automation is ("watch-channel" or "pip" or "pip-return")) navigator.Push(new Route.Watch("fixture"));
         else if (DemoHooks.Demo && automation == "watch-channel-no-logo")
