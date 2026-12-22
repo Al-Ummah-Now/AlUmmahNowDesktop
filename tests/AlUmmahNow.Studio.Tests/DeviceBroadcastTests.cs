@@ -160,6 +160,41 @@ public sealed class DeviceBroadcastTests : IDisposable
         Assert.Equal(2500000, rate.Current);
     }
 
+    [Fact]
+    public void TheShortSegmentOfARestartDoesNotLowerTheBitrate()
+    {
+        var rate = new LiveBitrate();
+        var item = new Segment(1, 0, rate.Current, Fragment with { Seconds = .2 });
+        rate.Sent(item, .5, 0);
+        Assert.Equal(2500000, rate.Current);
+        rate.Sent(item, 3, 0);
+        Assert.Equal(1800000, rate.Current);
+    }
+
+    // Sound that was recorded while muted is silent, also when it leaves the encoder later
+    [Fact]
+    public void MutedSoundNeverLeaves()
+    {
+        List<LiveFragment> cut = [];
+        using var parser = new FragmentStream(cut.Add, cutAtKeyFrames: true);
+        var stream = Windows();
+        parser.SilentUntil = double.PositiveInfinity;
+        parser.Write(stream);
+        parser.SilentUntil = 7;
+        parser.Write(Second(stream.Length, 700, true, false));
+        parser.Write(Second((int)parser.Length, 800, false, false));
+        parser.Complete();
+        var sounds = cut.SelectMany(f => SoundSizes(f.Media)).ToArray();
+        Assert.Equal([.. Enumerable.Repeat(9, 28), 4, 4, 4, 4], sounds);
+    }
+
+    private static int[] SoundSizes(byte[] media)
+    {
+        int U(int at) => System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(media.AsSpan(at));
+        int run = 24 + U(24) + 44;
+        return [.. Enumerable.Range(0, U(run + 12)).Select(i => U(run + 24 + 16 * i))];
+    }
+
     private static byte[] Box(string type, params object[] parts)
     {
         var body = parts.SelectMany(p => p switch
@@ -273,6 +308,18 @@ public sealed class DeviceBroadcastTests : IDisposable
         Assert.Equal([2d, 2d], cut.Select(f => Math.Round(f.Seconds, 3)));
         Assert.Equal(Piece(2), cut[1].Media);
         Assert.Equal(Movie, cut[0].Init);
+    }
+
+    [Fact]
+    public void AnEncoderStoppedBeforeItsFirstSoundSendsNothing()
+    {
+        byte[] piece = [.. Box("moof", Box("traf", Box("tfhd", 0, 1), Box("trun", 0, 4))), .. Box("mdat", 1)];
+        var pictures = Box("moov", Movie[8..(8 + (int)Mp4.U32(Movie, 8))], Box("mvex", Box("trex", 0, 1, 1, 15, 4, 0x10000)));
+        List<LiveFragment> cut = [];
+        using var parser = new FragmentStream(cut.Add);
+        parser.Write([.. pictures, .. piece]);
+        parser.Complete();
+        Assert.Empty(cut);
     }
 
     private sealed class Echo : HttpMessageHandler

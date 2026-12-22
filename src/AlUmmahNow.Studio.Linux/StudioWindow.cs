@@ -128,6 +128,10 @@ public sealed class StudioWindow
             list.AddCssClass("navigation-sidebar");
             list.AddCssClass("studio-nav");
             list.SetSelectionMode(Gtk.SelectionMode.Single);
+            // GTK selects every row the keyboard's focus reaches, and a selected row opens its page: Tab to the page's own
+            // controls opened all the pages on the way, up to Settings. So only the current page's row can be selected
+            // (ShowPage), and a click, Enter or Space opens another.
+            list.OnRowActivated += (_, e) => ShowPage(e.Row.GetName());
             list.SetMarginStart(8);
             list.SetMarginEnd(8);
             var other = list == _nav ? _navFooter : _nav;
@@ -397,6 +401,7 @@ public sealed class StudioWindow
         ShowLabel(label);
         row.SetChild(box);
         row.SetTooltipText(title);
+        row.SetSelectable(false);
         (name == StudioPages.Settings ? _navFooter : _nav).Append(row);
         _pageInfo[name] = (title, row, label);
     }
@@ -411,6 +416,7 @@ public sealed class StudioWindow
     /// <summary>
     /// CI: what is wrong with the sidebar, or "" — Settings whole at its very bottom, and every page above Settings, in the
     /// list that scrolls above it, reachable by scrolling (the owner saw Analytics and other pages under Settings, 0.1.7).
+    /// Tab does not change the page.
     /// </summary>
     public string SidebarProblem()
     {
@@ -428,6 +434,17 @@ public sealed class StudioWindow
             else if (scroll != null && at.GetY() + at.GetHeight() > scroll.GetUpper() + 0.5) problems.Add(name + " can't be scrolled to");
         }
 
+        var focus = Window.GetFocus();
+        var page = SelectedPage;
+        foreach (var pages in new[] { _nav, _navFooter })
+        {
+            while (pages.ChildFocus(Gtk.DirectionType.TabForward))
+            {
+                if (SelectedPage != page) problems.Add($"Tab opens {page = SelectedPage}");
+            }
+        }
+
+        Window.SetFocus(focus);
         return string.Join("; ", problems);
     }
 
@@ -446,7 +463,10 @@ public sealed class StudioWindow
     public void ShowPage(string name)
     {
         var info = _pageInfo.TryGetValue(name, out var p) && p.Row.GetVisible() ? p : _pageInfo.Values.FirstOrDefault(v => v.Row.GetVisible());
-        if (info.Row != null) (info.Row.GetParent() == _navFooter ? _navFooter : _nav).SelectRow(info.Row);
+        if (info.Row == null) return;
+        var list = info.Row.GetParent() == _navFooter ? _navFooter : _nav;
+        foreach (var other in _pageInfo.Values) other.Row.SetSelectable(other.Row == info.Row);
+        list.SelectRow(info.Row);
     }
 
     /// <summary>Hidden-when-off pages: a page whose feature is off leaves the sidebar, and the window shows <see cref="StudioPages.Current"/>.</summary>

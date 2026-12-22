@@ -1,13 +1,24 @@
+using System.Runtime.InteropServices;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.WindowsApp;
+using Windows.Media;
 using Windows.Media.Editing;
 using Windows.Media.Transcoding;
 using Windows.Storage;
 using Windows.UI;
+using WinRT;
 
 // CI has no camera: a made-up film goes through the real settings, Windows' own encoder and the real stream.
 // With a folder as the argument, the segments are kept there.
 const int seconds = 9;
+// The site names the recording's playlist at the end of a line: a file checked out on Windows has other line ends
+if (LivePlaylist.Master.Contains('\r')) throw new InvalidDataException("The master playlist has Windows line ends");
+// The microphone's level bar, from a frame of sound as the audio graph gives it
+using (var sound = new AudioFrame(3840))
+{
+    Fill(sound);
+    if (Math.Abs(WindowsLiveSource.Peak(sound) - .5) > .01) throw new InvalidDataException($"A level of 0.5 reads as {WindowsLiveSource.Peak(sound)}");
+}
 var wav = Path.Combine(Path.GetTempPath(), "studio-capture-tone.wav");
 WriteTone(wav, seconds);
 foreach (var bitrate in new[] { 2500000, 600000 })
@@ -43,6 +54,15 @@ foreach (var bitrate in new[] { 2500000, 600000 })
     if (init[config + 5] != 0x4D || init[config + 7] > 0x1F) throw new InvalidDataException("Not H.264 Main, level 3.1 or lower");
 }
 
+static unsafe void Fill(AudioFrame frame)
+{
+    using var buffer = frame.LockBuffer(AudioBufferAccessMode.Write);
+    using var reference = buffer.CreateReference();
+    reference.As<IMemoryBufferByteAccess>().GetBuffer(out var bytes, out var capacity);
+    var samples = new Span<float>(bytes, (int)capacity / sizeof(float));
+    for (int i = 0; i < samples.Length; i++) samples[i] = i % 2 == 0 ? .5f : -.5f;
+}
+
 static void WriteTone(string path, int seconds)
 {
     const int rate = 48000;
@@ -57,4 +77,10 @@ static void WriteTone(string path, int seconds)
         file.Write(sample);
         file.Write(sample);
     }
+}
+
+[ComImport, Guid("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal unsafe interface IMemoryBufferByteAccess
+{
+    void GetBuffer(out byte* buffer, out uint capacity);
 }

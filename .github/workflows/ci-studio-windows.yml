@@ -375,6 +375,12 @@ jobs:
               ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 "live-device-$state" $name $out live
               if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
             }
+            # The smallest window: the title, Go live and the chat are inside it
+            foreach ($state in "setup","onair") {
+              $name = "windows-live-live-device-$state-$lang-dark-1024x700"
+              ./scripts/windows-studio-shot.ps1 $exe $lang dark 1024x700 "live-device-$state" $name $out live
+              if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+            }
           }
           # Upload parity (§15): a file's details and its frame, a template's inputs and its values, and the options, from
           # real title-card clips named in the frame's language.
