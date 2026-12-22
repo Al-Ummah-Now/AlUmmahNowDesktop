@@ -698,7 +698,8 @@ public sealed partial class Shell
         SyncSurface(null, new PropertyChangedEventArgs(null));
         if (vm.Pip.Active)
         {
-            caption.FontSize = 15;
+            caption.FontSize = 13;
+            captionBox.Padding = new Thickness(8, 2, 8, 2);
             captionBox.Margin = new Thickness(4);
             _compactView = CompactView(vm, surface);
             return new Grid();
