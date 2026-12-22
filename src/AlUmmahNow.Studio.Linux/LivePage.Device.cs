@@ -7,6 +7,9 @@ namespace AlUmmahNow.Studio.Linux;
 
 public sealed partial class LivePage
 {
+    /// <summary>CI: nothing on the camera page is past the window's edge, also in the smallest window.</summary>
+    public bool DeviceFits => Root.GetHadjustment() is { } across && across.GetPageSize() > 0 && across.GetUpper() <= across.GetPageSize();
+
     private void BuildDevice(Gtk.Box page, Gtk.Box encoder, GstLiveSource? source)
     {
         var vm = _vm;
@@ -91,17 +94,19 @@ public sealed partial class LivePage
                 meter.SetFraction(Interlocked.Exchange(ref level, 0));
             }, null);
         }
+        // Each as wide as its own words: three as wide as the longest pushed the side column out of a narrow window
         var metrics = Row();
-        metrics.SetHomogeneous(true);
         var values = new Gtk.Label[3];
         var labels = new Gtk.Label[3];
         for (var i = 0; i < 3; i++)
         {
             var tile = Column(3);
-            values[i] = Gtk.Label.New("");
+            tile.SetHexpand(true);
+            values[i] = Ui.Label("", start: false);
             values[i].AddCssClass("title-2");
-            labels[i] = Gtk.Label.New("");
-            labels[i].AddCssClass("dim-label");
+            labels[i] = Ui.Label("", dim: true, start: false);
+            values[i].SetJustify(Gtk.Justification.Center); labels[i].SetJustify(Gtk.Justification.Center);
+            values[i].SetXalign(.5f); labels[i].SetXalign(.5f);
             tile.Append(values[i]); tile.Append(labels[i]); metrics.Append(tile);
         }
         left.Append(metrics);

@@ -204,12 +204,11 @@ public sealed class StudioWindow
         _root.Append(_columns);
         Window.SetContent(_root);
 
-        Window.OnNotify += (_, e) =>
+        // After each layout, when the window has its new width: "default-width" arrives while GetWidth is still the old one,
+        // so a window that snapped to half the screen in one step kept the full sidebar and the page was cut off.
+        Window.OnRealize += (_, _) => Window.GetSurface()!.OnLayout += (_, _) =>
         {
-            if (e.Pspec.GetName() is not ("default-width" or "maximized" or "fullscreened")) return;
-            Window.GetDefaultSize(out var w, out int _);
-            var actual = Window.GetWidth();
-            SetRail(StudioWindowSize.IsRail(actual > 0 ? actual : w));
+            if (Window.GetWidth() is > 0 and var actual) SetRail(StudioWindowSize.IsRail(actual));
         };
         SetRail(StudioWindowSize.IsRail(width));
 
@@ -407,6 +406,9 @@ public sealed class StudioWindow
     }
 
     public bool IsRail => _rail;
+
+    /// <summary>CI: the sidebar is the one for the window's width now, also after the desktop resized it in one step.</summary>
+    public bool RailFollowsWidth => _rail == StudioWindowSize.IsRail(Window.GetWidth());
 
     /// <summary>In the rail every page's icon is in the middle of its row; true without a rail (CI's scenarios ask).</summary>
     public bool RailIsCentered => !_rail || (_pageInfo.Values.Any(p => p.Row.GetVisible()) && _pageInfo.Values.Where(p => p.Row.GetVisible()).All(p =>
