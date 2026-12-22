@@ -29,7 +29,10 @@ def pointer():
 
 
 def stack():
-    return [int(x, 16) for x in re.findall("0x[0-9a-fA-F]+", run("xprop", "-root", "_NET_CLIENT_LIST_STACKING"))]
+    # xfwm4 says the order once windows are restacked, and always which there are.
+    order, known = ([int(x, 16) for x in re.findall("0x[0-9a-fA-F]+", run("xprop", "-root", name))]
+                    for name in ("_NET_CLIENT_LIST_STACKING", "_NET_CLIENT_LIST"))
+    return [h for h in order if h in known] + [h for h in known if h not in order]
 
 
 def bounds(hwnd):
