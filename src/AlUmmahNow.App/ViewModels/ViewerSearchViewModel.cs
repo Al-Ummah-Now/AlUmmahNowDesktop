@@ -85,14 +85,22 @@ namespace AlUmmahNow.App.ViewModels
 
         public string Display(ViewerSearchItem item) => _localizer.JoinWrapped(item.Title.For(_localizer.Language),
             item.Type is "video" or "channel" or "playlist" or "post" ? _localizer["viewer.search.kind." + (item.IsShort ? "short" : item.Type)] : null,
-            CardSubtitle(item), item.Views is { } views ? _localizer.Views(views, spellOutMillion: true) : null);
+            CardSubtitle(item), CardMetadata(item));
+
+        public ViewerExploreViewModel Discovery(CancellationToken token) =>
+            new ViewerExploreViewModel(this, _navigator, _localizer, null, token);
+
+        public string NoMatch(string query) => _localizer.Format("viewer.search.noMatch",
+            Localizer.Isolate(query.Replace('\n', ' ').Replace('\r', ' ')));
 
         public string? CardSubtitle(ViewerSearchItem item) =>
             item.Attribution?.For(_localizer.Language) is { Length: > 0 } localized ? localized : item.Subtitle;
 
-        public string CardMetadata(ViewerSearchItem item) => _localizer.JoinWrapped(
+        public string CardMetadata(ViewerSearchItem item) => item.Type == "video"
+            ? VideoCardViewModel.Metadata(_localizer, item.Views, item.PublishedAt)
+            : _localizer.JoinWrapped(
             item.Count is { } count ? _localizer.CountNoun(count, item.Type == "channel" ? "viewer.card.subscribers" : "viewer.card.videos") : null,
-            item.Views is { } views ? _localizer.Views(views, spellOutMillion: true) : null,
+            item.Views is { } views && (views > 0 || item.Type == "live") ? _localizer.Views(views, spellOutMillion: true) : null,
             item.PublishedAt is { } published ? _localizer.RelativeTime(published, AlUmmahNow.App.Demo.DemoClock.Now) : null);
 
         public bool CanAdvance(Route.PlaybackQueue queue) => queue.Index + 1 < queue.Items.Count

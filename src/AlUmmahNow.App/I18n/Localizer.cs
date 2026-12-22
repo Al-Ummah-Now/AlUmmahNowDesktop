@@ -36,6 +36,15 @@ namespace AlUmmahNow.App.I18n
             _language = Normalize(language);
         }
 
+        public static string SystemLanguage() => CultureInfo.CurrentUICulture.Name;
+        public Func<string?> PrimaryLanguage { get; set; } = SystemLanguage;
+        public string ResolveLanguage(string choice) => AppLanguage.Resolve(choice, PrimaryLanguage());
+        public string[] LanguageLabels() => new[]
+        {
+            Format("settings.language.device", this["viewer.explore.language." + ResolveLanguage(AppLanguage.Device)]),
+            this["settings.language.en"], this["settings.language.ar"]
+        };
+
         public event EventHandler? LanguageChanged;
 
         public string Language

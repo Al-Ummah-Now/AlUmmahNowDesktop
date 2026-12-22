@@ -58,12 +58,12 @@ public sealed class SettingsPage
             Adw.StyleManager.GetDefault().SetColorScheme(i == 0 ? Adw.ColorScheme.ForceLight : Adw.ColorScheme.ForceDark);
         }));
 
-        // Language: English or العربية, after a restart.
-        left.Append(Choice(l["settings.language"], new[] { (l["settings.language.en"], l.Language == "en"), (l["settings.language.ar"], l.Language == "ar") }, i =>
+        // Language: follow the device or use a fixed language, after a restart.
+        left.Append(Choice(l["settings.language"], l.LanguageLabels().Select((label, i) => (label, i == AppLanguage.Index(settings.Language))).ToArray(), i =>
         {
-            settings.Language = i == 0 ? "en" : "ar";
+            settings.Language = AppLanguage.Choices[i];
             store.Save(settings);
-            _restart.SetRevealed(settings.Language != l.Language);
+            _restart.SetRevealed(l.ResolveLanguage(settings.Language) != l.Language);
         }));
 
         // Only while the server's switch is on

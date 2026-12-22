@@ -14,8 +14,7 @@ internal sealed class AdminSettings
 
     public bool SendCrashReports { get; set; } = true;
 
-    /// <summary>English by default.</summary>
-    public string Language { get; set; } = "en";
+    public string Language { get; set; } = global::AlUmmahNow.App.I18n.AppLanguage.Device;
 
     public string InstallId { get; set; } = "";
 
@@ -33,7 +32,7 @@ internal sealed class AdminSettings
 
         s ??= new AdminSettings();
         if (s.Theme is not ("light" or "dark")) s.Theme = "light";
-        if (s.Language is not ("en" or "ar")) s.Language = "en";
+        if (s.Language is not ("en" or "ar")) s.Language = global::AlUmmahNow.App.I18n.AppLanguage.Device;
         if (string.IsNullOrEmpty(s.InstallId)) s.InstallId = "win-" + Guid.NewGuid().ToString("N");
         return s;
     }

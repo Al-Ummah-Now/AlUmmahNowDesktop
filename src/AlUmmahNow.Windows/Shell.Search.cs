@@ -96,8 +96,7 @@ public sealed partial class Shell
         {
             Text = string.IsNullOrEmpty(route.Query.Text) ? _localizer["viewer.search.results"]
                 : _localizer.Format("viewer.search.heading", Localizer.Isolate(route.Query.Text)),
-            FontSize = 26,
-            TextWrapping = TextWrapping.Wrap
+            FontSize = 26, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis
         });
 
         var filter = new ComboBox { Header = _localizer["viewer.search.type"] };
@@ -145,9 +144,28 @@ public sealed partial class Shell
         {
             results.Children.Clear();
             AddViewerGrid(results, state.Items.Select(item => SearchResultCard(item)));
-            if (state.Loading || state.Failed || state.Items.Count == 0)
-                results.Children.Add(new TextBlock { Text = _localizer[state.Loading ? "viewer.search.loading" :
-                    state.Failed ? "viewer.search.error" : "viewer.search.empty"] });
+            if (state.Loading || state.Failed)
+                results.Children.Add(new TextBlock { Text = _localizer[state.Loading ? "viewer.search.loading" : "viewer.search.error"] });
+            if (state.Empty)
+            {
+                var heading = ExploreHeading(_localizer["viewer.search.empty"]);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+                results.Children.Add(heading);
+                if (route.Query.Text.Length > 0)
+                    results.Children.Add(new TextBlock { Text = _search!.NoMatch(route.Query.Text), MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis });
+                if (state.Filtered)
+                    results.Children.Add(SearchButton(_localizer["studio.videos.filters.clear"], () => _navigator.Replace(new Route.Search(state.Cleared))));
+                if (state.Channels.Count > 0)
+                {
+                    results.Children.Add(ExploreHeading(_localizer["viewer.explore.channels"]));
+                    AddViewerGrid(results, state.Channels.Select(c => SearchButton(c.Title.For(_localizer.Language), () => _search!.Open(c))));
+                }
+                if (state.Topics.Count > 0)
+                {
+                    results.Children.Add(ExploreHeading(_localizer["viewer.explore.categories"]));
+                    AddViewerGrid(results, state.Topics.Select(t => SearchButton(t.Title.For(_localizer.Language), () => state.Discovery.Browse(t))));
+                }
+            }
             if (state.Failed || state.HasMore && !state.Loading)
                 results.Children.Add(SearchButton(_localizer[state.Failed ? "viewer.search.retry" : "viewer.search.more"],
                     () => CrashLog.Observe(state.LoadAsync(), "load viewer search")));
@@ -245,6 +263,8 @@ public sealed partial class Shell
         var metadata = _search!.CardMetadata(item);
         if (metadata.Length > 0 && item.Type != "playlist") body.Children.Add(new TextBlock { Text = metadata, TextWrapping = TextWrapping.Wrap }.Dim(0.75));
         button.Content = body;
+        AutomationName(button, _localizer.Join(title, _search.CardSubtitle(item), metadata,
+            item.Duration is { } seconds ? _localizer.Duration(seconds) : null));
         return button;
     }
 

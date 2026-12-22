@@ -28,7 +28,7 @@ namespace AlUmmahNow.App.Demo
             ("quran_recitation", "Surah Ar-Rahman", "سورة الرحمن", 2, 1412, 126400, 52),
             ("quran_tafsir", "Reflections on Surah Al-Hujurat", "تأملات في سورة الحجرات", 0, 2531, 8730, 20),
             ("quran_tafsir", "The meaning of Al-Fatiha", "معاني سورة الفاتحة", 0, 1148, 31950, 98),
-            ("hadith_studies", "Hadith of the week: honesty", "حديث الأسبوع: الصدق", 1, 517, 5410, 9),
+            ("hadith_studies", "Hadith of the week: honesty", "حديث الأسبوع: الصدق", 1, 517, 0, 9),
             ("hadith_studies", "Forty hadith, episode 2", "الأربعون النووية، الحلقة الثانية", 2, 1567, 2980, 140),
             ("fiqh", "Q&A: combining prayers", "سؤال وجواب: الجمع بين الصلاتين", 2, 958, 17620, 31),
             ("fiqh", "Fasting: common questions", "الصيام: أسئلة شائعة", 0, 1349, 64300, 210),

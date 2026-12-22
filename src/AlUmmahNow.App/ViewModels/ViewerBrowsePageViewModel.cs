@@ -113,7 +113,7 @@ namespace AlUmmahNow.App.ViewModels
                             if (!string.IsNullOrWhiteSpace(details.Location)) Rows.Add(new ViewerBrowseRow(details.Location!, null));
                             if (DateTimeOffset.TryParse(details.Joined, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var joined))
                                 Rows.Add(new ViewerBrowseRow(_localizer.Format("viewer.channel.joined", _localizer.Date(joined)), null));
-                            if (details.Views is { } views)
+                            if (details.Views is { } views && views > 0)
                                 Rows.Add(new ViewerBrowseRow(_localizer.Views(views, spellOutMillion: true), null));
                             foreach (var link in details.Links)
                                 Rows.Add(new ViewerBrowseRow(link.Title, () => _search.OpenChannelLink(link.Url)));

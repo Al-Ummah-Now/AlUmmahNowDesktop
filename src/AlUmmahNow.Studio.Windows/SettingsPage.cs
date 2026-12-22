@@ -47,7 +47,7 @@ internal sealed class SettingsPage
         restartNow.Click += (_, _) => restart();
         _restart = new InfoBar { Severity = InfoBarSeverity.Informational, IsClosable = false, Message = l["studio.settings.restart"], ActionButton = restartNow };
         Root.Children.Add(_restart);
-        void Changed() => _restart.IsOpen = (settings.Theme == ThemePreference.Light ? ThemePreference.Light : ThemePreference.Dark) != startTheme || settings.Language != startLanguage;
+        void Changed() => _restart.IsOpen = (settings.Theme == ThemePreference.Light ? ThemePreference.Light : ThemePreference.Dark) != startTheme || l.ResolveLanguage(settings.Language) != startLanguage;
 
         var columns = new Grid { ColumnSpacing = 20 };
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -65,9 +65,9 @@ internal sealed class SettingsPage
             store.Save(settings);
             Changed();
         }));
-        left.Children.Add(Choice(l["settings.language"], new[] { l["settings.language.en"], l["settings.language.ar"] }, l.Language == "en" ? 0 : 1, i =>
+        left.Children.Add(Choice(l["settings.language"], l.LanguageLabels(), AppLanguage.Index(settings.Language), i =>
         {
-            settings.Language = i == 0 ? "en" : "ar";
+            settings.Language = AppLanguage.Choices[i];
             store.Save(settings);
             Changed();
         }));

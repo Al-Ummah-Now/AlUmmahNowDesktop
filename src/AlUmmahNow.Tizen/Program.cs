@@ -54,10 +54,22 @@ namespace AlUmmahNow.TizenTv
             window.BackgroundColor = Color.Transparent;
             window.KeyEvent += OnKey;
 
-            var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            _store = new SettingsStore(System.IO.Path.Combine(DirectoryInfo.Data, "settings.json"));
+            _settings = _store.Load();
+            _localizer = new Localizer { PrimaryLanguage = TvLanguage };
+            _localizer.Language = _localizer.ResolveLanguage(_settings.Language);
+            LocaleChanged += (_, args) =>
+            {
+                _localizer.PrimaryLanguage = () => args.Locale;
+                _localizer.Language = _localizer.ResolveLanguage(_settings.Language);
+            };
+            var http = new HttpClient(new ViewerLanguageHandler(_localizer)) { Timeout = TimeSpan.FromSeconds(30) };
             _catalog = new HttpCatalogClient(http, AppEnvironment.BuildDefault.VideosApi);
-            _localizer = new Localizer("ar");
             _navigator = new Navigator();
+            var api = AppEnvironment.BuildDefault.VideosApi;
+            _search = new ViewerSearchViewModel(new HttpViewerSearchClient(_catalog, api, http), _settings, _store,
+                _navigator, _localizer, AppEnvironment.BuildDefault.Site, new TvBrowser());
+            _navigation = new ViewerNavigationViewModel(_navigator, _search, new HttpEventsClient(http, api));
             _home = new HomeViewModel(_catalog, _localizer, _navigator);
             _live = new HttpLiveClient(http, AppEnvironment.BuildDefault.VideosApi, ct => Task.FromResult<string?>(null));
             _liveList = new LiveListViewModel(_live, _localizer, _navigator);
@@ -66,6 +78,7 @@ namespace AlUmmahNow.TizenTv
             _livePage = new LivePage(_page, id => new LiveWatchViewModel(id, _live, _catalog, _player, new NullMediaSession(), _localizer));
             _navigator.Changed += (s, e) =>
             {
+                ResetSearch();
                 Render();
                 if (_navigator.Current is Route.Home) _ = RefreshLiveAsync();
             };
@@ -111,14 +124,16 @@ namespace AlUmmahNow.TizenTv
             if (!(_navigator.Current is Route.Live)) CloseLive();
             if (_navigator.Current is Route.Watch route) RenderWatch(route.VideoId);
             else if (_navigator.Current is Route.Live live) RenderLive(live.StreamId);
-            else RenderHome();
+            else if (_navigator.Current is Route.Home) RenderHome();
+            else RenderMenu();
         }
 
         private void RenderHome()
         {
             CloseWatch();
             _root!.BackgroundColor = Night;
-            _root.Add(Label(_localizer["app.name"], 40, Margin, 32, 900));
+            _root.Add(Label(_localizer["app.name"], 36, Margin, 12, 820));
+            RenderHeader();
             if (_home.State != LoadState.Content)
             {
                 var key = _home.State == LoadState.Loading ? "state.loading" : _home.State == LoadState.Error ? "state.error" : "state.empty";
@@ -127,15 +142,15 @@ namespace AlUmmahNow.TizenTv
             }
 
             // The live row first, while there is something on air or coming
-            _rowItems = new List<(string Title, List<(string Title, string? Image, Action Open)> Items)>();
+            _rowItems = new List<(string Title, List<(string Title, string? Image, string Stats, Action Open)> Items)>();
             if (_liveList.All.Count > 0)
             {
-                _rowItems.Add((_localizer["live.title"], _liveList.All.Select(s => (LiveTitle(s), s.ThumbnailUrl, (Action)(() => _liveList.Open(s)))).ToList()));
+                _rowItems.Add((_localizer["live.title"], _liveList.All.Select(s => (LiveTitle(s), s.ThumbnailUrl, "", (Action)(() => _liveList.Open(s)))).ToList()));
             }
 
             foreach (var rail in _home.Rails)
             {
-                _rowItems.Add((rail.Title, rail.Items.Select(v => (v.Title, v.ThumbnailUrl, (Action)(() => _home.Open(v)))).ToList()));
+                _rowItems.Add((rail.Title, rail.Items.Select(v => (v.Title, v.ThumbnailUrl, v.Stats, (Action)(() => _home.Open(v)))).ToList()));
             }
 
             _grid = new TvFocusGrid(_rowItems.Select(r => r.Items.Count).ToList());
@@ -147,7 +162,8 @@ namespace AlUmmahNow.TizenTv
                 var cards = new List<View>();
                 for (var c = 0; c < _rowItems[r].Items.Count; c++)
                 {
-                    var card = BuildCard(_rowItems[r].Items[c].Title, _rowItems[r].Items[c].Image);
+                    var item = _rowItems[r].Items[c];
+                    var card = BuildCard(item.Title, item.Image, item.Stats);
                     card.Position2D = new Position2D(Mirror(Margin + (c * (CardWidth + CardGap)), CardWidth), (r * RowHeight) + 70);
                     _rows.Add(card);
                     cards.Add(card);
@@ -159,7 +175,7 @@ namespace AlUmmahNow.TizenTv
             UpdateFocus();
         }
 
-        private View BuildCard(string title, string? thumbnailUrl)
+        private View BuildCard(string title, string? thumbnailUrl, string stats)
         {
             var view = new View { Size2D = new Size2D(CardWidth, CardHeight + 100) };
             var image = new ImageView { Size2D = new Size2D(CardWidth, CardHeight) };
@@ -174,6 +190,13 @@ namespace AlUmmahNow.TizenTv
                 Position2D = new Position2D(0, CardHeight + 12),
                 HorizontalAlignment = _localizer.IsRtl ? HorizontalAlignment.End : HorizontalAlignment.Begin,
             });
+            if (stats.Length > 0)
+                view.Add(new TextLabel(stats)
+                {
+                    PointSize = 16, TextColor = Text, Ellipsis = true,
+                    Size2D = new Size2D(CardWidth, 42), Position2D = new Position2D(0, CardHeight + 58),
+                    HorizontalAlignment = _localizer.IsRtl ? HorizontalAlignment.End : HorizontalAlignment.Begin
+                });
             return view;
         }
 
@@ -184,7 +207,7 @@ namespace AlUmmahNow.TizenTv
             {
                 for (var c = 0; c < _cards[r].Count; c++)
                 {
-                    var focused = r == _grid.Row && c == _grid.Column;
+                    var focused = _headerIndex < 0 && r == _grid.Row && c == _grid.Column;
                     _cards[r][c].Scale = focused ? new Vector3(1.08f, 1.08f, 1) : Vector3.One;
                     _cards[r][c].BackgroundColor = focused ? Lantern : Color.Transparent;
                 }
@@ -212,6 +235,8 @@ namespace AlUmmahNow.TizenTv
                 });
             }
 
+            _watchStats = Label("", 20, Margin + 650, 1000, 1000);
+            _root.Add(_watchStats);
             AddTimedText();
         }
 
@@ -236,6 +261,7 @@ namespace AlUmmahNow.TizenTv
         {
             var watch = _watch ?? LiveWatch?.Watch;
             if (watch == null || _caption == null || _time == null) return;
+            if (_watch != null && _watchStats != null) _watchStats.Text = watch.Stats;
             _caption.Text = watch.PlainCaption;
             _time.Text = watch.IsLive ? "" : _localizer.Duration(watch.Position) + " / " + _localizer.Duration(watch.Duration);
         }
@@ -244,6 +270,7 @@ namespace AlUmmahNow.TizenTv
         {
             _watch?.Dispose();
             _watch = null;
+            _watchStats = null;
         }
 
         private void OnKey(object sender, Window.KeyEventArgs e)
@@ -269,6 +296,7 @@ namespace AlUmmahNow.TizenTv
                 return;
             }
 
+            if (MenuKey(name)) return;
             if (name == "XF86Back" || name == "Escape")
             {
                 Exit();
@@ -277,7 +305,7 @@ namespace AlUmmahNow.TizenTv
 
             if (name == "XF86Red")
             {
-                _localizer.Language = _localizer.IsRtl ? "en" : "ar";
+                _navigator.Push(new Route.Settings());
                 return;
             }
 

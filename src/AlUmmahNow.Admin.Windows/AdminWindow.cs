@@ -139,7 +139,14 @@ internal sealed class AdminWindow
                 else OnShown();
             }
         };
-        Window.Activated += (_, e) => _c.Reveal.Input();
+        Window.Activated += (_, e) =>
+        {
+            _c.Reveal.Input();
+            var language = L.ResolveLanguage(_c.Settings.Language);
+            if (language == L.Language) return;
+            L.Language = language;
+            _ui.TryEnqueue(Build);
+        };
         Build();
     }
 
@@ -479,16 +486,16 @@ internal sealed class AdminWindow
             _ui.TryEnqueue(Build);
         };
         var language = new ComboBox { MinWidth = 110 };
-        language.Items.Add("English");
-        language.Items.Add("العربية");
-        language.SelectedIndex = L.Language == "ar" ? 1 : 0;
+        foreach (var label in L.LanguageLabels()) language.Items.Add(label);
+        language.SelectedIndex = AppLanguage.Index(_c.Settings.Language);
         AutomationProperties.SetName(language, L["admin.settings.language"]);
         AutomationProperties.SetAutomationId(language, "Language");
         language.SelectionChanged += (_, _) =>
         {
-            var value = language.SelectedIndex == 1 ? "ar" : "en";
-            if (value == L.Language) return;
-            L.Language = value;
+            if (language.SelectedIndex < 0) return;
+            var value = AppLanguage.Choices[language.SelectedIndex];
+            if (value == _c.Settings.Language) return;
+            L.Language = L.ResolveLanguage(value);
             _c.Settings.Language = value;
             _c.SaveSettings();
             _ui.TryEnqueue(Build);

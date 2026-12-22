@@ -162,6 +162,14 @@ namespace AlUmmahNow.CoreBridge.Temporary
             return new ViewerSearchPage(items, String(root, "nextCursor"));
         }
 
+        private static DateTimeOffset? Published(JsonElement payload, bool history = false)
+        {
+            DateTimeOffset? Date(string key) => DateTimeOffset.TryParse(String(payload, key), CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal, out var date) ? date : (DateTimeOffset?)null;
+            return Date("publishedAt") ?? Date("videoPublishedAt") ?? Date("uploadedAt")
+                ?? (history ? Date("videoCreatedAt") : Date("dateCreated") ?? Date("createdAt"));
+        }
+
         private static ViewerSearchItem ParseItem(string type, string id, JsonElement payload)
         {
             var field = type switch { "channel" or "playlist" => "name", "post" => "content", _ => "title" };
@@ -173,8 +181,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
             var thumbnail = String(payload, type == "channel" ? "avatarUrl" : "thumbnailUrl") ?? String(payload, "poster");
             if (string.IsNullOrWhiteSpace(thumbnail) && payload.TryGetProperty("cover", out var cover))
                 thumbnail = String(cover, "thumbnailUrl");
-            var published = DateTimeOffset.TryParse(String(payload, "publishedAt") ?? String(payload, "dateCreated"), CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var date) ? (DateTimeOffset?)date : null;
+            var published = Published(payload);
             return new ViewerSearchItem(type, id, title, subtitle, isShort, views, SafeImage(thumbnail),
                 Duration: ReadCount(payload, "durationSeconds") ?? ReadCount(payload, "duration"), PublishedAt: published,
                 AvatarUrl: SafeImage(String(payload, "channelAvatarUrl") ?? String(payload, "avatarUrl")),
@@ -324,6 +331,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 if (String(row, "text") is not { Length: > 0 }) continue;
                 items.Add(new ViewerSearchItem(String(row, "type") ?? "query", String(row, "id"),
                     Title(row, "text", "titleLocalized"), String(row, "subtitle"),
+                    Views: ReadCount(row, "views"), PublishedAt: Published(row),
                     Attribution: HttpCatalogClient.ChannelNameOf(row, "subtitle", "subtitleLocalized")));
             }
             return items;

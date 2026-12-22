@@ -19,7 +19,7 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        CrashLog.Start(AdminApp.Name, OpenBrands().Folder, "en");
+        CrashLog.Start(AdminApp.Name, OpenBrands().Folder);
         Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var current = AppInstance.FindOrRegisterForKey(AdminApp.InstanceKey);

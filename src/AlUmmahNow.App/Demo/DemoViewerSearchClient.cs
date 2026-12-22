@@ -163,7 +163,7 @@ namespace AlUmmahNow.App.Demo
             });
 
         public Task<ViewerSearchPage> SearchAsync(ViewerSearchQuery query, CancellationToken cancellationToken) =>
-            Task.FromResult(new ViewerSearchPage(query.Type switch
+            Task.FromResult(new ViewerSearchPage(query.Text == "Moonlght" ? Array.Empty<ViewerSearchItem>() : query.Type switch
             {
                 "channel" => _channels,
                 "playlist" => new[] { _playlist },

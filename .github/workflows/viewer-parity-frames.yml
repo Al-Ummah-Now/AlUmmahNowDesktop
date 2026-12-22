@@ -27,7 +27,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
         language: [en, ar]
-        theme: [light, dark]
+        theme: [dark, light]
         width: [wide, narrow]
     runs-on: ${{ matrix.os }}
     env:
@@ -60,6 +60,7 @@ jobs:
         shell: bash
         run: |
           case "$GITHUB_REF_NAME" in
+            feat/cards-search-language) scenes="home search-empty language" ;;
             feat/viewer-search) scenes="search" ;;
             feat/viewer-explore) scenes="explore" ;;
             feat/viewer-navigation) scenes="home subscriptions events channel library-duplicates search" ;;

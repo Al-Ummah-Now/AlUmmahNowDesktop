@@ -32,10 +32,11 @@ public sealed class AdminApiReviewService : IReviewService, IPushRegistry
     private readonly HttpClient _http;
     private readonly string _userAgent;
     private readonly string _client;
+    private readonly Func<string>? _language;
     private readonly Func<StaffProfile?>? _fallbackAccount;
 
     public AdminApiReviewService(Uri adminApi, Uri videosApi, Func<CancellationToken, Task<string?>> token, string userAgent,
-        HttpClient? http = null, Func<StaffProfile?>? fallbackAccount = null)
+        HttpClient? http = null, Func<StaffProfile?>? fallbackAccount = null, Func<string>? language = null)
     {
         if (!PrivateHttp.IsAllowed(adminApi) || !PrivateHttp.IsAllowed(videosApi)) throw new ArgumentException("TLS only");
         _adminApi = adminApi;
@@ -45,6 +46,7 @@ public sealed class AdminApiReviewService : IReviewService, IPushRegistry
         _client = AunClient.FromUserAgent(userAgent);
         _http = http ?? PrivateHttp.Create();
         _fallbackAccount = fallbackAccount;
+        _language = language;
     }
 
     // ---------- transport ----------
@@ -79,6 +81,11 @@ public sealed class AdminApiReviewService : IReviewService, IPushRegistry
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.UserAgent.ParseAdd(_userAgent);
+        if (_language?.Invoke() is { } language)
+        {
+            request.Headers.AcceptLanguage.TryParseAdd(language);
+            request.Headers.TryAddWithoutValidation("X-App-Locale", language);
+        }
         request.Headers.TryAddWithoutValidation(AunClient.Header, _client);
         request.Headers.CacheControl = new CacheControlHeaderValue { NoStore = true, NoCache = true };
         if (body != null) request.Content = new StringContent(JsonSerializer.Serialize(body, Json), Encoding.UTF8, "application/json");
