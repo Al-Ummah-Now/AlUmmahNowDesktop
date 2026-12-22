@@ -18,7 +18,7 @@ internal sealed class LivePlaylist(bool resumed)
         """;
 
     // Retain metadata only. A gap in filenames must not advance the media sequence.
-    private readonly Queue<(string Map, bool Gap, string Text)> entries = new();
+    private readonly Queue<(string Map, bool Gap, double Seconds, string Text)> entries = new();
     private long? last = resumed ? -1 : null;
     private long sequence;
     private int discontinuities;
@@ -28,7 +28,7 @@ internal sealed class LivePlaylist(bool resumed)
         if (entries.Count == 0) sequence = item.Number;
         var f = item.Fragment;
         var text = FormattableString.Invariant($"#EXT-X-PROGRAM-DATE-TIME:{f.Start.UtcDateTime:yyyy-MM-ddTHH:mm:ss.fffZ}\n#EXTINF:{f.Seconds:F3},\nseg_{item.Number}.m4s\n");
-        entries.Enqueue((map, last.HasValue && last + 1 != item.Number, text));
+        entries.Enqueue((map, last.HasValue && last + 1 != item.Number, f.Seconds, text));
         last = item.Number;
         if (entries.Count > 6)
         {
@@ -39,7 +39,10 @@ internal sealed class LivePlaylist(bool resumed)
 
     public override string ToString()
     {
-        var b = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n");
+        var b = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:7\n");
+        // No listed segment may round to more than this
+        int longest = (int)entries.Select(e => Math.Round(e.Seconds, MidpointRounding.AwayFromZero)).Append(2).Max();
+        b.Append(CultureInfo.InvariantCulture, $"#EXT-X-TARGETDURATION:{longest}\n");
         b.Append(CultureInfo.InvariantCulture, $"#EXT-X-MEDIA-SEQUENCE:{sequence}\n#EXT-X-DISCONTINUITY-SEQUENCE:{discontinuities}\n#EXT-X-INDEPENDENT-SEGMENTS\n");
         string? map = null;
         foreach (var entry in entries)

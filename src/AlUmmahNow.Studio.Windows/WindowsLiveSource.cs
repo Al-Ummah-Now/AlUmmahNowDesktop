@@ -1,3 +1,4 @@
+using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.Studio.Live;
 using Windows.Devices.Enumeration;
 using Windows.Media.Capture;
@@ -15,6 +16,7 @@ public sealed class WindowsLiveSource : ILiveSource
     private IRandomAccessStream? sink;
     private FragmentStream? fragments;
     private LowLagMediaRecording? recording;
+    private bool? mutedBefore;
     public MediaCapture? Capture { get; private set; }
     public Task Completion => completion.Task;
 
@@ -47,9 +49,10 @@ public sealed class WindowsLiveSource : ILiveSource
         if (inputs.Camera != null) settings.VideoDeviceId = inputs.Camera;
         if (inputs.Microphone != null) settings.AudioDeviceId = inputs.Microphone;
         await capture.InitializeAsync(settings);
+        mutedBefore = capture.AudioDeviceController.Muted;
         Mute(muted);
         if (output == null) return;
-        fragments = new FragmentStream(output);
+        fragments = new FragmentStream(output, untilKeyFrame: true);
         sink = fragments.AsRandomAccessStream();
         recording = await capture.PrepareLowLagRecordToStreamAsync(Profile(bitrate), sink);
         capture.SetEncoderProperty(MediaStreamType.VideoRecord, Gop, 60u);
@@ -83,6 +86,11 @@ public sealed class WindowsLiveSource : ILiveSource
         finally
         {
             recording = null;
+            // Windows mutes the microphone for every app: leave it as it was
+            if (mutedBefore is { } before)
+                try { capture.AudioDeviceController.Muted = before; }
+                catch (Exception ex) { Log.For("live").Warn($"Microphone state not restored: {ex.HResult}"); }
+            mutedBefore = null;
             capture.Dispose();
             sink?.Dispose();
             fragments?.Dispose();

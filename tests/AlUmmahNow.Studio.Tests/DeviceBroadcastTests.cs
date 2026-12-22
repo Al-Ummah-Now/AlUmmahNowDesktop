@@ -160,6 +160,46 @@ public sealed class DeviceBroadcastTests : IDisposable
         Assert.Equal(2500000, rate.Current);
     }
 
+    private static byte[] Box(string type, params object[] parts)
+    {
+        var body = parts.SelectMany(p => p switch
+        {
+            byte[] b => b,
+            string s => Encoding.ASCII.GetBytes(s),
+            _ => BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(Convert.ToInt32(p)))
+        }).ToArray();
+        return [.. BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(body.Length + 8)), .. Encoding.ASCII.GetBytes(type), .. body];
+    }
+
+    // One second of video whose length and flags come from trex, as Media Foundation may write it
+    private static readonly byte[] Movie = Box("moov",
+        Box("trak", Box("tkhd", 0, 0, 0, 1), Box("mdia", Box("mdhd", 0, 0, 0, 30), Box("hdlr", 0, 0, "vide"))),
+        Box("mvex", Box("trex", 0, 1, 1, 1, 0, 0x10000)));
+    private static byte[] Second(bool key) =>
+        [.. Box("moof", Box("traf", Box("tfhd", 0, 1), key ? Box("trun", 4, 30, 0) : Box("trun", 0, 30))), .. Box("mdat", key ? 1 : 0)];
+
+    [Fact]
+    public void ASegmentStaysOpenUntilTheNextKeyFrame()
+    {
+        byte[] stream = [.. Movie, .. Second(true), .. Second(false), .. Second(false), .. Second(true), .. Second(false), .. Second(true)];
+        List<LiveFragment> cut = [], fixedLength = [];
+        using (var parser = new FragmentStream(cut.Add, untilKeyFrame: true))
+        {
+            foreach (var part in stream.Chunk(7)) parser.Write(part);
+            Assert.Equal([3d, 2d], cut.Select(f => Math.Round(f.Seconds, 3)));
+            parser.Complete();
+        }
+        Assert.Equal([.. Second(true), .. Second(false), .. Second(false)], cut[0].Media);
+        Assert.Equal([.. Second(true), .. Second(false)], cut[1].Media);
+        Assert.Equal(Second(true), cut[2].Media);
+        Assert.All(cut, f => Assert.Equal(Movie, f.Init));
+        using (var parser = new FragmentStream(fixedLength.Add)) parser.Write(stream);
+        Assert.Equal([2d, 2d, 2d], fixedLength.Select(f => Math.Round(f.Seconds, 3)));
+        var list = new LivePlaylist(false);
+        list.Add(new(1, 0, 2500000, cut[0]), "init.mp4");
+        Assert.Contains("#EXT-X-TARGETDURATION:3\n", list.ToString());
+    }
+
     private sealed class Echo : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
