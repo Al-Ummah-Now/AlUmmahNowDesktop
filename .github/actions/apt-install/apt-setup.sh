@@ -33,7 +33,8 @@ if [ -s /etc/apt/sources.list.d/ubuntu.sources ]; then
   ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
 fi
 
-for m in "${MIRRORS[@]}"; do
+# A retry after a slow or failed download skips the mirrors already tried (action.yml).
+for m in "${MIRRORS[@]:${SKIP_MIRRORS:-0}}"; do
   use_mirror "$m"
   out=$(timeout 180 sudo apt-get -o "Dir::Etc::sourcelist=$ubuntu_sources" -o Dir::Etc::sourceparts=- update 2>&1)
   code=$?
