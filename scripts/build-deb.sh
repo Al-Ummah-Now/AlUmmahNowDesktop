@@ -25,7 +25,11 @@ debversion=${version/-/\~}
 # The viewer draws video with gtk4paintablesink (gstreamer1.0-gtk4); without it the viewer ends at start (v0.1.2). Ubuntu 26.04 and
 # Debian 13 have it, Ubuntu 24.04 has not: the viewer's .deb needs 26.04, Studio's still installs on 24.04 (libadwaita 1.5).
 video=""
-if [ "$package" = "$BRAND_LINUX_NAME" ]; then video=", gstreamer1.0-gtk4"; fi
+if [ "$package" = "$BRAND_LINUX_NAME" ]; then
+  video=", gstreamer1.0-gtk4"
+else
+  video=", gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libav, gstreamer1.0-pulseaudio, gstreamer1.0-pipewire"
+fi
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: $package
 Version: $debversion

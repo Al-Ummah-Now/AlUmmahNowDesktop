@@ -28,6 +28,17 @@ jobs:
         with:
           packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox xdotool libges-1.0-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-plugins-base-apps gstreamer1.0-libav libsecret-1-0 fonts-noto-core python3-pyatspi at-spi2-core dbus-x11 libgl1-mesa-dri adwaita-icon-theme
       - run: dotnet build src/AlUmmahNow.Studio.Linux -c Release
+      - uses: ./.github/actions/apt-install
+        if: matrix.shard == 0
+        with:
+          packages: libgstreamer-plugins-base1.0-dev ffmpeg
+      - name: Encode twenty seconds from synthetic Studio inputs and decode both tracks
+        if: matrix.shard == 0
+        run: |
+          bash scripts/build-live-mux.sh tests/Studio.Capture.Linux/bin/Release/net9.0
+          dotnet run --project tests/Studio.Capture.Linux -c Release
+          ffmpeg -v error -xerror -i synthetic.mp4 -map 0:v -map 0:a -f null -
+          test "$(ffprobe -v error -select_streams v -count_frames -show_entries stream=nb_read_frames -of csv=p=0 synthetic.mp4)" = 600
       - name: Test detached crash delivery from GTK activation
         if: matrix.shard == 0
         env:

@@ -25,6 +25,9 @@ jobs:
         run: ./scripts/fetch-core.sh
       - name: Enable Media Foundation (optional feature on Windows Server)
         run: Install-WindowsFeature Server-Media-Foundation | Format-List
+      - name: Verify Media Foundation device broadcast profile
+        if: matrix.shard == 0
+        run: dotnet run --project tests/Studio.Capture.Windows -c Release
       - name: Keep the Storage Service from running during the scenes
         shell: pwsh
         run: ./scripts/quiet-storage-service.ps1
