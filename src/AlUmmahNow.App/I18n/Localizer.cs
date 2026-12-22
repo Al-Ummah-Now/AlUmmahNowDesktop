@@ -162,11 +162,13 @@ namespace AlUmmahNow.App.I18n
         {
             var diff = now - at;
             if (diff.TotalSeconds < 60) return this["time.justNow"];
-            // Arabic counts take their plural form: «منذ يوم», «منذ يومين», «منذ ٣ أيام», «منذ ١٢ يومًا».
-            if (diff.TotalMinutes < 60) return Plural("time.minutesAgo", (long)Math.Floor(diff.TotalMinutes));
-            if (diff.TotalHours < 24) return Plural("time.hoursAgo", (long)Math.Floor(diff.TotalHours));
-            if (diff.TotalDays < 30) return Plural("time.daysAgo", (long)Math.Floor(diff.TotalDays));
-            return Date(at);
+            // The website's rule (formatTimeAgo): the largest whole unit, «قبل ٣ أيام», "2 weeks ago", "1 year ago".
+            if (diff.TotalMinutes < 60) return Plural("time.minutesAgo", (long)diff.TotalMinutes);
+            if (diff.TotalHours < 24) return Plural("time.hoursAgo", (long)diff.TotalHours);
+            if (diff.TotalDays < 7) return Plural("time.daysAgo", (long)diff.TotalDays);
+            if (diff.TotalDays < 30) return Plural("time.weeksAgo", (long)(diff.TotalDays / 7));
+            if (diff.TotalDays < 365) return Plural("time.monthsAgo", (long)(diff.TotalDays / 30));
+            return Plural("time.yearsAgo", (long)(diff.TotalDays / 365));
         }
 
         /// <summary>A country code in the UI language ("EG" → "Egypt" / «مصر»); unknown codes as given.</summary>

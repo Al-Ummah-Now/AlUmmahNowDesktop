@@ -154,7 +154,7 @@ public sealed partial class Shell
                 if (route.Query.Text.Length > 0)
                     results.Children.Add(new TextBlock { Text = _search!.NoMatch(route.Query.Text), MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis });
                 if (state.Filtered)
-                    results.Children.Add(SearchButton(_localizer["studio.videos.filters.clear"], () => _navigator.Replace(new Route.Search(state.Cleared))));
+                    results.Children.Add(SearchButton(_localizer["viewer.search.clearFilters"], () => _navigator.Replace(new Route.Search(state.Cleared))));
                 if (state.Channels.Count > 0)
                 {
                     results.Children.Add(ExploreHeading(_localizer["viewer.explore.channels"]));

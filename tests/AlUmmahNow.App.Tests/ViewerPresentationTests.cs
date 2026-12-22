@@ -75,8 +75,8 @@ public class ViewerPresentationTests
     }
 
     [Theory]
-    [InlineData("en", "3d ago", "1.2K views", "0 views")]
-    [InlineData("ar", "منذ ٣ أيام", "١٫٢ ألف مشاهدة", "لا مشاهدات")]
+    [InlineData("en", "3 days ago", "1.2K views", "0 views")]
+    [InlineData("ar", "قبل ٣ أيام", "١٫٢ ألف مشاهدة", "لا مشاهدات")]
     public void Viewer_cards_and_spoken_results_share_date_and_positive_views_only(string language, string date, string count, string creatorZero)
     {
         var l = new Localizer(language);

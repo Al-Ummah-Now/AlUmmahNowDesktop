@@ -155,7 +155,7 @@ namespace AlUmmahNow.TizenTv
                 }
                 if (state.Filtered)
                 {
-                    AddAction(_localizer["studio.videos.filters.clear"], () => _navigator.Replace(new Route.Search(state.Cleared)), y);
+                    AddAction(_localizer["viewer.search.clearFilters"], () => _navigator.Replace(new Route.Search(state.Cleared)), y);
                     y += 85;
                 }
                 if (state.Channels.Count > 0)

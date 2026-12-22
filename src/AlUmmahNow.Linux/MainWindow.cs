@@ -633,14 +633,15 @@ public sealed partial class MainWindow
         _ = LoadThumbnailAsync(picture, card.ThumbnailUrl);
 
         var title = Gtk.Label.New(card.Title);
-        title.SetHalign(Gtk.Align.Start);
+        // The label fills the card: at its own natural width GTK balances a short title over two half-empty lines
+        title.SetXalign(0);
         // Fixed line boxes: a line that falls back to another font for one glyph (an Arabic decimal mark, a shadda) is a
         // few pixels taller, which put the meta lines of neighbouring cards out of line.
         title.SetWrap(true);
         title.SetWrapMode(Pango.WrapMode.WordChar);
         title.SetYalign(0);
         title.SetLines(2);
-        title.SetSizeRequest(-1, 2 * TitleTextLine);
+        title.SetSizeRequest(-1, TitleTextLine);
         title.SetEllipsize(Pango.EllipsizeMode.End);
         title.SetMaxWidthChars(30);
         title.AddCssClass("heading");
