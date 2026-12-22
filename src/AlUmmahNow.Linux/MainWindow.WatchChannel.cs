@@ -1,5 +1,6 @@
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.Updates.Views;
 
 namespace AlUmmahNow.Linux;
 
@@ -80,7 +81,7 @@ public sealed partial class MainWindow
         link.AddCssClass("flat");
         link.AddCssClass(ChannelActionClass);
         link.SetChild(content);
-        SayName(link, channel.Name);
+        AccessibleName.Set(link, channel.Name);
         link.OnClicked += (_, _) => channel.Open();
         return link;
     }
