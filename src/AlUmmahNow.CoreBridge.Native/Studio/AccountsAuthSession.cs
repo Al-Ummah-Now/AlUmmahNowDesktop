@@ -105,11 +105,9 @@ public sealed class AccountsAuthSession : IMultiAccountSession
             if (await TokenOfAsync(userId, cancellationToken).ConfigureAwait(false) is { } token) return token;
             // The core marked the account in its record; read it before deciding
             _accounts.Reload();
-            if (_accounts.Active is { NeedsReauth: true } a && a.UserId == userId && !SignedOut(a))
-            {
-                await ReauthorizeOnceAsync(userId).WaitAsync(cancellationToken).ConfigureAwait(false);
-                if (await TokenOfAsync(userId, cancellationToken).ConfigureAwait(false) is { } renewed) return renewed;
-            }
+            // Asked again in every case: another request may have renewed the account since this one was refused
+            await ReauthorizeOnceAsync(userId).WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (await TokenOfAsync(userId, cancellationToken).ConfigureAwait(false) is { } renewed) return renewed;
         }
         catch (AunException ex)
         {
@@ -171,12 +169,16 @@ public sealed class AccountsAuthSession : IMultiAccountSession
         lock (_gate) _reauthorizingCancel?.Cancel();
     }
 
-    /// <summary>Requests refused together wait for the same browser tab.</summary>
+    /// <summary>
+    /// Requests refused together wait for the same browser tab. Nothing to do for an account that works (again), that
+    /// is no longer the one in use, or whose silent sign-in was already tried.
+    /// </summary>
     private Task ReauthorizeOnceAsync(string userId)
     {
         lock (_gate)
         {
             if (_reauthorizing != null) return _reauthorizing;
+            if (!_silentSignIn || _accounts.Active is not { NeedsReauth: true } a || a.UserId != userId) return Task.CompletedTask;
             if (!_tried.Add(userId)) return Task.CompletedTask;
             var cancel = _reauthorizingCancel = new CancellationTokenSource();
             return _reauthorizing = Task.Run(() => ReauthorizeAsync(userId, cancel.Token));
