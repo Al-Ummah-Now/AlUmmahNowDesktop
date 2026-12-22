@@ -98,18 +98,24 @@ internal sealed partial class LivePage
             source.Preview += image =>
             {
                 if (Interlocked.Exchange(ref pending, 1) != 0) { image.Dispose(); return; }
-                if (!queue.TryEnqueue(async () =>
+                if (!queue.TryEnqueue(() => Ui.Observe(ShowAsync(image), "Live preview")))
                 {
-                    try
-                    {
-                        if (!vm.DeviceOpen || vm.DeviceEnded) return;
-                        picture.Source = bitmap;
-                        await bitmap.SetBitmapAsync(image);
-                        meter.Value = Interlocked.Exchange(ref peak, 0);
-                    }
-                    finally { image.Dispose(); Interlocked.Exchange(ref pending, 0); }
-                })) { image.Dispose(); Interlocked.Exchange(ref pending, 0); }
+                    image.Dispose();
+                    Interlocked.Exchange(ref pending, 0);
+                }
             };
+
+            async Task ShowAsync(global::Windows.Graphics.Imaging.SoftwareBitmap image)
+            {
+                try
+                {
+                    if (!vm.DeviceOpen || vm.DeviceEnded) return;
+                    picture.Source = bitmap;
+                    await bitmap.SetBitmapAsync(image);
+                    meter.Value = Interlocked.Exchange(ref peak, 0);
+                }
+                finally { image.Dispose(); Interlocked.Exchange(ref pending, 0); }
+            }
         }
         var metrics = Columns(1, 1, 1);
         var values = new TextBlock[3];
