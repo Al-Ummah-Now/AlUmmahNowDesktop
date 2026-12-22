@@ -369,6 +369,13 @@ jobs:
               if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
             }
           } }
+          foreach ($lang in $langs) {
+            foreach ($state in "setup","onair","weak","poor","reconnecting","end","ended","ready","access","obs","retry","camera","mic","busy","refused","elsewhere") {
+              $name = "windows-live-live-device-$state-$lang-dark-1440x900"
+              ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 "live-device-$state" $name $out live
+              if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+            }
+          }
           # Upload parity (§15): a file's details and its frame, a template's inputs and its values, and the options, from
           # real title-card clips named in the frame's language.
           $parityShots = (New-Item -ItemType Directory -Force review-parity).FullName

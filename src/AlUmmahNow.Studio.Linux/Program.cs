@@ -492,7 +492,20 @@ app.OnActivate += (_, _) =>
         videosProfiles.Dispose();
         notifications.Dispose();
     };
-    var livePage = new LivePage(localizer, liveVm, window.Window);
+    var liveSource = demo ? null : new GstLiveSource();
+    if (liveSource != null) liveVm.AttachDevice(liveSource, Path.Combine(stateDir, "live.checkpoint"));
+    var livePage = new LivePage(localizer, liveVm, window.Window, liveSource);
+    pages.BeforeLeavingLive = liveVm.LeaveDeviceAsync;
+    async void QuitStudio()
+    {
+        if (await liveVm.LeaveDeviceAsync()) app.Quit();
+    }
+    window.Window.OnCloseRequest += (_, _) =>
+    {
+        if (!liveVm.DeviceOpen) return false;
+        QuitStudio();
+        return true;
+    };
     var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
     var posts = new PostsPage(localizer, postsVm, window.Window, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
     var profileVm = new ProfileViewModel(shell, profileApi, environment.ShortLinkHost, () => localizer.Language);
@@ -550,13 +563,13 @@ app.OnActivate += (_, _) =>
         }
     }
 
-    bool IsBusy() => uploadsVm.IsWorking || encode.IsBusy;
+    bool IsBusy() => uploadsVm.IsWorking || encode.IsBusy || liveVm.DeviceProtected;
     var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Deb, IsBusy);
     var updateStore = new UpdateStore(Path.Combine(stateDir, "updates.json"));
     var updates = updateScene?.Service ?? new UpdateService(
         new CoreUpdateChecker(tenant, "studio", "linux", version, userAgent, updateStore.Load().Core),
         updateStore, updateInstall, version, IsBusy, new DownloadPageDelivery(new ShellBrowserLauncher()));
-    var updateViews = new UpdateViews(updates, new UpdateText(localizer, UpdateApp.Studio, updates), window.Window, UpdateText.Icon(UpdateApp.Studio), app.Quit);
+    var updateViews = new UpdateViews(updates, new UpdateText(localizer, UpdateApp.Studio, updates), window.Window, UpdateText.Icon(UpdateApp.Studio), QuitStudio);
     window.UseUpdates(updateViews);
     var settingsPage = new SettingsPage(localizer, settings, settingsStore, shell, uploadsVm, ChooseFolderAsync, window.SignOut, updates.InstalledVersion, updateViews, telemetry);
     window.AddPage(StudioPages.Settings, localizer["studio.tab.settings"], "aun-emblem-system-symbolic", settingsPage.Root);
@@ -579,6 +592,7 @@ app.OnActivate += (_, _) =>
         StudioPages.Live => scene switch
         {
             "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
+            _ when StudioLiveViewModel.IsDeviceScene(scene) => liveVm.SceneFrame != null,
             _ when LivePlanScenes.Is(scene) => LivePlanScenes.Ok(liveVm, scene),
             "live-onair" => liveVm.Phase == StudioGoLivePhase.Live && liveVm.IsSignalArriving && liveVm.StreamState?.BitrateKbps > 0
                 && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
@@ -750,6 +764,7 @@ app.OnActivate += (_, _) =>
                 _ = channelActions.LeaveAsync();
             }
             else if (scene == "nochannel") { }
+            else if (StudioLiveViewModel.IsDeviceScene(scene)) liveVm.ShowDeviceScene(scene, localizer);
             else if (LivePlanScenes.Is(scene)) _ = LivePlanScenes.RunAsync(liveVm, scene, localizer.Language, liveVm.Now);
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
             else if (scene == "live-onair")

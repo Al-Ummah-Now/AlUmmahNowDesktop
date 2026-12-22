@@ -121,8 +121,11 @@ public sealed partial class StudioShellViewModel : ObservableObject
         return LoadChannelsAsync();
     }
 
+    public Func<Task<bool>>? BeforeIdentityChange { get; set; }
+
     public async Task SignInAsync(SignInMode mode, CancellationToken cancellationToken = default)
     {
+        if (BeforeIdentityChange != null && !await BeforeIdentityChange()) return;
         if (State == ShellState.SigningIn) return;
         var before = State;
         State = ShellState.SigningIn;
@@ -155,6 +158,7 @@ public sealed partial class StudioShellViewModel : ObservableObject
     /// <summary>Passkey sign-in, no browser. The window shows the outcome's dialog, if any.</summary>
     public async Task<PasskeyOutcome> SignInWithPasskeyAsync(CancellationToken cancellationToken = default)
     {
+        if (BeforeIdentityChange != null && !await BeforeIdentityChange()) return PasskeyOutcome.Silent;
         if (PasskeyBusy || State == ShellState.SigningIn) return PasskeyOutcome.Silent;
         PasskeyBusy = true;
         ErrorKey = null;
@@ -210,6 +214,7 @@ public sealed partial class StudioShellViewModel : ObservableObject
 
     public async Task SwitchAccountAsync(string userId)
     {
+        if (BeforeIdentityChange != null && !await BeforeIdentityChange()) return;
         if (ActiveAccount?.UserId == userId) return;
         _accounts.Switch(userId);
         SyncAccounts();
@@ -219,6 +224,7 @@ public sealed partial class StudioShellViewModel : ObservableObject
     /// <summary>Signs the account out of this device and revokes it. The UI confirms first.</summary>
     public async Task SignOutAsync(string userId)
     {
+        if (BeforeIdentityChange != null && !await BeforeIdentityChange()) return;
         await _accounts.SignOutAsync(userId);
         if (_names.Remove(userId)) _saveNames?.Invoke(_names);
         Logger.Info("signed out");
@@ -230,6 +236,21 @@ public sealed partial class StudioShellViewModel : ObservableObject
     {
         if (channel != null && !Channels.Contains(channel)) return;
         if (ReferenceEquals(channel, ActiveChannel)) return;
+        if (BeforeIdentityChange != null)
+        {
+            _ = ChangeChannelAsync(channel);
+            return;
+        }
+        ApplyChannel(channel);
+    }
+
+    private async Task ChangeChannelAsync(StudioChannel? channel)
+    {
+        if (await BeforeIdentityChange!() && (channel == null || Channels.Contains(channel))) ApplyChannel(channel);
+    }
+
+    private void ApplyChannel(StudioChannel? channel)
+    {
         ActiveChannel = channel;
         if (channel != null)
         {

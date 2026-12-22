@@ -10,7 +10,7 @@ namespace AlUmmahNow.Studio.Linux;
 /// Go live / End stream controls, hidden-by-default stream key and server URL with copy actions, OBS export, and
 /// live chat with moderation and chat settings.
 /// </summary>
-public sealed class LivePage
+public sealed partial class LivePage
 {
     private static readonly int[] SlowModes = StudioLiveChatSettings.AllowedSlowModes.ToArray();
     private static readonly string[] AiHolds = StudioLiveChatSettings.AllowedAiHolds.ToArray();
@@ -50,6 +50,7 @@ public sealed class LivePage
     private readonly (Gtk.Box Box, Gtk.Label Value) _watchingMetric;
     private readonly Gtk.Label _recordingStatus = Ui.Label("", dim: true);
     private readonly Gtk.Box _healthFooter = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    private readonly Gtk.Button _deviceButton;
     private readonly Gtk.Button _goLiveButton;
     private readonly Gtk.Button _endStreamButton;
 
@@ -102,7 +103,7 @@ public sealed class LivePage
     private bool _syncing;
     private IntPtr _ownedClipboardContentHandle;
 
-    public LivePage(Localizer l, StudioLiveViewModel vm, Gtk.Window window)
+    public LivePage(Localizer l, StudioLiveViewModel vm, Gtk.Window window, GstLiveSource? source)
     {
         _l = l;
         _vm = vm;
@@ -162,6 +163,10 @@ public sealed class LivePage
         _createButton = Ui.Button(l["studio.live.create"], () => _ = _vm.CreateStreamAsync(), "suggested-action");
         _createCard = Ui.Card(createBody, _createButton);
         page.Append(_plan.KindChoice);
+        var encoder = Gtk.Box.New(Gtk.Orientation.Vertical, 14);
+        BuildDevice(page, encoder, source);
+        page.Append(encoder);
+        page = encoder;
         page.Append(_createCard);
         page.Append(_plan.PremiereCard);
 
@@ -214,6 +219,9 @@ public sealed class LivePage
 
         _goLiveButton = Ui.Button(l["studio.live.goLive"], () => _ = _vm.GoLiveAsync(), "suggested-action");
         _endStreamButton = Ui.Button(l["studio.live.endStream"], () => _ = _vm.EndStreamAsync(), "destructive-action");
+        _deviceButton = Ui.Button(l["studio.device.this"], () => _ = vm.PreviewSelectedAsync());
+        Ui.Say(_deviceButton, l.Join(l["studio.live.goLive"], l["studio.device.this"]));
+        _healthFooter.Append(_deviceButton);
         _healthFooter.Append(_goLiveButton);
         _healthFooter.Append(_endStreamButton);
         _healthCard = Ui.Card(healthBody, _healthFooter);
@@ -560,7 +568,10 @@ public sealed class LivePage
             var showGoLive = _vm.CanManage && _vm.Phase == StudioGoLivePhase.Ready;
             var showEnd = _vm.CanManage && (_vm.Phase == StudioGoLivePhase.Waiting || _vm.Phase == StudioGoLivePhase.Live);
             _goLiveButton.SetVisible(showGoLive);
-            _goLiveButton.SetLabel(_vm.IsStarting ? _l["studio.live.starting"] : _l["studio.live.goLive"]);
+            var chooseDevice = _vm.HasDevice && _vm.Offers.Streams;
+            _deviceButton.SetVisible(showGoLive && chooseDevice);
+            _deviceButton.SetSensitive(_vm.CanGoLive);
+            _goLiveButton.SetLabel(_vm.IsStarting ? _l["studio.live.starting"] : _l[chooseDevice ? "studio.device.encoder" : "studio.live.goLive"]);
             _goLiveButton.SetSensitive(_vm.CanGoLive);
 
             _endStreamButton.SetVisible(showEnd);
