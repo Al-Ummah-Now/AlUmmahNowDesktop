@@ -27,6 +27,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
             var entries = Rows(data, "entries").Where(row => !string.IsNullOrEmpty(String(row, "videoId")));
             var items = entries.Select(row => new ViewerSearchItem("video", String(row, "videoId"),
                 Title(row, "videoTitle", "videoTitleLocalized"), String(row, "channelName"),
+                Views: ReadCount(row, "videoViews") ?? ReadCount(row, "views"), PublishedAt: Published(row, history: true),
                 ThumbnailUrl: SafeImage(String(row, "videoThumbnail")),
                 ResumeSeconds: row.TryGetProperty("completed", out var completed) && completed.ValueKind == JsonValueKind.True
                     ? 0 : Math.Max(0, Numeric(row, "progress") ?? 0))).ToArray();

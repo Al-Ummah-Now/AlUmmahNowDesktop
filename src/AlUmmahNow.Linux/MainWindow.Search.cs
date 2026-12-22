@@ -95,7 +95,7 @@ public sealed partial class MainWindow
         var title = Gtk.Label.New(string.IsNullOrEmpty(route.Query.Text) ? _localizer["viewer.search.results"]
             : _localizer.Format("viewer.search.heading", Localizer.Isolate(route.Query.Text)));
         title.AddCssClass("title-1");
-        title.SetWrap(true);
+        title.SetEllipsize(Pango.EllipsizeMode.End);
         title.SetHalign(Gtk.Align.Start);
         page.Append(title);
 
@@ -107,7 +107,7 @@ public sealed partial class MainWindow
         filter.SetTooltipText(_localizer["viewer.search.type"]);
         filter.OnNotify += (_, args) =>
         {
-            if (filter.GetSelected() >= filters.Length) return;
+            if (args.Pspec.GetName() != "selected" || filter.GetSelected() >= filters.Length) return;
             var item = filters[filter.GetSelected()];
             if (item.Type != route.Query.Type || item.Format != route.Query.Format)
                 _navigator.Replace(new Route.Search(route.Query with { Type = item.Type, Format = item.Format,
@@ -145,9 +145,38 @@ public sealed partial class MainWindow
         {
             ClearSearchBox(results);
             AddViewerGrid(results, state.Items.Select(item => SearchResultCard(item)));
-            if (state.Loading || state.Failed || state.Items.Count == 0)
-                results.Append(Gtk.Label.New(_localizer[state.Loading ? "viewer.search.loading" :
-                    state.Failed ? "viewer.search.error" : "viewer.search.empty"]));
+            if (state.Loading || state.Failed)
+                results.Append(Gtk.Label.New(_localizer[state.Loading ? "viewer.search.loading" : "viewer.search.error"]));
+            if (state.Empty)
+            {
+                var heading = ExploreHeading(_localizer["viewer.search.empty"]);
+                heading.AccessibleRole = Gtk.AccessibleRole.Heading;
+                results.Append(heading);
+                if (route.Query.Text.Length > 0)
+                {
+                    var explanation = Gtk.Label.New(_search!.NoMatch(route.Query.Text));
+                    explanation.SetHalign(Gtk.Align.Start);
+                    explanation.SetEllipsize(Pango.EllipsizeMode.End);
+                    explanation.SetSingleLineMode(true);
+                    results.Append(explanation);
+                }
+                if (state.Filtered)
+                {
+                    var clear = SearchButton(_localizer["studio.videos.filters.clear"], () => _navigator.Replace(new Route.Search(state.Cleared)));
+                    clear.SetHalign(Gtk.Align.Start);
+                    results.Append(clear);
+                }
+                if (state.Channels.Count > 0)
+                {
+                    results.Append(ExploreHeading(_localizer["viewer.explore.channels"]));
+                    AddViewerGrid(results, state.Channels.Select(c => SearchButton(c.Title.For(_localizer.Language), () => _search!.Open(c))));
+                }
+                if (state.Topics.Count > 0)
+                {
+                    results.Append(ExploreHeading(_localizer["viewer.explore.categories"]));
+                    AddViewerGrid(results, state.Topics.Select(t => SearchButton(t.Title.For(_localizer.Language), () => state.Discovery.Browse(t))));
+                }
+            }
             if (state.Failed || state.HasMore && !state.Loading)
                 results.Append(SearchButton(_localizer[state.Failed ? "viewer.search.retry" : "viewer.search.more"],
                     () => _ = state.LoadAsync()));

@@ -105,6 +105,7 @@ namespace AlUmmahNow.App.ViewModels
             if (value is LoadState.Error or LoadState.Empty) Pip.Return();
         }
 
+        public string Stats => Video == null || IsLive ? "" : VideoCardViewModel.Metadata(_localizer, Video.Views, Video.PublishedAt);
         public string Title => Video?.Title.For(_localizer.Language) ?? "";
         public string Description => Video?.Description.For(_localizer.Language) ?? "";
         public string Channel => Video?.ChannelName.For(_localizer.Language) ?? "";

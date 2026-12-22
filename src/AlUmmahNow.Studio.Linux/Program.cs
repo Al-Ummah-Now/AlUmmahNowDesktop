@@ -51,7 +51,7 @@ var configDir = XdgDir("XDG_CONFIG_HOME", ".config");
 var stateDir = XdgDir("XDG_STATE_HOME", Path.Combine(".local", "state"));
 var dataDir = XdgDir("XDG_DATA_HOME", Path.Combine(".local", "share"));
 var version = UpdateText.VersionOf(System.Reflection.Assembly.GetExecutingAssembly());
-var crashReports = DesktopCrashReports.Start(AppBrand.Name + " Studio", version, stateDir, Path.Combine(configDir, "settings.json"), "ar");
+var crashReports = DesktopCrashReports.Start(AppBrand.Name + " Studio", version, stateDir, Path.Combine(configDir, "settings.json"), AppLanguage.Resolve(AppLanguage.Device, AppLanguage.LinuxPrimary()));
 // GirCore catches exceptions from GTK callbacks before they reach AppDomain.
 GLib.UnhandledException.SetHandler(exception =>
 {
@@ -86,7 +86,9 @@ if (demo && scene == "diagnostics") settings.TelemetryEnabled = DemoHooks.Diagno
 // A forced theme is the one Settings shows as chosen.
 if (DemoHooks.Theme is "dark" or "light") settings.Theme = DemoHooks.Theme == "light" ? ThemePreference.Light : ThemePreference.Dark;
 // The saved language (Settings), Arabic by default; CI and screenshots force one with AUN_LANG.
-var localizer = new Localizer(DemoHooks.Language is { Length: > 0 } lang ? lang : settings.Language);
+var localizer = new Localizer { PrimaryLanguage = AppLanguage.LinuxPrimary };
+if (DemoHooks.Demo && DemoHooks.Language is { Length: > 0 } demoLanguage) localizer.PrimaryLanguage = () => demoLanguage;
+localizer.Language = DemoHooks.Language is { Length: > 0 } lang ? lang : localizer.ResolveLanguage(settings.Language);
 
 var userAgent = AppBrand.Token + "StudioLinux/" + version;
 // Opt-in usage diagnostics (Settings → Diagnostics); demo mode never reports.

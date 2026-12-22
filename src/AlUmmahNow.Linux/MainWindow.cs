@@ -315,13 +315,10 @@ public sealed partial class MainWindow
         }
 
         if (!Updates.IsForced && _browseNavigation != null) header.PackStart(BuildNavigationMenu());
-        var language = Gtk.Button.NewWithLabel(_localizer[_localizer.IsRtl ? "settings.language.en" : "settings.language.ar"]);
-        language.SetTooltipText(_localizer["settings.language"]);
+        var language = Gtk.Button.NewWithLabel(_localizer["settings.language"]);
         language.OnClicked += (_, _) =>
         {
-            _settings.Language = _localizer.IsRtl ? "en" : "ar";
-            _store.Save(_settings);
-            _localizer.Language = _settings.Language;
+            if (_navigator.Current is not Route.Settings) _navigator.Push(new Route.Settings());
         };
         header.PackEnd(language);
 
@@ -466,7 +463,7 @@ public sealed partial class MainWindow
         return card;
     }
 
-    /// <summary>Settings: Diagnostics, and the updates while the server's switch is on. Theme and language are in the header.</summary>
+    /// <summary>Settings: Diagnostics, and the updates while the server's switch is on. Language is the first setting.</summary>
     private Gtk.Widget BuildSettings()
     {
         var column = Gtk.Box.New(Gtk.Orientation.Vertical, 18);
@@ -478,6 +475,27 @@ public sealed partial class MainWindow
         title.SetHalign(Gtk.Align.Start);
         title.AddCssClass("title-1");
         column.Append(title);
+        var languages = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        languages.Append(ExploreHeading(_localizer["settings.language"]));
+        Gtk.CheckButton? first = null;
+        var labels = _localizer.LanguageLabels();
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var choice = AppLanguage.Choices[i];
+            var option = Gtk.CheckButton.NewWithLabel(labels[i]);
+            if (first == null) first = option;
+            else option.SetGroup(first);
+            option.SetActive(i == AppLanguage.Index(_settings.Language));
+            option.OnToggled += (_, _) =>
+            {
+                if (!option.GetActive() || choice == _settings.Language) return;
+                _settings.Language = choice;
+                _store.Save(_settings);
+                _localizer.Language = _localizer.ResolveLanguage(choice);
+            };
+            languages.Append(option);
+        }
+        column.Append(languages);
         column.Append(BuildCrashReports());
         column.Append(BuildDiagnostics());
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 14);
@@ -598,7 +616,19 @@ public sealed partial class MainWindow
         picture.SetHexpand(true);
         picture.SetValign(Gtk.Align.Start);
         KeepAspect(picture, 16, 9, cardMinWidth);
-        box.Append(picture);
+        var art = Gtk.Overlay.New();
+        art.SetChild(picture);
+        if (card.Duration.Length > 0)
+        {
+            var badge = Gtk.Label.New(card.Duration);
+            badge.SetHalign(Gtk.Align.End);
+            badge.SetValign(Gtk.Align.End);
+            badge.SetMarginEnd(5);
+            badge.SetMarginBottom(5);
+            badge.AddCssClass("caption-overlay");
+            art.AddOverlay(badge);
+        }
+        box.Append(art);
         _ = LoadThumbnailAsync(picture, card.ThumbnailUrl);
 
         var title = Gtk.Label.New(card.Title);
@@ -611,8 +641,6 @@ public sealed partial class MainWindow
         title.AddCssClass("heading");
         box.Append(title);
 
-        // Channel on one line, views · duration on the next: a compact Arabic count («١٢٫٨ ألف مشاهدة») is a word longer
-        // than the full number, and on one shared line it pushed the duration out of the 260 px card.
         foreach (var text in new[] { card.Channel, card.Stats })
         {
             if (string.IsNullOrEmpty(text)) continue;
@@ -795,6 +823,7 @@ public sealed partial class MainWindow
             if (vm.Video?.ChannelId is { } channelId && SubscribeButton(channelId) is { } subscribe)
                 channelRow.Append(subscribe);
             info.Append(channelRow);
+            if (vm.Stats.Length > 0) info.Append(ExploreHeading(vm.Stats, "dim-label"));
             overlay.AddOverlay(info);
             var click = Gtk.GestureClick.New();
             click.OnReleased += (_, _) => vm.TogglePlay();
@@ -812,6 +841,7 @@ public sealed partial class MainWindow
             title.AddCssClass("title-2");
             column.Append(title);
 
+            if (vm.Stats.Length > 0) column.Append(ExploreHeading(vm.Stats, "dim-label"));
             column.Append(BuildWatchChannel(vm));
         }
 

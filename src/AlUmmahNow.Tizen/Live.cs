@@ -22,7 +22,7 @@ namespace AlUmmahNow.TizenTv
         private LivePage? _livePage;
         private LiveWatchViewModel? LiveWatch => _livePage?.Current;
         private Action? _unbindLive;
-        private List<(string Title, List<(string Title, string? Image, Action Open)> Items)> _rowItems = new List<(string, List<(string, string?, Action)>)>();
+        private List<(string Title, List<(string Title, string? Image, string Stats, Action Open)> Items)> _rowItems = new List<(string, List<(string, string?, string, Action)>)>();
 
         /// <summary>"Live: …", or the title and when it starts.</summary>
         private string LiveTitle(LiveCardViewModel card) => _localizer.Join(card.IsOnAir ? _localizer["video.live"] : "", card.Title, card.IsOnAir ? "" : card.Stats);

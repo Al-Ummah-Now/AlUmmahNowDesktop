@@ -10,7 +10,7 @@ namespace AlUmmahNow.App.Tests;
 public class HomeViewModelTests
 {
     [Fact]
-    public void Card_stats_isolate_views_and_duration()
+    public void Card_stats_isolate_views_and_keep_duration_in_its_own_badge()
     {
         var v = FakeCatalog.Ready("a");
         v.ChannelName = new LocalizedText("Noor Channel");
@@ -18,8 +18,11 @@ public class HomeViewModelTests
         v.DurationSeconds = 240;
         var card = new VideoCardViewModel(v, new Localizer("ar"));
         Assert.Equal("Noor Channel", card.Channel);
-        Assert.Equal("\u2068١٢٫٨ ألف مشاهدة\u2069\u060C \u2068\u2068٤:٠٠\u2069\u2069", card.Stats);
-        Assert.Equal("\u20682K views\u2069 \u00B7 \u2068\u20684:00\u2069\u2069", new VideoCardViewModel(new Video { Views = 2_000, DurationSeconds = 240 }, new Localizer("en")).Stats);
+        Assert.Equal("\u2068١٢٫٨ ألف مشاهدة\u2069", card.Stats);
+        Assert.Equal("\u2068٤:٠٠\u2069", card.Duration);
+        var english = new VideoCardViewModel(new Video { Views = 2_000, DurationSeconds = 240 }, new Localizer("en"));
+        Assert.Equal("\u20682K views\u2069", english.Stats);
+        Assert.Equal("\u20684:00\u2069", english.Duration);
     }
 
     [Fact]

@@ -20,7 +20,7 @@ var configHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
 if (string.IsNullOrEmpty(configHome)) configHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
 var dataRoot = Path.Combine(configHome, AppBrand.LinuxViewerName);
 var version = UpdateText.VersionOf(System.Reflection.Assembly.GetExecutingAssembly());
-var crashReports = DesktopCrashReports.Start(AppBrand.Name, version, dataRoot, Path.Combine(dataRoot, "settings.json"), "ar");
+var crashReports = DesktopCrashReports.Start(AppBrand.Name, version, dataRoot, Path.Combine(dataRoot, "settings.json"), AppLanguage.Resolve(AppLanguage.Device, AppLanguage.LinuxPrimary()));
 // GirCore catches exceptions from GTK callbacks before they reach AppDomain.
 GLib.UnhandledException.SetHandler(exception =>
 {
@@ -87,16 +87,18 @@ var environment = AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN
 var tenant = new BrandTenant(AppBrand.Current, environment.Hosts);
 var store = new SettingsStore(Path.Combine(dataRoot, "settings.json"));
 var settings = store.Load();
-if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang;
+if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = DemoHooks.Automation == "language" ? AppLanguage.Device : lang;
 if (Enum.TryParse<ThemePreference>(DemoHooks.Theme, true, out var theme)) settings.Theme = theme;
 
 var automation = DemoHooks.Automation;
 var exitAfter = DemoHooks.ExitAfter;
 
-var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+var localizer = new Localizer { PrimaryLanguage = AppLanguage.LinuxPrimary };
+if (DemoHooks.Automation == "language" && DemoHooks.Demo) localizer.PrimaryLanguage = () => DemoHooks.Language;
+localizer.Language = localizer.ResolveLanguage(settings.Language);
+var http = new HttpClient(new ViewerLanguageHandler(localizer)) { Timeout = TimeSpan.FromSeconds(30) };
 http.DefaultRequestHeaders.UserAgent.ParseAdd(AppBrand.Token + "Linux/0.1");
 // AUN_DEMO=1: the fixture catalog for review frames and store screenshots (no network, never in a normal launch).
-var localizer = new Localizer(settings.Language);
 var navigator = new Navigator();
 var demoAuth = DemoHooks.Auth();
 AlUmmahNow.CoreBridge.IAuthSession authSession = demoAuth ?? AccountsAuthSession.ForViewer(tenant, environment.ViewerClientId, new LibSecretStore(AppBrand.LinuxViewerName), new ShellBrowserLauncher(), localizer["auth.browser.done"],
@@ -105,11 +107,11 @@ AlUmmahNow.CoreBridge.IAuthSession authSession = demoAuth ?? AccountsAuthSession
         if (settings.RenameAccount(oldId, newId)) store.Save(settings);
     });
 var auth = new AuthViewModel(authSession);
-AlUmmahNow.CoreBridge.ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
+AlUmmahNow.CoreBridge.ICatalogClient catalog = DemoHooks.Catalog(localizer.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
 // CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
 catalog = DemoHooks.WithFixtureMedia(catalog);
 // AUN_DEMO_LIVE=1: fixture streams for review frames and the live scenarios (no network, never in a normal launch).
-AlUmmahNow.CoreBridge.ILiveClient live = DemoHooks.Live(settings.Language) ?? new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
+AlUmmahNow.CoreBridge.ILiveClient live = DemoHooks.Live(localizer.Language) ?? new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
 var coreVersion = CoreRuntime.VersionOrNone();
 // The check for a new version: none in a demo, or in a build that is no release.
 var isDemo = DemoHooks.Demo;
@@ -159,7 +161,7 @@ app.OnActivate += async (_, _) =>
         updateStore, updateInstall, version, IsBusy, new DownloadPageDelivery(new ShellBrowserLauncher()));
     var closing = new CancellationTokenSource();
     app.OnShutdown += (_, _) => closing.Cancel();
-    var viewerDemo = DemoHooks.ViewerLibrary(settings.Language);
+    var viewerDemo = DemoHooks.ViewerLibrary(localizer.Language);
     var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(tenant, AppBrand.Token + "Linux/" + version, authSession, () => localizer.Language) : null;
     IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
     IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
@@ -286,7 +288,9 @@ app.OnActivate += async (_, _) =>
             GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_LOW, () => { window.OpenNotifications(); return false; });
         }
     }
-    if (isDemo && automation == "search")
+    if (isDemo && automation == "search-empty")
+        navigator.Push(new Route.Search(new ViewerSearchQuery("Moonlght", "video", "video")));
+    else if (isDemo && automation == "search")
         navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
     else if (isDemo && automation == "explore") navigator.Push(new Route.Explore());
     else if (isDemo && automation == "channel") navigator.Push(new Route.Channel("demo-channel"));
@@ -338,7 +342,7 @@ app.OnActivate += async (_, _) =>
         await auth.SignInAsync();
         navigator.Push(new Route.Subscriptions());
     }
-    else if (isDemo && automation == "diagnostics") navigator.Push(new Route.Settings());
+    else if (isDemo && automation is "diagnostics" or "language") navigator.Push(new Route.Settings());
     else if (isDemo && (automation == "library" || automation == "library-duplicates"))
     {
         await auth.SignInAsync();

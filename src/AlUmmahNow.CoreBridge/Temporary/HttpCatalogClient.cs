@@ -130,7 +130,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 LikesCount = (long?)Num(e, "likesCount"),
                 CommentsCount = (long?)Num(e, "commentsCount"),
                 SharesCount = (long?)Num(e, "sharesCount"),
-                PublishedAt = Date(e, "publishedAt") ?? Date(e, "dateCreated"),
+                PublishedAt = Date(e, "publishedAt") ?? Date(e, "uploadedAt") ?? Date(e, "dateCreated") ?? Date(e, "createdAt"),
                 Category = Str(e, "category"),
                 IsLive = isLive,
                 IsFeatured = featured,

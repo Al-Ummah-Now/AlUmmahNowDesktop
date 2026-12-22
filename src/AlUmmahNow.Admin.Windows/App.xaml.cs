@@ -74,7 +74,11 @@ public sealed partial class App : Application
         if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang == "ar" ? "ar" : "en";
         if (DemoHooks.Theme is { Length: > 0 } theme) settings.Theme = theme == "dark" ? "dark" : "light";
         settings.Save(settingsPath);
-        var localizer = new Localizer(settings.Language, brand: brand);
+        var localizer = new Localizer(brand: brand)
+        {
+            PrimaryLanguage = () => global::Windows.System.UserProfile.GlobalizationPreferences.Languages.FirstOrDefault()
+        };
+        localizer.Language = localizer.ResolveLanguage(settings.Language);
 #if DEMO_HOOKS
         // A review frame uses only Settings controls. The real Admin window always excludes screen capture.
         if (demo && DemoHooks.Scene == "crash-settings")
@@ -106,7 +110,7 @@ public sealed partial class App : Application
             var auth = new CoreAdminAuth(new BrandTenant(brand, environment.Hosts), environment.AdminClientId, new DpapiSecureStore(Path.Combine(dataRoot, "secure")), new ShellBrowserLauncher(), passkeys);
             _auth = auth;
             var api = new AdminApiReviewService(environment.AdminApi, environment.VideosApi, auth.AccessTokenAsync, userAgent,
-                fallbackAccount: () => auth.UserId == null ? null : new StaffProfile(auth.UserId, auth.DisplayName, Array.Empty<string>()));
+                language: () => localizer.Language, fallbackAccount: () => auth.UserId == null ? null : new StaffProfile(auth.UserId, auth.DisplayName, Array.Empty<string>()));
             service = api;
             registry = api;
             ProtocolRegistration.EnsureRegistered();

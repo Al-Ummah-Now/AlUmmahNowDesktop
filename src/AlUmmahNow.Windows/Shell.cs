@@ -389,13 +389,10 @@ public sealed partial class Shell
         };
         actions.Children.Add(theme);
 
-        var language = new Button { Content = _localizer[_localizer.IsRtl ? "settings.language.en" : "settings.language.ar"] };
-        AutomationName(language, _localizer["settings.language"]);
+        var language = new Button { Content = _localizer["settings.language"] };
         language.Click += (_, _) =>
         {
-            _settings.Language = _localizer.IsRtl ? "en" : "ar";
-            _store.Save(_settings);
-            _localizer.Language = _settings.Language;
+            if (_navigator.Current is not Route.Settings) _navigator.Push(new Route.Settings());
         };
         actions.Children.Add(language);
         Grid.SetColumn(actions, 2);
@@ -445,13 +442,28 @@ public sealed partial class Shell
         return panel;
     }
 
-    /// <summary>Settings: Diagnostics, and the updates while the server's switch is on. Theme and language are in the header.</summary>
+    /// <summary>Settings: Diagnostics, and the updates while the server's switch is on. Language is the first setting.</summary>
     private FrameworkElement BuildSettings()
     {
         var title = new TextBlock { Text = _localizer["updates.settings"], FontSize = 26, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
         var column = new StackPanel { Spacing = 18, Padding = new Thickness(24, 18, 24, 24) };
         column.Children.Add(title);
+        var languages = new RadioButtons
+        {
+            Header = _localizer["settings.language"], ItemsSource = _localizer.LanguageLabels(),
+            SelectedIndex = AppLanguage.Index(_settings.Language)
+        };
+        languages.SelectionChanged += (_, _) =>
+        {
+            if (languages.SelectedIndex < 0) return;
+            var choice = AppLanguage.Choices[languages.SelectedIndex];
+            if (choice == _settings.Language) return;
+            _settings.Language = choice;
+            _store.Save(_settings);
+            _localizer.Language = _localizer.ResolveLanguage(choice);
+        };
+        column.Children.Add(languages);
         column.Children.Add(BuildCrashReports());
         column.Children.Add(BuildDiagnostics());
         var body = new StackPanel { Spacing = 14 };
@@ -590,15 +602,24 @@ public sealed partial class Shell
         // 16:9 at the card's width (the cards share the rail's width).
         panel.SizeChanged += (_, e) => image.Height = e.NewSize.Width * 9 / 16;
         if (!string.IsNullOrEmpty(card.ThumbnailUrl)) image.Source = new BitmapImage(new Uri(card.ThumbnailUrl));
-        panel.Children.Add(image);
+        var art = new Grid();
+        art.Children.Add(image);
+        if (card.Duration.Length > 0)
+            art.Children.Add(new Border
+            {
+                Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(215, 12, 24, 32), HighContrastRole.Window),
+                CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(5),
+                VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right,
+                Child = new TextBlock { Text = card.Duration, Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text) }
+            });
+        panel.Children.Add(art);
         panel.Children.Add(new TextBlock { Text = card.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        // Channel on one line, views · duration on the next, so a compact Arabic count never trims the duration.
         foreach (var text in new[] { card.Channel, card.Stats })
         {
             if (!string.IsNullOrEmpty(text)) panel.Children.Add(new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.7));
         }
         var button = new Button { Content = panel, Padding = new Thickness(6), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
-        AutomationName(button, card.Title);
+        AutomationName(button, _localizer.Join(card.Title, card.Channel, card.Stats, card.Duration));
         button.Click += (_, _) => Home.Open(card);
         return button;
     }
@@ -743,6 +764,7 @@ public sealed partial class Shell
             if (vm.Video?.ChannelId is { } channelId && SubscribeButton(channelId) is { } subscribe)
                 channelRow.Children.Add(subscribe);
             overlay.Children.Add(channelRow);
+            if (vm.Stats.Length > 0) overlay.Children.Add(new TextBlock { Text = vm.Stats, TextWrapping = TextWrapping.Wrap, Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text) });
             surface.Children.Add(overlay);
             element.Stretch = Stretch.UniformToFill;
             Microsoft.UI.Xaml.Input.TappedEventHandler toggle = (_, _) => vm.TogglePlay();
@@ -757,8 +779,11 @@ public sealed partial class Shell
         else
         {
             var title = new TextBlock { Text = vm.Title, FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
-            Grid.SetRow(title, 1);
-            grid.Children.Add(title);
+            var details = new StackPanel { Spacing = 4 };
+            details.Children.Add(title);
+            if (vm.Stats.Length > 0) details.Children.Add(new TextBlock { Text = vm.Stats }.Dim(0.75));
+            Grid.SetRow(details, 1);
+            grid.Children.Add(details);
             var channel = BuildWatchChannel(vm);
             Grid.SetRow(channel, 2);
             grid.Children.Add(channel);

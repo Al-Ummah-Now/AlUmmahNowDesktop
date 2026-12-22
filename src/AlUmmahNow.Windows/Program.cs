@@ -97,17 +97,19 @@ public sealed partial class App : Application
         }
         var store = new SettingsStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder, "settings.json"));
         var settings = store.Load();
-        if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = lang;
+        if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = DemoHooks.Automation == "language" ? AppLanguage.Device : lang;
         if (Enum.TryParse<ThemePreference>(DemoHooks.Theme, true, out var theme)) settings.Theme = theme;
         var automation = DemoHooks.Automation;
         if (DemoHooks.Demo && automation == "diagnostics")
             settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
         var exitAfter = DemoHooks.ExitAfter;
 
-        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var localizer = new Localizer { PrimaryLanguage = () => global::Windows.System.UserProfile.GlobalizationPreferences.Languages.FirstOrDefault() };
+        if (DemoHooks.Automation == "language" && DemoHooks.Demo) localizer.PrimaryLanguage = () => DemoHooks.Language;
+        localizer.Language = localizer.ResolveLanguage(settings.Language);
+        var http = new HttpClient(new ViewerLanguageHandler(localizer)) { Timeout = TimeSpan.FromSeconds(30) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd(AppBrand.Token + "Windows/0.1");
         // AUN_DEMO=1: fixture catalog for the store screenshots (no network, never in a normal launch).
-        var localizer = new Localizer(settings.Language);
         var navigator = new Navigator();
         var secureStore = new DpapiSecureStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder, "secure"));
         var demoAuth = DemoHooks.Auth();
@@ -117,12 +119,12 @@ public sealed partial class App : Application
                 if (settings.RenameAccount(oldId, newId)) store.Save(settings);
             });
         var auth = new AuthViewModel(authSession);
-        ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
+        ICatalogClient catalog = DemoHooks.Catalog(localizer.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
         // CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
         catalog = DemoHooks.WithFixtureMedia(catalog);
         auth.Restore();
         // AUN_DEMO_LIVE=1: fixture streams for review frames and the live scenarios (no network, never in a normal launch).
-        ILiveClient live = DemoHooks.Live(settings.Language) ?? new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
+        ILiveClient live = DemoHooks.Live(localizer.Language) ?? new HttpLiveClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
         var coreVersion = CoreRuntime.VersionOrNone();
         var ui = DispatcherQueue.GetForCurrentThread();
 #if UPDATE_TEST
@@ -145,7 +147,7 @@ public sealed partial class App : Application
         if (!DemoHooks.Demo)
             _telemetry = CoreTelemetryService.Start(tenant, AppBrand.Token + "Windows/" + version, version, localizer.Language,
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder, "telemetry.json"), settings.TelemetryEnabled);
-        var viewerDemo = DemoHooks.ViewerLibrary(settings.Language);
+        var viewerDemo = DemoHooks.ViewerLibrary(localizer.Language);
         var viewerCore = viewerDemo == null ? new CoreViewerDuplicatesHost(tenant, AppBrand.Token + "Windows/" + version, authSession, () => localizer.Language) : null;
         IViewerLibraryApi libraryApi = (IViewerLibraryApi?)viewerDemo ?? viewerCore!.LibraryApi;
         IDuplicatesApi duplicatesApi = (IDuplicatesApi?)viewerDemo ?? viewerCore!.DuplicatesApi;
@@ -173,6 +175,7 @@ public sealed partial class App : Application
         var closing = new CancellationTokenSource();
 
         var window = _window = new Window();
+        window.Activated += (_, _) => localizer.Language = localizer.ResolveLanguage(settings.Language);
         shell.ViewerWindow = window.AppWindow;
         IVideosProfileApi videosProfileApi = new HttpVideosProfileClient(http, environment.VideosApi, authSession);
 #if DEMO_HOOKS
@@ -334,7 +337,9 @@ public sealed partial class App : Application
                 ui.TryEnqueue(DispatcherQueuePriority.Low, shell.OpenNotifications);
             }
         }
-        if (DemoHooks.Demo && automation == "search")
+        if (DemoHooks.Demo && automation == "search-empty")
+            navigator.Push(new Route.Search(new ViewerSearchQuery("Moonlght", "video", "video")));
+        else if (DemoHooks.Demo && automation == "search")
             navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
         else if (DemoHooks.Demo && automation == "explore") navigator.Push(new Route.Explore());
         else if (DemoHooks.Demo && automation == "channel") navigator.Push(new Route.Channel("demo-channel"));
@@ -386,7 +391,7 @@ public sealed partial class App : Application
             await auth.SignInAsync();
             navigator.Push(new Route.Subscriptions());
         }
-        else if (DemoHooks.Demo && automation == "diagnostics") navigator.Push(new Route.Settings());
+        else if (DemoHooks.Demo && automation is "diagnostics" or "language") navigator.Push(new Route.Settings());
         else if (DemoHooks.Demo && (automation == "library" || automation == "library-duplicates"))
         {
             await auth.SignInAsync();

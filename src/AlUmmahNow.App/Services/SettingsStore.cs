@@ -15,7 +15,7 @@ namespace AlUmmahNow.App.Services
     {
         public bool SendCrashReports { get; set; } = true;
 
-    public string Language { get; set; } = "ar";
+        public string Language { get; set; } = I18n.AppLanguage.Device;
         public ThemePreference Theme { get; set; } = ThemePreference.Dark;
         public string? WatchFolder { get; set; }
 

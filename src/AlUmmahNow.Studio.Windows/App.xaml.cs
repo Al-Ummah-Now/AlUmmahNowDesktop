@@ -144,7 +144,9 @@ public sealed partial class App : Application
         // A forced theme is the one Settings shows as chosen.
         if (DemoHooks.Theme is "dark" or "light") settings.Theme = RequestedTheme == ApplicationTheme.Light ? ThemePreference.Light : ThemePreference.Dark;
         // The saved language (Settings), Arabic by default; CI and screenshots force one with AUN_LANG.
-        var localizer = new Localizer(DemoHooks.Language is { Length: > 0 } l ? l : settings.Language);
+        var localizer = new Localizer { PrimaryLanguage = () => global::Windows.System.UserProfile.GlobalizationPreferences.Languages.FirstOrDefault() };
+        if (DemoHooks.Demo && DemoHooks.Language is { Length: > 0 } demoLanguage) localizer.PrimaryLanguage = () => demoLanguage;
+        localizer.Language = DemoHooks.Language is { Length: > 0 } lang ? lang : localizer.ResolveLanguage(settings.Language);
         var userAgent = AppBrand.Token + "StudioWindows/" + version;
         // Demo mode and CI scenarios never report.
         if (!demo) _telemetry = CoreTelemetryService.Start(tenant, userAgent, version, localizer.Language, Path.Combine(dataRoot, "telemetry.json"), settings.TelemetryEnabled);
