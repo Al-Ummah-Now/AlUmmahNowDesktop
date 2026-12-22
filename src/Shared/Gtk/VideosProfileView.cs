@@ -147,7 +147,7 @@ internal sealed class VideosProfileView : IDisposable
             var label = _localizer["profile.create.displayNameLabel"];
             fieldLabel.SetText(label);
             entry.SetPlaceholderText(_localizer["profile.create.displayNamePlaceholder"]);
-            SetAccessibleLabel(entry, label);
+            AccessibleName.Set(entry, label);
             submitButton.SetLabel(_localizer[prompt.IsSubmitting ? "profile.create.saving" : "profile.create.submit"]);
             signOutButton.SetLabel(_localizer["auth.signOut"]);
             var interactive = !prompt.IsSubmitting && !prompt.IsCompleted;
@@ -210,14 +210,6 @@ internal sealed class VideosProfileView : IDisposable
         _dismissActive = CloseDialog;
         ApplyState();
         dialog.Present(_parent);
-    }
-
-    private static void SetAccessibleLabel(Gtk.Widget widget, string label)
-    {
-        var values = new[] { new GObject.Value(label) };
-        using var handle = GObject.Internal.ValueArray2OwnedHandle.Create(values);
-        Gtk.Internal.Accessible.UpdateProperty(widget.Handle.DangerousGetHandle(), 1, new[] { Gtk.AccessibleProperty.Label }, handle);
-        GC.KeepAlive(values);
     }
 
     public void Dispose()

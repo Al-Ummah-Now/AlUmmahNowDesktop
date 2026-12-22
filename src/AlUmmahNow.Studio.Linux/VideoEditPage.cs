@@ -929,14 +929,14 @@ public sealed class VideoEditPage
                 var makeDefault = Ui.Button(_l["studio.edit.subtitles.setDefault"], () => _ = s.SetDefaultAsync(track), "flat");
                 makeDefault.SetValign(Gtk.Align.Center);
                 makeDefault.SetSensitive(s.Busy == null);
-                Ui.SayButton(makeDefault, _l.Join(_l["studio.edit.subtitles.setDefault"], which));
+                Ui.Say(makeDefault, _l.Join(_l["studio.edit.subtitles.setDefault"], which));
                 row.Append(makeDefault);
             }
 
             var delete = Ui.Button(_l["studio.edit.subtitles.delete"], () => _ = s.DeleteAsync(track), "flat");
             delete.SetValign(Gtk.Align.Center);
             delete.SetSensitive(s.Busy == null);
-            Ui.SayButton(delete, _l.Join(_l["studio.edit.subtitles.delete"], which));
+            Ui.Say(delete, _l.Join(_l["studio.edit.subtitles.delete"], which));
             row.Append(delete);
             // Translate once a language, on its first track
             if (s.Translate.On && track.Status == SubtitleStatus.Active && s.Translate.Sources.Any(d => d.Language == track.Language)

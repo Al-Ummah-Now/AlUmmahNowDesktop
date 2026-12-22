@@ -1,6 +1,7 @@
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.Updates.Views;
 
 namespace AlUmmahNow.Notifications;
 
@@ -106,14 +107,6 @@ internal sealed class NotificationsView
         return label;
     }
 
-    private static void SetAccessibleName(Gtk.Widget widget, string name)
-    {
-        var values = new[] { new GObject.Value(name) };
-        using var handle = GObject.Internal.ValueArray2OwnedHandle.Create(values);
-        Gtk.Internal.Accessible.UpdateProperty(widget.Handle.DangerousGetHandle(), 1, new[] { Gtk.AccessibleProperty.Label }, handle);
-        GC.KeepAlive(values);
-    }
-
     private void Render()
     {
         var inbox = _notifications.Inbox;
@@ -127,7 +120,7 @@ internal sealed class NotificationsView
 
         _badge.SetLabel(inbox.BadgeText);
         _badge.SetVisible(inbox.HasBadge);
-        SetAccessibleName(Button, inbox.BellLabel);
+        AccessibleName.Set(Button, inbox.BellLabel);
         Button.SetTooltipText(_l["notifications.title"]);
         if (!_notifications.IsOpen) return;
 
@@ -174,14 +167,14 @@ internal sealed class NotificationsView
                 var accessibleName = inbox.AccessibleTitleFor(item);
                 if (item.ActionUrl is not { Length: > 0 })
                 {
-                    SetAccessibleName(title, accessibleName);
+                    AccessibleName.Set(title, accessibleName);
                     list.Append(row);
                     continue;
                 }
                 var button = Gtk.Button.New();
                 button.AddCssClass("notification-row");
                 button.SetChild(row);
-                SetAccessibleName(button, accessibleName);
+                AccessibleName.Set(button, accessibleName);
                 button.OnClicked += (_, _) =>
                 {
                     _ = _notifications.MarkReadAsync(item);

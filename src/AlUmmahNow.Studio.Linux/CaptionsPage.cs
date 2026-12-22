@@ -197,6 +197,7 @@ public sealed class CaptionsPage
             var modelId = model.Id;
             var removeName = _l.Format("studio.captions.device.removeModel", modelId);
             var remove = Ui.Named(Ui.Button(_l["studio.captions.device.remove"], () => _ = _vm.DeleteModelAsync(modelId), "flat"), removeName);
+            Ui.Say(remove, removeName);
             remove.SetSensitive(!busy);
             remove.SetValign(Gtk.Align.Center);
             row.Append(remove);

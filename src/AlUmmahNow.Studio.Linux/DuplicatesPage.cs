@@ -73,11 +73,10 @@ public sealed class DuplicatesPage
         topRow.Append(_lastScanned);
 
         _scanBtn = Ui.Button(l["duplicates.scanNow"], () => _ = _vm.StartScanAsync());
-        Ui.SayButton(_scanBtn, l["duplicates.scanNow"]);
         topRow.Append(_scanBtn);
 
         _bulkBtn = Ui.Button(l["duplicates.removeAllExact"], () => _ = _vm.OpenBulkPreviewAsync(), "destructive-action");
-        Ui.SayButton(_bulkBtn, l["duplicates.removeAllExact"]);
+        Ui.Say(_bulkBtn, l["duplicates.removeAllExact"]);
         topRow.Append(_bulkBtn);
         _page.Append(topRow);
 
@@ -87,7 +86,7 @@ public sealed class DuplicatesPage
         _page.Append(_error);
         _retryList = Ui.Button(l["duplicates.retry"], () => _ = _vm.Tab == DuplicatesTab.Trash ? _vm.LoadTrashAsync() : _vm.LoadGroupsAsync());
         _retryList.SetHalign(Gtk.Align.Start);
-        Ui.SayButton(_retryList, l["duplicates.retry"]);
+        Ui.Say(_retryList, l["duplicates.retry"]);
         _page.Append(_retryList);
 
         _page.Append(_bulkHost);
@@ -116,7 +115,7 @@ public sealed class DuplicatesPage
 
         _loadMore = Ui.Button(l["duplicates.loadMore"], () => _ = _vm.Tab == DuplicatesTab.Trash ? _vm.LoadTrashAsync(more: true) : _vm.LoadGroupsAsync(more: true));
         _loadMore.SetHalign(Gtk.Align.Center);
-        Ui.SayButton(_loadMore, l["duplicates.loadMore"]);
+        Ui.Say(_loadMore, l["duplicates.loadMore"]);
         _page.Append(_loadMore);
 
         _vm.PropertyChanged += (_, _) => ScheduleRender();
@@ -261,7 +260,7 @@ public sealed class DuplicatesPage
             if (_vm.CanRetryFailedJob)
             {
                 var retry = Ui.Button(_l["duplicates.retry"], () => _ = _vm.RetryFailedJobAsync());
-                Ui.SayButton(retry, _l["duplicates.retry"]);
+                Ui.Say(retry, _l["duplicates.retry"]);
                 row.Append(retry);
             }
             _jobsBox.Append(row);
@@ -298,11 +297,11 @@ public sealed class DuplicatesPage
 
         var footer = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         var cancel = Ui.Button(_l["common.cancel"], () => _vm.CloseBulkPreview());
-        Ui.SayButton(cancel, _l["common.cancel"]);
+        Ui.Say(cancel, _l["common.cancel"]);
         footer.Append(cancel);
         var confirm = Ui.Button(_l["duplicates.moveToTrash"], () => _ = _vm.ConfirmBulkRemoveAsync(), "destructive-action");
         confirm.SetSensitive(_vm.CanConfirmBulkRemove);
-        Ui.SayButton(confirm, _l["duplicates.moveToTrash"]);
+        Ui.Say(confirm, _l["duplicates.moveToTrash"]);
         footer.Append(confirm);
 
         _bulkHost.Append(Ui.Card(body, footer));
@@ -331,7 +330,7 @@ public sealed class DuplicatesPage
 
         var compare = Ui.Button(_l["duplicates.compareVideos"], () => _ = _vm.OpenGroupAsync(group.Id), "suggested-action");
         compare.SetValign(Gtk.Align.Center);
-        Ui.SayButton(compare, _l["duplicates.compareVideos"] + ": " + group.Keeper.TitleFor(_l.Language));
+        Ui.Say(compare, _l["duplicates.compareVideos"] + ": " + group.Keeper.TitleFor(_l.Language));
         row.Append(compare);
 
         return Ui.Card(row);
@@ -343,7 +342,7 @@ public sealed class DuplicatesPage
 
         var bar = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
         var back = Ui.Button(_l["duplicates.backToList"], () => _vm.CloseGroup(), "flat");
-        Ui.SayButton(back, _l["duplicates.backToList"]);
+        Ui.Say(back, _l["duplicates.backToList"]);
         bar.Append(back);
 
         bar.Append(ConfidenceChip(group.Confidence));
@@ -354,7 +353,7 @@ public sealed class DuplicatesPage
 
         var dismiss = Ui.Button(_l["duplicates.notDuplicates"], () => _ = _vm.DismissAsync());
         dismiss.SetSensitive(_vm.CanDismiss);
-        Ui.SayButton(dismiss, _l["duplicates.notDuplicates"]);
+        Ui.Say(dismiss, _l["duplicates.notDuplicates"]);
         bar.Append(dismiss);
 
         var removeLabel = _vm.SelectedRemoveCount > 0
@@ -362,7 +361,7 @@ public sealed class DuplicatesPage
             : _l["duplicates.moveToTrash"];
         var removeBtn = Ui.Button(removeLabel, () => _ = _vm.RemoveSelectedAsync(), "destructive-action");
         removeBtn.SetSensitive(_vm.CanRemoveSelected);
-        Ui.SayButton(removeBtn, _l["duplicates.moveToTrash"]);
+        Ui.Say(removeBtn, _l["duplicates.moveToTrash"]);
         bar.Append(removeBtn);
         box.Append(bar);
 
@@ -458,14 +457,14 @@ public sealed class DuplicatesPage
             if (isPinned && _vm.CanKeepOrDismiss)
             {
                 var clear = Ui.Button(_l["duplicates.clearPin"], () => _ = _vm.ClearPinAsync());
-                Ui.SayButton(clear, _l["duplicates.clearPin"]);
+                Ui.Say(clear, _l["duplicates.clearPin"]);
                 footer.Append(clear);
             }
         }
         else if (_vm.CanKeepOrDismiss)
         {
             var keep = Ui.Button(_l["duplicates.keepThisOne"], () => _ = _vm.KeepAsync(member.Id));
-            Ui.SayButton(keep, _l["duplicates.keepThisOne"] + ": " + member.TitleFor(_l.Language));
+            Ui.Say(keep, _l["duplicates.keepThisOne"] + ": " + member.TitleFor(_l.Language));
             footer.Append(keep);
         }
 
@@ -565,7 +564,7 @@ public sealed class DuplicatesPage
         var restore = Ui.Button(_l["duplicates.restore"], () => _ = _vm.RestoreAsync(item), "suggested-action");
         restore.SetValign(Gtk.Align.Center);
         restore.SetSensitive(item.CanRestore && _vm.RestoringVideoId == null);
-        Ui.SayButton(restore, _l["duplicates.restore"] + ": " + item.Video.TitleFor(_l.Language));
+        Ui.Say(restore, _l["duplicates.restore"] + ": " + item.Video.TitleFor(_l.Language));
         row.Append(restore);
 
         return Ui.Card(row);

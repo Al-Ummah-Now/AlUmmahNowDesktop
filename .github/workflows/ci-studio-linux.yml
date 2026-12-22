@@ -177,8 +177,7 @@ jobs:
             grep -P "^button\t\Q$r\E$" artifacts/studio/$f.pressed.atspi.txt
           done
           grep -P "^button\tUpload 3 videos$" artifacts/studio/upload-staged-en.atspi.txt
-          # Upload parity (§15). A GTK button is named by its own label, so the button's text and the row's label are
-          # checked apart.
+          # Upload parity (§15).
           for scene in upload-details upload-template upload-template-applied upload-options upload-transcribe upload-transcribing; do for lang in en ar; do
             grep -q "scene=$scene sceneOk=True .*RESULT PASS" artifacts/studio/$scene-$lang.log || { grep AUTOMATION artifacts/studio/$scene-$lang.log; exit 1; }
           done; done
@@ -215,9 +214,9 @@ jobs:
           grep -P "^label\t.*في انتظار البدء$" artifacts/studio/captions-ar-dark.atspi.txt
           # Captions (§16): installed whisper model row and its Remove button in both languages.
           grep -P "^label\t.*base-q5_1" artifacts/studio/captions-en-dark.atspi.txt
-          grep -P "^button\tRemove$" artifacts/studio/captions-en-dark.atspi.txt
+          grep -P "^button\tRemove base-q5_1$" artifacts/studio/captions-en-dark.atspi.txt
           grep -P "^label\t.*base-q5_1" artifacts/studio/captions-ar-dark.atspi.txt
-          grep -P "^button\tإزالة$" artifacts/studio/captions-ar-dark.atspi.txt
+          grep -P "^button\tإزالة base-q5_1$" artifacts/studio/captions-ar-dark.atspi.txt
           # Encode (§16): Add file button on the Encode page in both languages.
           grep -P "^button\tAdd file…$" artifacts/studio/encode-en.atspi.txt
           grep -P "^button\tإضافة ملف…$" artifacts/studio/encode-ar.atspi.txt
@@ -252,15 +251,19 @@ jobs:
           grep -P "^button\tإضافة تحويل$" artifacts/studio/site-seo-ar.atspi.txt
           grep -P "^button\tCreate page$" artifacts/studio/site-pages-en.atspi.txt
           grep -P "^button\tإنشاء الصفحة$" artifacts/studio/site-pages-ar.atspi.txt
-          # GTK4 names a labelled button by its own label (LABELLED_BY), so the row's title and the button are checked apart
           grep -P "^label\t/about-us/$" artifacts/studio/site-pages-en.atspi.txt
-          grep -P "^button\tEdit$" artifacts/studio/site-pages-en.atspi.txt
+          grep -P "^button\tEdit About us$" artifacts/studio/site-pages-en.atspi.txt
+          grep -P "^button\tتعديل من نحن$" artifacts/studio/site-pages-ar.atspi.txt
+          grep -P "^button\tMove up: Home$" artifacts/studio/site-menu-en.atspi.txt
+          grep -P "^button\tنقل لأعلى: الرئيسية$" artifacts/studio/site-menu-ar.atspi.txt
           grep -P "^button\tCheck now$" artifacts/studio/site-domains-en.atspi.txt
           grep -P "^button\tتحقق الآن$" artifacts/studio/site-domains-ar.atspi.txt
           grep -P "^label\twww.noor-demo.qa-sites.alummahnow.com$" artifacts/studio/site-domains-en.atspi.txt
-          grep -P "^button\tRemove$" artifacts/studio/site-domains-en.atspi.txt
+          grep -P "^button\tRemove www.noor-demo.qa-sites.alummahnow.com$" artifacts/studio/site-domains-en.atspi.txt
+          grep -P "^button\tCopy Name www.noor-demo.qa-sites.alummahnow.com$" artifacts/studio/site-domains-en.atspi.txt
           grep -P "^label\twww.noor-demo.qa-sites.alummahnow.com$" artifacts/studio/site-domains-ar.atspi.txt
-          grep -P "^button\tإزالة$" artifacts/studio/site-domains-ar.atspi.txt
+          grep -P "^button\tإزالة www.noor-demo.qa-sites.alummahnow.com$" artifacts/studio/site-domains-ar.atspi.txt
+          grep -P "^button\tنسخ الاسم www.noor-demo.qa-sites.alummahnow.com$" artifacts/studio/site-domains-ar.atspi.txt
           grep -P "^button\tSave page$" artifacts/studio/site-page-en.atspi.txt
           grep -P "^button\tحفظ الصفحة$" artifacts/studio/site-page-ar.atspi.txt
           grep -P "^button\tBack to draft$" artifacts/studio/site-page-en.atspi.txt
@@ -270,15 +273,21 @@ jobs:
           grep -P "^button\tحفظ ونشر$" artifacts/studio/captions-editor-ar-dark.atspi.txt
           grep -P "^button\tExport CSV$" artifacts/studio/reports-video-en-dark.atspi.txt
           grep -P "^button\tSave brand kit$" artifacts/studio/brand-en-dark.atspi.txt
+          # A button in a row says which one it is for, not only the word it shows (AccessibleName.cs).
+          for s in general-LANG-dark permissions-LANG-dark site-pages-LANG site-domains-LANG site-page-LANG; do
+            ! grep -HP "^button\t(Edit|Delete|Remove|Remove block|Cancel|Copy|Move up|Move down|Restore)$" artifacts/studio/${s/LANG/en}.atspi.txt || exit 1
+            ! grep -HP "^button\t(تعديل|حذف|إزالة|إزالة الكتلة|إلغاء|نسخ|نقل لأعلى|نقل لأسفل|استعادة)$" artifacts/studio/${s/LANG/ar}.atspi.txt || exit 1
+          done
           # Settings (§14): named controls on General and Permissions, in both languages.
           grep -P "^button\tMove channel$" artifacts/studio/general-en-dark.atspi.txt
           grep -P "^button\tنقل القناة$" artifacts/studio/general-ar-dark.atspi.txt
           grep -P "^button\tCreate New Template$" artifacts/studio/general-en-dark.atspi.txt
-          # GTK4 names a labelled button by its own label (LABELLED_BY), so a row's title and its button are checked apart
           grep -P "^label\tFriday khutbah$" artifacts/studio/general-en-dark.atspi.txt
-          grep -P "^button\tEdit$" artifacts/studio/general-en-dark.atspi.txt
+          grep -P "^button\tEdit Friday khutbah$" artifacts/studio/general-en-dark.atspi.txt
+          grep -P "^button\tDelete Friday khutbah$" artifacts/studio/general-en-dark.atspi.txt
           grep -P "^label\tخطبة الجمعة$" artifacts/studio/general-ar-dark.atspi.txt
-          grep -P "^button\tتعديل$" artifacts/studio/general-ar-dark.atspi.txt
+          grep -P "^button\tتعديل خطبة الجمعة$" artifacts/studio/general-ar-dark.atspi.txt
+          grep -P "^button\tحذف خطبة الجمعة$" artifacts/studio/general-ar-dark.atspi.txt
           grep -P "^button\tDelete channel$" artifacts/studio/general-en-dark.atspi.txt
           grep -P "^button\tSend offer$" artifacts/studio/general-move-en.atspi.txt
           grep -P "^button\tإرسال العرض$" artifacts/studio/general-move-ar.atspi.txt
@@ -286,11 +295,14 @@ jobs:
           grep "Offer sent" artifacts/studio/general-offer-en.atspi.txt
           grep -P "^button\tSave$" artifacts/studio/general-template-en.atspi.txt
           grep -P "^label\tYusuf Ahmed$" artifacts/studio/permissions-en-dark.atspi.txt
-          grep -P "^button\tRemove$" artifacts/studio/permissions-en-dark.atspi.txt
+          grep -P "^button\tRemove Yusuf Ahmed$" artifacts/studio/permissions-en-dark.atspi.txt
+          grep -P "^choice\tChange role for Yusuf Ahmed\tEditor$" artifacts/studio/permissions-en-dark.atspi.txt
           grep -P "^label\tيوسف أحمد$" artifacts/studio/permissions-ar-dark.atspi.txt
-          grep -P "^button\tإزالة$" artifacts/studio/permissions-ar-dark.atspi.txt
+          grep -P "^button\tإزالة يوسف أحمد$" artifacts/studio/permissions-ar-dark.atspi.txt
+          grep -P "^choice\tتغيير دور يوسف أحمد\tمحرر$" artifacts/studio/permissions-ar-dark.atspi.txt
           grep -P "^label\tIbrahim Khalil$" artifacts/studio/permissions-en-dark.atspi.txt
-          grep -P "^button\tCancel$" artifacts/studio/permissions-en-dark.atspi.txt
+          grep -P "^button\tCancel the invitation for Ibrahim Khalil$" artifacts/studio/permissions-en-dark.atspi.txt
+          grep -P "^button\tإلغاء دعوة إبراهيم خليل$" artifacts/studio/permissions-ar-dark.atspi.txt
           grep -P "^button\tSend invitation$" artifacts/studio/permissions-en-dark.atspi.txt
           grep -P "^button\tShow more$" artifacts/studio/permissions-activity-en.atspi.txt
           grep -P "^button\tعرض المزيد$" artifacts/studio/permissions-activity-ar.atspi.txt

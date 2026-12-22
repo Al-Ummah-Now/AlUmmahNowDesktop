@@ -1,3 +1,5 @@
+using AlUmmahNow.Updates.Views;
+
 namespace AlUmmahNow.Studio.Linux;
 
 /// <summary>Small GTK helpers shared by the pages.</summary>
@@ -80,20 +82,20 @@ public static class Ui
             if (link() is not { } url) return;
             Copy(url);
             button!.SetLabel(l["studio.share.copied"]);
-            SayButton(button, l["studio.share.copied"]);
+            Say(button, l["studio.share.copied"]);
             if (pending != 0) GLib.Functions.SourceRemove(pending);
             pending = GLib.Functions.TimeoutAdd(0, 2500, () =>
             {
                 pending = 0;
                 button.SetLabel(l["studio.share"]);
-                SayButton(button, name ?? l["studio.share"]);
+                Say(button, name ?? l["studio.share"]);
                 return false;
             });
         });
         if (name != null)
         {
             Named(button, name);
-            SayButton(button, name);
+            Say(button, name);
         }
 
         return button;
@@ -290,33 +292,15 @@ public static class Ui
         while (box.GetFirstChild() is { } child) box.Remove(child);
     }
 
-    /// <summary>Tooltip with the full action ("Edit <title>"); the control's own label is what screen readers announce.</summary>
+    /// <summary>Tooltip with the full action ("Edit <title>"); screen readers read it after the control's name (<see cref="Say"/> sets that).</summary>
     public static T Named<T>(T widget, string name) where T : Gtk.Widget
     {
         widget.SetTooltipText(name);
         return widget;
     }
 
-    /// <summary>What a screen reader calls the control, where its text alone does not say it ("22").</summary>
-    public static void Say(Gtk.Widget widget, string name)
-    {
-        var values = new[] { new GObject.Value(name) };
-        using var handle = GObject.Internal.ValueArray2OwnedHandle.Create(values);
-        Gtk.Internal.Accessible.UpdateProperty(widget.Handle.DangerousGetHandle(), 1, new[] { Gtk.AccessibleProperty.Label }, handle);
-        GC.KeepAlive(values);
-    }
-
-    /// <summary>
-    /// What a screen reader calls a button that shows text ("Upload again" → "Upload talk.mp4 again"). GtkButton names
-    /// itself after its own label through a labelled-by relation, and labelled-by comes before the label property in
-    /// GTK's name computation (gtkatcontext.c, step 2.B before 2.C), so <see cref="Say"/> alone is not heard on it.
-    /// The relation is dropped first; GtkButton only adds it when it first makes its label.
-    /// </summary>
-    public static void SayButton(Gtk.Button button, string name)
-    {
-        Gtk.Internal.Accessible.ResetRelation(button.Handle.DangerousGetHandle(), Gtk.AccessibleRelation.LabelledBy);
-        Say(button, name);
-    }
+    /// <summary>What a screen reader calls the control, where its text alone does not say it ("22", or a row's "Remove").</summary>
+    public static void Say(Gtk.Widget widget, string name) => AccessibleName.Set(widget, name);
 
     /// <summary>The same, with the label above the control (narrow cards).</summary>
     public static Gtk.Box LabelledAbove(string text, Gtk.Widget control)

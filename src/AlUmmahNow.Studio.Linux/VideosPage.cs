@@ -591,7 +591,7 @@ public sealed class VideosPage
         b.SetChild(row);
         b.AddCssClass("flat");
         // A screen reader hears the chosen one as chosen
-        Ui.SayButton(b, chosen ? _l.Format("studio.videos.filters.chip", text, "✓") : text);
+        Ui.Say(b, chosen ? _l.Format("studio.videos.filters.chip", text, "✓") : text);
         b.OnClicked += (_, _) =>
         {
             close?.Popdown();

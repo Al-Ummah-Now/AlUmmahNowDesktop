@@ -2,6 +2,7 @@ using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Identity;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.Updates.Views;
 
 namespace AlUmmahNow.Linux;
 
@@ -54,7 +55,7 @@ public sealed partial class MainWindow
         button.AddCssClass("circular");
         button.SetPopover(popover);
         button.SetTooltipText(current.AccessibleName);
-        SayName(button, _identity.CurrentName);
+        AccessibleName.Set(button, _identity.CurrentName);
         if (DemoHooks.Automation is "act-as-menu" or "accounts-menu") button.OnMap += (_, _) => button.Popup();
         return button;
     }
@@ -114,7 +115,7 @@ public sealed partial class MainWindow
         var button = Gtk.Button.New();
         button.SetChild(line);
         button.AddCssClass("flat");
-        SayName(button, accessibleName);
+        AccessibleName.Set(button, accessibleName);
         button.OnClicked += (_, _) =>
         {
             popover.Popdown();
@@ -143,13 +144,13 @@ public sealed partial class MainWindow
         avatar.SetValign(Gtk.Align.Center);
         avatar.SetTooltipText(current.AccessibleName);
         avatar.AccessibleRole = Gtk.AccessibleRole.Img;
-        SayName(avatar, _identity.CurrentName);
+        AccessibleName.Set(avatar, _identity.CurrentName);
         row.Append(avatar);
         var text = Gtk.Entry.New();
         text.SetPlaceholderText(_localizer["viewer.comment.placeholder"]);
         text.SetMaxLength(2000);
         text.SetHexpand(true);
-        SayName(text, _localizer["viewer.comment.placeholder"]);
+        AccessibleName.Set(text, _localizer["viewer.comment.placeholder"]);
         row.Append(text);
         var post = Gtk.Button.NewWithLabel(_localizer["viewer.comment.post"]);
         post.AddCssClass("suggested-action");
@@ -182,14 +183,5 @@ public sealed partial class MainWindow
                 post.SetSensitive(text.GetText().Trim().Length > 0);
             }
         }
-    }
-
-    /// <summary>What a screen reader calls the control, where its text alone does not say it.</summary>
-    private static void SayName(Gtk.Widget widget, string name)
-    {
-        var values = new[] { new GObject.Value(name) };
-        using var handle = GObject.Internal.ValueArray2OwnedHandle.Create(values);
-        Gtk.Internal.Accessible.UpdateProperty(widget.Handle.DangerousGetHandle(), 1, new[] { Gtk.AccessibleProperty.Label }, handle);
-        GC.KeepAlive(values);
     }
 }

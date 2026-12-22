@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Prints what a Linux screen reader sees: role and name of every element of one app (AT-SPI).
 Usage: atspi-dump.py <app-name> <output-file> [name of a control to press afterwards]
-What opens and closes has one more line: expandable, collapsed or expanded, its name.
+What opens and closes has one more line: expandable, collapsed or expanded, its name. A drop-down with a
+description (the item chosen in it, AccessibleName.cs) has one: choice, its name, the item.
 The app matches by name, also "dotnet" (a framework-dependent launch registers as the host) and
 "Al Ummah Now". With no match, every registered app name is written instead, to debug."""
 import sys
@@ -27,6 +28,8 @@ def walk(node, depth):
         states = node.getState()
         if states.contains(pyatspi.STATE_EXPANDABLE):
             lines.append("expandable\t" + ("expanded" if states.contains(pyatspi.STATE_EXPANDED) else "collapsed") + f"\t{name}")
+        if role == "combo box" and node.description:
+            lines.append(f"choice\t{name}\t{node.description}")
         if name == press and "button" in role:
             pressed.append(node)
     for i in range(node.childCount):
