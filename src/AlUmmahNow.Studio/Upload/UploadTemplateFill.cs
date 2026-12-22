@@ -31,7 +31,7 @@ public sealed class TemplateValues
 
 /// <summary>
 /// The web's template variables (lib/upload/template-variables.ts processTemplateVariables), filled the same way: dates and
-/// numbers in English with 0–9 (the template text is the creator's own), the same simple Hijri approximation, and plain text
+/// numbers in English with 0–9 (the template text is the creator's own), the Umm al-Qura date of the same day, and plain text
 /// replacement (a value with <c>$1</c> or <c>$$</c> goes in as typed). Two differences: a weekday, a month and the channel's
 /// name are in the language of the field they fill, and a variable with nothing to fill in (a channel without a name, an
 /// input left empty) takes one of the spaces around it with it, so no double space is left.
@@ -39,6 +39,7 @@ public sealed class TemplateValues
 public static class UploadTemplateFill
 {
     private static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
+    private static readonly UmAlQuraCalendar UmmAlQura = new();
     private static readonly Localizer English = new("en");
     private static readonly Localizer Arabic = new("ar");
 
@@ -52,7 +53,7 @@ public static class UploadTemplateFill
     public static TemplateValues Apply(UploadTemplate template, TemplateContext context, DateTime now)
     {
         string Input(string key) => context.Inputs.TryGetValue(key, out var v) ? v.Trim() : "";
-        var hijriYear = now.Year - 579;
+        var hijri = HijriDateOf(now);
         var date = now.ToString("M/d/yyyy", En);
         var variables = new (string Token, string Value)[]
         {
@@ -64,8 +65,8 @@ public static class UploadTemplateFill
             ("{{month}}", now.Month.ToString("00", CultureInfo.InvariantCulture)),
             ("{{day}}", now.Day.ToString("00", CultureInfo.InvariantCulture)),
             ("{{weekday}}", ""),
-            ("{{hijri_date}}", $"{now.Day.ToString(CultureInfo.InvariantCulture)}/{now.Month.ToString(CultureInfo.InvariantCulture)}/{hijriYear.ToString(CultureInfo.InvariantCulture)}"),
-            ("{{hijri_year}}", hijriYear.ToString(CultureInfo.InvariantCulture)),
+            ("{{hijri_date}}", hijri is { } h ? string.Create(CultureInfo.InvariantCulture, $"{h.Day}/{h.Month}/{h.Year}") : ""),
+            ("{{hijri_year}}", hijri?.Year.ToString(CultureInfo.InvariantCulture) ?? ""),
             ("{{hijri_month}}", ""),
             ("{{islamic_month}}", ""),
             ("{{episode}}", Input("episode")),
@@ -90,7 +91,7 @@ public static class UploadTemplateFill
                 var value = token switch
                 {
                     "{{weekday}}" => locale.Weekday(now.DayOfWeek),
-                    "{{hijri_month}}" or "{{islamic_month}}" => locale.HijriMonth(now.Month),
+                    "{{hijri_month}}" or "{{islamic_month}}" => hijri is { } day ? locale.HijriMonth(day.Month) : "",
                     "{{channel_name}}" => LocalizedTitle.Pick(context.ChannelName, context.ChannelNameLocalized, locale.Language),
                     _ => sharedValue,
                 };
@@ -112,6 +113,12 @@ public static class UploadTemplateFill
             Language = template.Language,
         };
     }
+
+    /// <summary>The Hijri date of a local day, or null outside the calendar's table (1318 to 1500 AH).</summary>
+    private static (int Day, int Month, int Year)? HijriDateOf(DateTime day) =>
+        day < UmmAlQura.MinSupportedDateTime || day > UmmAlQura.MaxSupportedDateTime
+            ? null
+            : (UmmAlQura.GetDayOfMonth(day), UmmAlQura.GetMonth(day), UmmAlQura.GetYear(day));
 
     /// <summary>
     /// Removes an empty variable and the spaces beside it, keeping one between two words: "at {{x}} on" is "at on",
