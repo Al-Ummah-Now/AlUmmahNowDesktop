@@ -71,6 +71,16 @@ def stack():
     return handles[::-1]
 
 
+def minimize_consoles():
+    # Keep the runner's own log out of the recording on this dedicated desktop.
+    for hwnd in stack():
+        name = c.create_unicode_buffer(128)
+        user.GetClassNameW(hwnd, name, len(name))
+        if name.value in ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"):
+            user.ShowWindow(hwnd, 6)
+    sleep(.5)
+
+
 def bounds(hwnd):
     r = w.RECT()
     if not user.GetWindowRect(hwnd, c.byref(r)):

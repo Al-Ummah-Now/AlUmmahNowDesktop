@@ -328,6 +328,8 @@ def run():
         os.environ.update(AUN_DEMO="1", AUN_DEMO_AUTH="in", AUN_DEMO_LIVE="off", AUN_THEME="light",
                           AUN_FIXTURE_MEDIA=tmp, AUN_DEMO_THUMBS=str(Path("tests/fixtures/viewer-thumbs").resolve()),
                           AUN_WINDOW_SIZE="1280x800", AUN_EXIT_AFTER="0")
+        if windows:
+            desktop.minimize_consoles()
         recorder = sp.Popen(["ffmpeg", "-y", "-loglevel", "error", *desktop.capture,
                              "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
                              "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(movie)], stdin=sp.PIPE)
