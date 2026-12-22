@@ -52,6 +52,28 @@ public class ViewerPresentationTests
         Assert.Equal("ar", l.ResolveLanguage(store.Load().Language));
     }
 
+    [Fact]
+    public async Task Requests_use_the_resolved_language_after_switching()
+    {
+        var l = new Localizer("en") { PrimaryLanguage = () => "ar-EG" };
+        using var http = new HttpClient(new ViewerLanguageHandler(l, new LocaleHandler()));
+        foreach (var choice in new[] { AppLanguage.Device, "en", "ar" })
+        {
+            l.Language = l.ResolveLanguage(choice);
+            Assert.Equal(l.Language, await http.GetStringAsync("https://site.test"));
+        }
+    }
+
+    private sealed class LocaleHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var locale = Assert.Single(request.Headers.GetValues("X-App-Locale"));
+            Assert.Equal(locale, Assert.Single(request.Headers.AcceptLanguage).Value);
+            return Task.FromResult(new HttpResponseMessage { Content = new StringContent(locale) });
+        }
+    }
+
     [Theory]
     [InlineData("en", "3d ago", "1.2K views", "0 views")]
     [InlineData("ar", "منذ ٣ أيام", "١٫٢ ألف مشاهدة", "لا مشاهدات")]

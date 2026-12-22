@@ -99,9 +99,9 @@ namespace AlUmmahNow.App.ViewModels
         public string CardMetadata(ViewerSearchItem item) => item.Type == "video"
             ? VideoCardViewModel.Metadata(_localizer, item.Views, item.PublishedAt)
             : _localizer.JoinWrapped(
-            item.Count is { } count ? _localizer.CountNoun(count, item.Type == "channel" ? "viewer.card.subscribers" : "viewer.card.videos") : null,
-            item.Views is { } views && (views > 0 || item.Type == "live") ? _localizer.Views(views, spellOutMillion: true) : null,
-            item.PublishedAt is { } published ? _localizer.RelativeTime(published, AlUmmahNow.App.Demo.DemoClock.Now) : null);
+                item.Count is { } count ? _localizer.CountNoun(count, item.Type == "channel" ? "viewer.card.subscribers" : "viewer.card.videos") : null,
+                item.Views is { } views && (views > 0 || item.Type == "live") ? _localizer.Views(views, spellOutMillion: true) : null,
+                item.PublishedAt is { } published ? _localizer.RelativeTime(published, Demo.DemoClock.Now) : null);
 
         public bool CanAdvance(Route.PlaybackQueue queue) => queue.Index + 1 < queue.Items.Count
             || queue.Cursor != null || queue.IsShorts;
