@@ -320,6 +320,7 @@ def trial():
     check("end", ended and ended[1] == 16 and ended[0] >= 15 and find("button", "player.play"),
           f"clock={ended} windows={desktop.windows(viewer.pid)}")
     shot("ended")
+    sleep(1.2)  # Leave the restored watch page visible in the recording.
 
 
 def run():
