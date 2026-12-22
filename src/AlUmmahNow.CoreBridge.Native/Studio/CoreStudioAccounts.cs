@@ -18,7 +18,11 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
     /// <summary>The client's registered loopback redirect (no port): what a passkey code is exchanged with.</summary>
     public const string PasskeyRedirect = "http://127.0.0.1" + LoopbackRedirect.CallbackPath;
 
+    /// <summary>A silent sign-in shows no form: the browser comes straight back, or something stopped it.</summary>
+    private static readonly TimeSpan SilentTimeout = TimeSpan.FromSeconds(60);
+
     private readonly IBrowserLauncher _browser;
+    private readonly Uri _issuer;
     private readonly PasskeyFlows? _passkeys;
     private readonly string _successMessage;
     private readonly TimeSpan _signInTimeout;
@@ -29,6 +33,7 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
     public CoreStudioAccounts(BrandTenant tenant, string clientId, ISecureStore store, IBrowserLauncher browser, string successMessage, TimeSpan? signInTimeout = null, PasskeyFlows? passkeys = null)
     {
         _browser = browser;
+        _issuer = tenant.AuthIssuer;
         _passkeys = passkeys;
         _successMessage = successMessage;
         _signInTimeout = signInTimeout ?? TimeSpan.FromMinutes(5);
@@ -146,18 +151,28 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
     public Task<bool> SignInAgainAsync(CancellationToken cancellationToken = default) =>
         Active?.UserId is { } userId ? ReSignInAsync(userId, cancellationToken) : Task.FromResult(false);
 
-    /// <summary>A fresh browser sign-in of the same account (step-up). False when cancelled or another account signed in.</summary>
-    private async Task<bool> ReSignInAsync(string userId, CancellationToken cancellationToken)
+    /// <summary>
+    /// After a rejected refresh: <c>prompt=none</c> in the browser, which never shows the form. True when the browser is
+    /// still signed in as <paramref name="userId"/>; false (login_required, or another account) leaves it to sign in again.
+    /// </summary>
+    public Task<bool> ReauthorizeAsync(string userId, CancellationToken cancellationToken = default) =>
+        ReSignInAsync(userId, new LoginPrompt.Silent(), cancellationToken);
+
+    /// <summary>A fresh browser sign-in of the same account. False when cancelled or another account signed in.</summary>
+    internal Task<bool> ReSignInAsync(string userId, CancellationToken cancellationToken) =>
+        ReSignInAsync(userId, new LoginPrompt.Login(), cancellationToken);
+
+    private async Task<bool> ReSignInAsync(string userId, LoginPrompt prompt, CancellationToken cancellationToken)
     {
         var known = Accounts.Select(a => a.UserId).ToHashSet();
         AccountInfo info;
         try
         {
-            info = await BrowserSignInAsync(new LoginPrompt.Login(), cancellationToken).ConfigureAwait(false);
+            info = await BrowserSignInAsync(prompt, cancellationToken).ConfigureAwait(false);
         }
         catch (AuthFailedException ex)
         {
-            Logger.Warn("re-sign-in for passkey did not finish", ex);
+            Logger.Warn("signing the same account in again did not finish", ex);
             return false;
         }
 
@@ -179,7 +194,7 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
     private async Task<AccountInfo> BrowserSignInAsync(LoginPrompt prompt, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(_signInTimeout);
+        timeout.CancelAfter(prompt is LoginPrompt.Silent && SilentTimeout < _signInTimeout ? SilentTimeout : _signInTimeout);
         using var loopback = new LoopbackRedirect(_successMessage);
         try
         {
@@ -214,6 +229,8 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
         await Manager.SignOutAndRevoke(userId).ConfigureAwait(false);
         Reload();
         Raise();
+        // The last account: end the browser's session too, and with it every web app's (single sign-out)
+        if (Accounts.Count == 0) _browser.Open(new Uri(_issuer, "/logout"));
     }
 
     public void SetActiveChannel(string? channelId)

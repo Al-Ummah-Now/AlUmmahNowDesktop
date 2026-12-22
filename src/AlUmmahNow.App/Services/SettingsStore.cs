@@ -33,6 +33,15 @@ namespace AlUmmahNow.App.Services
         /// <summary>Viewer Act as: the channel each account acts as (user id → channel id). Absent means the person.</summary>
         public Dictionary<string, string>? ActingChannels { get; set; }
 
+        /// <summary>The same person under another id: their acting channel goes with them.</summary>
+        public bool RenameAccount(string oldId, string newId)
+        {
+            if (oldId == newId || ActingChannels == null || !ActingChannels.TryGetValue(oldId, out var channel)) return false;
+            ActingChannels.Remove(oldId);
+            ActingChannels[newId] = channel;
+            return true;
+        }
+
         /// <summary>Send usage diagnostics. Off until the person turns it on.</summary>
         public bool TelemetryEnabled { get; set; }
 

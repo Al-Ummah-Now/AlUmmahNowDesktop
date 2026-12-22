@@ -25,6 +25,7 @@ namespace AlUmmahNow.App.ViewModels
         private readonly SettingsStore _store;
         private readonly Localizer _localizer;
         private int _generation;
+        private string? _subject;
 
         public ViewerIdentityViewModel(AuthViewModel auth, AppSettings settings, SettingsStore store, Localizer localizer)
         {
@@ -70,6 +71,13 @@ namespace AlUmmahNow.App.ViewModels
             }
         }
 
+        /// <summary>The other people signed in on this device: picking one switches to them.</summary>
+        public IReadOnlyList<IdentityRow> OtherAccounts =>
+            IdentityMenu.Accounts(_auth.Accounts.Where(a => a.UserId != _auth.Subject).ToList(), null, a => AccountName.Label(a.DisplayName, a.Email, a.UserId), Text, _localizer.Separator);
+
+        /// <summary>"Sign out", with the name when others stay signed in.</summary>
+        public string SignOutText => OtherAccounts.Count == 0 ? _localizer["auth.signOut"] : _localizer.Format("studio.shell.signOutOf", Localizer.Isolate(PersonName));
+
         /// <summary>The row the account button and every action avatar show; null when signed out.</summary>
         public IdentityRow? Current => Rows.FirstOrDefault(r => r.IsActive);
 
@@ -95,6 +103,16 @@ namespace AlUmmahNow.App.ViewModels
         {
             var generation = Interlocked.Increment(ref _generation);
             var subject = _auth.IsSignedIn ? _auth.Subject : null;
+            if (subject != _subject && _subject != null)
+            {
+                // Never one account's name or channel with another's token, not even while the new ones load
+                Person = null;
+                Channels = Array.Empty<StudioChannel>();
+                ActiveChannel = null;
+                Changed?.Invoke(this, EventArgs.Empty);
+            }
+
+            _subject = subject;
             if (subject == null || Client is not { } client)
             {
                 Person = null;

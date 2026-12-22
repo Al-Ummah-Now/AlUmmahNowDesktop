@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using AlUmmahNow.CoreBridge.Studio;
 
 namespace AlUmmahNow.CoreBridge
 {
@@ -30,7 +32,7 @@ namespace AlUmmahNow.CoreBridge
         public AuthFailedException(string message, Exception? inner = null) : base(message, inner) { }
     }
 
-    /// <summary>Sign-in and tokens. Backed by aun-auth once AlUmmahNowCore exposes it.</summary>
+    /// <summary>Sign-in and tokens of the account in use.</summary>
     public interface IAuthSession
     {
         event EventHandler? AccountChanged;
@@ -48,6 +50,21 @@ namespace AlUmmahNow.CoreBridge
         Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default);
 
         void SignOut();
+    }
+
+    /// <summary>A session over every account signed in on this device; <see cref="IAuthSession.Account"/> is the active one.</summary>
+    public interface IMultiAccountSession : IAuthSession
+    {
+        IReadOnlyList<StudioAccount> Accounts { get; }
+
+        /// <summary>The account in use, also while it has to sign in again (<see cref="IAuthSession.Account"/> is null then).</summary>
+        string? ActiveUserId { get; }
+
+        /// <summary>Always the sign-in form, to add another account.</summary>
+        Task AddAccountAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>Uses another account; one whose session was rejected signs in again first, without the form if the browser allows it.</summary>
+        Task SwitchAsync(string userId, CancellationToken cancellationToken = default);
     }
 
     /// <summary>OS-owned secret storage. Same shape as the core's SecureStorage adapter.</summary>

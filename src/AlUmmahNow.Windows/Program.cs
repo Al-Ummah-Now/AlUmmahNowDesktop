@@ -10,6 +10,7 @@ using AlUmmahNow.CoreBridge.Duplicates;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.CoreBridge.Native.Duplicates;
+using AlUmmahNow.CoreBridge.Native.Studio;
 using AlUmmahNow.CoreBridge.Temporary;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Windowing;
@@ -110,8 +111,11 @@ public sealed partial class App : Application
         var navigator = new Navigator();
         var secureStore = new DpapiSecureStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.WindowsViewerFolder, "secure"));
         var demoAuth = DemoHooks.Auth();
-        IAuthSession authSession = demoAuth
-            ?? new PkceAuthSession(http, environment.AuthIssuer, environment.ViewerClientId, secureStore, new ShellBrowserLauncher(), localizer["auth.browser.done"]);
+        IAuthSession authSession = demoAuth ?? AccountsAuthSession.ForViewer(tenant, environment.ViewerClientId, secureStore, new ShellBrowserLauncher(), localizer["auth.browser.done"],
+            (oldId, newId) =>
+            {
+                if (settings.RenameAccount(oldId, newId)) store.Save(settings);
+            });
         var auth = new AuthViewModel(authSession);
         ICatalogClient catalog = DemoHooks.Catalog(settings.Language) ?? new HttpCatalogClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession));
         // CI's watch scenario plays a local fixture (AUN_FIXTURE_MEDIA), never a remote stream.
@@ -282,6 +286,7 @@ public sealed partial class App : Application
                 if (DemoHooks.SlowOpenMs > 0) pass = pass && startingGap < 1000;
                 var mediaPlayerCreated = player.CreatedPlayer != null;
                 if (automation == "home") pass = pass && !mediaPlayerCreated;
+                if (automation == "accounts-menu") pass = pass && identity.OtherAccounts.Count == 2;
                 if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
                 if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && shell.Watch != null;
                 var notificationLine = automation.StartsWith("notifications-", StringComparison.Ordinal) ? $" notifications={shell.NotificationsCaptureState}" : "";
@@ -349,7 +354,7 @@ public sealed partial class App : Application
             navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
         }
         else if (DemoHooks.Demo && automation == "sidebar") await auth.SignInAsync();
-        else if (DemoHooks.Demo && automation is "act-as-menu" or "act-as-comment")
+        else if (DemoHooks.Demo && automation is "act-as-menu" or "act-as-comment" or "accounts-menu")
         {
             await auth.SignInAsync();
             await identity.RefreshAsync();

@@ -350,24 +350,6 @@ public sealed class VideosProfileTests
     }
 
     [Fact]
-    public async Task Pkce_auth_session_extracts_display_name_from_jwt_claims()
-    {
-        static string MakeJwt(string payload) =>
-            "h." + Convert.ToBase64String(Encoding.UTF8.GetBytes(payload)).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".s";
-
-        var access = MakeJwt("""{"sub":"usr_pkce","properties":{"id":"usr_pkce","email":"amina@example.org","name":"Amina Khalid"}}""");
-        var server = new SingleTokenHandler(access);
-        var browser = new LoopbackBrowser();
-        var store = new InMemorySecureStore();
-        var pkce = new PkceAuthSession(new HttpClient(server), new Uri("https://auth.test"), "viewer", store, browser, "ok");
-
-        await pkce.SignInAsync();
-        Assert.Equal("usr_pkce", pkce.Account!.Subject);
-        Assert.Equal("amina@example.org", pkce.Account.Email);
-        Assert.Equal("Amina Khalid", pkce.Account.DisplayName);
-    }
-
-    [Fact]
     public void English_and_Arabic_profile_creation_strings_are_present_and_localized()
     {
         var keys = new[]
@@ -398,46 +380,5 @@ public sealed class VideosProfileTests
             Assert.Matches(arabicLetters, ar[key]);
             Assert.DoesNotMatch(arabicLetters, en[key]);
         }
-    }
-
-    private sealed class InMemorySecureStore : ISecureStore
-    {
-        private readonly Dictionary<string, byte[]> _items = new();
-        public byte[]? Get(string key) => _items.TryGetValue(key, out var v) ? v : null;
-        public void Set(string key, byte[] value) => _items[key] = value;
-        public void Delete(string key) => _items.Remove(key);
-        public string[] List(string prefix) => _items.Keys.ToArray();
-    }
-
-    private sealed class LoopbackBrowser : IBrowserLauncher
-    {
-        public void Open(Uri uri)
-        {
-            var q = HttpUtility.ParseQueryString(uri.Query);
-            var redirect = new Uri(q["redirect_uri"]!);
-            var state = q["state"];
-            _ = Task.Run(async () =>
-            {
-                using var client = new TcpClient();
-                await client.ConnectAsync(IPAddress.Loopback, redirect.Port);
-                using var stream = client.GetStream();
-                var req = Encoding.ASCII.GetBytes($"GET /auth/callback?code=c1&state={state} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
-                await stream.WriteAsync(req);
-                using var reader = new StreamReader(stream);
-                await reader.ReadToEndAsync();
-            });
-        }
-    }
-
-    private sealed class SingleTokenHandler : HttpMessageHandler
-    {
-        private readonly string _jwt;
-        public SingleTokenHandler(string jwt) => _jwt = jwt;
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent($$"""{"access_token":"{{_jwt}}","refresh_token":"r1","expires_in":3600}"""),
-            });
     }
 }

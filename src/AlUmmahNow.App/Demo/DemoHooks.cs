@@ -88,7 +88,7 @@ namespace AlUmmahNow.App.Demo
             FixtureMedia is { Length: > 0 } folder ? new FixtureMediaCatalog(catalog, folder, language) : catalog;
 
         /// <summary>The fake sign-in of review frames, or null in a normal launch.</summary>
-        public static IAuthSession? Auth() => V("AUN_DEMO_AUTH") is { Length: > 0 } mode ? new DemoAuthSession(mode == "waiting") : null;
+        public static IAuthSession? Auth() => V("AUN_DEMO_AUTH") is { Length: > 0 } mode ? new DemoAuthSession(mode == "waiting", Automation != "accounts-menu" ? new string[0] : Language == "ar" ? new[] { "مريم الخطيب", "يوسف الحسن" } : new[] { "Maryam Al-Khatib", "Yusuf Al-Hasan" }) : null;
 
         /// <summary>The fixture live streams of review frames, or null in a normal launch.</summary>
         public static ILiveClient? Live(string language) =>

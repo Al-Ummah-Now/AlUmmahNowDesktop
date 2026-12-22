@@ -15,7 +15,8 @@ namespace AlUmmahNow.Windows;
 
 /// <summary>
 /// Act as: the account button shows the acting identity's avatar and opens the one menu where it is
-/// chosen (the person with "Personal", then the channels with "Channel"). Action UIs only show the
+/// chosen (the person with "Personal", then the channels with "Channel"), and where accounts are
+/// switched, added and signed out. Action UIs only show the
 /// acting avatar, never a picker (owner rule).
 /// </summary>
 public sealed partial class Shell
@@ -39,26 +40,18 @@ public sealed partial class Shell
             Placement = _localizer.IsRtl ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.BottomEdgeAlignedRight,
         };
         var menu = new StackPanel { Spacing = 2, MinWidth = 280, MaxWidth = 360 };
-        var heading = new TextBlock { Text = _localizer[ActingAs.HeadingKey], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(8, 4, 8, 6) };
-        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
-        menu.Children.Add(heading.Dim(0.8));
-        foreach (var row in _identity.Rows) menu.Children.Add(IdentityMenuRow(row, flyout));
+        menu.Children.Add(MenuHeading(_localizer[ActingAs.HeadingKey]));
+        foreach (var row in _identity.Rows) menu.Children.Add(IdentityMenuRow(row, flyout, row.AccessibleName, () => _identity?.Choose(row)));
         menu.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 6, 0, 6), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] });
-        var signOut = new Button
+        if (_identity.OtherAccounts is { Count: > 0 } others)
         {
-            Content = _localizer["auth.signOut"],
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(10, 8, 10, 8),
-        };
-        signOut.Click += (_, _) =>
-        {
-            flyout.Hide();
-            _auth.SignOut();
-        };
-        menu.Children.Add(signOut);
+            menu.Children.Add(MenuHeading(_localizer[IdentityMenu.AccountsHeadingKey]));
+            foreach (var row in others)
+                menu.Children.Add(IdentityMenuRow(row, flyout, _localizer.Format("studio.shell.switchTo", row.AccessibleName), () => CrashLog.Observe(_auth.SwitchAsync(row.Id), "switch viewer account")));
+        }
+
+        if (_auth.CanAddAccount) menu.Children.Add(MenuAction(_localizer["studio.shell.addAccount"], "AddAccount", flyout, () => CrashLog.Observe(_auth.AddAccountAsync(), "add viewer account")));
+        menu.Children.Add(MenuAction(_identity.SignOutText, "SignOut", flyout, _auth.SignOut));
         flyout.Content = menu;
 
         var button = new Button
@@ -72,11 +65,39 @@ public sealed partial class Shell
         AutomationName(button, _identity.CurrentName);
         AutomationProperties.SetAutomationId(button, "IdentityMenu");
         ToolTipService.SetToolTip(button, current.AccessibleName);
-        if (DemoHooks.Automation == "act-as-menu") button.Loaded += (_, _) => flyout.ShowAt(button);
+        if (DemoHooks.Automation is "act-as-menu" or "accounts-menu") button.Loaded += (_, _) => flyout.ShowAt(button);
         return button;
     }
 
-    private Button IdentityMenuRow(IdentityRow row, Flyout flyout)
+    private static FrameworkElement MenuHeading(string text)
+    {
+        var heading = new TextBlock { Text = text, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(8, 4, 8, 6) };
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+        return heading.Dim(0.8);
+    }
+
+    private static Button MenuAction(string text, string id, Flyout flyout, Action run)
+    {
+        var button = new Button
+        {
+            Content = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis },
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(10, 8, 10, 8),
+        };
+        AutomationName(button, text);
+        AutomationProperties.SetAutomationId(button, id);
+        button.Click += (_, _) =>
+        {
+            flyout.Hide();
+            run();
+        };
+        return button;
+    }
+
+    private Button IdentityMenuRow(IdentityRow row, Flyout flyout, string accessibleName, Action choose)
     {
         var grid = new Grid { ColumnSpacing = 10 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -106,12 +127,12 @@ public sealed partial class Shell
                 ? (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"]
                 : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
-        AutomationName(button, row.AccessibleName);
+        AutomationName(button, accessibleName);
         AutomationProperties.SetAutomationId(button, "Identity_" + row.Id);
         button.Click += (_, _) =>
         {
             flyout.Hide();
-            _identity?.Choose(row);
+            choose();
         };
         return button;
     }

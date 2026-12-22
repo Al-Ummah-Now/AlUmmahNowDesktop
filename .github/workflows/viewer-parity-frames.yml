@@ -8,6 +8,7 @@ on:
       - feat/viewer-ranked-home
       - feat/viewer-library-parity
       - feat/viewer-act-as
+      - feat/viewer-accounts
   workflow_dispatch:
 
 concurrency:
@@ -63,6 +64,7 @@ jobs:
             feat/viewer-ranked-home) scenes="ranked-home search explore" ;;
             feat/viewer-library-parity) scenes="search explore sidebar ranked-home subscriptions events channel library-duplicates history liked watch-later playlist playlist-player shorts shorts-player" ;;
             feat/viewer-act-as) scenes="act-as-menu act-as-comment" ;;
+            feat/viewer-accounts) scenes="act-as-menu accounts-menu" ;;
             *) exit 1 ;;
           esac
           printf 'REVIEW_SCENES=%s\n' "$scenes" >> "$GITHUB_ENV"

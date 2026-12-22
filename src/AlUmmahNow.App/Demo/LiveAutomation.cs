@@ -1,11 +1,14 @@
 #if DEMO_HOOKS
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AlUmmahNow.App.Live;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Studio;
 
 namespace AlUmmahNow.App.Demo
 {
@@ -57,15 +60,36 @@ namespace AlUmmahNow.App.Demo
     /// Sign-in for review frames (<c>AUN_DEMO_AUTH</c>): <c>in</c> signs in at once, <c>waiting</c> is the browser that is
     /// still open. No network, no browser, never in a normal launch.
     /// </summary>
-    public sealed class DemoAuthSession : IAuthSession
+    public sealed class DemoAuthSession : IMultiAccountSession
     {
         private readonly bool _waits;
+        private readonly string[] _others;
 
-        public DemoAuthSession(bool waits) => _waits = waits;
+        /// <param name="others">More people signed in; the last one has to sign in again.</param>
+        public DemoAuthSession(bool waits, params string[] others)
+        {
+            _waits = waits;
+            _others = others;
+        }
 
         public event EventHandler? AccountChanged;
 
         public AuthAccount? Account { get; private set; }
+
+        public IReadOnlyList<StudioAccount> Accounts { get; private set; } = Array.Empty<StudioAccount>();
+
+        public string? ActiveUserId => Account?.Subject;
+
+        public Task AddAccountAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task SwitchAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            Account = new AuthAccount(userId, "reader@example.com");
+            AccountChanged?.Invoke(this, EventArgs.Empty);
+            return Task.CompletedTask;
+        }
+
+        private static StudioAccount Of(string id, string? name, bool needsReauth) => new StudioAccount(id, "reader@example.com", name, null, null, needsReauth);
 
         public void Restore()
         {
@@ -75,6 +99,7 @@ namespace AlUmmahNow.App.Demo
         {
             if (_waits) await Task.Delay(Timeout.Infinite, cancellationToken);
             Account = new AuthAccount("demo", "reader@example.com");
+            Accounts = new[] { Of("demo", null, false) }.Concat(_others.Select((name, i) => Of("demo-" + (i + 2), name, i == _others.Length - 1))).ToArray();
             AccountChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -83,6 +108,7 @@ namespace AlUmmahNow.App.Demo
         public void SignOut()
         {
             Account = null;
+            Accounts = Array.Empty<StudioAccount>();
             AccountChanged?.Invoke(this, EventArgs.Empty);
         }
     }
