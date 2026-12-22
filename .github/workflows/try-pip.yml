@@ -1,0 +1,57 @@
+name: Try picture-in-picture
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/picture-in-picture]
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        language: [en, ar]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    env:
+      AUN_LANG: ${{ matrix.language }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: ./scripts/fetch-core.sh
+        shell: bash
+      - uses: ./.github/actions/apt-install
+        if: runner.os == 'Linux'
+        with:
+          packages: libgtk-4-1 libadwaita-1-0 libsecret-1-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-gtk4 xvfb openbox xcompmgr xdotool x11-utils dbus-x11 fonts-noto-core at-spi2-core python3-pyatspi python3-pil ffmpeg
+      - name: Exercise GTK on X11
+        if: runner.os == 'Linux'
+        run: |
+          dotnet build src/AlUmmahNow.Linux -c Release
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1600x900x24" bash scripts/try-pip.sh
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: '3.12'
+      - if: runner.os == 'Windows'
+        run: ./scripts/install-ffmpeg.ps1
+      - name: Exercise WinUI
+        if: runner.os == 'Windows'
+        run: |
+          ./scripts/set-resolution.ps1 1600 900
+          python -m pip install comtypes pillow
+          dotnet build src/AlUmmahNow.Windows -c Release -p:Platform=x64
+          if ($LASTEXITCODE) { throw "Viewer build failed" }
+          python -u scripts/try-pip.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pip-${{ runner.os }}-${{ matrix.language }}
+          path: artifacts/trial
+          if-no-files-found: error

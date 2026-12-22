@@ -224,7 +224,8 @@ public sealed partial class App : Application
         }
         var leaving = Task.CompletedTask;
         WindowsEnd.Attach(_window, updates, new Action[] { closing.Cancel, shell.EndPresentation, player.Stop, () => leaving = shell.LeaveLive() },
-            stop => Task.WhenAny(leaving, Task.Delay(TimeSpan.FromSeconds(2), stop)), allowRestart: updateScene == null);
+            stop => Task.WhenAny(leaving, Task.Delay(TimeSpan.FromSeconds(2), stop)), allowRestart: updateScene == null,
+            handleClose: () => shell.Watch?.ClosePictureInPicture() == true);
         _window.VisibilityChanged += (_, e) => shell.SetHidden(!e.Visible);
         _window.Activate();
 

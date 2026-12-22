@@ -866,6 +866,12 @@ public sealed partial class MainWindow
         {
             chapter.SetText(vm.CurrentChapter?.Title.For(_localizer.Language) ?? "");
             time.SetText(_localizer.PlayerClock(vm.Position, vm.Duration));
+            if (e.PropertyName is null or nameof(vm.IsPlaying))
+            {
+                var label = _localizer[vm.IsPlaying ? "player.pause" : "player.play"];
+                play.SetTooltipText(label);
+                AccessibleName.Set(play, label);
+            }
             play.SetIconName(vm.IsPlaying ? "aun-media-playback-pause-symbolic" : "aun-media-playback-start-symbolic");
             play.GetChild()?.SetDirection(Gtk.TextDirection.Ltr);
             if (speeds.IndexOf(vm.Speed) is var at && at >= 0 && (int)speed.GetSelected() != at) speed.SetSelected((uint)at);

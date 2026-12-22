@@ -32,6 +32,17 @@ namespace AlUmmahNow.App.ViewModels
             if (!_isDisposed && State == LoadState.Content) Pip.Toggle(_player.State);
         }
 
+        // Close releases the source but leaves this page, its track selection and Play available.
+        // Return, in contrast, keeps the current playback running.
+        public bool ClosePictureInPicture()
+        {
+            if (_isDisposed || !Pip.Active) return false;
+            _player.Stop();
+            Position = 0;
+            Pip.Return();
+            return true;
+        }
+
         public const double SkipSeconds = 10;
         public static readonly IReadOnlyList<double> Speeds = new[] { 0.5, 0.75, 1.0, 1.25, 1.5, 2.0 };
 
@@ -177,7 +188,7 @@ namespace AlUmmahNow.App.ViewModels
         public void SelectQuality(QualityOption option)
         {
             if (ReferenceEquals(option, Quality)) return;
-            var resume = _player.Position;
+            var resume = _player.State == PlayerState.Idle ? Position : _player.Position;
             var wasPlaying = _player.State == PlayerState.Playing;
             Quality = option;
             _player.Open(option.Url, resume, wasPlaying);
@@ -214,6 +225,13 @@ namespace AlUmmahNow.App.ViewModels
         public void TogglePlay()
         {
             if (_player.State == PlayerState.Playing) _player.Pause();
+            else Play();
+        }
+
+        private void Play()
+        {
+            if (_player.State == PlayerState.Idle && Quality is { } quality && !_isDisposed)
+                _player.Open(quality.Url, IsLive ? 0 : Position, autoPlay: true);
             else _player.Play();
         }
 
@@ -237,7 +255,9 @@ namespace AlUmmahNow.App.ViewModels
         {
             if (IsLive) return;
             var max = _player.Duration > 0 ? _player.Duration : double.MaxValue;
-            _player.Seek(Math.Max(0, Math.Min(position, max)));
+            var target = Math.Max(0, Math.Min(position, max));
+            if (_player.State == PlayerState.Idle) Position = target;
+            else _player.Seek(target);
         }
 
         public void Dispose()
@@ -328,7 +348,7 @@ namespace AlUmmahNow.App.ViewModels
         {
             switch (command)
             {
-                case MediaCommand.Play: _player.Play(); break;
+                case MediaCommand.Play: Play(); break;
                 case MediaCommand.Pause: _player.Pause(); break;
                 case MediaCommand.Toggle: TogglePlay(); break;
                 case MediaCommand.SkipForward:

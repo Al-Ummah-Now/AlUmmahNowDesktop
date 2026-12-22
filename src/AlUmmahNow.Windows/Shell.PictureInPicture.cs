@@ -5,6 +5,9 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
 using Windows.Graphics;
 
 namespace AlUmmahNow.Windows;
@@ -70,12 +73,27 @@ public sealed partial class Shell
 
     private static readonly GridLength ControlHeight = new(44);
 
+    // Let the system run its normal caption drag, including across monitors and in RTL.
+    [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] private static extern uint GetMessagePos();
+    [DllImport("user32.dll")] private static extern bool PostMessageW(nint hwnd, uint message, nuint wParam, nint lParam);
+
     private FrameworkElement CompactView(WatchViewModel vm, Grid surface)
     {
         var panel = new Grid();
         panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         panel.RowDefinitions.Add(new RowDefinition { Height = ControlHeight });
         panel.Children.Add(surface);
+        surface.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(surface).Properties.IsLeftButtonPressed) return;
+            var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(ViewerWindow.Id);
+            ReleaseCapture();
+            e.Handled = PostMessageW(hwnd, 0x00A1, 2, (nint)GetMessagePos()); // WM_NCLBUTTONDOWN, HTCAPTION
+        };
+        var back = new KeyboardAccelerator { Key = VirtualKey.Left, Modifiers = VirtualKeyModifiers.Menu };
+        back.Invoked += (_, e) => e.Handled = _navigator.Back();
+        panel.KeyboardAccelerators.Add(back);
         var controls = new StackPanel
         {
             Orientation = Orientation.Horizontal,

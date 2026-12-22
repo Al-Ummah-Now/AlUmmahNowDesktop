@@ -55,6 +55,35 @@ public class PictureInPictureTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CloseStopsOnlyCompactPlaybackAndPlayReopensTheSameVideo(bool live)
+    {
+        var player = new FakePlayer();
+        var session = new FakeSession();
+        using var watch = new WatchViewModel(new FakeCatalog(), player, session, new Localizer("en"));
+        watch.LoadStream("https://example.org/video", "Title", "Channel", null, live);
+        player.Tick(12);
+        Assert.False(watch.ClosePictureInPicture());
+        Assert.True(watch.IsPlaying);
+        watch.TogglePictureInPicture();
+        Assert.True(watch.ClosePictureInPicture());
+        Assert.True(player.Stopped);
+        Assert.False(watch.Pip.Active);
+        Assert.False(watch.IsPlaying);
+        Assert.Equal(0, watch.Position);
+        Assert.Equal("Title", watch.Title);
+        Assert.Equal(PlayerState.Idle, session.LastState);
+        Assert.False(watch.ClosePictureInPicture());
+        watch.Seek(5);
+        if (live) session.Raise(MediaCommand.Play);
+        else watch.TogglePlay();
+        Assert.True(watch.IsPlaying);
+        Assert.Equal(2, player.Opened.Count);
+        Assert.Equal(("https://example.org/video", live ? 0d : 5d, true), player.Opened[1]);
+    }
+
+    [Theory]
     [InlineData("pip", true)]
     [InlineData("pip-return", false)]
     public async Task ReviewRequiresProgressWithTheSelectedCaption(string scene, bool compact)
