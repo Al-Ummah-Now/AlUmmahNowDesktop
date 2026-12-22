@@ -68,6 +68,7 @@ public sealed partial class Shell
     private FrameworkElement ShortsActions(WatchViewModel vm)
     {
         var panel = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Bottom };
+        panel.Children.Add(PipButton(vm));
         if (_search?.CardActions is { } actions && vm.Video is { } video)
         {
             var liked = false;

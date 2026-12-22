@@ -71,6 +71,7 @@ public sealed class WindowsMediaPlayer : IMediaPlayer, INativePlayback
     public PlayerState State => _state;
     public double Position => _position;
     public double Duration => _duration;
+    internal double VideoAspect { get; private set; }
 
     public string StartupTrace => _startupTrace == null ? "" : string.Join(Environment.NewLine, _startupTrace);
 
@@ -162,6 +163,7 @@ public sealed class WindowsMediaPlayer : IMediaPlayer, INativePlayback
         _autoPlay = autoPlay;
         _position = startPosition;
         _duration = 0;
+        VideoAspect = 0;
         Trace($"Open source={uri.Scheme} startMs={(long)(startPosition * 1000)} autoplay={autoPlay}");
         SetState(PlayerState.Loading);
         _timer.Start();
@@ -342,17 +344,20 @@ public sealed class WindowsMediaPlayer : IMediaPlayer, INativePlayback
     {
         if (_sampling || CreatedPlayer == null) return;
         _sampling = true;
-        var read = (Position: 0d, Duration: 0d);
+        var read = (Position: 0d, Duration: 0d, Aspect: 0d);
         _lane.Run(() =>
         {
             var session = _player!.PlaybackSession;
-            read = (session.Position.TotalSeconds, session.NaturalDuration.TotalSeconds);
+            var height = session.NaturalVideoHeight;
+            read = (session.Position.TotalSeconds, session.NaturalDuration.TotalSeconds,
+                height == 0 ? 0 : (double)session.NaturalVideoWidth / height);
         }).ContinueWith(t => _ui.TryEnqueue(() =>
         {
             _sampling = false;
             if (t.Exception != null || _state == PlayerState.Idle) return;
             _position = read.Position;
             _duration = read.Duration;
+            VideoAspect = read.Aspect;
             if (!_reportedProgress && _position > 0)
             {
                 _reportedProgress = true;

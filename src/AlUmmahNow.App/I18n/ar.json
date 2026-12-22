@@ -149,6 +149,8 @@
   "state.empty": "لا يوجد محتوى بعد.",
   "action.retry": "إعادة المحاولة",
   "video.live": "مباشر",
+  "player.pip": "صورة داخل صورة (P)",
+  "player.pipReturn": "العودة إلى التطبيق (P)",
   "player.play": "تشغيل",
   "player.pause": "إيقاف مؤقت",
   "player.seekBack": "رجوع ١٠ ثوانٍ",

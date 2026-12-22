@@ -30,7 +30,15 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The app is closing.</summary>
-    public void Close() => LiveWatch?.Close(TimeSpan.FromSeconds(2));
+    public void Close()
+    {
+        _unbindWatch?.Invoke();
+        _unbindWatch = null;
+        _compactWindow?.Destroy();
+        _compactWindow = null;
+        CloseWatch();
+        LiveWatch?.Close(TimeSpan.FromSeconds(2));
+    }
 
     // ---- Home's row and the list
 

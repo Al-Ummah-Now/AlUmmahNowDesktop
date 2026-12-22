@@ -126,6 +126,7 @@ public sealed partial class Shell
         };
         // Every brush follows high contrast itself: no box behind a text on a highlight
         _root.HighContrastAdjustment = ElementHighContrastAdjustment.None;
+        AddKey(VirtualKey.P, () => Watch?.TogglePictureInPicture());
         AddKey(VirtualKey.Space, () => Watch?.TogglePlay());
         AddKey(VirtualKey.Left, () => Watch?.SkipByArrow(right: false));
         AddKey(VirtualKey.Right, () => Watch?.SkipByArrow(right: true));
@@ -200,6 +201,7 @@ public sealed partial class Shell
 
     private void Build()
     {
+        _compactView = null;
         ResetSearchView();
         _unbind?.Invoke();
         _unbind = null;
@@ -226,6 +228,7 @@ public sealed partial class Shell
             CloseWatch();
             Grid.SetRow(Updates.Forced, 1);
             _root.Children.Add(Updates.Forced);
+            SetCompact(false);
             Updates.FocusForced();
             return;
         }
@@ -274,7 +277,13 @@ public sealed partial class Shell
                 break;
         }
 
-        if (_browseNavigation != null) content = AddSidebar(content);
+        SetCompact(_compactView != null);
+        if (_compactView != null)
+        {
+            header.Visibility = Visibility.Collapsed;
+            content = _compactView;
+        }
+        else if (_browseNavigation != null) content = AddSidebar(content);
         Grid.SetRow(content, 1);
         _root.Children.Add(content);
     }
@@ -651,6 +660,50 @@ public sealed partial class Shell
         starting.Children.Add(new TextBlock { Text = _localizer["player.starting"], FontSize = 16, TextAlignment = TextAlignment.Center,
             Foreground = SystemBrushes.Brush(Parchment, HighContrastRole.Text) });
         surface.Children.Add(starting);
+
+        void SyncSurface(object? s, PropertyChangedEventArgs e)
+        {
+            caption.Text = vm.Caption;
+            if (e.PropertyName is null or nameof(WatchViewModel.CaptionCredit))
+            {
+                var attribution = vm.CaptionCredit;
+                credit.Visibility = attribution != null ? Visibility.Visible : Visibility.Collapsed;
+                if (attribution != null)
+                {
+                    var rtl = attribution.Language == "ar";
+                    captionRows.FlowDirection = FlowDirection.LeftToRight;
+                    caption.FlowDirection = credit.FlowDirection = rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+                    credit.HorizontalAlignment = rtl ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+                    credit.Content = attribution.DisplayLabel;
+                    AutomationName(credit, vm.CaptionCreditAccessibleName!);
+                }
+                else
+                {
+                    captionRows.ClearValue(FrameworkElement.FlowDirectionProperty);
+                    caption.ClearValue(FrameworkElement.FlowDirectionProperty);
+                }
+            }
+            captionBox.Visibility = vm.Caption.Length > 0 || vm.CaptionCredit != null ? Visibility.Visible : Visibility.Collapsed;
+            starting.Visibility = vm.IsStarting ? Visibility.Visible : Visibility.Collapsed;
+            ring.IsActive = vm.IsStarting;
+        }
+
+        vm.Pip.Changed += Render;
+        vm.PropertyChanged += SyncSurface;
+        _unbind += () =>
+        {
+            vm.Pip.Changed -= Render;
+            vm.PropertyChanged -= SyncSurface;
+        };
+        SyncSurface(null, new PropertyChangedEventArgs(null));
+        if (vm.Pip.Active)
+        {
+            caption.FontSize = 15;
+            captionBox.Margin = new Thickness(4);
+            _compactView = CompactView(vm, surface);
+            return new Grid();
+        }
+
         if (!shorts) grid.Children.Add(surface);
 
         if (shorts)
@@ -745,6 +798,7 @@ public sealed partial class Shell
         var tracks = vm.SubtitleTracks.ToList();
         options.Children.Add(Selector("player.subtitles", new[] { _localizer["player.subtitles.off"] }.Concat(tracks.Select(t => t.Label)).ToList(),
             vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1, i => CrashLog.Observe(vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1]), "select subtitles")));
+        options.Children.Add(PipButton(vm));
         var pageDirection = _localizer.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         foreach (var menu in options.Children.OfType<ComboBox>()) menu.FlowDirection = pageDirection;
         Grid.SetColumn(options, 2);
@@ -758,29 +812,6 @@ public sealed partial class Shell
 
         void Sync(object? s, PropertyChangedEventArgs e)
         {
-            caption.Text = vm.Caption;
-            if (e.PropertyName is null or nameof(WatchViewModel.CaptionCredit))
-            {
-                var attribution = vm.CaptionCredit;
-                credit.Visibility = attribution != null ? Visibility.Visible : Visibility.Collapsed;
-                if (attribution != null)
-                {
-                    var rtl = attribution.Language == "ar";
-                    captionRows.FlowDirection = FlowDirection.LeftToRight;
-                    caption.FlowDirection = credit.FlowDirection = rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-                    credit.HorizontalAlignment = rtl ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-                    credit.Content = attribution.DisplayLabel;
-                    AutomationName(credit, vm.CaptionCreditAccessibleName!);
-                }
-                else
-                {
-                    captionRows.ClearValue(FrameworkElement.FlowDirectionProperty);
-                    caption.ClearValue(FrameworkElement.FlowDirectionProperty);
-                }
-            }
-            captionBox.Visibility = vm.Caption.Length > 0 || vm.CaptionCredit != null ? Visibility.Visible : Visibility.Collapsed;
-            starting.Visibility = vm.IsStarting ? Visibility.Visible : Visibility.Collapsed;
-            ring.IsActive = vm.IsStarting;
             chapter.Text = vm.CurrentChapter?.Title.For(_localizer.Language) ?? "";
             time.Text = _localizer.PlayerClock(vm.Position, vm.Duration);
             ((FontIcon)play.Content).Glyph = vm.IsPlaying ? "" : "";
