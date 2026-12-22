@@ -188,7 +188,7 @@ namespace AlUmmahNow.App.ViewModels
         public void SelectQuality(QualityOption option)
         {
             if (ReferenceEquals(option, Quality)) return;
-            var resume = _player.State == PlayerState.Idle ? Position : _player.Position;
+            var resume = PlaybackPosition;
             var wasPlaying = _player.State == PlayerState.Playing;
             Quality = option;
             _player.Open(option.Url, resume, wasPlaying);
@@ -235,11 +235,14 @@ namespace AlUmmahNow.App.ViewModels
             else _player.Play();
         }
 
-        [RelayCommand]
-        public void SkipForward() => Seek(_player.Position + SkipSeconds);
+        // After Stop the native player still reports its last sample until the next Open.
+        private double PlaybackPosition => _player.State == PlayerState.Idle ? Position : _player.Position;
 
         [RelayCommand]
-        public void SkipBack() => Seek(_player.Position - SkipSeconds);
+        public void SkipForward() => Seek(PlaybackPosition + SkipSeconds);
+
+        [RelayCommand]
+        public void SkipBack() => Seek(PlaybackPosition - SkipSeconds);
 
         /// <summary>
         /// The left or right arrow key. The seek bar runs left to right in every language, so the right arrow always

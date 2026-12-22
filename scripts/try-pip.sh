@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Run inside a dedicated dbus-run-session and Xvfb display.
 set -euo pipefail
-export GDK_BACKEND=x11 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 GTK_A11Y=atspi
-export XDG_CONFIG_HOME="$(mktemp -d)"
+export LC_ALL=C.UTF-8 GDK_BACKEND=x11 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 GTK_A11Y=atspi
+XDG_CONFIG_HOME="$(mktemp -d)"
+export XDG_CONFIG_HOME
 openbox &
 wm=$!
 xcompmgr -n &
