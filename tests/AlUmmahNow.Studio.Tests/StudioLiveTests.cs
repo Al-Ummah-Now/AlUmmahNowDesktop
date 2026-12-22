@@ -56,6 +56,193 @@ public sealed class StudioLiveTests : IDisposable
     private StudioShellViewModel CreateShell() =>
         new(_accounts, new StudioApiClient(_transport), new FeaturesClient(_transport));
 
+    private sealed class Camera : ILiveSource
+    {
+        public bool Denied, Capturing, Muted;
+        public int Opens, Enumerations;
+        public Task Completion { get; } = new TaskCompletionSource().Task;
+        public Task<IReadOnlyList<LiveDevice>> DevicesAsync(bool cameras)
+        {
+            Enumerations++;
+            return Task.FromResult<IReadOnlyList<LiveDevice>>(cameras ? [new("one", "A"), new("two", "B")] : [new("mic", "M")]);
+        }
+        public Task StartAsync(LiveInputs inputs, bool muted, int bitrate, Action<LiveFragment>? output)
+        {
+            if (Denied) throw new UnauthorizedAccessException();
+            Opens++;
+            Capturing = true;
+            Muted = muted;
+            output?.Invoke(new([1], [2], 2, DateTimeOffset.UnixEpoch));
+            return Task.CompletedTask;
+        }
+        public void Mute(bool muted) => Muted = muted;
+        public Task StopAsync() { Capturing = false; return Task.CompletedTask; }
+    }
+
+    private async Task<StudioLiveViewModel> DevicePage(Camera camera, string checkpoint, bool terms = true)
+    {
+        _server.On("GET /v1/api/me/creator", 200, JsonSerializer.Serialize(new { success = true, result = new { termsAccepted = terms, live = new { allowed = true } } }));
+        _server.On("GET /v1/api/live-streams", 200, """{"success":true,"result":{"data":[]}}""");
+        _server.On("POST /v1/api/live-streams", 200, """{"success":true,"result":{"stream":{"id":"test","title":"Evening","status":"scheduled"}}}""");
+        _server.On("GET /v1/api/live-streams/test/ingest", 200, """{"success":true,"result":{"ingest":{"protocol":"https-hls","url":"https://edge.invalid/live","streamKey":"fixture"}}}""");
+        var shell = CreateShell();
+        var vm = new StudioLiveViewModel(shell, _api);
+        vm.AttachDevice(new LiveBroadcaster(camera, _api, checkpoint) { Put = (_, _, _, _) => Task.FromResult(201) });
+        await shell.InitializeAsync();
+        await ScreensSetup.Until(() => !vm.IsLoading && vm.Quota != null);
+        return vm;
+    }
+
+    [Fact]
+    public async Task CameraStartsOnlyOnRequestAndAccessDenialCanBeRetried()
+    {
+        var camera = new Camera { Denied = true };
+        var vm = await DevicePage(camera, "");
+        Assert.Equal(0, camera.Enumerations);
+        await vm.PreviewDeviceAsync();
+        Assert.Equal(LiveFailure.AccessDenied, vm.DeviceFailure?.Reason);
+        camera.Denied = false;
+        await vm.PreviewDeviceAsync();
+        Assert.False(vm.DeviceReady);
+        vm.DraftTitle = "Evening";
+        Assert.True(vm.DeviceReady);
+        Assert.True(await vm.LeaveDeviceAsync());
+        Assert.False(camera.Capturing);
+        Assert.Empty(_server.Calls("POST /v1/api/live-streams"));
+    }
+
+    [Fact]
+    public async Task UnacceptedTermsExplainWhyWithoutOpeningDevices()
+    {
+        var camera = new Camera();
+        var vm = await DevicePage(camera, "", terms: false);
+        await vm.PreviewDeviceAsync();
+        Assert.Equal(0, camera.Enumerations);
+        var l = new Localizer("ar");
+        Assert.Equal(l["studio.live.error.terms_required"], vm.DeviceNotice(l));
+        Assert.False(vm.DeviceReady);
+        Assert.True(await vm.LeaveDeviceAsync());
+    }
+
+    [Fact]
+    public async Task RtmpFallbackUsesSameStreamAndKeepsCredentialsOutOfDeviceView()
+    {
+        var camera = new Camera();
+        var vm = await DevicePage(camera, "");
+        _server.On("GET /v1/api/live-streams/test/ingest", 200, """{"success":true,"result":{"ingest":{"protocol":"rtmp","url":"rtmps://edge.invalid/live","streamKey":"fixture"}}}""");
+        await vm.PreviewDeviceAsync();
+        vm.DraftTitle = "Evening";
+        await vm.StartDeviceAsync();
+        Assert.Equal(LiveFailure.UnsupportedProtocol, vm.DeviceFailure?.Reason);
+        Assert.Null(vm.Ingest);
+        Assert.False(camera.Capturing);
+        Assert.Contains("protocol=https-hls", Assert.Single(_server.Calls("GET /v1/api/live-streams/test/ingest")).Query);
+        Assert.True(await vm.LeaveDeviceAsync());
+        Assert.Equal(StudioLiveProtocol.Rtmp, vm.Ingest?.Protocol);
+        Assert.Single(_server.Calls("POST /v1/api/live-streams"));
+    }
+
+    [Fact]
+    public async Task LeavingRequiresConfirmationAndUnconfirmedEndRetriesWithoutCapture()
+    {
+        var camera = new Camera();
+        var checkpoint = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var vm = await DevicePage(camera, checkpoint);
+            await vm.PreviewDeviceAsync();
+            vm.DraftTitle = "Evening";
+            await vm.StartDeviceAsync();
+            await ScreensSetup.Until(() => vm.DevicePhase == BroadcastPhase.Live);
+            vm.ToggleMute();
+            await ScreensSetup.Until(() => camera.Muted);
+            vm.SwitchCamera();
+            await ScreensSetup.Until(() => vm.Inputs.Camera == "two" && camera.Opens == 3);
+            Assert.False(await vm.LeaveDeviceAsync());
+            Assert.True(camera.Capturing);
+            vm.ConfirmDeviceEnd = () => Task.FromResult(true);
+            _server.On("POST /v1/api/live-streams/test/end", 500, """{"success":false}""");
+            Assert.False(await vm.LeaveDeviceAsync());
+            Assert.True(vm.RetryEnd);
+            Assert.False(camera.Capturing);
+            _server.On("POST /v1/api/live-streams/test/end", 200, """{"success":true,"result":{"state":{"status":"ended","vodUrl":"https://edge.invalid/vod"}}}""");
+            Assert.True(await vm.EndDeviceAsync());
+            Assert.True(vm.DeviceEnded);
+            Assert.Equal(3, camera.Opens);
+            Assert.Equal("https://edge.invalid/vod", vm.EffectiveVodUrl);
+            string? watched = null;
+            vm.OpenWatchPage = s => watched = s.Id;
+            vm.WatchRecording();
+            Assert.Equal("test", watched);
+            Assert.True(await vm.LeaveDeviceAsync());
+        }
+        finally { File.Delete(checkpoint); }
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    public void DeviceErrorsUseDistinctLocalizedMessages(string language)
+    {
+        var l = new Localizer(language);
+        var messages = Enum.GetValues<LiveFailure>().Select(reason =>
+            StudioLiveViewModel.FailureText(l, new(reason, "isofmp4mux"))).ToList();
+        Assert.Equal(messages.Count, messages.Distinct().Count());
+        Assert.All(messages, message => Assert.DoesNotContain("studio.", message));
+        Assert.Contains(messages, message => message.Contains("gst-plugin-fmp4"));
+        Assert.Equal("studio.device.tier", StudioLiveViewModel.DeviceApiError("live_not_in_tier"));
+        Assert.Equal("studio.live.error.terms_required", StudioLiveViewModel.DeviceApiError("terms_required"));
+    }
+
+#if DEMO_HOOKS
+    [Theory]
+    [InlineData("live-device-setup", BroadcastPhase.Preview)]
+    [InlineData("live-device-onair", BroadcastPhase.Live)]
+    [InlineData("live-device-weak", BroadcastPhase.Live)]
+    [InlineData("live-device-reconnecting", BroadcastPhase.Reconnecting)]
+    [InlineData("live-device-end", BroadcastPhase.Live)]
+    [InlineData("live-device-ended", BroadcastPhase.Ended)]
+    [InlineData("live-device-ready", BroadcastPhase.Ended)]
+    [InlineData("live-device-retry", BroadcastPhase.Failed)]
+    public void ReviewUsesSyntheticFrameAndLocalizedDeviceState(string scene, BroadcastPhase expected)
+    {
+        var vm = new StudioLiveViewModel(CreateShell(), _api);
+        var l = new Localizer("ar");
+        vm.ShowDeviceScene(scene, l);
+        Assert.NotEmpty(vm.SceneFrame!);
+        Assert.Equal(expected, vm.DevicePhase);
+        Assert.Equal(expected is BroadcastPhase.Live or BroadcastPhase.Reconnecting, vm.DeviceOnAir);
+        Assert.Equal(expected == BroadcastPhase.Ended, vm.DeviceEnded);
+        Assert.Equal(scene == "live-device-ready", vm.RecordingReady);
+        if (vm.DeviceOnAir) Assert.Contains("١٢:٣٤", vm.DeviceBadge(l));
+        Assert.Empty(_server.Requests);
+    }
+#endif
+
+    [Fact]
+    public async Task NavigationWaitsForLiveConfirmationWithoutChangingHistoryOnCancel()
+    {
+        var shell = CreateShell();
+        await shell.InitializeAsync();
+        var pages = new StudioPages(shell, new AnalyticsViewModel(shell, new StudioApiClient(_transport)), StudioPages.Live);
+        var decision = new TaskCompletionSource<bool>();
+        pages.BeforeLeavingLive = () => decision.Task;
+        pages.Select(StudioPages.Videos);
+        Assert.Equal(StudioPages.Live, pages.Current);
+        decision.SetResult(false);
+        Assert.Equal(StudioPages.Live, pages.Wanted);
+        Assert.False(pages.CanGoBack);
+        decision = new();
+        pages.Select(StudioPages.Videos);
+        decision.SetResult(true);
+        await ScreensSetup.Until(() => pages.Current == StudioPages.Videos);
+        Assert.True(pages.GoBack());
+        Assert.Equal(StudioPages.Live, pages.Current);
+        pages.BeforeLeavingLive = () => Task.FromResult(false);
+        Assert.False(pages.GoForward());
+        Assert.True(pages.CanGoForward);
+    }
+
     private static string CreatePrivateTempDirectory()
     {
         var dir = Path.Combine(

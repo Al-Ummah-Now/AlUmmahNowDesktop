@@ -15,6 +15,10 @@ public sealed class GstLiveSource : ILiveSource
     public Task<IReadOnlyList<LiveDevice>> DevicesAsync(bool cameras) => Task.Run<IReadOnlyList<LiveDevice>>(() =>
     {
         var devices = new List<LiveDevice>();
+        if (!cameras && Gst.ElementFactory.Find("pulsesrc") == null)
+            throw new LiveException(LiveFailure.MissingElement, "pulsesrc");
+        if (cameras && Gst.ElementFactory.Find("v4l2src") == null && Gst.ElementFactory.Find("pipewiresrc") == null)
+            throw new LiveException(LiveFailure.MissingElement, "v4l2src");
         var monitor = gst_device_monitor_new();
         try
         {
@@ -29,7 +33,9 @@ public sealed class GstLiveSource : ILiveSource
                 if (props != 0)
                 {
                     string? Get(string key) => Marshal.PtrToStringUTF8(gst_structure_get_string(props, key));
-                    var path = Get("device.path") ?? Get("v4l2.device.path") ?? Get("node.name");
+                    // Pulse device.path can be an ALSA path. pulsesrc expects the Pulse source name.
+                    var path = cameras ? Get("v4l2.device.path") ?? Get("node.name") ?? Get("device.path")
+                        : Get("node.name") ?? PulseName(device);
                     if (path != null && devices.All(d => d.Id != path))
                         devices.Add(new(path, Marshal.PtrToStringUTF8(name) ?? path));
                     gst_structure_free(props);
@@ -46,6 +52,20 @@ public sealed class GstLiveSource : ILiveSource
             gst_object_unref(monitor);
         }
     });
+
+    private static string? PulseName(nint device)
+    {
+        var element = gst_device_create_element(device, 0);
+        if (element == 0) return null;
+        try
+        {
+            if (g_object_class_find_property(Marshal.ReadIntPtr(element), "device") == 0) return null;
+            g_object_get(element, "device", out var name, 0);
+            try { return Marshal.PtrToStringUTF8(name); }
+            finally { g_free(name); }
+        }
+        finally { gst_object_unref(element); }
+    }
 
     public Task StartAsync(LiveInputs inputs, bool muted, int bitrate, Action<LiveFragment>? output)
     {
@@ -127,7 +147,7 @@ public sealed class GstLiveSource : ILiveSource
         using var meter = new ElementRef(active, "meter");
         using var media = new ElementRef(active, "media");
         using var stream = output == null ? null : new FragmentStream(output);
-        if (active.SetState(Gst.State.Playing) == Gst.StateChangeReturn.Failure) throw new LiveException(LiveFailure.Capture);
+        if (active.SetState(Gst.State.Playing) == Gst.StateChangeReturn.Failure) throw CaptureError(bus.PopFiltered(Gst.MessageType.Error));
         var drain = new System.Diagnostics.Stopwatch();
         while (true)
         {
@@ -138,7 +158,7 @@ public sealed class GstLiveSource : ILiveSource
                 gst_element_send_event(active.Handle.DangerousGetHandle(), gst_event_new_eos());
             }
             var message = bus.PopFiltered(Gst.MessageType.Error | Gst.MessageType.Eos);
-            if (message != null && !drain.IsRunning) throw new LiveException(LiveFailure.Capture);
+            if (message != null && !drain.IsRunning) throw CaptureError(message);
             if (Pull(preview.Handle) is { } frame) PreviewJpeg?.Invoke(frame);
             if (Pull(meter.Handle) is { } pcm)
             {
@@ -151,6 +171,24 @@ public sealed class GstLiveSource : ILiveSource
             Thread.Sleep(10);
         }
         stream?.Complete();
+    }
+
+    private static LiveException CaptureError(Gst.Message? message)
+    {
+        if (message?.Type != Gst.MessageType.Error) return new(LiveFailure.Capture);
+        gst_message_parse_error(message.Handle.DangerousGetHandle(), out var error, 0);
+        if (error == 0) return new(LiveFailure.Capture);
+        try
+        {
+            if ((uint)Marshal.ReadInt32(error) != gst_resource_error_quark()) return new(LiveFailure.Capture);
+            return new(Marshal.ReadInt32(error, 4) switch
+            {
+                4 => LiveFailure.DeviceBusy, // GST_RESOURCE_ERROR_BUSY
+                15 => LiveFailure.AccessDenied, // GST_RESOURCE_ERROR_NOT_AUTHORIZED
+                _ => LiveFailure.Capture
+            });
+        }
+        finally { g_error_free(error); }
     }
 
     private static byte[]? Pull(nint sink)
@@ -189,6 +227,12 @@ public sealed class GstLiveSource : ILiveSource
     [DllImport(GstLib)] private static extern nuint gst_buffer_extract(nint buffer, nuint offset, byte[] dest, nuint size);
     [DllImport(GstLib)] private static extern void gst_util_set_object_arg(nint obj, string name, string value);
     [DllImport(GstLib)] private static extern nint gst_plugin_load_file(string path, nint error);
+    [DllImport(GstLib)] private static extern nint gst_device_create_element(nint device, nint name);
+    [DllImport("libgobject-2.0.so.0")] private static extern nint g_object_class_find_property(nint klass, string name);
+    [DllImport("libgobject-2.0.so.0")] private static extern void g_object_get(nint obj, string property, out nint value, nint end);
+    [DllImport(GstLib)] private static extern uint gst_resource_error_quark();
+    [DllImport(GstLib)] private static extern void gst_message_parse_error(nint message, out nint error, nint debug);
+    [DllImport("libglib-2.0.so.0")] private static extern void g_error_free(nint error);
     [DllImport(GstLib)] private static extern nint gst_device_monitor_new();
     [DllImport(GstLib)] private static extern uint gst_device_monitor_add_filter(nint monitor, string classes, nint caps);
     [DllImport(GstLib)] private static extern bool gst_device_monitor_start(nint monitor);

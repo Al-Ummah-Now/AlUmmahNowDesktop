@@ -23,6 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The demo channel's logo (CI screenshots): the site's lantern favicon, as supplied. -->
+    <EmbeddedResource Include="Demo\live-room.png" LogicalName="studio/live-room.png" Condition="'$(DemoHooks)' == 'true'" />
     <EmbeddedResource Include="Demo\demo-logo.png" LogicalName="AlUmmahNow.Studio.Demo.demo-logo.png" />
   </ItemGroup>
   <ItemGroup>

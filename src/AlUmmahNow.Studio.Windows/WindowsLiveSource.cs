@@ -2,6 +2,11 @@ using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.Studio.Live;
 using Windows.Devices.Enumeration;
 using Windows.Media.Capture;
+using Windows.Media.Capture.Frames;
+using Windows.Media.Audio;
+using Windows.Media.Render;
+using Windows.Graphics.Imaging;
+using Windows.Media;
 using Windows.Media.MediaProperties;
 using Windows.Storage.Streams;
 
@@ -17,6 +22,13 @@ public sealed class WindowsLiveSource : ILiveSource
     private FragmentStream? fragments;
     private LowLagMediaRecording? recording;
     private bool? mutedBefore;
+    private MediaFrameReader? reader;
+    private AudioGraph? meter;
+    private AudioFrameOutputNode? meterOutput;
+    private long lastFrame;
+    // The UI takes ownership of each bitmap, including frames queued during shutdown.
+    public event Action<SoftwareBitmap>? Preview;
+    public event Action<double>? MicrophonePeak;
     public MediaCapture? Capture { get; private set; }
     public Task Completion => completion.Task;
 
@@ -48,15 +60,79 @@ public sealed class WindowsLiveSource : ILiveSource
         var settings = new MediaCaptureInitializationSettings { StreamingCaptureMode = StreamingCaptureMode.AudioAndVideo };
         if (inputs.Camera != null) settings.VideoDeviceId = inputs.Camera;
         if (inputs.Microphone != null) settings.AudioDeviceId = inputs.Microphone;
-        await capture.InitializeAsync(settings);
+        settings.MemoryPreference = MediaCaptureMemoryPreference.Cpu;
+        try
+        {
+            await capture.InitializeAsync(settings);
+            if (Preview != null) await StartPreviewAsync(capture);
+            if (output == null && MicrophonePeak != null && inputs.Microphone != null)
+                await StartMeterAsync(inputs.Microphone);
+        }
+        catch (Exception ex) when (ex is not LiveException) { throw CaptureError((uint)ex.HResult); }
+        if (output == null) return;
         mutedBefore = capture.AudioDeviceController.Muted;
         Mute(muted);
-        if (output == null) return;
         fragments = new FragmentStream(output, untilKeyFrame: true);
         sink = fragments.AsRandomAccessStream();
         recording = await capture.PrepareLowLagRecordToStreamAsync(Profile(bitrate), sink);
         capture.SetEncoderProperty(MediaStreamType.VideoRecord, Gop, 60u);
         await recording.StartAsync();
+    }
+
+    private static LiveException CaptureError(uint code) => new(code switch
+    {
+        0x80070005 => LiveFailure.AccessDenied,
+        0xC00D3704 or 0x80070020 or 0x800700AA or 0x8889000A => LiveFailure.DeviceBusy,
+        _ => LiveFailure.Capture
+    });
+
+    private async Task StartPreviewAsync(MediaCapture capture)
+    {
+        var color = capture.FrameSources.Values.Where(s => s.Info.SourceKind == MediaFrameSourceKind.Color)
+            .OrderByDescending(s => s.Info.MediaStreamType == MediaStreamType.VideoPreview).FirstOrDefault()
+            ?? throw new LiveException(LiveFailure.NoCamera);
+        reader = await capture.CreateFrameReaderAsync(color, MediaEncodingSubtypes.Bgra8);
+        reader.AcquisitionMode = MediaFrameReaderAcquisitionMode.Realtime;
+        reader.FrameArrived += Frame;
+        var status = await reader.StartAsync();
+        if (status != MediaFrameReaderStartStatus.Success)
+            throw new LiveException(status == MediaFrameReaderStartStatus.DeviceNotAvailable ? LiveFailure.DeviceBusy : LiveFailure.Capture);
+    }
+
+    private void Frame(MediaFrameReader sender, MediaFrameArrivedEventArgs args)
+    {
+        if (sender != reader || Environment.TickCount64 - lastFrame < 80) return;
+        lastFrame = Environment.TickCount64;
+        using var frame = sender.TryAcquireLatestFrame();
+        using var bitmap = frame?.VideoMediaFrame?.SoftwareBitmap;
+        if (bitmap != null && Preview is { } show)
+            show(SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied));
+    }
+
+    private async Task StartMeterAsync(string id)
+    {
+        var result = await AudioGraph.CreateAsync(new AudioGraphSettings(AudioRenderCategory.Media));
+        meter = result.Graph ?? throw new LiveException(LiveFailure.Capture);
+        var device = await DeviceInformation.CreateFromIdAsync(id);
+        var input = await meter.CreateDeviceInputNodeAsync(MediaCategory.Media, meter.EncodingProperties, device);
+        if (input.DeviceInputNode == null) throw new LiveException(input.Status == AudioDeviceNodeCreationStatus.AccessDenied
+            ? LiveFailure.AccessDenied : LiveFailure.DeviceBusy);
+        meterOutput = meter.CreateFrameOutputNode();
+        input.DeviceInputNode.AddOutgoingConnection(meterOutput);
+        meter.QuantumStarted += Measure;
+        meter.Start();
+    }
+
+    private void Measure(AudioGraph graph, object args)
+    {
+        if (graph != meter || meterOutput == null) return;
+        using var frame = meterOutput.GetFrame();
+        using var buffer = frame.LockBuffer(AudioBufferAccessMode.Read);
+        using var data = DataReader.FromBuffer(global::Windows.Storage.Streams.Buffer.CreateCopyFromMemoryBuffer(buffer));
+        data.ByteOrder = ByteOrder.LittleEndian;
+        float peak = 0;
+        while (data.UnconsumedBufferLength >= sizeof(float)) peak = Math.Max(peak, Math.Abs(data.ReadSingle()));
+        MicrophonePeak?.Invoke(Math.Min(peak, 1));
     }
 
     public void Mute(bool muted)
@@ -66,7 +142,7 @@ public sealed class WindowsLiveSource : ILiveSource
 
     private void Failed(MediaCapture capture, MediaCaptureFailedEventArgs args)
     {
-        if (capture == Capture) completion.TrySetException(new LiveException(LiveFailure.Capture));
+        if (capture == Capture) completion.TrySetException(CaptureError(args.Code));
     }
 
     public async Task StopAsync()
@@ -74,6 +150,22 @@ public sealed class WindowsLiveSource : ILiveSource
         if (Capture is not { } capture) return;
         Capture = null;
         capture.Failed -= Failed;
+        if (meter != null)
+        {
+            meter.QuantumStarted -= Measure;
+            meter.Stop();
+            meter.Dispose();
+            meter = null;
+            meterOutput = null;
+        }
+        if (reader != null)
+        {
+            reader.FrameArrived -= Frame;
+            try { await reader.StopAsync(); }
+            catch (Exception ex) { Log.For("live").Warn($"Preview stop failed: {ex.HResult}"); }
+            reader.Dispose();
+            reader = null;
+        }
         try
         {
             if (recording != null)

@@ -135,9 +135,13 @@ public sealed class StudioWindow
             {
                 if (e.Row?.GetName() is not { Length: > 0 } name || !_pageInfo.TryGetValue(name, out var p)) return;
                 other.UnselectAll();
+                if (!_syncingPages && _studioPages is { } pages)
+                {
+                    pages.Select(name);
+                    if (pages.Current != name) { ApplyPages(); return; }
+                }
                 _pages.SetVisibleChildName(name);
                 _title.SetText(p.Title);
-                if (!_syncingPages) _studioPages?.Select(name);
             };
         }
 

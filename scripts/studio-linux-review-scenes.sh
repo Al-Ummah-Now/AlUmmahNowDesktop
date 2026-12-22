@@ -195,6 +195,11 @@ for theme in dark light; do
     shot youtube $scene $lang $theme 1440x900
   done
   shot youtube youtube-pick $lang $theme 1024x820; shot youtube youtube-review $lang $theme 1024x820
+  if [[ $theme == dark ]]; then
+    for state in setup onair weak poor reconnecting end ended ready access obs retry camera mic busy missing refused elsewhere; do
+      shot live live-device-$state "$lang" dark 1440x900
+    done
+  fi
   # Live planning (wiki E17): a planned stream, the premiere form and a premiere's own page.
   shot live live-plan $lang $theme 1440x900; shot live live-premiere $lang $theme 1440x900; shot live live-premiere-manage $lang $theme 1440x900
   # Settings (§14): General with Move channel (filled in, then sent), an upload default in the editor and Delete

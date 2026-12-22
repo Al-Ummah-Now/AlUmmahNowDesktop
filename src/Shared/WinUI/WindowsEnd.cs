@@ -89,10 +89,12 @@ internal static class WindowsEnd
     [DllImport("user32.dll")]
     private static extern IntPtr CallWindowProcW(IntPtr before, IntPtr hwnd, uint message, IntPtr w, IntPtr l);
 
-    /// <summary>Ends the app as its close button does. Its window goes at once; the work may take a moment to stop.</summary>
-    public static void Close()
+    /// <summary>Studio can defer closing while a creator decides whether to end a broadcast.</summary>
+    public static Func<Task<bool>>? BeforeClose { get; set; }
+
+    public static async void Close()
     {
-        if (_current is not { } end) return;
+        if (_current is not { } end || (BeforeClose != null && !await BeforeClose())) return;
         // Before the window goes: the player stops as it is hidden, and would not say that it was playing
         _ = end.End(EndKind.Asked);
         _window?.AppWindow.Hide();

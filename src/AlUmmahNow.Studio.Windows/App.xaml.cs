@@ -593,8 +593,12 @@ public sealed partial class App : Application
             notifications.Dispose();
             WindowsEnd.Trail("notifications stopped");
         };
+        var liveSource = demo ? null : new WindowsLiveSource();
+        if (liveSource != null) liveVm.AttachDevice(liveSource, Path.Combine(dataRoot, "live.checkpoint"));
+        pages.BeforeLeavingLive = liveVm.LeaveDeviceAsync;
+        WindowsEnd.BeforeClose = liveVm.LeaveDeviceAsync;
         var livePage = new LivePage(localizer, liveVm, () => window.Window.Content?.XamlRoot, PickFolderAsync,
-            suggested => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggested), localizer["studio.live.obs.fileType"], ".json"));
+            suggested => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggested), localizer["studio.live.obs.fileType"], ".json"), liveSource);
         var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
         // New post: images (several) or a GIF, chosen with the system picker
         async Task<IReadOnlyList<string>> PickPostImagesAsync(bool several, bool gif)
@@ -646,7 +650,7 @@ public sealed partial class App : Application
         window.AddPage(StudioPages.Permissions, localizer["studio.tab.permissions"], Symbol.Contact, permissions.Root);
         window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], Symbol.People, brand.Root);
         // The check for a new version: none in a demo, or in a build that is no release.
-        bool IsBusy() => uploadsVm.IsWorking || encode.IsBusy;
+        bool IsBusy() => uploadsVm.IsWorking || encode.IsBusy || liveVm.DeviceProtected;
         var updateScene = UpdateScene.FromEnvironment(localizer, UpdateInstall.Installer, IsBusy);
         var updateStore = new UpdateStore(Path.Combine(dataRoot, "updates.json"));
         var updates = updateScene?.Service ?? WindowsInstall.Service("studio", tenant, version, userAgent, dataRoot, updateStore, demo, IsBusy, WindowsEnd.Close);
@@ -677,6 +681,7 @@ public sealed partial class App : Application
             StudioPages.Live => (scene.StartsWith("highcontrast-", StringComparison.Ordinal) ? scene["highcontrast-".Length..] : scene) switch
             {
                 "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
+                var device when StudioLiveViewModel.IsDeviceScene(device) => liveVm.SceneFrame != null,
                 var plan when LivePlanScenes.Is(plan) => LivePlanScenes.Ok(liveVm, plan),
                 "live-onair" => liveVm.Phase == StudioGoLivePhase.Live && liveVm.IsSignalArriving && liveVm.StreamState?.BitrateKbps > 0
                     && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
@@ -887,7 +892,7 @@ public sealed partial class App : Application
                 "channel-leave" => shell.Channels.Count >= 2 && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
                 "channel-create" => institutionVm.State != null && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
-                _ when LivePlanScenes.Is(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
+                _ when StudioLiveViewModel.IsDeviceScene(act) || LivePlanScenes.Is(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
                 _ when UploadScenes.StagesItsOwn(act) => uploads.Root.IsLoaded,
                 _ when UploadPage.IsUploadScene(act) => uploadsVm.Staged.Count > 0 && uploads.Root.IsLoaded,
                 "editor-titles" => institutionVm.State != null,
@@ -965,6 +970,7 @@ public sealed partial class App : Application
                     institutionVm.Switch(helped);
                     Ui.Observe(channelActions.LeaveAsync(), "LeaveAsync");
                 }
+                else if (StudioLiveViewModel.IsDeviceScene(act)) liveVm.ShowDeviceScene(act, localizer);
                 else if (LivePlanScenes.Is(act)) await LivePlanScenes.RunAsync(liveVm, act, localizer.Language, liveVm.Now);
                 else if (act == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
                 else if (act == "live-onair")

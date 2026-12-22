@@ -121,6 +121,11 @@ internal sealed class StudioWindow
             {
                 if (list.SelectedItem is not ListViewItem { Tag: string name } || !_pages.TryGetValue(name, out var p)) return;
                 other.SelectedItem = null;
+                if (!_syncingPages && _studioPages is { } pages)
+                {
+                    pages.Select(name);
+                    if (pages.Current != name) { ApplyPages(); return; }
+                }
                 // One scroll host per page, made once: a page is a XAML child of its host for good. A new host on
                 // every visit threw "Element is already the child of another element" (COMException) when the page
                 // came back while its previous host still held it, which closed Studio (Upload, 0.1.7).
@@ -128,7 +133,6 @@ internal sealed class StudioWindow
                 if (!ReferenceEquals(_page.Content, host)) _page.Content = host;
                 _pageTitle.Text = p.Title;
                 PageSwitches++;
-                if (!_syncingPages) _studioPages?.Select(name);
             };
         }
 

@@ -38,6 +38,7 @@ public sealed class LiveBroadcaster(ILiveSource source, IDeviceLiveApi api, stri
     public LiveException? Failure { get; private set; }
     public DateTimeOffset? StartedAt { get; private set; }
     public DateTimeOffset? EndedAt { get; private set; }
+    public StudioLiveState? FinalState { get; private set; }
     public bool EndedElsewhere { get; private set; }
     public TimeSpan Elapsed => StartedAt is { } start ? (EndedAt ?? DateTimeOffset.UtcNow) - start : TimeSpan.Zero;
     public Task<IReadOnlyList<LiveDevice>> DevicesAsync(bool cameras) => source.DevicesAsync(cameras);
@@ -59,6 +60,7 @@ public sealed class LiveBroadcaster(ILiveSource source, IDeviceLiveApi api, stri
         Failure = null;
         StartedAt = EndedAt = null;
         EndedElsewhere = false;
+        FinalState = null;
         Health = new();
         Phase = BroadcastPhase.Preparing;
         stop?.Dispose();
@@ -133,7 +135,8 @@ public sealed class LiveBroadcaster(ILiveSource source, IDeviceLiveApi api, stri
         catch (Exception ex)
         {
             Failure = ex as LiveException ?? (ex is StudioApiException apiError
-                ? new(LiveFailure.Api, status: apiError.Status) : new(LiveFailure.Capture));
+                ? new(LiveFailure.Api, status: apiError.Status, code: apiError.Code) : ex is UnauthorizedAccessException
+                    ? new(LiveFailure.AccessDenied) : new(LiveFailure.Capture));
             Log.For("live").Warn($"Device broadcast failed: {Failure.Reason} {Failure.Status} {ex.HResult}");
         }
         finally
@@ -160,7 +163,7 @@ public sealed class LiveBroadcaster(ILiveSource source, IDeviceLiveApi api, stri
         Phase = BroadcastPhase.Ending;
         try
         {
-            await api.EndLiveStreamAsync(stream.Id, stream.Channel);
+            FinalState = await api.EndLiveStreamAsync(stream.Id, stream.Channel);
             pendingEnd = null;
             Failure = null;
             Phase = BroadcastPhase.Ended;

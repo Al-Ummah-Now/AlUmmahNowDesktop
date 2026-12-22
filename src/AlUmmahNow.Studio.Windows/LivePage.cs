@@ -53,6 +53,7 @@ internal sealed partial class LivePage
     private readonly (Border Tile, TextBlock Value) _watchingMetric;
     private readonly TextBlock _recordingStatus;
     private readonly WrapRow _healthActions = new();
+    private readonly Button _deviceButton;
     private readonly Button _goLiveButton;
     private readonly Button _endStreamButton;
 
@@ -120,7 +121,7 @@ internal sealed partial class LivePage
         StudioLiveViewModel vm,
         Func<XamlRoot?> root,
         Func<Task<string?>> pickFolder,
-        Func<string, Task<string?>> pickSaveService)
+        Func<string, Task<string?>> pickSaveService, WindowsLiveSource? source)
     {
         _l = l;
         _vm = vm;
@@ -195,8 +196,11 @@ internal sealed partial class LivePage
         _createButton = Ui.Button(l["studio.live.create"], () => _vm.CreateStreamAsync(), accent: true, id: "LiveCreateStream");
         _createCard = LanternGlass.Card(createBody, _createButton);
         Root.Children.Add(_kindChoice);
-        Root.Children.Add(_createCard);
-        Root.Children.Add(_premiereCard);
+        var encoder = new StackPanel { Spacing = 18 };
+        BuildDevice(encoder, source, root);
+        Root.Children.Add(encoder);
+        encoder.Children.Add(_createCard);
+        encoder.Children.Add(_premiereCard);
 
         // Card 2: Channel's live streams
         var streamsBody = new StackPanel { Spacing = 10 };
@@ -217,9 +221,9 @@ internal sealed partial class LivePage
 
         _loadMoreButton = Ui.Button(l["studio.live.loadMore"], () => _vm.LoadMoreAsync(), id: "LiveLoadMore");
         streamsBody.Children.Add(_loadMoreButton);
-        Root.Children.Add(LanternGlass.Card(streamsBody));
+        encoder.Children.Add(LanternGlass.Card(streamsBody));
         BuildPlanCards(l);
-        Root.Children.Add(_manageCard);
+        encoder.Children.Add(_manageCard);
 
         // Card 3: Stream health & Go live / End stream controls
         var healthBody = new StackPanel { Spacing = 10 };
@@ -252,11 +256,13 @@ internal sealed partial class LivePage
         _endStreamButton.Background = LanternGlass.Res("StudioDangerFillBrush");
         _endStreamButton.Foreground = LanternGlass.Res("StudioOnDangerFillBrush");
         _endStreamButton.BorderBrush = LanternGlass.Res("StudioDangerEdgeBrush");
+        _deviceButton = Ui.Button(l["studio.device.this"], vm.PreviewSelectedAsync, name: l.Join(l["studio.live.goLive"], l["studio.device.this"]));
+        _healthActions.Children.Add(_deviceButton);
         _healthActions.Children.Add(_goLiveButton);
         _healthActions.Children.Add(_endStreamButton);
         healthBody.Children.Add(_healthActions);
         _healthCard = LanternGlass.Card(healthBody);
-        Root.Children.Add(_healthCard);
+        encoder.Children.Add(_healthCard);
 
         // Card 4: Encoder settings & one-click OBS export
         var encoderBody = new StackPanel { Spacing = 10 };
@@ -293,7 +299,7 @@ internal sealed partial class LivePage
         _obsActions.Children.Add(_saveServiceButton);
         _obsActions.Children.Add(_exportObsButton);
         encoderBody.Children.Add(_obsActions);
-        Root.Children.Add(LanternGlass.Card(encoderBody));
+        encoder.Children.Add(LanternGlass.Card(encoderBody));
 
         // Card 5: Live chat & moderation
         var chatBody = new StackPanel { Spacing = 10 };
@@ -378,7 +384,7 @@ internal sealed partial class LivePage
         chatBody.Children.Add(_composerBox);
 
         _chatCard = LanternGlass.Card(chatBody);
-        Root.Children.Add(_chatCard);
+        encoder.Children.Add(_chatCard);
 
         // Card 6: Live chat settings
         var settingsBody = new StackPanel { Spacing = 10 };
@@ -440,12 +446,12 @@ internal sealed partial class LivePage
         _chatSettingsCard = LanternGlass.Card(settingsBody);
 
         // The open stream's settings come last: one Save stores them and the chat's
-        Root.Children.Add(_settingsCard);
-        Root.Children.Add(_chatSettingsCard);
+        encoder.Children.Add(_settingsCard);
+        encoder.Children.Add(_chatSettingsCard);
         _settingsNoticeText = AccentLine();
         _saveSettingsButton = Ui.Button(l["studio.live.save"], () => _vm.SaveAsync(), id: "LiveSave");
         _saveRow = Ui.PageSave(_saveSettingsButton, _settingsNoticeText);
-        Root.Children.Add(_saveRow);
+        encoder.Children.Add(_saveRow);
 
         _vm.PropertyChanged += (_, _) => Render();
         _chat.PropertyChanged += (_, _) => Render();
@@ -757,7 +763,10 @@ internal sealed partial class LivePage
 
             var showGoLive = _vm.CanManage && _vm.Phase == StudioGoLivePhase.Ready;
             var showEnd = _vm.CanManage && (_vm.Phase == StudioGoLivePhase.Waiting || _vm.Phase == StudioGoLivePhase.Live);
-            var goLabel = _vm.IsStarting ? _l["studio.live.starting"] : _l["studio.live.goLive"];
+            var chooseDevice = _vm.HasDevice && _vm.Offers.Streams;
+            _deviceButton.Visibility = Shown(showGoLive && chooseDevice);
+            _deviceButton.IsEnabled = _vm.CanGoLive;
+            var goLabel = _vm.IsStarting ? _l["studio.live.starting"] : _l[chooseDevice ? "studio.device.encoder" : "studio.live.goLive"];
             _goLiveButton.Content = goLabel;
             AutomationProperties.SetName(_goLiveButton, goLabel);
             _goLiveButton.Visibility = showGoLive ? Visibility.Visible : Visibility.Collapsed;

@@ -272,7 +272,11 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
     partial void OnIsTabSelectedChanged(bool value)
     {
-        if (!value) ClearCopiedSecret();
+        if (!value)
+        {
+            ClearCopiedSecret();
+            if (DeviceOpen && !DeviceProtected) _ = LeaveDeviceAsync();
+        }
     }
 
     partial void OnIsPageActiveChanged(bool value)
@@ -329,6 +333,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
     private void OnShellScopeChanged()
     {
+        if (DeviceOpen && !DeviceProtected) _ = LeaveDeviceAsync();
         ResetState();
         OnPropertyChanged(nameof(ActiveChannel));
         OnPropertyChanged(nameof(CanManage));
@@ -550,7 +555,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
     public Task SelectStreamAsync(StudioLiveStream? stream) => SelectStreamCoreAsync(stream, _loadGeneration);
 
-    private async Task SelectStreamCoreAsync(StudioLiveStream? stream, int loadGen)
+    private async Task SelectStreamCoreAsync(StudioLiveStream? stream, int loadGen, bool device = false)
     {
         var ingestGen = Interlocked.Increment(ref _ingestGeneration);
         CancelInFlightHealthPoll();
@@ -569,7 +574,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
         var chatTask = Chat.AttachStreamAsync(stream, null, Phase);
 
-        if (stream == null || !stream.HasEncoderIngest || _shell.ActiveChannel is not { } channel)
+        if (device || stream == null || !stream.HasEncoderIngest || _shell.ActiveChannel is not { } channel)
         {
             IsLoadingIngest = false;
             await chatTask;
@@ -651,6 +656,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             ClearCopiedSecret();
         }
 
+        DeviceTick();
         Chat.Tick();
         if (!IsPageActive || _activeHealthPollCts != null || IsLoading || IsLoadingIngest || IsStarting || IsEnding) return;
         if (SelectedStream is not { HasEncoderIngest: true } || IsHealthSettled) return;
@@ -954,7 +960,9 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         _nextHealthPollAt = _now() + interval;
     }
 
-    public async Task CreateStreamAsync()
+    public Task CreateStreamAsync() => CreateStreamAsync(false);
+
+    private async Task CreateStreamAsync(bool device)
     {
         if (!CanManage || IsCreating || _shell.ActiveChannel is not { } channel) return;
         var title = (DraftTitle ?? "").Trim();
@@ -996,12 +1004,16 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             }, channel.Id);
             if (createGen != _createGeneration || CurrentScopeKey != scopeKey) return;
 
-            DraftTitle = "";
-            DraftDescription = "";
-            DraftIsPrivate = false;
-            ClearPlanDrafts();
+            if (!device)
+            {
+                DraftTitle = "";
+                DraftDescription = "";
+                DraftIsPrivate = false;
+                ClearPlanDrafts();
+            }
             Streams = new[] { created }.Concat(Streams.Where(s => s.Id != created.Id)).ToList();
-            await SelectStreamCoreAsync(created, _loadGeneration);
+            await SelectStreamCoreAsync(created, _loadGeneration, device);
+            if (device) return;
             if (createGen == _createGeneration && CurrentScopeKey == scopeKey && channel.Role == ChannelRole.Owner)
             {
                 var quota = await SafeQuotaAsync();
@@ -1017,7 +1029,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         {
             if (createGen == _createGeneration && CurrentScopeKey == scopeKey) _shell.ReportAuthRequired();
         }
-        catch (StudioApiException ex) when (IsLiveFeatureHidden(ex))
+        catch (StudioApiException ex) when (!device && IsLiveFeatureHidden(ex))
         {
             if (createGen == _createGeneration && CurrentScopeKey == scopeKey)
             {
@@ -1028,7 +1040,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         catch (StudioApiException ex)
         {
             Logger.Warn("live stream not created", ex);
-            if (createGen == _createGeneration && CurrentScopeKey == scopeKey) ErrorKey = MapLiveError(ex);
+            if (createGen == _createGeneration && CurrentScopeKey == scopeKey) ErrorKey = device ? DeviceApiError(ex.Code) : MapLiveError(ex);
         }
         catch (RateLimitedException)
         {

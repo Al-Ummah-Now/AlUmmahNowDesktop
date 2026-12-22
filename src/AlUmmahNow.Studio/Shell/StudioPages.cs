@@ -144,10 +144,26 @@ public sealed class StudioPages
     /// <summary><paramref name="requested"/> when it is visible, else the first visible page (Settings is always there).</summary>
     public string Resolve(string requested) => IsVisible(requested) ? requested : All.First(IsVisible);
 
+    public Func<Task<bool>>? BeforeLeavingLive { get; set; }
+
+    private bool DeferLiveExit(Action resume)
+    {
+        if (Current != Live || BeforeLeavingLive == null) return false;
+        var allowed = BeforeLeavingLive();
+        if (allowed.IsCompletedSuccessfully) return !allowed.Result;
+        _ = ResumeAsync();
+        return true;
+
+        async Task ResumeAsync()
+        {
+            if (await allowed && Current == Live) resume();
+        }
+    }
+
     /// <summary>The person (or automation) opened <paramref name="page"/>: it joins <see cref="History"/>.</summary>
     public void Select(string page)
     {
-        if (!All.Contains(page)) return;
+        if (!All.Contains(page) || (page != Live && DeferLiveExit(() => Select(page)))) return;
         // While the page asked for is hidden another stood in for it: Back returns to the one the person saw.
         if (Current != Wanted) History.Visit(Current);
         Wanted = page;
@@ -168,10 +184,10 @@ public sealed class StudioPages
     /// Back (the header button, Alt+Left): the previous page that is shown now. It moves <see cref="Current"/> and raises
     /// <see cref="Changed"/>, which the windows follow; nothing is added to <see cref="History"/>. False when there is none.
     /// </summary>
-    public bool GoBack() => Go(History.Back(IsVisible, Current));
+    public bool GoBack() => CanGoBack && !DeferLiveExit(() => GoBack()) && Go(History.Back(IsVisible, Current));
 
     /// <summary>Forward (the header button, Alt+Right): the next page that is shown now, as <see cref="GoBack"/>.</summary>
-    public bool GoForward() => Go(History.Forward(IsVisible, Current));
+    public bool GoForward() => CanGoForward && !DeferLiveExit(() => GoForward()) && Go(History.Forward(IsVisible, Current));
 
     private bool Go(string? page)
     {

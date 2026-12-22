@@ -262,3 +262,8 @@ button.attention-chip { min-height: 24px; padding: 1px 9px 1px 7px; border-radiu
 button.attention-chip:dir(rtl) { padding: 1px 7px 1px 9px; }
 button.attention-chip:hover { background-color: alpha(@fanous_primary, 0.12); }
 /* Needs attention: one small chip per reason on a card, each a link to where it is fixed. */
+
+.device-picture { border-radius: 12px; background: #07131c; }
+.device-badge { border-radius: 999px; padding: 6px 12px; background: alpha(#07131c, .9); color: white; font-weight: bold; }
+.device-badge.on-air { background: #c61f31; }
+progressbar.device-meter > trough > progress { background-image: linear-gradient(to right, #55d89b, #ffc252); }

@@ -7,12 +7,13 @@ using AlUmmahNow.CoreBridge.Studio;
 
 namespace AlUmmahNow.Studio.Live;
 
-public enum LiveFailure { UnsupportedProtocol, KeyRefused, Rejected, Api, Capture, MissingElement, EndUnconfirmed }
-public sealed class LiveException(LiveFailure reason, string? element = null, int? status = null) : Exception
+public enum LiveFailure { UnsupportedProtocol, KeyRefused, Rejected, Api, AccessDenied, NoCamera, NoMicrophone, DeviceBusy, Capture, MissingElement, EndUnconfirmed }
+public sealed class LiveException(LiveFailure reason, string? element = null, int? status = null, string? code = null) : Exception
 {
     public LiveFailure Reason { get; } = reason;
     public string? Element { get; } = element;
     public int? Status { get; } = status;
+    public string? Code { get; } = code;
 }
 
 public enum ConnectionQuality { Good, Reduced, Poor }
