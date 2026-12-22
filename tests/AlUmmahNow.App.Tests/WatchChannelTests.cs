@@ -64,7 +64,7 @@ public class WatchChannelTests
         ChannelName = new LocalizedText("Ahmad Al-Sayed", new Dictionary<string, string> { ["ar"] = "أحمد السيد" }),
     };
 
-    private static WatchChannelViewModel Row(Actions? actions, string language = "en", string? viewer = "me", Video? video = null, Action<string>? open = null, Func<Task>? signIn = null) =>
+    private static WatchChannelViewModel Row(Actions? actions, string language = "en", ViewerIdentityViewModel? viewer = null, Video? video = null, Action<string>? open = null, Func<Task>? signIn = null) =>
         new(video ?? Named(), actions, viewer, new Localizer(language), open ?? (_ => { }), signIn ?? (() => Task.CompletedTask));
 
     private static async Task<Video> Read(string json)
@@ -172,9 +172,29 @@ public class WatchChannelTests
     [Fact]
     public async Task The_owner_sees_the_count_and_no_subscribe()
     {
-        var row = Row(new Actions(), viewer: "u1");
+        var session = new FakeAuth();
+        await session.SignInAsync();
+        using var http = new HttpClient(new Handler
+        {
+            Answer = request => request.RequestUri!.AbsolutePath == "/api/channels/access"
+                ? (HttpStatusCode.OK, """{"data":[{"id":"ch1","role":"owner"},{"id":"ch2","role":"editor"}]}""")
+                : (HttpStatusCode.NotFound, "{}"),
+        });
+        var identity = new ViewerIdentityViewModel(new AuthViewModel(session), new AppSettings(),
+            new SettingsStore(Path.GetRandomFileName()), new Localizer("en"))
+        {
+            Client = new HttpViewerSearchClient(new HttpCatalogClient(http, Api), Api, http, session),
+        };
+        await identity.RefreshAsync();
+        var actions = new Actions();
+        // The account owns ch1, but the video was uploaded by u1.
+        var row = Row(actions, viewer: identity);
         await row.LoadAsync();
         Assert.False(row.CanSubscribe);
+        await row.ToggleAsync();
+        Assert.Equal(new[] { "read ch1" }, actions.Calls);
+        Assert.False(Row(actions, viewer: identity, video: Named("ch2")).CanSubscribe);
+        Assert.True(Row(actions, viewer: identity, video: new Video { ChannelId = "other", OwnerId = "u" }).CanSubscribe);
         Assert.Equal("1.2K\u00A0subscribers", row.SubscribersText);
         Assert.True(Row(new Actions(), viewer: null).CanSubscribe);
         // Two unknowns are not the same person

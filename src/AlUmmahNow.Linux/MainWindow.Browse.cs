@@ -118,8 +118,8 @@ public sealed partial class MainWindow
                     hasAvatar = true;
                 }
                 accountDetails.SetText(_localizer.JoinWrapped(profile.Channel.Subtitle, _search!.CardMetadata(profile.Channel)));
-                if (profile.Channel.Id is { } id && _search?.CardActions != null && ReferenceEquals(identityText.GetLastChild(), accountDetails))
-                    identityText.Append(SubscribeButton(id));
+                if (profile.Channel.Id is { } id && ReferenceEquals(identityText.GetLastChild(), accountDetails) && SubscribeButton(id) is { } subscribe)
+                    identityText.Append(subscribe);
             }
             var text = vm.Channel?.Description.For(_localizer.Language) ?? "";
             description.SetText(text);

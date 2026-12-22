@@ -167,10 +167,10 @@ public sealed partial class MainWindow
 
     private Gtk.Widget SearchResultCard(ViewerSearchItem item)
     {
-        if (item.Type != "channel" || item.Id is not { } id || _search?.CardActions == null) return SearchItemButton(item);
+        if (item.Type != "channel" || item.Id is not { } id || SubscribeButton(id) is not { } subscribe) return SearchItemButton(item);
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         card.Append(SearchItemButton(item));
-        card.Append(SubscribeButton(id));
+        card.Append(subscribe);
         return card;
     }
 

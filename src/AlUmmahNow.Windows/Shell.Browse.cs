@@ -103,8 +103,8 @@ public sealed partial class Shell
                 if (identity.Children.Count == 1)
                     identity.Children.Insert(0, ViewerAvatar(vm.Heading, profile.Channel.ThumbnailUrl, 88));
                 accountDetails.Text = _localizer.JoinWrapped(profile.Channel.Subtitle, _search!.CardMetadata(profile.Channel));
-                if (profile.Channel.Id is { } id && _search?.CardActions != null && identityText.Children.Count == 2)
-                    identityText.Children.Add(SubscribeButton(id));
+                if (profile.Channel.Id is { } id && identityText.Children.Count == 2 && SubscribeButton(id) is { } subscribe)
+                    identityText.Children.Add(subscribe);
             }
             description.Text = vm.Channel?.Description.For(_localizer.Language) ?? "";
             description.Visibility = string.IsNullOrWhiteSpace(description.Text) ? Visibility.Collapsed : Visibility.Visible;
