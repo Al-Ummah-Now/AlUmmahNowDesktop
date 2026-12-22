@@ -92,6 +92,35 @@ public sealed class ViewerAccountsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_slow_read_of_the_accounts_never_replaces_a_newer_one()
+    {
+        var s = await RejectedAsync();
+        _browserUser = null;
+        await Assert.ThrowsAsync<AuthRequiredException>(() => s.GetAccessTokenAsync());
+        _browserUser = "u1";
+
+        // A reader has the refused record in hand while the person signs in again
+        using var read = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        var first = 1;
+        _store.AfterGet = key =>
+        {
+            if (key != "aun/auth/account/u1" || Interlocked.Exchange(ref first, 0) == 0) return;
+            read.Set();
+            go.Wait();
+        };
+        var slow = Task.Run(s.Restore);
+        Assert.True(read.Wait(TimeSpan.FromSeconds(10)));
+        var signIn = s.SignInAsync();
+        await Task.WhenAny(signIn, Task.Delay(1000));
+        go.Set();
+        await Task.WhenAll(slow, signIn);
+
+        Assert.False(Assert.Single(s.Accounts).NeedsReauth);
+        Assert.Equal("u1", s.Account!.Subject);
+    }
+
+    [Fact]
     public async Task Another_person_in_the_browser_never_takes_over()
     {
         var s = await RejectedAsync();
@@ -334,7 +363,16 @@ public sealed class ViewerAccountsTests : IDisposable
     {
         private readonly ConcurrentDictionary<string, byte[]> _items = new();
         public bool Broken;
-        public byte[]? Get(string key) => Broken ? throw new IOException("no keyring") : _items.TryGetValue(key, out var v) ? v : null;
+        public Action<string>? AfterGet;
+
+        public byte[]? Get(string key)
+        {
+            if (Broken) throw new IOException("no keyring");
+            var value = _items.GetValueOrDefault(key);
+            AfterGet?.Invoke(key);
+            return value;
+        }
+
         public void Set(string key, byte[] value) => _items[key] = Broken ? throw new IOException("no keyring") : value;
         public void Delete(string key) => _items.TryRemove(Broken ? throw new IOException("no keyring") : key, out _);
         public string[] List(string prefix) => Broken ? throw new IOException("no keyring") : _items.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray();

@@ -27,6 +27,8 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
     private readonly string _successMessage;
     private readonly TimeSpan _signInTimeout;
     private readonly object _gate = new();
+    // Held from reading the store to publishing what was read, so an older read never replaces a newer one
+    private readonly object _reloading = new();
     private IReadOnlyList<StudioAccount> _accounts = Array.Empty<StudioAccount>();
     private StudioAccount? _active;
     // What the person chose last, and who signed out while a browser sign-in was completing
@@ -65,25 +67,28 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
 
     public void Reload()
     {
-        List<StudioAccount> accounts;
-        StudioAccount? active;
-        try
+        lock (_reloading)
         {
-            accounts = Manager.Accounts().Select(ToAccount).ToList();
-            active = Manager.ActiveAccount() is { } a ? ToAccount(a) : null;
-        }
-        catch (AunException ex)
-        {
-            // No keyring (headless session): behave as signed out rather than crash.
-            Logger.Warn("saved accounts unreadable", ex);
-            accounts = new List<StudioAccount>();
-            active = null;
-        }
+            List<StudioAccount> accounts;
+            StudioAccount? active;
+            try
+            {
+                accounts = Manager.Accounts().Select(ToAccount).ToList();
+                active = Manager.ActiveAccount() is { } a ? ToAccount(a) : null;
+            }
+            catch (AunException ex)
+            {
+                // No keyring (headless session): behave as signed out rather than crash.
+                Logger.Warn("saved accounts unreadable", ex);
+                accounts = new List<StudioAccount>();
+                active = null;
+            }
 
-        lock (_gate)
-        {
-            _accounts = accounts;
-            _active = active;
+            lock (_gate)
+            {
+                _accounts = accounts;
+                _active = active;
+            }
         }
     }
 
