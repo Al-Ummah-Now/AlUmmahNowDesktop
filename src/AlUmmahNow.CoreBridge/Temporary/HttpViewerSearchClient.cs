@@ -29,9 +29,12 @@ namespace AlUmmahNow.CoreBridge.Temporary
         public async Task<bool> ToggleSubscriptionAsync(string channelId, CancellationToken token)
         {
             var path = "/api/channels/" + SharedHttpHelper.SafePathSegment(channelId, nameof(channelId)) + "/subscriptions";
+            // Read and changed as the same identity: what one account follows says nothing about another
+            var (subject, channel) = (_auth?.Account?.Subject, _acting?.ChannelId);
             using var status = await AuthenticatedGetAsync(path + "/status", true, token, acting: true).ConfigureAwait(false);
             var current = status.RootElement.TryGetProperty("result", out var result)
                 && result.TryGetProperty("isSubscribed", out var subscribed) && subscribed.ValueKind == JsonValueKind.True;
+            if (_auth?.Account?.Subject != subject || _acting?.ChannelId != channel) throw new AuthRequiredException("The active account changed");
             await SendCardActionAsync(path, !current, token).ConfigureAwait(false);
             return !current;
         }
@@ -53,10 +56,11 @@ namespace AlUmmahNow.CoreBridge.Temporary
             var trimmed = text?.Trim();
             if (string.IsNullOrEmpty(trimmed)) throw new ArgumentException("A comment needs text.", nameof(text));
             if (_http == null || _auth?.Account == null) throw new AuthRequiredException("Sign in required");
+            var channel = _acting?.ChannelId;
             var access = await _auth.GetAccessTokenAsync(token).ConfigureAwait(false);
             var body = JsonSerializer.Serialize(new Dictionary<string, string> { ["text"] = trimmed! });
             using var response = await SharedHttpHelper.SendJsonAsync(_http, _api, HttpMethod.Post,
-                "/api/videos/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)) + "/comments", body, access, token, _acting?.ChannelId).ConfigureAwait(false);
+                "/api/videos/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)) + "/comments", body, access, token, channel).ConfigureAwait(false);
         }
 
         public async Task<ViewerPerson> MeAsync(string? language, CancellationToken cancellationToken)
@@ -103,9 +107,10 @@ namespace AlUmmahNow.CoreBridge.Temporary
         private async Task SendCardActionAsync(string path, bool enable, CancellationToken token)
         {
             if (_http == null || _auth?.Account == null) throw new AuthRequiredException("Sign in required");
+            var channel = _acting?.ChannelId;
             var access = await _auth.GetAccessTokenAsync(token).ConfigureAwait(false);
             using var response = await SharedHttpHelper.SendJsonAsync(_http, _api,
-                enable ? HttpMethod.Post : HttpMethod.Delete, path, null, access, token, _acting?.ChannelId).ConfigureAwait(false);
+                enable ? HttpMethod.Post : HttpMethod.Delete, path, null, access, token, channel).ConfigureAwait(false);
         }
 
         public async Task<ViewerSearchPage> SearchAsync(ViewerSearchQuery query, CancellationToken cancellationToken)

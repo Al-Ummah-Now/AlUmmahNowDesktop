@@ -29,6 +29,9 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
     private readonly object _gate = new();
     private IReadOnlyList<StudioAccount> _accounts = Array.Empty<StudioAccount>();
     private StudioAccount? _active;
+    // What the person chose last, and who signed out while a browser sign-in was completing
+    private string? _chosen;
+    private readonly HashSet<string> _signedOut = new();
 
     public CoreStudioAccounts(BrandTenant tenant, string clientId, ISecureStore store, IBrowserLauncher browser, string successMessage, TimeSpan? signInTimeout = null, PasskeyFlows? passkeys = null)
     {
@@ -179,10 +182,7 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
         if (info.UserId != userId)
         {
             Logger.Warn("re-sign-in chose another account; switching back");
-            if (!known.Contains(info.UserId)) await Manager.SignOutAndRevoke(info.UserId).ConfigureAwait(false);
-            Manager.SwitchAccount(userId);
-            Reload();
-            Raise();
+            await UndoAsync(info.UserId, known.Contains(info.UserId)).ConfigureAwait(false);
             return false;
         }
 
@@ -201,7 +201,26 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
             var request = Manager.BeginLoginWithRedirect(prompt, loopback.RedirectUri);
             _browser.Open(new Uri(request.Url));
             var redirect = await loopback.WaitAsync(timeout.Token).ConfigureAwait(false);
-            return await Manager.CompleteLogin(redirect).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            HashSet<string> known;
+            lock (_gate)
+            {
+                known = _accounts.Select(a => a.UserId).ToHashSet();
+                _chosen = _active?.UserId;
+                _signedOut.Clear();
+            }
+
+            var info = await Manager.CompleteLogin(redirect).ConfigureAwait(false);
+            bool gone;
+            lock (_gate) gone = _signedOut.Contains(info.UserId);
+            if (gone || cancellationToken.IsCancellationRequested)
+            {
+                // The code was being exchanged when the person chose otherwise: their choice stands
+                await UndoAsync(info.UserId, known.Contains(info.UserId) && !gone).ConfigureAwait(false);
+                throw new OperationCanceledException("Another choice was made during sign-in");
+            }
+
+            return info;
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -217,8 +236,20 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
         }
     }
 
+    /// <summary>Takes back a completed sign-in: the account goes (unless it was here before) and the chosen one is active.</summary>
+    private async Task UndoAsync(string userId, bool keep)
+    {
+        if (!keep) await Manager.SignOutAndRevoke(userId).ConfigureAwait(false);
+        string? chosen;
+        lock (_gate) chosen = _chosen;
+        if (chosen != null && Manager.Accounts().Any(a => a.UserId == chosen)) Manager.SwitchAccount(chosen);
+        Reload();
+        Raise();
+    }
+
     public void Switch(string userId)
     {
+        lock (_gate) _chosen = userId;
         Manager.SwitchAccount(userId);
         Reload();
         Raise();
@@ -226,6 +257,12 @@ public sealed class CoreStudioAccounts : IStudioAccounts, IDisposable
 
     public async Task SignOutAsync(string userId)
     {
+        lock (_gate)
+        {
+            _signedOut.Add(userId);
+            if (_chosen == userId) _chosen = null;
+        }
+
         await Manager.SignOutAndRevoke(userId).ConfigureAwait(false);
         Reload();
         Raise();

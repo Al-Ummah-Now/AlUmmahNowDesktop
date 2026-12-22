@@ -140,9 +140,10 @@ namespace AlUmmahNow.CoreBridge.Temporary
         private async Task<JsonDocument> AuthenticatedGetAsync(string path, bool required, CancellationToken token, bool acting = false)
         {
             if (_http == null) throw new CatalogException("Viewer transport unavailable");
+            var channel = acting ? _acting?.ChannelId : null;
             var access = _auth?.Account != null ? await _auth.GetAccessTokenAsync(token).ConfigureAwait(false) : null;
             if (required && string.IsNullOrEmpty(access)) throw new AuthRequiredException("Sign in required");
-            return await SharedHttpHelper.SendJsonAsync(_http, _api, HttpMethod.Get, path, null, access, token, acting ? _acting?.ChannelId : null).ConfigureAwait(false);
+            return await SharedHttpHelper.SendJsonAsync(_http, _api, HttpMethod.Get, path, null, access, token, channel).ConfigureAwait(false);
         }
 
         private static JsonElement Unwrap(JsonElement root) =>

@@ -21,6 +21,7 @@ public sealed class ViewerAccountsTests : IDisposable
     private string? _browserUser = "u1";
     private bool _browserAnswers = true;
     private bool _refuseRefresh, _outage;
+    private TaskCompletionSource? _exchange, _exchanging;
     private int _expiresIn = 3600;
     private Func<string, string>? _callback;
 
@@ -127,6 +128,68 @@ public sealed class ViewerAccountsTests : IDisposable
         await s.SwitchAsync("u1");
         Assert.Equal("u1", s.Account!.Subject);
         Assert.Equal(forms, Prompts("login").Length);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_choice_made_while_the_code_is_exchanged_stands(bool signOut)
+    {
+        var s = Session();
+        await s.SignInAsync();
+        _browserUser = "u2";
+        await s.AddAccountAsync();
+        await s.SwitchAsync("u1");
+        _browserUser = "u1";
+        _refuseRefresh = true;
+        await ExpireAsync("u1");
+        var gate = _exchange = new TaskCompletionSource();
+        _exchanging = new TaskCompletionSource();
+        var waiting = s.GetAccessTokenAsync();
+        await _exchanging.Task;
+        if (signOut) s.SignOut();
+        else await s.SwitchAsync("u2");
+        while (s.Account?.Subject != "u2") await Task.Delay(20);
+        gate.SetResult();
+        await Assert.ThrowsAsync<AuthRequiredException>(() => waiting);
+        Assert.Equal("u2", s.Account!.Subject);
+        Assert.Equal(signOut ? new[] { "u2" } : new[] { "u1", "u2" }, s.Accounts.Select(a => a.UserId).Order());
+        Assert.Equal(Jwt("u2"), await s.GetAccessTokenAsync());
+    }
+
+    [Fact]
+    public async Task A_request_never_gets_the_token_of_an_account_chosen_meanwhile()
+    {
+        var s = Session();
+        await s.SignInAsync();
+        _browserUser = "u2";
+        await s.AddAccountAsync();
+        await s.SwitchAsync("u1");
+        await ExpireAsync("u1");
+        var gate = _exchange = new TaskCompletionSource();
+        _exchanging = new TaskCompletionSource();
+        var waiting = s.GetAccessTokenAsync();
+        await _exchanging.Task;
+        await s.SwitchAsync("u2");
+        gate.SetResult();
+        await Assert.ThrowsAsync<AuthRequiredException>(() => waiting);
+    }
+
+    [Fact]
+    public void A_sign_out_with_a_locked_keyring_is_finished_when_it_opens()
+    {
+        var store = new RunOnlyFallbackStore(_store);
+        _store.Set("k", new byte[] { 1 });
+        _store.Broken = true;
+        Assert.Throws<IOException>(() => store.Delete("k"));
+        store.Set("k", new byte[] { 2 });
+        Assert.Equal(new byte[] { 2 }, store.Get("k"));
+        store.Delete("k");
+        Assert.Null(store.Get("k"));
+        Assert.Empty(store.List(""));
+        _store.Broken = false;
+        Assert.Null(store.Get("k"));
+        Assert.Null(_store.Get("k"));
     }
 
     [Fact]
@@ -312,22 +375,36 @@ public sealed class ViewerAccountsTests : IDisposable
             var json = "{}";
             if (ctx.Request.Url!.AbsolutePath == "/token/revoke") _revoked.Enqueue("token=" + f["token"]);
             else if (_outage) ctx.Response.StatusCode = 503;
+            else if (_exchange is { } gate && !(f["grant_type"] == "refresh_token" && _refuseRefresh))
+            {
+                _exchange = null;
+                _exchanging!.SetResult();
+                _ = gate.Task.ContinueWith(_ => Answer(ctx, Tokens(f)));
+                continue;
+            }
             else if (f["grant_type"] == "refresh_token" && _refuseRefresh)
             {
                 ctx.Response.StatusCode = 400;
                 json = "{\"error\":\"invalid_grant\"}";
             }
-            else
-            {
-                var user = (f["code"] ?? f["refresh_token"] ?? "")[(f["code"] != null ? 5 : 3)..];
-                json = "{\"access_token\":\"" + Jwt(user) + "\",\"refresh_token\":\"rt-" + user + "\",\"expires_in\":" + _expiresIn + ",\"token_type\":\"bearer\"}";
-            }
+            else json = Tokens(f);
 
-            var bytes = Encoding.UTF8.GetBytes(json);
-            ctx.Response.ContentType = "application/json";
-            ctx.Response.OutputStream.Write(bytes);
-            ctx.Response.Close();
+            Answer(ctx, json);
         }
+    }
+
+    private string Tokens(System.Collections.Specialized.NameValueCollection f)
+    {
+        var user = (f["code"] ?? f["refresh_token"] ?? "")[(f["code"] != null ? 5 : 3)..];
+        return "{\"access_token\":\"" + Jwt(user) + "\",\"refresh_token\":\"rt-" + user + "\",\"expires_in\":" + _expiresIn + ",\"token_type\":\"bearer\"}";
+    }
+
+    private static void Answer(HttpListenerContext ctx, string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        ctx.Response.ContentType = "application/json";
+        ctx.Response.OutputStream.Write(bytes);
+        ctx.Response.Close();
     }
 
     private static string Jwt(string user) => Token("{\"sub\":\"user:" + user + "\",\"properties\":{\"id\":\"" + user + "\",\"email\":\"" + user + "@example.com\"}}");
