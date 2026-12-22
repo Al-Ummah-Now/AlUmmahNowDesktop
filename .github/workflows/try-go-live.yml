@@ -1,0 +1,88 @@
+name: Try going live from the camera
+# The real Studio with a virtual camera and microphone, live on the QA site only, and a viewer who watches.
+# scripts/try-go-live.py ends and deletes the stream; the last step does so too when a run is stopped.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Runs: all, linux, windows, or one such as linux-ar'
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  # One seeded creator: two trials at once would end each other's streams
+  group: try-go-live
+  cancel-in-progress: false
+
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        language: [en, ar]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      AUN_LANG: ${{ matrix.language }}
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      WANTED: ${{ inputs.only == 'all' || startsWith(format('{0}-{1}', matrix.os == 'ubuntu-latest' && 'linux' || 'windows', matrix.language), inputs.only) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        if: env.WANTED == 'true'
+        with:
+          global-json-file: global.json
+      - run: ./scripts/fetch-core.sh
+        if: env.WANTED == 'true'
+        shell: bash
+
+      - uses: ./.github/actions/apt-install
+        if: env.WANTED == 'true' && runner.os == 'Linux'
+        with:
+          packages: libgtk-4-1 libadwaita-1-0 libsecret-1-0 gnome-keyring libges-1.0-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-pulseaudio libgstreamer-plugins-base1.0-dev ffmpeg pulseaudio pulseaudio-utils v4l-utils xvfb openbox xdotool xclip x11-utils dbus-x11 fonts-noto-core at-spi2-core python3-pyatspi python3-pil python3-pip adwaita-icon-theme iptables
+      - name: Build Studio for Linux without test hooks
+        if: env.WANTED == 'true' && runner.os == 'Linux'
+        run: |
+          dotnet build src/AlUmmahNow.Studio.Linux -c Release -p:DemoHooks=false
+          bash scripts/build-live-mux.sh src/AlUmmahNow.Studio.Linux/bin/Release/net9.0
+          /usr/bin/python3 -m pip install --user --break-system-packages playwright==1.66.1
+          bash scripts/go-live-devices.sh
+      - name: Go live from Linux
+        if: env.WANTED == 'true' && runner.os == 'Linux'
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1600x900x24" bash scripts/try-go-live.sh
+
+      - run: ./scripts/install-ffmpeg.ps1
+        if: env.WANTED == 'true' && runner.os == 'Windows'
+      - name: Build Studio for Windows without test hooks
+        if: env.WANTED == 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install comtypes==1.5.0 pillow==13.0.0 playwright==1.66.1
+          dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64 -p:DemoHooks=false
+          if ($LASTEXITCODE) { throw "Studio did not build" }
+          ./scripts/go-live-devices.ps1
+          ./scripts/set-resolution.ps1 1600 900
+      - name: Go live from Windows
+        if: env.WANTED == 'true' && runner.os == 'Windows'
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+        run: python -u scripts/try-go-live.py
+
+      - name: End and delete what a stopped run left on QA
+        if: always() && env.WANTED == 'true'
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+        run: python scripts/go_live_qa.py clean
+      - uses: actions/upload-artifact@v4
+        if: always() && env.WANTED == 'true'
+        with:
+          name: go-live-${{ runner.os }}-${{ matrix.language }}
+          path: artifacts/trial
+          if-no-files-found: error
