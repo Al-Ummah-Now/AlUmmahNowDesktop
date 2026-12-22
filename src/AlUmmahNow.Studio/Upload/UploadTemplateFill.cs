@@ -30,22 +30,17 @@ public sealed class TemplateValues
 }
 
 /// <summary>
-/// The web's template variables (lib/upload/template-variables.ts processTemplateVariables), filled the same way: English
-/// values with 0–9 (the template text is the creator's own), the same simple Hijri approximation, and plain text
-/// replacement (a value with <c>$1</c> or <c>$$</c> goes in as typed). One difference: a variable with nothing to fill in
-/// (a channel without a name, an input left empty) takes one of the spaces around it with it, so no double space is left.
+/// The web's template variables (lib/upload/template-variables.ts processTemplateVariables), filled the same way: dates and
+/// numbers in English with 0–9 (the template text is the creator's own), the same simple Hijri approximation, and plain text
+/// replacement (a value with <c>$1</c> or <c>$$</c> goes in as typed). Two differences: a weekday, a month and the channel's
+/// name are in the language of the field they fill, and a variable with nothing to fill in (a channel without a name, an
+/// input left empty) takes one of the spaces around it with it, so no double space is left.
 /// </summary>
 public static class UploadTemplateFill
 {
     private static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
     private static readonly Localizer English = new("en");
     private static readonly Localizer Arabic = new("ar");
-
-    private static readonly string[] HijriMonths =
-    {
-        "Muharram", "Safar", "Rabi al-Awwal", "Rabi al-Thani", "Jumada al-Awwal", "Jumada al-Thani",
-        "Rajab", "Shaban", "Ramadan", "Shawwal", "Dhul-Qadah", "Dhul-Hijjah",
-    };
 
     /// <summary>The input variables the template uses (web requiresUserInput), in the variables' order.</summary>
     public static IReadOnlyList<TemplateVariable> InputsOf(UploadTemplate template)
@@ -71,8 +66,8 @@ public static class UploadTemplateFill
             ("{{weekday}}", ""),
             ("{{hijri_date}}", $"{now.Day.ToString(CultureInfo.InvariantCulture)}/{now.Month.ToString(CultureInfo.InvariantCulture)}/{hijriYear.ToString(CultureInfo.InvariantCulture)}"),
             ("{{hijri_year}}", hijriYear.ToString(CultureInfo.InvariantCulture)),
-            ("{{hijri_month}}", HijriMonths[now.Month - 1]),
-            ("{{islamic_month}}", HijriMonths[now.Month - 1]),
+            ("{{hijri_month}}", ""),
+            ("{{islamic_month}}", ""),
             ("{{episode}}", Input("episode")),
             ("{{season}}", Input("season")),
             ("{{series_name}}", Input("series_name")),
@@ -95,6 +90,7 @@ public static class UploadTemplateFill
                 var value = token switch
                 {
                     "{{weekday}}" => locale.Weekday(now.DayOfWeek),
+                    "{{hijri_month}}" or "{{islamic_month}}" => locale.HijriMonth(now.Month),
                     "{{channel_name}}" => LocalizedTitle.Pick(context.ChannelName, context.ChannelNameLocalized, locale.Language),
                     _ => sharedValue,
                 };

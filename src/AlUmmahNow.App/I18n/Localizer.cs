@@ -348,6 +348,16 @@ namespace AlUmmahNow.App.I18n
             ? new[] { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت" }[(int)day]
             : day.ToString();
 
+        private static readonly (string En, string Ar)[] HijriMonths =
+        {
+            ("Muharram", "محرم"), ("Safar", "صفر"), ("Rabi al-Awwal", "ربيع الأول"), ("Rabi al-Thani", "ربيع الثاني"),
+            ("Jumada al-Awwal", "جمادى الأولى"), ("Jumada al-Thani", "جمادى الثانية"), ("Rajab", "رجب"), ("Shaban", "شعبان"),
+            ("Ramadan", "رمضان"), ("Shawwal", "شوال"), ("Dhul-Qadah", "ذو القعدة"), ("Dhul-Hijjah", "ذو الحجة"),
+        };
+
+        /// <summary>A Hijri month's name, 1 to 12, as the website's calendar writes it: "Ramadan" / «رمضان».</summary>
+        public string HijriMonth(int month) => _language == "ar" ? HijriMonths[month - 1].Ar : HijriMonths[month - 1].En;
+
         /// <summary>The head of a calendar's column: "Sat" / «س».</summary>
         public string WeekdayLetter(DayOfWeek day) => _language == "ar" ? "حنثرخجس".Substring((int)day, 1) : day.ToString().Substring(0, 3);
 

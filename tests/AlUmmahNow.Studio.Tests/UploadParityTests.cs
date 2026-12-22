@@ -139,7 +139,7 @@ public sealed class UploadParityTests : IDisposable
             Inputs = new Dictionary<string, string> { ["series_name"] = " Seerah ", ["episode"] = "4" },
         }, new DateTime(2026, 11, 10, 9, 5, 3));
         Assert.Equal("Seerah 4 – 11/10/2026 Tuesday", values.TitleEn);
-        Assert.Equal("Lanterns Dhul-Qadah 1447", values.TitleAr);
+        Assert.Equal("Lanterns ذو القعدة 1447", values.TitleAr);
         Assert.Equal("Costs $1 and $$ at 9:05:03 AM", values.DescriptionEn);
         Assert.Equal(UploadVisibility.Unlisted, values.Visibility);
         Assert.Equal("ar", values.Language);
@@ -181,6 +181,32 @@ public sealed class UploadParityTests : IDisposable
         Assert.False(vm.CategoryTouched);
         Assert.Equal("en", vm.Defaults.Language);
         Assert.Equal(UploadVisibility.Public, vm.Defaults.Visibility);
+    }
+
+    [Theory]
+    [InlineData(1, "Muharram", "محرم")]
+    [InlineData(2, "Safar", "صفر")]
+    [InlineData(3, "Rabi al-Awwal", "ربيع الأول")]
+    [InlineData(4, "Rabi al-Thani", "ربيع الثاني")]
+    [InlineData(5, "Jumada al-Awwal", "جمادى الأولى")]
+    [InlineData(6, "Jumada al-Thani", "جمادى الثانية")]
+    [InlineData(7, "Rajab", "رجب")]
+    [InlineData(8, "Shaban", "شعبان")]
+    [InlineData(9, "Ramadan", "رمضان")]
+    [InlineData(10, "Shawwal", "شوال")]
+    [InlineData(11, "Dhul-Qadah", "ذو القعدة")]
+    [InlineData(12, "Dhul-Hijjah", "ذو الحجة")]
+    public void MonthAndWeekdayNamesAreInTheLanguageOfTheField(int month, string english, string arabic)
+    {
+        const string text = "{{hijri_month}}/{{islamic_month}}/{{weekday}}";
+        var day = new DateTime(2026, month, 1);
+        var values = UploadTemplateFill.Apply(new UploadTemplate { TitleEn = text, DescriptionEn = text, TitleAr = text, DescriptionAr = text }, new TemplateContext(), day);
+
+        Assert.Equal($"{english}/{english}/{day.DayOfWeek}", values.TitleEn);
+        Assert.Equal(values.TitleEn, values.DescriptionEn);
+        Assert.StartsWith($"{arabic}/{arabic}/", values.TitleAr);
+        Assert.DoesNotMatch("[A-Za-z]", values.TitleAr);
+        Assert.Equal(values.TitleAr, values.DescriptionAr);
     }
 
     [Fact]
