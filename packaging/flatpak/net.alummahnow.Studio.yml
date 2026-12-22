@@ -9,7 +9,8 @@ finish-args:
   - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11
-  - --device=dri
+  - --device=all
+  - --socket=pulseaudio
 modules:
   - name: alummahnow-studio
     buildsystem: simple

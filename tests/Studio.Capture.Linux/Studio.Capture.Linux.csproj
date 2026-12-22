@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/AlUmmahNow.Studio.Linux/GstLiveSource.cs" />
+    <PackageReference Include="GirCore.Gst-1.0" />
+    <ProjectReference Include="../../src/AlUmmahNow.Studio/AlUmmahNow.Studio.csproj" />
+  </ItemGroup>
+</Project>
