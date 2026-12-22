@@ -9,6 +9,7 @@ on:
       - feat/viewer-library-parity
       - feat/viewer-act-as
       - feat/viewer-accounts
+      - fix/watch-channel-and-template
   workflow_dispatch:
 
 concurrency:
@@ -65,6 +66,7 @@ jobs:
             feat/viewer-library-parity) scenes="search explore sidebar ranked-home subscriptions events channel library-duplicates history liked watch-later playlist playlist-player shorts shorts-player" ;;
             feat/viewer-act-as) scenes="act-as-menu act-as-comment" ;;
             feat/viewer-accounts) scenes="act-as-menu accounts-menu" ;;
+            fix/watch-channel-and-template) scenes="watch-channel watch-channel-no-logo shorts-player" ;;
             *) exit 1 ;;
           esac
           printf 'REVIEW_SCENES=%s\n' "$scenes" >> "$GITHUB_ENV"
@@ -115,7 +117,7 @@ jobs:
           foreach ($scene in $env:REVIEW_SCENES.Split(" ")) {
             $name = "$scene-$env:REVIEW_LANG-$env:REVIEW_THEME-$env:REVIEW_WIDTH"
             $env:AUN_DEMO_LIVE = if ($scene -eq "explore") { "1" } else { "off" }
-            $waitForProgress = $scene -in @("playlist-player", "shorts-player")
+            $waitForProgress = $scene -in @("playlist-player", "shorts-player", "watch-channel", "watch-channel-no-logo")
             ./scripts/windows-scenario.ps1 $exe $env:REVIEW_LANG $env:REVIEW_THEME $scene $name $out 6 9 "" -CropWindow -WaitForViewerProgress:$waitForProgress
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt") -or -not (Test-Path "$out/$name.png")) {
               throw "Viewer parity scene $name failed"

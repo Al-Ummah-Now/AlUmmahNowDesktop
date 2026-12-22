@@ -1,5 +1,6 @@
 {
   "viewer.card.subscribed": "Subscribed",
+  "viewer.card.subscribeFailed": "Your subscription was not changed. Try again.",
   "viewer.card.like": "Like",
   "viewer.card.liked": "Liked",
   "viewer.card.comments": "Comments",

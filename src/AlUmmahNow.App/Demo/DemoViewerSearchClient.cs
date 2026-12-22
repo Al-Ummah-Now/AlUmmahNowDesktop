@@ -9,7 +9,7 @@ using AlUmmahNow.CoreBridge;
 
 namespace AlUmmahNow.App.Demo
 {
-    internal sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IViewerCollectionsClient, IViewerCardActions, IViewerIdentityClient
+    public sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IViewerCollectionsClient, IViewerCardActions, IViewerIdentityClient
     {
         private static ViewerSearchItem Item(string type, string id, string en, string ar,
             bool shortVideo = false, long? views = null) => new(type, id,
@@ -38,9 +38,9 @@ namespace AlUmmahNow.App.Demo
             _banner = Artwork("channel-banner.jpg");
             _avatar = Artwork("channel-avatar.jpg");
             _videos = new DemoCatalogClient(folder, language ?? "en").ReviewVideos.Select(video =>
-                new ViewerSearchItem("video", video.Id, video.Title, video.ChannelName, false,
+                new ViewerSearchItem("video", video.Id, video.Title, video.ChannelName.Fallback, false,
                     video.Views, video.ThumbnailUrl, Duration: video.DurationSeconds, PublishedAt: video.PublishedAt,
-                    AvatarUrl: Artwork("channel-avatar.jpg"))).ToArray();
+                    AvatarUrl: Artwork("channel-avatar.jpg"), Attribution: video.ChannelName)).ToArray();
             _channels = Enumerable.Range(0, 8).Select(i => Item("channel", i == 0 ? "demo-channel" : $"demo-channel-{i}",
                 new[] { "Recitation and reflection", "Al-Huda Channel", "Masjid Live", "Seerah Stories", "The Arabic Reader", "Ramadan Journal", "Quran Circle", "Community Voices" }[i],
                 new[] { "تلاوة وتدبر", "قناة الهدى", "المسجد مباشر", "حكايات السيرة", "القارئ العربي", "يوميات رمضان", "حلقة القرآن", "أصوات المجتمع" }[i]) with
@@ -116,7 +116,20 @@ namespace AlUmmahNow.App.Demo
                 new ViewerChannelSection(_playlist.Title, _videos.Take(8).ToArray())
             });
 
-        private readonly HashSet<string> _subscriptions = new HashSet<string>();
+        /// <summary>The channel the review account is subscribed to from the start.</summary>
+        public const string SubscribedChannelId = "demo-channel-1";
+
+        private readonly HashSet<string> _subscriptions = new HashSet<string> { SubscribedChannelId };
+
+        public Task<ChannelSubscription> SubscriptionAsync(string channelId, CancellationToken token) =>
+            Task.FromResult(new ChannelSubscription(_subscriptions.Contains(channelId), _channels.FirstOrDefault(c => c.Id == channelId)?.Count));
+
+        public Task<ChannelSubscription> SetSubscribedAsync(string channelId, bool subscribed, CancellationToken token)
+        {
+            if (subscribed) _subscriptions.Add(channelId);
+            else _subscriptions.Remove(channelId);
+            return SubscriptionAsync(channelId, token);
+        }
 
         public Task<bool> ToggleSubscriptionAsync(string channelId, CancellationToken token)
         {

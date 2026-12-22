@@ -13,7 +13,7 @@ public class HomeViewModelTests
     public void Card_stats_isolate_views_and_duration()
     {
         var v = FakeCatalog.Ready("a");
-        v.ChannelName = "Noor Channel";
+        v.ChannelName = new LocalizedText("Noor Channel");
         v.Views = 12_820;
         v.DurationSeconds = 240;
         var card = new VideoCardViewModel(v, new Localizer("ar"));

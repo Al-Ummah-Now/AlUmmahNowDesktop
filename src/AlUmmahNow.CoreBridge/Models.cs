@@ -40,8 +40,11 @@ namespace AlUmmahNow.CoreBridge
         public string Id { get; set; } = "";
         public LocalizedText Title { get; set; } = new LocalizedText("");
         public LocalizedText Description { get; set; } = new LocalizedText("");
-        public string ChannelName { get; set; } = "";
+        public LocalizedText ChannelName { get; set; } = new LocalizedText("");
         public string? ChannelId { get; set; }
+
+        /// <summary>The account the video and its channel belong to.</summary>
+        public string? OwnerId { get; set; }
         public string? ChannelAvatarUrl { get; set; }
         public string? ThumbnailUrl { get; set; }
         public string? PlayUrl { get; set; }
