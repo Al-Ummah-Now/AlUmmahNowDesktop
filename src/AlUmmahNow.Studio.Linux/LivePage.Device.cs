@@ -33,7 +33,7 @@ public sealed partial class LivePage
         columns.Append(leftCard);
         var picture = Name(Gtk.Picture.New(), T("camera"));
         picture.SetCanShrink(true);
-        picture.SetContentFit(Gtk.ContentFit.Cover);
+        picture.SetContentFit(Gtk.ContentFit.Contain);
         picture.SetDirection(Gtk.TextDirection.Ltr);
         var overlay = Gtk.Overlay.New();
         overlay.AddCssClass("device-picture");
@@ -56,7 +56,13 @@ public sealed partial class LivePage
         overlay.AddOverlay(badges);
         var badge = Ui.Label("");
         var viewers = Ui.Label("");
-        foreach (var label in new[] { badge, viewers }) { label.AddCssClass("device-badge"); badges.Append(label); }
+        badge.AddCssClass("device-badge");
+        badges.Append(badge);
+        var audience = Row(6);
+        audience.AddCssClass("device-badge");
+        audience.Append(Gtk.Image.NewFromIconName("aun-view-reveal-symbolic"));
+        audience.Append(viewers);
+        badges.Append(audience);
         var notice = Ui.Label("");
         notice.AddCssClass("warning");
         left.Append(notice);
@@ -111,8 +117,13 @@ public sealed partial class LivePage
 
         var side = Column();
         side.SetSizeRequest(330, -1);
-        side.SetValign(Gtk.Align.Start);
-        columns.Append(side);
+        // One width in every state, so the picture never changes size when the stream starts or ends
+        var sideWidth = Adw.Clamp.New();
+        sideWidth.SetMaximumSize(330);
+        sideWidth.SetHexpand(false);
+        sideWidth.SetValign(Gtk.Align.Start);
+        sideWidth.SetChild(side);
+        columns.Append(sideWidth);
         var setup = Column();
         var setupCard = Ui.Card(setup);
         side.Append(setupCard);
@@ -150,8 +161,11 @@ public sealed partial class LivePage
         chat.OnNotify += (_, e) => { if (!syncing && e.Pspec.GetName() == "active") vm.SetDraftChat(c => c.AllowChat = chat.GetActive()); };
         chatRow.Append(chat); fields.Append(chatRow);
         var extras = Column();
-        fields.Append(new Disclosure(l, T("more"), extras).Root);
-        fields.Append(Ui.Label(T("details"), dim: true));
+        var more = new Disclosure(l, T("more"), extras).Root;
+        more.SetSpacing(2);
+        more.InsertChildAfter(Ui.Label(T("details"), dim: true), more.GetFirstChild());
+        extras.SetMarginTop(10);
+        fields.Append(more);
         var description = Field(l["studio.live.description"], s => vm.DraftDescription = s, extras);
         description.SetMaxLength(StudioLiveStream.MaxDescriptionChars);
         var start = new LiveStartField(l, () => vm.Now, true, () => vm.DraftStart, v => vm.DraftStart = v);
@@ -179,7 +193,7 @@ public sealed partial class LivePage
         input.SetHexpand(true);
         input.OnChanged += (_, _) => { if (!syncing) _chat.DraftMessage = input.GetText(); };
         input.OnActivate += (_, _) => _ = _chat.SendMessageAsync();
-        var send = Name(Gtk.Button.NewFromIconName("aun-send-to-symbolic"), l["studio.live.chat.send"]);
+        var send = Name(Gtk.Button.NewFromIconName("aun-send-symbolic"), l["studio.live.chat.send"]);
         send.AddCssClass("suggested-action");
         send.OnClicked += (_, _) => _ = _chat.SendMessageAsync();
         compose.Append(input); compose.Append(send); discussion.Append(compose);
@@ -217,7 +231,7 @@ public sealed partial class LivePage
             badges.SetVisible(!ended && !vm.RetryEnd);
             badge.SetText(vm.DeviceBadge(l));
             if (onAir) badge.AddCssClass("on-air"); else badge.RemoveCssClass("on-air");
-            viewers.SetVisible(onAir);
+            audience.SetVisible(onAir);
             viewers.SetText(vm.DeviceViewers(l));
             Ui.Status(notice, vm.DeviceNotice(l));
             inputs.SetVisible(preview); meter.SetVisible(preview);

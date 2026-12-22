@@ -1341,7 +1341,7 @@
   "studio.device.time": "Time on air",
   "studio.device.connection": "Connection",
   "studio.device.Good": "Good",
-  "studio.device.Reduced": "Reduced",
+  "studio.device.Reduced": "Weak",
   "studio.device.Poor": "Poor",
   "studio.device.Reconnecting": "Reconnecting…",
   "studio.device.weak": "Weak connection. The picture is less sharp for now. You’re still live.",

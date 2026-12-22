@@ -55,7 +55,7 @@ internal sealed partial class LivePage
         var overlay = new Grid { Height = 300, CornerRadius = new CornerRadius(12), Background = night };
         overlay.SizeChanged += (_, e) => overlay.Height = e.NewSize.Width * 9 / 16;
         left.Children.Add(overlay);
-        var picture = Name(new Image { Stretch = Stretch.UniformToFill, FlowDirection = FlowDirection.LeftToRight }, T("camera"));
+        var picture = Name(new Image { Stretch = Stretch.Uniform, FlowDirection = FlowDirection.LeftToRight }, T("camera"));
         overlay.Children.Add(picture);
         var badges = Ui.Row();
         badges.Margin = new Thickness(12);
@@ -63,11 +63,13 @@ internal sealed partial class LivePage
         overlay.Children.Add(badges);
         var badge = Ui.Text("");
         var viewers = Ui.Text("");
-        foreach (var label in new[] { badge, viewers })
-        {
-            label.Foreground = white;
-            badges.Children.Add(new Border { CornerRadius = new CornerRadius(20), Background = night, Child = label, Padding = new Thickness(12, 5, 12, 5) });
-        }
+        badge.Foreground = viewers.Foreground = white;
+        var audience = Ui.Row();
+        audience.Spacing = 6;
+        audience.Children.Add(new FontIcon { Glyph = "\uE890", FontSize = 14, Foreground = white });
+        audience.Children.Add(viewers);
+        foreach (var content in new FrameworkElement[] { badge, audience })
+            badges.Children.Add(new Border { CornerRadius = new CornerRadius(20), Background = night, Child = content, Padding = new Thickness(12, 5, 12, 5) });
         var notice = Ui.Text("");
         left.Children.Add(notice);
         var settings = Ui.Row();
@@ -176,6 +178,7 @@ internal sealed partial class LivePage
         Add(chatRow, 1, chat); fields.Children.Add(chatRow);
         var extras = Column();
         var header = Column(2);
+        header.Margin = new Thickness(0, 10, 0, 10);
         header.Children.Add(Ui.Text(T("more"))); header.Children.Add(Ui.Text(T("details"), true));
         fields.Children.Add(Name(new Expander { Header = header, Content = extras, HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch }, T("more")));
