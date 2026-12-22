@@ -30,7 +30,7 @@ jobs:
       - uses: ./.github/actions/apt-install
         if: runner.os == 'Linux'
         with:
-          packages: libgtk-4-1 libadwaita-1-0 libsecret-1-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-gtk4 xvfb openbox xcompmgr xdotool x11-utils dbus-x11 fonts-noto-core at-spi2-core python3-pyatspi python3-pil ffmpeg
+          packages: libgtk-4-1 libadwaita-1-0 libsecret-1-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-gtk4 xvfb xfwm4 xfconf libxfce4ui-common xdotool x11-utils dbus-x11 fonts-noto-core at-spi2-core python3-pyatspi python3-pil ffmpeg
       - name: Exercise GTK on X11
         if: runner.os == 'Linux'
         run: |

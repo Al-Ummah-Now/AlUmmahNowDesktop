@@ -757,6 +757,8 @@ public sealed partial class MainWindow
         {
             // Clear of the progress line at the bottom edge
             captionBox.SetMarginBottom(10);
+            captionBox.SetMarginStart(6);
+            captionBox.SetMarginEnd(6);
             captionBox.AddCssClass("compact");
             return CompactView(vm, overlay);
         }
