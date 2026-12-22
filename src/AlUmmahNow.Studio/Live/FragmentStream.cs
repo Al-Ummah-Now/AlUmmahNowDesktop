@@ -3,27 +3,13 @@ using System.Text;
 
 namespace AlUmmahNow.Studio.Live;
 
-/// <summary>Incrementally separates the initialization and complete moof/mdat pairs.
-/// Both native muxers may split a box across writes. No recording is kept on disk.
-/// Every segment must start with a key frame. A muxer that cuts its own two-second fragments there needs no more;
-/// with <paramref name="untilKeyFrame"/> a segment stays open until the next fragment starts with one.</summary>
-public sealed class FragmentStream(Action<LiveFragment> emit, bool untilKeyFrame = false) : Stream
+internal static class Mp4
 {
-    private readonly MemoryStream box = new(), group = new();
-    private byte[]? init;
-    private long written;
-    private uint video, scale, defaultDuration, defaultFlags;
-    private double duration;
-    private bool hasMedia;
-    private const int Limit = 24 * 1024 * 1024;
-    // sample_is_non_sync_sample (ISO/IEC 14496-12)
-    private const uint NotKeyFrame = 0x10000;
-
-    private static uint U32(ReadOnlySpan<byte> bytes, int offset) =>
+    public static uint U32(ReadOnlySpan<byte> bytes, int offset) =>
         BinaryPrimitives.ReadUInt32BigEndian(bytes[offset..]);
-    private static string Type(ReadOnlySpan<byte> bytes) => Encoding.ASCII.GetString(bytes.Slice(4, 4));
+    public static string Type(ReadOnlySpan<byte> bytes) => Encoding.ASCII.GetString(bytes.Slice(4, 4));
 
-    private static ReadOnlySpan<byte> Take(scoped ref ReadOnlySpan<byte> boxes)
+    public static ReadOnlySpan<byte> Take(scoped ref ReadOnlySpan<byte> boxes)
     {
         int size = checked((int)U32(boxes, 0));
         if (size < 8 || size > boxes.Length) throw new InvalidDataException();
@@ -32,7 +18,7 @@ public sealed class FragmentStream(Action<LiveFragment> emit, bool untilKeyFrame
         return child;
     }
 
-    private static ReadOnlySpan<byte> Find(ReadOnlySpan<byte> boxes, string name)
+    public static ReadOnlySpan<byte> Find(ReadOnlySpan<byte> boxes, string name)
     {
         while (!boxes.IsEmpty)
         {
@@ -41,88 +27,111 @@ public sealed class FragmentStream(Action<LiveFragment> emit, bool untilKeyFrame
         }
         return default;
     }
+}
+
+/// <summary>Incrementally separates the initialization and complete moof/mdat pairs.
+/// Both native muxers may split a box across writes. No recording is kept on disk.
+/// Every segment must start with a key frame. A muxer that cuts its own two-second fragments there needs no more;
+/// with <paramref name="cutAtKeyFrames"/> the segments are rebuilt by <see cref="KeyFrameSegments"/>.</summary>
+public sealed class FragmentStream : Stream
+{
+    private readonly Action<LiveFragment> emit;
+    private readonly KeyFrameSegments? segments;
+    private readonly MemoryStream box = new(), group = new();
+    private byte[]? init;
+    private long written, position;
+    private uint video, scale, defaultDuration;
+    private double duration;
+    private bool hasMedia;
+    internal const int Limit = 24 * 1024 * 1024;
+
+    public FragmentStream(Action<LiveFragment> emit, bool cutAtKeyFrames = false)
+    {
+        this.emit = emit;
+        if (cutAtKeyFrames) segments = new(Emit);
+    }
+
+    private void Emit(byte[] media, double seconds) =>
+        emit(new(init!, media, seconds, DateTimeOffset.UtcNow.AddSeconds(-seconds)));
 
     private void ReadMovie(ReadOnlySpan<byte> boxes)
     {
         var all = boxes;
         while (!boxes.IsEmpty)
         {
-            var child = Take(ref boxes);
-            if (Type(child) != "trak") continue;
-            var media = Find(child[8..], "mdia");
-            if (!Find(media, "hdlr").Slice(8, 4).SequenceEqual("vide"u8)) continue;
-            var tk = Find(child[8..], "tkhd");
-            var md = Find(media, "mdhd");
-            video = U32(tk, tk[0] == 1 ? 20 : 12);
-            scale = U32(md, md[0] == 1 ? 20 : 12);
+            var child = Mp4.Take(ref boxes);
+            if (Mp4.Type(child) != "trak") continue;
+            var media = Mp4.Find(child[8..], "mdia");
+            if (!Mp4.Find(media, "hdlr").Slice(8, 4).SequenceEqual("vide"u8)) continue;
+            var tk = Mp4.Find(child[8..], "tkhd");
+            var md = Mp4.Find(media, "mdhd");
+            video = Mp4.U32(tk, tk[0] == 1 ? 20 : 12);
+            scale = Mp4.U32(md, md[0] == 1 ? 20 : 12);
         }
         if (scale == 0) throw new InvalidDataException();
-        var defaults = Find(all, "mvex");
+        var defaults = Mp4.Find(all, "mvex");
         while (!defaults.IsEmpty)
         {
-            var child = Take(ref defaults);
-            if (Type(child) != "trex" || U32(child, 12) != video) continue;
-            defaultDuration = U32(child, 20);
-            defaultFlags = U32(child, 28);
+            var child = Mp4.Take(ref defaults);
+            if (Mp4.Type(child) != "trex" || Mp4.U32(child, 12) != video) continue;
+            defaultDuration = Mp4.U32(child, 20);
         }
     }
 
-    /// <summary>The video length of a fragment, and whether its first picture is a key frame.</summary>
-    private (double Seconds, bool Key) ReadFragment(ReadOnlySpan<byte> boxes)
+    /// <summary>The video length of a fragment.</summary>
+    private double ReadFragment(ReadOnlySpan<byte> boxes)
     {
         double seconds = 0;
-        bool? key = null;
         while (!boxes.IsEmpty)
         {
-            var child = Take(ref boxes);
-            if (Type(child) != "traf") continue;
+            var child = Mp4.Take(ref boxes);
+            if (Mp4.Type(child) != "traf") continue;
             var track = child[8..];
-            var header = Find(track, "tfhd");
-            if (U32(header, 4) != video) continue;
-            uint flags = U32(header, 0);
+            var header = Mp4.Find(track, "tfhd");
+            if (Mp4.U32(header, 4) != video) continue;
+            uint flags = Mp4.U32(header, 0);
             int offset = 8 + ((flags & 1) != 0 ? 8 : 0) + ((flags & 2) != 0 ? 4 : 0);
-            uint sampleDuration = (flags & 8) != 0 ? U32(header, offset) : defaultDuration;
-            offset += ((flags & 8) != 0 ? 4 : 0) + ((flags & 16) != 0 ? 4 : 0);
-            uint sampleFlags = (flags & 32) != 0 ? U32(header, offset) : defaultFlags;
+            uint sampleDuration = (flags & 8) != 0 ? Mp4.U32(header, offset) : defaultDuration;
             while (!track.IsEmpty)
             {
-                var run = Take(ref track);
-                if (Type(run) != "trun") continue;
-                flags = U32(run, 8);
-                uint count = U32(run, 12);
+                var run = Mp4.Take(ref track);
+                if (Mp4.Type(run) != "trun") continue;
+                flags = Mp4.U32(run, 8);
+                uint count = Mp4.U32(run, 12);
                 offset = 16 + ((flags & 1) != 0 ? 4 : 0) + ((flags & 4) != 0 ? 4 : 0);
                 int stride = 4 * System.Numerics.BitOperations.PopCount(flags & 0xf00);
                 if (count > 900) throw new InvalidDataException();
-                if (key == null && count > 0)
-                {
-                    int own = offset + ((flags & 0x100) != 0 ? 4 : 0) + ((flags & 0x200) != 0 ? 4 : 0);
-                    uint first = (flags & 4) != 0 ? U32(run, offset - 4) : (flags & 0x400) != 0 ? U32(run, own) : sampleFlags;
-                    key = (first & NotKeyFrame) == 0;
-                }
                 for (int i = 0; i < count; i++, offset += stride)
-                    seconds += ((flags & 0x100) != 0 ? U32(run, offset) : sampleDuration) / (double)scale;
+                    seconds += ((flags & 0x100) != 0 ? Mp4.U32(run, offset) : sampleDuration) / (double)scale;
             }
         }
-        return (seconds, key == true);
+        return seconds;
     }
 
     public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
     public override void Write(ReadOnlySpan<byte> bytes)
     {
+        // Windows ends a recording by writing its length into the header, which is already on its way
+        int again = (int)Math.Min(written - position, bytes.Length);
+        position += again;
+        bytes = bytes[again..];
         while (!bytes.IsEmpty)
         {
-            int size = box.Length < 8 ? 8 : checked((int)U32(box.GetBuffer(), 0));
+            int size = box.Length < 8 ? 8 : checked((int)Mp4.U32(box.GetBuffer(), 0));
             if (size < 8 || size > Limit) throw new InvalidDataException();
             int take = Math.Min(size - (int)box.Length, bytes.Length);
             box.Write(bytes[..take]);
-            written += take;
+            position = written += take;
             bytes = bytes[take..];
-            if (box.Length < 8 || box.Length != U32(box.GetBuffer(), 0)) continue;
+            if (box.Length < 8 || box.Length != Mp4.U32(box.GetBuffer(), 0)) continue;
             var data = box.GetBuffer().AsSpan(0, (int)box.Length);
-            var type = Type(data);
+            var type = Mp4.Type(data);
             box.SetLength(0);
-            var (seconds, key) = type == "moof" ? ReadFragment(data[8..]) : default;
-            if (untilKeyFrame && key && duration >= 1.98) Complete();
+            if (segments != null)
+            {
+                Rebuild(type, data);
+                continue;
+            }
             if (group.Length + data.Length > Limit) throw new InvalidDataException();
             group.Write(data);
             if (type == "moov")
@@ -134,20 +143,38 @@ public sealed class FragmentStream(Action<LiveFragment> emit, bool untilKeyFrame
             else if (type == "moof")
             {
                 hasMedia = false;
-                duration += seconds;
+                duration += ReadFragment(data[8..]);
             }
             else if (type == "mdat")
             {
                 hasMedia = true;
-                if (!untilKeyFrame && duration >= 1.98) Complete();
+                if (duration >= 1.98) Complete();
             }
         }
     }
 
+    private void Rebuild(string type, ReadOnlySpan<byte> data)
+    {
+        long body = written - data.Length + 8;
+        if (type is "ftyp" or "moov") group.Write(data);
+        if (type == "moov")
+        {
+            segments!.ReadMovie(data[8..]);
+            init = group.ToArray();
+        }
+        else if (type == "moof") segments!.ReadFragment(data[8..], body - 8);
+        else if (type == "mdat") segments!.ReadData(data[8..], body);
+    }
+
     public void Complete()
     {
+        if (segments != null)
+        {
+            segments.Complete();
+            return;
+        }
         if (!hasMedia || duration <= 0 || box.Length != 0 || init == null) return;
-        emit(new(init, group.ToArray(), duration, DateTimeOffset.UtcNow.AddSeconds(-duration)));
+        Emit(group.ToArray(), duration);
         group.SetLength(0);
         duration = 0;
     }
@@ -156,13 +183,23 @@ public sealed class FragmentStream(Action<LiveFragment> emit, bool untilKeyFrame
     public override bool CanSeek => true;
     public override bool CanWrite => true;
     public override long Length => written;
-    public override long Position { get => written; set { if (value != written) throw new NotSupportedException(); } }
-    public override long Seek(long offset, SeekOrigin origin)
+    public override long Position
     {
-        Position = origin == SeekOrigin.Begin ? offset : written + offset;
-        return written;
+        get => position;
+        set
+        {
+            // What was sent cannot change, and a box still being read must not
+            if (value < 0 || value > written || value < written && value >= written - box.Length) throw new NotSupportedException();
+            position = value;
+        }
     }
-    public override void SetLength(long value) => Position = value;
+    public override long Seek(long offset, SeekOrigin origin) => Position = offset + origin switch
+    {
+        SeekOrigin.Begin => 0,
+        SeekOrigin.Current => position,
+        _ => written
+    };
+    public override void SetLength(long value) { if (value != written) throw new NotSupportedException(); }
     public override int Read(byte[] buffer, int offset, int count) => 0;
     public override void Flush() { }
 }
