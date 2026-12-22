@@ -57,11 +57,15 @@ public sealed class ViewerAccountsTests : IDisposable
     [Fact]
     public async Task A_rejected_refresh_signs_in_again_without_the_form_once_for_all_callers()
     {
-        var s = await RejectedAsync();
-        var tokens = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => s.GetAccessTokenAsync()));
-        Assert.All(tokens, t => Assert.Equal(Jwt("u1"), t));
-        Assert.Single(Prompts("none"));
-        Assert.Equal("u1", s.Account!.Subject);
+        // Many rounds: a caller that looks at the account only after another one renewed it must get the token too
+        for (var round = 1; round <= 40; round++)
+        {
+            var s = await RejectedAsync();
+            var tokens = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => s.GetAccessTokenAsync())));
+            Assert.All(tokens, t => Assert.Equal(Jwt("u1"), t));
+            Assert.Equal(round, Prompts("none").Count());
+            Assert.Equal("u1", s.Account!.Subject);
+        }
     }
 
     [Fact]
