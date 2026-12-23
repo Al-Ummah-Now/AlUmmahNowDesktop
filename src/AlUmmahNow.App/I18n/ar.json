@@ -2387,7 +2387,7 @@
   "studio.general.limits": "حدود الرفع",
   "studio.general.limitsUnlimited": "لا حدود للرفع إلى هذه القناة.",
   "studio.general.limitsTier": "تسمح فئة قناتك «{0}» برفع ما يصل إلى {1} من المرئيات في الساعة و{2} في اليوم.",
-  "studio.general.limitsNone": "ليست لديك فئة صانع محتوى، لذا لا يمكن لأحد الرفع إلى هذه القناة. الرفع بدعوة.",
+  "studio.general.limitsNone": "ليست لديك فئة صانع محتوى، لذا لا يمكن لأحد الرفع إلى هذه القناة.",
   "studio.general.limitsOwnerOnly": "يتبع الرفع إلى هذه القناة فئة صانع المحتوى لمالكها. يرى المالك حدودها هنا.",
   "studio.general.limitsFailed": "تعذّر تحميل حدود الرفع.",
   "studio.general.limitsLoading": "جارٍ تحميل حدود الرفع…",

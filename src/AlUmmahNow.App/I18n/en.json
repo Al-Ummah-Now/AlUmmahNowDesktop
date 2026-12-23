@@ -2387,7 +2387,7 @@
   "studio.general.limits": "Upload limits",
   "studio.general.limitsUnlimited": "Uploads to this channel have no limits.",
   "studio.general.limitsTier": "Your channel’s {0} tier allows up to {1} video uploads an hour and {2} a day.",
-  "studio.general.limitsNone": "You have no creator tier, so nobody can upload to this channel. Uploading is by invitation.",
+  "studio.general.limitsNone": "You have no creator tier, so nobody can upload to this channel.",
   "studio.general.limitsOwnerOnly": "Uploads to this channel follow its owner’s creator tier. The owner sees its limits here.",
   "studio.general.limitsFailed": "The upload limits could not be loaded.",
   "studio.general.limitsLoading": "Loading the upload limits…",
