@@ -79,6 +79,18 @@ public sealed class WidgetBoardTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Small_ones_stand_side_by_side_and_leave_no_hole(bool iconsAtRight)
+    {
+        var boxes = WidgetPlacer.Lay([(WidgetSize.Medium, null, null), (WidgetSize.Small, null, null), (WidgetSize.Small, null, null), (WidgetSize.Medium, null, null)], [Wide], iconsAtRight);
+        Assert.Equal(boxes[1].Y, boxes[2].Y);
+        Assert.Equal(boxes[0].X, Math.Min(boxes[1].X, boxes[2].X));
+        Assert.Equal(boxes[0].Right, Math.Max(boxes[1].Right, boxes[2].Right));
+        Assert.Equal((boxes[0].X, boxes[1].Bottom + WidgetPlacer.Gap), (boxes[3].X, boxes[3].Y));
+    }
+
     [Fact]
     public void A_widget_whose_screen_is_gone_comes_to_the_main_one()
     {

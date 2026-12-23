@@ -182,6 +182,7 @@ function Widgets { @([Desk]::All() | Where-Object { [Desk]::Class($_) -eq 'AlUmm
 function Hub { [Desk]::All() | Where-Object { [Desk]::Class($_) -eq 'AlUmmahNowStudioWidgets' } | Select-Object -First 1 }
 # Studio's own window
 function Main-Windows { @([Desk]::All() | Where-Object { [Desk]::IsWindowVisible($_) -and [Desk]::Owner($_) -eq $script:app.Id -and [Desk]::Class($_) -eq 'WinUIDesktopWin32WindowClass' }) }
+function Main-Window { Main-Windows | Select-Object -First 1 }
 function Box($window) { $r = [Desk+Rect]::new(); [void][Desk]::GetWindowRect($window, [ref]$r); $r }
 function Named([string]$start) { Widgets | Where-Object { [Desk]::Title($_).StartsWith($start) } | Select-Object -First 1 }
 function Menu-Window { [Desk]::All() | Where-Object { [Desk]::Class($_) -eq '#32768' -and [Desk]::IsWindowVisible($_) } | Select-Object -First 1 }
@@ -191,7 +192,7 @@ function Park { $size = [Desk]::Screen(); [Desk]::Move([int]($size[0] * 0.2), [i
 function Control([string]$id, [int]$seconds = 20) {
   $by = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
   $script:control = $null
-  [void](Wait-For { $w = (Main-Windows)[0]; if ($w) { $script:control = [System.Windows.Automation.AutomationElement]::FromHandle($w).FindFirst('Descendants', $by) }; [bool]$script:control } $seconds)
+  [void](Wait-For { $w = (Main-Window); if ($w) { $script:control = [System.Windows.Automation.AutomationElement]::FromHandle($w).FindFirst('Descendants', $by) }; [bool]$script:control } $seconds)
   $script:control
 }
 # One part of the run: what goes wrong in it is a failed check, and the next part still runs
@@ -366,7 +367,7 @@ try {
     $second = Launch @{} @()
     $opened = Wait-For { (Main-Windows).Count -gt 0 } 20
     Check 'starting Studio again brings up the window of the one that runs' ($opened -and $second.WaitForExit(10000) -and (Widgets).Count -eq $script:count) "window: $opened, second ended: $($second.HasExited)"
-    [void][Desk]::PostMessageW((Main-Windows)[0], 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Seconds 2
+    [void][Desk]::PostMessageW((Main-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Seconds 2
     [Desk]::Move($screen[0] - 260, $screen[1] - 60); Start-Sleep -Milliseconds 300
     [void][Desk]::PostMessageW((Hub), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B); Start-Sleep -Seconds 1
     Shoot 'tray-menu-en-dark'
@@ -384,7 +385,7 @@ try {
     $open = Wait-For { (Main-Windows).Count -gt 0 -and (Widgets).Count -eq $script:count } 60
     Check 'started by a person, the window opens with the widgets' $open
     [void](Wait-Widgets -figures)
-    $main = (Main-Windows)[0]
+    $main = (Main-Window)
     [void][Desk]::SetWindowPos($main, [IntPtr]::Zero, 60, 60, 0, 0, 1); Start-Sleep -Seconds 3
     Shoot 'widgets-page-en-dark'
     [void][Desk]::PostMessageW($main, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Seconds 3
@@ -402,7 +403,7 @@ try {
     $script:app = Launch @{} @()
     [void](Wait-For { (Main-Windows).Count -gt 0 } 60); Start-Sleep -Seconds 4
     Check 'there is no tray icon without widgets' (-not (Hub) -or -not [Desk]::TrayIcon((Hub), 1))
-    [void][Desk]::PostMessageW((Main-Windows)[0], 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+    [void][Desk]::PostMessageW((Main-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
     Check 'closing the window ends the app, as before' ($script:app.WaitForExit(20000))
   }
   foreach ($one in @(@('ar', 'dark', 'widgets', '', ''), @('en', 'light', 'widgets', '', ''), @('ar', 'light', 'widgets', '', ''), @('en', 'dark', 'widgets', '', '1'), @('ar', 'dark', 'widgets', '', '1'),
@@ -413,7 +414,7 @@ try {
       Start-Studio @{ AUN_LANG = $lang; AUN_THEME = $theme; AUN_TAB = $tab; AUN_SCENE = $scene; AUN_PAGE_END = $end; AUN_WINDOW_SIZE = '1560x1240' } 'medium' @()
       [void](Wait-For { (Main-Windows).Count -gt 0 } 60)
       [void](Wait-Widgets -figures)
-      [void][Desk]::SetWindowPos((Main-Windows)[0], [IntPtr]::Zero, 60, 60, 0, 0, 1)
+      [void][Desk]::SetWindowPos((Main-Window), [IntPtr]::Zero, 60, 60, 0, 0, 1)
       if ($tab -eq 'settings') {
         # The scene scrolls to the card five seconds in
         Start-Sleep -Seconds 6

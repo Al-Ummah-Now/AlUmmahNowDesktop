@@ -645,8 +645,10 @@ public sealed partial class App : Application
                 CrashLog.Observe(Task.FromException(ex), "widgets");
             }
         });
+#if DEMO_HOOKS
         // CI: the demo's stream is on air for the widgets
         if (demo && DemoHooks.WidgetState == "onair") demoLiveServices?.SimulateEncoderOnAir(since: DemoClock.Now.AddMinutes(-42));
+#endif
         var widgetFeed = new WidgetFeed(analyticsApi, dashboardApi, liveApi, demo ? () => DemoClock.Now : null, demo ? TimeZoneInfo.Utc : null);
         var widgetCenter = new WidgetCenter(shell, analyticsVm, widgetFeed, settings, settingsStore, WidgetStart.BoardPath, localizer.Language, OnUi)
         {

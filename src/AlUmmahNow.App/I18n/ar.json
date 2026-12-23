@@ -4834,7 +4834,7 @@
   "studio.widgets.page.startup.refused": "لم يسمح Windows بهذا التغيير على هذا الحاسوب.",
   "studio.widgets.page.arrange": "إعادة ترتيبها",
   "studio.widgets.page.tips": "معلومات مفيدة",
-  "studio.widgets.page.tip1": "اسحب الأداة إلى أي مكان، فتصطفّ مع الحواف ومع غيرها.",
+  "studio.widgets.page.tip1": "انقر على الأداة لفتح صفحتها في الاستوديو، أو اسحبها إلى أي مكان فتصطفّ مع الحواف ومع غيرها.",
   "studio.widgets.page.tip2": "انقر عليها بالزر الأيمن لاختيار حجمها وقناتها وفترتها.",
   "studio.widgets.page.tip3": "تبقى ظاهرة بعد إغلاق نافذة الاستوديو. لإنهائه استخدم الأيقونة بجوار الساعة."
 }

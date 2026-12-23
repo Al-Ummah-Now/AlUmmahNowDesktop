@@ -456,7 +456,7 @@ internal sealed class DesktopWidgets : IDisposable
                 return noActivate;
             case WM_SETCURSOR:
                 const nint hand = 32649, arrow = 32512;
-                SetCursor(LoadCursorW(0, piece.Hot >= 0 ? hand : arrow));
+                SetCursor(LoadCursorW(0, piece.Hot >= 0 || Opens(piece) ? hand : arrow));
                 return 1;
             case WM_MOUSEMOVE:
                 Guarded("the pointer", () => Pointer(piece));
@@ -484,10 +484,7 @@ internal sealed class DesktopWidgets : IDisposable
                 (piece.Pressed, piece.Dragging) = (false, false);
                 return 0;
             case WM_LBUTTONDBLCLK:
-                Guarded("a double click", () =>
-                {
-                    if (Target(piece) < 0 && piece.Face is { Message: null, Loading: false }) _commands.Do(piece.Kind, WidgetAction.Open, null);
-                });
+                // The first of the two opened the page already
                 return 0;
             case WM_RBUTTONUP or WM_CONTEXTMENU:
                 Guarded("the menu", () => PieceMenu(piece));
@@ -498,6 +495,13 @@ internal sealed class DesktopWidgets : IDisposable
 
     private static WidgetTarget? At(Piece piece, int index) =>
         piece.Face is { } face && WidgetPainter.Targets(face, piece.Hover) is var targets && index >= 0 && index < targets.Count ? targets[index] : null;
+
+    /// <summary>A press anywhere else on it opens its page. Not in place of figures: what to do then is on its button.</summary>
+    private static bool Opens(Piece piece) => piece.Face is { Message: null, Loading: false };
+
+    /// <summary>The pointer is still on the panel.</summary>
+    private static bool Under(Piece piece) =>
+        GetCursorPos(out var at) && at.X >= piece.Box.X && at.X < piece.Box.Right && at.Y >= piece.Box.Y && at.Y < piece.Box.Bottom;
 
     private static int Target(Piece piece)
     {
@@ -555,7 +559,7 @@ internal sealed class DesktopWidgets : IDisposable
 
     private void Release(Piece piece)
     {
-        var (dragged, down) = (piece.Dragging, piece.Down);
+        var (pressed, dragged, down) = (piece.Pressed, piece.Dragging, piece.Down);
         (piece.Pressed, piece.Dragging, piece.Down) = (false, false, null);
         ReleaseCapture();
         if (dragged)
@@ -564,7 +568,13 @@ internal sealed class DesktopWidgets : IDisposable
             _commands.Center.Move(piece.Kind, piece.Spot);
             return;
         }
-        if (down is not { } target || At(piece, Target(piece)) != target) return;
+        if (!pressed || At(piece, Target(piece)) != down) return;
+        if (down is not { } target)
+        {
+            if (Opens(piece) && Under(piece)) _commands.Do(piece.Kind, WidgetAction.Open, null);
+            return;
+        }
+
         if (target.Action == WidgetAction.Menu) PieceMenu(piece);
         else _commands.Do(piece.Kind, target.Action, target.Clip);
     }

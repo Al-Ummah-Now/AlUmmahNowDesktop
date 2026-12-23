@@ -54,8 +54,9 @@ internal sealed class WidgetsPage
             _gallery.Children.Add(card.Root);
         }
 
-        Root.Children.Add(_gallery);
+        // First, so nobody takes them for the channel's own
         Root.Children.Add(Muted(l["studio.widgets.sample.note"]));
+        Root.Children.Add(_gallery);
         _gallery.SizeChanged += (_, e) => Columns(e.NewSize.Width);
 
         (_opacity, _opacityValue, _arrange) = (new Slider { Minimum = WidgetBoard.LeastOpacity, Maximum = 100, StepFrequency = 5, IsThumbToolTipEnabled = false, Width = 220, VerticalAlignment = VerticalAlignment.Center },
