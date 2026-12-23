@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace AlUmmahNow.Studio.WindowsApp.Widgets;
 
-/// <summary>The Windows calls the desktop widgets and their tray icon are made of. Only <see cref="DesktopWidgets"/> uses them, on its own thread.</summary>
+/// <summary>The Windows calls the desktop widgets and their tray icon are made of. Only <see cref="DesktopWidgets"/>, <see cref="ScreenNumbers"/> and <see cref="Monitors"/> use them.</summary>
 internal static class Win32
 {
     public delegate nint WindowProc(nint window, uint message, nint w, nint l);
@@ -95,6 +95,60 @@ internal static class Win32
         public nint BalloonIcon;
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct DisplayDevice
+    {
+        public int Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Text;
+        public uint State;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Id;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct AdapterId { public uint Low; public int High; }
+
+    /// <summary>From a picture (a source) to a monitor (a target). Only what is read has a name.</summary>
+    [StructLayout(LayoutKind.Sequential, Size = 72)]
+    public struct DisplayPath
+    {
+        public AdapterId SourceAdapter;
+        public uint SourceId, SourceMode, SourceStatus;
+        public AdapterId TargetAdapter;
+        public uint TargetId;
+    }
+
+    /// <summary>Asked for because the call has to be given room for them; none is read.</summary>
+    [StructLayout(LayoutKind.Sequential, Size = 64)]
+    public struct DisplayMode { public uint Type; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DisplayAsk
+    {
+        public int Type, Size;
+        public AdapterId Adapter;
+        public uint Id;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct DisplaySource
+    {
+        public DisplayAsk Ask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct DisplayTarget
+    {
+        public DisplayAsk Ask;
+        public uint Flags, Technology;
+        public ushort Maker, Product;
+        public uint Connector;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Path;
+    }
+
     public const uint WS_POPUP = 0x80000000;
     public const int WS_EX_TOPMOST = 0x8, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x08000000;
     public const int GWL_EXSTYLE = -20;
@@ -102,7 +156,7 @@ internal static class Win32
     public static readonly nint HWND_BOTTOM = 1, HWND_TOPMOST = -1, HWND_NOTOPMOST = -2;
     public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_NOOWNERZORDER = 0x200;
     public const int SW_SHOWNA = 8;
-    public const uint WM_NULL = 0, WM_SETTINGCHANGE = 0x1A, WM_SETCURSOR = 0x20, WM_MOUSEACTIVATE = 0x21, WM_WINDOWPOSCHANGING = 0x46,
+    public const uint WM_NULL = 0, WM_QUIT = 0x12, WM_SETTINGCHANGE = 0x1A, WM_SETCURSOR = 0x20, WM_MOUSEACTIVATE = 0x21, WM_WINDOWPOSCHANGING = 0x46,
         WM_CONTEXTMENU = 0x7B, WM_DISPLAYCHANGE = 0x7E, WM_TIMER = 0x113, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202,
         WM_LBUTTONDBLCLK = 0x203, WM_RBUTTONUP = 0x205, WM_CAPTURECHANGED = 0x215, WM_POWERBROADCAST = 0x218, WM_MOUSELEAVE = 0x2A3,
         WM_SYSCOLORCHANGE = 0x15, WM_WTSSESSION_CHANGE = 0x2B1, WM_APP = 0x8000;
@@ -136,6 +190,9 @@ internal static class Win32
     [DllImport("user32.dll")] public static extern bool DestroyWindow(nint window);
     [DllImport("user32.dll")] public static extern nint DefWindowProcW(nint window, uint message, nint w, nint l);
     [DllImport("user32.dll")] public static extern int GetMessageW(out Message message, nint window, uint min, uint max);
+    [DllImport("user32.dll")] public static extern bool PeekMessageW(out Message message, nint window, uint min, uint max, uint remove);
+    [DllImport("user32.dll")] public static extern bool PostThreadMessageW(uint thread, uint message, nint w, nint l);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] public static extern bool TranslateMessage(ref Message message);
     [DllImport("user32.dll")] public static extern nint DispatchMessageW(ref Message message);
     [DllImport("user32.dll")] public static extern bool PostMessageW(nint window, uint message, nint w, nint l);
@@ -164,6 +221,11 @@ internal static class Win32
     [DllImport("user32.dll")] public static extern bool UnhookWinEvent(nint hook);
     [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(nint dc, nint clip, MonitorProc proc, nint data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplayDevicesW(string? device, uint index, ref DisplayDevice found, uint flags);
+    [DllImport("user32.dll")] public static extern int GetDisplayConfigBufferSizes(uint which, out uint paths, out uint modes);
+    [DllImport("user32.dll")] public static extern int QueryDisplayConfig(uint which, ref uint pathCount, [Out] DisplayPath[] paths, ref uint modeCount, [Out] DisplayMode[] modes, nint topology);
+    [DllImport("user32.dll")] public static extern int DisplayConfigGetDeviceInfo(ref DisplaySource asked);
+    [DllImport("user32.dll")] public static extern int DisplayConfigGetDeviceInfo(ref DisplayTarget asked);
     [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
     // Known by their numbers only: a menu follows Windows' light or dark once its program says it may (1: allowed)
     [DllImport("uxtheme.dll", EntryPoint = "#135")] public static extern int SetPreferredAppMode(int mode);

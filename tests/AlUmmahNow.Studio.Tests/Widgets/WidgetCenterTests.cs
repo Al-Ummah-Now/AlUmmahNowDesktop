@@ -362,6 +362,138 @@ public sealed class WidgetCenterTests : IDisposable
         Assert.False(One.Waits);
     }
 
+    // ---- The screen ----
+
+    private static readonly ScreenArea Desk = WidgetScreenTests.Monitor("desk", 0, 0, 2560, 1440, main: true), Side = WidgetScreenTests.Monitor("side", -1920, 200, 1920, 1080);
+
+    private void Connect(params ScreenArea[] screens)
+    {
+        _screens = WidgetScreens.Numbered(screens);
+        _center.LookAtScreens();
+    }
+
+    private IEnumerable<string> On() => _center.Scene.Places.Select(p => WidgetPlacer.ScreenOf(WidgetPlacer.Place(p.Spot!, p.Size, _screens), _screens).Id);
+
+    private WidgetScene Asked(Action<WidgetCenter> ask)
+    {
+        ask(_center);
+        return _center.Scene;
+    }
+
+    [Fact]
+    public async Task A_set_and_arranging_again_use_the_chosen_screen()
+    {
+        Connect(Desk, Side);
+        await StartAsync();
+        _center.Add(WidgetSet.Essential, "c1");
+        Assert.All(On(), id => Assert.Equal("desk", id));
+        Assert.All(_center.Scene.Places, p => Assert.Equal("", p.Spot!.Screen));
+        _center.ChooseScreen("side");
+        Assert.All(On(), id => Assert.Equal("side", id));
+        _center.Add(WidgetSet.Essential, "c3");
+        Assert.All(On(), id => Assert.Equal("side", id));
+        Apart();
+        _center.PlaceAgain();
+        Assert.All(On(), id => Assert.Equal("side", id));
+        Apart();
+        Assert.Equal(("side", "Name of side", 0, 0), (_center.Scene.Screen, _center.Scene.ScreenName, _center.Scene.Elsewhere, _center.Scene.NoRoom));
+        Assert.Equal("side", WidgetBoard.Load(Board).Screen);
+    }
+
+    [Fact]
+    public async Task A_set_without_room_on_the_chosen_screen_goes_to_another_and_the_page_says_so()
+    {
+        var tiny = WidgetScreenTests.Monitor("tiny", 2560, 0, 700, 400);
+        Connect(Desk, tiny);
+        await StartAsync();
+        _center.ChooseScreen("tiny");
+        _center.Add(WidgetSet.Essential, "c1");
+        Assert.All(On(), id => Assert.Equal("desk", id));
+        Assert.Equal(4, _center.Scene.Elsewhere);
+        Assert.Equal("This screen is full. On another screen for now: 4.", WidgetScreenWords.Note(_center.Scene, new AlUmmahNow.App.I18n.Localizer("en")));
+        // Where a person puts one is where it belongs
+        _center.Move(_center.Scene.Places[0].Id, _center.Scene.Places[0].Spot!);
+        Assert.Equal(3, _center.Scene.Elsewhere);
+        _center.ChooseScreen(null);
+        Assert.Null(WidgetScreenWords.Note(_center.Scene, new AlUmmahNow.App.I18n.Localizer("en")));
+    }
+
+    [Fact]
+    public async Task While_the_chosen_screen_is_away_nothing_is_saved_for_the_main_one()
+    {
+        Connect(Desk, Side);
+        await StartAsync();
+        _center.Add(WidgetSet.Essential, "c1");
+        _center.ChooseScreen("side");
+        var before = _center.Scene.Places.Select(p => p.Spot).ToList();
+        Connect(Desk with { Id = "desk" }, WidgetScreenTests.Monitor("third", 2560, 0, 1920, 1080));
+        Assert.True(_center.Scene.ScreenAway);
+        Assert.Equal("Name of side isn't connected. Your widgets are on the main screen until it is back.", WidgetScreenWords.Note(_center.Scene, new AlUmmahNow.App.I18n.Localizer("en")));
+        Assert.Equal(before, _center.Scene.Places.Select(p => p.Spot));
+        Assert.All(On(), id => Assert.Equal("desk", id));
+        // New ones have no place of their own yet, so they go to the chosen screen when it is back
+        _center.Add(WidgetSet.Essential, "c3");
+        Assert.Equal(4, _center.Scene.Places.Count(p => p.Spot is null));
+        Assert.Equal("side", _center.Scene.Screen);
+        Connect(Desk, Side);
+        Assert.Equal((false, 0, 0), (_center.Scene.ScreenAway, _center.Scene.Elsewhere, _center.Scene.NoRoom));
+        Assert.All(_center.Read(b => b.Boxes(b.Widgets, _screens)), b => Assert.Equal("side", WidgetPlacer.ScreenOf(b!.Value, _screens).Id));
+    }
+
+    [Fact]
+    public async Task The_widgets_of_one_channel_go_to_a_screen_and_the_others_stay()
+    {
+        Connect(Desk, Side);
+        await StartAsync();
+        _center.Add(WidgetSet.Essential, "c1");
+        _center.Add(WidgetSet.Essential, "c3");
+        var theirs = _center.Scene.Groups.Single(g => g.Channel!.Id == "c3").Places.Select(p => p.Id).ToList();
+        // Lock is for dragging, not for what is asked for in words
+        _center.Set(WidgetSwitch.Locked, true);
+        Assert.Empty(_center.SendTo(theirs, "side"));
+        Assert.All(_center.Scene.Places.Zip(On()), p => Assert.Equal(p.First.ChannelId == "c3" ? "side" : "desk", p.Second));
+        Assert.Null(_center.Scene.Screen);
+        Apart();
+        Assert.Empty(_center.SendTo(theirs, "gone"));
+    }
+
+    [Fact]
+    public async Task One_that_does_not_fit_stays_and_is_named()
+    {
+        Connect(Desk, WidgetScreenTests.Monitor("tiny", 2560, 0, 300, 300));
+        await StartAsync();
+        _center.Add(WidgetSet.Essential, "c1");
+        Assert.Equal([WidgetKind.Latest], _center.SendTo([Of("c1", WidgetKind.Latest).Id], "tiny"));
+        Assert.All(On(), id => Assert.Equal("desk", id));
+        var tiny = _screens[1];
+        Assert.Equal("Screen 2 is full. Latest video stays where it was.", WidgetScreenWords.Full(tiny, [WidgetKind.Latest], new("en")));
+        Assert.Equal("Screen 2 is full. These stay where they were: Views, Audience.", WidgetScreenWords.Full(tiny, [WidgetKind.Views, WidgetKind.Audience], new("en")));
+    }
+
+    [Fact]
+    public void It_is_told_once_when_the_screens_change()
+    {
+        Connect(Desk);
+        var told = 0;
+        _center.Changed += (_, _) => told++;
+        Assert.False(_center.LookAtScreens());
+        Connect(Desk, Side);
+        // None for a moment, while Windows changes them
+        Connect();
+        Assert.Equal((1, 2), (told, _center.Scene.Screens.Count));
+        Assert.Null(Asked(c => c.ChooseScreen("nowhere")).Screen);
+    }
+
+    [Fact]
+    public void Places_from_before_get_the_monitors_lasting_id_in_the_file()
+    {
+        var side = Side with { Device = @"\\.\DISPLAY2" };
+        _center.Add(WidgetKind.Views);
+        _center.Move(One.Id, new WidgetSpot { Screen = side.Device, X = 24, Y = 24 });
+        Connect(Desk, side);
+        Assert.Equal("side", WidgetBoard.Load(Board).Widgets.Single().Spot!.Screen);
+    }
+
     private void Apart()
     {
         var boxes = _center.Scene.Places.Select(p => WidgetPlacer.Place(p.Spot!, p.Size, _screens)).ToList();

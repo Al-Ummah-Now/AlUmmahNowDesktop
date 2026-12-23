@@ -80,6 +80,9 @@ namespace AlUmmahNow.App.Demo
         /// <summary>CI: what goes wrong with the widgets' figures (Studio's DemoWidgets).</summary>
         public static string? WidgetState => V("AUN_DEMO_WIDGET_STATE");
 
+        /// <summary>CI: other monitors for the widgets than there are (Studio's DemoWidgets.Screens).</summary>
+        public static string? WidgetScreens => V("AUN_DEMO_WIDGET_SCREENS");
+
         /// <summary>CI: the account has several channels with figures of their own.</summary>
         public static bool WidgetChannels => V("AUN_DEMO_WIDGET_CHANNELS") == "1";
 
@@ -164,6 +167,7 @@ namespace AlUmmahNow.App.Demo
         public static string? ExportTo => null;
         public static string? WidgetBoard => null;
         public static string? WidgetState => null;
+        public static string? WidgetScreens => null;
 
         public static ICatalogClient? Catalog(string language) => null;
         public static IDiscoveryHomeClient? RankedHome(ICatalogClient catalog) => null;

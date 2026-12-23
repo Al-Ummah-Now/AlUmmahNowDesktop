@@ -58,12 +58,11 @@ internal sealed class WidgetService : IWidgetCommands
     public Localizer Text { get; }
     public WidgetPictures Pictures { get; } = new();
     public bool Dark { get; }
-    public double TextScale => _windows.TextScaleFactor;
     public DateTimeOffset Now => _now?.Invoke() ?? DateTimeOffset.Now;
     public TimeZoneInfo? Zone { get; }
 
     /// <summary>The monitors now, before there is any widget too.</summary>
-    public static (IReadOnlyList<ScreenArea> Screens, bool IconsAtRight) Room() => (DesktopWidgets.Screens(new UISettings().TextScaleFactor), DesktopWidgets.IconsAtRight);
+    public static (IReadOnlyList<ScreenArea> Screens, bool IconsAtRight) Room() => (Monitors.Now(new UISettings().TextScaleFactor), DesktopWidgets.IconsAtRight);
 
     /// <summary>The window may close and leave the app running: there are widgets, and a tray icon to come back by.</summary>
     public bool KeepsRunning => !_ended && _desktop != null && Center.Any;
@@ -171,6 +170,18 @@ internal sealed class WidgetService : IWidgetCommands
                 OpenStudio(widgetsPage: false);
                 break;
         }
+    }
+
+    /// <summary>From a menu, where nothing else can say that not all of them fit.</summary>
+    public void ChooseScreen(string? id)
+    {
+        Center.ChooseScreen(id);
+        if (WidgetScreenWords.Note(Center.Scene, Text) is { } note) _desktop?.Say(Text["studio.widgets.screen.full"], note);
+    }
+
+    public void SendTo(IReadOnlyCollection<string> ids, ScreenArea screen)
+    {
+        if (Center.SendTo(ids, screen.Id) is { Count: > 0 } stayed) _desktop?.Say(Text["studio.widgets.screen.full"], WidgetScreenWords.Full(screen, stayed, Text));
     }
 
     public void OpenStudio(bool widgetsPage) => _onUi(() =>

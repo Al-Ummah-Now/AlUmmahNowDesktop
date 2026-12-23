@@ -85,6 +85,38 @@ public sealed class WidgetFrames : IDisposable
         }
     }
 
+    /// <summary>The stars and bands behind the figures: near, and with as much of a wallpaper through them as can be asked for.</summary>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    public async Task The_pattern_behind_them(string language)
+    {
+        var l = new Localizer(language);
+        var snapshot = await Demo(language);
+        WidgetFace Of(WidgetKind kind, WidgetSize size) => WidgetFaces.Of(kind, size, snapshot, l, Now, TimeZoneInfo.Utc);
+        foreach (var dark in new[] { true, false })
+        {
+            var look = new WidgetLook(dark, WidgetBoard.DefaultOpacity / 100f);
+            const float near = 5;
+            foreach (var size in Enum.GetValues<WidgetSize>())
+            {
+                using var whole = WidgetPainter.Render(Of(WidgetKind.Views, size), look, near);
+                var side = (int)(190 * near);
+                using var surface = SKSurface.Create(new SKImageInfo(side, side, SKColorType.Bgra8888, SKAlphaType.Premul));
+                surface.Canvas.DrawImage(dark ? _night : _day, SKRect.Create(1200, 200, 190, 190), SKRect.Create(side, side), new SKSamplingOptions(SKFilterMode.Linear));
+                surface.Canvas.DrawImage(whole, language == "ar" ? 0 : side - whole.Width, 0);
+                using var close = surface.Snapshot();
+                Save(close, $"pattern-near-{size}-{language}-{(dark ? "dark" : "light")}");
+            }
+
+            var clear = look with { Opacity = WidgetBoard.LeastOpacity / 100f };
+            foreach (var night in new[] { true, false })
+                foreach (var scale in new[] { 1f, 1.5f })
+                    Write([(Of(WidgetKind.Channel, WidgetSize.Medium), clear), (Of(WidgetKind.Views, WidgetSize.Medium), clear), (Of(WidgetKind.Subscribers, WidgetSize.Medium), look), (Of(WidgetKind.Live, WidgetSize.Medium), look)],
+                        2, night, $"pattern-seen-through-{scale * 100:0}-{language}-{(dark ? "dark" : "light")}-on-{(night ? "dark" : "light")}", scale);
+        }
+    }
+
     /// <summary>With several channels every widget says whose numbers it has, in its picture and to a screen reader.</summary>
     [Theory]
     [InlineData("en")]

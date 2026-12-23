@@ -33,6 +33,7 @@ internal sealed class WidgetsPage
     private readonly Grid _gallery = new() { ColumnSpacing = 18, RowSpacing = 18 };
     private readonly Grid _setRow = new() { ColumnSpacing = 18, RowSpacing = 18 };
     private readonly List<SetCard> _sets = [];
+    private readonly ScreenChoice _screen;
     /// <summary>One block for each channel, beside each other where there is room: with many widgets, the sets below stay near</summary>
     private readonly Grid _list = new() { ColumnSpacing = 36, RowSpacing = 14 };
     private readonly Slider _opacity;
@@ -57,6 +58,8 @@ internal sealed class WidgetsPage
         Root.Children.Add(LanternGlass.Card(new StackPanel { Spacing = 12, Children = { Heading(l["studio.widgets.page.on"]), _list } }));
 
         _list.SizeChanged += (_, e) => Columns(_list, e.NewSize.Width, _list.Children.Count);
+        _screen = new ScreenChoice(center, l, Heading(l["studio.widgets.screen.title"]), Muted);
+        Root.Children.Add(_screen.Root);
         Root.Children.Add(new StackPanel { Spacing = 2, Children = { Heading(l["studio.widgets.page.sets"]), Muted(l["studio.widgets.page.sets.note"]) } });
         foreach (var set in Enum.GetValues<WidgetSet>())
         {
@@ -377,6 +380,7 @@ internal sealed class WidgetsPage
         {
             var scene = _center.Scene;
             List(scene);
+            _screen.Show(scene);
             foreach (var card in _sets) card.Show(scene);
             foreach (var card in _cards) card.Show(scene);
             _center.Read(board =>

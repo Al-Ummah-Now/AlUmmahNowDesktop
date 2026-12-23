@@ -37,7 +37,7 @@ and says it to a screen reader. With one channel nothing is asked and the name s
 A set adds only the kinds that channel does not have yet, and only what the person may see there. What is on the desktop is not
 moved, resized or changed.
 
-Widgets never lie over each other. When the screen is full, a set's widgets come smaller, then go to another screen; one that still
+Widgets never lie over each other. When the chosen screen is full, a set's widgets come smaller, then go to another screen; one that still
 has no room stays in the list, marked as waiting, and shows when there is room. The first column of desktop icons is left free. A widget dropped on another goes to the nearest
 free place.
 
@@ -48,11 +48,32 @@ every widget keeps its place and size and gets that channel and that period.
 only repeat a widget that is there already, it is not shown until its own account is back. Signing out drops the account's channels,
 and the widgets that would only repeat.
 
+## Which screen
+
+With more than one monitor the page has "Screen" above the sets: a picture of the monitors as they stand (never mirrored), the
+same as a list, and "Show numbers on screens", which puts a large number on each for three seconds. "Main screen", the default,
+follows whichever is the main one in Windows. A choice moves all the widgets there in the arrangement they have, as far as it
+fits, and new ones, sets and "Arrange them again" use it. The tray menu has the same choice. In a widget's own menu "Move to
+screen" is for that widget, and "Move this channel's widgets to screen" for its channel; neither changes the choice. "Lock their
+places" is about dragging only.
+
+- **Numbers** go from left to right, then from top to bottom. Windows Settings has its own, which no program can read.
+- **Which monitor is which** is saved as the device interface path (`EnumDisplayDevices`), which stays when a monitor is unplugged
+  and comes back or when others come and go. Files from before have `\\.\DISPLAY1`; they get the path once that monitor is there.
+- **An unplugged monitor**: its widgets are on the main screen for now, never over those that belong there, and nothing of it is
+  saved. When it is back, each returns to its own place. The page says so while there are still two or more monitors.
+- **No room**: widgets that do not fit stand on another screen, or wait, and the page says how many. A widget sent to a full
+  screen from a menu stays where it was, and the tray icon says so.
+
+The monitors are read again when Windows tells of a change (and once more a moment later, as Windows moves windows itself then),
+after sleep, every 30 seconds, and every 2 seconds while the page is open.
+
 ## Where the code is
 
 - `src/AlUmmahNow.Studio/Widgets`: what is on the desktop (`WidgetBoard`), one shared fetch for all of them (`WidgetFeed`,
   `WidgetPace`), what each says (`WidgetFaces`), and the whole for an app (`WidgetCenter`). No UI framework.
-- `src/AlUmmahNow.Studio.Widgets`: draws a face with Skia, the app's fonts and its own bidirectional text.
+- `src/AlUmmahNow.Studio.Widgets`: draws a face with Skia, the app's fonts and its own bidirectional text. `WidgetPattern` is the ornament
+  behind it: eight-pointed stars and interlaced bands, made once per size and quieter behind words.
 - `src/AlUmmahNow.Studio.Windows/Widgets`: the layered windows, the tray icon, one owner among several copies of Studio, start
   with Windows. `WidgetsPage.cs` is the page.
 
@@ -103,4 +124,5 @@ that Studio forward and ends. Logs have kinds of failure, never figures or title
 `dotnet test tests/AlUmmahNow.Studio.Tests --filter "FullyQualifiedName~Widgets"`, with `AUN_WIDGET_FRAMES=<folder>` to write every widget, size and state
 as pictures. `.github/workflows/studio-widgets-windows.yml` puts them on a real desktop at 2560 × 1440 and checks how they behave.
 Demo switches: `AUN_DEMO_WIDGET_BOARD=<file>` (what is on the desktop; a demo never touches the real file),
-`AUN_DEMO_WIDGET_CHANNELS=1` (three channels with different figures), and `AUN_DEMO_WIDGET_STATE` (`onair`, `loading`, `signedout`, `gone`, `noaccess`, `offline`, `old`).
+`AUN_DEMO_WIDGET_SCREENS` (`two`, `three`, or a file with a line `id|name|x|y|width|height|scale|main` for each monitor, read again as
+it changes), `AUN_DEMO_WIDGET_CHANNELS=1` (three channels with different figures), and `AUN_DEMO_WIDGET_STATE` (`onair`, `loading`, `signedout`, `gone`, `noaccess`, `offline`, `old`).
