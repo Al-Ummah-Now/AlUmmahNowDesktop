@@ -146,6 +146,7 @@ public static class Desk
         mouse_event(flags | 0x8001, (uint)((x * 65536L + 32768) / GetSystemMetrics(0)), (uint)((y * 65536L + 32768) / GetSystemMetrics(1)), 0, UIntPtr.Zero);
     }
     public static void Move(int x, int y) { Mouse(0, x, y); }
+    public static void ScrollDown(int notches) { for (var i = 0; i < notches; i++) mouse_event(0x800, 0, 0, unchecked((uint)-120), UIntPtr.Zero); }
     public static void Down(int x, int y) { Mouse(2, x, y); }
     public static void Up(int x, int y) { Mouse(4, x, y); }
     public static void Right(int x, int y) { Mouse(8, x, y); Mouse(16, x, y); }
@@ -265,10 +266,10 @@ function Launch([hashtable]$with, [string[]]$arguments) {
   [void]$process.Handle
   $process
 }
-# All the widgets are up, with their figures
+# All the widgets are up, with their figures: each says the time those are from ("Last 28 days" is there while it loads)
 function Wait-Widgets([switch]$figures) {
   $up = Wait-For { (Widgets).Count -eq $script:count } 60
-  if ($figures) { [void](Wait-For { @(Widgets | Where-Object { [Desk]::Title($_) -match '\d|[\u0660-\u0669]' }).Count -eq $script:count } 30) }
+  if ($figures) { [void](Wait-For { @(Widgets | Where-Object { [Desk]::Title($_) -match '\d:\d\d' }).Count -eq $script:count } 30) }
   Start-Sleep -Seconds 2
   $up
 }
@@ -413,12 +414,15 @@ try {
       Check 'all of it for that channel' (@(Saved | Where-Object { $_.Channels.'demo-1' -eq 'demo-c5' }).Count -eq $script:count - 3)
       $still = @(Widgets | ForEach-Object { $r = Box $_; "$($r.Left),$($r.Top)" } | Where-Object { $was -contains $_ }).Count
       Check 'those that were there did not move' ($still -eq 3) "$still of 3"
+      $new = @(Widgets | Where-Object { $r = Box $_; $was -notcontains "$($r.Left),$($r.Top)" } | ForEach-Object { Panel $_ })
+      $wide = ($new.Right | Measure-Object -Maximum).Maximum - ($new.Left | Measure-Object -Minimum).Minimum
+      Check 'the set stands together in one column' ($wide -eq 464) "$wide"
       $clashes = @(Clashes)
       Check 'and none lies over another' ($clashes.Count -eq 0) ($clashes -join '; ')
       Start-Sleep -Seconds 2
       Shoot "set-added-page-$lang-$theme"
       # The examples to add one by one are further down
-      (Control 'WidgetAdd_Latest').SetFocus(); Start-Sleep -Seconds 2
+      [Desk]::Move(1000, 800); Start-Sleep -Milliseconds 300; [Desk]::ScrollDown(12); Start-Sleep -Seconds 2
       Shoot "widgets-page-one-by-one-$lang-$theme"
       [void][Desk]::PostMessageW((Main-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Seconds 2
       Shoot "set-added-$lang-$theme"
@@ -610,6 +614,7 @@ try {
     [void](Wait-For { (Widgets).Count -gt 0 -and (Main-Windows).Count -gt 0 } 60); Start-Sleep -Seconds 6
     $clashes = @(Clashes); $shown = (Widgets).Count
     Check "at $($screen -join 'x') those with a place do not lie over each other" ($shown -ge 9 -and $clashes.Count -eq 0) "$shown of $script:count $($clashes -join '; ')"
+    Check "the desktop's icons are not covered" (@(Widgets | Where-Object { (Panel $_).Left -lt 80 }).Count -eq 0)
     Check 'the others stay in the list' (@(Saved).Count -eq $script:count) "$(@(Saved).Count)"
     Check 'and are said to wait for room' (Says 'No room for it on the desktop. It shows when there is.')
     Shoot 'many-page-en-dark'

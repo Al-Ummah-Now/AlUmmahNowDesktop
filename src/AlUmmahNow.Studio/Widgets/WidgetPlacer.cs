@@ -23,6 +23,8 @@ public static class WidgetPlacer
     public const int Gap = 16;
     /// <summary>From the edge of the screen</summary>
     public const int Margin = 24;
+    /// <summary>The desktop's first column of icons, on the main screen: a widget comes over it only by hand</summary>
+    public const int Icons = 80;
     private const int SnapWithin = 14;
 
     public static (int Width, int Height) SizeOf(WidgetSize size) => size switch
@@ -80,6 +82,7 @@ public static class WidgetPlacer
     {
         var (width, height) = PixelsOf(size, screen.Scale);
         int Px(int effective) => (int)Math.Round(effective * screen.Scale);
+        if (screen.Primary) screen = screen with { Work = new PixelBox(screen.Work.X + (iconsAtRight ? 0 : Px(Icons)), screen.Work.Y, screen.Work.Width - Px(Icons), screen.Work.Height) };
         var (gap, margin, work) = (Px(Gap), Px(Margin), screen.Work);
         if (width > work.Width || height > work.Height) return null;
         var step = Px(Unit + Gap);
@@ -142,13 +145,13 @@ public static class WidgetPlacer
     }
 
     /// <summary>
-    /// Places for a set, one group in as few columns as it takes, each under the one before: from the first column where it
-    /// spreads least. One that finds none is null.
+    /// Places for a set, one group in as few columns as it takes, each under the one before: from the first column where no
+    /// others stand between them and it spreads least. One that finds none is null.
     /// </summary>
     public static IReadOnlyList<PixelBox?> Together(IReadOnlyList<WidgetSize> sizes, ScreenArea screen, IReadOnlyList<PixelBox> taken, bool iconsAtRight = false)
     {
         IReadOnlyList<PixelBox?>? best = null;
-        var least = (Missing: int.MaxValue, Columns: int.MaxValue);
+        var least = (Missing: int.MaxValue, Between: int.MaxValue, Columns: int.MaxValue);
         var columns = Math.Max(1, (int)(screen.Work.Width / (screen.Scale * 2 * (Unit + Gap))) + 1);
         for (var from = 0; from < columns; from++)
         {
@@ -163,7 +166,9 @@ public static class WidgetPlacer
 
             var set = boxes.OfType<PixelBox>().ToList();
             if (set.Count == 0) continue;
-            var score = (sizes.Count - set.Count, (int)Math.Round((set.Max(b => b.Right) - set.Min(b => b.X)) / (screen.Scale * 2 * (Unit + Gap))));
+            var (left, top) = (set.Min(b => b.X), set.Min(b => b.Y));
+            var group = new PixelBox(left, top, set.Max(b => b.Right) - left, set.Max(b => b.Bottom) - top);
+            var score = (sizes.Count - set.Count, taken.Count(t => t.Overlaps(group)), (int)Math.Ceiling(group.Width / (screen.Scale * 2 * (Unit + Gap))));
             if (score.CompareTo(least) < 0) (best, least) = (boxes, score);
         }
 

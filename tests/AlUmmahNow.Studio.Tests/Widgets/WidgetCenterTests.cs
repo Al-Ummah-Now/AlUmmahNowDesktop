@@ -139,7 +139,7 @@ public sealed class WidgetCenterTests : IDisposable
         await StartAsync();
         _center.ChooseChannel(One.Id, "c1");
         await Until(() => Now.Period.Value != null);
-        Assert.Contains("c1", File.ReadAllText(Board));
+        Assert.Contains("\"c1\"", File.ReadAllText(Board));
         await _shell.SignOutAsync("u1");
         var now = Now;
         Assert.Equal(WidgetProblem.SignedOut, now.Problem);
