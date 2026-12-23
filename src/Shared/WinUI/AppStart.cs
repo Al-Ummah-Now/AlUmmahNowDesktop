@@ -12,12 +12,14 @@ internal static class AppStart
     /// <param name="product">The app's name, as the setup has it.</param>
     /// <param name="shortcut">Its name in the Start menu, as the MSI has it.</param>
     /// <param name="dataFolder">Its folder under %LOCALAPPDATA%, where <see cref="CrashLog"/> writes.</param>
-    public static void Run(string product, string shortcut, string dataFolder, Func<Application> create)
+    /// <param name="handled">Asked once the updater's own calls are done: true when this run has nothing to do (another copy came forward).</param>
+    /// <param name="uninstalled">The setup is removing the app: takes away what it left in Windows. No window, and little time.</param>
+    public static void Run(string product, string shortcut, string dataFolder, Func<Application> create, Func<bool>? handled = null, Action? uninstalled = null)
     {
         CrashLog.Start(product, dataFolder);
         try
         {
-            Start(product, shortcut, create);
+            Start(product, shortcut, create, handled, uninstalled);
         }
         catch (Exception ex)
         {
@@ -27,7 +29,7 @@ internal static class AppStart
         }
     }
 
-    private static void Start(string product, string shortcut, Func<Application> create)
+    private static void Start(string product, string shortcut, Func<Application> create, Func<bool>? handled, Action? uninstalled)
     {
 #if !AUN_STORE
         // Velopack's own calls on install, update and uninstall run here and end the process. It never installs a package by
@@ -35,11 +37,13 @@ internal static class AppStart
         Velopack.VelopackApp.Build()
             .SetAutoApplyOnStartup(false)
             .OnAfterInstallFastCallback(_ => Rename(product, shortcut))
+            .OnBeforeUninstallFastCallback(_ => uninstalled?.Invoke())
             .OnFirstRun(_ => Rename(product, shortcut))
             .Run();
         // Started while an update is installed: the updater ends what runs from the folder, so no work begins before it is done
         if (!Environment.GetCommandLineArgs().Contains(AfterUpdate)) CoreBridge.Native.SelfUpdate.InstallGuard.ForThisProcess()?.WaitForUpdater(TimeSpan.FromSeconds(90));
 #endif
+        if (handled?.Invoke() == true) return;
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(_ =>
         {

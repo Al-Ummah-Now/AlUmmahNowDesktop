@@ -56,6 +56,7 @@ Every release, preview or full, connects to production. Local, dev and CI builds
 - Settings → Upload speed: how many files are checked, pre-encoded and uploaded at once, with the Tools importer's limits (8, 4 and 5). The defaults keep what Studio did before: 2 checks and 3 uploads; pre-encode, which had no limit, starts at its cap of 4. Transcription runs one video at a time.
 - Videos: live search over your catalog, edit one video, bulk edit, delete, and Recently deleted with restore.
 - Analytics: a daily chart and a table for the channel, hidden when the account's tier has analytics off. The Upload tab and bulk schedule follow the tier's features the same way.
+- Desktop widgets (Windows): views, subscribers, watch time, the latest and the top videos, the audience and the live stream as live pieces on the desktop, in up to three sizes. How often they update is in Settings, from near real time to only when refreshed. See [docs/STUDIO_WIDGETS.md](docs/STUDIO_WIDGETS.md).
 - Timeline and encode: an editor timeline and an encode queue that produce H.264, with Media Foundation (hardware or software) on Windows and GStreamer on Linux.
 - Updates, diagnostics, high contrast and screen readers, as in the viewer.
 
@@ -106,6 +107,7 @@ src/
   AlUmmahNow.Linux/               viewer, GTK 4 (Gir.Core) + GStreamer + MPRIS
   AlUmmahNow.Tizen/               viewer, Tizen TV (tizen50)
   AlUmmahNow.Studio/              shared Studio layer: upload queue and folder watch, videos, analytics, encode, timeline
+  AlUmmahNow.Studio.Widgets/      draws the desktop widgets (Skia)
   AlUmmahNow.Studio.Windows/      Studio, WinUI 3 + Media Foundation
   AlUmmahNow.Studio.Linux/        Studio, GTK 4 + GStreamer
   AlUmmahNow.Platform.Windows/    Windows-only services (passkeys with webauthn.dll)

@@ -78,6 +78,8 @@ public sealed record WidgetGroup(string Title, IReadOnlyList<WidgetRow> Rows);
 
 /// <summary>A video with its picture.</summary>
 /// <param name="VideoId">Null when it is not to be opened</param>
+/// <param name="Value">Its views, for a screen reader</param>
+/// <param name="Note">The line under the title</param>
 /// <param name="Hidden">A private one: neither its title nor its picture is on the desktop</param>
 public sealed record WidgetClip(string? VideoId, Uri? Picture, string Title, string Value, string? Note = null, bool Hidden = false);
 

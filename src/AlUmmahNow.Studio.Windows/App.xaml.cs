@@ -41,6 +41,8 @@ using AlUmmahNow.Studio.Posts;
 using AlUmmahNow.Studio.Engines;
 using AlUmmahNow.Studio.Timeline;
 using AlUmmahNow.Studio.YoutubeImport;
+using AlUmmahNow.Studio.Widgets;
+using AlUmmahNow.Studio.WindowsApp.Widgets;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -208,7 +210,7 @@ public sealed partial class App : Application
             insightsApi = demoServices;
             analyticsApi = new DemoStudioAnalytics(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), localizer.Language, DemoClock.Today, DemoHooks.Thumbs);
             liveApi = demoServices;
-            dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now);
+            dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now, thumbnailFolder: DemoHooks.Thumbs);
             renditionsApi = demoServices;
             commentsApi = new AlUmmahNow.Studio.Demo.DemoStudioComments(localizer.Language);
             demoPlaylists = new DemoStudioPlaylists(canned.ThumbnailFor);
@@ -631,6 +633,29 @@ public sealed partial class App : Application
         var designView = new DesignView(localizer, designVm, () => window.Window.Content?.XamlRoot, url => new ShellBrowserLauncher().Open(new Uri(url)));
         var customization = new CustomizationPage(localizer, profileVm, layoutView, designView, () => window.Window.Content?.XamlRoot,
             url => new ShellBrowserLauncher().Open(new Uri(url)), () => PickFileAsync(new[] { ".jpg", ".jpeg", ".png", ".webp" }));
+        // The desktop widgets: they outlive the window while there are any (docs/STUDIO_WIDGETS.md)
+        void OnUi(Action act) => ui.TryEnqueue(() =>
+        {
+            try
+            {
+                act();
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Observe(Task.FromException(ex), "widgets");
+            }
+        });
+        // CI: the demo's stream is on air for the widgets
+        if (demo && DemoHooks.WidgetState == "onair") demoLiveServices?.SimulateEncoderOnAir(since: DemoClock.Now.AddMinutes(-42));
+        var widgetFeed = new WidgetFeed(analyticsApi, dashboardApi, liveApi, demo ? () => DemoClock.Now : null, demo ? TimeZoneInfo.Utc : null);
+        var widgetCenter = new WidgetCenter(shell, analyticsVm, widgetFeed, settings, settingsStore, WidgetStart.BoardPath, localizer.Language, OnUi)
+        {
+#if DEMO_HOOKS
+            Stage = DemoWidgets.Of(DemoHooks.WidgetState),
+#endif
+        };
+        var isDark = RequestedTheme == ApplicationTheme.Dark;
+        var widgetsPage = new WidgetsPage(localizer, widgetCenter, isDark, demo, demo ? () => DemoClock.Now : () => DateTimeOffset.Now, demo ? TimeZoneInfo.Utc : null, () => window.ShowPage(StudioPages.Settings));
         window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], Symbol.Home, dashboard.Root);
         window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], Symbol.Upload, uploads.Root);
         window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], Symbol.List, videos.Root);
@@ -648,6 +673,8 @@ public sealed partial class App : Application
         window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], Symbol.ClosedCaption, captions.Root);
         window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], Symbol.Video, encodePage.Root);
         window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], Symbol.Edit, timeline.Root);
+        window.AddPage(StudioPages.Widgets, localizer["studio.tab.widgets"], Symbol.AllApps, widgetsPage.Root);
+        pages.HasWidgets = true;
         window.AddPage(StudioPages.General, localizer["studio.tab.general"], Symbol.Manage, general.Root);
         window.AddPage(StudioPages.Permissions, localizer["studio.tab.permissions"], Symbol.Contact, permissions.Root);
         window.AddPage(StudioPages.Brand, localizer["studio.tab.brand"], Symbol.People, brand.Root);
@@ -662,7 +689,9 @@ public sealed partial class App : Application
         {
             updates.AskRestart();
             WindowsEnd.Close();
-        }, _telemetry);
+        }, _telemetry, widgetCenter, () => window.ShowPage(StudioPages.Widgets));
+        settingsPage.ShowWidgets(pages.IsVisible(StudioPages.Widgets));
+        pages.Changed += (_, _) => settingsPage.ShowWidgets(pages.IsVisible(StudioPages.Widgets));
         window.AddPage(StudioPages.Settings, localizer["studio.tab.settings"], Symbol.Setting, settingsPage.Root);
         window.UsePages(pages);
         window.SearchRequested += (_, q) => videos.SearchFor(q);
@@ -735,18 +764,30 @@ public sealed partial class App : Application
         };
 #endif
         var windowActive = true;
+        // Closed to the tray: nothing on its pages is on screen
+        var windowClosed = false;
         void SyncLiveActive()
         {
-            youtubeVm.SetActive(pages.Current == StudioPages.YoutubeImport);
-            var onLive = pages.Current == StudioPages.Live;
+            youtubeVm.SetActive(pages.Current == StudioPages.YoutubeImport && !windowClosed);
+            var onLive = pages.Current == StudioPages.Live && !windowClosed;
             liveVm.IsTabSelected = onLive;
             liveVm.IsPageActive = onLive && windowActive;
         }
         pages.Changed += (_, _) => SyncLiveActive();
         // Pending domains are checked again only while Site is on screen.
-        pages.Changed += (_, _) => siteVm.IsShown = pages.Current == StudioPages.Site;
-        siteVm.IsShown = pages.Current == StudioPages.Site;
-        window.Window.Activate();
+        void SyncSite() => siteVm.IsShown = pages.Current == StudioPages.Site && !windowClosed;
+        pages.Changed += (_, _) => SyncSite();
+        SyncSite();
+        var widgetHost = new StudioWidgetHost(window, shell, analyticsVm, () => liveVm.DeviceProtected, updates, closed =>
+        {
+            windowClosed = closed;
+            SyncLiveActive();
+            SyncSite();
+        });
+        var widgets = new WidgetService(widgetCenter, localizer, isDark, widgetHost, OnUi, demo ? () => DemoClock.Now : null, demo ? TimeZoneInfo.Utc : null);
+        // Started for the widgets alone (with Windows, or after an update that waited for the window to close): the window waits for the tray icon
+        if (WidgetStart.TakeQuiet() && widgets.KeepsRunning) windowClosed = true;
+        else window.Window.Activate();
         SyncLiveActive();
         // Features are re-read when Studio comes back to the foreground (at most once a minute).
         window.Window.Activated += (sender, e) =>
@@ -782,10 +823,10 @@ public sealed partial class App : Application
 
         var closing = new CancellationTokenSource();
         Ui.Observe(updates.RunAsync(closing.Token), "run Studio update checks");
-        WindowsEnd.Attach(window.Window, updates, new Action[] { closing.Cancel, () => _refresh?.Stop(), serverProjectVm.Dispose, liveVm.ClearCopiedSecret },
+        WindowsEnd.Attach(window.Window, updates, new Action[] { widgets.End, closing.Cancel, () => _refresh?.Stop(), serverProjectVm.Dispose, liveVm.ClearCopiedSecret },
             // Uploads (and the details of finished ones), encodes, and bounded secret cleanup, at once and within the end's limit
             stop => Task.WhenAll(Stopped("uploads", uploadsVm.StopAsync(stop)), Stopped("encodes", encode.StopAsync(stop)), Stopped("stream key", ClearSecretBoundedAsync(liveVm, stop))),
-            allowRestart: updateScene == null);
+            allowRestart: updateScene == null, handleClose: () => widgetHost.CloseToTray(widgets));
 
         // Each part of the work, in the end's trail (CI's review frames)
         static async Task Stopped(string what, Task stopping)
@@ -813,6 +854,7 @@ public sealed partial class App : Application
         _refresh.Start();
 
         Ui.Observe(shell.InitializeAsync(), "initialize Studio");
+        widgetCenter.ShellStarted();
         // CI screenshots: stage a folder on the Upload page.
         if (DemoHooks.StageDir is { Length: > 0 } stageDir) uploadsVm.AddFolder(stageDir, recursive: false);
 
@@ -921,6 +963,7 @@ public sealed partial class App : Application
                 else if (act == "notifications-open") window.OpenNotifications();
                 else if (act == "signout") window.AskSignOut();
                 else if (act == "searchfocus") window.FocusSearch();
+                else if (act == "widgets-settings") settingsPage.BringWidgetsIntoView();
                 else if (act == "sidebar") await window.CheckSidebarAsync();
                 else if (act == "addpasskey") Ui.Observe(window.AddPasskeyAsync(), "AddPasskeyAsync");
                 else if (act is "schedulepick" or "schedulesoon" or "schedulesoonpick" || (act == "scheduled" && pages.Current == StudioPages.Uploads)) uploads.RunScene(act);

@@ -29,19 +29,12 @@ public sealed class WidgetFrames : IDisposable
     public static async Task<WidgetSnapshot> Demo(string language, bool onAir = true, AnalyticsRangePreset period = AnalyticsRangePreset.Days28, string channel = "demo-c1", bool empty = false)
     {
         var live = new DemoStudioServices(language);
-        if (onAir) live.SimulateEncoderOnAir();
+        if (onAir) live.SimulateEncoderOnAir(since: Now.AddMinutes(-42));
         using var feed = new WidgetFeed(new DemoStudioAnalytics(language: language, today: Now.Date, thumbnailFolder: Thumbs), new DemoStudioDashboard(language, empty, Now, Thumbs), live, () => Now, TimeZoneInfo.Utc);
         feed.Want(new WidgetAsk(Enum.GetValues<WidgetKind>(), channel, period, WidgetPaces.Default));
         feed.Use(new WidgetIdentity(WidgetSignIn.Ready, "demo", [new("demo-c1", language == "ar" ? "قناة النور" : "Noor Channel", true, true), new("demo-c2", "Masjid Media Team", true, true)], "demo-c1"));
         await feed.TickAsync();
-        // The demo's live stream began on a fixed day
-        return feed.Current is { Air.Value: { } air } now ? now with { Air = now.Air with { Value = Began(air) } } : feed.Current;
-    }
-
-    private static StudioLiveState Began(StudioLiveState air)
-    {
-        air.StartedAt = Now.AddMinutes(-42);
-        return air;
+        return feed.Current;
     }
 
     private static string Thumbs
@@ -147,6 +140,15 @@ public sealed class WidgetFrames : IDisposable
         Assert.All(states, s => Assert.NotEqual("", WidgetFaces.Of(s.Kind, WidgetSize.Medium, s.Snapshot, l, Now, TimeZoneInfo.Utc).Spoken));
     }
 
+    /// <summary>What CI puts behind the widgets on a real desktop (scripts/studio-widgets-desktop.ps1).</summary>
+    [Fact]
+    public void The_wallpapers_are_whole_pictures()
+    {
+        Assert.Equal((2560, 1440), (_night.Width, _night.Height));
+        Save(_night, "wallpaper-dark");
+        Save(_day, "wallpaper-light");
+    }
+
     /// <summary>Widgets on a piece of wallpaper, in rows, at real pixel size.</summary>
     private void Write(IReadOnlyList<(WidgetFace Face, WidgetLook Look)> widgets, int columns, bool night, string name, float scale = 1)
     {
@@ -164,9 +166,14 @@ public sealed class WidgetFrames : IDisposable
             surface.Canvas.DrawImage(picture, (margin - WidgetPainter.Halo + i % columns * (width + gap)) * scale, (margin - WidgetPainter.Halo + i / columns * (height + gap)) * scale);
         }
 
+        using var image = surface.Snapshot();
+        Save(image, name);
+    }
+
+    private void Save(SKImage image, string name)
+    {
         if (_folder is null) return;
         Directory.CreateDirectory(_folder);
-        using var image = surface.Snapshot();
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         using var file = File.Create(Path.Combine(_folder, name.ToLowerInvariant() + ".png"));
         data.SaveTo(file);

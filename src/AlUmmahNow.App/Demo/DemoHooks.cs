@@ -74,6 +74,12 @@ namespace AlUmmahNow.App.Demo
         /// <summary>Studio: the editor scene exports its cut to this file.</summary>
         public static string? ExportTo => V("AUN_EXPORT_TO");
 
+        /// <summary>Windows Studio's desktop widgets in a demo: the file of what is on the desktop (none: only in memory).</summary>
+        public static string? WidgetBoard => V("AUN_DEMO_WIDGET_BOARD");
+
+        /// <summary>CI: what goes wrong with the widgets' figures (Studio's DemoWidgets).</summary>
+        public static string? WidgetState => V("AUN_DEMO_WIDGET_STATE");
+
         /// <summary>The canned catalog of review frames, or null in a normal launch.</summary>
         public static ICatalogClient? Catalog(string language) => Demo ? new DemoCatalogClient(Thumbs, language) : null;
 
@@ -153,6 +159,8 @@ namespace AlUmmahNow.App.Demo
         public static string? EditorFiles => null;
         public static string? ReuploadDir => null;
         public static string? ExportTo => null;
+        public static string? WidgetBoard => null;
+        public static string? WidgetState => null;
 
         public static ICatalogClient? Catalog(string language) => null;
         public static IDiscoveryHomeClient? RankedHome(ICatalogClient catalog) => null;

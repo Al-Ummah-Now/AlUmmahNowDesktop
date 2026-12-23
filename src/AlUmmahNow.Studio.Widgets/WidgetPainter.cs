@@ -555,7 +555,6 @@ public static class WidgetPainter
                 var at = thumb.Right + 14;
                 var room = _w - _pad - at;
                 var ink = clip.Hidden ? _p.TextSecondary : _p.Text;
-                var meta = clip.Note is { } note ? clip.Value + (_rtl ? "، " : " · ") + note : clip.Value;
                 var lines = Large ? WidgetText.Wrap(clip.Title, 14.5f, TextWeight.Medium, room, 2) : [WidgetText.Fit(clip.Title, 14.5f, TextWeight.Medium, room)];
                 var line = area.MidY - (lines.Count * 19 + 18) / 2f + 14.5f;
                 foreach (var part in lines)
@@ -564,7 +563,7 @@ public static class WidgetPainter
                     line += 19;
                 }
 
-                Fitted(meta, at, line, 13, TextWeight.Regular, _p.TextMuted, room);
+                Fitted(clip.Note ?? clip.Value, at, line, 13, TextWeight.Regular, _p.TextMuted, room);
             }
         }
 

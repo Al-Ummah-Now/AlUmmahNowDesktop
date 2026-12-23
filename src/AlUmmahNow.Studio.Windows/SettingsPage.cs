@@ -4,6 +4,8 @@ using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
+using AlUmmahNow.Studio.Widgets;
+using AlUmmahNow.Studio.WindowsApp.Widgets;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Windowing;
 using Microsoft.UI.Xaml;
@@ -29,10 +31,12 @@ internal sealed class SettingsPage
     private readonly InfoBar _restart;
     private readonly FrameworkElement _updatesCard;
     private readonly FrameworkElement? _passkeyCard;
+    private readonly FrameworkElement _widgetsCard;
     private readonly Func<StudioAccount, Task> _signOut;
 
     public SettingsPage(Localizer l, AppSettings settings, SettingsStore store, StudioShellViewModel shell, UploadsViewModel uploads,
-        Func<Task<string?>> chooseFolder, Func<StudioAccount, Task> signOut, Func<Task> addPasskey, string version, UpdateViews updates, Action restart, ITelemetryService telemetry)
+        Func<Task<string?>> chooseFolder, Func<StudioAccount, Task> signOut, Func<Task> addPasskey, string version, UpdateViews updates, Action restart, ITelemetryService telemetry,
+        WidgetCenter widgets, Action openWidgets)
     {
         _l = l;
         _shell = shell;
@@ -77,6 +81,8 @@ internal sealed class SettingsPage
         updates.UseSection(_updatesCard);
         // Upload speed, after Updates: the cards above keep their place (the update and diagnostics shots see them unscrolled).
         left.Children.Add(SpeedCard(settings, store));
+        _widgetsCard = WidgetsCard(widgets, openWidgets);
+        left.Children.Add(_widgetsCard);
 
         var accountsBody = new StackPanel { Spacing = 8 };
         accountsBody.Children.Add(Heading(l[IdentityMenu.AccountsHeadingKey]));
@@ -220,6 +226,22 @@ internal sealed class SettingsPage
         };
         return LanternGlass.Card(body, Footer(reset));
     }
+
+    /// <summary>How often the desktop widgets update: here for those who look for it in Settings, and on their own page.</summary>
+    private FrameworkElement WidgetsCard(WidgetCenter widgets, Action open)
+    {
+        var body = new StackPanel { Spacing = 8 };
+        body.Children.Add(Heading(_l["studio.widgets.pace.title"]));
+        body.Children.Add(PaceChoice.Radios(widgets, _l));
+        body.Children.Add(PaceChoice.Note(widgets, _l));
+        return LanternGlass.Card(body, Footer(Ui.Button(_l["studio.tab.widgets"], open, id: "SettingsOpenWidgets")));
+    }
+
+    /// <summary>The card is not there for somebody who has no widgets page.</summary>
+    public void ShowWidgets(bool show) => _widgetsCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>CI: the review frame of the widgets' card.</summary>
+    public void BringWidgetsIntoView() => _widgetsCard.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.5 });
 
     private TextBlock Muted(string text) =>
         new() { Text = text, TextWrapping = TextWrapping.Wrap, TextReadingOrder = TextReadingOrder.UseFlowDirection, Foreground = LanternGlass.Res("StudioMutedBrush") };

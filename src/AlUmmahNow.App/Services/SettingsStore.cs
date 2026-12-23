@@ -50,6 +50,9 @@ namespace AlUmmahNow.App.Services
 
         /// <summary>Studio: how many upload jobs run at once (Settings → Upload speed); null keeps the defaults.</summary>
         public UploadSpeedSettings? UploadSpeeds { get; set; }
+
+        /// <summary>Windows Studio: how often the desktop widgets update (Studio's WidgetPace); null is the default.</summary>
+        public string? WidgetPace { get; set; }
     }
 
     /// <summary>Studio's upload speed as saved: a value left null is the default (Studio's UploadSpeeds).</summary>

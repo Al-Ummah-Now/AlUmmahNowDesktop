@@ -258,8 +258,8 @@ public static class WidgetFaces
             return face with
             {
                 Clips = top.Items.Take(Large ? 6 : 3).Select(v => v.IsPublic
-                    ? new WidgetClip(v.VideoId, Picture(v.ThumbnailUrl), v.TitleFor(l.Language), l.Views(v.Views), Length(v.AvgViewDurationSeconds))
-                    : new WidgetClip(v.VideoId, null, l["studio.widgets.privateVideo"], l.Views(v.Views), Length(v.AvgViewDurationSeconds), Hidden: true)).ToList(),
+                    ? new WidgetClip(v.VideoId, Picture(v.ThumbnailUrl), v.TitleFor(l.Language), l.Views(v.Views), l.Join(l.Views(v.Views), Length(v.AvgViewDurationSeconds)))
+                    : new WidgetClip(v.VideoId, null, l["studio.widgets.privateVideo"], l.Views(v.Views), l.Join(l.Views(v.Views), Length(v.AvgViewDurationSeconds)), Hidden: true)).ToList(),
             };
         }
 
