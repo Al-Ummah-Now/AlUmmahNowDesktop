@@ -439,7 +439,7 @@ public static class WidgetPainter
             var values = rows.Max(r => WidgetText.Width(r.Value, 14, TextWeight.SemiBold));
             var notes = rows.Max(r => r.Note is null ? 0 : WidgetText.Width(r.Note, 13, TextWeight.Regular)) + 14;
             var names = Math.Min(_w * 0.36f, rows.Max(r => WidgetText.Width(r.Name, 14, TextWeight.Regular)));
-            // In the longest bar's measure, so a small share is still seen; the figure beside it is of all
+            // A full track is all of the views, so the bar and the figure beside it say the same thing
             foreach (var group in face.Groups)
             {
                 if (titled)
@@ -448,14 +448,13 @@ public static class WidgetPainter
                     top += 27;
                 }
 
-                var most = Math.Max(0.01, group.Rows.Max(r => r.Share));
                 foreach (var row in group.Rows)
                 {
                     var baseline = top + step / 2 + 5;
                     Fitted(row.Name, _pad, baseline, 14, TextWeight.Regular, _p.TextSecondary, names);
                     TextToEnd(row.Value, _w - _pad, baseline, 14, TextWeight.SemiBold, _p.Text);
                     if (row.Note is { } note) TextToEnd(note, _w - _pad - values - 12, baseline, 13, TextWeight.Regular, _p.TextMuted);
-                    Bar(new SKRect(_pad + names + 14, baseline - 8, _w - _pad - values - notes - 12, baseline - 2), (float)(row.Share / most), _p.Accent);
+                    Bar(new SKRect(_pad + names + 14, baseline - 8, _w - _pad - values - notes - 12, baseline - 2), (float)row.Share, _p.Accent);
                     top += step;
                 }
 
