@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Draws the desktop widgets. No window and no toolkit here: Studio.Windows shows the pictures, the tests look at them. -->
+    <TargetFramework>net9.0</TargetFramework>
+    <RootNamespace>AlUmmahNow.Studio.Widgets.Drawing</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="AlUmmahNow.Studio.Tests" />
+    <EmbeddedResource Include="Fonts\*.ttf" LogicalName="widgets/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Fonts\OFL.txt" LogicalName="widgets/OFL.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="HarfBuzzSharp" />
+    <ProjectReference Include="..\AlUmmahNow.App\AlUmmahNow.App.csproj" />
+    <ProjectReference Include="..\AlUmmahNow.Studio\AlUmmahNow.Studio.csproj" />
+  </ItemGroup>
+</Project>

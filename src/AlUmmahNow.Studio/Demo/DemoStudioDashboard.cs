@@ -10,9 +10,11 @@ public sealed class DemoStudioDashboard : IStudioDashboardApi
     private readonly string _language;
     private readonly bool _empty;
     private readonly DateTimeOffset _now;
+    private readonly string? _thumbnails;
 
-    public DemoStudioDashboard(string language = "en", bool empty = false, DateTimeOffset? now = null)
+    public DemoStudioDashboard(string language = "en", bool empty = false, DateTimeOffset? now = null, string? thumbnailFolder = null)
     {
+        _thumbnails = thumbnailFolder;
         _language = language;
         _empty = empty;
         _now = now ?? DemoClock.Now;
@@ -74,6 +76,7 @@ public sealed class DemoStudioDashboard : IStudioDashboardApi
                     Views = 3412,
                     LikesCount = 186,
                     CommentsCount = 27,
+                    ThumbnailUrl = DemoStudioAnalytics.Thumbnail(_thumbnails, 0, _language),
                     DateCreated = _now.AddDays(-2),
                     IsPublic = true,
                 },
@@ -86,6 +89,7 @@ public sealed class DemoStudioDashboard : IStudioDashboardApi
                     Views = 7935,
                     LikesCount = 402,
                     CommentsCount = 61,
+                    ThumbnailUrl = DemoStudioAnalytics.Thumbnail(_thumbnails, 4, _language),
                     DateCreated = _now.AddDays(-6),
                     IsPublic = true,
                 },

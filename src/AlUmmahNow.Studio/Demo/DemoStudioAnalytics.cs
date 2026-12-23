@@ -37,7 +37,7 @@ public sealed class DemoStudioAnalytics : IStudioAnalyticsApi
             .ToList();
     }
 
-    private static string? Thumbnail(string? folder, int index, string language)
+    internal static string? Thumbnail(string? folder, int index, string language)
     {
         if (string.IsNullOrEmpty(folder)) return null;
         var localized = Path.Combine(folder, $"thumb-{index + 1}.{language}.jpg");
@@ -67,12 +67,15 @@ public sealed class DemoStudioAnalytics : IStudioAnalyticsApi
             Subscribers = d.Subscribers,
             WatchTimeSeconds = d.WatchSeconds,
         }).ToList();
+        // The days of the period before are not this one's again: the same amounts a few days on, so its totals stay
+        if (isPrevious && count > 7) daily = daily.Select((d, i) => { var other = daily[(i + 9) % count]; return new DailyMetric { Day = d.Day, Views = other.Views, Likes = other.Likes, Comments = other.Comments, Subscribers = other.Subscribers, WatchTimeSeconds = other.WatchTimeSeconds }; }).ToList();
 
         var totalViews = daily.Sum(d => d.Views);
         return Task.FromResult(new StudioChannelAnalyticsData
         {
             TotalViews = channelId == "demo-c2" ? 2850 : 19029,
             TotalSubscribers = channelId == "demo-c2" ? 38 : 212,
+            TotalVideos = channelId == "demo-c2" ? 3 : 7,
             Daily = daily,
             Traffic = DemoTraffic(totalViews),
             TotalsUpdatedAt = new DateTimeOffset(_today, TimeSpan.Zero).AddHours(12),

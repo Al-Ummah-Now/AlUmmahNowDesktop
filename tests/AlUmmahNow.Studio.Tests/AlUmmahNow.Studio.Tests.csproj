@@ -15,6 +15,9 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="..\..\src\AlUmmahNow.Studio\AlUmmahNow.Studio.csproj" />
     <ProjectReference Include="..\..\src\AlUmmahNow.App\AlUmmahNow.App.csproj" />
+    <ProjectReference Include="..\..\src\AlUmmahNow.Studio.Widgets\AlUmmahNow.Studio.Widgets.csproj" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
   </ItemGroup>
   <ItemGroup>
     <!-- The identity menu rows are shared with the viewer (Act as) -->

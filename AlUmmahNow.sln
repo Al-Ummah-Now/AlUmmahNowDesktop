@@ -33,6 +33,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AlUmmahNow.Platform.Windows
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AlUmmahNow.Platform.Windows.Tests", "tests\AlUmmahNow.Platform.Windows.Tests\AlUmmahNow.Platform.Windows.Tests.csproj", "{60247638-6026-4FBB-9909-B792D9130598}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AlUmmahNow.Studio.Widgets", "src\AlUmmahNow.Studio.Widgets\AlUmmahNow.Studio.Widgets.csproj", "{BF077C20-BD76-4888-B041-1761AF5AC590}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -94,6 +96,10 @@ Global
 		{60247638-6026-4FBB-9909-B792D9130598}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{60247638-6026-4FBB-9909-B792D9130598}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{60247638-6026-4FBB-9909-B792D9130598}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BF077C20-BD76-4888-B041-1761AF5AC590}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BF077C20-BD76-4888-B041-1761AF5AC590}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BF077C20-BD76-4888-B041-1761AF5AC590}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BF077C20-BD76-4888-B041-1761AF5AC590}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{592984B4-AEDE-424F-9D63-0CF036D41C1D} = {9CF61C42-476F-42C6-8AD3-D7ADCF9B8E3B}
@@ -109,5 +115,6 @@ Global
 		{12489D6D-CD50-4D62-8EA5-902C858E8D33} = {9CF61C42-476F-42C6-8AD3-D7ADCF9B8E3B}
 		{6C6F1032-5FA7-46A1-AEE8-0B8E8E21DBB6} = {9CF61C42-476F-42C6-8AD3-D7ADCF9B8E3B}
 		{60247638-6026-4FBB-9909-B792D9130598} = {29C895ED-A6F6-41C8-BD89-3EF32D765E9B}
+		{BF077C20-BD76-4888-B041-1761AF5AC590} = {9CF61C42-476F-42C6-8AD3-D7ADCF9B8E3B}
 	EndGlobalSection
 EndGlobal
