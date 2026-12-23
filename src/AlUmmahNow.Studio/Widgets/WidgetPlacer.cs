@@ -82,16 +82,23 @@ public static class WidgetPlacer
         var step = Px(Unit + Gap);
         foreach (var (slack, apart) in new[] { (0, gap - 1), (margin, 0) })
         {
-            for (var column = 0; ; column++)
+            // Two small ones stand beside each other, as wide as the others: one alone in each row would leave a hole next to it
+            var beside = size == WidgetSize.Small ? 2 : 1;
+            for (var column = 0; Fits(Across(column)); column += beside)
             {
-                var x = iconsAtRight ? work.X + margin + column * step : work.Right - margin - width - column * step;
-                if (x < work.X - slack || x + width > work.Right + slack) break;
                 for (var y = work.Y + margin; y + height <= work.Bottom + slack; y += step)
                 {
-                    var box = Inside(new PixelBox(x, y, width, height), work);
-                    if (!taken.Any(t => t.Overlaps(box, apart))) return box;
+                    for (var i = 0; i < beside; i++)
+                    {
+                        if (!Fits(Across(column + i))) continue;
+                        var box = Inside(new PixelBox(Across(column + i), y, width, height), work);
+                        if (!taken.Any(t => t.Overlaps(box, apart))) return box;
+                    }
                 }
             }
+
+            int Across(int column) => iconsAtRight ? work.X + margin + column * step : work.Right - margin - width - column * step;
+            bool Fits(int x) => x >= work.X - slack && x + width <= work.Right + slack;
         }
         // A full screen: on top of the others, a little apart, to be dragged where it should go
         var shift = Px(Gap) * (taken.Count + 1);

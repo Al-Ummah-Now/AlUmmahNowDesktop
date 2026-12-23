@@ -4834,7 +4834,7 @@
   "studio.widgets.page.startup.refused": "Windows didn't allow this change on this computer.",
   "studio.widgets.page.arrange": "Arrange them again",
   "studio.widgets.page.tips": "Good to know",
-  "studio.widgets.page.tip1": "Drag a widget anywhere. It lines up with the edges and with the others.",
+  "studio.widgets.page.tip1": "Click a widget to open its page in Studio. Drag it anywhere: it lines up with the edges and with the others.",
   "studio.widgets.page.tip2": "Right-click one for its size, channel and period.",
   "studio.widgets.page.tip3": "They stay when you close Studio's window. Quit from the icon beside the clock."
 }
