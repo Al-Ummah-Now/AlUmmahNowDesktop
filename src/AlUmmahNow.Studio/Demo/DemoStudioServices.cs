@@ -531,14 +531,15 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
     }
 
     /// <summary>CI screenshot scene (<c>live-onair</c>): puts <paramref name="streamId"/> on air with arriving encoder signal and live telemetry.</summary>
-    public void SimulateEncoderOnAir(string streamId = "demo-live-1")
+    /// <param name="since">When it went on air</param>
+    public void SimulateEncoderOnAir(string streamId = "demo-live-1", DateTimeOffset? since = null)
     {
         lock (_gate)
         {
             var stream = _liveStreams.FirstOrDefault(s => s.Id == streamId);
             if (stream == null) return;
             stream.Status = StudioLiveStatus.Live;
-            stream.ActualStartTime = new DateTimeOffset(2026, 11, 21, 18, 15, 0, TimeSpan.Zero);
+            stream.ActualStartTime = since ?? new DateTimeOffset(2026, 11, 21, 18, 15, 0, TimeSpan.Zero);
             _receivingStreams.Add(streamId);
         }
     }

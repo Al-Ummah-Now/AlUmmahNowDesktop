@@ -56,15 +56,18 @@ public sealed class StudioPages
     public const string Encode = "encode";
     public const string Timeline = "timeline";
 
+    /// <summary>Desktop widgets: Windows only (<see cref="HasWidgets"/>), for those who can see the analytics or the live streams of a channel.</summary>
+    public const string Widgets = "widgets";
+
     /// <summary>Studio settings (Light/Dark, language, accounts, passkeys, watched folder): always there.</summary>
     public const string Settings = "settings";
 
     /// <summary>
     /// Navigation order: the web's (lib/studio/nav.ts: Dashboard, Content (Videos, Live, Move from YouTube, Posts), Analytics, Comments, Playlists, Customisation, Social, Site, …, Settings with General, Permissions and Brand kit),
-    /// Upload first after Dashboard as the web rail's Upload button, and the desktop's own tools (Captions, Encode, Editor) before Brand
+    /// Upload first after Dashboard as the web rail's Upload button, and the desktop's own tools (Captions, Encode, Editor, Desktop widgets) before Brand
     /// and Settings.
     /// </summary>
-    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, YoutubeImport, Posts, Duplicates, Analytics, Reports, Comments, Playlists, Customization, Social, Site, Captions, Encode, Timeline, General, Permissions, Brand, Settings };
+    public static readonly IReadOnlyList<string> All = new[] { Dashboard, Uploads, Videos, Live, YoutubeImport, Posts, Duplicates, Analytics, Reports, Comments, Playlists, Customization, Social, Site, Captions, Encode, Timeline, Widgets, General, Permissions, Brand, Settings };
 
     private readonly StudioShellViewModel _shell;
     private readonly AnalyticsViewModel _analytics;
@@ -133,10 +136,25 @@ public sealed class StudioPages
         Social => _shell.Features.IsOn(UserFeatures.SocialAutopost) && Can("channel.edit"),
         // Only once the channel's site has been read (web nav: channel.edit and the channel has a site)
         Site => _site?.HasSite == true && Can("channel.edit"),
+        // Of any of the account's channels: the widgets can show another than the one open
+        Widgets => HasWidgets && (_shell.Channels.Count == 0 || _shell.Channels.Any(c => c.Can("analytics.view") || c.Can("live.manage") || c.Can("live.moderate"))),
         General => Can("channel.view_private"),
         Permissions => Can("members.view"),
         _ => true,
     };
+
+    /// <summary>This Studio can put widgets on the desktop. Elsewhere the page is not there at all.</summary>
+    public bool HasWidgets
+    {
+        get => _hasWidgets;
+        set
+        {
+            _hasWidgets = value;
+            Update();
+        }
+    }
+
+    private bool _hasWidgets;
 
     // Before a channel is chosen (signed out, loading) the pages are as for an owner: the shell covers them anyway.
     private bool Can(string capability) => _shell.ActiveChannel?.Can(capability) ?? true;

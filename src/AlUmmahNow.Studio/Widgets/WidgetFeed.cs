@@ -113,6 +113,7 @@ public sealed class WidgetFeed : IDisposable
         {
             // Another account, or none: nothing of the one before stays, not for a moment
             if (identity.UserId != _identity.UserId || identity.State is WidgetSignIn.SignedOut or WidgetSignIn.Expired or WidgetSignIn.NoChannel) Drop(Enum.GetValues<WidgetPart>());
+            if (identity.UserId != _identity.UserId) _current = _current with { Channel = null };
             _identity = identity;
             Aim();
         }

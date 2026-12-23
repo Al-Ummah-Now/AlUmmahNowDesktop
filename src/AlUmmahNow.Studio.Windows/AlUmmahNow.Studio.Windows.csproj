@@ -40,6 +40,7 @@
     <Compile Include="..\Shared\HighContrast\*.cs" Link="HighContrast\%(Filename)%(Extension)" />
     <ProjectReference Include="..\AlUmmahNow.App\AlUmmahNow.App.csproj" />
     <ProjectReference Include="..\AlUmmahNow.Studio\AlUmmahNow.Studio.csproj" />
+    <ProjectReference Include="..\AlUmmahNow.Studio.Widgets\AlUmmahNow.Studio.Widgets.csproj" />
     <ProjectReference Include="..\AlUmmahNow.CoreBridge.Native\AlUmmahNow.CoreBridge.Native.csproj" />
     <ProjectReference Include="..\AlUmmahNow.Platform.Windows\AlUmmahNow.Platform.Windows.csproj" />
   </ItemGroup>

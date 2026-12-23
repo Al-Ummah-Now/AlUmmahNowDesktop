@@ -86,6 +86,9 @@ public sealed class WidgetBoard
     /// <summary>How solid the panels are, in percent. Text and charts are always solid.</summary>
     public int Opacity { get; set; } = DefaultOpacity;
 
+    /// <summary>It was said that they stay when Studio's window is closed.</summary>
+    public bool Told { get; set; }
+
     [JsonIgnore] public bool PassesClicks => Locked && ClickThrough;
 
     public WidgetEntry? Find(WidgetKind kind) => Widgets.Find(w => w.Kind == kind);

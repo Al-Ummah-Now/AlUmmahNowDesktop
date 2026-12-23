@@ -1,0 +1,56 @@
+# The Studio widgets on a real Windows desktop at 2560 x 1440, with checks of how they behave there. The PNGs and results.txt are
+# the `studio-widgets` artifact.
+name: Studio widgets on Windows
+on:
+  push:
+    paths:
+      - src/AlUmmahNow.Studio/Widgets/**
+      - src/AlUmmahNow.Studio.Widgets/**
+      - src/AlUmmahNow.Studio.Windows/Widgets/**
+      - src/AlUmmahNow.Studio.Windows/WidgetsPage.cs
+      - scripts/studio-widgets-*.ps1
+      - .github/workflows/studio-widgets-windows.yml
+  workflow_dispatch:
+concurrency:
+  group: studio-widgets-windows-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  widgets:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Fetch AlUmmahNow.Core
+        shell: bash
+        run: ./scripts/fetch-core.sh
+      - name: Enable Media Foundation (optional feature on Windows Server)
+        run: Install-WindowsFeature Server-Media-Foundation | Format-List
+      - name: Draw every widget, size and state
+        shell: pwsh
+        env:
+          AUN_WIDGET_FRAMES: ${{ github.workspace }}/studio-widgets/renders
+        run: dotnet test tests/AlUmmahNow.Studio.Tests -c Release --filter "FullyQualifiedName~Widgets"
+      - name: Build Studio
+        run: dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64
+      - name: Put the widgets on the desktop
+        shell: pwsh
+        env:
+          EXE: src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowStudio.exe
+        run: |
+          # The runner's own screen has no 2560 x 1440, so the pictures are taken in a session that has; scaling is changed on the screen
+          ./scripts/studio-widgets-session.ps1 -Exe $env:EXE -Out studio-widgets -Renders studio-widgets/renders
+          $session = $LASTEXITCODE
+          ./scripts/studio-widgets-desktop.ps1 -Exe $env:EXE -Out studio-widgets/scaling -Renders studio-widgets/renders -Width 1920 -Height 1080 -Part scaling
+          if ($session -or $LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-widgets
+          path: studio-widgets
+          retention-days: 14
+          if-no-files-found: error

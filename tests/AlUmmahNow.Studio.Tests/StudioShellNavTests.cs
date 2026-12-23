@@ -54,7 +54,23 @@ public sealed class StudioShellNavTests : IDisposable
     [Fact]
     public void NavFollowsTheWebOrderWithTheDesktopToolsBeforeBrandAndSettings()
     {
-        Assert.Equal(new[] { "dashboard", "uploads", "videos", "live", "youtube", "posts", "duplicates", "analytics", "reports", "comments", "playlists", "customization", "social", "site", "captions", "encode", "timeline", "general", "permissions", "brand", "settings" }, StudioPages.All);
+        Assert.Equal(new[] { "dashboard", "uploads", "videos", "live", "youtube", "posts", "duplicates", "analytics", "reports", "comments", "playlists", "customization", "social", "site", "captions", "encode", "timeline", "widgets", "general", "permissions", "brand", "settings" }, StudioPages.All);
+    }
+
+    [Fact]
+    public async Task DesktopWidgetsAreOnlyWhereThePlatformHasThemAndSomebodyCanSeeTheNumbers()
+    {
+        var (shell, pages) = await ShellAsync();
+        // Linux: no page, no explanation
+        Assert.False(pages.IsVisible(StudioPages.Widgets));
+        var told = 0;
+        pages.Changed += (_, _) => told++;
+        pages.HasWidgets = true;
+        Assert.True(pages.IsVisible(StudioPages.Widgets));
+        Assert.Equal(1, told);
+        // The channel open is one without analytics: the widgets can show another of the account's
+        shell.SelectChannel(shell.Channels.Single(c => c.Id == "c2"));
+        Assert.True(pages.IsVisible(StudioPages.Widgets));
     }
 
     [Fact]
