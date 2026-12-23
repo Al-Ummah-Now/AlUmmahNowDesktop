@@ -79,6 +79,17 @@ public static class WidgetScreens
 
     private static WidgetSpot OnScreen(WidgetSpot spot, ScreenArea screen) => new() { Screen = screen.Id, FromRight = spot.FromRight, FromBottom = spot.FromBottom, X = spot.X, Y = spot.Y };
 
+    /// <summary>
+    /// Widgets whose monitor is not connected, as they stood to each other there, on the main screen for now. Null when they do not
+    /// fit like that, or when it is not known how large that monitor was.
+    /// </summary>
+    internal static IReadOnlyList<PixelBox>? Together(IReadOnlyList<(WidgetSize Size, WidgetSpot Spot)> group, ScreenArea to, IReadOnlyList<PixelBox> placed, bool iconsAtRight)
+    {
+        if (group[^1].Spot is not { Across: > 0 and var across, Down: > 0 and var down }) return null;
+        var gone = new ScreenArea(group[0].Spot.Screen, new PixelBox(0, 0, across, down), 1, false);
+        return Block(group.Select(w => (w.Size, WidgetPlacer.Place(w.Spot, w.Size, [gone]))).ToList(), gone, to, placed, iconsAtRight);
+    }
+
     /// <summary>All of them as they stand to each other; null when they do not fit there like that.</summary>
     private static List<PixelBox>? Block(IReadOnlyList<(WidgetSize Size, PixelBox Box)> group, ScreenArea from, ScreenArea to, IReadOnlyList<PixelBox> placed, bool iconsAtRight)
     {
