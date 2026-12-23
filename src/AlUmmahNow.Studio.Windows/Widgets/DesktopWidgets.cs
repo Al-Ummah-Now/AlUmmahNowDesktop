@@ -25,7 +25,7 @@ internal interface IWidgetCommands
     DateTimeOffset Now { get; }
     TimeZoneInfo? Zone { get; }
 
-    void Do(WidgetKind kind, WidgetAction action, WidgetClip? clip);
+    void Do(WidgetPlace place, WidgetAction action, WidgetClip? clip);
     void OpenStudio(bool widgetsPage);
     void Quit();
 }
@@ -67,7 +67,7 @@ internal sealed class DesktopWidgets : IDisposable
     private uint _taskbarCreated;
     private bool _trayShown;
     private string _tip = "";
-    private bool _raised;
+    private bool _raised, _stoodOnTop;
     private int _desktopLooks;
     private IReadOnlyList<ScreenArea> _screens = [];
     private WidgetScene _scene;
@@ -189,8 +189,9 @@ internal sealed class DesktopWidgets : IDisposable
                     var screens = Screens();
                     if (message is not WM_DISPLAYCHANGE && screens.SequenceEqual(_screens)) return;
                     _screens = screens;
-                    Arrange([.. _windows.Values]);
-                    foreach (var piece in _windows.Values) Draw(piece);
+                    // One that waited for a place may have it now
+                    foreach (var piece in _windows.Values) (piece.Face, piece.Drawn) = (null, null);
+                    Match();
                 });
                 // High contrast came or went
                 Guarded("the colours", () => { if (Colours() != (_dark, _contrast)) Match(); });
@@ -262,9 +263,10 @@ internal sealed class DesktopWidgets : IDisposable
     // ---- The scene ----
 
     /// <summary>One widget's window.</summary>
-    private sealed class Piece(WidgetKind kind)
+    private sealed class Piece(WidgetPlace place)
     {
-        public readonly WidgetKind Kind = kind;
+        /// <summary>What it is, and what it shows</summary>
+        public WidgetPlace Place = place;
         public nint Window;
         public WidgetSize Size;
         public WidgetSpot? Spot;
@@ -272,7 +274,11 @@ internal sealed class DesktopWidgets : IDisposable
         public PixelBox Box;
         public double Scale = 1;
         public WidgetFace? Face;
-        public bool Resized;
+
+        /// <summary>What its picture was made of</summary>
+        public object? Drawn;
+        /// <summary>The size it had, when it was given another</summary>
+        public WidgetSize? Was;
         public bool Hover, Tracking, Pressed, Dragging;
         /// <summary>The place under the pointer: its number in <see cref="WidgetPainter.Targets"/>, or -1</summary>
         public int Hot = -1;
@@ -287,69 +293,105 @@ internal sealed class DesktopWidgets : IDisposable
         _scene = _commands.Center.Scene;
         (_dark, _contrast) = Colours();
         var wanted = _scene.Hidden ? [] : _scene.Places;
-        foreach (var gone in _windows.Values.Where(p => wanted.All(w => w.Kind != p.Kind)).ToList()) Close(gone);
-        var moved = new List<Piece>();
+        foreach (var gone in _windows.Values.Where(p => wanted.All(w => w.Id != p.Place.Id)).ToList()) Close(gone);
+        var open = _windows.Values.ToDictionary(p => p.Place.Id);
+        var pieces = new List<Piece>();
+        var moved = new HashSet<Piece>();
         foreach (var want in wanted)
         {
-            var piece = _windows.Values.FirstOrDefault(p => p.Kind == want.Kind) ?? Open(want.Kind);
+            var piece = open.GetValueOrDefault(want.Id) ?? new Piece(want);
             // A new spot is a new object, and none is a wish for the first free place
             if (!piece.Dragging && (piece.Face is null || piece.Size != want.Size || !ReferenceEquals(piece.Spot, want.Spot))) moved.Add(piece);
-            piece.Resized = piece.Face is not null && piece.Size != want.Size;
-            piece.Size = want.Size;
+            piece.Was = piece.Face is not null && piece.Size != want.Size ? piece.Size : null;
+            (piece.Place, piece.Size) = (want, want.Size);
             if (!piece.Dragging) piece.Spot = want.Spot;
+            pieces.Add(piece);
         }
-        Arrange(moved);
+        Arrange(pieces, moved);
         foreach (var piece in _windows.Values)
         {
             var style = GetWindowLongW(piece.Window, GWL_EXSTYLE);
             var passing = _scene.PassesClicks ? style | WS_EX_TRANSPARENT : style & ~WS_EX_TRANSPARENT;
             if (passing != style) SetWindowLongW(piece.Window, GWL_EXSTYLE, passing);
             if (_scene.PassesClicks) (piece.Hover, piece.Hot) = (false, -1);
-            Draw(piece);
-            if (!IsWindowVisible(piece.Window)) ShowWindow(piece.Window, SW_SHOWNA);
+            // News of one channel is no reason to draw the others again
+            if (!Equals(piece.Drawn, Look(piece))) Draw(piece);
+            if (IsWindowVisible(piece.Window)) continue;
+            ShowWindow(piece.Window, SW_SHOWNA);
             Stand(piece);
+        }
+        if (_stoodOnTop != _scene.OnTop)
+        {
+            _stoodOnTop = _scene.OnTop;
+            foreach (var piece in _windows.Values) Stand(piece);
         }
         TrayIcon(_scene.Places.Count > 0);
         LookAtDesktop();
     }
 
+    /// <summary>All that a widget's picture depends on, apart from the minutes that pass and the pointer.</summary>
+    private object Look(Piece piece)
+    {
+        var shown = piece.Place.Snapshot.For(piece.Place.Kind);
+        // Only its Refresh button shows this, while the pointer is over it
+        if (!piece.Hover) shown = shown with { Refreshing = false };
+        return (shown, piece.Size, piece.Box, piece.Scale, _scene.Several, _scene.Opacity, _scene.PassesClicks, _dark, _contrast, _commands.Pictures.Version);
+    }
+
     /// <summary>The app's own theme; in high contrast the one nearer to Windows' colours, and nothing shines through.</summary>
     private (bool Dark, bool Contrast) Colours() => ContrastNow() is { On: true } contrast ? (contrast.Dark, true) : (_commands.Dark, false);
 
-    private Piece Open(WidgetKind kind)
+    private void Open(Piece piece)
     {
-        var piece = new Piece(kind);
         piece.Window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, PieceClass, "", WS_POPUP, 0, 0, 1, 1, 0, 0, GetModuleHandleW(null), 0);
         if (piece.Window == 0) throw new System.ComponentModel.Win32Exception();
         _windows[piece.Window] = piece;
-        return piece;
     }
 
     private void Close(Piece piece)
     {
         _windows.Remove(piece.Window);
         DestroyWindow(piece.Window);
+        (piece.Window, piece.Face, piece.Drawn) = (0, null, null);
     }
 
     /// <summary>
     /// Puts these at their saved places, or at free ones (<see cref="WidgetPlacer.Lay"/>). A new or resized one's place is saved;
-    /// one that only gave way on a changed screen is not, so it goes back when the screen does.
+    /// one that only gave way on a changed screen is not, so it goes back when the screen does. One without room has no window.
     /// </summary>
-    private void Arrange(IReadOnlyCollection<Piece> moved)
+    private void Arrange(IReadOnlyList<Piece> pieces, IReadOnlySet<Piece> moved)
     {
-        if (_screens.Count == 0 || moved.Count == 0) return;
-        var pieces = _windows.Values.OrderBy(p => p.Kind).ToList();
-        // A right to left Windows keeps its icons on the right
-        var iconsAtRight = System.Globalization.CultureInfo.InstalledUICulture.TextInfo.IsRightToLeft;
-        var boxes = WidgetPlacer.Lay(pieces.Select(p => (p.Size, p.Spot, moved.Contains(p) ? (PixelBox?)null : p.Box)).ToList(), _screens, iconsAtRight);
-        foreach (var (piece, box) in pieces.Zip(boxes))
+        if (_screens.Count == 0) return;
+        if (moved.Count > 0)
         {
-            (piece.Box, piece.Scale) = (box, WidgetPlacer.ScreenOf(box, _screens).Scale);
-            if (!moved.Contains(piece) || (piece.Spot is { } spot && (!piece.Resized || box == WidgetPlacer.Place(spot, piece.Size, _screens)))) continue;
-            piece.Spot = WidgetPlacer.SpotOf(box, _screens);
-            _commands.Center.Move(piece.Kind, piece.Spot);
+            var boxes = WidgetPlacer.Lay(pieces.Select(p => (p.Size, p.Spot, moved.Contains(p) ? (PixelBox?)null : p.Box)).ToList(), _screens, IconsAtRight);
+            foreach (var (piece, place) in pieces.Zip(boxes))
+            {
+                if (place is null && piece.Was is { } was)
+                {
+                    // No room for a larger one: it stays as it was, rather than leave
+                    piece.Size = was;
+                    _commands.Center.Resize(piece.Place.Id, was);
+                    Say(_commands.Text["studio.widgets.full.title"], _commands.Text["studio.widgets.full.body"]);
+                    continue;
+                }
+                if (place is not { } box)
+                {
+                    if (piece.Window != 0) Close(piece);
+                    continue;
+                }
+                (piece.Box, piece.Scale) = (box, WidgetPlacer.ScreenOf(box, _screens).Scale);
+                if (piece.Window == 0) Open(piece);
+                if (!moved.Contains(piece) || (piece.Spot is { } spot && (piece.Was is null || box == WidgetPlacer.Place(spot, piece.Size, _screens)))) continue;
+                piece.Spot = WidgetPlacer.SpotOf(box, _screens);
+                _commands.Center.Move(piece.Place.Id, piece.Spot);
+            }
         }
+        _commands.Center.Wait(pieces.Where(p => p.Window == 0).Select(p => p.Place.Id).ToHashSet());
     }
+
+    /// <summary>A right to left Windows keeps its icons on the right.</summary>
+    internal static bool IconsAtRight => System.Globalization.CultureInfo.InstalledUICulture.TextInfo.IsRightToLeft;
 
     /// <summary>Its place in the order of windows.</summary>
     private void Stand(Piece piece)
@@ -360,10 +402,12 @@ internal sealed class DesktopWidgets : IDisposable
         if (after == HWND_NOTOPMOST) SetWindowPos(piece.Window, HWND_BOTTOM, 0, 0, 0, 0, still);
     }
 
-    private List<ScreenArea> Screens()
+    private List<ScreenArea> Screens() => Screens(_commands.TextScale);
+
+    internal static List<ScreenArea> Screens(double textScale)
     {
         // Larger text in Windows makes the whole widget larger, up to where the biggest still fits a laptop's screen
-        var text = Math.Clamp(_commands.TextScale, 1, 1.5);
+        var text = Math.Clamp(textScale, 1, 1.5);
         var screens = new List<ScreenArea>();
         EnumDisplayMonitors(0, 0, (nint monitor, nint _, ref Rect _, nint _) =>
         {
@@ -380,7 +424,8 @@ internal sealed class DesktopWidgets : IDisposable
 
     private void Draw(Piece piece, bool onlyNew = false)
     {
-        var face = WidgetFaces.Of(piece.Kind, piece.Size, _scene.Snapshot, _commands.Text, _commands.Now, _commands.Zone);
+        piece.Drawn = Look(piece);
+        var face = WidgetFaces.Of(piece.Place.Kind, piece.Size, piece.Place.Snapshot, _commands.Text, _commands.Now, _commands.Zone, _scene.Several);
         if (onlyNew && face.Spoken == piece.Face?.Spoken) return;
         // The window's name is all of the widget in words: what a screen reader says of it
         if (face.Spoken != piece.Face?.Spoken) SetWindowTextW(piece.Window, face.Spoken);
@@ -413,7 +458,7 @@ internal sealed class DesktopWidgets : IDisposable
             using (var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul), bits, width * 4))
             {
                 surface.Canvas.Clear(SKColors.Transparent);
-                WidgetPainter.Paint(surface.Canvas, face, new WidgetLook(_dark, _contrast ? 1 : _scene.Opacity / 100f, piece.Hover && !piece.Dragging, piece.Hot, _scene.Snapshot.Refreshing), scale, _commands.Pictures.Get);
+                WidgetPainter.Paint(surface.Canvas, face, new WidgetLook(_dark, _contrast ? 1 : _scene.Opacity / 100f, piece.Hover && !piece.Dragging, piece.Hot, piece.Place.Snapshot.Refreshing), scale, _commands.Pictures.Get);
                 surface.Canvas.Flush();
             }
             var to = new Point { X = piece.Box.X - halo, Y = piece.Box.Y - halo };
@@ -564,19 +609,30 @@ internal sealed class DesktopWidgets : IDisposable
         ReleaseCapture();
         if (dragged)
         {
-            piece.Spot = WidgetPlacer.SpotOf(piece.Box, _screens);
-            _commands.Center.Move(piece.Kind, piece.Spot);
+            Drop(piece);
             return;
         }
         if (!pressed || At(piece, Target(piece)) != down) return;
         if (down is not { } target)
         {
-            if (Opens(piece) && Under(piece)) _commands.Do(piece.Kind, WidgetAction.Open, null);
+            if (Opens(piece) && Under(piece)) _commands.Do(piece.Place, WidgetAction.Open, null);
             return;
         }
 
         if (target.Action == WidgetAction.Menu) PieceMenu(piece);
-        else _commands.Do(piece.Kind, target.Action, target.Clip);
+        else _commands.Do(piece.Place, target.Action, target.Clip);
+    }
+
+    /// <summary>Where it was let go; beside the others, not over them.</summary>
+    private void Drop(Piece piece)
+    {
+        var others = _windows.Values.Where(p => p != piece).Select(p => p.Box).ToList();
+        // On a full screen it goes back to where it came from
+        var box = WidgetPlacer.Clear(piece.Box, WidgetPlacer.ScreenOf(piece.Box, _screens), others) ?? (piece.Spot is { } from ? WidgetPlacer.Place(from, piece.Size, _screens) : piece.Box);
+        (piece.Box, piece.Scale) = (box, WidgetPlacer.ScreenOf(box, _screens).Scale);
+        piece.Spot = WidgetPlacer.SpotOf(box, _screens);
+        Draw(piece);
+        _commands.Center.Move(piece.Place.Id, piece.Spot);
     }
 
     // ---- Menus ----
@@ -585,9 +641,7 @@ internal sealed class DesktopWidgets : IDisposable
     private void PieceMenu(Piece piece)
     {
         var menu = new Menu();
-        PieceItems(menu, piece.Kind, piece.Size, main: true);
-        menu.Line();
-        Shared(menu);
+        PieceItems(menu, piece.Place, main: true);
         menu.Line();
         Switches(menu);
         menu.Line();
@@ -595,30 +649,41 @@ internal sealed class DesktopWidgets : IDisposable
         Show(menu, piece.Window);
     }
 
-    private void PieceItems(Menu menu, WidgetKind kind, WidgetSize size, bool main)
-    {
-        menu.Item(T(kind == WidgetKind.Live ? "openLive" : "openAnalytics"), () => _commands.Do(kind, WidgetAction.Open, null), main: main);
-        if (main) menu.Item(T("refresh"), _commands.Center.Refresh);
-        menu.Line();
-        foreach (var one in WidgetBoard.SizesOf(kind)) menu.Item(WidgetFaces.NameOf(one, _commands.Text), () => _commands.Center.Resize(kind, one), one == size);
-        menu.Line();
-        menu.Item(T("remove"), () => _commands.Center.Remove(kind));
-    }
-
-    /// <summary>What all the widgets show: the channel, when there is a choice, and the period.</summary>
-    private void Shared(Menu menu)
+    private void PieceItems(Menu menu, WidgetPlace place, bool main)
     {
         var center = _commands.Center;
-        if (_scene.Channels.Count > 1 || _scene.ChannelId is not null)
+        menu.Item(T(place.Kind == WidgetKind.Live ? "openLive" : "openAnalytics"), () => _commands.Do(place, WidgetAction.Open, null), main: main);
+        menu.Item(T("refresh"), () => center.Refresh(place.Id));
+        menu.Line();
+        foreach (var one in WidgetBoard.SizesOf(place.Kind)) menu.Item(WidgetFaces.NameOf(one, _commands.Text), () => center.Resize(place.Id, one), one == place.Size);
+        menu.Line();
+        // With one channel there is nothing to choose, unless the one chosen before is gone
+        if (_scene.Several || place.ChannelId is not null)
         {
             var channels = menu.Sub(T("channel"));
-            channels.Item(T("channel.follow"), () => center.ChooseChannel(null), _scene.ChannelId is null);
+            channels.Item(T("channel.follow"), () => center.ChooseChannel(place.Id, null), place.ChannelId is null);
             if (_scene.Channels.Count > 0) channels.Line();
-            foreach (var one in _scene.Channels) channels.Item(one.Name, () => center.ChooseChannel(one.Id), one.Id == _scene.ChannelId);
+            foreach (var one in _scene.Channels) channels.Item(one.Name, () => center.ChooseChannel(place.Id, one.Id), one.Id == place.ChannelId, one.Sees(place.Kind));
         }
 
-        var periods = menu.Sub(T("period"));
-        foreach (var one in WidgetBoard.Periods) periods.Item(WidgetFaces.NameOf(one, _commands.Text), () => center.ChoosePeriod(one), one == _scene.Period);
+        if (WidgetBoard.HasPeriod(place.Kind))
+        {
+            var periods = menu.Sub(T("period"));
+            foreach (var one in WidgetBoard.Periods) periods.Item(WidgetFaces.NameOf(one, _commands.Text), () => center.ChoosePeriod(place.Id, one), one == place.Period);
+        }
+
+        menu.Line();
+        menu.Item(T("remove"), () => center.Remove(place.Id));
+    }
+
+    /// <summary>The widgets that are on the desktop, each with its own menu; under their channel when there are several.</summary>
+    private void Places(Menu menu)
+    {
+        foreach (var group in _scene.Groups)
+        {
+            var under = !_scene.Several ? menu : menu.Sub(group.Follows ? T("channel.follow") : group.Channel?.Name ?? _commands.Text["studio.widgets.gone.title"]);
+            foreach (var place in group.Places.OrderBy(p => p.Kind)) PieceItems(under.Sub(WidgetFaces.TitleOf(place, group.Places, _commands.Text)), place, main: false);
+        }
     }
 
     private void Switches(Menu menu)
@@ -635,11 +700,11 @@ internal sealed class DesktopWidgets : IDisposable
         var menu = new Menu();
         menu.Item(_commands.Text["studio.widgets.openStudio"], () => _commands.OpenStudio(widgetsPage: false), main: true);
         menu.Line();
-        foreach (var place in _scene.Places) PieceItems(menu.Sub(WidgetFaces.NameOf(place.Kind, _commands.Text)), place.Kind, place.Size, main: false);
+        Places(menu);
+        menu.Item(T("add"), () => _commands.OpenStudio(widgetsPage: true));
         menu.Line();
-        menu.Item(T("refreshAll"), center.Refresh);
+        menu.Item(T("refreshAll"), () => center.Refresh());
         menu.Item(T(_scene.Hidden ? "showAll" : "hideAll"), () => center.Set(WidgetSwitch.Hidden, !_scene.Hidden));
-        Shared(menu);
         menu.Line();
         Switches(menu);
         menu.Line();

@@ -56,7 +56,7 @@ public sealed record WidgetAside(WidgetSign Sign, string Figure, WidgetTone Tone
 /// <summary>The days, as bars or as a line. The last one is today, which is not over.</summary>
 public sealed record WidgetChart(IReadOnlyList<double> Values, bool Bars, string From, string To)
 {
-    /// <summary>The busiest day's figure, for a scale</summary>
+    /// <summary>The busiest day's figure, the period before included: the end of the scale</summary>
     public string? Top { get; init; }
 
     /// <summary>The same days of the period before, on the same scale</summary>
@@ -89,6 +89,11 @@ public sealed record WidgetMessage(WidgetSign Sign, string Title, string Body, s
 /// <summary>When the figures are from. <see cref="Long"/> is said where there is room.</summary>
 public sealed record WidgetStamp(WidgetSign Sign, string Text, string Long);
 
+/// <summary>Whose numbers these are, when the account has several channels.</summary>
+/// <param name="Line">Under the label: the channel's name, or the period where the label is the name</param>
+/// <param name="Initials">In place of its logo until that is there</param>
+public sealed record WidgetOwnerLine(string Line, Uri? Logo, string Initials);
+
 /// <summary>
 /// One widget's content, worded and formatted, ready to be drawn anywhere: on the desktop, in the app's preview, in a picture.
 /// Without a <see cref="Message"/> and not <see cref="Loading"/>, what is set is drawn.
@@ -97,6 +102,7 @@ public sealed record WidgetFace(WidgetKind Kind, WidgetSize Size, bool RightToLe
 {
     /// <summary>The context with the channel's name, where there is room for it</summary>
     public string? LongContext { get; init; }
+    public WidgetOwnerLine? Owner { get; init; }
     public WidgetStamp? Stamp { get; init; }
 
     /// <summary>On air: the red word at the top</summary>

@@ -1,4 +1,5 @@
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.App.Identity;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Analytics;
 
@@ -12,9 +13,10 @@ public static class WidgetFaces
 {
     /// <param name="now">The app's clock</param>
     /// <param name="zone">For the time the figures are from; null is the computer's</param>
-    public static WidgetFace Of(WidgetKind kind, WidgetSize size, WidgetSnapshot snapshot, Localizer l, DateTimeOffset now, TimeZoneInfo? zone = null)
+    /// <param name="several">The account has more than one channel, so the widget says whose numbers it has</param>
+    public static WidgetFace Of(WidgetKind kind, WidgetSize size, WidgetSnapshot snapshot, Localizer l, DateTimeOffset now, TimeZoneInfo? zone = null, bool several = false)
     {
-        var maker = new Maker(kind, size, snapshot, l, now, zone);
+        var maker = new Maker(kind, size, snapshot, l, now, zone, several);
         var face = maker.Face();
         return face with { Spoken = Spoken(face, l) };
     }
@@ -38,6 +40,16 @@ public static class WidgetFaces
         _ => "studio.design.style.space.l",
     }];
 
+    public static string NameOf(WidgetSet set, Localizer l) => l["studio.widgets.set." + set.ToString().ToLowerInvariant()];
+
+    /// <summary>What a list calls a widget: its kind, and what tells it from another of that kind beside it.</summary>
+    public static string TitleOf(WidgetPlace place, IEnumerable<WidgetPlace> beside, Localizer l)
+    {
+        var name = NameOf(place.Kind, l);
+        var others = beside.Where(p => p.Kind == place.Kind && p.Id != place.Id).ToList();
+        return others.Count == 0 ? name : l.Join(name, WidgetBoard.HasPeriod(place.Kind) ? NameOf(place.Period, l) : null, NameOf(place.Size, l));
+    }
+
     /// <summary>"Last 28 days", as on the Analytics page.</summary>
     public static string NameOf(AnalyticsRangePreset period, Localizer l) => period == AnalyticsRangePreset.Days7
         ? l.Format("studio.analytics.days7", 7)
@@ -55,7 +67,7 @@ public static class WidgetFaces
 
     private static string Spoken(WidgetFace face, Localizer l)
     {
-        var parts = new List<string?> { face.Label, face.LongContext ?? face.Context, face.OnAir };
+        var parts = new List<string?> { face.Label, face.Owner?.Line, face.LongContext ?? face.Context, face.OnAir };
         if (face.Loading) parts.Add(l["studio.widgets.loading"]);
         if (face.Message is { } message) parts.AddRange([message.Title, message.Body]);
         if (face.Headline is { } headline) parts.Add((headline.Number + " " + headline.After.Trim() + " " + face.HeadlineNote).Replace("  ", " ").Trim());
@@ -82,7 +94,7 @@ public static class WidgetFaces
         _ => figure,
     };
 
-    private sealed class Maker(WidgetKind kind, WidgetSize size, WidgetSnapshot now, Localizer l, DateTimeOffset clock, TimeZoneInfo? zone)
+    private sealed class Maker(WidgetKind kind, WidgetSize size, WidgetSnapshot now, Localizer l, DateTimeOffset clock, TimeZoneInfo? zone, bool several)
     {
         private bool Small => size == WidgetSize.Small;
         private bool Large => size == WidgetSize.Large;
@@ -98,7 +110,8 @@ public static class WidgetFaces
             };
             if (now.Problem != WidgetProblem.None) return blank with { Context = "", LongContext = null, Message = Matter(now.Problem) };
             if (now.Channel is not { } channel) return blank with { Loading = true };
-            if (kind == WidgetKind.Channel) blank = blank with { Label = Channel!, Context = Period, LongContext = null };
+            if (kind == WidgetKind.Channel) blank = blank with { Label = Channel!, Context = several ? "" : Period, LongContext = null };
+            if (several) blank = blank with { LongContext = null, Owner = new WidgetOwnerLine(kind == WidgetKind.Channel ? Period : Channel!, channel.Picture, Initials.For(channel.Name) ?? Initials.FirstLetter(channel.Name)) };
             if (kind == WidgetKind.Live ? !channel.SeesLive : !channel.SeesAnalytics) return blank with { Message = Matter(WidgetProblem.NoAccess) };
             return kind switch
             {
@@ -190,7 +203,7 @@ public static class WidgetFaces
             var best = days.Count > 0 && sum.Views > 0 ? days.MaxBy(d => d.Views) : null;
             var average = days.Count > 0 ? (double)sum.Views / days.Count : 0;
             if (chart != null && Large && now.Compared is { } compared && compared.Daily.Count == days.Count && before is { Views: > 0 })
-                chart = chart with { Before = compared.Daily.Select(d => (double)d.Views).ToList(), Middle = l["studio.widgets.periodBefore"] };
+                chart = chart with { Before = compared.Daily.Select(d => (double)d.Views).ToList(), Middle = l["studio.widgets.periodBefore"], Top = l.Compact(days.Concat(compared.Daily).Max(d => d.Views)) };
             else if (chart != null && !Small && best != null)
                 chart = chart with { Average = average, Middle = l.Format("studio.widgets.averageDay", l.Compact(Math.Round(average))) };
             var stats = new List<WidgetStat>();
@@ -364,9 +377,11 @@ public static class WidgetFaces
         private string Watched(double seconds) => seconds < 1 && l.IsRtl ? l["stat.zero"] : l.WatchTime(seconds);
 
         private WidgetAside? Change(double current, double? previous) => AnalyticsViewModel.ChangePercent(current, previous) is not { } change
-            ? Small ? new WidgetAside(WidgetSign.None, "", WidgetTone.Quiet, Period) : null
-            // A small widget has no other place to say which days
-            : new WidgetAside(Arrow(change), l.Percent(Math.Abs(change) / 100.0), Mood(change), Small ? Period : l["studio.widgets.thanBefore"]);
+            ? SaysDays ? new WidgetAside(WidgetSign.None, "", WidgetTone.Quiet, Period) : null
+            : new WidgetAside(Arrow(change), l.Percent(Math.Abs(change) / 100.0), Mood(change), SaysDays ? Period : l["studio.widgets.thanBefore"]);
+
+        /// <summary>A small widget has no other place to say which days, unless its second line does.</summary>
+        private bool SaysDays => Small && !(several && kind == WidgetKind.Channel);
 
         private WidgetStat Compared(string label, string value, double current, double? previous) => AnalyticsViewModel.ChangePercent(current, previous) is not { } change
             ? new WidgetStat(label, value)

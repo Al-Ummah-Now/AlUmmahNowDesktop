@@ -80,6 +80,9 @@ namespace AlUmmahNow.App.Demo
         /// <summary>CI: what goes wrong with the widgets' figures (Studio's DemoWidgets).</summary>
         public static string? WidgetState => V("AUN_DEMO_WIDGET_STATE");
 
+        /// <summary>CI: the account has several channels with figures of their own.</summary>
+        public static bool WidgetChannels => V("AUN_DEMO_WIDGET_CHANNELS") == "1";
+
         /// <summary>The canned catalog of review frames, or null in a normal launch.</summary>
         public static ICatalogClient? Catalog(string language) => Demo ? new DemoCatalogClient(Thumbs, language) : null;
 

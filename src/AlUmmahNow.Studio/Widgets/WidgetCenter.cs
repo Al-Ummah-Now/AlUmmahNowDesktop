@@ -7,16 +7,35 @@ using AlUmmahNow.Studio.Shell;
 
 namespace AlUmmahNow.Studio.Widgets;
 
-public sealed record WidgetPlace(WidgetKind Kind, WidgetSize Size, WidgetSpot? Spot);
+/// <summary>One widget at one moment.</summary>
+/// <param name="ChannelId">The channel chosen for it; null follows Studio</param>
+/// <param name="Snapshot">What it draws from: its channel's figures, for its period</param>
+/// <param name="Waits">There is no free place for it on the desktop, so it is not shown until there is</param>
+public sealed record WidgetPlace(string Id, WidgetKind Kind, WidgetSize Size, AnalyticsRangePreset Period, string? ChannelId, WidgetSpot? Spot, WidgetSnapshot Snapshot, bool Waits);
 
 /// <summary>All that is on the desktop at one moment. The windows are made to match it; it never changes, so any thread may read it.</summary>
-/// <param name="ChannelId">The channel chosen for them; null follows Studio</param>
+/// <param name="Channels">Those of the account, with what it may see of each</param>
 public sealed record WidgetScene(
-    IReadOnlyList<WidgetPlace> Places, WidgetSnapshot Snapshot, IReadOnlyList<WidgetChannel> Channels, string? ChannelId, AnalyticsRangePreset Period,
-    int Opacity, bool Hidden, bool Locked, bool ClickThrough, bool OnTop)
+    IReadOnlyList<WidgetPlace> Places, IReadOnlyList<WidgetChannel> Channels, int Opacity, bool Hidden, bool Locked, bool ClickThrough, bool OnTop)
 {
     public bool PassesClicks => Locked && ClickThrough;
+
+    /// <summary>With one channel there is nothing to choose, and no widget needs to say whose numbers it has.</summary>
+    public bool Several => Channels.Count > 1;
+
+    /// <summary>
+    /// The widgets by channel: those that follow Studio first, then each channel in the account's order, then any that is gone (one
+    /// group, without a channel).
+    /// </summary>
+    public IReadOnlyList<WidgetGroupOf> Groups => Places.GroupBy(p => p.ChannelId is { } id && Channels.All(c => c.Id != id) ? "" : p.ChannelId)
+        .Select(g => new WidgetGroupOf(g.Key is null, Channels.FirstOrDefault(c => c.Id == g.Key), g.ToList()))
+        .OrderBy(g => g.Follows ? -1 : g.Channel is { } c ? Channels.ToList().IndexOf(c) : int.MaxValue).ToList();
 }
+
+/// <summary>The widgets of one channel.</summary>
+/// <param name="Follows">They show the channel open in Studio</param>
+/// <param name="Channel">Null for those that follow, and for a channel that is gone</param>
+public sealed record WidgetGroupOf(bool Follows, WidgetChannel? Channel, IReadOnlyList<WidgetPlace> Places);
 
 public enum WidgetSwitch
 {
@@ -51,6 +70,7 @@ public sealed class WidgetCenter : IDisposable
     private bool _started;
     private string? _readyUser;
     private bool _active = true;
+    private IReadOnlySet<string> _waiting = new HashSet<string>();
     private bool _ended;
     private int _retried;
     private ITimer? _retry;
@@ -66,7 +86,7 @@ public sealed class WidgetCenter : IDisposable
         // The account may have changed since the request was sent
         Feed.AuthRequired += (_, _) => _onUi(() =>
         {
-            if (_shell.State == ShellState.Ready && Refused(Feed.Current)) _shell.ReportAuthRequired();
+            if (_shell.State == ShellState.Ready && Feed.Refused) _shell.ReportAuthRequired();
         });
         _shell.PropertyChanged += (_, e) =>
         {
@@ -113,19 +133,30 @@ public sealed class WidgetCenter : IDisposable
     /// <summary>Review frames of what goes wrong (DemoWidgets): the demo's own figures never do.</summary>
     public Func<WidgetSnapshot, WidgetSnapshot>? Stage { get; init; }
 
+    /// <summary>The monitors, where a set gets its places; and whether the desktop's icons are at the right of them.</summary>
+    public Func<(IReadOnlyList<ScreenArea> Screens, bool IconsAtRight)>? Room { get; init; }
+
     public WidgetScene Scene
     {
         get
         {
             lock (_gate)
             {
-                return new WidgetScene(_board.Widgets.OrderBy(w => w.Kind).Select(w => new WidgetPlace(w.Kind, w.Size, w.Spot)).ToList(), Stage?.Invoke(Feed.Current) ?? Feed.Current,
-                    _identity.Channels, Chosen(), _board.Period, _board.Opacity, _board.Hidden, _board.Locked, _board.ClickThrough, _board.OnTop);
+                var user = _identity.UserId;
+                var shown = new Dictionary<(string, AnalyticsRangePreset), WidgetSnapshot>();
+                WidgetSnapshot Of(string? channel, AnalyticsRangePreset period)
+                {
+                    if (shown.TryGetValue((channel ?? "", period), out var known)) return known;
+                    var now = Feed.Of(channel, period);
+                    return shown[(channel ?? "", period)] = Stage?.Invoke(now) ?? now;
+                }
+
+                return new WidgetScene(
+                    _board.SeenBy(user).Select(w => new WidgetPlace(w.Id, w.Kind, w.Size, w.Period, w.ChannelOf(user), w.Spot, Of(w.ChannelOf(user), w.Period), _waiting.Contains(w.Id))).ToList(),
+                    _identity.Channels, _board.Opacity, _board.Hidden, _board.Locked, _board.ClickThrough, _board.OnTop);
             }
         }
     }
-
-    private string? Chosen() => _identity.UserId is { } user && _board.Channels.TryGetValue(user, out var channel) ? channel : null;
 
     // ---- Who is signed in ----
 
@@ -153,12 +184,12 @@ public sealed class WidgetCenter : IDisposable
             _identity = identity;
             // An account that left this computer leaves nothing here
             if (_started)
-                foreach (var user in _board.Channels.Keys.Where(u => _shell.AccountList.All(a => a.UserId != u)).ToList()) forgotten |= _board.Channels.Remove(user);
+                foreach (var user in _board.Widgets.SelectMany(w => w.Channels.Keys).Distinct().Where(u => _shell.AccountList.All(a => a.UserId != u)).ToList()) forgotten |= _board.Forget(user);
         }
 
         if (forgotten) Save();
         if (identity.State != WidgetSignIn.Unreachable && identity.State != WidgetSignIn.Starting) _retried = 0;
-        // Then the channel that this account chose: a new account is always "starting" at first, and nothing is asked for yet
+        // Then the channels that this account chose: a new account is always "starting" at first, and nothing is asked for yet
         Feed.Use(identity);
         Aim();
         Rescue();
@@ -179,7 +210,8 @@ public sealed class WidgetCenter : IDisposable
             case ShellState.Ready when _readyUser == account.UserId:
                 // Not read yet: the server decides, and the answer that follows settles it
                 var live = ReferenceEquals(_shell.Features, UserFeatures.None) || _shell.Features.IsOn(UserFeatures.Live) || _shell.Features.IsOn(UserFeatures.LivePremieres);
-                var channels = _shell.Channels.Select(c => new WidgetChannel(c.Id, NameOf(c), !_analytics.IsHidden && c.Can("analytics.view"), live && (c.Can("live.manage") || c.Can("live.moderate")))).ToList();
+                var channels = _shell.Channels.Select(c => new WidgetChannel(c.Id, NameOf(c), !_analytics.IsHidden && c.Can("analytics.view"), live && (c.Can("live.manage") || c.Can("live.moderate")),
+                    Uri.TryCreate(c.AvatarUrl, UriKind.Absolute, out var logo) && (logo.Scheme == Uri.UriSchemeHttps || logo.IsFile) ? logo : null)).ToList();
                 return new WidgetIdentity(WidgetSignIn.Ready, account.UserId, channels, _shell.ActiveChannel?.Id);
             default:
                 // Trying again after it could not be reached says so until it is
@@ -277,7 +309,8 @@ public sealed class WidgetCenter : IDisposable
         bool on;
         lock (_gate)
         {
-            ask = new WidgetAsk(_board.Widgets.Select(w => w.Kind).ToList(), Chosen(), _board.Period, Pace);
+            var user = _identity.UserId;
+            ask = new WidgetAsk(_board.SeenBy(user).Select(w => new WidgetWant(w.Kind, w.ChannelOf(user), w.Period)).Distinct().ToList(), Pace);
             on = On && !_ended;
         }
 
@@ -286,42 +319,135 @@ public sealed class WidgetCenter : IDisposable
         Tell();
     }
 
-    public void Add(WidgetKind kind, WidgetSize size = WidgetSize.Medium) => Change(b =>
+    /// <param name="channel">Null: the one open in Studio</param>
+    public void Add(WidgetKind kind, WidgetSize size = WidgetSize.Medium, string? channel = null) => Change(b =>
     {
-        if (b.Find(kind) is null) b.Widgets.Add(new WidgetEntry { Kind = kind, Size = WidgetBoard.SizesOf(kind).Contains(size) ? size : WidgetSize.Medium });
+        b.Widgets.Add(New(kind, WidgetBoard.SizesOf(kind).Contains(size) ? size : WidgetSize.Medium, channel));
         // Adding one is asking to see it
         b.Hidden = false;
     });
 
-    public void Remove(WidgetKind kind) => Change(b => b.Widgets.RemoveAll(w => w.Kind == kind));
-
-    public void Resize(WidgetKind kind, WidgetSize size) => Change(b =>
+    /// <summary>
+    /// The widgets of a set that a channel has none of yet, laid out together. What is on the desktop stays as it is: its place,
+    /// its size and its period. On a screen with little room left some come smaller.
+    /// </summary>
+    /// <param name="channel">Null: the one open in Studio</param>
+    public void Add(WidgetSet set, string? channel = null)
     {
-        if (b.Find(kind) is { } w && WidgetBoard.SizesOf(kind).Contains(size)) w.Size = size;
+        var (screens, iconsAtRight) = Room?.Invoke() ?? ([], false);
+        Change(b =>
+        {
+            var parts = Missing(b, set, channel);
+            var added = parts.Select(p => New(p.Kind, p.Size, channel)).ToList();
+            if (screens.Count > 0) Place(added, Boxes(b.SeenBy(_identity.UserId), screens, iconsAtRight), screens, iconsAtRight, smaller: true);
+            b.Widgets.AddRange(added);
+            b.Hidden = false;
+        });
+    }
+
+    /// <summary>What a set would add for a channel; empty when all of it is on the desktop.</summary>
+    public IReadOnlyList<WidgetKind> Missing(WidgetSet set, string? channel)
+    {
+        lock (_gate) return Missing(_board, set, channel).Select(p => p.Kind).ToList();
+    }
+
+    /// <summary>Without what the account may not see of the channel.</summary>
+    private List<(WidgetKind Kind, WidgetSize Size)> Missing(WidgetBoard board, WidgetSet set, string? channel)
+    {
+        var user = _identity.UserId;
+        var there = board.SeenBy(user).Where(w => w.ChannelOf(user) == channel).Select(w => w.Kind).ToHashSet();
+        var sees = channel is null ? null : _identity.Channels.FirstOrDefault(c => c.Id == channel);
+        return WidgetBoard.PartsOf(set).Where(p => !there.Contains(p.Kind) && sees?.Sees(p.Kind) != false).ToList();
+    }
+
+    /// <summary>Under the lock.</summary>
+    private WidgetEntry New(WidgetKind kind, WidgetSize size, string? channel)
+    {
+        var entry = new WidgetEntry { Kind = kind, Size = size };
+        if (channel is not null && _identity.UserId is { } user) entry.Channels[user] = channel;
+        return entry;
+    }
+
+    private static List<PixelBox> Boxes(IReadOnlyList<WidgetEntry> widgets, IReadOnlyList<ScreenArea> screens, bool iconsAtRight) =>
+        WidgetPlacer.Lay(widgets.Select(w => (w.Size, w.Spot, (PixelBox?)null)).ToList(), screens, iconsAtRight).OfType<PixelBox>().ToList();
+
+    /// <summary>Gives a group its places, on the main screen or on the first other one that has room for all of it. One that finds none keeps none.</summary>
+    private static void Place(IReadOnlyList<WidgetEntry> group, List<PixelBox> taken, IReadOnlyList<ScreenArea> screens, bool iconsAtRight, bool smaller)
+    {
+        if (group.Count == 0) return;
+        var sizes = group.Select(w => w.Size).ToList();
+        IReadOnlyList<WidgetSize> small = group.Select(w => WidgetBoard.SizesOf(w.Kind)[0]).ToList();
+        var tries = (from size in smaller && !small.SequenceEqual(sizes) ? new[] { sizes, small } : [sizes]
+            from screen in screens.OrderByDescending(s => s == WidgetPlacer.Main(screens))
+            select (Sizes: size, Boxes: WidgetPlacer.Together(size, screen, taken, iconsAtRight))).ToList();
+        // The first with a place for each, else the one with the most
+        var best = tries.MinBy(t => t.Boxes.Count(b => b is null));
+        for (var i = 0; i < group.Count; i++)
+        {
+            group[i].Size = best.Sizes[i];
+            group[i].Spot = best.Boxes[i] is { } box ? WidgetPlacer.SpotOf(box, screens) : null;
+            if (best.Boxes[i] is { } there) taken.Add(there);
+        }
+    }
+
+    public void Remove(string id) => Change(b => b.Widgets.RemoveAll(w => w.Id == id));
+
+    /// <summary>All of these at once.</summary>
+    public void Remove(IReadOnlyCollection<string> ids) => Change(b => b.Widgets.RemoveAll(w => ids.Contains(w.Id)));
+
+    public void Resize(string id, WidgetSize size) => Change(b =>
+    {
+        if (b.Find(id) is { } w && WidgetBoard.SizesOf(w.Kind).Contains(size)) w.Size = size;
     });
 
-    public void Move(WidgetKind kind, WidgetSpot spot) => Change(b =>
+    public void Move(string id, WidgetSpot spot) => Change(b =>
     {
-        if (b.Find(kind) is { } w) w.Spot = spot;
+        if (b.Find(id) is { } w) w.Spot = spot;
     });
+
+    /// <param name="channel">Null: the one open in Studio</param>
+    public void ChooseChannel(string id, string? channel) => Change(b =>
+    {
+        if (_identity.UserId is not { } user || b.Find(id) is not { } w) return;
+        if (channel is null) w.Channels.Remove(user);
+        else w.Channels[user] = channel;
+    });
+
+    public void ChoosePeriod(string id, AnalyticsRangePreset period) => Change(b =>
+    {
+        if (WidgetBoard.Periods.Contains(period) && b.Find(id) is { } w) w.Period = period;
+    });
+
+    /// <summary>The desktop had no free place for these. They are kept, and shown when there is one.</summary>
+    public void Wait(IReadOnlySet<string> ids)
+    {
+        lock (_gate)
+        {
+            if (_waiting.SetEquals(ids)) return;
+            _waiting = ids;
+        }
+
+        Tell();
+    }
 
     public void SetOpacity(int percent) => Change(b => b.Opacity = Math.Clamp(percent, WidgetBoard.LeastOpacity, 100));
 
-    /// <summary>Every widget goes back to the first free place, in order.</summary>
-    public void PlaceAgain() => Change(b => b.Widgets.ForEach(w => w.Spot = null));
-
-    /// <param name="channel">Null: the one open in Studio</param>
-    public void ChooseChannel(string? channel) => Change(b =>
+    /// <summary>Every widget goes back to the first free places, each channel's together.</summary>
+    public void PlaceAgain()
     {
-        if (_identity.UserId is not { } user) return;
-        if (channel is null) b.Channels.Remove(user);
-        else b.Channels[user] = channel;
-    });
-
-    public void ChoosePeriod(AnalyticsRangePreset period) => Change(b =>
-    {
-        if (WidgetBoard.Periods.Contains(period)) b.Period = period;
-    });
+        var (screens, iconsAtRight) = Room?.Invoke() ?? ([], false);
+        var groups = Scene.Groups.Select(g => g.Places.OrderBy(p => p.Kind).Select(p => p.Id).ToList()).ToList();
+        Change(b =>
+        {
+            var taken = new List<PixelBox>();
+            foreach (var group in groups)
+            {
+                var widgets = group.Select(b.Find).OfType<WidgetEntry>().ToList();
+                foreach (var w in widgets) w.Spot = null;
+                if (screens.Count > 0) Place(widgets, taken, screens, iconsAtRight, smaller: false);
+            }
+        });
+    }
 
     public void Set(WidgetSwitch which, bool on) => Change(b =>
     {
@@ -350,10 +476,13 @@ public sealed class WidgetCenter : IDisposable
     // ---- What the desktop asks for ----
 
     /// <summary>By a person: now, whatever the pace.</summary>
-    public void Refresh()
+    /// <param name="id">The widget it was asked for on; null is all of them</param>
+    public void Refresh(string? id = null)
     {
+        WidgetWant? only;
+        lock (_gate) only = id is not null && _board.Find(id) is { } w ? new WidgetWant(w.Kind, w.ChannelOf(_identity.UserId), w.Period) : null;
         _onUi(Retry);
-        _ = Feed.RefreshAsync();
+        _ = Feed.RefreshAsync(only);
     }
 
     /// <summary>The network or the computer came back.</summary>
@@ -366,10 +495,6 @@ public sealed class WidgetCenter : IDisposable
         });
         _ = Feed.WakeAsync();
     }
-
-    private static bool Refused(WidgetSnapshot now) =>
-        now.Period.Problem == WidgetProblem.SignedOut || now.Before.Problem == WidgetProblem.SignedOut || now.Top.Problem == WidgetProblem.SignedOut || now.Newest.Problem == WidgetProblem.SignedOut
-        || now.Video.Problem == WidgetProblem.SignedOut || now.Streams.Problem == WidgetProblem.SignedOut || now.Air.Problem == WidgetProblem.SignedOut;
 
     private void Tell()
     {

@@ -75,7 +75,7 @@ $task = @{
 }
 Register-ScheduledTask -TaskName studio-widgets-desktop @task | Out-Null
 Start-ScheduledTask studio-widgets-desktop
-$until = (Get-Date).AddMinutes(18)
+$until = (Get-Date).AddMinutes(30)
 while (-not (Test-Path $done) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 3 }
 Get-Content $log -ErrorAction SilentlyContinue
 Stop-Process -Id $client.Id -Force -ErrorAction SilentlyContinue

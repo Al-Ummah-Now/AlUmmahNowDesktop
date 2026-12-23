@@ -19,7 +19,7 @@ permissions:
 jobs:
   widgets:
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

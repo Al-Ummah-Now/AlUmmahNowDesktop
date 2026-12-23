@@ -3,22 +3,28 @@ using SkiaSharp;
 namespace AlUmmahNow.Studio.Widgets.Drawing;
 
 /// <summary>
-/// The videos' pictures: public files, fetched without the account and kept in memory only, small. <see cref="Clear"/> at sign-out.
+/// The videos' pictures and the channels' logos: public files, fetched without the account and kept in memory only, small. <see cref="Clear"/> at sign-out.
 /// </summary>
 public sealed class WidgetPictures : IDisposable
 {
     /// <summary>As large as one is drawn at 200%.</summary>
     private const int MostWidth = 420;
     private const long MostBytes = 8 * 1024 * 1024;
-    private const int Most = 24;
+    private const int Most = 120;
+
+    /// <summary>One looked at this lately is on the desktop: it does not make room for another, which would push out the next in turn.</summary>
+    private static readonly TimeSpan InUse = TimeSpan.FromMinutes(2);
 
     private readonly HttpClient _http = new(new SocketsHttpHandler { UseCookies = false }) { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Dictionary<Uri, SKImage?> _known = [];
-    private readonly List<Uri> _order = [];
+    private readonly Dictionary<Uri, long> _used = [];
     private int _generation;
 
     /// <summary>One more arrived. On any thread.</summary>
     public event EventHandler? Changed;
+
+    /// <summary>Another number each time one arrived, for whoever drew without it.</summary>
+    public int Version { get; private set; }
 
     /// <summary>The picture, or null until it is there: asking for it fetches it once.</summary>
     public SKImage? Get(Uri uri)
@@ -26,16 +32,23 @@ public sealed class WidgetPictures : IDisposable
         int generation;
         lock (_known)
         {
-            if (_known.TryGetValue(uri, out var image)) return image;
-            _known[uri] = null;
-            _order.Add(uri);
-            // Not disposed: another thread may be drawing it
-            while (_order.Count > Most)
+            var now = Environment.TickCount64;
+            if (_known.TryGetValue(uri, out var image))
             {
-                _known.Remove(_order[0]);
-                _order.RemoveAt(0);
+                _used[uri] = now;
+                return image;
             }
 
+            if (_known.Count >= Most)
+            {
+                var (oldest, last) = _used.MinBy(u => u.Value);
+                if (now - last < InUse.TotalMilliseconds) return null;
+                // Not disposed: another thread may be drawing it
+                Forget(oldest);
+            }
+
+            _known[uri] = null;
+            _used[uri] = now;
             generation = _generation;
         }
 
@@ -48,12 +61,14 @@ public sealed class WidgetPictures : IDisposable
     {
         lock (_known)
         {
-            foreach (var uri in _order.Where(u => _known[u] is null).ToList())
-            {
-                _known.Remove(uri);
-                _order.Remove(uri);
-            }
+            foreach (var uri in _known.Where(k => k.Value is null).Select(k => k.Key).ToList()) Forget(uri);
         }
+    }
+
+    private void Forget(Uri uri)
+    {
+        _known.Remove(uri);
+        _used.Remove(uri);
     }
 
     public void Clear()
@@ -62,7 +77,7 @@ public sealed class WidgetPictures : IDisposable
         {
             _generation++;
             _known.Clear();
-            _order.Clear();
+            _used.Clear();
         }
     }
 
@@ -83,6 +98,7 @@ public sealed class WidgetPictures : IDisposable
         {
             if (generation != _generation || !_known.ContainsKey(uri)) return;
             _known[uri] = image;
+            Version++;
         }
 
         Changed?.Invoke(this, EventArgs.Empty);

@@ -5,7 +5,11 @@ namespace AlUmmahNow.Studio.Widgets;
 /// <summary>A channel the account works in, and what it may see of it, as the app's own pages have it.</summary>
 /// <param name="SeesAnalytics">The Analytics page is there for this channel</param>
 /// <param name="SeesLive">The Live page is there for this channel</param>
-public sealed record WidgetChannel(string Id, string Name, bool SeesAnalytics, bool SeesLive);
+/// <param name="Picture">Its logo, when it has one</param>
+public sealed record WidgetChannel(string Id, string Name, bool SeesAnalytics, bool SeesLive, Uri? Picture = null)
+{
+    public bool Sees(WidgetKind kind) => kind == WidgetKind.Live ? SeesLive : SeesAnalytics;
+}
 
 public enum WidgetSignIn
 {
@@ -29,9 +33,12 @@ public sealed record WidgetIdentity(WidgetSignIn State, string? UserId, IReadOnl
     public static readonly WidgetIdentity Starting = new(WidgetSignIn.Starting, null, Array.Empty<WidgetChannel>(), null);
 }
 
-/// <summary>What the widgets on the desktop need.</summary>
-/// <param name="ChannelId">The channel chosen for them; null follows Studio</param>
-public sealed record WidgetAsk(IReadOnlyCollection<WidgetKind> Kinds, string? ChannelId, AnalyticsRangePreset Period, WidgetPace Pace);
+/// <summary>What one widget on the desktop needs.</summary>
+/// <param name="ChannelId">The channel chosen for it; null follows Studio</param>
+public readonly record struct WidgetWant(WidgetKind Kind, string? ChannelId, AnalyticsRangePreset Period);
+
+/// <summary>What all of them need, and how often.</summary>
+public sealed record WidgetAsk(IReadOnlyCollection<WidgetWant> Wants, WidgetPace Pace);
 
 /// <summary>What stands between a widget and fresh figures.</summary>
 public enum WidgetProblem
@@ -69,10 +76,10 @@ public sealed record WidgetTop(IReadOnlyList<TopContentItem> Items);
 /// <summary>The stream on air, else the next one scheduled; both null when there is none.</summary>
 public sealed record WidgetStreams(StudioLiveStream? OnAir, StudioLiveStream? Next);
 
-/// <summary>What every widget draws from. It never changes, so any thread may read it.</summary>
+/// <summary>What the widgets of one channel and one period draw from. It never changes, so any thread may read it.</summary>
 public sealed record WidgetSnapshot
 {
-    /// <summary>What is the matter with all of them: signed out, no channel, the channel gone.</summary>
+    /// <summary>What is the matter with all of it: signed out, no channel, the channel gone.</summary>
     public WidgetProblem Problem { get; init; }
 
     /// <summary>The session ended, rather than the person signing out.</summary>
@@ -92,4 +99,16 @@ public sealed record WidgetSnapshot
     /// <summary>The period before, when it is the one right before <see cref="Period"/>: figures of other days are not compared.</summary>
     public StudioChannelAnalyticsData? Compared =>
         Period.Value is { } now && Before.Value is { } before && before.Window.ToUtc.AddDays(1) == now.Window.FromUtc ? before.Data : null;
+
+    /// <summary>Only what a widget of this kind draws from: two that are equal look the same.</summary>
+    public WidgetSnapshot For(WidgetKind kind)
+    {
+        var parts = WidgetPaces.PartsOf(kind);
+        WidgetPiece<T> Only<T>(WidgetPart part, WidgetPiece<T> piece) where T : class => parts.Contains(part) ? piece : WidgetPiece<T>.Waiting;
+        return this with
+        {
+            Period = Only(WidgetPart.Period, Period), Before = Only(WidgetPart.Before, Before), Top = Only(WidgetPart.Top, Top), Newest = Only(WidgetPart.Newest, Newest),
+            Video = Only(WidgetPart.Video, Video), Streams = Only(WidgetPart.Streams, Streams), Air = Only(WidgetPart.Air, Air),
+        };
+    }
 }

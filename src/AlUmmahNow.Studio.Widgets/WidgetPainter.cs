@@ -90,9 +90,12 @@ public static class WidgetPainter
     {
         var (width, _) = WidgetPlacer.SizeOf(face.Size);
         var large = face.Size == WidgetSize.Large;
+        // With two lines at the top there is a little less room for each
+        var owned = face.Owner is not null;
+        var step = large ? owned ? 65f : 67f : owned ? 54f : 56f;
         return face.Kind == WidgetKind.Latest
-            ? SKRect.Create(12, 46, width - 24, large ? 120 : 100)
-            : SKRect.Create(12, 46 + index * (large ? 67 : 56), width - 24, large ? 67 : 56);
+            ? SKRect.Create(12, owned ? 51 : 46, width - 24, large ? 120 : owned ? 95 : 100)
+            : SKRect.Create(12, (owned ? 54 : 46) + index * step, width - 24, step);
     }
 
     private sealed class Drawing(SKCanvas canvas, WidgetFace face, WidgetLook look, float scale, Func<Uri, SKImage?>? pictures)
@@ -103,6 +106,9 @@ public static class WidgetPainter
         private readonly float _h = WidgetPlacer.SizeOf(face.Size).Height;
         private readonly float _pad = Pad(face);
         private readonly IReadOnlyList<WidgetTarget> _targets = Targets(face, look.Tools);
+
+        /// <summary>The figures stand this much lower under two lines at the top.</summary>
+        private readonly float _lower = face.Owner is null ? 0 : face.Size == WidgetSize.Small ? 6 : 5;
         private bool Small => face.Size == WidgetSize.Small;
         private bool Large => face.Size == WidgetSize.Large;
 
@@ -191,20 +197,31 @@ public static class WidgetPainter
 
         private void Header()
         {
-            const float middle = 27;
+            var owner = face.Owner;
+            var middle = owner is null ? 27f : 23f;
             var sign = face.Kind switch
             {
                 WidgetKind.Channel => WidgetSign.Channel, WidgetKind.Views => WidgetSign.Eye, WidgetKind.Subscribers => WidgetSign.People, WidgetKind.WatchTime => WidgetSign.Watch,
                 WidgetKind.Latest => WidgetSign.Film, WidgetKind.Top => WidgetSign.Rank, WidgetKind.Live => WidgetSign.Air, _ => WidgetSign.Globe,
             };
-            Sign(sign, new SKPoint(X(_pad + 9), middle), 18, look.Dark ? _p.Accent : _p.Edge);
+            if (owner is null) Sign(sign, new SKPoint(X(_pad + 9), middle), 18, look.Dark ? _p.Accent : _p.Edge);
+            else Logo(owner, new SKPoint(X(_pad + LogoSize / 2 - 2), 31));
             var end = look.Tools ? _w - 11 - Tools.Count * (ToolSize + 2) - 4 : _w - _pad;
             if (look.Tools)
                 for (var i = 0; i < Tools.Count; i++) Tool(Tools[i], ToolArea(face, i));
 
-            var at = _pad + 26f;
+            var at = _pad + (owner is null ? 26f : LogoSize + 7);
+            // A small overview is named by its channel, which needs all of the first line: the time goes to the second
+            var second = owner is not null && Small && face.Kind == WidgetKind.Channel && !look.Tools && face.Stamp is not null;
+            if (second && face.Stamp is { } late)
+            {
+                TextToEnd(late.Text, end, middle + 23.5f, 12.5f, TextWeight.Regular, late.Sign == WidgetSign.Clock ? _p.TextMuted : _p.TextSecondary);
+                if (late.Sign != WidgetSign.Clock) Sign(late.Sign, new SKPoint(X(end - WidgetText.Width(late.Text, 12.5f, TextWeight.Regular) - 12), middle + 19), 12, _p.TextSecondary);
+            }
+
+            if (owner is not null) Fitted(owner.Line, at, middle + 23.5f, 13, TextWeight.Medium, _p.TextSecondary, end - at - (second ? StampWidth(face.Stamp!.Text) - (face.Stamp.Sign == WidgetSign.Clock ? 14 : 0) : 0));
             var label = WidgetText.Width(face.Label, 15.5f, TextWeight.SemiBold);
-            if (!look.Tools && face.Stamp is { } stamp)
+            if (!look.Tools && !second && face.Stamp is { } stamp)
             {
                 // Always when the figures are from; in words where the widget is wide enough
                 var words = !Small && at + label + 16 + StampWidth(stamp.Long) <= end - (face.Context.Length > 0 ? 12 + WidgetText.Width(face.Context, 14, TextWeight.Regular) : 0);
@@ -219,7 +236,7 @@ public static class WidgetPainter
 
             if (face.OnAir is { } air && end - at > 60) at += Pill(air, at, middle) + 9;
             // With the buttons a narrow widget may have no room for its name: its sign stays
-            if (end - at >= Math.Min(label, 60)) at += Fitted(face.Label, at, middle + 5.5f, 15.5f, TextWeight.SemiBold, _p.Text, end - at);
+            if (end - at >= Math.Min(label, 54)) at += Fitted(face.Label, at, middle + 5.5f, 15.5f, TextWeight.SemiBold, _p.Text, end - at);
             if (Small) return;
             foreach (var context in new[] { face.LongContext, face.Context })
             {
@@ -227,6 +244,36 @@ public static class WidgetPainter
                 Text(context, at + 9, middle + 5, 14, TextWeight.Regular, _p.TextMuted);
                 break;
             }
+        }
+
+        private const float LogoSize = 32;
+
+        /// <summary>The channel's round logo; its initials on gold until it is there, as in the app.</summary>
+        private void Logo(WidgetOwnerLine owner, SKPoint at)
+        {
+            const float radius = LogoSize / 2;
+            if (owner.Logo is { } uri && pictures?.Invoke(uri) is { } picture)
+            {
+                using var round = new SKPath();
+                round.AddCircle(at.X, at.Y, radius);
+                var side = Math.Min(picture.Width, picture.Height);
+                canvas.Save();
+                canvas.ClipPath(round, SKClipOperation.Intersect, antialias: true);
+                canvas.DrawImage(picture, SKRect.Create((picture.Width - side) / 2f, (picture.Height - side) / 2f, side, side), SKRect.Create(at.X - radius, at.Y - radius, LogoSize, LogoSize), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+                canvas.Restore();
+            }
+            else
+            {
+                var night = WidgetPalette.Night;
+                using (var gold = new SKPaint { IsAntialias = true, Shader = SKShader.CreateLinearGradient(new SKPoint(0, at.Y - radius), new SKPoint(0, at.Y + radius), [night.Glow, night.Accent], SKShaderTileMode.Clamp) }) canvas.DrawCircle(at, radius, gold);
+                var size = owner.Initials.Length > 1 ? 12.5f : 15f;
+                var letters = WidgetText.Shape(owner.Initials, size, TextWeight.SemiBold, _rtl);
+                using var ink = new SKPaint { IsAntialias = true, Color = _p.OnPrimary };
+                letters.Draw(canvas, at.X - letters.Width / 2, at.Y + size * 0.36f, ink);
+            }
+
+            using var ring = Stroke(_p.Motif.WithAlpha(look.Dark ? (byte)150 : (byte)200), 1.2f);
+            canvas.DrawCircle(at, radius, ring);
         }
 
         private static float StampWidth(string text) => WidgetText.Width(text, 12.5f, TextWeight.Medium) + 20;
@@ -288,18 +335,18 @@ public static class WidgetPainter
         private void Figures()
         {
             if (face.Headline is not { } headline) return;
-            var baseline = Large ? 112f : Small ? 90f : 98f;
+            var baseline = (Large ? 112f : Small ? 90f : 98f) + _lower;
             Headline(headline, face.Aside, baseline);
             if (Small)
             {
-                if (face.Aside is { } aside) SmallAside(aside, 118);
+                if (face.Aside is { } aside) SmallAside(aside, 118 + _lower);
                 if (face.Stats.Count > 0) SmallStats();
-                else Chart(new SKRect(_pad, 140, _w - _pad, _h - 20), labels: false);
+                else Chart(new SKRect(_pad, 140 + _lower, _w - _pad, _h - 20), labels: false);
                 return;
             }
 
-            if (!Large && face.Stats.Count > 0) Tiles(face.Stats, 122, 200, face.Stats.Count);
-            else if (!Large) Chart(new SKRect(_pad, 124, _w - _pad, 184), labels: true);
+            if (!Large && face.Stats.Count > 0) Tiles(face.Stats, 122 + _lower, 200 + _lower, face.Stats.Count);
+            else if (!Large) Chart(new SKRect(_pad, 124 + _lower, _w - _pad, 184), labels: true);
             else
             {
                 Chart(new SKRect(_pad, 154, _w - _pad, 262), labels: true);
@@ -377,11 +424,11 @@ public static class WidgetPainter
         /// <summary>Two more figures in a small widget, a line each.</summary>
         private void SmallStats()
         {
-            Rule(138);
+            Rule(138 + _lower);
             for (var i = 0; i < face.Stats.Count; i++)
             {
                 var stat = face.Stats[i];
-                var baseline = 163 + i * 29f;
+                var baseline = 163 + _lower + i * (_lower > 0 ? 27f : 29f);
                 var end = _w - _pad;
                 TextToEnd(stat.Value, end, baseline, 15.5f, TextWeight.SemiBold, _p.Text);
                 end -= WidgetText.Width(stat.Value, 15.5f, TextWeight.SemiBold) + 8;
@@ -432,7 +479,7 @@ public static class WidgetPainter
         {
             var titled = face.Groups.Count > 1;
             var count = face.Groups.Sum(g => g.Rows.Count);
-            var top = titled ? 50f : 56f;
+            var top = titled ? face.Owner is null ? 50f : 56f : face.Owner is null ? 56f : 60f;
             var spare = _h - _pad - top - (titled ? face.Groups.Count * 27 + (face.Groups.Count - 1) * 10 : 0);
             var step = Math.Min(titled ? 27 : 31, spare / count);
             var rows = face.Groups.SelectMany(g => g.Rows).ToList();
@@ -513,7 +560,7 @@ public static class WidgetPainter
         {
             var clip = face.Clips[0];
             Lift(0);
-            var thumb = Large ? SKRect.Create(_pad, 54, 184, 103.5f) : SKRect.Create(_pad, 52, 156, 87.75f);
+            var thumb = Large ? SKRect.Create(_pad, face.Owner is null ? 54 : 58, 184, 103.5f) : face.Owner is null ? SKRect.Create(_pad, 52, 156, 87.75f) : SKRect.Create(_pad, 57, 149, 83.8f);
             Thumb(clip, thumb);
             var at = thumb.Right + 16;
             var size = Large ? 17f : 16f;
@@ -570,12 +617,12 @@ public static class WidgetPainter
 
         private void Live()
         {
-            var baseline = Small ? 88f : 98f;
+            var baseline = (Small ? 88f : 98f) + _lower;
             if (face.Headline is { } headline) Headline(headline, face.Aside, baseline);
             var caption = face.HeadlineNote;
             if (Small)
             {
-                var line = 114f;
+                var line = 114f + _lower;
                 if (caption is not null)
                 {
                     Text(caption, _pad, line, 14, TextWeight.Regular, _p.TextMuted);
@@ -588,15 +635,15 @@ public static class WidgetPainter
                 }
                 else if (face.Aside is { } aside) SmallAside(aside, line);
 
-                if (face.Line is { } title) Lines(title, 146, 14.5f, caption is null ? 3 : 2);
+                if (face.Line is { } title) Lines(title, 146 + _lower, 14.5f, caption is null ? 3 : 2);
                 return;
             }
 
             if (caption is not null) Text(caption, _pad, baseline + 24, 14, TextWeight.Regular, _p.TextMuted);
-            Rule(face.Headline is null ? 60 : 136);
+            Rule(face.Headline is null ? 60 + _lower : 136 + _lower);
             if (face.Line is not { } name) return;
             var lines = WidgetText.Wrap(name, 17, TextWeight.Medium, _w - 2 * _pad, 2).Count;
-            var middle = lines == 2 ? 161 : 168;
+            var middle = (lines == 2 ? 161 : 168) + _lower;
             Lines(name, middle, 17, 2);
             if (face.Note is { } note) Text(note, _pad, middle + (lines - 1) * 23.5f + 22, 13.5f, TextWeight.Regular, _p.TextMuted);
         }
@@ -616,9 +663,9 @@ public static class WidgetPainter
         {
             if (face.Chart is not { } chart) return;
             using (var ground = Stroke(_p.Outline.WithAlpha(look.Dark ? (byte)70 : (byte)80), Math.Max(1, Hair))) canvas.DrawLine(area.Left, area.Bottom + 0.5f, area.Right, area.Bottom + 0.5f, ground);
-            // One scale for both periods. Their own busiest day is what the figure at the top is
+            // One scale for both periods, and the figure at the top is its end: no line runs through it
             var most = Math.Max(1, Math.Max(chart.Values.Max(), chart.Before?.Max() ?? 0));
-            if (chart.Top is { } top) Scale(area, area.Bottom - area.Height * (float)(chart.Values.Max() / most), top);
+            if (chart.Top is { } top) Scale(area, area.Top, top);
             if (chart.Bars) Bars(area, chart.Values, most);
             else Curve(area, chart.Values, most);
             if (chart.Before is { Count: > 2 } before) Shadow(area, before, most, chart.Bars);
@@ -800,13 +847,13 @@ public static class WidgetPainter
             }
             else
             {
-                Bone(_pad, Small ? 58 : 62, Small ? 104 : 140, 34);
+                Bone(_pad, (Small ? 58 : 62) + _lower, Small ? 104 : 140, 34);
                 if (!Small)
                 {
-                    Bone(_w - _pad - 70, 62, 70, 14);
-                    Bone(_w - _pad - 110, 84, 110, 12);
+                    Bone(_w - _pad - 70, 62 + _lower, 70, 14);
+                    Bone(_w - _pad - 110, 84 + _lower, 110, 12);
                 }
-                else Bone(_pad, 106, 128, 12);
+                else Bone(_pad, 106 + _lower, 128, 12);
             }
 
             if (face.Kind == WidgetKind.Live)
@@ -836,7 +883,8 @@ public static class WidgetPainter
             var text = titles.Count * 24 + body.Count * 20;
             // In the middle of what is left under the label and over the button
             var button = message.Button is null ? _h - _pad : ButtonArea(face, message).Top - 8;
-            var y = Small ? 52 : Large && message.Button is not null ? button - text - 10 : 46 + (button - 46 - text) / 2;
+            var under = face.Owner is null ? 46 : 54;
+            var y = Small ? under + 6 : Large && message.Button is not null ? button - text - 10 : under + (button - under - text) / 2;
             var at = _pad;
             if (!Small)
             {

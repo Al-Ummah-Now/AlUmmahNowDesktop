@@ -34,7 +34,7 @@ internal sealed class WidgetService : IWidgetCommands
     private DesktopWidgets? _desktop;
     private WidgetOwner? _owner;
     private string? _user;
-    private (DateTimeOffset?, DateTimeOffset?) _fresh;
+    private DateTimeOffset? _fresh;
     private bool _ended;
 
     /// <summary>Another copy of the app has the widgets.</summary>
@@ -61,6 +61,9 @@ internal sealed class WidgetService : IWidgetCommands
     public double TextScale => _windows.TextScaleFactor;
     public DateTimeOffset Now => _now?.Invoke() ?? DateTimeOffset.Now;
     public TimeZoneInfo? Zone { get; }
+
+    /// <summary>The monitors now, before there is any widget too.</summary>
+    public static (IReadOnlyList<ScreenArea> Screens, bool IconsAtRight) Room() => (DesktopWidgets.Screens(new UISettings().TextScaleFactor), DesktopWidgets.IconsAtRight);
 
     /// <summary>The window may close and leave the app running: there are widgets, and a tray icon to come back by.</summary>
     public bool KeepsRunning => !_ended && _desktop != null && Center.Any;
@@ -96,7 +99,6 @@ internal sealed class WidgetService : IWidgetCommands
             }
         }
 
-        var now = Center.Feed.Current;
         // The videos' pictures go with the account's figures
         if (Center.User != _user)
         {
@@ -105,9 +107,10 @@ internal sealed class WidgetService : IWidgetCommands
         }
 
         // One that did not arrive is asked for again when there are new figures
-        if (_fresh != (now.Top.At, now.Video.At))
+        var fresh = Center.Scene.Places.Max(p => p.Snapshot.Top.At > p.Snapshot.Video.At || p.Snapshot.Video.At is null ? p.Snapshot.Top.At : p.Snapshot.Video.At);
+        if (_fresh != fresh)
         {
-            _fresh = (now.Top.At, now.Video.At);
+            _fresh = fresh;
             Pictures.ForgetFailed();
         }
 
@@ -136,29 +139,30 @@ internal sealed class WidgetService : IWidgetCommands
         Pictures.Dispose();
     }
 
-    public void Do(WidgetKind kind, WidgetAction action, WidgetClip? clip)
+    /// <summary>The page is the widget's own channel's, whichever is open in Studio.</summary>
+    public void Do(WidgetPlace place, WidgetAction action, WidgetClip? clip)
     {
-        var scene = Center.Scene;
-        var channel = scene.Snapshot.Channel?.Id;
-        void Page(string page, AnalyticsRangePreset? period = null, string? video = null, string? title = null) => _onUi(() => _host.OpenPage(page, channel, period, video, title));
+        var kind = place.Kind;
+        void Page(string page, AnalyticsRangePreset? period = null, string? video = null, string? title = null) =>
+            _onUi(() => _host.OpenPage(page, place.Snapshot.Channel?.Id, period, video, title));
         switch (action)
         {
             case WidgetAction.Refresh:
-                Center.Refresh();
+                Center.Refresh(place.Id);
                 break;
             case WidgetAction.OpenVideo when clip?.VideoId is { } id:
                 // The newest video's chart has its own days, whatever the period of the others is
-                Page(StudioPages.Analytics, kind == WidgetKind.Latest ? AnalyticsRangePreset.Days28 : scene.Period, id, clip.Title);
+                Page(StudioPages.Analytics, kind == WidgetKind.Latest ? AnalyticsRangePreset.Days28 : place.Period, id, clip.Title);
                 break;
             case WidgetAction.Open when kind == WidgetKind.Live:
             case WidgetAction.OpenLive:
                 Page(StudioPages.Live);
                 break;
-            case WidgetAction.Open when kind == WidgetKind.Latest && scene.Snapshot.Newest.Value?.Video is { } newest:
+            case WidgetAction.Open when kind == WidgetKind.Latest && place.Snapshot.Newest.Value?.Video is { } newest:
                 Page(StudioPages.Analytics, AnalyticsRangePreset.Days28, newest.Id, newest.TitleFor(Text.Language));
                 break;
             case WidgetAction.Open:
-                Page(StudioPages.Analytics, scene.Period);
+                Page(StudioPages.Analytics, place.Period);
                 break;
             case WidgetAction.OpenUploads:
                 Page(StudioPages.Uploads);

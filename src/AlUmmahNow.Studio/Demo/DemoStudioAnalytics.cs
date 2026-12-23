@@ -55,7 +55,9 @@ public sealed class DemoStudioAnalytics : IStudioAnalyticsApi
         var end = window.ToUtc.UtcDateTime.Date;
         var count = Math.Max(1, Math.Min(366, (int)(end - start).TotalDays + 1));
         var isPrevious = end < _today.AddDays(-2);
-        var scale = channelId == "demo-c2" ? 0.15 : isPrevious ? 0.86 : 1.0;
+        var rate = DemoWidgets.RateOf(channelId);
+        // Each channel has a change of its own from the period before
+        var scale = channelId == "demo-c2" || !isPrevious ? rate : rate * (channelId switch { DemoWidgets.Second => 1.08, DemoWidgets.Third => 0.71, _ => 0.86 });
 
         var series = DemoSeries.Days(start, count, (long)Math.Round(19029 * scale), (long)Math.Round(859 * scale), (long)Math.Round(139 * scale), (long)Math.Round(46 * scale));
         var daily = series.Select(d => new DailyMetric
@@ -70,11 +72,13 @@ public sealed class DemoStudioAnalytics : IStudioAnalyticsApi
         // The days of the period before are not this one's again: the same amounts a few days on, so its totals stay
         if (isPrevious && count > 7) daily = daily.Select((d, i) => { var other = daily[(i + 9) % count]; return new DailyMetric { Day = d.Day, Views = other.Views, Likes = other.Likes, Comments = other.Comments, Subscribers = other.Subscribers, WatchTimeSeconds = other.WatchTimeSeconds }; }).ToList();
 
+        if (DemoWidgets.TurnOf(channelId) is > 0 and var turn) daily = daily.Select((d, i) => { var other = daily[(i + turn) % count]; return new DailyMetric { Day = d.Day, Views = other.Views, Likes = other.Likes, Comments = other.Comments, Subscribers = other.Subscribers, WatchTimeSeconds = other.WatchTimeSeconds }; }).ToList();
+
         var totalViews = daily.Sum(d => d.Views);
         return Task.FromResult(new StudioChannelAnalyticsData
         {
-            TotalViews = channelId == "demo-c2" ? 2850 : 19029,
-            TotalSubscribers = channelId == "demo-c2" ? 38 : 212,
+            TotalViews = channelId == "demo-c2" ? 2850 : (long)Math.Round(19029 * rate),
+            TotalSubscribers = channelId == "demo-c2" ? 38 : (long)Math.Round(212 * rate * rate),
             TotalVideos = channelId == "demo-c2" ? 3 : 7,
             Daily = daily,
             Traffic = DemoTraffic(totalViews),
@@ -87,7 +91,8 @@ public sealed class DemoStudioAnalytics : IStudioAnalyticsApi
         if (_off.Contains("analytics"))
             throw StudioApiException.FromServer("analytics feature_off", 404, "feature_off");
 
-        IEnumerable<TopContentItem> source = channelId == "demo-c2" ? Array.Empty<TopContentItem>() : _items;
+        IEnumerable<TopContentItem> source = channelId == "demo-c2" ? Array.Empty<TopContentItem>()
+            : DemoWidgets.VideosOf(channelId) is { } own ? _items.Where(v => own.Any(i => v.VideoId == "demo-v" + (i + 1))) : _items;
         var ranked = sort switch
         {
             TopContentSort.WatchTime => source.OrderByDescending(v => v.WatchTimeSeconds).ThenByDescending(v => v.Views).ToList(),

@@ -81,6 +81,9 @@ public static class WidgetPaces
         return every > least ? every : least;
     }
 
+    /// <summary>Asked for once for each period; the others are the same whatever the period is.</summary>
+    public static bool HasPeriod(WidgetPart part) => part is WidgetPart.Period or WidgetPart.Before or WidgetPart.Top;
+
     /// <summary>The parts a widget draws from.</summary>
     public static IReadOnlyList<WidgetPart> PartsOf(WidgetKind kind) => kind switch
     {
@@ -89,14 +92,5 @@ public static class WidgetPaces
         WidgetKind.Top => [WidgetPart.Top],
         WidgetKind.Latest => [WidgetPart.Newest, WidgetPart.Video],
         _ => [WidgetPart.Streams, WidgetPart.Air],
-    };
-
-    /// <summary>The part whose time a widget shows as its own: the one its main figures come from.</summary>
-    public static WidgetPart MainPart(WidgetKind kind) => kind switch
-    {
-        WidgetKind.Top => WidgetPart.Top,
-        WidgetKind.Latest => WidgetPart.Video,
-        WidgetKind.Live => WidgetPart.Streams,
-        _ => WidgetPart.Period,
     };
 }

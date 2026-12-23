@@ -188,6 +188,27 @@ function Named([string]$start) { Widgets | Where-Object { [Desk]::Title($_).Star
 function Menu-Window { [Desk]::All() | Where-Object { [Desk]::Class($_) -eq '#32768' -and [Desk]::IsWindowVisible($_) } | Select-Object -First 1 }
 # The pointer over nothing
 function Park { $size = [Desk]::Screen(); [Desk]::Move([int]($size[0] * 0.2), [int]($size[1] * 0.8)) }
+# The panel of a widget at 100%: its window without the room for its shadow, 12 all around
+function Panel($window) { $r = Box $window; [pscustomobject]@{ Left = $r.Left + 12; Top = $r.Top + 12; Right = $r.Right - 12; Bottom = $r.Bottom - 12; Title = [Desk]::Title($window) } }
+# Pairs of widgets that lie over each other, and those that are not whole on the screen
+function Clashes {
+  $all = @(Widgets | ForEach-Object { Panel $_ })
+  for ($i = 0; $i -lt $all.Count; $i++) {
+    $a = $all[$i]
+    if ($a.Left -lt 0 -or $a.Top -lt 0 -or $a.Right -gt $screen[0] -or $a.Bottom -gt $screen[1]) { "off the screen: $($a.Title.Split(',')[0])" }
+    for ($k = 0; $k -lt $i; $k++) { $b = $all[$k]; if ($a.Left -lt $b.Right -and $b.Left -lt $a.Right -and $a.Top -lt $b.Bottom -and $b.Top -lt $a.Bottom) { "$($a.Title.Split(',')[0]) over $($b.Title.Split(',')[0])" } }
+  }
+}
+# The widget of a kind that says a channel's name
+function Of([string]$start, [string]$channel) { Widgets | Where-Object { $t = [Desk]::Title($_); $t.StartsWith($start) -and $t.Contains($channel) } | Select-Object -First 1 }
+function Saved { (Get-Content $script:board -Raw | ConvertFrom-Json).Widgets }
+function Keys([string[]]$keys) { foreach ($key in $keys) { [System.Windows.Forms.SendKeys]::SendWait($key); Start-Sleep -Milliseconds 350 } }
+function Press($element) { $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+# Whether Studio's window has these words somewhere
+function Says([string]$words, [int]$seconds = 20) {
+  $by = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $words)
+  Wait-For { $w = (Main-Window); $w -and [bool][System.Windows.Automation.AutomationElement]::FromHandle($w).FindFirst('Descendants', $by) } $seconds
+}
 # A control of Studio's window by its automation id
 function Control([string]$id, [int]$seconds = 20) {
   $by = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
@@ -213,17 +234,28 @@ function Wallpaper([string]$which) {
 $boards = @{
   all    = 'Channel:Large,Latest:Large,Audience:Large,Top:Large,Views:Medium,Live:Medium,Subscribers:Small,WatchTime:Small'
   medium = 'Channel:Medium,Views:Medium,Top:Medium,Live:Small,Subscribers:Small'
+  # The third is the channel, of demo-c1 (a logo), demo-c4 (none, so its initials) and demo-c5 (a long name); the fourth the period
+  channels = 'Channel:Large:demo-c1,Views:Medium:demo-c1,Latest:Medium:demo-c1,Subscribers:Small:demo-c1,Live:Small:demo-c1,Views:Medium:demo-c4,Channel:Medium:demo-c4,Top:Medium:demo-c4,Subscribers:Small:demo-c4,Live:Small:demo-c4,Views:Medium:demo-c5,Views:Small:demo-c5:Days7,WatchTime:Small:demo-c5,Audience:Medium:demo-c5'
+  # One of them is gone: the others are as they were
+  oneGone = 'Views:Medium:demo-c1,Channel:Medium:demo-c4,Views:Medium:demo-gone,Subscribers:Small:demo-gone,Subscribers:Small:demo-c5'
+  few = 'Views:Medium:demo-c1,Subscribers:Small:demo-c1,Views:Medium:demo-c4'
   states = 'Channel:Large,Views:Medium,Top:Medium,Live:Small,Subscribers:Small,WatchTime:Medium,Latest:Medium'
 }
 $script:board = Join-Path $env:RUNNER_TEMP "widgets-$Part.json"
 function Start-Studio([hashtable]$with = @{}, [string]$widgets = 'all', [string[]]$arguments = @('--widgets'), [string]$more = '') {
-  $list = $boards[$widgets] -split ',' | ForEach-Object { $kind, $size = $_ -split ':'; "{`"Kind`":`"$kind`",`"Size`":`"$size`"}" }
+  $list = $boards[$widgets] -split ',' | ForEach-Object {
+    $kind, $size, $channel, $period = $_ -split ':'
+    $entry = [ordered]@{ Kind = $kind; Size = $size }
+    if ($channel) { $entry.Channels = @{ 'demo-1' = $channel } }
+    if ($period) { $entry.Period = $period }
+    $entry | ConvertTo-Json -Compress
+  }
   $script:count = @($list).Count
   Set-Content $script:board "{`"Widgets`":[$($list -join ',')]$more}"
   $script:app = Launch $with $arguments
 }
 function Launch([hashtable]$with, [string[]]$arguments) {
-  $values = @{ AUN_DEMO = '1'; AUN_STORE_SHOT = '1'; AUN_DEMO_TODAY = '2026-12-23'; AUN_DEMO_THUMBS = $thumbs; AUN_LANG = 'en'; AUN_THEME = 'dark'; AUN_TAB = ''; AUN_SCENE = ''; AUN_PAGE_END = ''; AUN_WINDOW_SIZE = ''; AUN_DEMO_WIDGET_BOARD = $script:board; AUN_DEMO_WIDGET_STATE = 'onair' }
+  $values = @{ AUN_DEMO = '1'; AUN_STORE_SHOT = '1'; AUN_DEMO_TODAY = '2026-12-23'; AUN_DEMO_THUMBS = $thumbs; AUN_LANG = 'en'; AUN_THEME = 'dark'; AUN_TAB = ''; AUN_SCENE = ''; AUN_PAGE_END = ''; AUN_WINDOW_SIZE = ''; AUN_DEMO_WIDGET_BOARD = $script:board; AUN_DEMO_WIDGET_STATE = 'onair'; AUN_DEMO_WIDGET_CHANNELS = '' }
   foreach ($key in $with.Keys) { $values[$key] = $with[$key] }
   foreach ($key in $values.Keys) { [Environment]::SetEnvironmentVariable($key, $(if ($values[$key]) { $values[$key] } else { $null })) }
   $start = @{ FilePath = $Exe; PassThru = $true }
@@ -296,6 +328,110 @@ try {
       Check "every widget says how it is, $state $lang" (Wait-Widgets) "$((Widgets).Count) of $script:count"
       Shoot "state-$state-$lang-dark"
     }
+  }
+
+  # ---- Several channels side by side ----
+  $names = @{ en = @('Noor Channel', 'Family Weekly', 'Community Voices from Every Town'); ar = @('قناة النور', 'مجلة الأسرة', 'أصوات المجتمع من كل مدينة وقرية') }
+  foreach ($one in @(@('en', 'dark'), @('ar', 'dark'), @('en', 'light'), @('ar', 'light'))) {
+    $lang, $theme = $one
+    Part "three channels, $lang $theme" {
+      Wallpaper $theme
+      Start-Studio @{ AUN_LANG = $lang; AUN_THEME = $theme; AUN_DEMO_WIDGET_CHANNELS = '1' } 'channels'
+      Check "the widgets of three channels are on the desktop, $lang $theme" (Wait-Widgets -figures) "$((Widgets).Count) of $script:count"
+      $clashes = @(Clashes)
+      Check "none lies over another, $lang $theme" ($clashes.Count -eq 0) ($clashes -join '; ')
+      $views = $(if ($lang -eq 'ar') { 'المشاهدات' } else { 'Views' })
+      $said = @($names[$lang] | ForEach-Object { $w = Of $views $_; if ($w) { [Desk]::Title($w) } })
+      Check "each Views says its channel, with numbers of its own, $lang $theme" ($said.Count -eq 3 -and @($said | ForEach-Object { ($_ -replace '\D', '') } | Select-Object -Unique).Count -eq 3) ($said -join ' | ')
+      Shoot "channels-$lang-$theme"
+    }
+  }
+  Part 'one channel is gone' {
+    Wallpaper 'dark'
+    Start-Studio @{ AUN_DEMO_WIDGET_CHANNELS = '1' } 'oneGone'
+    [void](Wait-Widgets); Start-Sleep -Seconds 3
+    $gone = @(Widgets | Where-Object { [Desk]::Title($_).Contains('Channel not found') }).Count
+    Check 'a channel that is gone is said on its own widgets only' ($gone -eq 2 -and [Desk]::Title((Of 'Views' 'Noor Channel')) -match '\d' -and [Desk]::Title((Of 'Subscribers' 'Community Voices')) -match '\d') "$gone"
+    Shoot 'channels-one-gone-en-dark'
+  }
+  Part 'a desktop from before' {
+    $boards.before = 'Views:Medium,Subscribers:Small,Channel:Medium'
+    Start-Studio @{ AUN_DEMO_WIDGET_CHANNELS = '1' } 'before' @('--widgets') ',"Channels":{"demo-1":"demo-c4"},"Period":"Days7"'
+    [void](Wait-Widgets -figures)
+    $kept = @(Widgets | Where-Object { $t = [Desk]::Title($_); $t.Contains('Family Weekly') -and $t.Contains('Last 7 days') }).Count
+    Check 'a desktop from before keeps its widgets, their channel and their period' ($kept -eq 3) "$kept of 3"
+    Shoot 'channels-from-before-en-dark'
+  }
+  Part 'the channel in a widget''s menu' {
+    Start-Studio @{ AUN_DEMO_WIDGET_CHANNELS = '1' } 'few'
+    [void](Wait-Widgets -figures)
+    $r = Panel (Of 'Views' 'Noor Channel')
+    [Desk]::Move($r.Left + 200, $r.Top + 110); Start-Sleep -Milliseconds 400
+    [Desk]::Right($r.Left + 200, $r.Top + 110); Start-Sleep -Seconds 1
+    # Open, Refresh, three sizes, then Channel
+    Keys @('{DOWN}', '{DOWN}', '{DOWN}', '{DOWN}', '{DOWN}', '{DOWN}', '{RIGHT}')
+    Shoot 'menu-channel-en-dark'
+    # The one open in Studio, then the channels: the last is Community Voices
+    Keys @('{UP}', '{ENTER}')
+    $now = Wait-For { [bool](Of 'Views' 'Community Voices') } 10
+    Check 'the channel chosen in a widget''s menu is that widget''s only' ($now -and [bool](Of 'Subscribers' 'Noor Channel') -and [bool](Of 'Views' 'Family Weekly')) ((Widgets | ForEach-Object { ([Desk]::Title($_) -split ',')[0..1] -join ',' }) -join ' | ')
+    Park; Start-Sleep -Seconds 2
+    Shoot 'channels-after-the-menu-en-dark'
+    [Desk]::Move($screen[0] - 260, $screen[1] - 60); Start-Sleep -Milliseconds 300
+    [void][Desk]::PostMessageW((Hub), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B); Start-Sleep -Seconds 1
+    Keys @('{DOWN}', '{DOWN}', '{RIGHT}')
+    Shoot 'tray-menu-channels-en-dark'
+    Keys @('{ESC}', '{ESC}', '{ESC}')
+    $r = Panel (Of 'Views' 'Family Weekly')
+    [Desk]::Move($r.Left + 200, $r.Top + 110); Start-Sleep -Milliseconds 300
+    [Desk]::Down($r.Left + 200, $r.Top + 110); [Desk]::Up($r.Left + 200, $r.Top + 110)
+    Check 'a press opens Analytics' ([bool](Control 'AnalyticsRange'))
+    Check 'of that widget''s channel' (Says 'Family Weekly')
+    Start-Sleep -Seconds 3
+    Shoot 'pressed-other-channel-en-dark'
+  }
+  foreach ($one in @(@('en', 'dark', 'Essential'), @('ar', 'light', 'Analytics'))) {
+    $lang, $theme, $set = $one
+    Part "adding a set, $lang $theme" {
+      Wallpaper $theme
+      Start-Studio @{ AUN_LANG = $lang; AUN_THEME = $theme; AUN_TAB = 'widgets'; AUN_WINDOW_SIZE = '1560x1240'; AUN_DEMO_WIDGET_CHANNELS = '1' } 'few' @()
+      [void](Wait-For { (Main-Windows).Count -gt 0 } 60)
+      [void](Wait-Widgets -figures)
+      [void][Desk]::SetWindowPos((Main-Window), [IntPtr]::Zero, 60, 60, 0, 0, 1); Start-Sleep -Seconds 3
+      Shoot "widgets-page-channels-$lang-$theme"
+      $was = @(Widgets | ForEach-Object { $r = Box $_; "$($r.Left),$($r.Top)" })
+      $add = Control "WidgetSet_$set"
+      $add.SetFocus(); Start-Sleep -Seconds 1
+      Press $add
+      $pick = Control 'WidgetFor_demo-c5' 10
+      Check "adding asks for which channel, $lang" ([bool]$pick)
+      Start-Sleep -Seconds 1
+      Shoot "add-set-which-channel-$lang-$theme"
+      Press $pick
+      $script:count = 3 + $(if ($set -eq 'Essential') { 4 } else { 5 })
+      Check "the whole set comes at once, $set" (Wait-Widgets -figures) "$((Widgets).Count) of $script:count"
+      Check 'all of it for that channel' (@(Saved | Where-Object { $_.Channels.'demo-1' -eq 'demo-c5' }).Count -eq $script:count - 3)
+      $still = @(Widgets | ForEach-Object { $r = Box $_; "$($r.Left),$($r.Top)" } | Where-Object { $was -contains $_ }).Count
+      Check 'those that were there did not move' ($still -eq 3) "$still of 3"
+      $clashes = @(Clashes)
+      Check 'and none lies over another' ($clashes.Count -eq 0) ($clashes -join '; ')
+      Start-Sleep -Seconds 2
+      Shoot "set-added-page-$lang-$theme"
+      # The examples to add one by one are further down
+      (Control 'WidgetAdd_Latest').SetFocus(); Start-Sleep -Seconds 2
+      Shoot "widgets-page-one-by-one-$lang-$theme"
+      [void][Desk]::PostMessageW((Main-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Seconds 2
+      Shoot "set-added-$lang-$theme"
+    }
+  }
+  $boards.many = ('demo-c1', 'demo-c4', 'demo-c5' | ForEach-Object { $c = $_; 'Channel:Medium', 'Views:Medium', 'Latest:Medium', 'Top:Medium', 'Audience:Medium', 'Subscribers:Small', 'WatchTime:Small', 'Live:Small' | ForEach-Object { "${_}:$c" } }) -join ','
+  Part 'everything for three channels' {
+    Wallpaper 'dark'
+    Start-Studio @{ AUN_DEMO_WIDGET_CHANNELS = '1' } 'many'
+    $up = Wait-Widgets -figures
+    $clashes = @(Clashes)
+    Check "all 24 widgets have a place at $($screen -join 'x'), none over another" ($up -and $clashes.Count -eq 0) "$((Widgets).Count) of $script:count $($clashes -join '; ')"
+    Shoot 'channels-everything-en-dark'
   }
 
   # ---- Behind the other windows, and Show desktop ----
@@ -466,6 +602,20 @@ try {
 
   # ---- Scaling, changed while they are on the desktop ----
  if ($Part -eq 'scaling') {
+  # ---- More than a small screen has room for ----
+  Part 'many widgets on a small screen' {
+    Wallpaper 'dark'
+    $boards.many = ('demo-c1', 'demo-c4', 'demo-c5' | ForEach-Object { $c = $_; 'Channel:Medium', 'Views:Medium', 'Latest:Medium', 'Top:Medium', 'Audience:Medium', 'Subscribers:Small', 'WatchTime:Small', 'Live:Small' | ForEach-Object { "${_}:$c" } }) -join ','
+    Start-Studio @{ AUN_DEMO_WIDGET_CHANNELS = '1'; AUN_TAB = 'widgets'; AUN_WINDOW_SIZE = '1500x980' } 'many' @()
+    [void](Wait-For { (Widgets).Count -gt 0 -and (Main-Windows).Count -gt 0 } 60); Start-Sleep -Seconds 6
+    $clashes = @(Clashes); $shown = (Widgets).Count
+    Check "at $($screen -join 'x') those with a place do not lie over each other" ($shown -ge 9 -and $clashes.Count -eq 0) "$shown of $script:count $($clashes -join '; ')"
+    Check 'the others stay in the list' (@(Saved).Count -eq $script:count) "$(@(Saved).Count)"
+    Check 'and are said to wait for room' (Says 'No room for it on the desktop. It shows when there is.')
+    Shoot 'many-page-en-dark'
+    [void][Desk]::PostMessageW((Main-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Seconds 2
+    Shoot 'many-en-dark'
+  }
   Part 'scaling' {
     Wallpaper 'dark'
     # One medium above the other: what fits a 1920 x 1080 screen at 200%

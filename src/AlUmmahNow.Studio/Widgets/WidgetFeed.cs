@@ -15,10 +15,12 @@ public enum WidgetPauses
 }
 
 /// <summary>
-/// One fetch for all the widgets, through the app's own API clients and its one sign-in. Only the parts that a widget on the
-/// desktop shows are asked for, each at the pace of Settings → Update widgets (<see cref="WidgetPaces.Every"/>), and less and
-/// less often while the server does not answer. An account's figures are dropped the moment it signs out or another one comes;
-/// nothing is written to disk, and figures and titles never reach the log.
+/// One fetch for all the widgets, through the app's own API clients and its one sign-in. Each has its own channel and period;
+/// those with the same ones share one request, and what no widget on the desktop shows is not asked for. Each part comes at the
+/// pace of Settings → Update widgets (<see cref="WidgetPaces.Every"/>), and less and less often while the server does not answer
+/// for it: one channel that fails, or is gone, changes nothing for the others. The requests are spread over time. An account's
+/// figures are dropped the moment it signs out or another one comes; nothing is written to disk, and figures and titles never
+/// reach the log.
 /// </summary>
 public sealed class WidgetFeed : IDisposable
 {
@@ -27,8 +29,14 @@ public sealed class WidgetFeed : IDisposable
     /// <summary>Days of the newest video's chart.</summary>
     public const int VideoDays = 28;
 
+    /// <summary>No more figures than this are renewed each <see cref="Pulse"/>, the longest overdue first; the rest wait for the next.</summary>
+    internal const int Spread = 6;
+
+    /// <summary>Requests on their way at a time: of one channel, so a slow one leaves room for the others, and of all.</summary>
+    internal const int AtATimeOfOne = 2, AtATime = 6;
+
+    internal static readonly TimeSpan Pulse = TimeSpan.FromSeconds(5);
     private static readonly Logger Logger = Log.For("widgets");
-    private static readonly TimeSpan Pulse = TimeSpan.FromSeconds(5);
 
     /// <summary>A second Refresh this soon after a good answer has nothing new to bring.</summary>
     private static readonly TimeSpan Settled = TimeSpan.FromSeconds(10);
@@ -39,20 +47,25 @@ public sealed class WidgetFeed : IDisposable
     private static readonly TimeSpan AirSoon = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan AirLate = TimeSpan.FromHours(2);
 
-    /// <summary>One part's schedule.</summary>
+    /// <summary>What one request brings: a part, of a channel, and of a period where it has one.</summary>
+    private readonly record struct Key(string Channel, WidgetPart Part, AnalyticsRangePreset? Period)
+    {
+        public static Key Of(string channel, WidgetPart part, AnalyticsRangePreset period) => new(channel, part, WidgetPaces.HasPeriod(part) ? period : null);
+    }
+
+    /// <summary>One request's last good answer, and its schedule. What it had is dropped with it: an answer that comes later finds another one in its place.</summary>
     private sealed class Turn
     {
+        public object? Value;
+        public DateTimeOffset? At;
+        public WidgetProblem Problem;
+
         public DateTimeOffset Due = DateTimeOffset.MinValue;
         public int Failures;
-
-        /// <summary>One more each time what it had was dropped: an answer asked for before that is dropped too.</summary>
-        public int Generation;
+        public bool Asking;
 
         /// <summary>When the last good answer came, by the schedule's clock.</summary>
         public DateTimeOffset? Good;
-
-        /// <summary>The server said to wait until then: a refresh by hand waits too.</summary>
-        public DateTimeOffset Held = DateTimeOffset.MinValue;
 
         /// <summary>It waits after a failure, and is not left to the person ("Only when I refresh").</summary>
         public bool Waits => Failures > 0 && Due != DateTimeOffset.MaxValue;
@@ -67,13 +80,19 @@ public sealed class WidgetFeed : IDisposable
     private readonly Func<double> _jitter;
     private readonly object _gate = new();
     private readonly CancellationTokenSource _closed = new();
-    private readonly Dictionary<WidgetPart, Turn> _turns = Enum.GetValues<WidgetPart>().ToDictionary(p => p, _ => new Turn());
+    private readonly Dictionary<Key, Turn> _turns = [];
+    private readonly Dictionary<string, SemaphoreSlim> _lanes = [];
+    private readonly SemaphoreSlim _slots = new(AtATime);
 
     private WidgetIdentity _identity = WidgetIdentity.Starting;
-    private WidgetAsk _ask = new(Array.Empty<WidgetKind>(), null, AnalyticsRangePreset.Days28, WidgetPaces.Default);
-    private WidgetSnapshot _current = new();
+
+    /// <summary>The account's channels when they were last read: a moment without a network takes nothing off the desktop.</summary>
+    private WidgetIdentity? _known;
+    private WidgetAsk _ask = new([], WidgetPaces.Default);
     private WidgetPauses _pauses;
-    private bool _busy;
+
+    /// <summary>The server said to wait until then: everything does, also a refresh by hand.</summary>
+    private DateTimeOffset _held = DateTimeOffset.MinValue;
     private ITimer? _timer;
 
     /// <param name="now">The app's clock, for the days asked for and the times shown; the demo pins it</param>
@@ -97,14 +116,51 @@ public sealed class WidgetFeed : IDisposable
     /// <summary>The server refused the sign-in. On any thread; the app's shell asks the person to sign in again.</summary>
     public event EventHandler? AuthRequired;
 
-    public WidgetSnapshot Current { get { lock (_gate) return _current; } }
-
     public bool Running { get { lock (_gate) return _timer != null; } }
 
     public WidgetPauses Paused { get { lock (_gate) return _pauses; } }
 
-    /// <summary>When a part is asked for next.</summary>
-    internal DateTimeOffset DueOf(WidgetPart part) { lock (_gate) return _turns[part].Due; }
+    /// <summary>The account's sign-in was refused, and it has not signed in again.</summary>
+    public bool Refused { get { lock (_gate) return _turns.Values.Any(t => t.Problem == WidgetProblem.SignedOut); } }
+
+    /// <summary>When a part is asked for next; null when it is not asked for.</summary>
+    internal DateTimeOffset? DueOf(string channel, WidgetPart part, AnalyticsRangePreset period = AnalyticsRangePreset.Days28)
+    {
+        lock (_gate) return _turns.GetValueOrDefault(Key.Of(channel, part, period))?.Due;
+    }
+
+    /// <summary>What a widget draws from.</summary>
+    /// <param name="channelId">The channel chosen for it; null follows Studio</param>
+    public WidgetSnapshot Of(string? channelId, AnalyticsRangePreset period)
+    {
+        lock (_gate)
+        {
+            var problem = _identity.State switch
+            {
+                WidgetSignIn.SignedOut or WidgetSignIn.Expired => WidgetProblem.SignedOut,
+                WidgetSignIn.NoChannel => WidgetProblem.NoChannel,
+                WidgetSignIn.Unreachable when _known == null => WidgetProblem.Offline,
+                _ => WidgetProblem.None,
+            };
+            var channel = problem == WidgetProblem.None ? Find(channelId) : null;
+            if (_known != null && channel == null && problem == WidgetProblem.None) problem = channelId != null ? WidgetProblem.ChannelGone : WidgetProblem.NoChannel;
+            var shown = new WidgetSnapshot { Problem = problem, Expired = _identity.State == WidgetSignIn.Expired, Channel = channel, Range = period };
+            return channel is null ? shown : shown with
+            {
+                Refreshing = Enum.GetValues<WidgetPart>().Any(p => _turns.GetValueOrDefault(Key.Of(channel.Id, p, period)) is { Asking: true }),
+                Period = Piece<WidgetPeriod>(WidgetPart.Period),
+                Before = Piece<WidgetPeriod>(WidgetPart.Before),
+                Top = Piece<WidgetTop>(WidgetPart.Top),
+                Newest = Piece<WidgetNewest>(WidgetPart.Newest),
+                Video = Piece<WidgetVideo>(WidgetPart.Video),
+                Streams = Piece<WidgetStreams>(WidgetPart.Streams),
+                Air = Piece<StudioLiveState>(WidgetPart.Air),
+            };
+
+            WidgetPiece<T> Piece<T>(WidgetPart part) where T : class =>
+                _turns.TryGetValue(Key.Of(channel.Id, part, period), out var turn) ? new WidgetPiece<T>((T?)turn.Value, turn.At, turn.Problem) : WidgetPiece<T>.Waiting;
+        }
+    }
 
     /// <summary>Who is signed in changed, or may have.</summary>
     public void Use(WidgetIdentity identity)
@@ -112,9 +168,14 @@ public sealed class WidgetFeed : IDisposable
         lock (_gate)
         {
             // Another account, or none: nothing of the one before stays, not for a moment
-            if (identity.UserId != _identity.UserId || identity.State is WidgetSignIn.SignedOut or WidgetSignIn.Expired or WidgetSignIn.NoChannel) Drop(Enum.GetValues<WidgetPart>());
-            if (identity.UserId != _identity.UserId) _current = _current with { Channel = null };
+            if (identity.UserId != _identity.UserId || identity.State is WidgetSignIn.SignedOut or WidgetSignIn.Expired or WidgetSignIn.NoChannel)
+            {
+                _turns.Clear();
+                (_known, _held) = (null, DateTimeOffset.MinValue);
+            }
+
             _identity = identity;
+            if (identity.State == WidgetSignIn.Ready) _known = identity;
             Aim();
         }
 
@@ -122,14 +183,13 @@ public sealed class WidgetFeed : IDisposable
         if (Running) _ = TickAsync();
     }
 
-    /// <summary>The widgets on the desktop, their channel, their period or the pace changed.</summary>
+    /// <summary>The widgets on the desktop, a channel or a period of theirs, or the pace changed.</summary>
     public void Want(WidgetAsk ask)
     {
         lock (_gate)
         {
-            if (ask with { Kinds = _ask.Kinds } == _ask && ask.Kinds.ToHashSet().SetEquals(_ask.Kinds)) return;
+            if (ask.Pace == _ask.Pace && ask.Wants.ToHashSet().SetEquals(_ask.Wants)) return;
             var pace = _ask.Pace != ask.Pace;
-            if (_ask.Period != ask.Period) Drop(WidgetPart.Period, WidgetPart.Before, WidgetPart.Top);
             _ask = ask;
             Aim();
             if (pace) Repace();
@@ -165,11 +225,10 @@ public sealed class WidgetFeed : IDisposable
             var before = _pauses;
             _pauses = on ? _pauses | why : _pauses & ~why;
             if (before == _pauses || _pauses != WidgetPauses.None) return Task.CompletedTask;
-            // A wait after a failure ends here: the network is likely to have come back with the computer
-            foreach (var turn in _turns.Values.Where(t => t.Waits)) turn.Due = turn.Held;
         }
 
-        return Running ? TickAsync() : Task.CompletedTask;
+        // A wait after a failure ends here: the network is likely to have come back with the computer
+        return WakeAsync();
     }
 
     /// <summary>The network came back: a wait after a failure ends.</summary>
@@ -177,22 +236,24 @@ public sealed class WidgetFeed : IDisposable
     {
         lock (_gate)
         {
-            foreach (var turn in _turns.Values.Where(t => t.Waits)) turn.Due = turn.Held;
+            foreach (var turn in _turns.Values.Where(t => t.Waits)) turn.Due = DateTimeOffset.MinValue;
         }
 
         return Running ? TickAsync() : Task.CompletedTask;
     }
 
     /// <summary>Asked for by a person: now, whatever the schedule says, except what is seconds old.</summary>
-    public Task RefreshAsync()
+    /// <param name="only">The widget it was asked for on; null is all of them</param>
+    public Task RefreshAsync(WidgetWant? only = null)
     {
         lock (_gate)
         {
             var now = _clock.GetUtcNow();
-            foreach (var turn in _turns.Values)
+            var keys = only is { } one ? KeysOf(one).ToHashSet() : null;
+            foreach (var (key, turn) in _turns)
             {
-                if (turn.Failures == 0 && turn.Good is { } good && now - good < Settled) continue;
-                turn.Due = turn.Held;
+                if (keys?.Contains(key) == false || (turn.Failures == 0 && turn.Good is { } good && now - good < Settled)) continue;
+                turn.Due = DateTimeOffset.MinValue;
                 turn.Failures = 0;
             }
         }
@@ -202,220 +263,151 @@ public sealed class WidgetFeed : IDisposable
 
     // ---- What is asked for ----
 
-    /// <summary>Which channel the figures are of, from who is signed in and what was chosen; a change drops the ones before.</summary>
+    private WidgetChannel? Find(string? channelId) => _known?.Channels.FirstOrDefault(c => c.Id == (channelId ?? _known.OpenChannel));
+
+    /// <summary>What a widget needs. Nothing for a channel that is gone, and nothing that the account may not see.</summary>
+    private IEnumerable<Key> KeysOf(WidgetWant want) => Find(want.ChannelId) is { } channel && channel.Sees(want.Kind)
+        ? WidgetPaces.PartsOf(want.Kind).Select(p => Key.Of(channel.Id, p, want.Period)) : [];
+
+    /// <summary>One turn for each thing that some widget shows. What none shows any more, or may not, is dropped with its figures.</summary>
     private void Aim()
     {
-        var problem = _identity.State switch
-        {
-            WidgetSignIn.SignedOut or WidgetSignIn.Expired => WidgetProblem.SignedOut,
-            WidgetSignIn.NoChannel => WidgetProblem.NoChannel,
-            WidgetSignIn.Unreachable when _current.Channel == null => WidgetProblem.Offline,
-            _ => WidgetProblem.None,
-        };
-        var channel = _current.Channel;
-        if (_identity.State == WidgetSignIn.Ready)
-        {
-            channel = _identity.Channels.FirstOrDefault(c => c.Id == (_ask.ChannelId ?? _identity.OpenChannel));
-            if (channel == null) problem = _ask.ChannelId != null ? WidgetProblem.ChannelGone : WidgetProblem.NoChannel;
-        }
-        else if (problem != WidgetProblem.None || _identity.UserId == null) channel = null;
-
-        if (channel?.Id != _current.Channel?.Id) Drop(Enum.GetValues<WidgetPart>());
-        // What the account may not see any more does not stay on the desktop
-        if (channel is { SeesAnalytics: false }) Drop(WidgetPart.Period, WidgetPart.Before, WidgetPart.Top, WidgetPart.Newest, WidgetPart.Video);
-        if (channel is { SeesLive: false }) Drop(WidgetPart.Streams, WidgetPart.Air);
-        _current = _current with { Problem = problem, Expired = _identity.State == WidgetSignIn.Expired, Channel = channel, Range = _ask.Period };
-    }
-
-    private void Drop(params WidgetPart[] parts)
-    {
-        foreach (var part in parts)
-        {
-            var turn = _turns[part];
-            turn.Generation++;
-            (turn.Due, turn.Failures, turn.Good) = (DateTimeOffset.MinValue, 0, null);
-            _current = part switch
-            {
-                WidgetPart.Period => _current with { Period = WidgetPiece<WidgetPeriod>.Waiting },
-                WidgetPart.Before => _current with { Before = WidgetPiece<WidgetPeriod>.Waiting },
-                WidgetPart.Top => _current with { Top = WidgetPiece<WidgetTop>.Waiting },
-                WidgetPart.Newest => _current with { Newest = WidgetPiece<WidgetNewest>.Waiting },
-                WidgetPart.Video => _current with { Video = WidgetPiece<WidgetVideo>.Waiting },
-                WidgetPart.Streams => _current with { Streams = WidgetPiece<WidgetStreams>.Waiting },
-                _ => _current with { Air = WidgetPiece<StudioLiveState>.Waiting },
-            };
-        }
+        var needed = _ask.Wants.SelectMany(KeysOf).ToHashSet();
+        foreach (var gone in _turns.Keys.Where(k => !needed.Contains(k)).ToList()) _turns.Remove(gone);
+        foreach (var key in needed) _turns.TryAdd(key, new Turn());
+        var channels = needed.Select(k => k.Channel).ToHashSet();
+        foreach (var gone in _lanes.Keys.Where(c => !channels.Contains(c)).ToList()) _lanes.Remove(gone);
     }
 
     /// <summary>Another pace counts from the last good answer, not from now.</summary>
     private void Repace()
     {
-        foreach (var (part, turn) in _turns)
+        foreach (var (key, turn) in _turns)
         {
-            if (turn.Failures > 0) turn.Due = turn.Waits ? turn.Due : turn.Held;
-            else if (turn.Good is { } good) turn.Due = After(part, good);
+            if (turn.Failures > 0) turn.Due = turn.Waits ? turn.Due : DateTimeOffset.MinValue;
+            else if (turn.Good is { } good) turn.Due = After(key, turn, good);
         }
     }
 
-    private DateTimeOffset After(WidgetPart part, DateTimeOffset good) =>
-        WidgetPaces.Every(_ask.Pace, part, _current.Period.Value?.Data.TotalVideos ?? 0) is { } every ? good + every + every * 0.1 * _jitter() : DateTimeOffset.MaxValue;
+    private DateTimeOffset After(Key key, Turn turn, DateTimeOffset good) =>
+        WidgetPaces.Every(_ask.Pace, key.Part, (turn.Value as WidgetPeriod)?.Data.TotalVideos ?? 0) is { } every ? good + every + every * 0.1 * _jitter() : DateTimeOffset.MaxValue;
 
-    private bool Asks(WidgetPart part)
+    private (AnalyticsDateWindow Current, AnalyticsDateWindow? Before) Windows(Key key) => AnalyticsDateWindow.ForPreset(key.Period!.Value, _now(), createdAt: null, zone: _zone);
+
+    /// <summary>It can be asked for: the newest video's figures only once it is known which that is, a stream's state only around its time.</summary>
+    private bool Ready(Key key) => key.Part switch
     {
-        if (_current.Channel is not { } channel || _current.Problem != WidgetProblem.None) return false;
-        if (!(part is WidgetPart.Streams or WidgetPart.Air ? channel.SeesLive : channel.SeesAnalytics)) return false;
-        return _ask.Kinds.Any(k => WidgetPaces.PartsOf(k).Contains(part));
-    }
+        WidgetPart.Video => Value<WidgetNewest>(key.Channel, WidgetPart.Newest)?.Video != null,
+        WidgetPart.Air => Watched(key.Channel) != null,
+        _ => true,
+    };
 
-    private (AnalyticsDateWindow Current, AnalyticsDateWindow? Before) Windows() => AnalyticsDateWindow.ForPreset(_ask.Period, _now(), createdAt: null, zone: _zone);
-
-    internal async Task TickAsync(bool asked = false)
-    {
-        string channel;
-        AnalyticsRangePreset period;
-        List<Task> work;
-        lock (_gate)
-        {
-            if (_busy || _closed.IsCancellationRequested || _identity.State != WidgetSignIn.Ready || _current.Channel is not { } aimed) return;
-            if (_pauses != WidgetPauses.None && !asked) return;
-            var now = _clock.GetUtcNow();
-            var (window, before) = Windows();
-            // Midnight passed: the period is another one. "Only when I refresh" keeps the days it was asked for
-            if (_ask.Pace != WidgetPace.Manual && _current.Period.Value is { } shown && shown.Window.DateTo != window.DateTo)
-                foreach (var part in new[] { WidgetPart.Period, WidgetPart.Before }) if (_turns[part].Failures == 0) _turns[part].Due = DateTimeOffset.MinValue;
-            bool Due(WidgetPart part) => Asks(part) && _turns[part].Due <= now;
-
-            (channel, period) = (aimed.Id, _ask.Period);
-            work = new List<Task>();
-            if (Due(WidgetPart.Period))
-                work.Add(AskAsync(WidgetPart.Period, async ct => new WidgetPeriod(window, await _analytics.GetChannelAnalyticsAsync(channel, window, ct).ConfigureAwait(false)), s => s.Period, (s, p) => s with { Period = p }));
-            if (before != null && Due(WidgetPart.Before))
-                work.Add(AskAsync(WidgetPart.Before, async ct => new WidgetPeriod(before, await _analytics.GetChannelAnalyticsAsync(channel, before, ct).ConfigureAwait(false)), s => s.Before, (s, p) => s with { Before = p }));
-            if (Due(WidgetPart.Top))
-                work.Add(AskAsync(WidgetPart.Top, async ct => new WidgetTop((await _analytics.GetTopContentAsync(channel, window, TopContentSort.Views, null, TopVideos, ct).ConfigureAwait(false)).Items), s => s.Top, (s, p) => s with { Top = p }));
-            if (Due(WidgetPart.Newest) || (Due(WidgetPart.Video) && _current.Newest.Value?.Video != null)) work.Add(LatestAsync(channel, Due(WidgetPart.Newest), Due(WidgetPart.Video)));
-            if (Due(WidgetPart.Streams) || (Due(WidgetPart.Air) && Watched() != null)) work.Add(OnAirAsync(channel, Due(WidgetPart.Streams), Due(WidgetPart.Air)));
-            if (work.Count == 0) return;
-            _busy = true;
-        }
-
-        try
-        {
-            Set(s => s with { Refreshing = true });
-            await Task.WhenAll(work).ConfigureAwait(false);
-        }
-        finally
-        {
-            bool again;
-            lock (_gate)
-            {
-                _busy = false;
-                // Another account, channel or period came meanwhile, and could not ask while this one was
-                again = _current.Channel?.Id != channel || _ask.Period != period;
-            }
-
-            Set(s => s with { Refreshing = false });
-            if (again) await TickAsync(asked).ConfigureAwait(false);
-        }
-    }
-
-    private async Task LatestAsync(string channel, bool newest, bool video)
-    {
-        if (newest)
-        {
-            await AskAsync(WidgetPart.Newest, async ct =>
-            {
-                // The desktop may be seen by others: a private video is not named on it
-                var page = await _content.ListContentAsync(channel, "published", 5, "newest", ct).ConfigureAwait(false);
-                return new WidgetNewest(page.FirstOrDefault(v => v.IsPublic));
-            }, s => s.Newest, (s, p) => s with { Newest = p }).ConfigureAwait(false);
-        }
-
-        DashboardVideo? found;
-        lock (_gate)
-        {
-            if (_current.Channel?.Id != channel || _current.Newest.Value?.Video is not { } known) return;
-            found = known;
-            if (_current.Video.Value is { } had && had.VideoId != known.Id)
-            {
-                Drop(WidgetPart.Video);
-                video = true;
-            }
-
-            if (!video) return;
-        }
-
-        var zone = _zone ?? TimeZoneInfo.Local;
-        var today = TimeZoneInfo.ConvertTime(_now(), zone).Date;
-        var from = today.AddDays(-(VideoDays - 1));
-        if (found.DateCreated is { } made && TimeZoneInfo.ConvertTime(made, zone).Date is var day && day > from) from = day > today ? today : day;
-        var window = new AnalyticsDateWindow(AnalyticsDateWindow.Day(from), AnalyticsDateWindow.Day(today), AnalyticsDateWindow.IanaId(zone));
-        await AskAsync(WidgetPart.Video, async ct => new WidgetVideo(found.Id, await _analytics.GetVideoAnalyticsAsync(channel, found.Id, window, ct).ConfigureAwait(false)),
-            s => s.Video, (s, p) => s with { Video = p }).ConfigureAwait(false);
-    }
+    private T? Value<T>(string channel, WidgetPart part) where T : class => _turns.GetValueOrDefault(new Key(channel, part, null))?.Value as T;
 
     /// <summary>The stream worth looking at closely: on air, or about to be.</summary>
-    private StudioLiveStream? Watched()
+    private StudioLiveStream? Watched(string channel)
     {
-        if (_current.Streams.Value is not { } streams) return null;
+        if (Value<WidgetStreams>(channel, WidgetPart.Streams) is not { } streams) return null;
         if (streams.OnAir != null) return streams.OnAir;
         return streams.Next is { ScheduledStartTime: { } start } next && start - _now() < AirSoon && _now() - start < AirLate ? next : null;
     }
 
-    private async Task OnAirAsync(string channel, bool streams, bool air)
+    internal async Task TickAsync(bool asked = false)
     {
-        if (streams)
-        {
-            await AskAsync(WidgetPart.Streams, async ct =>
-            {
-                var page = await _live.ListLiveStreamsAsync(channel, null, 30, ct).ConfigureAwait(false);
-                var now = _now();
-                return new WidgetStreams(
-                    page.Items.FirstOrDefault(s => s.Status == StudioLiveStatus.Live),
-                    // One that should have begun long ago is not "next"
-                    page.Items.Where(s => s is { Status: StudioLiveStatus.Scheduled, ScheduledStartTime: { } at } && now - at < AirLate).OrderBy(s => s.ScheduledStartTime).FirstOrDefault());
-            }, s => s.Streams, (s, p) => s with { Streams = p }).ConfigureAwait(false);
-        }
-
-        StudioLiveStream? watched;
+        List<Task> work;
         lock (_gate)
         {
-            if (_current.Channel?.Id != channel) return;
-            watched = Watched();
-            if (watched == null || (_current.Air.Value is { } had && had.StreamId != watched.Id))
+            if (_closed.IsCancellationRequested || _identity.State != WidgetSignIn.Ready || (_pauses != WidgetPauses.None && !asked)) return;
+            var now = _clock.GetUtcNow();
+            if (now < _held) return;
+            // Midnight passed: the period is another one. "Only when I refresh" keeps the days it was asked for
+            if (_ask.Pace != WidgetPace.Manual)
+                foreach (var (key, turn) in _turns)
+                    if (key.Part == WidgetPart.Period && turn.Value is WidgetPeriod shown && shown.Window.DateTo != Windows(key).Current.DateTo)
+                        foreach (var part in new[] { turn, _turns.GetValueOrDefault(key with { Part = WidgetPart.Before }) })
+                            if (part is { Failures: 0 }) part.Due = DateTimeOffset.MinValue;
+
+            var due = _turns.Where(t => !t.Value.Asking && t.Value.Due <= now && Ready(t.Key)).ToList();
+            // A widget with nothing to show does not wait; what it is compared with comes last
+            var first = due.Where(t => t.Value is { Value: null, Failures: 0 }).OrderBy(t => t.Key.Part == WidgetPart.Before);
+            var again = due.Where(t => t.Value is not { Value: null, Failures: 0 }).OrderBy(t => t.Value.Good ?? DateTimeOffset.MinValue).Take(asked ? int.MaxValue : Spread);
+            work = first.Concat(again).Select(t => Start(t.Key, t.Value)).ToList();
+        }
+
+        if (work.Count == 0) return;
+        Told();
+        await Task.WhenAll(work).ConfigureAwait(false);
+    }
+
+    /// <summary>Under the lock.</summary>
+    private Task Start(Key key, Turn turn)
+    {
+        turn.Asking = true;
+        if (!_lanes.TryGetValue(key.Channel, out var lane)) _lanes[key.Channel] = lane = new SemaphoreSlim(AtATimeOfOne);
+        return RunAsync(key, turn, lane);
+    }
+
+    private async Task RunAsync(Key key, Turn turn, SemaphoreSlim lane)
+    {
+        // Never on the caller's thread, which may be the window's and holds the lock
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        try
+        {
+            await lane.WaitAsync(_closed.Token).ConfigureAwait(false);
+            try
             {
-                Drop(WidgetPart.Air);
-                air = true;
+                await _slots.WaitAsync(_closed.Token).ConfigureAwait(false);
+                try
+                {
+                    await AskAsync(key, turn).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _slots.Release();
+                }
             }
-
-            if (watched == null || !air) return;
+            finally
+            {
+                lane.Release();
+            }
+        }
+        catch (OperationCanceledException) when (_closed.IsCancellationRequested)
+        {
+            return;
         }
 
-        await AskAsync(WidgetPart.Air, async ct =>
-        {
-            var state = await _live.GetLiveStateAsync(watched.Id, channel, ct).ConfigureAwait(false);
-            // Named by the stream it was asked of: what tells one stream's state from another's
-            state.StreamId = watched.Id;
-            return state;
-        }, s => s.Air, (s, p) => s with { Air = p }).ConfigureAwait(false);
+        // What this answer led to, when nothing is shown of it yet: the newest video's figures, the state of the stream on air
+        Task? next = null;
         lock (_gate)
         {
-            // It began or ended: the list is read again, once, to say what comes now
-            if (_current.Air.Value is { } state && state.StreamId == watched.Id && state.Status != watched.Status && _turns[WidgetPart.Streams].Failures == 0) _turns[WidgetPart.Streams].Due = DateTimeOffset.MinValue;
+            var then = key.Part switch { WidgetPart.Newest => WidgetPart.Video, WidgetPart.Streams => WidgetPart.Air, _ => (WidgetPart?)null };
+            if (then is { } part && turn.Problem == WidgetProblem.None && key with { Part = part } is var led && _turns.TryGetValue(led, out var waiting) && waiting is { Asking: false, Value: null } && waiting.Due <= _clock.GetUtcNow() && Ready(led))
+                next = Start(led, waiting);
         }
+
+        if (next != null) await next.ConfigureAwait(false);
     }
 
     // ---- One request ----
 
-    private async Task AskAsync<T>(WidgetPart part, Func<CancellationToken, Task<T>> ask, Func<WidgetSnapshot, WidgetPiece<T>> read, Func<WidgetSnapshot, WidgetPiece<T>, WidgetSnapshot> put) where T : class
+    private async Task AskAsync(Key key, Turn turn)
     {
-        int generation;
-        lock (_gate) generation = _turns[part].Generation;
-        T? value = null;
+        Func<CancellationToken, Task<object>>? ask;
+        StudioLiveStream? watched = null;
+        lock (_gate)
+        {
+            // It waited for its turn: the widget may be gone by now, or the server have asked for quiet
+            ask = Holds(key, turn) && _clock.GetUtcNow() >= _held ? Request(key, out watched) : null;
+            if (ask is null)
+            {
+                turn.Asking = false;
+                return;
+            }
+        }
+
+        object? value = null;
         var problem = WidgetProblem.None;
         TimeSpan? asked = null;
-        // Never on the caller's thread, which may be the window's or hold the lock
-        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         try
         {
             value = await ask(_closed.Token).ConfigureAwait(false);
@@ -436,46 +428,48 @@ public sealed class WidgetFeed : IDisposable
         {
             problem = ex.IsNetwork ? WidgetProblem.Offline
                 : ex.HidesFeature || ex.Status == 403 ? WidgetProblem.NoAccess
-                : ex.Status == 404 && part is WidgetPart.Period or WidgetPart.Before ? WidgetProblem.ChannelGone
+                : ex.Status == 404 && key.Part is WidgetPart.Period or WidgetPart.Before ? WidgetProblem.ChannelGone
                 : WidgetProblem.Failed;
         }
 #pragma warning disable CA1031 // Whatever it was, the widgets keep their figures and ask again later.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            Logger.Warn($"{part} could not be read: {ex.GetType().Name}");
+            Logger.Warn($"{key.Part} could not be read: {ex.GetType().Name}");
             problem = ex is HttpRequestException or OperationCanceledException ? WidgetProblem.Offline : WidgetProblem.Failed;
         }
 
-        if (problem != WidgetProblem.None) Logger.Info($"{part}: {problem}");
+        if (problem != WidgetProblem.None) Logger.Info($"{key.Part}: {problem}");
         lock (_gate)
         {
-            var turn = _turns[part];
-            if (generation != turn.Generation) return;
+            turn.Asking = false;
             var now = _clock.GetUtcNow();
-            var had = read(_current);
+            if (asked is { } least)
+            {
+                if (least > TimeSpan.FromHours(1)) least = TimeSpan.FromHours(1);
+                asked = least;
+                if (now + least > _held) _held = now + least;
+            }
+
+            if (!Holds(key, turn)) return;
             if (problem == WidgetProblem.None)
             {
-                _current = put(_current, new WidgetPiece<T>(value, _now(), WidgetProblem.None));
+                (turn.Value, turn.At, turn.Problem) = (value, _now(), WidgetProblem.None);
                 (turn.Failures, turn.Good) = (0, now);
-                turn.Due = After(part, now);
+                turn.Due = After(key, turn, now);
+                Follow(key, turn, watched);
             }
             else
             {
                 // What the account may not see any more does not stay on the desktop
                 var keep = problem is WidgetProblem.Offline or WidgetProblem.Failed;
-                _current = put(_current, new WidgetPiece<T>(keep ? had.Value : null, keep ? had.At : null, problem));
+                if (!keep) (turn.Value, turn.At) = (null, null);
+                turn.Problem = problem;
                 var wait = keep ? Waits[Math.Min(turn.Failures, Waits.Length - 1)] : Waits[^1];
-                if (asked is { } least)
-                {
-                    if (least > TimeSpan.FromHours(1)) least = TimeSpan.FromHours(1);
-                    if (least > wait) wait = least;
-                    turn.Held = now + least;
-                }
-
+                if (asked > wait) wait = asked.Value;
                 turn.Failures++;
                 // "Only when I refresh": with figures to show, the person asks again, not the clock
-                turn.Due = _ask.Pace == WidgetPace.Manual && keep && had.Value != null ? DateTimeOffset.MaxValue : now + wait + wait * 0.1 * _jitter();
+                turn.Due = _ask.Pace == WidgetPace.Manual && keep && turn.Value != null ? DateTimeOffset.MaxValue : now + wait + wait * 0.1 * _jitter();
             }
         }
 
@@ -483,16 +477,83 @@ public sealed class WidgetFeed : IDisposable
         if (problem == WidgetProblem.SignedOut) AuthRequired?.Invoke(this, EventArgs.Empty);
     }
 
-    private void Set(Func<WidgetSnapshot, WidgetSnapshot> change)
+    private bool Holds(Key key, Turn turn) => ReferenceEquals(_turns.GetValueOrDefault(key), turn);
+
+    /// <summary>What one answer says of another: another newest video or stream has none of the figures of the one before.</summary>
+    private void Follow(Key key, Turn turn, StudioLiveStream? watched)
     {
-        lock (_gate)
+        void Anew(WidgetPart part)
         {
-            var next = change(_current);
-            if (next == _current) return;
-            _current = next;
+            var other = key with { Part = part };
+            if (_turns.ContainsKey(other)) _turns[other] = new Turn();
         }
 
-        Told();
+        switch (turn.Value)
+        {
+            case WidgetNewest newest when Value<WidgetVideo>(key.Channel, WidgetPart.Video) is { } had && had.VideoId != newest.Video?.Id:
+                Anew(WidgetPart.Video);
+                break;
+            case WidgetStreams when Value<StudioLiveState>(key.Channel, WidgetPart.Air) is { } had && had.StreamId != Watched(key.Channel)?.Id:
+                Anew(WidgetPart.Air);
+                break;
+            // It began or ended: the list is read again, once, to say what comes now
+            case StudioLiveState state when state.Status != watched?.Status && _turns.GetValueOrDefault(key with { Part = WidgetPart.Streams }) is { Failures: 0 } streams:
+                streams.Due = DateTimeOffset.MinValue;
+                break;
+        }
+    }
+
+    /// <summary>Under the lock; the request itself is sent outside it. Null when there is nothing to ask for any more.</summary>
+    private Func<CancellationToken, Task<object>>? Request(Key key, out StudioLiveStream? watched)
+    {
+        var channel = key.Channel;
+        watched = null;
+        switch (key.Part)
+        {
+            case WidgetPart.Period or WidgetPart.Before:
+                var (current, before) = Windows(key);
+                if ((key.Part == WidgetPart.Period ? current : before) is not { } days) return null;
+                return async ct => new WidgetPeriod(days, await _analytics.GetChannelAnalyticsAsync(channel, days, ct).ConfigureAwait(false));
+            case WidgetPart.Top:
+                var window = Windows(key).Current;
+                return async ct => new WidgetTop((await _analytics.GetTopContentAsync(channel, window, TopContentSort.Views, null, TopVideos, ct).ConfigureAwait(false)).Items);
+            case WidgetPart.Newest:
+                // The desktop may be seen by others: a private video is not named on it
+                return async ct => new WidgetNewest((await _content.ListContentAsync(channel, "published", 5, "newest", ct).ConfigureAwait(false)).FirstOrDefault(v => v.IsPublic));
+            case WidgetPart.Video:
+                if (Value<WidgetNewest>(channel, WidgetPart.Newest)?.Video is not { } video) return null;
+                var chart = VideoWindow(video);
+                return async ct => new WidgetVideo(video.Id, await _analytics.GetVideoAnalyticsAsync(channel, video.Id, chart, ct).ConfigureAwait(false));
+            case WidgetPart.Streams:
+                return async ct =>
+                {
+                    var page = await _live.ListLiveStreamsAsync(channel, null, 30, ct).ConfigureAwait(false);
+                    var now = _now();
+                    return new WidgetStreams(
+                        page.Items.FirstOrDefault(s => s.Status == StudioLiveStatus.Live),
+                        // One that should have begun long ago is not "next"
+                        page.Items.Where(s => s is { Status: StudioLiveStatus.Scheduled, ScheduledStartTime: { } at } && now - at < AirLate).OrderBy(s => s.ScheduledStartTime).FirstOrDefault());
+                };
+            default:
+                if (Watched(channel) is not { } stream) return null;
+                watched = stream;
+                return async ct =>
+                {
+                    var state = await _live.GetLiveStateAsync(stream.Id, channel, ct).ConfigureAwait(false);
+                    // Named by the stream it was asked of: what tells one stream's state from another's
+                    state.StreamId = stream.Id;
+                    return state;
+                };
+        }
+    }
+
+    private AnalyticsDateWindow VideoWindow(DashboardVideo video)
+    {
+        var zone = _zone ?? TimeZoneInfo.Local;
+        var today = TimeZoneInfo.ConvertTime(_now(), zone).Date;
+        var from = today.AddDays(-(VideoDays - 1));
+        if (video.DateCreated is { } made && TimeZoneInfo.ConvertTime(made, zone).Date is var day && day > from) from = day > today ? today : day;
+        return new AnalyticsDateWindow(AnalyticsDateWindow.Day(from), AnalyticsDateWindow.Day(today), AnalyticsDateWindow.IanaId(zone));
     }
 
     private void Told() => Changed?.Invoke(this, EventArgs.Empty);

@@ -98,6 +98,7 @@ public sealed class DemoTransport : IApiTransport
         };
 
     private readonly bool _noChannels;
+    private readonly bool _moreChannels;
 
     /// <param name="featuresOff">
     /// Features answered as off (CI and screenshots: <c>AUN_DEMO_FEATURES_OFF=upload,analytics</c>): a
@@ -113,11 +114,13 @@ public sealed class DemoTransport : IApiTransport
     /// <see cref="DemoClock.Today"/> (<c>AUN_DEMO_TODAY</c> when CI pins it, else the real day).
     /// </param>
     /// <param name="withDeleted">Review frames: the channel has deleted videos, two to restore and one queued for good.</param>
+    /// <param name="moreChannels">Review frames of the desktop widgets: three channels whose figures the account sees (DemoWidgets).</param>
     /// <param name="withAvatars">Review frames: the channels and accounts have a picture, the first title card.</param>
     /// <param name="owner">CI: the owner's production shape (<see cref="DemoOwnerChannel"/>): a super admin on Unlimited, 73 videos.</param>
-    public DemoTransport(IEnumerable<string>? featuresOff = null, string? thumbnailFolder = null, string language = "ar", DateTime? today = null, bool withDeleted = false, bool withAvatars = false, bool owner = false, bool noChannels = false)
+    public DemoTransport(IEnumerable<string>? featuresOff = null, string? thumbnailFolder = null, string language = "ar", DateTime? today = null, bool withDeleted = false, bool withAvatars = false, bool owner = false, bool noChannels = false, bool moreChannels = false)
     {
         _noChannels = noChannels;
+        _moreChannels = moreChannels;
         _today = (today ?? DemoClock.Today).Date;
         _off = new HashSet<string>(featuresOff ?? Array.Empty<string>(), StringComparer.Ordinal);
         _thumbs = thumbnailFolder;
@@ -320,6 +323,17 @@ public sealed class DemoTransport : IApiTransport
             // "No channel yet" (scene nochannel): an account that owns and helps run no channel.
             case "get_ChannelAccessList" when _noChannels:
                 return Json(new { success = true, data = Array.Empty<object>() });
+            case "get_ChannelAccessList" when _moreChannels:
+                return Json(new
+                {
+                    success = true,
+                    data = new object[]
+                    {
+                        new { id = "demo-c1", userId = "demo-1", name = DemoAccounts.PrimaryName(_language), handle = "alnoor", avatarUrl = DemoWidgets.LogoOf("demo-c1", _thumbs), isMain = true, role = "owner", capabilities = Array.Empty<string>() },
+                        new { id = DemoWidgets.Second, userId = "demo-1", name = DemoWidgets.NameOf(DemoWidgets.Second, _language), handle = "familyweekly", avatarUrl = (string?)null, isMain = false, role = "owner", capabilities = Array.Empty<string>() },
+                        new { id = DemoWidgets.Third, userId = "demo-9", name = DemoWidgets.NameOf(DemoWidgets.Third, _language), handle = "communityvoices", avatarUrl = DemoWidgets.LogoOf(DemoWidgets.Third, _thumbs), isMain = false, role = "editor", capabilities = new[] { "analytics.view", "live.manage", "video.edit" } },
+                    },
+                });
             case "get_ChannelAccessList":
                 return Json(new
                 {
