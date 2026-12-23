@@ -113,6 +113,16 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
             },
             new StudioLiveStream
             {
+                Id = "demo-live-5",
+                ChannelId = DemoWidgets.Second,
+                Title = ar ? "حديث الأسرة: أسئلة الآباء والأمهات" : "Family talk: questions from parents",
+                Status = StudioLiveStatus.Scheduled,
+                Kind = StudioLiveKind.Live,
+                DateCreated = AlUmmahNow.App.Demo.DemoClock.Now.AddDays(-1),
+                ScheduledStartTime = AlUmmahNow.App.Demo.DemoClock.Now.AddDays(2).AddHours(6),
+            },
+            new StudioLiveStream
+            {
                 Id = "demo-live-3",
                 ChannelId = "demo-c3",
                 Title = ar ? "حلقة الأسبوع المباشرة" : "This week's halaqa, live",

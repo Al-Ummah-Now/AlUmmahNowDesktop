@@ -91,12 +91,12 @@ public class WidgetDrawingTests
         var now = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
         var snapshots = new[] { WidgetSample.Snapshot(l, CoreBridge.Studio.AnalyticsRangePreset.Days28, now, TimeZoneInfo.Utc) }
             .Concat(Enum.GetValues<WidgetProblem>().Where(p => p != WidgetProblem.None).Select(p => new WidgetSnapshot { Problem = p })).ToList();
-        foreach (var snapshot in snapshots)
+        foreach (var (snapshot, several) in snapshots.SelectMany(s => new[] { (s, false), (s, true) }))
             foreach (var kind in Enum.GetValues<WidgetKind>())
                 foreach (var size in WidgetBoard.SizesOf(kind))
                 {
                     var (width, height) = WidgetPlacer.SizeOf(size);
-                    var targets = WidgetPainter.Targets(WidgetFaces.Of(kind, size, snapshot, l, now), tools: true);
+                    var targets = WidgetPainter.Targets(WidgetFaces.Of(kind, size, snapshot, l, now, several: several), tools: true);
                     Assert.True(targets.Count >= 3);
                     for (var i = 0; i < targets.Count; i++)
                     {

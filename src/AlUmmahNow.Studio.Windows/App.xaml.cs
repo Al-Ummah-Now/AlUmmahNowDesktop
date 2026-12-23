@@ -199,7 +199,7 @@ public sealed partial class App : Application
         if (demo)
         {
             notificationClientFor = _ => new DemoNotifications(localizer.Language, scene, DemoHooks.FeaturesOff);
-            var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar", owner: DemoHooks.DemoChannel == "owner", noChannels: scene == "nochannel");
+            var canned = new DemoTransport(DemoTransport.FeaturesOff(DemoHooks.FeaturesOff), DemoHooks.Thumbs, localizer.Language, withDeleted: scene.StartsWith("deleted", StringComparison.Ordinal), withAvatars: scene == "avatar", owner: DemoHooks.DemoChannel == "owner", noChannels: scene == "nochannel", moreChannels: DemoHooks.WidgetChannels);
             transport = canned;
             accounts = new DemoAccounts(localizer.Language, canned.Avatar);
             uploadServiceFor = account => new SimulatedUploadService(account, TimeSpan.FromMilliseconds(250));
@@ -655,6 +655,7 @@ public sealed partial class App : Application
 #if DEMO_HOOKS
             Stage = DemoWidgets.Of(DemoHooks.WidgetState),
 #endif
+            Room = WidgetService.Room,
         };
         var isDark = RequestedTheme == ApplicationTheme.Dark;
         var widgetsPage = new WidgetsPage(localizer, widgetCenter, isDark, demo, demo ? () => DemoClock.Now : () => DateTimeOffset.Now, demo ? TimeZoneInfo.Utc : null, () => window.ShowPage(StudioPages.Settings));

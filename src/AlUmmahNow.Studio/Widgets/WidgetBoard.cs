@@ -37,13 +37,32 @@ public sealed class WidgetSpot
     public double Y { get; set; }
 }
 
+/// <summary>One widget. There may be several of a kind: each has its own channel, size, period and place.</summary>
 public sealed class WidgetEntry
 {
+    /// <summary>Its own name, for as long as it is on the desktop</summary>
+    public string Id { get; set; } = NewId();
     public WidgetKind Kind { get; set; }
     public WidgetSize Size { get; set; } = WidgetSize.Medium;
+    public AnalyticsRangePreset Period { get; set; } = AnalyticsRangePreset.Days28;
+
+    /// <summary>The channel each account chose for it (user id → channel id). None: the one open in Studio.</summary>
+    public Dictionary<string, string> Channels { get; set; } = [];
 
     /// <summary>Null until it was first placed: it takes the next free place.</summary>
     public WidgetSpot? Spot { get; set; }
+
+    public string? ChannelOf(string? user) => user is not null && Channels.TryGetValue(user, out var channel) ? channel : null;
+
+    internal static string NewId() => Guid.NewGuid().ToString("N")[..12];
+}
+
+/// <summary>A set to add for a channel in one action.</summary>
+public enum WidgetSet
+{
+    Essential,
+    Analytics,
+    Everything,
 }
 
 /// <summary>
@@ -66,10 +85,9 @@ public sealed class WidgetBoard
 
     public List<WidgetEntry> Widgets { get; set; } = [];
 
-    /// <summary>The channel each account chose (user id → channel id). None: the one open in Studio.</summary>
-    public Dictionary<string, string> Channels { get; set; } = [];
-
-    public AnalyticsRangePreset Period { get; set; } = AnalyticsRangePreset.Days28;
+    /// <summary>Before each widget had its own channel and period, all of them had these. Only read: <see cref="Load"/> hands them to the widgets.</summary>
+    [JsonPropertyName("Channels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, string>? OldChannels { get; set; }
+    [JsonPropertyName("Period"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public AnalyticsRangePreset? OldPeriod { get; set; }
 
     /// <summary>Put away for now, from the tray: they stay chosen.</summary>
     public bool Hidden { get; set; }
@@ -91,7 +109,52 @@ public sealed class WidgetBoard
 
     [JsonIgnore] public bool PassesClicks => Locked && ClickThrough;
 
-    public WidgetEntry? Find(WidgetKind kind) => Widgets.Find(w => w.Kind == kind);
+    public WidgetEntry? Find(string id) => Widgets.Find(w => w.Id == id);
+
+    /// <summary>
+    /// The widgets an account sees. One placed for another account's channel shows the channel open in Studio here; when that
+    /// would only repeat one that is there already, it stays away until its account is back.
+    /// </summary>
+    /// <param name="user">Null while nobody is signed in: all of them, to say so</param>
+    public IReadOnlyList<WidgetEntry> SeenBy(string? user)
+    {
+        if (user is null) return Widgets;
+        var follow = Widgets.Where(w => w.ChannelOf(user) is null).ToList();
+        // One that was never tied to a channel is the one to keep
+        var kept = follow.OrderBy(w => w.Channels.Count > 0).DistinctBy(w => (w.Kind, w.Period)).ToHashSet();
+        return Widgets.Where(w => w.Channels.Count == 0 || w.ChannelOf(user) is not null || kept.Contains(w)).ToList();
+    }
+
+    /// <summary>
+    /// An account left this computer, and its channels with it. A widget it had tied to one follows Studio from then on, unless
+    /// that would only repeat another. True when there was anything of it.
+    /// </summary>
+    public bool Forget(string user)
+    {
+        var left = Widgets.Where(w => w.Channels.Remove(user) && w.Channels.Count == 0).ToHashSet();
+        if (left.Count == 0) return false;
+        var kept = Widgets.Where(w => w.Channels.Count == 0).OrderBy(left.Contains).DistinctBy(w => (w.Kind, w.Period)).ToHashSet();
+        Widgets.RemoveAll(w => left.Contains(w) && !kept.Contains(w));
+        return true;
+    }
+
+    /// <summary>What a set has, in the order it is laid out: small ones stand side by side.</summary>
+    public static IReadOnlyList<(WidgetKind Kind, WidgetSize Size)> PartsOf(WidgetSet set) => set switch
+    {
+        WidgetSet.Essential => [(WidgetKind.Channel, WidgetSize.Medium), (WidgetKind.Latest, WidgetSize.Medium), (WidgetKind.Subscribers, WidgetSize.Small), (WidgetKind.Live, WidgetSize.Small)],
+        WidgetSet.Analytics =>
+        [
+            (WidgetKind.Views, WidgetSize.Medium), (WidgetKind.Subscribers, WidgetSize.Small), (WidgetKind.WatchTime, WidgetSize.Small), (WidgetKind.Top, WidgetSize.Medium), (WidgetKind.Audience, WidgetSize.Medium),
+        ],
+        _ =>
+        [
+            (WidgetKind.Channel, WidgetSize.Medium), (WidgetKind.Views, WidgetSize.Medium), (WidgetKind.Subscribers, WidgetSize.Small), (WidgetKind.WatchTime, WidgetSize.Small),
+            (WidgetKind.Latest, WidgetSize.Medium), (WidgetKind.Top, WidgetSize.Medium), (WidgetKind.Live, WidgetSize.Medium), (WidgetKind.Audience, WidgetSize.Medium),
+        ],
+    };
+
+    /// <summary>What the period changes. The latest video and the live stream have their own times.</summary>
+    public static bool HasPeriod(WidgetKind kind) => kind is not (WidgetKind.Latest or WidgetKind.Live);
 
     /// <summary>The sizes a widget has something to say in.</summary>
     public static IReadOnlyList<WidgetSize> SizesOf(WidgetKind kind) => kind switch
@@ -108,15 +171,20 @@ public sealed class WidgetBoard
         {
             if (!File.Exists(path)) return new WidgetBoard();
             var board = JsonSerializer.Deserialize<WidgetBoard>(File.ReadAllText(path), Json) ?? new WidgetBoard();
-            board.Widgets = (board.Widgets ?? []).Where(w => w is not null && Enum.IsDefined(w.Kind)).DistinctBy(w => w.Kind).ToList();
+            board.Widgets = (board.Widgets ?? []).Where(w => w is not null && Enum.IsDefined(w.Kind)).ToList();
+            var ids = new HashSet<string>();
             foreach (var widget in board.Widgets)
             {
+                widget.Channels = (widget.Channels ?? []).Where(c => !string.IsNullOrEmpty(c.Value)).ToDictionary();
+                foreach (var (user, channel) in board.OldChannels ?? []) if (!string.IsNullOrEmpty(channel)) widget.Channels.TryAdd(user, channel);
+                if (board.OldPeriod is { } period) widget.Period = period;
+                if (!Periods.Contains(widget.Period)) widget.Period = AnalyticsRangePreset.Days28;
+                if (string.IsNullOrEmpty(widget.Id) || !ids.Add(widget.Id)) ids.Add(widget.Id = WidgetEntry.NewId());
                 if (!SizesOf(widget.Kind).Contains(widget.Size)) widget.Size = WidgetSize.Medium;
                 if (widget.Spot is { } spot && !(double.IsFinite(spot.X) && double.IsFinite(spot.Y))) widget.Spot = null;
             }
 
-            board.Channels ??= [];
-            if (!Periods.Contains(board.Period)) board.Period = AnalyticsRangePreset.Days28;
+            (board.OldChannels, board.OldPeriod) = (null, null);
             board.Opacity = Math.Clamp(board.Opacity, LeastOpacity, 100);
             return board;
         }

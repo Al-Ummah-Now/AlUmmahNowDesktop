@@ -31,11 +31,16 @@ public sealed class WidgetFrames : IDisposable
         var live = new DemoStudioServices(language);
         if (onAir) live.SimulateEncoderOnAir(since: Now.AddMinutes(-42));
         using var feed = new WidgetFeed(new DemoStudioAnalytics(language: language, today: Now.Date, thumbnailFolder: Thumbs), new DemoStudioDashboard(language, empty, Now, Thumbs), live, () => Now, TimeZoneInfo.Utc);
-        feed.Want(new WidgetAsk(Enum.GetValues<WidgetKind>(), channel, period, WidgetPaces.Default));
-        feed.Use(new WidgetIdentity(WidgetSignIn.Ready, "demo", [new("demo-c1", language == "ar" ? "قناة النور" : "Noor Channel", true, true), new("demo-c2", "Masjid Media Team", true, true)], "demo-c1"));
+        feed.Want(new WidgetAsk(Enum.GetValues<WidgetKind>().Select(k => new WidgetWant(k, channel, period)).ToList(), WidgetPaces.Default));
+        feed.Use(new WidgetIdentity(WidgetSignIn.Ready, "demo", [
+            new("demo-c1", language == "ar" ? "قناة النور" : "Noor Channel", true, true, DemoLogo("demo-c1")), new("demo-c2", "Masjid Media Team", true, true),
+            new(DemoWidgets.Second, DemoWidgets.NameOf(DemoWidgets.Second, language), true, true), new(DemoWidgets.Third, DemoWidgets.NameOf(DemoWidgets.Third, language), true, true, DemoLogo(DemoWidgets.Third)),
+        ], "demo-c1"));
         await feed.TickAsync();
-        return feed.Current;
+        return feed.Of(channel, period);
     }
+
+    private static Uri DemoLogo(string channel) => new(DemoWidgets.LogoOf(channel, Thumbs)!);
 
     private static string Thumbs
     {
@@ -77,6 +82,48 @@ public sealed class WidgetFrames : IDisposable
         {
             for (var i = 0; i < 200 && _pictures.Get(uri) is null; i++) await Task.Delay(20);
             Assert.NotNull(_pictures.Get(uri));
+        }
+    }
+
+    /// <summary>With several channels every widget says whose numbers it has, in its picture and to a screen reader.</summary>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    public async Task Several_channels_side_by_side(string language)
+    {
+        var l = new Localizer(language);
+        string[] channels = ["demo-c1", DemoWidgets.Second, DemoWidgets.Third];
+        var each = new List<WidgetSnapshot>();
+        foreach (var channel in channels) each.Add(await Demo(language, channel: channel));
+        Assert.Equal(3, each.Select(e => AlUmmahNow.Studio.Analytics.AnalyticsPeriodTotals.Sum(e.Period.Value!.Data.Daily).Views).Distinct().Count());
+        foreach (var uri in each.SelectMany(e => e.Top.Value!.Items.Select(i => i.ThumbnailUrl).Append(e.Newest.Value!.Video!.ThumbnailUrl)).OfType<string>().Select(u => new Uri(u)).Concat(each.Select(e => e.Channel!.Picture).OfType<Uri>()).Distinct())
+            for (var i = 0; i < 200 && _pictures.Get(uri) is null; i++) await Task.Delay(20);
+
+        WidgetFace Of(WidgetKind kind, WidgetSize size, WidgetSnapshot snapshot) => WidgetFaces.Of(kind, size, snapshot, l, Now, TimeZoneInfo.Utc, several: true);
+        foreach (var dark in new[] { true, false })
+        {
+            var look = new WidgetLook(dark, WidgetBoard.DefaultOpacity / 100f);
+            foreach (var size in Enum.GetValues<WidgetSize>())
+            {
+                var faces = Enum.GetValues<WidgetKind>().Where(k => WidgetBoard.SizesOf(k).Contains(size)).SelectMany(k => each.Select(e => Of(k, size, e))).ToList();
+                Assert.All(faces, f => Assert.Contains(each.Single(e => f.Spoken.Contains(e.Channel!.Name, StringComparison.Ordinal)).Channel!.Name, f.Spoken, StringComparison.Ordinal));
+                Write(faces.Select(f => (f, look)).ToList(), 3, dark, $"channels-{size}-{language}-{(dark ? "dark" : "light")}");
+            }
+
+            (WidgetFace, WidgetLook)[] odd =
+            [
+                (Of(WidgetKind.Views, WidgetSize.Medium, each[2]), look with { Tools = true, Hot = 1 }), (Of(WidgetKind.Views, WidgetSize.Medium, new WidgetSnapshot { Problem = WidgetProblem.ChannelGone }), look),
+                (Of(WidgetKind.Top, WidgetSize.Medium, new WidgetSnapshot { Channel = each[0].Channel }), look), (Of(WidgetKind.Latest, WidgetSize.Medium, new WidgetSnapshot { Channel = each[1].Channel }), look),
+                (Of(WidgetKind.Subscribers, WidgetSize.Medium, new WidgetSnapshot { Channel = each[1].Channel, Period = WidgetPiece<WidgetPeriod>.Waiting with { Problem = WidgetProblem.Failed } }), look),
+                (Of(WidgetKind.Live, WidgetSize.Medium, each[2]), look),
+            ];
+            Write(odd, 2, dark, $"channels-states-medium-{language}-{(dark ? "dark" : "light")}");
+            Write([
+                (Of(WidgetKind.Views, WidgetSize.Small, each[2]), look with { Tools = true, Hot = 1 }), (Of(WidgetKind.Views, WidgetSize.Small, new WidgetSnapshot { Problem = WidgetProblem.ChannelGone }), look),
+                (Of(WidgetKind.Subscribers, WidgetSize.Small, new WidgetSnapshot { Channel = each[2].Channel }), look), (Of(WidgetKind.Live, WidgetSize.Small, each[2]), look),
+                (Of(WidgetKind.WatchTime, WidgetSize.Small, new WidgetSnapshot { Channel = each[1].Channel! with { SeesAnalytics = false } }), look),
+                (Of(WidgetKind.Channel, WidgetSize.Small, each[1] with { Period = each[1].Period with { Problem = WidgetProblem.Offline, At = Now.AddHours(-3) } }), look),
+            ], 3, dark, $"channels-states-small-{language}-{(dark ? "dark" : "light")}");
         }
     }
 

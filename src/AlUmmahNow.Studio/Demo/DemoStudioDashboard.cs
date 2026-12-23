@@ -41,6 +41,17 @@ public sealed class DemoStudioDashboard : IStudioDashboardApi
         if (_empty || channelId == "demo-c2")
             return Task.FromResult<IReadOnlyList<DashboardVideo>>(Array.Empty<DashboardVideo>());
         var ar = _language == "ar";
+        if (DemoWidgets.VideosOf(channelId) is { } own)
+            return Task.FromResult<IReadOnlyList<DashboardVideo>>(status != "published" ? [] : own.Take(limit).Select((i, at) => new DashboardVideo
+            {
+                Id = "demo-v" + (i + 1),
+                Title = DemoTransport.VideoTitles[i],
+                TitleLocalized = new Dictionary<string, string> { ["en"] = DemoTransport.VideoTitlesIn("en")[i], ["ar"] = DemoTransport.VideoTitlesIn("ar")[i] },
+                StudioStatus = "published",
+                ThumbnailUrl = DemoStudioAnalytics.Thumbnail(_thumbnails, i, _language),
+                DateCreated = _now.AddDays(-4 - 5 * at),
+                IsPublic = true,
+            }).ToList());
         var items = status switch
         {
             "processing" => new List<DashboardVideo>

@@ -54,6 +54,50 @@ public class WidgetFacesTests
     }
 
     [Fact]
+    public async Task The_scale_ends_at_the_busiest_day_of_both_periods()
+    {
+        var l = new Localizer("en");
+        var snapshot = await WidgetFrames.Demo("en", channel: Demo.DemoWidgets.Second);
+        var (days, before) = (snapshot.Period.Value!.Data.Daily.Max(d => d.Views), snapshot.Before.Value!.Data.Daily.Max(d => d.Views));
+        Assert.True(before > days);
+        Assert.Equal(l.Compact(before), Face(WidgetKind.Views, WidgetSize.Large, snapshot).Chart!.Top);
+        Assert.Equal(l.Compact(days), Face(WidgetKind.Views, WidgetSize.Large, snapshot).Stats[0].Value);
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    public async Task With_several_channels_each_widget_says_whose_it_is_and_with_one_it_does_not(string language)
+    {
+        var l = new Localizer(language);
+        var snapshot = await WidgetFrames.Demo(language, channel: Demo.DemoWidgets.Second);
+        var name = snapshot.Channel!.Name;
+        foreach (var kind in Enum.GetValues<WidgetKind>())
+            foreach (var size in WidgetBoard.SizesOf(kind))
+            {
+                var alone = WidgetFaces.Of(kind, size, snapshot, l, Now, TimeZoneInfo.Utc);
+                var beside = WidgetFaces.Of(kind, size, snapshot, l, Now, TimeZoneInfo.Utc, several: true);
+                Assert.Null(alone.Owner);
+                Assert.NotNull(beside.Owner);
+                Assert.Contains(name, beside.Spoken);
+                Assert.Contains(name, beside.Label + beside.Owner.Line);
+                Assert.Equal(alone.Headline, beside.Headline);
+            }
+    }
+
+    [Fact]
+    public void A_list_tells_two_of_a_kind_apart()
+    {
+        var l = new Localizer("en");
+        WidgetPlace Place(string id, WidgetKind kind, WidgetSize size, AnalyticsRangePreset period) => new(id, kind, size, period, "c1", null, new WidgetSnapshot(), false);
+        var (week, month, live) = (Place("1", WidgetKind.Views, WidgetSize.Small, AnalyticsRangePreset.Days7), Place("2", WidgetKind.Views, WidgetSize.Medium, AnalyticsRangePreset.Days28), Place("3", WidgetKind.Live, WidgetSize.Small, AnalyticsRangePreset.Days28));
+        WidgetPlace[] all = [week, month, live];
+        Assert.Equal("Live now", Bare(WidgetFaces.TitleOf(live, all, l)));
+        Assert.Contains("Last 7 days", WidgetFaces.TitleOf(week, all, l));
+        Assert.Contains("Last 28 days", WidgetFaces.TitleOf(month, all, l));
+    }
+
+    [Fact]
     public async Task Everything_a_widget_shows_is_said_to_a_screen_reader()
     {
         var snapshot = await WidgetFrames.Demo("en");

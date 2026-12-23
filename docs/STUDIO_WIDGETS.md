@@ -19,6 +19,35 @@ The figures equal the Analytics page: the same requests, the same days and the s
 compared with the channel's usual, because the server has only lifetime totals of older videos, which would not be a fair measure.
 A private video or stream is named "Private video" or "Private stream", with no title or picture.
 
+## Several channels
+
+The channel and the period belong to each widget, so one kind can be on the desktop many times: Views of one channel beside
+Views of another, or 7 days beside 28. A widget either has a channel or follows "The one open in Studio". Both are in its own
+menu and on the Widgets page. With several channels every widget shows its channel's name and logo (its initials without one)
+and says it to a screen reader. With one channel nothing is asked and the name stays out. A press opens Studio at that channel.
+
+"Add a set" on the page adds several widgets for a channel, laid out together:
+
+| Set | Widgets |
+|---|---|
+| Essential | Channel overview, Latest video, Subscribers, Live now |
+| Analytics | Views, Subscribers, Watch time, Top videos, Audience |
+| Everything | all eight |
+
+A set adds only the kinds that channel does not have yet, and only what the person may see there. What is on the desktop is not
+moved, resized or changed.
+
+Widgets never lie over each other. When the screen is full, a set's widgets come smaller, then go to another screen; one that still
+has no room stays in the list, marked as waiting, and shows when there is room. A widget dropped on another goes to the nearest
+free place.
+
+**Desktops from before.** The saved file had one channel for each account and one period for the whole desktop. When it is read,
+every widget keeps its place and size and gets that channel and that period.
+
+**Another account.** A widget tied to a channel of the first account follows the open channel for the second one. When that would
+only repeat a widget that is there already, it is not shown until its own account is back. Signing out drops the account's channels,
+and the widgets that would only repeat.
+
 ## Where the code is
 
 - `src/AlUmmahNow.Studio/Widgets`: what is on the desktop (`WidgetBoard`), one shared fetch for all of them (`WidgetFeed`,
@@ -36,15 +65,30 @@ Near real time reads what changes fast once a minute (the period's figures, the 
 and the streams every 5 minutes, the top videos every 15. A channel with more than 200 videos has its period read every
 5 minutes, because the server reads each of its videos for that answer. Only what the widgets on the desktop need is asked for.
 
+Widgets of the same channel share its requests, and those with the same period share the period's. A channel no widget shows is
+not asked for. At most two requests per channel and six in all run at once, and the timer starts at most six every 5 seconds, the
+oldest first. One channel that fails, is removed or is no longer allowed changes only its own widgets; when the server says "too
+many requests", all of them wait.
+
+Requests an hour with all eight widgets for each channel, one period and a stream on air on each (`WidgetFeedTests` counts them):
+
+| Channels | Near real time | Every 15 minutes |
+|---|---|---|
+| 1 | 208 | 24 |
+| 3 | 624 | 72 |
+| 8 | 1,664 | 192 |
+
+A second period on the same channel adds that period's figures and its top videos.
+
 Nothing is asked for while the computer is locked or asleep, the screen is off or the widgets are hidden. Failures wait longer
 each time, whatever the setting; a refresh by hand always works.
 
 ## Privacy
 
 The figures are in memory only. After a restart the widgets load again. `%LOCALAPPDATA%\AlUmmahNowStudio\widgets.json` has which
-widgets, where, and the chosen channel's id for each account; no figures, titles or tokens. Signing out or switching the account
-clears every widget at once and drops the channel that account had chosen. Only the running Studio uses the session: a second start while the widgets
-are up brings that Studio forward and ends. Logs have kinds of failure, never figures or titles.
+widgets, where, and each one's period and channel id; no figures, titles or tokens. Signing out or switching the account clears
+the figures of every channel at once. Only the running Studio uses the session: a second start while the widgets are up brings
+that Studio forward and ends. Logs have kinds of failure, never figures or titles.
 
 ## The window, quitting and updates
 
@@ -58,5 +102,5 @@ are up brings that Studio forward and ends. Logs have kinds of failure, never fi
 
 `dotnet test tests/AlUmmahNow.Studio.Tests --filter "FullyQualifiedName~Widgets"`, with `AUN_WIDGET_FRAMES=<folder>` to write every widget, size and state
 as pictures. `.github/workflows/studio-widgets-windows.yml` puts them on a real desktop at 2560 × 1440 and checks how they behave.
-Demo switches: `AUN_DEMO_WIDGET_BOARD=<file>` (what is on the desktop; a demo never touches the real file) and
-`AUN_DEMO_WIDGET_STATE` (`onair`, `loading`, `signedout`, `gone`, `noaccess`, `offline`, `old`).
+Demo switches: `AUN_DEMO_WIDGET_BOARD=<file>` (what is on the desktop; a demo never touches the real file),
+`AUN_DEMO_WIDGET_CHANNELS=1` (three channels with different figures), and `AUN_DEMO_WIDGET_STATE` (`onair`, `loading`, `signedout`, `gone`, `noaccess`, `offline`, `old`).
