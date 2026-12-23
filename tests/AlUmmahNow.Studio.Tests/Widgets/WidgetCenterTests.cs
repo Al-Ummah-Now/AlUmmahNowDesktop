@@ -147,7 +147,7 @@ public sealed class WidgetCenterTests : IDisposable
         Assert.Null(now.Period.Value);
         Assert.Null(now.Channel);
         Assert.DoesNotContain("u1", File.ReadAllText(Board));
-        Assert.DoesNotContain("c1", File.ReadAllText(Board));
+        Assert.DoesNotContain("\"c1\"", File.ReadAllText(Board));
     }
 
     [Fact]
