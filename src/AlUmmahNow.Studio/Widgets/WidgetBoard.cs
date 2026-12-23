@@ -30,6 +30,7 @@ public enum WidgetSize
 /// </summary>
 public sealed class WidgetSpot
 {
+    /// <summary>The monitor's id; empty is the main one, whichever it is</summary>
     public string Screen { get; set; } = "";
     public bool FromRight { get; set; }
     public bool FromBottom { get; set; }
@@ -89,6 +90,15 @@ public sealed class WidgetBoard
     [JsonPropertyName("Channels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, string>? OldChannels { get; set; }
     [JsonPropertyName("Period"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public AnalyticsRangePreset? OldPeriod { get; set; }
 
+    /// <summary>
+    /// The monitor that was chosen for the widgets; null is the main one, whichever it is. It stays while that monitor is not
+    /// connected: they are on the main one until it is back (<see cref="WidgetScreens.Chosen"/>).
+    /// </summary>
+    [JsonConverter(typeof(TextOrNothing))] public string? Screen { get; set; }
+
+    /// <summary>What it is called, to speak of it while it is not connected.</summary>
+    [JsonConverter(typeof(TextOrNothing))] public string? ScreenName { get; set; }
+
     /// <summary>Put away for now, from the tray: they stay chosen.</summary>
     public bool Hidden { get; set; }
 
@@ -136,6 +146,91 @@ public sealed class WidgetBoard
         var kept = Widgets.Where(w => w.Channels.Count == 0).OrderBy(left.Contains).DistinctBy(w => (w.Kind, w.Period)).ToHashSet();
         Widgets.RemoveAll(w => left.Contains(w) && !kept.Contains(w));
         return true;
+    }
+
+    // ---- The screen ----
+
+    /// <summary>
+    /// The screen for the widgets, by a person: all of them go there at once and keep their arrangement as far as it fits. One
+    /// without room there keeps its wish, and stands on another screen or waits until there is room.
+    /// </summary>
+    /// <param name="id">Null for the main one, whichever it is</param>
+    /// <param name="user">The account whose widgets are on the desktop: those of another go too, for when it is back</param>
+    public void ChooseScreen(string? id, string? user, IReadOnlyList<ScreenArea> screens, bool iconsAtRight = false)
+    {
+        var chosen = WidgetScreens.Find(id, screens);
+        if (id is not null && chosen is null) return;
+        var seen = SeenBy(user);
+        var groups = new[] { seen, Widgets.Except(seen).ToList() };
+        // As they stand before the choice, which is where new ones would have gone
+        var boxes = groups.Select(g => Boxes(g, screens, iconsAtRight)).ToList();
+        (Screen, ScreenName) = (chosen?.Id, chosen?.Name);
+        foreach (var (widgets, now) in groups.Zip(boxes))
+        {
+            // One that waits for room, or has had no place yet, takes a free one there
+            foreach (var (widget, box) in widgets.Zip(now)) if (box is null) widget.Spot = null;
+            var placed = widgets.Zip(now).Where(p => p.Second is not null).ToList();
+            var spots = WidgetScreens.Move(placed.Select(p => (p.First.Size, p.Second!.Value)).ToList(), screens, chosen ?? WidgetPlacer.Main(screens), [], iconsAtRight, followsMain: Screen is null);
+            foreach (var ((widget, _), (spot, _)) in placed.Zip(spots)) widget.Spot = spot;
+        }
+    }
+
+    /// <summary>Some of the widgets to a screen, beside those that are there; where new ones go stays as it was.</summary>
+    /// <returns>Those without room there: they stay where they are</returns>
+    public IReadOnlyList<WidgetEntry> SendTo(IReadOnlyCollection<string> ids, ScreenArea to, string? user, IReadOnlyList<ScreenArea> screens, bool iconsAtRight = false)
+    {
+        var all = SeenBy(user).Zip(Boxes(SeenBy(user), screens, iconsAtRight), (w, box) => (Widget: w, Box: box)).ToList();
+        var sent = all.Where(w => ids.Contains(w.Widget.Id)).ToList();
+        var taken = all.Except(sent).Select(w => w.Box).OfType<PixelBox>().ToList();
+        var placed = sent.Where(w => w.Box is not null).ToList();
+        var spots = WidgetScreens.Move(placed.Select(w => (w.Widget.Size, w.Box!.Value)).ToList(), screens, to, taken, iconsAtRight, followsMain: Screen is null);
+        var full = new List<WidgetEntry>();
+        foreach (var ((widget, _), (spot, fits)) in placed.Zip(spots))
+        {
+            if (!fits)
+            {
+                full.Add(widget);
+                continue;
+            }
+
+            widget.Spot = spot;
+            taken.Add(WidgetPlacer.Place(spot, widget.Size, screens));
+        }
+
+        // One that has no place yet takes a free one
+        foreach (var (widget, _) in sent.Where(w => w.Box is null))
+        {
+            if (WidgetPlacer.NextFree(widget.Size, to, taken, iconsAtRight) is { } free)
+            {
+                widget.Spot = WidgetPlacer.SpotOf(free, [to], followsMain: Screen is null);
+                taken.Add(free);
+            }
+            else full.Add(widget);
+        }
+
+        return full;
+    }
+
+    /// <summary>Where these stand on the screens there are now; null for one without room.</summary>
+    public IReadOnlyList<PixelBox?> Boxes(IReadOnlyList<WidgetEntry> widgets, IReadOnlyList<ScreenArea> screens, bool iconsAtRight = false) =>
+        WidgetPlacer.Lay(widgets.Select(w => (w.Size, w.Spot, (PixelBox?)null)).ToList(), screens, iconsAtRight, WidgetScreens.Chosen(Screen, screens));
+
+    /// <summary>
+    /// Boards from before have the display's name in their places. Once its monitor is there they get its lasting id; those on the
+    /// main one, when no other was chosen, belong to the main screen, whichever it is. True when anything changed.
+    /// </summary>
+    public bool Adopt(IReadOnlyList<ScreenArea> screens)
+    {
+        var changed = false;
+        foreach (var widget in Widgets)
+        {
+            if (widget.Spot is not { Screen.Length: > 0 } spot || screens.Any(s => string.Equals(s.Id, spot.Screen, StringComparison.OrdinalIgnoreCase))) continue;
+            if (WidgetScreens.Find(spot.Screen, screens) is not { } screen) continue;
+            widget.Spot = new WidgetSpot { Screen = Screen is null && screen.Primary ? "" : screen.Id, FromRight = spot.FromRight, FromBottom = spot.FromBottom, X = spot.X, Y = spot.Y };
+            changed = true;
+        }
+
+        return changed;
     }
 
     /// <summary>What a set has, in the order it is laid out: small ones stand side by side.</summary>
@@ -192,6 +287,19 @@ public sealed class WidgetBoard
         {
             return new WidgetBoard();
         }
+    }
+
+    /// <summary>Anything else than a text there must not take the rest of the board with it.</summary>
+    private sealed class TextOrNothing : JsonConverter<string?>
+    {
+        public override string? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String) return reader.GetString() is { Length: > 0 } text ? text : null;
+            reader.Skip();
+            return null;
+        }
+
+        public override void Write(Utf8JsonWriter writer, string? value, JsonSerializerOptions options) => writer.WriteStringValue(value);
     }
 
     /// <summary>Whole or not at all: a crash half way leaves the file as it was.</summary>

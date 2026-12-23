@@ -187,6 +187,21 @@ function Main-Window { Main-Windows | Select-Object -First 1 }
 function Box($window) { $r = [Desk+Rect]::new(); [void][Desk]::GetWindowRect($window, [ref]$r); $r }
 function Named([string]$start) { Widgets | Where-Object { [Desk]::Title($_).StartsWith($start) } | Select-Object -First 1 }
 function Menu-Window { [Desk]::All() | Where-Object { [Desk]::Class($_) -eq '#32768' -and [Desk]::IsWindowVisible($_) } | Select-Object -First 1 }
+# This desktop as two monitors side by side for the app (AUN_DEMO_WIDGET_SCREENS): a runner has only one. The second is at 125%
+function Screens([string[]]$others = @('side')) {
+  $half = [int]($screen[0] / 2)
+  $lines = @("desk|Desk 27|0|0|$half|$($screen[1])|1|1")
+  foreach ($other in $others) { $lines += "$other|$(if ($other -eq 'side') { 'Side 24' } else { 'Meeting room' })|$half|0|$half|$($screen[1])|1.25|0" }
+  Set-Content $script:screensFile $lines
+  # What Windows tells every window when a monitor comes or goes
+  if (Hub) { [void][Desk]::PostMessageW((Hub), 0x7E, [IntPtr]32, [IntPtr]::Zero) }
+}
+# How many widgets are whole on one half: 0 is the left one
+function On-Half([int]$at) {
+  $half = [int]($screen[0] / 2); $shadow = 15
+  @(Widgets | Where-Object { $r = Box $_; $r.Left + $shadow -ge $at * $half -and $r.Right - $shadow -le ($at + 1) * $half }).Count
+}
+function Places { (Widgets | ForEach-Object { $r = Box $_; "$($r.Left),$($r.Top) $($r.Right - $r.Left)x$($r.Bottom - $r.Top)" } | Sort-Object) -join '; ' }
 # The pointer over nothing
 function Park { $size = [Desk]::Screen(); [Desk]::Move([int]($size[0] * 0.2), [int]($size[1] * 0.8)) }
 # The panel of a widget at 100%: its window without the room for its shadow, 12 all around
@@ -256,7 +271,7 @@ function Start-Studio([hashtable]$with = @{}, [string]$widgets = 'all', [string[
   $script:app = Launch $with $arguments
 }
 function Launch([hashtable]$with, [string[]]$arguments) {
-  $values = @{ AUN_DEMO = '1'; AUN_STORE_SHOT = '1'; AUN_DEMO_TODAY = '2026-12-23'; AUN_DEMO_THUMBS = $thumbs; AUN_LANG = 'en'; AUN_THEME = 'dark'; AUN_TAB = ''; AUN_SCENE = ''; AUN_PAGE_END = ''; AUN_WINDOW_SIZE = ''; AUN_DEMO_WIDGET_BOARD = $script:board; AUN_DEMO_WIDGET_STATE = 'onair'; AUN_DEMO_WIDGET_CHANNELS = '' }
+  $values = @{ AUN_DEMO = '1'; AUN_STORE_SHOT = '1'; AUN_DEMO_TODAY = '2026-12-23'; AUN_DEMO_THUMBS = $thumbs; AUN_LANG = 'en'; AUN_THEME = 'dark'; AUN_TAB = ''; AUN_SCENE = ''; AUN_PAGE_END = ''; AUN_WINDOW_SIZE = ''; AUN_DEMO_WIDGET_BOARD = $script:board; AUN_DEMO_WIDGET_STATE = 'onair'; AUN_DEMO_WIDGET_CHANNELS = ''; AUN_DEMO_WIDGET_SCREENS = '' }
   foreach ($key in $with.Keys) { $values[$key] = $with[$key] }
   foreach ($key in $values.Keys) { [Environment]::SetEnvironmentVariable($key, $(if ($values[$key]) { $values[$key] } else { $null })) }
   $start = @{ FilePath = $Exe; PassThru = $true }
@@ -436,6 +451,95 @@ try {
     $clashes = @(Clashes)
     Check "all 24 widgets have a place at $($screen -join 'x'), none over another" ($up -and $clashes.Count -eq 0) "$((Widgets).Count) of $script:count $($clashes -join '; ')"
     Shoot 'channels-everything-en-dark'
+  }
+
+  # ---- Which monitor they are on, on a desktop that stands for two ----
+  $boards.screens = 'Views:Medium:demo-c1,Subscribers:Small:demo-c1,Live:Small:demo-c1,Channel:Medium:demo-c4,Views:Medium:demo-c4'
+  $script:screensFile = Join-Path $env:RUNNER_TEMP 'screens.txt'
+  foreach ($lang in 'en', 'ar') {
+    Part "two screens, $lang" {
+      Wallpaper 'dark'
+      # The wallpaper once for each half, and a line where one monitor ends
+      $wall = [System.Drawing.Image]::FromFile((Join-Path $Renders 'wallpaper-dark.png'))
+      $both = [System.Drawing.Bitmap]::new($screen[0], $screen[1]); $canvas = [System.Drawing.Graphics]::FromImage($both); $half = [int]($screen[0] / 2)
+      foreach ($at in 0, 1) { $canvas.DrawImage($wall, [System.Drawing.Rectangle]::new($at * $half, 0, $half, $screen[1]), [int]($wall.Width / 4), 0, [int]($wall.Width / 2), $wall.Height, [System.Drawing.GraphicsUnit]::Pixel) }
+      $canvas.FillRectangle([System.Drawing.Brushes]::Black, $half - 6, 0, 12, $screen[1])
+      $canvas.Dispose(); $wall.Dispose()
+      $path = Join-Path $env:RUNNER_TEMP "two-screens-$lang.png"; $both.Save($path, [System.Drawing.Imaging.ImageFormat]::Png); $both.Dispose()
+      [void][Desk]::SystemParametersInfoW(20, 0, $path, 3); Start-Sleep -Milliseconds 1500
+      $chosen = { (Get-Content $script:board -Raw | ConvertFrom-Json).Screen }
+      $first, $second = $names[$lang][0..1]
+      $views = $(if ($lang -eq 'ar') { 'المشاهدات' } else { 'Views' })
+      Screens
+      # In Arabic with their places locked: that is for dragging, not for a choice of a screen
+      Start-Studio @{ AUN_LANG = $lang; AUN_TAB = 'widgets'; AUN_WINDOW_SIZE = '1240x1340'; AUN_DEMO_WIDGET_CHANNELS = '1'; AUN_DEMO_WIDGET_SCREENS = $script:screensFile } 'screens' @() $(if ($lang -eq 'ar') { ',"Locked":true' })
+      [void](Wait-For { (Main-Windows).Count -gt 0 } 60)
+      [void](Wait-Widgets -figures)
+      [void][Desk]::SetWindowPos((Main-Window), [IntPtr]::Zero, 15, 15, 0, 0, 1); Start-Sleep -Seconds 2
+      $main = Control 'WidgetsScreen_main'
+      $main.SetFocus(); Start-Sleep -Seconds 1
+      Check "two screens, ${lang}: they begin on the main one, which is what is chosen" ((On-Half 0) -eq 5 -and $main.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) (Places)
+      Check "each choice says its name, size and whether it is the main one, $lang" ((Control 'WidgetsScreen_1').Current.Name.Contains('Desk 27') -and (Control 'WidgetsScreen_2').Current.Name.Contains('Side 24')) "$((Control 'WidgetsScreen_1').Current.Name) | $((Control 'WidgetsScreen_2').Current.Name)"
+      Shoot "screens-page-$lang-dark"
+      $onFirst = Places
+      if ($lang -eq 'en') {
+        # The second monitor in the picture, which is before the choices
+        $at = $main.Current.BoundingRectangle
+        $x = [int]($at.Left - 126); $y = [int]($at.Top + 99)
+        [Desk]::Move($x, $y); Start-Sleep -Milliseconds 400; [Desk]::Down($x, $y); Start-Sleep -Milliseconds 80; [Desk]::Up($x, $y)
+      } else {
+        [Desk]::Move($screen[0] - 260, $screen[1] - 60); Start-Sleep -Milliseconds 300
+        [void][Desk]::PostMessageW((Hub), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B); Start-Sleep -Seconds 1
+        # Open Studio, the two channels, Add widgets, then the screens
+        Keys @('{DOWN}', '{DOWN}', '{DOWN}', '{DOWN}', '{DOWN}', '{ENTER}')
+        Shoot "screens-tray-$lang-dark"
+        Keys @('{DOWN}', '{DOWN}', '{ENTER}')
+      }
+      $there = Wait-For { (On-Half 1) -eq 5 } 10
+      Park; Start-Sleep -Seconds 2
+      $clashes = @(Clashes)
+      Check "the second one chosen, ${lang}: all are there and none lies over another" ($there -and (& $chosen) -eq 'side' -and $clashes.Count -eq 0) "$(& $chosen); $(Places) $($clashes -join '; ')"
+      Check "as large as its scaling asks, $lang" (@(Widgets | Where-Object { $r = Box $_; [math]::Abs($r.Right - $r.Left - 610) -le 3 }).Count -eq 3) (Places)
+      Check "the page shows it, $lang" ((Control 'WidgetsScreen_2').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected)
+      Shoot "screens-on-the-second-$lang-dark"
+      $onSecond = Places
+      if ($lang -eq 'en') {
+        Press (Control 'WidgetsShowNumbers')
+        $numbers = { @([Desk]::All() | Where-Object { [Desk]::Class($_) -eq 'Static' -and [Desk]::IsWindowVisible($_) -and [Desk]::Owner($_) -eq $script:app.Id }) }
+        Check 'a number is on each screen' (Wait-For { (& $numbers).Count -eq 2 } 3) ((& $numbers | ForEach-Object { [Desk]::Title($_) }) -join ', ')
+        Start-Sleep -Milliseconds 700; Shoot "screens-numbers-$lang-dark"
+        Check 'and gone after a moment' (Wait-For { (& $numbers).Count -eq 0 } 5)
+      }
+      # Another monitor in its place: the page says that the chosen one is away
+      Screens @('other')
+      $guests = Wait-For { (On-Half 0) -eq 5 } 10
+      Check "the chosen one unplugged, ${lang}: they are on the main screen where they were, and the choice is kept" ($guests -and (Places) -eq $onFirst -and (& $chosen) -eq 'side') "$(& $chosen); $(Places)"
+      Check "and the page says so, $lang" ([bool](Control 'WidgetsScreen_away'))
+      Start-Sleep -Seconds 1
+      Shoot "screens-away-page-$lang-dark"
+      [void][Desk]::PostMessageW((Main-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Seconds 2
+      Screens @()
+      Start-Sleep -Seconds 3
+      Check "with one screen left, $lang" ((Places) -eq $onFirst) (Places)
+      Shoot "screens-unplugged-$lang-dark"
+      Screens
+      [void](Wait-For { (On-Half 1) -eq 5 } 10); Start-Sleep -Seconds 1
+      Check "back again, ${lang}: each is where it was on the second" ((Places) -eq $onSecond) (Places)
+      # One alone from its own menu, then all of a channel
+      foreach ($one in @(@($first, '{UP 7}', 1, 'one'), @($second, '{UP 6}', 3, 'channel'))) {
+        $channel, $up, $moved, $what = $one
+        $r = Box (Of $views $channel)
+        [Desk]::Move($r.Left + 260, $r.Top + 150); Start-Sleep -Milliseconds 500
+        [Desk]::Right($r.Left + 260, $r.Top + 150); Start-Sleep -Seconds 1
+        Keys @($up, '{ENTER}')
+        Shoot "screens-menu-$what-$lang-dark"
+        Keys @('{ENTER}')
+        $alone = Wait-For { (On-Half 0) -eq $moved } 10
+        Park; Start-Sleep -Seconds 1
+        Check "sent to the first screen from its menu, $what ${lang}: only that" ($alone -and (On-Half 1) -eq 5 - $moved -and (& $chosen) -eq 'side') (Places)
+        Shoot "screens-moved-$what-$lang-dark"
+      }
+    }
   }
 
   # ---- Behind the other windows, and Show desktop ----

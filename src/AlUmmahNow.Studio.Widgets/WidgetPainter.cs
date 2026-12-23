@@ -116,9 +116,24 @@ public static class WidgetPainter
         private float Hair => 1 / scale;
         private bool IsHot(WidgetAction action) => look.Hot >= 0 && look.Hot < _targets.Count && _targets[look.Hot].Action == action;
 
+        /// <summary>Where the pattern has to be quiet: words, signs, buttons and what is seen through, in the picture's own coordinates</summary>
+        private readonly List<SKRect> _words = [];
+
         public void All()
         {
+            // What the widget says is drawn first and kept, so the panel's pattern is quiet behind every word
+            var panel = canvas;
+            using var recorder = new SKPictureRecorder();
+            canvas = recorder.BeginRecording(new SKRect(-Halo, -Halo, _w + Halo, _h + Halo));
+            Contents();
+            using var contents = recorder.EndRecording();
+            canvas = panel;
             Panel();
+            canvas.DrawPicture(contents);
+        }
+
+        private void Contents()
+        {
             Header();
             if (face.Loading) Skeleton();
             else if (face.Message is { } message) Message(message);
@@ -148,7 +163,7 @@ public static class WidgetPainter
             canvas.Save();
             canvas.ClipRoundRect(shape, SKClipOperation.Intersect, antialias: true);
             using (var fill = new SKPaint { Color = _p.Surface.WithAlpha((byte)Math.Round(255 * look.Opacity)) }) canvas.DrawRect(rect, fill);
-            Lattice();
+            WidgetPattern.Paint(canvas, _w, _h, _rtl, _p.Motif, _words);
             // The lantern's light, from the corner the label starts in
             var lamp = new SKPoint(X(0), 0);
             using (var light = new SKPaint { IsAntialias = true, Shader = SKShader.CreateRadialGradient(lamp, _w * 0.72f, [_p.Accent.WithAlpha(look.Dark ? (byte)20 : (byte)16), _p.Accent.WithAlpha(0)], SKShaderTileMode.Clamp) })
@@ -167,32 +182,6 @@ public static class WidgetPainter
             canvas.DrawRoundRect(line, edge);
         }
 
-        /// <summary>The eight-fold star lattice of the Fanous lantern, cut into the far corner and gone before it reaches a word.</summary>
-        private void Lattice()
-        {
-            const float cell = 46;
-            using var stars = new SKPath();
-            for (var row = 0; row < 5; row++)
-                for (var column = 0; column < 7; column++)
-                {
-                    var centre = new SKPoint(X(_w - 6 - column * cell), 6 + row * cell);
-                    for (var turn = 0; turn < 2; turn++)
-                        for (var corner = 0; corner <= 4; corner++)
-                        {
-                            var angle = Math.PI / 4 * turn + Math.PI / 2 * corner;
-                            var point = new SKPoint(centre.X + (float)Math.Cos(angle) * cell / 2, centre.Y + (float)Math.Sin(angle) * cell / 2);
-                            if (corner == 0) stars.MoveTo(point);
-                            else stars.LineTo(point);
-                        }
-                }
-            using var ink = new SKPaint
-            {
-                IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1,
-                Shader = SKShader.CreateRadialGradient(new SKPoint(X(_w), 0), Large ? 230 : 170, [_p.Motif.WithAlpha(look.Dark ? (byte)46 : (byte)84), _p.Motif.WithAlpha(0)], SKShaderTileMode.Clamp),
-            };
-            canvas.DrawPath(stars, ink);
-        }
-
         // ---- The top line ----
 
         private void Header()
@@ -208,7 +197,10 @@ public static class WidgetPainter
             else Logo(owner, new SKPoint(X(_pad + LogoSize / 2 - 2), 31));
             var end = look.Tools ? _w - 11 - Tools.Count * (ToolSize + 2) - 4 : _w - _pad;
             if (look.Tools)
+            {
                 for (var i = 0; i < Tools.Count; i++) Tool(Tools[i], ToolArea(face, i));
+                _words.Add(SKRect.Union(ToolArea(face, 0), ToolArea(face, Tools.Count - 1)));
+            }
 
             var at = _pad + (owner is null ? 26f : LogoSize + 7);
             // A small overview is named by its channel, which needs all of the first line: the time goes to the second
@@ -798,6 +790,8 @@ public static class WidgetPainter
                 shape.SetRectRadii(bar, [new(round, round), new(round, round), new(0, 0), new(0, 0)]);
                 if (today)
                 {
+                    // It is seen through, so the pattern is quiet behind it too
+                    _words.Add(bar);
                     var ink = look.Dark ? _p.Glow : _p.Accent;
                     using var inside = new SKPaint { IsAntialias = true, Color = _p.Primary.WithAlpha(look.Dark ? (byte)70 : (byte)80) };
                     canvas.DrawRoundRect(shape, inside);
@@ -922,6 +916,7 @@ public static class WidgetPainter
         private void Sign(WidgetSign sign, SKPoint at, float size, SKColor colour)
         {
             if (sign == WidgetSign.None) return;
+            _words.Add(SKRect.Create(at.X - size / 2, at.Y - size / 2, size, size));
             canvas.Save();
             canvas.Translate(at.X, at.Y);
             canvas.Scale(size / 20);
@@ -1016,7 +1011,9 @@ public static class WidgetPainter
         {
             var line = WidgetText.Shape(text, size, weight, _rtl);
             using var ink = new SKPaint { IsAntialias = true, Color = colour };
-            line.Draw(canvas, _rtl ? _w - fromStart - line.Width : fromStart, baseline, ink);
+            var left = _rtl ? _w - fromStart - line.Width : fromStart;
+            line.Draw(canvas, left, baseline, ink);
+            _words.Add(new SKRect(left, baseline - size * 0.8f, left + line.Width, baseline + size * 0.25f));
             return line.Width;
         }
 

@@ -20,6 +20,19 @@ public sealed record WidgetScene(
 {
     public bool PassesClicks => Locked && ClickThrough;
 
+    /// <summary>The monitors, numbered (<see cref="WidgetScreens.Numbered"/>)</summary>
+    public IReadOnlyList<ScreenArea> Screens { get; init; } = [];
+
+    /// <summary>The monitor that was chosen (<see cref="WidgetBoard.Screen"/>), and what it is called</summary>
+    public string? Screen { get; init; }
+    public string? ScreenName { get; init; }
+
+    /// <summary>How many the chosen screen had no room for: they stand on another one, or wait</summary>
+    public int Elsewhere { get; init; }
+    public int NoRoom { get; init; }
+
+    public bool ScreenAway => WidgetScreens.Away(Screen, Screens);
+
     /// <summary>With one channel there is nothing to choose, and no widget needs to say whose numbers it has.</summary>
     public bool Several => Channels.Count > 1;
 
@@ -71,6 +84,10 @@ public sealed class WidgetCenter : IDisposable
     private string? _readyUser;
     private bool _active = true;
     private IReadOnlySet<string> _waiting = new HashSet<string>();
+    private IReadOnlyList<ScreenArea> _screens = [];
+    private bool _iconsAtRight;
+    /// <summary>Those that were given a place on another screen, because the chosen one was full then</summary>
+    private readonly HashSet<string> _beside = [];
     private bool _ended;
     private int _retried;
     private ITimer? _retry;
@@ -133,13 +150,16 @@ public sealed class WidgetCenter : IDisposable
     /// <summary>Review frames of what goes wrong (DemoWidgets): the demo's own figures never do.</summary>
     public Func<WidgetSnapshot, WidgetSnapshot>? Stage { get; init; }
 
-    /// <summary>The monitors, where a set gets its places; and whether the desktop's icons are at the right of them.</summary>
+    /// <summary>The monitors now, where the widgets get their places; and whether the desktop's icons are at the right of them.</summary>
     public Func<(IReadOnlyList<ScreenArea> Screens, bool IconsAtRight)>? Room { get; init; }
 
     public WidgetScene Scene
     {
         get
         {
+            bool unread;
+            lock (_gate) unread = _screens.Count == 0;
+            if (unread) ReadScreens();
             lock (_gate)
             {
                 var user = _identity.UserId;
@@ -151,11 +171,89 @@ public sealed class WidgetCenter : IDisposable
                     return shown[(channel ?? "", period)] = Stage?.Invoke(now) ?? now;
                 }
 
+                var seen = _board.SeenBy(user);
+                var (elsewhere, noRoom) = Overflow(seen);
                 return new WidgetScene(
-                    _board.SeenBy(user).Select(w => new WidgetPlace(w.Id, w.Kind, w.Size, w.Period, w.ChannelOf(user), w.Spot, Of(w.ChannelOf(user), w.Period), _waiting.Contains(w.Id))).ToList(),
-                    _identity.Channels, _board.Opacity, _board.Hidden, _board.Locked, _board.ClickThrough, _board.OnTop);
+                    seen.Select(w => new WidgetPlace(w.Id, w.Kind, w.Size, w.Period, w.ChannelOf(user), w.Spot, Of(w.ChannelOf(user), w.Period), _waiting.Contains(w.Id))).ToList(),
+                    _identity.Channels, _board.Opacity, _board.Hidden, _board.Locked, _board.ClickThrough, _board.OnTop)
+                {
+                    Screens = _screens, Screen = _board.Screen, ScreenName = _board.ScreenName, Elsewhere = elsewhere, NoRoom = noRoom,
+                };
             }
         }
+    }
+
+    /// <summary>Under the lock. With one screen the page has nothing to say about it.</summary>
+    private (int Elsewhere, int NoRoom) Overflow(IReadOnlyList<WidgetEntry> seen)
+    {
+        if (_screens.Count < 2 || WidgetScreens.Away(_board.Screen, _screens)) return (0, 0);
+        var target = WidgetScreens.Chosen(_board.Screen, _screens);
+        var boxes = _board.Boxes(seen, _screens, _iconsAtRight);
+        var elsewhere = seen.Zip(boxes).Count(p =>
+        {
+            if (p.Second is not { } box || WidgetScreens.Away(p.First.Spot?.Screen, _screens)) return false;
+            var home = p.First.Spot is { } spot && !_beside.Contains(p.First.Id) ? WidgetScreens.Chosen(spot.Screen, _screens) : target;
+            return WidgetPlacer.ScreenOf(box, _screens) != home;
+        });
+        return (elsewhere, boxes.Count(b => b is null));
+    }
+
+    // ---- The screens ----
+
+    /// <summary>
+    /// The resolution, the scaling or the monitors may have changed. What was chosen and saved stays, so all go back when the
+    /// screen does. True when anything changed. On any thread.
+    /// </summary>
+    public bool LookAtScreens()
+    {
+        if (!ReadScreens()) return false;
+        Tell();
+        return true;
+    }
+
+    private bool ReadScreens()
+    {
+        var (screens, iconsAtRight) = Room?.Invoke() ?? ([], false);
+        bool adopted;
+        lock (_gate)
+        {
+            // None for a moment, while Windows changes them
+            if (screens.Count == 0 || (screens.SequenceEqual(_screens) && iconsAtRight == _iconsAtRight)) return false;
+            (_screens, _iconsAtRight) = (screens, iconsAtRight);
+            adopted = _board.Adopt(screens) && _active;
+        }
+
+        if (adopted) Save();
+        return true;
+    }
+
+    /// <summary>All the widgets go to this screen, and new ones after them.</summary>
+    /// <param name="id">Null for the main one, whichever it is</param>
+    public void ChooseScreen(string? id)
+    {
+        ReadScreens();
+        Change(b =>
+        {
+            if (_screens.Count == 0) return;
+            b.ChooseScreen(id, _identity.UserId, _screens, _iconsAtRight);
+            _beside.Clear();
+        });
+    }
+
+    /// <summary>These widgets go to a screen, beside those that are there. The choice for the others stays.</summary>
+    /// <returns>The kinds of those without room there, which stay where they are</returns>
+    public IReadOnlyList<WidgetKind> SendTo(IReadOnlyCollection<string> ids, string screen)
+    {
+        ReadScreens();
+        IReadOnlyList<WidgetKind> stayed = [];
+        Change(b =>
+        {
+            if (WidgetScreens.Find(screen, _screens) is not { } to) return;
+            var full = b.SendTo(ids, to, _identity.UserId, _screens, _iconsAtRight);
+            _beside.ExceptWith(ids.Except(full.Select(w => w.Id)));
+            stayed = full.Select(w => w.Kind).ToList();
+        });
+        return stayed;
     }
 
     // ---- Who is signed in ----
@@ -285,7 +383,13 @@ public sealed class WidgetCenter : IDisposable
     public void Reload()
     {
         if (_path is null) return;
-        lock (_gate) _board = WidgetBoard.Load(_path);
+        lock (_gate)
+        {
+            _board = WidgetBoard.Load(_path);
+            _board.Adopt(_screens);
+            _beside.Clear();
+        }
+
         Aim();
         Rescue();
     }
@@ -329,17 +433,18 @@ public sealed class WidgetCenter : IDisposable
 
     /// <summary>
     /// The widgets of a set that a channel has none of yet, laid out together. What is on the desktop stays as it is: its place,
-    /// its size and its period. On a screen with little room left some come smaller.
+    /// its size and its period. On a screen with little room left some come smaller. While the chosen screen is not connected they
+    /// get no places yet: they are on the main one for now, and find theirs when it is back.
     /// </summary>
     /// <param name="channel">Null: the one open in Studio</param>
     public void Add(WidgetSet set, string? channel = null)
     {
-        var (screens, iconsAtRight) = Room?.Invoke() ?? ([], false);
+        ReadScreens();
         Change(b =>
         {
             var parts = Missing(b, set, channel);
             var added = parts.Select(p => New(p.Kind, p.Size, channel)).ToList();
-            if (screens.Count > 0) Place(added, Boxes(b.SeenBy(_identity.UserId), screens, iconsAtRight), screens, iconsAtRight, smaller: true);
+            if (_screens.Count > 0) Place(b, added, b.Boxes(b.SeenBy(_identity.UserId), _screens, _iconsAtRight).OfType<PixelBox>().ToList(), smaller: true);
             b.Widgets.AddRange(added);
             b.Hidden = false;
         });
@@ -368,25 +473,29 @@ public sealed class WidgetCenter : IDisposable
         return entry;
     }
 
-    private static List<PixelBox> Boxes(IReadOnlyList<WidgetEntry> widgets, IReadOnlyList<ScreenArea> screens, bool iconsAtRight) =>
-        WidgetPlacer.Lay(widgets.Select(w => (w.Size, w.Spot, (PixelBox?)null)).ToList(), screens, iconsAtRight).OfType<PixelBox>().ToList();
-
-    /// <summary>Gives a group its places, on the main screen or on the first other one that has room for all of it. One that finds none keeps none.</summary>
-    private static void Place(IReadOnlyList<WidgetEntry> group, List<PixelBox> taken, IReadOnlyList<ScreenArea> screens, bool iconsAtRight, bool smaller)
+    /// <summary>
+    /// Under the lock. Gives a group its places, on the chosen screen or on the first other one that has room for all of it. One
+    /// that finds none keeps none.
+    /// </summary>
+    private void Place(WidgetBoard board, IReadOnlyList<WidgetEntry> group, List<PixelBox> taken, bool smaller)
     {
-        if (group.Count == 0) return;
+        if (group.Count == 0 || _screens.Count == 0 || WidgetScreens.Away(board.Screen, _screens)) return;
+        var target = WidgetScreens.Chosen(board.Screen, _screens);
         var sizes = group.Select(w => w.Size).ToList();
         IReadOnlyList<WidgetSize> small = group.Select(w => WidgetBoard.SizesOf(w.Kind)[0]).ToList();
         var tries = (from size in smaller && !small.SequenceEqual(sizes) ? new[] { sizes, small } : [sizes]
-            from screen in screens.OrderByDescending(s => s == WidgetPlacer.Main(screens))
-            select (Sizes: size, Boxes: WidgetPlacer.Together(size, screen, taken, iconsAtRight))).ToList();
+            from screen in WidgetPlacer.InTurn(_screens, target)
+            select (Sizes: size, Screen: screen, Boxes: WidgetPlacer.Together(size, screen, taken, _iconsAtRight))).ToList();
         // The first with a place for each, else the one with the most
         var best = tries.MinBy(t => t.Boxes.Count(b => b is null));
         for (var i = 0; i < group.Count; i++)
         {
             group[i].Size = best.Sizes[i];
-            group[i].Spot = best.Boxes[i] is { } box ? WidgetPlacer.SpotOf(box, screens) : null;
-            if (best.Boxes[i] is { } there) taken.Add(there);
+            group[i].Spot = null;
+            if (best.Boxes[i] is not { } box) continue;
+            group[i].Spot = WidgetPlacer.SpotOf(box, _screens, followsMain: board.Screen is null);
+            taken.Add(box);
+            if (best.Screen != target) _beside.Add(group[i].Id);
         }
     }
 
@@ -400,9 +509,14 @@ public sealed class WidgetCenter : IDisposable
         if (b.Find(id) is { } w && WidgetBoard.SizesOf(w.Kind).Contains(size)) w.Size = size;
     });
 
-    public void Move(string id, WidgetSpot spot) => Change(b =>
+    /// <param name="byHand">By a person; else it is a new one that got its first place</param>
+    public void Move(string id, WidgetSpot spot, bool byHand = true) => Change(b =>
     {
-        if (b.Find(id) is { } w) w.Spot = spot;
+        if (b.Find(id) is not { } w) return;
+        // The chosen screen had no room for it
+        if (!byHand && w.Spot is null && _screens.Count > 0 && WidgetScreens.Chosen(spot.Screen, _screens) != WidgetScreens.Chosen(b.Screen, _screens)) _beside.Add(id);
+        else if (byHand) _beside.Remove(id);
+        w.Spot = spot;
     });
 
     /// <param name="channel">Null: the one open in Studio</param>
@@ -435,16 +549,17 @@ public sealed class WidgetCenter : IDisposable
     /// <summary>Every widget goes back to the first free places, each channel's together.</summary>
     public void PlaceAgain()
     {
-        var (screens, iconsAtRight) = Room?.Invoke() ?? ([], false);
+        ReadScreens();
         var groups = Scene.Groups.Select(g => g.Places.OrderBy(p => p.Kind).Select(p => p.Id).ToList()).ToList();
         Change(b =>
         {
             var taken = new List<PixelBox>();
+            _beside.Clear();
             foreach (var group in groups)
             {
                 var widgets = group.Select(b.Find).OfType<WidgetEntry>().ToList();
                 foreach (var w in widgets) w.Spot = null;
-                if (screens.Count > 0) Place(widgets, taken, screens, iconsAtRight, smaller: false);
+                Place(b, widgets, taken, smaller: false);
             }
         });
     }

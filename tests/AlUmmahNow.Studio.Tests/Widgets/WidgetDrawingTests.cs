@@ -36,6 +36,26 @@ public class WidgetDrawingTests
             Assert.Equal(Enumerable.Range(0, text.Length).Where(i => text[i] is < '\u2066' or > '\u2069'), BidiRuns.Order(text, rightToLeft).SelectMany(r => Enumerable.Range(r.Start, r.Length)).Order());
     }
 
+    [Theory]
+    [InlineData("1")]
+    [InlineData("٢")]
+    public void The_number_of_a_screen_is_large_and_in_its_middle(string number)
+    {
+        var tall = WidgetScreenTests.Monitor("tall", -1080, -300, 1080, 1920, 1.5);
+        var box = ScreenNumberPainter.Place(tall);
+        Assert.Equal((420, 420, -540, 660), (box.Width, box.Height, box.X + box.Width / 2, box.Y + box.Height / 2));
+        using var surface = SKSurface.Create(new SKImageInfo(box.Width, box.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+        surface.Canvas.Clear(SKColors.Transparent);
+        ScreenNumberPainter.Paint(surface.Canvas, number, box.Width);
+        using var image = surface.Snapshot();
+        using var pixels = SKBitmap.FromImage(image);
+        var ink = WidgetPalette.Night.Text;
+        var drawn = Enumerable.Range(0, box.Width * box.Height).Select(i => (X: i % box.Width, Y: i / box.Width)).Where(p => pixels.GetPixel(p.X, p.Y) == ink).ToList();
+        Assert.InRange((drawn.Min(p => p.X) + drawn.Max(p => p.X)) / 2, 170, 250);
+        Assert.InRange((drawn.Min(p => p.Y) + drawn.Max(p => p.Y)) / 2, 170, 250);
+        Assert.InRange(drawn.Max(p => p.Y) - drawn.Min(p => p.Y), 120, 260);
+    }
+
     [Fact]
     public void Arabic_letters_are_joined() =>
         Assert.True(WidgetText.Width("سنسن", 20, TextWeight.Regular) < "سنسن".Sum(c => WidgetText.Width(c.ToString(), 20, TextWeight.Regular)));
@@ -74,7 +94,7 @@ public class WidgetDrawingTests
         Assert.True(Contrast(WidgetPalette.Of(dark, 1).OnLive, WidgetPalette.Of(dark, 1).Live) >= 4.5);
     }
 
-    private static double Contrast(SKColor a, SKColor b)
+    internal static double Contrast(SKColor a, SKColor b)
     {
         var (x, y) = (Light(a), Light(b));
         return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
