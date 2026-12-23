@@ -493,9 +493,14 @@ try {
  }
 } finally {
   Stop-App
-  $logs = Join-Path $env:LOCALAPPDATA 'AlUmmahNowStudio\logs'
-  if (Test-Path $logs) { Copy-Item $logs (Join-Path $Out 'logs') -Recurse -Force }
+  # A demo run keeps its log in a folder of its own under Temp; a crash is written to the app's own folder
+  $crash = Join-Path $env:LOCALAPPDATA 'AlUmmahNowStudio\logs\crash.log'
+  if (Test-Path $crash) { Copy-Item $crash $Out }
+  $runs = @(Get-ChildItem ([IO.Path]::GetTempPath()) -Directory -Filter 'aun-studio-*' | ForEach-Object { Join-Path $_.FullName 'logs\studio.log' } | Where-Object { Test-Path $_ })
+  $runs | ForEach-Object { Get-Content $_ } | Set-Content (Join-Path $Out 'studio.log')
 }
-Check 'Studio did not crash' (-not (Get-ChildItem (Join-Path $Out 'logs') -Filter 'crash.log' -Recurse -ErrorAction SilentlyContinue))
+Check 'Studio did not crash' (-not (Test-Path (Join-Path $Out 'crash.log')))
+$bad = @(Select-String -Path (Join-Path $Out 'studio.log') -CaseSensitive -Pattern '(WARNING|ERROR) (\[widgets\]|\[task\].*widgets)')
+Check 'the widgets logged no error' ($runs.Count -gt 0 -and $bad.Count -eq 0) "$($runs.Count) logs$(if ($bad.Count) { ': ' + $bad[0].Line })"
 Note "$($script:failed) checks failed"
 if ($script:failed) { exit 1 }
