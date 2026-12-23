@@ -36,6 +36,13 @@ public sealed class WidgetSpot
     public bool FromBottom { get; set; }
     public double X { get; set; }
     public double Y { get; set; }
+
+    /// <summary>
+    /// How large that monitor's work area was, in effective pixels. While it is not connected this tells how its widgets stood to
+    /// each other, so they keep that on the main screen. Null for the main one, and in boards from before.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Across { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Down { get; set; }
 }
 
 /// <summary>One widget. There may be several of a kind: each has its own channel, size, period and place.</summary>
@@ -226,7 +233,7 @@ public sealed class WidgetBoard
         {
             if (widget.Spot is not { Screen.Length: > 0 } spot || screens.Any(s => string.Equals(s.Id, spot.Screen, StringComparison.OrdinalIgnoreCase))) continue;
             if (WidgetScreens.Find(spot.Screen, screens) is not { } screen) continue;
-            widget.Spot = new WidgetSpot { Screen = Screen is null && screen.Primary ? "" : screen.Id, FromRight = spot.FromRight, FromBottom = spot.FromBottom, X = spot.X, Y = spot.Y };
+            widget.Spot = WidgetPlacer.On(screen, followsMain: Screen is null, spot.FromRight, spot.FromBottom, spot.X, spot.Y);
             changed = true;
         }
 
