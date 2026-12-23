@@ -213,6 +213,9 @@ namespace AlUmmahNow.CoreBridge.Studio
     {
         public long TotalViews { get; set; }
         public long TotalSubscribers { get; set; }
+
+        /// <summary>The channel's videos, whatever their visibility.</summary>
+        public long TotalVideos { get; set; }
         public IReadOnlyList<DailyMetric> Daily { get; set; } = Array.Empty<DailyMetric>();
         public TrafficData Traffic { get; set; } = TrafficData.Empty;
         public DateTimeOffset? TotalsUpdatedAt { get; set; }
@@ -231,6 +234,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             {
                 TotalViews = J.Long(payload, "totalViews"),
                 TotalSubscribers = J.Long(payload, "totalSubscribers"),
+                TotalVideos = J.Long(payload, "totalVideos"),
                 Daily = daily,
                 Traffic = TrafficData.Read(payload),
                 TotalsUpdatedAt = ParseTimestamp(payload, "totalsUpdatedAt"),
