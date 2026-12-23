@@ -177,8 +177,8 @@ public sealed class WidgetBoardTests : IDisposable
         Assert.Contains(null, boxes);
         var placed = boxes.OfType<PixelBox>().ToList();
         Apart(placed, screen);
-        // Most of the screen is used before one has to wait
-        Assert.True(placed.Sum(b => (double)b.Width * b.Height) > 0.6 * width * height);
+        // Most of the screen beside the desktop's icons is used before one has to wait
+        Assert.True(placed.Sum(b => (double)b.Width * b.Height) > 0.6 * (width - WidgetPlacer.Icons * scale) * height);
         // When one goes, the first that waited for a place of its size has it
         var waits = boxes.ToList().IndexOf(null);
         var leaves = sizes.Take(waits).ToList().IndexOf(sizes[waits]);
@@ -205,6 +205,29 @@ public sealed class WidgetBoardTests : IDisposable
         foreach (var group in new[] { first, second }) Assert.Equal(WidgetPlacer.SizeOf(WidgetSize.Medium).Width, group.Max(b => b.Right) - group.Min(b => b.X));
         Assert.Equal(first.Min(b => b.X) - WidgetPlacer.Gap, second.Max(b => b.Right));
         Apart([.. first, .. second], Wide);
+    }
+
+    [Fact]
+    public void A_set_does_not_fill_the_holes_between_others()
+    {
+        // Two medium ones with a small one between them, which leaves room for another small one beside it
+        List<PixelBox> others = [new(2072, 24, 464, 224), new(2312, 264, 224, 224), new(2072, 504, 464, 224)];
+        var set = WidgetPlacer.Together(WidgetBoard.PartsOf(WidgetSet.Essential).Select(p => p.Size).ToList(), Wide, others).Select(b => b!.Value).ToList();
+        Assert.Equal((1592, 2056), (set.Min(b => b.X), set.Max(b => b.Right)));
+        Apart([.. others, .. set], Wide);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_desktops_icons_stay_free_on_the_main_screen(bool iconsAtRight)
+    {
+        var boxes = WidgetPlacer.Lay(Enumerable.Repeat((WidgetSize.Small, (WidgetSpot?)null, (PixelBox?)null), 60).ToList(), [Hd], iconsAtRight).OfType<PixelBox>().ToList();
+        Assert.True(boxes.Count >= 28);
+        Assert.All(boxes, b => Assert.True(iconsAtRight ? b.Right <= 1920 - WidgetPlacer.Icons : b.X >= WidgetPlacer.Icons));
+        // By hand it goes there
+        var over = new PixelBox(0, 0, 224, 224);
+        Assert.Equal(over, WidgetPlacer.Lay([(WidgetSize.Small, WidgetPlacer.SpotOf(over, [Hd]), null)], [Hd], iconsAtRight)[0]);
     }
 
     [Fact]

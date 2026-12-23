@@ -33,7 +33,8 @@ internal sealed class WidgetsPage
     private readonly Grid _gallery = new() { ColumnSpacing = 18, RowSpacing = 18 };
     private readonly Grid _setRow = new() { ColumnSpacing = 18, RowSpacing = 18 };
     private readonly List<SetCard> _sets = [];
-    private readonly StackPanel _list = new() { Spacing = 14 };
+    /// <summary>One block for each channel, beside each other where there is room: with many widgets, the sets below stay near</summary>
+    private readonly Grid _list = new() { ColumnSpacing = 36, RowSpacing = 14 };
     private readonly Slider _opacity;
     private readonly TextBlock _opacityValue;
     private readonly Button _arrange;
@@ -55,6 +56,7 @@ internal sealed class WidgetsPage
         _sample = WidgetSample.Snapshot(l, AnalyticsRangePreset.Days28, now(), zone);
         Root.Children.Add(LanternGlass.Card(new StackPanel { Spacing = 12, Children = { Heading(l["studio.widgets.page.on"]), _list } }));
 
+        _list.SizeChanged += (_, e) => Columns(_list, e.NewSize.Width, _list.Children.Count);
         Root.Children.Add(new StackPanel { Spacing = 2, Children = { Heading(l["studio.widgets.page.sets"]), Muted(l["studio.widgets.page.sets.note"]) } });
         foreach (var set in Enum.GetValues<WidgetSet>())
         {
@@ -120,6 +122,9 @@ internal sealed class WidgetsPage
             foreach (var place in group.Places.OrderBy(p => p.Kind)) body.Children.Add(PlaceRow(scene, group, place));
             _list.Children.Add(body);
         }
+
+        _list.ColumnDefinitions.Clear();
+        Columns(_list, _list.ActualWidth, _list.Children.Count);
 
         if (focused is null) return;
         var controls = _list.Children.OfType<StackPanel>().SelectMany(g => g.Children.OfType<Grid>()).SelectMany(g => g.Children.OfType<Control>()).ToList();
@@ -350,9 +355,9 @@ internal sealed class WidgetsPage
     // ---- What is chosen ----
 
     /// <summary>As many cards beside each other as fit: a picture is not made smaller than it can be read.</summary>
-    private static void Columns(Grid grid, double width)
+    private static void Columns(Grid grid, double width, int most = 3)
     {
-        var columns = Math.Clamp((int)((width + 18) / (430 + 18)), 1, 3);
+        var columns = Math.Clamp((int)((width + grid.ColumnSpacing) / (430 + grid.ColumnSpacing)), 1, Math.Clamp(most, 1, 3));
         if (grid.ColumnDefinitions.Count == columns) return;
         grid.ColumnDefinitions.Clear();
         grid.RowDefinitions.Clear();
@@ -432,7 +437,7 @@ internal sealed class WidgetsPage
             surface.Canvas.DrawImage(wall, SKRect.Create(300, 250, 920, Math.Min(470, 920f * height / width)), info.Rect, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
 
             // A set as it is laid out on a desktop, one by itself in the middle
-            var boxes = WidgetPlacer.Together(_what.Select(w => w.Size).ToList(), new ScreenArea("", new PixelBox(0, 0, 2 * 480 + 32, 4 * 240 + 32), 1, true), [], iconsAtRight: true).OfType<PixelBox>().ToList();
+            var boxes = WidgetPlacer.Together(_what.Select(w => w.Size).ToList(), new ScreenArea("", new PixelBox(0, 0, 2 * 480 + 32, 4 * 240 + 32), 1, Primary: false), [], iconsAtRight: true).OfType<PixelBox>().ToList();
             var (left, top) = (boxes.Min(b => b.X), boxes.Min(b => b.Y));
             var (w, h) = (boxes.Max(b => b.Right) - left + 2 * WidgetPainter.Halo, boxes.Max(b => b.Bottom) - top + 2 * WidgetPainter.Halo);
             // Small and medium at the same scale, so they can be compared; a large one has to be drawn smaller to fit

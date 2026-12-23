@@ -38,7 +38,7 @@ A set adds only the kinds that channel does not have yet, and only what the pers
 moved, resized or changed.
 
 Widgets never lie over each other. When the screen is full, a set's widgets come smaller, then go to another screen; one that still
-has no room stays in the list, marked as waiting, and shows when there is room. A widget dropped on another goes to the nearest
+has no room stays in the list, marked as waiting, and shows when there is room. The first column of desktop icons is left free. A widget dropped on another goes to the nearest
 free place.
 
 **Desktops from before.** The saved file had one channel for each account and one period for the whole desktop. When it is read,
