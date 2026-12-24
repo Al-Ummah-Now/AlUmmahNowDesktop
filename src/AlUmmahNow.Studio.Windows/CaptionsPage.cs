@@ -165,7 +165,7 @@ internal sealed class CaptionsPage
         {
             _minutes.Text = m.Unlimited ? _l["studio.captions.minutes.unlimited"]
                 : m.HasNoPlan ? _l["studio.captions.minutes.none"]
-                : m.MinutesNeeded is { } need ? _l.PluralWith("studio.captions.minutes.needed", (long)Math.Ceiling(need), (long)Math.Ceiling(need), (long)Math.Floor(m.Remaining ?? 0))
+                : m.MinutesNeeded is { } need ? _l.PluralWith("studio.captions.minutes.needed", (long)Math.Ceiling(need), (long)Math.Ceiling(need), _l.Plural("studio.edit.translateCaptions.minutes", (long)Math.Floor(m.Remaining ?? 0)))
                 : _l.Plural("studio.captions.minutes.left", (long)Math.Floor(m.Remaining ?? 0));
         }
 
