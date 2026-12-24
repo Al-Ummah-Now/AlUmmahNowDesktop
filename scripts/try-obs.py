@@ -23,6 +23,19 @@ work = Path(tempfile.mkdtemp())  # Never uploaded
 failures = []
 
 
+class Without:
+    """An output that never writes the secret, whatever a message, an error or a traceback holds."""
+
+    def __init__(self, output, secret):
+        self.output, self.secret = output, secret
+
+    def write(self, text):
+        return self.output.write(text.replace(self.secret, "KEY"))
+
+    def __getattr__(self, name):
+        return getattr(self.output, name)
+
+
 def check(step, ok, values):
     print(f"{'PASS' if ok else 'FAIL'} {step}: {values}", flush=True)
     if not ok:
@@ -91,7 +104,7 @@ class Obs:
         for file in ("global.ini", "user.ini"):  # No first-run questions
             (DATA / file).write_text("[General]\nFirstRun=true\nPre31Migrated=true\nLastVersion=553648131\nEnableAutoUpdates=false\n\n"
                                      "[Basic]\nConfigOnNewProfile=false\n", encoding="utf-8-sig")
-        self.app = sp.Popen([str(OBS), "--multi", "--disable-shutdown-check", "--disable-updater"], cwd=OBS.parent)
+        self.app = sp.Popen([str(OBS), "--multi", "--disable-shutdown-check", "--disable-updater"], cwd=OBS.parent, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
 
         def connect():
             try:
@@ -201,7 +214,7 @@ def on_qa():
             raise RuntimeError(f"settings: HTTP {status} {answer.get('code')}")
         given = answer["result"].get("ingest") or answer["result"]
         secret = given["streamKey"]
-        print("::add-mask::" + secret, flush=True)
+        sys.stdout, sys.stderr = Without(sys.stdout, secret), Without(sys.stderr, secret)
         check("QA gives an address", status == 200 and given["protocol"] == "https-hls", f"HTTP {status}, {given.get('protocol')}")
         profile, _ = take(given, "qa")
         obs = Obs(profile, clip(20))
