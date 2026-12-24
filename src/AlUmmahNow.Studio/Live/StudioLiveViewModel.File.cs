@@ -45,6 +45,21 @@ public sealed partial class StudioLiveViewModel
         }
     }
 
+    /// <summary>The form has a video: an uploaded one, or a file of this computer.</summary>
+    public bool HasPremiereVideo => PremiereVideo != null || PremiereFile != null;
+
+    public string PremiereVideoName(Localizer l) =>
+        PremiereFile is { } file ? l.Join(Localizer.IsolateFileName(file.Name), l.Bytes(file.Size)) : PremiereVideo?.TitleFor(l.Language) ?? "";
+
+    public string PremiereThumbnailLine(Localizer l) => PremiereThumbnail switch
+    {
+        { Kind: ThumbnailKind.Frame } f => l.Format("studio.upload.thumbnail.selectedFrame", l.Percent(f.Position / 100.0)),
+        { } c => l.Format("studio.upload.thumbnail.selectedImage", Localizer.IsolateFileName(c.FileName)),
+        _ => l["studio.upload.thumbnail.none"],
+    };
+
+    public string ScheduleKey => IsSchedulingPremiere ? "studio.live.scheduling" : PremiereFile != null ? "studio.live.file.schedule" : "studio.live.schedule";
+
     public bool OffersFile => Files != null && ShowsPremiereForm;
 
     /// <summary>The channel's premieres that wait for their upload to begin, or were refused.</summary>

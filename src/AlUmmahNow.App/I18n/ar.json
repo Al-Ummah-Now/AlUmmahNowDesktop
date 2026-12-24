@@ -4050,7 +4050,6 @@
   "studio.live.file.retry": "إعادة محاولة الرفع",
   "studio.live.file.schedule": "رفع المرئي وجدولة العرض الأول",
   "studio.live.file.startNowWaits": "يعمل زر «ابدأ الآن» عندما يصبح المرئي جاهزًا.",
-  "studio.live.file.stop": "إلغاء العرض الأول ورفعه",
   "studio.live.file.time": "اختر وقتًا بعد ٥ دقائق على الأقل من الآن وخلال سنة.",
   "studio.live.file.unreadable": "هذا الملف فارغ أو يتعذر فتحه. اختر ملفًا آخر.",
   "studio.live.file.uploadFailed": "توقف الرفع. حاول مرة أخرى، وإلا فلن يبدأ العرض الأول.",

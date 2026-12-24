@@ -91,6 +91,9 @@ public sealed class PremiereUploads
 
     public event Action? Changed;
 
+    /// <summary>An upload went on by a percent: only the lines that say so change, so nobody loses their place in the list.</summary>
+    public event Action? Progressed;
+
     /// <summary>The server has the premiere now.</summary>
     public event Action<StudioLiveStream, string>? Scheduled;
 
@@ -172,11 +175,14 @@ public sealed class PremiereUploads
         if (_store.Entries.Count == 0) return;
         var now = _now();
         var changed = false;
+        var progressed = false;
         foreach (var entry in _store.Entries.ToList())
         {
-            var before = (entry.Stage, entry.Fraction, entry.VideoId, entry.IsUploaded);
+            var before = (entry.Stage, entry.VideoId, entry.IsUploaded);
+            var percent = (int)(entry.Fraction * 100);
             if (!Follow(entry)) continue;
-            changed |= before != (entry.Stage, entry.Fraction, entry.VideoId, entry.IsUploaded);
+            changed |= before != (entry.Stage, entry.VideoId, entry.IsUploaded);
+            progressed |= percent != (int)(entry.Fraction * 100);
             if (entry.Stage == PremiereFileStage.Ready && entry.StreamId != null && now > entry.Start + Grace)
             {
                 changed |= _store.Entries.Remove(entry);
@@ -189,6 +195,7 @@ public sealed class PremiereUploads
         }
 
         if (changed) Save();
+        else if (progressed) Progressed?.Invoke();
     }
 
     /// <summary>What the queue says of the upload. False: it is gone, and the entry with it.</summary>

@@ -37,6 +37,8 @@ public sealed partial class LivePage
     private readonly Gtk.Button _retryStreams;
     // A message about a stream stands after its row, or where the row was
     private readonly Gtk.Box _streamsBox = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+    private readonly Gtk.Box _waiting = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+    private readonly Dictionary<PremiereUpload, Gtk.Label> _fileLines = [];
     private readonly Gtk.Box _streamsAfter = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
     private readonly Gtk.Box _streamsCard;
     private readonly Gtk.Button _loadMoreButton;
@@ -190,6 +192,7 @@ public sealed partial class LivePage
         streamsBody.Append(_lines.At(LiveSpot.List));
         streamsBody.Append(_loadingStreams);
         streamsBody.Append(_emptyStreams);
+        streamsBody.Append(_waiting);
         streamsBody.Append(_streamsBox);
         streamsBody.Append(_lines.At(LiveSpot.Row));
         streamsBody.Append(_streamsAfter);
@@ -389,6 +392,7 @@ public sealed partial class LivePage
         page.Append(_saveRow);
 
         _vm.PropertyChanged += (_, _) => Render();
+        if (_vm.Files is { } files) files.Progressed += RenderFileLines;
         _chat.PropertyChanged += (_, _) => Render();
         _vm.DeviceChanged += Render;
         _vm.StreamOpened += () => { _goTo = true; Render(); };
@@ -558,10 +562,11 @@ public sealed partial class LivePage
 
         Ui.Status(_loadingStreams, _vm.IsLoading ? _l["studio.shell.loading"] : null);
         _retryStreams.SetVisible(_vm.Message(LiveSpot.List) != null && !_vm.IsLoading);
-        _emptyStreams.SetVisible(!_vm.IsLoading && _vm.Message(LiveSpot.List) == null && _vm.Streams.Count == 0);
+        _emptyStreams.SetVisible(!_vm.IsLoading && _vm.Message(LiveSpot.List) == null && _vm.Streams.Count == 0 && _vm.WaitingPremieres.Count == 0);
         _loadMoreButton.SetVisible(_vm.HasMore);
         _loadMoreButton.SetSensitive(!_vm.IsLoadingMore);
 
+        RenderWaiting();
         Ui.Clear(_streamsBox);
         Ui.Clear(_streamsAfter);
         var said = _vm.Message(LiveSpot.Row);
@@ -585,6 +590,7 @@ public sealed partial class LivePage
             var visText = stream.IsPrivate ? _l["studio.live.private"] : null;
             var eventText = stream.EventType is { } type ? _l[LivePlan.EventKey(type)] : null;
             text.Append(Ui.Label(_l.Join(statusText, kindText, eventText, visText, StudioLiveViewModel.RowWhen(_l, stream)), dim: true));
+            if (_vm.Files?.Of(stream.Id) is { } file) text.Append(FileLine(file));
             row.Append(text);
 
             var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
