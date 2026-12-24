@@ -295,11 +295,7 @@ public sealed class PostsPage
         if (ShortLinks.Post(post.Id, _shortLinkHost, _l.Language) is { } link) Item(_l["studio.posts.viewPost"], () => _open(link));
         if (StudioShareLinks.Post(post, _shortLinkHost, _l.Language) is { } share)
         {
-            Item(_l["studio.share"], () =>
-            {
-                Ui.Copy(share);
-                _vm.LinkCopied();
-            });
+            Item(_l["studio.share"], () => _vm.LinkCopied(Ui.Copy(share)));
         }
         Item(_l["studio.posts.editPost"], () => _vm.Edit(post));
         Item(busy ? _l["studio.posts.deleting"] : _l["studio.posts.deletePost"], () => _ = _vm.DeleteAsync(post), !busy, "destructive-action");

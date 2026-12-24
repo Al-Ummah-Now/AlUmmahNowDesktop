@@ -364,8 +364,6 @@ public sealed class VideoEditPage
         }
     }
 
-    private static void Copy(string text) => Gdk.Display.GetDefault()?.GetClipboard().SetText(text);
-
     // ---- Processing ----------------------------------------------------------------------------------------------------
 
     private void Processing(Gtk.Box box)
@@ -1508,13 +1506,7 @@ public sealed class VideoEditPage
         value.SetHexpand(true);
         Ui.SetTextDirection(value, rtl);
         row.Append(value);
-        Gtk.Button? copy = null;
-        copy = Ui.Button(_l["studio.edit.shareKit.copy"], () =>
-        {
-            Copy(text);
-            copy!.SetLabel(_l["studio.edit.shareKit.copied"]);
-        }, "flat");
-        row.Append(copy);
+        row.Append(new LiveCopy(_l, () => Ui.Copy(text), _l["studio.edit.shareKit.copy"] + " " + label, css: "flat").Button);
         box.Append(row);
         return box;
     }

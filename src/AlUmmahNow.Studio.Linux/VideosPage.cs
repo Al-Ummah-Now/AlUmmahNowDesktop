@@ -1721,8 +1721,7 @@ public sealed class VideosPage
             case RowAction.CopyLink:
                 if (_vm.WatchLink(v, _l.Language) is { } link)
                 {
-                    Gdk.Display.GetDefault()?.GetClipboard().SetText(link);
-                    _vm.Notify(new NoticePart("studio.videos.done.copied"));
+                    _vm.Notify(new NoticePart(Ui.Copy(link) ? "studio.videos.done.copied" : "studio.share.refused"));
                 }
 
                 break;

@@ -603,11 +603,17 @@ public sealed class StudioSocialTests : IDisposable
         var gate = new Gate();
         var (_, vm, api) = await CreateAsync(gate: gate);
         var copied = new List<string>();
-        vm.CopyText = copied.Add;
+        vm.CopyText = text =>
+        {
+            copied.Add(text);
+            return true;
+        };
         await vm.ConnectAsync("telegram");
         Assert.Equal(("AUN-7K2Q9", "@AlUmmahNowBot"), (vm.TelegramCode, vm.TelegramBot));
-        vm.CopyTelegramCode();
+        Assert.True(vm.CopyTelegramCode());
         Assert.Equal(new[] { "AUN-7K2Q9" }, copied);
+        vm.CopyText = _ => false;
+        Assert.False(vm.CopyTelegramCode());
         gate.Step();
         await Task.Delay(50);
         Assert.NotNull(vm.TelegramCode);
@@ -740,14 +746,19 @@ public sealed class StudioSocialTests : IDisposable
         Assert.Equal(2, vm.Webhooks.Count);
         Assert.StartsWith("whsec_demo_", vm.Secret);
         var copied = new List<string>();
-        vm.CopyText = copied.Add;
-        vm.CopySecret();
+        vm.CopyText = text =>
+        {
+            copied.Add(text);
+            return true;
+        };
+        Assert.True(vm.CopySecret());
         Assert.Equal(vm.Secret, copied.Single());
 
         // Removing the new webhook clears its secret
         await vm.RemoveWebhookAsync(vm.Webhooks[1]);
         Assert.Single(vm.Webhooks);
         Assert.Null(vm.Secret);
+        Assert.False(vm.CopySecret());
     }
 
     [Fact]

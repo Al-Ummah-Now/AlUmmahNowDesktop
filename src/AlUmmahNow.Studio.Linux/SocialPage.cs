@@ -74,7 +74,7 @@ public sealed class SocialPage
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _vm.Confirm = ConfirmKeys.For(window, l);
         _vm.Language = () => l.Language;
-        _vm.CopyText = text => Gdk.Display.GetDefault()?.GetClipboard().SetText(text);
+        _vm.CopyText = Ui.Copy;
         Root = Gtk.ScrolledWindow.New();
         _page = Ui.Page(16);
         Root.SetChild(_page);
@@ -253,22 +253,7 @@ public sealed class SocialPage
         return label;
     }
 
-    /// <summary>A Copy button that says "Copied" for two seconds.</summary>
-    private Gtk.Button CopyButton(string labelKey, string copiedKey, Action copy)
-    {
-        Gtk.Button? button = null;
-        button = Ui.Button(_l[labelKey], () =>
-        {
-            copy();
-            button!.SetLabel(_l[copiedKey]);
-            GLib.Functions.TimeoutAdd(0, 2000, () =>
-            {
-                button.SetLabel(_l[labelKey]);
-                return false;
-            });
-        });
-        return button;
-    }
+    private Gtk.Button CopyButton(string labelKey, Func<bool> copy) => new LiveCopy(_l, copy, _l[labelKey], _l[labelKey]).Button;
 
     // ---------------------------------------------------------------- Connected accounts
 
@@ -367,7 +352,7 @@ public sealed class SocialPage
         Ui.SetTextDirection(code, false);
         Ui.Say(code, _vm.TelegramCode ?? "");
         codeRow.Append(code);
-        codeRow.Append(CopyButton("studio.social.accounts.telegram.copyCode", "studio.social.accounts.telegram.copied", _vm.CopyTelegramCode));
+        codeRow.Append(CopyButton("studio.social.accounts.telegram.copyCode", _vm.CopyTelegramCode));
         panel.Append(codeRow);
         var waiting = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         waiting.Append(WaitingIcon());
@@ -904,7 +889,7 @@ public sealed class SocialPage
             Ui.SetTextDirection(link, false);
             text.Append(link);
             row.Append(text);
-            var copy = CopyButton("studio.social.feeds.copy", "studio.social.feeds.copied", () => _vm.CopyFeed(kind));
+            var copy = CopyButton("studio.social.feeds.copy", () => _vm.CopyFeed(kind));
             copy.SetValign(Gtk.Align.Center);
             row.Append(copy);
             _feedList.Append(row);
@@ -985,7 +970,7 @@ public sealed class SocialPage
             value.SetXalign(0);
             Ui.SetTextDirection(value, false);
             row.Append(value);
-            var copy = CopyButton("studio.social.webhooks.copySecret", "studio.social.feeds.copied", _vm.CopySecret);
+            var copy = CopyButton("studio.social.webhooks.copySecret", _vm.CopySecret);
             copy.SetValign(Gtk.Align.Center);
             row.Append(copy);
             _secret.Append(row);

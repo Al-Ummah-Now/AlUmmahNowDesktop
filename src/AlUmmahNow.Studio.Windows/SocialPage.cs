@@ -79,7 +79,7 @@ internal sealed class SocialPage
         _queue = DispatcherQueue.GetForCurrentThread();
         _vm.Confirm = ConfirmKeys.For(root, l);
         _vm.Language = () => l.Language;
-        _vm.CopyText = Copy;
+        _vm.CopyText = Ui.Copy;
         Root = new StackPanel { Spacing = 16, Padding = new Thickness(20) };
         AutomationProperties.SetAutomationId(Root, "SocialPage");
 
@@ -156,19 +156,6 @@ internal sealed class SocialPage
     }
 
     private static TextBlock Notice() => new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-
-    private static void Copy(string text)
-    {
-        try
-        {
-            var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(text);
-            global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        }
-        catch (Exception)
-        {
-        }
-    }
 
     private (FrameworkElement Card, StackPanel Body) Section(string titleKey, string? introKey, FrameworkElement? action, string id)
     {
@@ -283,22 +270,7 @@ internal sealed class SocialPage
         FontFamily = mono ? new FontFamily("Cascadia Mono, Consolas") : FontFamily.XamlAutoFontFamily, IsTextSelectionEnabled = true,
     };
 
-    /// <summary>A Copy button that says "Copied" for two seconds.</summary>
-    private Button CopyButton(string labelKey, string copiedKey, Action copy, string? id = null)
-    {
-        var button = Ui.Button(_l[labelKey], () => { }, id: id);
-        button.Click += (_, _) =>
-        {
-            copy();
-            button.Content = _l[copiedKey];
-            var timer = _queue.CreateTimer();
-            timer.Interval = TimeSpan.FromSeconds(2);
-            timer.IsRepeating = false;
-            timer.Tick += (_, _) => button.Content = _l[labelKey];
-            timer.Start();
-        };
-        return button;
-    }
+    private Button CopyButton(string labelKey, Func<bool> copy, string? id = null) => new LiveCopy(_l, copy, _l[labelKey], id, _l[labelKey]).Button;
 
     private static ComboBox Choice(IEnumerable<string> items, int selected, string name)
     {
@@ -400,7 +372,7 @@ internal sealed class SocialPage
         code.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetAutomationId(code, "SocialTelegramCodeValue");
         row.Children.Add(code);
-        row.Children.Add(CopyButton("studio.social.accounts.telegram.copyCode", "studio.social.accounts.telegram.copied", _vm.CopyTelegramCode));
+        row.Children.Add(CopyButton("studio.social.accounts.telegram.copyCode", _vm.CopyTelegramCode));
         panel.Children.Add(row);
         var waiting = Ui.Row();
         waiting.Children.Add(new ProgressRing { IsActive = true, Width = 16, Height = 16 });
@@ -869,7 +841,7 @@ internal sealed class SocialPage
             link.Foreground = LanternGlass.Res("StudioMutedBrush");
             text.Children.Add(link);
             row.Children.Add(text);
-            var copy = CopyButton("studio.social.feeds.copy", "studio.social.feeds.copied", () => _vm.CopyFeed(kind), "SocialFeedCopy-" + kind);
+            var copy = CopyButton("studio.social.feeds.copy", () => _vm.CopyFeed(kind), "SocialFeedCopy-" + kind);
             copy.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(copy, 1);
             row.Children.Add(copy);
@@ -942,7 +914,7 @@ internal sealed class SocialPage
             value.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetAutomationId(value, "SocialWebhookSecretValue");
             row.Children.Add(value);
-            var copy = CopyButton("studio.social.webhooks.copySecret", "studio.social.feeds.copied", _vm.CopySecret);
+            var copy = CopyButton("studio.social.webhooks.copySecret", _vm.CopySecret);
             Grid.SetColumn(copy, 1);
             row.Children.Add(copy);
             _secret.Children.Add(row);

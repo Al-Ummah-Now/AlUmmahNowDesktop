@@ -367,20 +367,6 @@ internal sealed class VideoEditPage
         }
     }
 
-    private static void Copy(string text)
-    {
-        try
-        {
-            var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(text);
-            global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
-        {
-            // The clipboard is busy: nothing copied.
-        }
-    }
-
     private async Task<bool> FormAsync(string title, FrameworkElement form, string? action)
     {
         if (_root() is not { } root) return false;
@@ -1421,12 +1407,8 @@ internal sealed class VideoEditPage
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var value = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, FlowDirection = rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
         row.Children.Add(value);
-        Button? copy = null;
-        copy = Flat(_l["studio.edit.shareKit.copy"], () =>
-        {
-            Copy(text);
-            copy!.Content = _l["studio.edit.shareKit.copied"];
-        }, name: _l["studio.edit.shareKit.copy"] + " " + label);
+        var copy = new LiveCopy(_l, () => Ui.Copy(text), _l["studio.edit.shareKit.copy"] + " " + label).Button;
+        copy.Background = LanternGlass.Res("StudioPageBrush");
         Grid.SetColumn(copy, 1);
         row.Children.Add(copy);
         box.Children.Add(row);

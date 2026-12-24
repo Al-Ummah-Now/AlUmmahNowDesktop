@@ -588,11 +588,6 @@ public sealed class StudioSiteTests : IDisposable
         Assert.Equal("studio.site.domains.errors.host_not_live", vm.DomainsNotice!.Key);
         await vm.MakePrimaryAsync("noor-studio.qa-sites.alummahnow.com");
         Assert.Equal("noor-studio.qa-sites.alummahnow.com", vm.Domains!.PrimaryHost);
-
-        vm.Copy("sites.qa.alummahnow.com", "r-1-v");
-        Assert.Equal("r-1-v", vm.CopiedId);
-        gate.Release();
-        await Until(() => vm.CopiedId == null);
     }
 
     [Fact]

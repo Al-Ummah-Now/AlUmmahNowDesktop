@@ -149,14 +149,13 @@ internal sealed class LiveCopy
     private readonly string[] _texts;
     private readonly Gtk.Stack _stack = Gtk.Stack.New();
     private readonly Func<bool> _copy;
-    private readonly Gtk.Window _window;
     private uint _reset;
 
-    public LiveCopy(Localizer l, Gtk.Window window, Func<bool> copy, string name)
+    /// <param name="text">What the button says before it is pressed; "Copy" when null.</param>
+    public LiveCopy(Localizer l, Func<bool> copy, string name, string? text = null, string css = "secondary")
     {
-        _window = window;
         _copy = copy;
-        _texts = [l["studio.live.copy"], l["studio.live.copied"], l["studio.live.copyRefused"]];
+        _texts = [text ?? l["studio.live.copy"], l["studio.live.copied"], l["studio.live.copyRefused"]];
         // As wide as the widest of the three from the start
         _stack.SetHhomogeneous(true);
         for (var i = 0; i < _texts.Length; i++)
@@ -169,15 +168,21 @@ internal sealed class LiveCopy
         }
 
         Button.SetChild(_stack);
-        Button.AddCssClass("secondary");
+        Button.AddCssClass(css);
         Ui.Named(Button, name);
         Ui.Say(Button, name);
         Button.OnClicked += (_, _) => Copy();
+#if DEMO_HOOKS
+        if (DemoAnswer is { } answered) Stay(refused: answered == "refused");
+#endif
     }
 
     public Gtk.Button Button { get; } = Gtk.Button.New();
 
 #if DEMO_HOOKS
+    /// <summary>CI: every copy button shows this answer from the start: "copied" or "refused".</summary>
+    private static readonly string? DemoAnswer = Environment.GetEnvironmentVariable("AUN_COPY_ANSWER") is { Length: > 0 } answer ? answer : null;
+
     /// <summary>CI: the answer, for as long as the picture takes.</summary>
     public void Stay(bool refused) => _stack.SetVisibleChildName(refused ? "2" : "1");
 #endif
@@ -186,7 +191,7 @@ internal sealed class LiveCopy
     {
         var answer = _copy() ? 1 : 2;
         _stack.SetVisibleChildName(answer == 1 ? "1" : "2");
-        Announcer.Say(_window, _texts[answer], answer == 2);
+        if (Button.GetAncestor(Gtk.Window.GetGType()) is Gtk.Window window) Announcer.Say(window, _texts[answer], answer == 2);
         if (_reset != 0) GLib.Functions.SourceRemove(_reset);
         _reset = GLib.Functions.TimeoutAdd(GLib.Constants.PRIORITY_DEFAULT, 2000, () =>
         {

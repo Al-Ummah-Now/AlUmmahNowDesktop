@@ -77,7 +77,6 @@ public sealed partial class SiteViewModel : ObservableObject
     [ObservableProperty] private bool _domainsOff;
     [ObservableProperty] private string _domainHost = "";
     [ObservableProperty] private SiteNotice? _domainsNotice;
-    [ObservableProperty] private string? _copiedId;
 
     public SiteViewModel(StudioShellViewModel shell, IStudioSiteApi api, string environment = "prod", Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
@@ -101,8 +100,6 @@ public sealed partial class SiteViewModel : ObservableObject
 
     /// <summary>Opens the preview or the live site in the browser.</summary>
     public Action<string> OpenUrl { get; set; } = _ => { };
-
-    public Action<string> CopyText { get; set; } = _ => { };
 
     /// <summary>The page language.</summary>
     public Func<string> Language { get; set; } = () => "ar";
@@ -801,26 +798,6 @@ public sealed partial class SiteViewModel : ObservableObject
         {
             Busy = null;
         }
-    }
-
-    /// <summary>Copies a DNS record's name or value; <see cref="CopiedId"/> says "Copied" on that button for 2 s.</summary>
-    public void Copy(string text, string id)
-    {
-        CopyText(text);
-        CopiedId = id;
-        _ = ForgetCopiedAsync(id);
-    }
-
-    private async Task ForgetCopiedAsync(string id)
-    {
-        try
-        {
-            await _delay(TimeSpan.FromSeconds(2), CancellationToken.None);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        if (CopiedId == id) CopiedId = null;
     }
 
     private void StartPolling()

@@ -98,7 +98,6 @@ internal sealed class StudioSitePage
         _queue = DispatcherQueue.GetForCurrentThread();
         _vm.Confirm = ConfirmKeys.For(root, l);
         _vm.Language = () => l.Language;
-        _vm.CopyText = Copy;
         Root = new StackPanel { Spacing = 16, Padding = new Thickness(20) };
         AutomationProperties.SetAutomationId(Root, "SitePage");
         Root.Children.Add(_settings);
@@ -189,7 +188,7 @@ internal sealed class StudioSitePage
             nameof(SiteViewModel.Busy) => Part.Bar | Part.Pages | Part.Domains,
             nameof(SiteViewModel.Pages) or nameof(SiteViewModel.PagesLoaded) or nameof(SiteViewModel.PagesLimit) or nameof(SiteViewModel.PagesNotice)
                 or nameof(SiteViewModel.NewPageSlug) or nameof(SiteViewModel.NewPageTitle) or nameof(SiteViewModel.CanCreatePage) => Part.Pages,
-            nameof(SiteViewModel.Domains) or nameof(SiteViewModel.DomainsNotice) or nameof(SiteViewModel.CopiedId) or nameof(SiteViewModel.ShowsDomains)
+            nameof(SiteViewModel.Domains) or nameof(SiteViewModel.DomainsNotice) or nameof(SiteViewModel.ShowsDomains)
                 or nameof(SiteViewModel.CanAddDomain) => Part.Domains,
             nameof(SiteViewModel.Editor) => Part.Editor,
             null => Part.All,
@@ -251,19 +250,6 @@ internal sealed class StudioSitePage
     {
         line.Foreground = notice is { IsError: true } ? Ui.Brush("SystemFillColorCriticalBrush") : Ui.Brush("SystemFillColorSuccessBrush");
         Ui.Status(line, notice?.Text(_l));
-    }
-
-    private static void Copy(string text)
-    {
-        try
-        {
-            var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(text);
-            global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        }
-        catch (Exception)
-        {
-        }
     }
 
     private static Border Pill(string text, string tone, string? id = null)
@@ -943,7 +929,7 @@ internal sealed class StudioSitePage
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.Children.Add(Code(text));
-        var copy = Push(_vm.CopiedId == id ? _l["studio.site.domains.copied"] : _l["studio.site.domains.copy"], () => _vm.Copy(text, id), _l.Format("studio.site.domains.copyLabel", what), "SiteCopy-" + id);
+        var copy = new LiveCopy(_l, () => Ui.Copy(text), _l.Format("studio.site.domains.copyLabel", what), "SiteCopy-" + id).Button;
         copy.VerticalAlignment = VerticalAlignment.Top;
         Grid.SetColumn(copy, 1);
         line.Children.Add(copy);

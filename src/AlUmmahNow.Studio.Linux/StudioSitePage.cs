@@ -95,7 +95,6 @@ public sealed class StudioSitePage
         _openChannelDesign = openChannelDesign;
         _vm.Confirm = ConfirmKeys.For(window, l);
         _vm.Language = () => l.Language;
-        _vm.CopyText = text => Gdk.Display.GetDefault()?.GetClipboard().SetText(text);
 
         Root = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
         _views.SetVexpand(true);
@@ -209,7 +208,7 @@ public sealed class StudioSitePage
             nameof(SiteViewModel.Busy) => Part.Bar | Part.Pages | Part.Domains,
             nameof(SiteViewModel.Pages) or nameof(SiteViewModel.PagesLoaded) or nameof(SiteViewModel.PagesLimit) or nameof(SiteViewModel.PagesNotice)
                 or nameof(SiteViewModel.NewPageSlug) or nameof(SiteViewModel.NewPageTitle) or nameof(SiteViewModel.CanCreatePage) => Part.Pages,
-            nameof(SiteViewModel.Domains) or nameof(SiteViewModel.DomainsNotice) or nameof(SiteViewModel.CopiedId) or nameof(SiteViewModel.ShowsDomains)
+            nameof(SiteViewModel.Domains) or nameof(SiteViewModel.DomainsNotice) or nameof(SiteViewModel.ShowsDomains)
                 or nameof(SiteViewModel.CanAddDomain) => Part.Domains,
             nameof(SiteViewModel.Editor) => Part.Editor,
             null => Part.All,
@@ -988,8 +987,8 @@ public sealed class StudioSitePage
                 var r = d.Records[i];
                 var id = r.Name + "-" + i;
                 grid.Attach(Code(r.Type), 0, i + 1, 1, 1);
-                grid.Attach(CopyCell(r.Name, id + "-n", _l["studio.site.domains.name"] + " " + r.Name, null), 1, i + 1, 1, 1);
-                grid.Attach(CopyCell(r.Value, id + "-v", _l["studio.site.domains.value"] + " " + r.Value, _l["studio.site.domains.purpose." + r.Purpose]), 2, i + 1, 1, 1);
+                grid.Attach(CopyCell(r.Name, _l["studio.site.domains.name"] + " " + r.Name, null), 1, i + 1, 1, 1);
+                grid.Attach(CopyCell(r.Value, _l["studio.site.domains.value"] + " " + r.Value, _l["studio.site.domains.purpose." + r.Purpose]), 2, i + 1, 1, 1);
             }
             card.Append(grid);
             if (SiteRules.IsApex(d.Host)) card.Append(Ui.Label(_l["studio.site.domains.apexHint"], dim: true));
@@ -1009,16 +1008,15 @@ public sealed class StudioSitePage
         return card;
     }
 
-    private Gtk.Widget CopyCell(string text, string id, string what, string? purpose)
+    private Gtk.Widget CopyCell(string text, string what, string? purpose)
     {
         var box = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
         var line = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
         var code = Code(text);
         code.SetHexpand(true);
         line.Append(code);
-        var copy = Ui.Button(_vm.CopiedId == id ? _l["studio.site.domains.copied"] : _l["studio.site.domains.copy"], () => _vm.Copy(text, id), "flat");
+        var copy = new LiveCopy(_l, () => Ui.Copy(text), _l.Format("studio.site.domains.copyLabel", what), css: "flat").Button;
         copy.SetValign(Gtk.Align.Start);
-        if (_vm.CopiedId != id) Ui.Say(copy, _l.Format("studio.site.domains.copyLabel", what));
         line.Append(copy);
         box.Append(line);
         if (purpose != null) box.Append(Muted(purpose));
