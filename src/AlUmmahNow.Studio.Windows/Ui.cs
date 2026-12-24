@@ -1,3 +1,4 @@
+using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -93,7 +94,7 @@ internal static class Ui
 
     /// <summary>
     /// Share, as the web's ShareLinkButton: copies the short link <paramref name="link"/> gives (null: nothing happens)
-    /// and says "Link copied" on the button for 2.5 seconds, also to screen readers.
+    /// and says "Link copied" on the button for 2.5 seconds, or that the clipboard refused, also to screen readers.
     /// </summary>
     public static Button ShareButton(AlUmmahNow.App.I18n.Localizer l, Func<string?> link, string? name = null, string? id = null)
     {
@@ -103,10 +104,10 @@ internal static class Ui
         b.Click += (_, _) =>
         {
             if (link() is not { } url) return;
-            Copy(url);
-            b.Content = l["studio.share.copied"];
+            var answer = l[Copy(url) ? "studio.share.copied" : "studio.share.refused"];
+            b.Content = answer;
             var peer = FrameworkElementAutomationPeer.FromElement(b) ?? FrameworkElementAutomationPeer.CreatePeerForElement(b);
-            peer?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, l["studio.share.copied"], "share");
+            peer?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, answer, "share");
             if (reset == null)
             {
                 reset = b.DispatcherQueue.CreateTimer();
@@ -125,12 +126,21 @@ internal static class Ui
         return b;
     }
 
-    /// <summary>Copies <paramref name="url"/> to the clipboard.</summary>
-    public static void Copy(string url)
+    /// <summary>Copies <paramref name="text"/>; false when the clipboard refused, as it does while another app holds it.</summary>
+    public static bool Copy(string text)
     {
-        var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
-        package.SetText(url);
-        global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+        try
+        {
+            var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(text);
+            global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.For("studio").Warn($"The clipboard refused: {ex.HResult:X8}");
+            return false;
+        }
     }
 
     /// <summary>A message bar, collapsed until it has something to say (a closed bar would still take a stack slot).</summary>

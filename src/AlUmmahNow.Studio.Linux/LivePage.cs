@@ -223,7 +223,7 @@ public sealed partial class LivePage
         _credentialsBox.Append(_protocolHelp);
 
         ConfigureReadOnlyLtr(_serverUrlEntry);
-        LiveCopy Copy(Func<bool> copy, string say) => new(l, window, copy, l[say]);
+        LiveCopy Copy(Func<bool> copy, string say) => new(l, copy, l[say]);
         _serverRows.Append(CredentialRow(l["studio.live.serverUrl"], _serverUrlEntry, Copy(_vm.CopyServerUrl, "studio.live.copyServerUrl").Button));
 
         _streamKeyField = NonSelectableLtrField(l["studio.live.streamKey"]);

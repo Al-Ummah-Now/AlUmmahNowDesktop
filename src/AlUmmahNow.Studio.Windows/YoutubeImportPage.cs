@@ -730,22 +730,8 @@ internal sealed class YoutubeImportPage
                 text.Children.Add(Title(item.Title));
                 text.Children.Add(new TextBlock { Text = line, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, TextReadingOrder = TextReadingOrder.DetectFromContent, Foreground = LanternGlass.Res("StudioMutedBrush") });
                 row.Children.Add(At(text, 0));
-                var copy = Ui.Button(_l["studio.youtube.done.copy"], () => { }, name: _l.Format("studio.youtube.done.copyFor", item.Title));
+                var copy = new LiveCopy(_l, () => Ui.Copy(line), _l.Format("studio.youtube.done.copyFor", item.Title)).Button;
                 copy.VerticalAlignment = VerticalAlignment.Center;
-                copy.Click += (_, _) =>
-                {
-                    try
-                    {
-                        var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
-                        package.SetText(line);
-                        global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-                        copy.Content = _l["studio.youtube.done.copied"];
-                    }
-                    catch (Exception)
-                    {
-                        // The clipboard is busy (another app holds it): the line can still be selected and copied
-                    }
-                };
                 row.Children.Add(At(copy, 1));
                 linkBack.Children.Add(row);
             }

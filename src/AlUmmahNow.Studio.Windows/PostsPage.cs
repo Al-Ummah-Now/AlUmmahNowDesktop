@@ -301,8 +301,7 @@ internal sealed class PostsPage
             AutomationProperties.SetAutomationId(shareItem, "PostShare-" + post.Id);
             shareItem.Click += (_, _) =>
             {
-                Ui.Copy(share);
-                _vm.LinkCopied();
+                _vm.LinkCopied(Ui.Copy(share));
             };
             flyout.Items.Add(shareItem);
         }

@@ -127,7 +127,7 @@ public sealed partial class SocialViewModel : ObservableObject
     /// <summary>Opens a network's sign-in page or a posted item in the browser.</summary>
     public Action<string> OpenUrl { get; set; } = _ => { };
 
-    public Action<string> CopyText { get; set; } = _ => { };
+    public Func<string, bool> CopyText { get; set; } = _ => false;
 
     /// <summary>The page language: new accounts post in it, and the network sends the person back to web Studio in it.</summary>
     public Func<string> Language { get; set; } = () => "ar";
@@ -407,9 +407,9 @@ public sealed partial class SocialViewModel : ObservableObject
         if (WaitingUrl != null) OpenUrl(WaitingUrl);
     }
 
-    public void CopyTelegramCode()
+    public bool CopyTelegramCode()
     {
-        if (TelegramCode != null) CopyText(TelegramCode);
+        return TelegramCode != null && CopyText(TelegramCode);
     }
 
     private async Task WatchTelegramAsync(string channelId, string code, CancellationToken ct)
@@ -698,9 +698,9 @@ public sealed partial class SocialViewModel : ObservableObject
 
     // ---------------------------------------------------------------- Feeds
 
-    public void CopyFeed(string kind)
+    public bool CopyFeed(string kind)
     {
-        if (FeedUrl(kind) is { } url) CopyText(url);
+        return FeedUrl(kind) is { } url && CopyText(url);
     }
 
     // ---------------------------------------------------------------- Webhooks
@@ -853,8 +853,8 @@ public sealed partial class SocialViewModel : ObservableObject
         }
     }
 
-    public void CopySecret()
+    public bool CopySecret()
     {
-        if (Secret != null) CopyText(Secret);
+        return Secret != null && CopyText(Secret);
     }
 }

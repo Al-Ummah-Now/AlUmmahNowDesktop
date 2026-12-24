@@ -817,14 +817,7 @@ public sealed class YoutubeImportPage
                 value.SetSelectable(true);
                 text.Append(value);
                 row.Append(text);
-                var copy = Ui.Button(_l["studio.youtube.done.copy"], () => { });
-                copy.OnClicked += (_, _) =>
-                {
-                    Gdk.Display.GetDefault()?.GetClipboard().SetText(line);
-                    copy.SetLabel(_l["studio.youtube.done.copied"]);
-                    Ui.Say(copy, _l["studio.youtube.done.copied"]);
-                };
-                Ui.Say(copy, _l.Format("studio.youtube.done.copyFor", item.Title));
+                var copy = new LiveCopy(_l, () => Ui.Copy(line), _l.Format("studio.youtube.done.copyFor", item.Title)).Button;
                 copy.SetValign(Gtk.Align.Center);
                 row.Append(copy);
                 linkBack.Append(row);

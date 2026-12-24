@@ -133,8 +133,8 @@ public sealed partial class PostsViewModel : ObservableObject
         }
     }
 
-    /// <summary>After Share copied a post's link: "Link copied" in the page's notice.</summary>
-    public void LinkCopied() => Say("studio.share.copied");
+    /// <summary>After Share: "Link copied" in the page's notice, or that the clipboard refused it.</summary>
+    public void LinkCopied(bool isCopied) => Say(isCopied ? "studio.share.copied" : "studio.share.refused", error: !isCopied);
 
     private void Say(string key, bool error = false)
     {

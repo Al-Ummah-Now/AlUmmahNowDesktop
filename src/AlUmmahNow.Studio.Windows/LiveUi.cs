@@ -154,10 +154,11 @@ internal sealed class LiveCopy
     private readonly Func<bool> _copy;
     private DispatcherQueueTimer? _reset;
 
-    public LiveCopy(Localizer l, Func<bool> copy, string name, string id)
+    /// <param name="text">What the button says before it is pressed; "Copy" when null.</param>
+    public LiveCopy(Localizer l, Func<bool> copy, string name, string? id = null, string? text = null)
     {
         _copy = copy;
-        _texts = [l["studio.live.copy"], l["studio.live.copied"], l["studio.live.copyRefused"]];
+        _texts = [text ?? l["studio.live.copy"], l["studio.live.copied"], l["studio.live.copyRefused"]];
         var copied = Ui.Row(6);
         copied.HorizontalAlignment = HorizontalAlignment.Center;
         copied.Children.Add(new FontIcon { Glyph = "\uE73E", FontSize = 14 });
@@ -170,9 +171,12 @@ internal sealed class LiveCopy
         foreach (var part in _answers.Concat(copied.Children.OfType<FrameworkElement>())) AutomationProperties.SetAccessibilityView(part, AccessibilityView.Raw);
         Button = new Button { Content = content };
         AutomationProperties.SetName(Button, name);
-        AutomationProperties.SetAutomationId(Button, id);
+        if (id != null) AutomationProperties.SetAutomationId(Button, id);
         Button.Click += (_, _) => Copy();
         Show(0);
+#if DEMO_HOOKS
+        if (DemoAnswer is { } answered) Stay(refused: answered == "refused");
+#endif
 
         static TextBlock Line(string text) => new() { Text = text, HorizontalAlignment = HorizontalAlignment.Center };
     }
@@ -197,6 +201,9 @@ internal sealed class LiveCopy
     }
 
 #if DEMO_HOOKS
+    /// <summary>CI: every copy button shows this answer from the start: "copied" or "refused".</summary>
+    private static readonly string? DemoAnswer = Environment.GetEnvironmentVariable("AUN_COPY_ANSWER") is { Length: > 0 } answer ? answer : null;
+
     /// <summary>CI: the answer, for as long as the picture takes.</summary>
     public void Stay(bool refused) => Show(refused ? 2 : 1);
 #endif

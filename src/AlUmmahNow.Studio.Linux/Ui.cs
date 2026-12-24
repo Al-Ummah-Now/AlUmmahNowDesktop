@@ -71,7 +71,7 @@ public static class Ui
 
     /// <summary>
     /// Share, as the web's ShareLinkButton: copies the short link <paramref name="link"/> gives (null: nothing happens)
-    /// and says "Link copied" on the button for 2.5 seconds. <paramref name="name"/> is what screen readers call it.
+    /// and says "Link copied" on the button for 2.5 seconds, or that the clipboard refused. <paramref name="name"/> is what screen readers call it.
     /// </summary>
     public static Gtk.Button ShareButton(AlUmmahNow.App.I18n.Localizer l, Func<string?> link, string? name = null)
     {
@@ -80,9 +80,9 @@ public static class Ui
         button = Button(l["studio.share"], () =>
         {
             if (link() is not { } url) return;
-            Copy(url);
-            button!.SetLabel(l["studio.share.copied"]);
-            Say(button, l["studio.share.copied"]);
+            var answer = l[Copy(url) ? "studio.share.copied" : "studio.share.refused"];
+            button!.SetLabel(answer);
+            Say(button, answer);
             if (pending != 0) GLib.Functions.SourceRemove(pending);
             pending = GLib.Functions.TimeoutAdd(0, 2500, () =>
             {
@@ -101,8 +101,14 @@ public static class Ui
         return button;
     }
 
-    /// <summary>Copies <paramref name="url"/> to the clipboard.</summary>
-    public static void Copy(string url) => Gdk.Display.GetDefault()?.GetClipboard().SetText(url);
+    /// <summary>Copies <paramref name="text"/>; false when the clipboard did not take it.</summary>
+    public static bool Copy(string text)
+    {
+        if (Gdk.Display.GetDefault()?.GetClipboard() is not { } clipboard) return false;
+        clipboard.SetText(text);
+        // GTK claims it at once, or leaves it to whoever has it
+        return clipboard.IsLocal();
+    }
 
     /// <summary>
     /// A round logo: our own initials (one grapheme per word, «قناة النور» → «ق») on gold for a channel or
