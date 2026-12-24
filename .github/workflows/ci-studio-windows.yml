@@ -558,6 +558,11 @@ jobs:
           $out = (New-Item -ItemType Directory -Force artifacts/review).FullName
           $exe = (Resolve-Path "src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowStudio.exe").Path
           $env:AUN_DEMO_THUMBS = (Resolve-Path tests/fixtures/studio-thumbs).Path
+          # The videos on this computer that the premiere scenes choose.
+          $clips = (New-Item -ItemType Directory -Force review-editor).FullName
+          ffmpeg -hide_banner -loglevel error -y -loop 1 -i tests/fixtures/staged-cards/card-2.jpg -t 12 -vf "scale=1280:-2,fps=30" -c:v libx264 -pix_fmt yuv420p "$clips/Khutbah highlights, gratitude.mp4"
+          ffmpeg -hide_banner -loglevel error -y -loop 1 -i tests/fixtures/staged-cards/card-1.ar.jpg -t 8 -vf "scale=1280:-2,fps=30" -c:v libx264 -pix_fmt yuv420p "$clips/حديث الأسبوع، الرفق في دقيقة.mp4"
+          $env:AUN_EDITOR_FILES = "$clips/Khutbah highlights, gratitude.mp4|$clips/حديث الأسبوع، الرفق في دقيقة.mp4"
           $lang = $env:LANG_SHOTS
           $failed = @()
           foreach ($scene in (python scripts/live-way-scenes.py)) {
