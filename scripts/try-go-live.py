@@ -120,7 +120,10 @@ def click(x, y):
 
 def reach(role, text, contains=False, timeout=15):
     """Finds an enabled control, scrolling the page to it as a person would."""
+    lost = 0
+
     def probe():
+        nonlocal lost
         node = find(role, text, contains)
         if node and node[4]:
             x, y, w, h = node[2]
@@ -133,7 +136,8 @@ def reach(role, text, contains=False, timeout=15):
         elif node is None and on_windows:  # What is scrolled away is not in the list
             a, b, width, height = desktop.bounds(window)
             move(a + width // 3, b + height // 2, 3)
-            desktop.mouse("wheel")
+            desktop.mouse("wheel" if lost // 8 % 2 == 0 else "wheel up")
+            lost += 1
             sleep(.4)
     return wait(f"{role} {text}", probe, timeout)
 
@@ -233,8 +237,36 @@ def open_live():
 
 def prepare_stream():
     open_live()
-    press(word("studio.device.this"), contains=True, timeout=30)
+    title = go_live_qa.TITLE + f" {name} {os.environ.get('GITHUB_RUN_NUMBER', '0')}"
+    turn_on = word("studio.device.turnOn")
+    wait("this device, chosen from the start", lambda: find("button", turn_on), 30)
+    shot("start")
+    check("the camera is off until asked", preview() is None and not desktop.in_use(), f"in use: {sorted(desktop.in_use())}")
+    choose("edit", word("studio.live.title"))
+    desktop.write(title)
+    wait("the title", lambda: find("edit", word("studio.live.title"))[3] == title, 5)
+    press(turn_on)
     wait("the camera's picture", preview, 25)
+    opened = desktop.in_use()
+
+    # To OBS and back, as a person who only looks at the other choice
+    changed = monotonic()
+    press(word("studio.device.encoder"), contains=True)
+    wait("the encoder's form", lambda: find("button", word("studio.live.create")) and preview() is None, 5)
+    changed = monotonic() - changed
+    kept = find("edit", word("studio.live.title"))
+    shot("encoder")
+    try:
+        wait("the camera is let go", lambda: not desktop.in_use(), 10)
+    except TimeoutError as error:
+        report(str(error))
+    left = desktop.in_use()
+    press(word("studio.device.this"), contains=True)
+    press(turn_on)
+    wait("the camera's picture after OBS", preview, 25)
+    again = find("edit", word("studio.live.title"))
+    check("to OBS and back", kept and kept[3] == title and (again is None or again[3] == title) and opened and not left,
+          f"the encoder's form after {changed:.1f} s, title kept; in use with the camera on {sorted(opened)}, at OBS {sorted(left)}")
     first = preview()
     sleep(3)
     second = wait("the camera's picture again", preview, 5)
@@ -247,10 +279,6 @@ def prepare_stream():
         levels.append(float(meter[3]) if meter and meter[3] != "" else 0)
         sleep(.15)
     check("microphone level", max(levels) > .1, f"highest {max(levels):.2f}")
-    title = go_live_qa.TITLE + f" {name} {os.environ.get('GITHUB_RUN_NUMBER', '0')}"
-    choose("edit", word("studio.live.title"))
-    desktop.write(title)
-    wait("the title", lambda: find("edit", word("studio.live.title"))[3] == title, 5)
     shot("setup")
     return title
 
@@ -487,6 +515,11 @@ def trial(playwright):
             press(word("studio.live.endStream"))
         ended = monotonic()
         wait("Studio says it ended", lambda: shows("studio.device.ended"), 40)
+        try:
+            wait("the camera is let go", lambda: not desktop.in_use(), 15)
+        except TimeoutError as error:
+            report(str(error))
+        check("camera and microphone off after the end", not desktop.in_use(), f"in use: {sorted(desktop.in_use())}")
         check("end stream", True, f"Studio showed the end after {monotonic() - ended:.1f} s")
         state = qa.state(stream)
         page = watch_until("the page says it ended", lambda s: s["mode"] in ("ended", "recording"), 75)  # It asks once a minute

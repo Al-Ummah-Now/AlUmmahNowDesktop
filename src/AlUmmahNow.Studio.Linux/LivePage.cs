@@ -243,7 +243,7 @@ public sealed partial class LivePage
         _ffmpegField = NonSelectableLtrField(l["studio.live.ffmpeg"]);
         (_revealFfmpegButton, _revealFfmpegLabel) = SayButtonWithLabel(l["studio.live.reveal"], l["studio.live.revealKey"], () => _vm.ToggleRevealKey());
         _credentialsBox.Append(CredentialRow(l["studio.live.ffmpeg"], _ffmpegField.Box, _revealFfmpegButton, Copy(_vm.CopyFfmpegCommand, "studio.live.copyFfmpeg").Button));
-        _credentialsBox.Append(Ui.Label(l["studio.live.ffmpegHelp"], dim: true));
+        _credentialsBox.Append(Ui.Label(l.Format("studio.live.ffmpegHelp", LiveFfmpeg.VideoFile), dim: true));
         _credentialsBox.Append(_lines.At(LiveSpot.Ffmpeg));
         _credentialsBox.Append(Ui.Label(l["studio.live.keyWarning"], dim: true));
         open.Append(_credentialsBox);
