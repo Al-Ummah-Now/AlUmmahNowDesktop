@@ -125,7 +125,7 @@ class Obs:
         until(lambda: self.ws.get_profile_list().current_profile_name == profile, 15)
         sleep(2)
         scene = self.ws.get_scene_list().current_program_scene_name
-        self.ws.create_input(scene, "clip", "ffmpeg_source", {"local_file": str(video), "looping": True, "is_local_file": True}, True)
+        self.ws.create_input(scene, f"clip for {profile}", "ffmpeg_source", {"local_file": str(video), "looping": True, "is_local_file": True}, True)
         sleep(3)
 
     recording = property(lambda self: self.ws.get_record_status().output_active)
