@@ -85,24 +85,26 @@ internal sealed partial class LivePage
             e.AcceptedOperation = DataPackageOperation.Copy;
             e.DragUIOverride.Caption = _l["studio.live.file.choose"];
         };
-        card.Drop += async (_, e) =>
+        card.Drop += (_, e) => Ui.Observe(TakeDropAsync(e), "take a dropped video");
+    }
+
+    private async Task TakeDropAsync(DragEventArgs e)
+    {
+        if (!_vm.OffersFile || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var deferral = e.GetDeferral();
+        try
         {
-            if (!_vm.OffersFile || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-            var deferral = e.GetDeferral();
-            try
-            {
-                var items = await e.DataView.GetStorageItemsAsync();
-                await _vm.DropPremiereFilesAsync(items.Select(i => i.Path).Where(p => p.Length > 0).ToList(), _l.Language);
-            }
-            catch (Exception ex)
-            {
-                Log.For("premiere").Warn("a dropped file could not be taken", ex);
-            }
-            finally
-            {
-                deferral.Complete();
-            }
-        };
+            var items = await e.DataView.GetStorageItemsAsync();
+            await _vm.DropPremiereFilesAsync(items.Select(i => i.Path).Where(p => p.Length > 0).ToList(), _l.Language);
+        }
+        catch (Exception ex)
+        {
+            Log.For("premiere").Warn("a dropped file could not be taken", ex);
+        }
+        finally
+        {
+            deferral.Complete();
+        }
     }
 
     private void RenderFileForm()
