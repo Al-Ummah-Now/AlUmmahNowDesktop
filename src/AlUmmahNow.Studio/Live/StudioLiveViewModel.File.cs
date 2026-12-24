@@ -35,7 +35,11 @@ public sealed partial class StudioLiveViewModel
         {
             if (_files != null || value == null) return;
             _files = value;
-            value.Changed += () => OnPropertyChanged(nameof(Files));
+            value.Changed += () =>
+            {
+                TellRefusal();
+                OnPropertyChanged(nameof(Files));
+            };
             value.Scheduled += (stream, channelId) =>
             {
                 if (_shell.ActiveChannel?.Id != channelId || Streams.Any(s => s.Id == stream.Id)) return;
@@ -43,6 +47,16 @@ public sealed partial class StudioLiveViewModel
             };
             OnPropertyChanged(nameof(Files));
         }
+    }
+
+    private PremiereUpload? _queued; // The one the form's last message is about
+
+    /// <summary>"The upload has started" beside the button turns into the reason when that premiere is refused.</summary>
+    private void TellRefusal()
+    {
+        if (_queued is not { Stage: PremiereFileStage.NotScheduled, ErrorKey: { } reason }) return;
+        _queued = null;
+        if (Message(LiveSpot.Premiere)?.Key == "studio.live.file.queued") Tell(LiveSpot.Premiere, reason);
     }
 
     /// <summary>The form has a video: an uploaded one, or a file of this computer.</summary>
@@ -252,6 +266,7 @@ public sealed partial class StudioLiveViewModel
             if (generation != _fileGeneration || _shell.ActiveChannel?.Id != channel.Id) return;
             var (eventType, chat) = DraftOptions();
             var plan = new PlannedUpload { FilePath = file.Path, Size = file.Size, Title = PremiereTitle.Trim(), Thumbnail = PremiereThumbnail, Check = _fileCheck };
+            var before = files.Unscheduled(channel.Id);
             if (!files.Add(plan, channel.Id, start, eventType, chat))
             {
                 Tell(LiveSpot.Premiere, "studio.live.file.notQueued");
@@ -260,6 +275,8 @@ public sealed partial class StudioLiveViewModel
 
             ClearPlanDrafts();
             Tell(LiveSpot.Premiere, "studio.live.file.queued", error: false);
+            _queued = files.Unscheduled(channel.Id).Except(before).FirstOrDefault();
+            TellRefusal();
             Logger.Info("a premiere of a file was queued");
         }
         finally

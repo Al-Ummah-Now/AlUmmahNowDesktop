@@ -194,7 +194,7 @@ public sealed partial class StudioLiveViewModel
         var files = (DemoHooks.EditorFiles ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries);
         var path = language == "ar" ? files[^1] : files[0];
         var start = SchedulePick.TomorrowMorning(Now).AddHours(10);
-        if (scene is "live-way-file-form" or "live-way-file-queued")
+        if (scene is "live-way-file-form" or "live-way-file-queued" or "live-way-file-refused")
         {
             await ChoosePremiereFileAsync(path, language);
             DraftStart = start;
@@ -221,12 +221,13 @@ public sealed partial class StudioLiveViewModel
             ErrorKey = stage == PremiereFileStage.NotScheduled ? "studio.live.file.refused" : null,
             IsHeld = true,
         };
-        if (scene == "live-way-file-queued")
+        if (scene is "live-way-file-queued" or "live-way-file-refused")
         {
             ClearPlanDrafts();
             Tell(LiveSpot.Premiere, "studio.live.file.queued", error: false);
+            _queued = entry;
         }
-        else if (stage != PremiereFileStage.NotScheduled)
+        else
         {
             var stream = await _api.SchedulePremiereAsync("scene", new StudioPremiereRequest { Title = entry.Title, ScheduledStartTime = start }, entry.ChannelId);
             entry.StreamId = stream.Id;
