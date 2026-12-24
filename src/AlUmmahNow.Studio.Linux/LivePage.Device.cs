@@ -81,13 +81,13 @@ public sealed partial class LivePage
             return line;
         }
         var notice = Beside(left);
+        var hears = Beside(left); // Above the choice of a microphone, where it is seen without scrolling
         var inputs = Row();
         inputs.SetHomogeneous(true);
         left.Append(inputs);
         var meter = Name(Gtk.ProgressBar.New(), T("level"));
         meter.AddCssClass("device-meter");
         left.Append(meter);
-        var hears = Beside(left);
         // Not with the picture: the level is there on air too, and when the camera sends nothing
         var listening = false;
         void Listen()
@@ -282,9 +282,13 @@ public sealed partial class LivePage
             // Beside "Go live" when that is what failed, else under the picture. On air it is seen where the person looks
             var wrong = vm.DeviceFailure != null || preview;
             notice.Show(vm.FailedAtStart ? null : trouble, wrong, follow: !onAir);
-            // A weak connection or a stream that ended elsewhere is no success
-            if (!wrong) { notice.Text.RemoveCssClass("success"); notice.Text.AddCssClass("warning"); }
-            else notice.Text.RemoveCssClass("warning");
+            // A weak connection, a stream that ended elsewhere or a muted microphone is no success
+            static void Amber(LiveLine line, bool amber)
+            {
+                if (amber) { line.Text.RemoveCssClass("success"); line.Text.AddCssClass("warning"); }
+                else line.Text.RemoveCssClass("warning");
+            }
+            Amber(notice, !wrong);
             goLine.Show(vm.FailedAtStart ? trouble : vm.MessageText(l, LiveSpot.Create), true, vm.FailedAtStart ? null : vm.Message(LiveSpot.Create));
             titleLine.Show(VideoTitleText.Problem(l, vm.DeviceTitle) == null ? vm.MessageText(l, LiveSpot.Title) : null, true, vm.Message(LiveSpot.Title));
             if (vm.Message(LiveSpot.Start) != null) disclosure.Open();
@@ -294,7 +298,9 @@ public sealed partial class LivePage
             inputs.SetVisible(on);
             meter.SetVisible(vm.ShowsMicrophone);
             Listen();
-            hears.Show(vm.MicrophoneKey is { } about ? l[about] : null, vm.MicrophoneKey == "studio.device.silent", follow: false);
+            var silent = vm.MicrophoneKey == "studio.device.silent";
+            hears.Show(vm.MicrophoneKey is { } about ? l[about] : null, silent, follow: silent && preview);
+            Amber(hears, !silent);
             if (devices != vm.Cameras)
             {
                 devices = vm.Cameras;

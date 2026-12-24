@@ -85,6 +85,8 @@ internal sealed partial class LivePage
             badges.Children.Add(new Border { CornerRadius = new CornerRadius(20), Background = night, Child = content, Padding = new Thickness(12, 5, 12, 5) });
         var notice = new LiveLine(() => vm.IsTabSelected);
         left.Children.Add(notice.Text);
+        var hears = new LiveLine(() => vm.IsTabSelected); // Above the choice of a microphone, where it is seen without scrolling
+        left.Children.Add(hears.Text);
         var settings = Ui.Row();
         foreach (var (label, uri) in new[] { ("cameraSettings", "ms-settings:privacy-webcam"), ("micSettings", "ms-settings:privacy-microphone") })
             settings.Children.Add(Name(new HyperlinkButton { Content = T(label), NavigateUri = new Uri(uri) }, T(label)));
@@ -103,8 +105,6 @@ internal sealed partial class LivePage
         left.Children.Add(inputs);
         var meter = Name(new ProgressBar { Maximum = 1 }, T("level"));
         left.Children.Add(meter);
-        var hears = new LiveLine(() => vm.IsTabSelected);
-        left.Children.Add(hears.Text);
         // Not with the picture: the level is there on air too, and when the camera sends nothing
         var listen = Root.DispatcherQueue.CreateTimer();
         listen.Interval = TimeSpan.FromMilliseconds(100);
@@ -310,7 +310,8 @@ internal sealed partial class LivePage
             inputs.Visibility = Shown(preview && !vm.CameraOff && vm.Cameras.Count > 0);
             meter.Visibility = Shown(vm.ShowsMicrophone);
             if (vm.ShowsMicrophone && !listen.IsRunning) listen.Start();
-            hears.Show(vm.MicrophoneKey is { } about ? l[about] : null, vm.MicrophoneKey == "studio.device.silent", follow: false);
+            var silent = vm.MicrophoneKey == "studio.device.silent";
+            hears.Show(vm.MicrophoneKey is { } about ? l[about] : null, silent, follow: silent && preview);
             if (devices != vm.Cameras)
             {
                 devices = vm.Cameras;
