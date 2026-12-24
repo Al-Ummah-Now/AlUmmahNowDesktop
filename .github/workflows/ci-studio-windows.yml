@@ -370,7 +370,7 @@ jobs:
             }
           } }
           foreach ($lang in $langs) {
-            foreach ($state in "setup","onair","weak","poor","reconnecting","end","ended","ready","access","obs","retry","camera","mic","busy","refused","elsewhere") {
+            foreach ($state in "setup","onair","weak","poor","reconnecting","end","ended","ready","access","obs","retry","camera","mic","busy","refused","elsewhere","silent","muted","nolevel","camera-lost","mic-busy") {
               $name = "windows-live-live-device-$state-$lang-dark-1440x900"
               ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 "live-device-$state" $name $out live
               if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
@@ -378,7 +378,7 @@ jobs:
             # The smallest window, and the window of a 1366x768 laptop at 150%: the whole page is inside it in every state
             foreach ($size in "1024x700","911x480") {
               $env:AUN_WORK_AREA = if ($size -eq "911x480") { $size } else { "" }
-              foreach ($state in "setup","onair","weak","poor","reconnecting","end","ended","ready","access","obs","retry","camera","mic","busy","refused","elsewhere") {
+              foreach ($state in "setup","onair","weak","poor","reconnecting","end","ended","ready","access","obs","retry","camera","mic","busy","refused","elsewhere","silent","muted","nolevel","camera-lost","mic-busy") {
                 $name = "windows-live-live-device-$state-$lang-dark-$size"
                 ./scripts/windows-studio-shot.ps1 $exe $lang dark 1024x700 "live-device-$state" $name $out live
                 if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }

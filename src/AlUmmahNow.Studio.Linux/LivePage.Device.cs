@@ -87,6 +87,19 @@ public sealed partial class LivePage
         var meter = Name(Gtk.ProgressBar.New(), T("level"));
         meter.AddCssClass("device-meter");
         left.Append(meter);
+        var hears = Beside(left);
+        // Not with the picture: the level is there on air too, and when the camera sends nothing
+        var listening = false;
+        void Listen()
+        {
+            if (listening || !vm.ShowsMicrophone) return;
+            listening = true;
+            GLib.Functions.TimeoutAdd(GLib.Constants.PRIORITY_DEFAULT, 100, () =>
+            {
+                meter.SetFraction(vm.ReadMicrophone());
+                return listening = vm.ShowsMicrophone;
+            });
+        }
         void Picture(byte[] bytes)
         {
             using var data = GLib.Bytes.New(bytes);
@@ -96,14 +109,11 @@ public sealed partial class LivePage
         if (source != null)
         {
             var ui = SynchronizationContext.Current!;
-            double level = 0;
-            source.MicrophonePeak += value => Interlocked.Exchange(ref level, value);
             source.PreviewJpeg += bytes => ui.Post(_ =>
             {
                 if (!vm.ShowsPicture) return; // One that was on its way when the person left
                 try { Picture(bytes); }
-                catch (GLib.GException) { return; }
-                meter.SetFraction(Interlocked.Exchange(ref level, 0));
+                catch (GLib.GException) { }
             }, null);
         }
         // Each as wide as its own words: three as wide as the longest pushed the side column out of a narrow window
@@ -252,14 +262,14 @@ public sealed partial class LivePage
             from.Root.SetVisible(vm.ShowsSourceChoice);
             from.Show(vm.DeviceShown ? 0 : 1, l[vm.SourceHelpKey]);
             columns.SetVisible(vm.DeviceShown);
-            if (!vm.DeviceShown || vm.CameraOff) { frame = null; picture.SetPaintable(null); meter.SetFraction(0); }
+            if (!vm.DeviceShown || vm.CameraOff) { frame = null; picture.SetPaintable(null); }
             if (!vm.DeviceShown) return;
             off.SetVisible(vm.CameraOff);
             offText.SetText(T(vm.CameraStarting ? "turningOn" : "off"));
             turnOn.SetVisible(!vm.CameraStarting);
             turnOn.SetSensitive(vm.CanTurnCameraOn);
             back.SetVisible(vm.CanGoBackToStream);
-            if (vm.SceneFrame is { } bytes && frame != bytes && !vm.CameraOff) { Picture(frame = bytes); meter.SetFraction(.58); }
+            if (vm.SceneFrame is { } bytes && frame != bytes && !vm.CameraOff) Picture(frame = bytes);
             var preview = vm.DeviceSetup;
             var ended = vm.DeviceEnded;
             var onAir = vm.DeviceOnAir;
@@ -281,7 +291,10 @@ public sealed partial class LivePage
             startLine.Show(vm.MessageText(l, LiveSpot.Start), true, vm.Message(LiveSpot.Start));
             Ui.Status(needs, vm.DeviceNeedsKey is { } need ? l[need] : null);
             var on = preview && !vm.CameraOff && vm.Cameras.Count > 0;
-            inputs.SetVisible(on); meter.SetVisible(on);
+            inputs.SetVisible(on);
+            meter.SetVisible(vm.ShowsMicrophone);
+            Listen();
+            hears.Show(vm.MicrophoneKey is { } about ? l[about] : null, vm.MicrophoneKey == "studio.device.silent", follow: false);
             if (devices != vm.Cameras)
             {
                 devices = vm.Cameras;

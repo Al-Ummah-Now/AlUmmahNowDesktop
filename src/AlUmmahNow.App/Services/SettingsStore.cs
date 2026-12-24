@@ -19,6 +19,10 @@ namespace AlUmmahNow.App.Services
         public ThemePreference Theme { get; set; } = ThemePreference.Dark;
         public string? WatchFolder { get; set; }
 
+        /// <summary>The camera and microphone the person last chose for going live (Studio).</summary>
+        public string? LiveCamera { get; set; }
+        public string? LiveMicrophone { get; set; }
+
         /// <summary>Studio: the folder last searched for files to upload again ("Find file", "Scan folder").</summary>
         public string? ReuploadFolder { get; set; }
 

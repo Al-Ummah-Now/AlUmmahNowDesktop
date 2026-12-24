@@ -358,6 +358,7 @@ public sealed class DeviceBroadcastTests : IDisposable
             return Task.CompletedTask;
         }
         public void Mute(bool muted) => Silent = muted;
+        public double? TakePeak() => 0;
         public Task StopAsync() => Task.CompletedTask;
     }
 

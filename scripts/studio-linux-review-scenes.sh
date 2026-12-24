@@ -196,7 +196,7 @@ for theme in dark light; do
   done
   shot youtube youtube-pick $lang $theme 1024x820; shot youtube youtube-review $lang $theme 1024x820
   if [[ $theme == dark ]]; then
-    for state in setup onair weak poor reconnecting end ended ready access obs retry camera mic busy missing refused elsewhere; do
+    for state in setup onair weak poor reconnecting end ended ready access obs retry camera mic busy missing refused elsewhere silent muted camera-lost mic-busy; do
       shot live live-device-$state "$lang" dark 1440x900
       # The smallest window, and the window of a 1366x768 laptop at 150%
       shot live live-device-$state "$lang" dark 1024x700

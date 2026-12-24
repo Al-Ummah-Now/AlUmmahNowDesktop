@@ -7,7 +7,8 @@ namespace AlUmmahNow.Studio.Live;
 
 public enum BroadcastPhase { Idle, Preview, Preparing, Live, Reconnecting, Ending, Ended, Failed }
 public sealed record LiveInputs(string? Camera = null, string? Microphone = null);
-public sealed record LiveDevice(string Id, string Name);
+/// <param name="IsDefault">The one the person chose in the system's own settings.</param>
+public sealed record LiveDevice(string Id, string Name, bool IsDefault = false);
 
 /// <summary>One open capture graph. A null output requests local preview only.</summary>
 public interface ILiveSource
@@ -16,6 +17,8 @@ public interface ILiveSource
     Task StartAsync(LiveInputs inputs, bool muted, int bitrate, Action<LiveFragment>? output);
     Task Completion { get; }
     void Mute(bool muted);
+    /// <summary>The loudest sound since this was last asked, 0 to 1. Null when the microphone cannot be measured.</summary>
+    double? TakePeak();
     Task StopAsync();
 }
 
@@ -51,6 +54,7 @@ public sealed class LiveBroadcaster(ILiveSource source, IDeviceLiveApi api, stri
     public StudioLiveState? FinalState { get; private set; }
     public bool EndedElsewhere { get; private set; }
     public TimeSpan Elapsed => StartedAt is { } start ? (EndedAt ?? DateTimeOffset.UtcNow) - start : TimeSpan.Zero;
+    public double? TakePeak() => source.TakePeak();
     public Task<IReadOnlyList<LiveDevice>> DevicesAsync(bool cameras) => source.DevicesAsync(cameras);
 
     public void Select(LiveInputs value) => updates.Writer.TryWrite(() => Inputs = value);
