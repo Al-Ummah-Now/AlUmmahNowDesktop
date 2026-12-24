@@ -258,6 +258,9 @@ public sealed partial class MainWindow
         var subtitle = _search.CardSubtitle(item) ?? "";
         if (item.Type is "video" or "live")
         {
+            // The title fills the card: at its own natural width GTK splits a short one over two half-empty lines
+            heading.SetHalign(Gtk.Align.Fill);
+            heading.SetXalign(0);
             heading.SetYalign(0);
             var attribution = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
             if (subtitle.Length > 0) attribution.Append(ViewerAvatar(subtitle, item.AvatarUrl, 24));
