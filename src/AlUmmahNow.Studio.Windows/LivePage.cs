@@ -487,6 +487,8 @@ internal sealed partial class LivePage
     public async Task RunWaySceneAsync(string scene, Action<string> onAir)
     {
         await _vm.RunWaySceneAsync(scene, _l, onAir);
+        // Where the person is after pressing "Go live"
+        if (scene is "live-way-5-waiting" or "live-way-6-onair") _health.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.8, AnimationDesired = false });
         if (scene is not ("live-say-copied" or "live-say-copyrefused")) return;
         _copyKey.Stay(refused: scene == "live-say-copyrefused");
         _copyKey.Button.Focus(FocusState.Keyboard);
@@ -766,7 +768,8 @@ internal sealed partial class LivePage
             text.Children.Add(Ui.Clamp(BoldLine(stream.Title)));
 
             var statusText = _l["studio.live.status." + StatusKey(stream.Status)];
-            var kindText = stream.HasEncoderIngest ? null : _l["studio.live.premiere"];
+            // A planned one says so with its time
+            var kindText = stream.HasEncoderIngest || stream is { Status: StudioLiveStatus.Scheduled, ScheduledStartTime: not null } ? null : _l["studio.live.premiere"];
             var visText = stream.IsPrivate ? _l["studio.live.private"] : null;
             var eventText = stream.EventType is { } type ? _l[LivePlan.EventKey(type)] : null;
             text.Children.Add(MutedLine(_l.Join(statusText, kindText, eventText, visText, StudioLiveViewModel.RowWhen(_l, stream))));

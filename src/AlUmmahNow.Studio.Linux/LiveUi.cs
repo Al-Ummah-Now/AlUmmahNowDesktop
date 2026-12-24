@@ -125,7 +125,7 @@ internal static class LiveView
             if (!widget.GetMapped() || widget.GetAncestor(Gtk.ScrolledWindow.GetGType()) is not Gtk.ScrolledWindow scroller) return false;
             if (scroller.GetChild() is not { } inside || !widget.ComputeBounds(scroller, out var at)) return false;
             var by = scroller.GetVadjustment();
-            const double room = 16;
+            const double room = 24;
             double y = at.GetY(), height = at.GetHeight(), page = by.GetPageSize();
             if (top || y < room) by.SetValue(by.GetValue() + y - room);
             else if (y + height > page - room) by.SetValue(by.GetValue() + Math.Min(y - room, y + height - page + room));

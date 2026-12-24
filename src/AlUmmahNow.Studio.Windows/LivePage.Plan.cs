@@ -59,9 +59,9 @@ internal sealed class LiveStartField
         if (_pick == null || _pick.Value != at)
         {
             _holder.Children.Clear();
-            var pick = new SchedulePick(_l, at, _now);
+            var pick = new SchedulePick(_l, at, _now, lead: TimeSpan.Zero, tooSoonKey: "");
             _pick = pick;
-            _picker = new SchedulePicker(_l, pick, () => _set(pick.Value));
+            _picker = new SchedulePicker(_l, pick, () => _set(pick.Value), "studio.live.startsOn");
             _holder.Children.Add(_picker.Root);
             // A premiere's start is shown before it is chosen: it is the one that is planned
             if (value == null) _set(at);

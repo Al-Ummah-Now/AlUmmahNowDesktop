@@ -26,7 +26,7 @@ public sealed class SchedulePick
     private readonly string? _tooSoonKey;
 
     /// <param name="lead">How soon the earliest time is (<see cref="Lead"/> unless given: a post's is 5 minutes).</param>
-    /// <param name="tooSoonKey">The text for a time that is too soon, when not the upload's.</param>
+    /// <param name="tooSoonKey">The text for a time that is too soon, when not the upload's. Empty when the page says it itself.</param>
     public SchedulePick(Localizer localizer, DateTimeOffset value, Func<DateTimeOffset> now, TimeZoneInfo? zone = null, TimeSpan? lead = null, string? tooSoonKey = null)
     {
         _l = localizer;
@@ -64,8 +64,10 @@ public sealed class SchedulePick
     /// <summary>Too soon, or past: no upload starts with it.</summary>
     public bool IsTooSoon => Value < _now() + _lead;
 
+    public bool SaysTooSoon => IsTooSoon && _tooSoonKey != "";
+
     /// <summary>What the picker says when the time is too soon.</summary>
-    public string TooSoonText => _tooSoonKey is { } key ? _l[key] : _l.Format("studio.upload.scheduleTooSoon", (int)_lead.TotalMinutes);
+    public string TooSoonText => _tooSoonKey is { Length: > 0 } key ? _l[key] : _l.Format("studio.upload.scheduleTooSoon", (int)_lead.TotalMinutes);
 
     public static bool IsSoon(DateTimeOffset value, DateTimeOffset now) => value < now + Lead;
 

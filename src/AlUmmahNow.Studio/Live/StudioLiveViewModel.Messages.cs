@@ -88,7 +88,11 @@ public sealed partial class StudioLiveViewModel
 
     partial void OnDraftTitleChanged(string value) => Forget(LiveSpot.Title);
 
-    partial void OnDraftStartChanged(DateTimeOffset? value) => Forget(LiveSpot.Start, LiveSpot.PremiereStart);
+    partial void OnDraftStartChanged(DateTimeOffset? value)
+    {
+        Forget(LiveSpot.Start, LiveSpot.PremiereStart);
+        if (value is { } at && LivePlan.IsPast(at, _now())) Tell(DraftIsPremiere ? LiveSpot.PremiereStart : LiveSpot.Start, "studio.live.timeTooSoon");
+    }
 
     partial void OnPremiereTitleChanged(string value) => Forget(LiveSpot.PremiereTitle);
 
@@ -96,6 +100,8 @@ public sealed partial class StudioLiveViewModel
     {
         Forget(LiveSpot.SettingsStart);
         SettingsNoticeKey = null;
+        // The planned time of a stream that is late is not something the person just chose
+        if (value is { } at && at != SelectedStream?.ScheduledStartTime && LivePlan.IsPast(at, _now())) Tell(LiveSpot.SettingsStart, "studio.live.timeTooSoon");
     }
 
     partial void OnSettingsEventTypeChanged(string? value) => SettingsNoticeKey = null;

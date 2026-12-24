@@ -27,7 +27,7 @@ internal sealed class SchedulePicker
     private readonly Gtk.Popover _popover = Gtk.Popover.New();
     private bool _rendering;
 
-    public SchedulePicker(Localizer l, SchedulePick pick, Action picked)
+    public SchedulePicker(Localizer l, SchedulePick pick, Action picked, string labelKey = "studio.upload.scheduleStart")
     {
         _l = l;
         _pick = pick;
@@ -131,7 +131,7 @@ internal sealed class SchedulePicker
         };
         Field.SetPopover(_popover);
 
-        var label = Gtk.Label.NewWithMnemonic(l["studio.upload.scheduleStart"]);
+        var label = Gtk.Label.NewWithMnemonic(l[labelKey]);
         label.SetMnemonicWidget(Field);
         label.SetXalign(0);
         label.SetWrap(true);
@@ -161,8 +161,8 @@ internal sealed class SchedulePicker
     {
         _rendering = true;
         _value.SetText(_pick.Label);
-        _error.SetVisible(_pick.IsTooSoon);
-        _errorInside.SetVisible(_pick.IsTooSoon);
+        _error.SetVisible(_pick.SaysTooSoon);
+        _errorInside.SetVisible(_pick.SaysTooSoon);
         _month.SetText(_pick.MonthLabel);
         _back.SetSensitive(_pick.CanGoBack);
         _next.SetSensitive(_pick.CanGoNext);
