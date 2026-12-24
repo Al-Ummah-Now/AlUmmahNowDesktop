@@ -32,6 +32,17 @@ public sealed class PremiereUploadTests : IAsyncLifetime
         Directory.Delete(_dir, recursive: true);
     }
 
+    /// <summary>An Arabic name reads right to left with its ending after it, and the size after both.</summary>
+    [Fact]
+    public async Task AnArabicFileNameKeepsItsOwnDirection()
+    {
+        var app = await AppAsync();
+        var l = new Localizer("ar");
+        await app.Live.ChoosePremiereFileAsync(Video("درس الجمعة.mp4"), "ar");
+        Assert.StartsWith("\u200F\u2068درس الجمعة.mp4\u2069\u200F", app.Live.PremiereVideoName(l));
+        Assert.Contains(l.Bytes(app.Live.PremiereFile!.Size), app.Live.PremiereVideoName(l));
+    }
+
     [Fact]
     public async Task TheFormFillsItselfAndThePremiereIsTheServersAsSoonAsTheUploadBegins()
     {

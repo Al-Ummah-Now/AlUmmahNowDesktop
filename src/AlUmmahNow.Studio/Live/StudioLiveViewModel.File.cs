@@ -63,7 +63,7 @@ public sealed partial class StudioLiveViewModel
     public bool HasPremiereVideo => PremiereVideo != null || PremiereFile != null;
 
     public string PremiereVideoName(Localizer l) =>
-        PremiereFile is { } file ? l.Join(Localizer.IsolateFileName(file.Name), l.Bytes(file.Size)) : PremiereVideo?.TitleFor(l.Language) ?? "";
+        PremiereFile is { } file ? l.JoinFileName(file.Name, l.Bytes(file.Size)) : PremiereVideo?.TitleFor(l.Language) ?? "";
 
     public string PremiereThumbnailLine(Localizer l) => PremiereThumbnail switch
     {
