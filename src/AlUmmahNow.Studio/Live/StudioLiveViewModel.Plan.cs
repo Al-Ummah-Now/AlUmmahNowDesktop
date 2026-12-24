@@ -167,6 +167,7 @@ public sealed partial class StudioLiveViewModel
         DraftEventType = null;
         DraftChat = new StudioLiveChatSettings();
         PremiereVideo = null;
+        ClearPremiereFile();
         PremiereTitle = "";
         PremiereQuery = "";
     }
@@ -212,6 +213,8 @@ public sealed partial class StudioLiveViewModel
     public void ChangePremiereVideo()
     {
         PremiereVideo = null;
+        ClearPremiereFile();
+        Forget(LiveSpot.PremiereVideo, LiveSpot.PremiereTitle);
         _ = FindPremiereVideosAsync();
     }
 
@@ -219,6 +222,12 @@ public sealed partial class StudioLiveViewModel
     {
         if (!CanManage || IsSchedulingPremiere || _shell.ActiveChannel is not { } channel) return;
         Forget(FormSpots);
+        if (PremiereFile is { } file && Files is { } files)
+        {
+            await SchedulePremiereFileAsync(files, file, channel);
+            return;
+        }
+
         if (PremiereVideo is not { } video)
         {
             Tell(LiveSpot.PremiereVideo, "studio.live.videoRequired");

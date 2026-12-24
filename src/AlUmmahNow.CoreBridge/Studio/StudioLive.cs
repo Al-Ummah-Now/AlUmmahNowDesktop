@@ -183,12 +183,19 @@ namespace AlUmmahNow.CoreBridge.Studio
         public string? EventType { get; set; }
         public StudioLiveChatSettings? Chat { get; set; }
 
+        /// <summary>
+        /// Also a video that is still uploading or processing. Not ready at the start: the premiere starts as soon as it is,
+        /// within an hour; then the server cancels it.
+        /// </summary>
+        public bool WaitForVideo { get; set; }
+
         public string ToJson() => CaptionJson.Write(w =>
         {
             w.WriteStartObject();
             var title = (Title ?? "").Trim();
             if (title.Length > 0) w.WriteString("title", title);
             w.WriteString("scheduledStartTime", StudioLiveCreateRequest.Iso(ScheduledStartTime));
+            if (WaitForVideo) w.WriteBoolean("waitForVideo", true);
             StudioLiveCreateRequest.WriteOptions(w, EventType, Chat);
             w.WriteEndObject();
         });
