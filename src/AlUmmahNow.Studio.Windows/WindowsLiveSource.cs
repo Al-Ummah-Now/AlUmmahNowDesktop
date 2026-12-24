@@ -81,7 +81,7 @@ public sealed class WindowsLiveSource : ILiveSource
             stage = "preview";
             if (Preview != null) await StartPreviewAsync(capture);
             Check(capture);
-            _ = MeasureAsync(capture, inputs.Microphone);
+            Ui.Observe(MeasureAsync(capture, inputs.Microphone), "measure the microphone");
             if (output == null) return;
             stage = "recording";
             fragments = new FragmentStream(output, cutAtKeyFrames: true);
