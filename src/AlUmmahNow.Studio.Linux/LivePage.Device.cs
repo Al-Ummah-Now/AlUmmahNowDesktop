@@ -269,7 +269,11 @@ public sealed partial class LivePage
             viewers.SetText(vm.DeviceViewers(l));
             var trouble = vm.DeviceNotice(l);
             // Beside "Go live" when that is what failed, else under the picture. On air it is seen where the person looks
-            notice.Show(vm.FailedAtStart ? null : trouble, vm.DeviceFailure != null || preview, follow: !onAir);
+            var wrong = vm.DeviceFailure != null || preview;
+            notice.Show(vm.FailedAtStart ? null : trouble, wrong, follow: !onAir);
+            // A weak connection or a stream that ended elsewhere is no success
+            if (!wrong) { notice.Text.RemoveCssClass("success"); notice.Text.AddCssClass("warning"); }
+            else notice.Text.RemoveCssClass("warning");
             goLine.Show(vm.FailedAtStart ? trouble : vm.MessageText(l, LiveSpot.Create), true, vm.FailedAtStart ? null : vm.Message(LiveSpot.Create));
             titleLine.Show(VideoTitleText.Problem(l, vm.DeviceTitle) == null ? vm.MessageText(l, LiveSpot.Title) : null, true, vm.Message(LiveSpot.Title));
             if (vm.Message(LiveSpot.Start) != null) disclosure.Open();

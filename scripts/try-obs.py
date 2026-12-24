@@ -134,9 +134,14 @@ def local():
         check("the server takes every file", not refused and "master.m3u8" in edge.files, edge.summary())
         streams, plays = looks(edge.play)
         check("it plays", plays and any("width=1280|height=720" in s for s in streams), streams)
-        for fault in ("drop", 503):
-            edge.fault = fault
+        for fault in ("drop", 503, "refused"):
+            if fault == "refused":
+                edge.close()
+            else:
+                edge.fault = fault
             sleep(10)
+            if fault == "refused":
+                edge.open()
             edge.fault, back = None, len(edge.seen)
             taken = until(lambda: any(s[3] == 201 and "seg_" in s[2] for s in edge.seen[back:]) and any(s[3] == 201 and s[2].endswith(".m3u8") for s in edge.seen[back:]), 20)
             check(f"after 10 s of {fault}", taken and obs.recording and looks(edge.play)[1], f"recording {obs.recording}, sending again {bool(taken)}")
@@ -214,7 +219,8 @@ def on_qa():
         check("after 15 s without network", resumed and obs.recording, f"OBS still sends: {obs.recording}, new pieces for viewers: {bool(resumed)}")
         sleep(10)
         status, _ = qa.call("POST", f"/api/live-streams/{stream}/end", {})
-        obs.ws.stop_record()
+        if obs.recording:
+            obs.ws.stop_record()
         vod = until(lambda: qa.state(stream).get("vodUrl"), 90, 3)
         whole = vod and until(lambda: (now := try_pieces(vod)) and now[2] and now, 90, 3)
         check("the recording", whole and whole[1] > 30 and looks(vod)[1], whole and f"{len(whole[0])} pieces, {whole[1]:.0f} s")

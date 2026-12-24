@@ -6,7 +6,7 @@ Every request is kept in `seen`; `fault` makes it fail for a while, as a bad con
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import re
 from threading import Thread
-from time import time
+from time import sleep, time
 
 SESSION, KEY = "0f7e4a52-1c1b-4d3e-9a55-2d1f6f0c9b11", "standinkey"
 RENDITION = re.compile(r"[a-z0-9_]{1,16}")
@@ -65,6 +65,13 @@ class Edge:
                 return b"".join(parts)
 
             def take(self):
+                if edge.fault == "silent":  # Takes the call and says nothing, as when packets are lost
+                    edge.seen.append((time(), self.command, self.path.split("/", 4)[-1], "unanswered"))
+                    while edge.fault == "silent":
+                        sleep(.2)
+                    self.close_connection = True
+                    self.connection.close()
+                    return
                 if edge.fault == "drop":
                     edge.seen.append((time(), self.command, self.path.split("/", 4)[-1], "dropped"))
                     self.close_connection = True
@@ -86,12 +93,22 @@ class Edge:
 
             do_HEAD = do_GET
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.server.daemon_threads = True
-        self.server.handle_error = lambda *_: None  # A player or encoder that hangs up is no news
+        self.handler, self.port = Handler, 0
+        self.open()
         self.origin = f"http://127.0.0.1:{self.server.server_port}"
         self.url, self.play = f"{self.origin}/ingest/{SESSION}", f"{self.origin}/hls/{SESSION}/master.m3u8"
+
+    def open(self):
+        self.server = ThreadingHTTPServer(("127.0.0.1", self.port), self.handler)
+        self.server.daemon_threads = True
+        self.server.handle_error = lambda *_: None  # A player or encoder that hangs up is no news
+        self.port = self.server.server_port
         Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        """Nobody answers at the address: every new connection is refused, as without a network."""
+        self.server.shutdown()
+        self.server.server_close()
 
     def put(self, method, path, data):
         parts = [p for p in path.split("?")[0].split("/") if p]

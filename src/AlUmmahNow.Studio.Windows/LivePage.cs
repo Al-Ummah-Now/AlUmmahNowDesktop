@@ -489,6 +489,7 @@ internal sealed partial class LivePage
         await _vm.RunWaySceneAsync(scene, _l, onAir);
         // Where the person is after pressing "Go live"
         if (scene is "live-way-5-waiting" or "live-way-6-onair") _health.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.8, AnimationDesired = false });
+        if (scene == "live-say-list") _streamsCard.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false }); // After "Try again" there
         if (scene is not ("live-say-copied" or "live-say-copyrefused")) return;
         _copyKey.Stay(refused: scene == "live-say-copyrefused");
         _copyKey.Button.Focus(FocusState.Keyboard);
