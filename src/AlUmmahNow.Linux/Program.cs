@@ -245,6 +245,9 @@ app.OnActivate += async (_, _) =>
             pass = pass && window.LiveTitlesAreWhole
                 && (automation != "notifications-badge" || window.NotificationsVisible)
                 && (automation != "notifications-open" || window.NotificationsInboxLoaded);
+            // Cards side by side are even, whatever their titles (the demo has a long one beside short ones)
+            var cardHeights = window.CardTextHeights;
+            if (automation == "home" && DemoHooks.Demo) pass = pass && cardHeights.Count == 1;
             if (automation == "accounts-menu") pass = pass && identity.OtherAccounts.Count == 2;
             if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
             if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && window.Watch != null;
@@ -259,7 +262,7 @@ app.OnActivate += async (_, _) =>
             var updateWrong = updateScene?.Wrong(window.Updates);
             pass = pass && updateWrong == null;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
-            Log.For("automation").Info($"AUTOMATION {automation} core={coreVersion} rails={window.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} titlesWhole={window.LiveTitlesAreWhole} missingIcons='{missingIcons}' RESULT {(pass ? "PASS" : "FAIL")}");
+            Log.For("automation").Info($"AUTOMATION {automation} core={coreVersion} rails={window.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} titlesWhole={window.LiveTitlesAreWhole} cardTextHeights={string.Join('/', cardHeights)} missingIcons='{missingIcons}' RESULT {(pass ? "PASS" : "FAIL")}");
             exitCode = pass ? 0 : 3;
             app.Quit();
             return false;

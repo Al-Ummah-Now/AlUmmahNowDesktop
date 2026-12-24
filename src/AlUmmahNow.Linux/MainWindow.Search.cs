@@ -254,16 +254,22 @@ public sealed partial class MainWindow
         var heading = ExploreHeading(title, "title-4");
         heading.SetLines(2);
         heading.SetEllipsize(Pango.EllipsizeMode.End);
-        body.Append(heading);
-        if (_search!.CardSubtitle(item) is { Length: > 0 } subtitle)
-        {
-            var attribution = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
-            if (item.Type is "video" or "live")
-                attribution.Append(ViewerAvatar(subtitle, item.AvatarUrl, 24));
-            attribution.Append(ExploreHeading(subtitle, "dim-label"));
-            body.Append(attribution);
-        }
         var metadata = _search!.CardMetadata(item);
+        var subtitle = _search.CardSubtitle(item) ?? "";
+        if (item.Type is "video" or "live")
+        {
+            heading.SetYalign(0);
+            var attribution = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+            if (subtitle.Length > 0) attribution.Append(ViewerAvatar(subtitle, item.AvatarUrl, 24));
+            var channel = OneLine(subtitle);
+            attribution.Append(channel);
+            body.Append(CardText(heading, attribution, channel, OneLine(metadata), body.GetSpacing()));
+            button.SetChild(body);
+            button.SetHexpand(true);
+            return button;
+        }
+        body.Append(heading);
+        if (subtitle.Length > 0) body.Append(ExploreHeading(subtitle, "dim-label"));
         if (metadata.Length > 0 && item.Type != "playlist") body.Append(ExploreHeading(metadata, "dim-label"));
         button.SetChild(body);
         button.SetHexpand(true);
@@ -283,6 +289,15 @@ public sealed partial class MainWindow
             await LoadThumbnailAsync(picture, url!);
             if (picture.GetPaintable() is { } image) avatar.SetCustomImage(image);
         }
+    }
+
+    private static Gtk.Label OneLine(string text)
+    {
+        var label = Gtk.Label.New(text);
+        label.SetHalign(Gtk.Align.Start);
+        label.SetEllipsize(Pango.EllipsizeMode.End);
+        label.AddCssClass("dim-label");
+        return label;
     }
 
     private static void AddViewerGrid(Gtk.Box parent, IEnumerable<Gtk.Widget> cards)

@@ -38,7 +38,8 @@ namespace AlUmmahNow.App.Demo
             ("islamic_nasheed", "A nasheed for the morning", "نشيد الصباح", 0, 197, 13280, 44),
             ("ramadan", "Preparing for Ramadan", "الاستعداد لرمضان", 1, 1735, 37010, 26),
             ("ramadan", "Iftar around the world", "الإفطار حول العالم", 3, 742, 92450, 300),
-            // Four per category, so every category rail fills its row.
+            // Four per category, so every category rail fills its row. The House of Wisdom's title takes two lines, so a rail
+            // has a long title beside short ones.
             ("quran_recitation", "Surah Yasin, full recitation", "سورة يس كاملة", 2, 1306, 71830, 64),
             ("quran_recitation", "Surah Al-Waqi'ah", "سورة الواقعة", 1, 947, 19470, 118),
             ("quran_tafsir", "Reflections on Surah Yusuf", "تأملات في سورة يوسف", 3, 2954, 6120, 36),
@@ -47,7 +48,7 @@ namespace AlUmmahNow.App.Demo
             ("hadith_studies", "Forty hadith, episode 3", "الأربعون النووية، الحلقة الثالثة", 2, 1622, 2310, 260),
             ("fiqh", "Zakat: who pays and how", "الزكاة: على من تجب وكيف تُخرج", 0, 1478, 11240, 88),
             ("fiqh", "Wudu step by step", "الوضوء خطوة بخطوة", 1, 382, 208700, 520),
-            ("islamic_history", "The House of Wisdom in Baghdad", "بيت الحكمة في بغداد", 3, 1863, 15760, 12),
+            ("islamic_history", "The House of Wisdom in Baghdad and the scholars who worked there", "بيت الحكمة في بغداد والعلماء الذين عملوا فيه وما نقلوه إلينا من الكتب", 3, 1863, 15760, 12),
             ("islamic_history", "Salah al-Din and Jerusalem", "صلاح الدين والقدس", 3, 2489, 43190, 130),
             ("islamic_nasheed", "A nasheed for the evening", "نشيد المساء", 0, 231, 7450, 70),
             ("islamic_nasheed", "Mawlay salli wa sallim", "مولاي صلّ وسلّم", 2, 318, 86900, 230),
