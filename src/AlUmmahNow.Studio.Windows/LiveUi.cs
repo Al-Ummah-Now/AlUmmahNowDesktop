@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using Localizer = AlUmmahNow.App.I18n.Localizer;
 
 namespace AlUmmahNow.Studio.WindowsApp;
@@ -71,6 +72,7 @@ internal sealed class LiveLine
 {
     private readonly Func<bool> _open;
     private object? _said;
+    private DispatcherQueueTimer? _steady;
 
     /// <param name="open">Whether the Live page is the one on screen.</param>
     public LiveLine(Func<bool> open) { _open = open; Text.Visibility = Visibility.Collapsed; }
@@ -86,21 +88,50 @@ internal sealed class LiveLine
         if (Equals(_said, what ?? text)) return;
         _said = what ?? text;
         if (!_open()) return;
-        if (follow)
-        {
-            // After the layout has made room for it
-            Text.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
-            {
-                // With room around it, so that it does not lie on the window's edge
-                if (Text.IsLoaded) Text.StartBringIntoView(new BringIntoViewOptions
-                {
-                    AnimationDesired = false,
-                    TargetRect = new global::Windows.Foundation.Rect(0, -24, Text.ActualWidth, Text.ActualHeight + 48),
-                });
-            });
-        }
+        if (follow) ShowWhenSteady(_said);
 
         LiveSay.Say(Text, text, error);
+    }
+
+    /// <summary>Scrolls to the message once the layout has made room for it and options that slide open have stopped moving it.</summary>
+    private void ShowWhenSteady(object said)
+    {
+        _steady?.Stop();
+        var timer = _steady = Text.DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(40);
+        var before = double.NaN;
+        int still = 0, tries = 0;
+        timer.Tick += (t, _) =>
+        {
+            if (!Equals(_said, said) || !_open()) { t.Stop(); return; }
+            // Its place in the page, which scrolling does not change
+            if (++tries < 40 && still < 2)
+            {
+                var page = Page();
+                var at = page != null && Text.ActualHeight > 0 ? Text.TransformToVisual(page).TransformPoint(default).Y : double.NaN;
+                still = Math.Abs(at - before) < 0.5 ? still + 1 : 0;
+                before = at;
+                return;
+            }
+
+            t.Stop();
+            // With room around it, so that it does not lie on the window's edge
+            if (Text.IsLoaded) Text.StartBringIntoView(new BringIntoViewOptions
+            {
+                AnimationDesired = false,
+                TargetRect = new global::Windows.Foundation.Rect(0, -24, Text.ActualWidth, Text.ActualHeight + 48),
+            });
+        };
+        timer.Start();
+    }
+
+    /// <summary>What the page scrolls, while the message is on it.</summary>
+    private UIElement? Page()
+    {
+        if (!Text.IsLoaded) return null;
+        for (DependencyObject? up = Text; up != null; up = VisualTreeHelper.GetParent(up))
+            if (up is ScrollViewer scroller) return scroller.Content as UIElement;
+        return null;
     }
 }
 
