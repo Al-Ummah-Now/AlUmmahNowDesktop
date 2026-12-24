@@ -53,17 +53,20 @@ def until(probe, timeout, pause=1):
 
 def example(base):
     """selfHostedFfmpeg() of AlUmmahNow's apps/api-videos/src/lib/live/providers.ts."""
+    options = ":".join(option.replace(":", r"\:") for option in [
+        "hls_time=2", "hls_list_size=6", "hls_segment_type=fmp4", "hls_flags=independent_segments+program_date_time",
+        "hls_start_number_source=epoch", "method=PUT", "ignore_io_errors=1", "master_pl_publish_rate=3", "hls_fmp4_init_resend=1",
+        "master_pl_name=master.m3u8", "var_stream_map=v:0,a:0,name:720 v:1,a:1,name:480 v:2,a:2,name:360",
+        "hls_fmp4_init_filename=init.mp4", f"hls_segment_filename={base}/%v/seg_%d.m4s"])
     return " \\\n  ".join([
         "ffmpeg -re -i INPUT",
         '-filter_complex "[0:v]split=3[a][b][c];[a]scale=-2:720[v720];[b]scale=-2:480[v480];[c]scale=-2:360[v360]"',
         '-map "[v720]" -map "[v480]" -map "[v360]" -map 0:a -map 0:a -map 0:a',
         "-c:v libx264 -preset veryfast -tune zerolatency -profile:v main -r 30 -g 60 -keyint_min 60 -sc_threshold 0",
         "-b:v:0 2800k -maxrate:v:0 3000k -bufsize:v:0 3000k -b:v:1 1200k -maxrate:v:1 1300k -bufsize:v:1 1300k -b:v:2 700k -maxrate:v:2 750k -bufsize:v:2 750k",
-        "-c:a aac -b:a 128k -ac 2 -ar 48000",
-        "-f hls -hls_time 2 -hls_list_size 6 -hls_segment_type fmp4 -hls_flags independent_segments+program_date_time",
-        "-hls_start_number_source epoch -method PUT -http_persistent 1 -master_pl_name master.m3u8",
-        '-var_stream_map "v:0,a:0,name:720 v:1,a:1,name:480 v:2,a:2,name:360"',
-        f'-hls_fmp4_init_filename init.mp4 -hls_segment_filename "{base}/%v/seg_%d.m4s" "{base}/%v/index.m3u8"'])
+        "-c:a aac -b:a 128k -ac 2 -ar 48000 -flags +global_header",
+        "-f fifo -fifo_format hls -queue_size 6000 -drop_pkts_on_overflow 1 -attempt_recovery 1 -recover_any_error 1 -recovery_wait_time 1 -restart_with_keyframe 1",
+        f'-format_opts "{options}" "{base}/%v/index.m3u8"'])
 
 
 def take(ingest, name):
