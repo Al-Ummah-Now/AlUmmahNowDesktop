@@ -135,6 +135,8 @@ internal sealed class LiveCopy
         // All three take their room, so the button is as wide as the widest from the start
         var content = new Grid();
         foreach (var answer in _answers) content.Children.Add(answer);
+        // The button is read by its name and says its answer; the unseen texts are not read as if they were on it
+        foreach (var part in _answers.Concat(copied.Children.OfType<FrameworkElement>())) AutomationProperties.SetAccessibilityView(part, AccessibilityView.Raw);
         Button = new Button { Content = content };
         AutomationProperties.SetName(Button, name);
         AutomationProperties.SetAutomationId(Button, id);
