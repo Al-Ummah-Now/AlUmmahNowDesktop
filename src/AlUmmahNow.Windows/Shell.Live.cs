@@ -164,18 +164,13 @@ public sealed partial class Shell
 
     /// <summary>
     /// A title in the room of two lines, whether it takes one or two, so that what is under it is in line with the other
-    /// cards. The room is two lines of both scripts, unseen: it grows with the system's text size.
+    /// cards.
     /// </summary>
     private FrameworkElement LiveTitle(string text)
     {
         var title = new TextBlock { Text = text, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.WrapWholeWords, MaxLines = 2, TextTrimming = TextTrimming.WordEllipsis };
-        var room = new TextBlock { Text = "Aغ\nAغ", FontWeight = title.FontWeight, Opacity = 0, IsHitTestVisible = false };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(room, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        var both = new Grid();
-        both.Children.Add(room);
-        both.Children.Add(title);
         _liveTitles.Add(title);
-        return both;
+        return InRoom(title, 2);
     }
 
     private readonly List<TextBlock> _liveTitles = new();

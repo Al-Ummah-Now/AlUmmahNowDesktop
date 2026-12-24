@@ -210,6 +210,7 @@ public sealed partial class Shell
         _root.Background = SystemBrushes.Brush(IsDark ? Night : Parchment, HighContrastRole.Window);
         _root.Children.Clear();
         _liveTitles.Clear();
+        _cardTexts.Clear();
         _root.RowDefinitions.Clear();
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -613,16 +614,55 @@ public sealed partial class Shell
                 Child = new TextBlock { Text = card.Duration, Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text) }
             });
         panel.Children.Add(art);
-        panel.Children.Add(new TextBlock { Text = card.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        foreach (var text in new[] { card.Channel, card.Stats })
-        {
-            if (!string.IsNullOrEmpty(text)) panel.Children.Add(new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.7));
-        }
+        panel.Children.Add(CardText(
+            new TextBlock { Text = card.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.WordEllipsis },
+            InRoom(new TextBlock { Text = card.Channel, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.7), 1),
+            new TextBlock { Text = card.Stats, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.7),
+            panel.Spacing));
         var button = new Button { Content = panel, Padding = new Thickness(6), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
         AutomationName(button, _localizer.Join(card.Title, card.Channel, card.Stats, card.Duration));
         button.Click += (_, _) => Home.Open(card);
         return button;
     }
+
+    /// <summary>
+    /// A video card's title (up to two lines), channel, and views and date. Each keeps its room, whether it fills it or
+    /// not, so cards side by side are the same height with the channel and the date on the same lines.
+    /// </summary>
+    /// <param name="channel">The channel's line, which keeps its own room.</param>
+    private StackPanel CardText(TextBlock title, FrameworkElement channel, TextBlock stats, double spacing)
+    {
+        var text = new StackPanel { Spacing = spacing };
+        text.Children.Add(InRoom(title, 2));
+        text.Children.Add(channel);
+        text.Children.Add(InRoom(stats, 1));
+        _cardTexts.Add(text);
+        return text;
+    }
+
+    /// <summary>
+    /// A text in the room of <paramref name="lines"/> lines, whether it fills them or not. The room is that many lines of
+    /// both scripts, unseen: it grows with the system's text size.
+    /// </summary>
+    private static Grid InRoom(TextBlock text, int lines)
+    {
+        var room = new TextBlock
+        {
+            Text = string.Join("\n", Enumerable.Repeat("Aغ", lines)), FontSize = text.FontSize, FontWeight = text.FontWeight,
+            Opacity = 0, IsHitTestVisible = false,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(room, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        var both = new Grid();
+        both.Children.Add(room);
+        both.Children.Add(text);
+        return both;
+    }
+
+    private readonly List<StackPanel> _cardTexts = new();
+
+    /// <summary>The heights of the text on the video cards on screen: one height when the cards are even (CI's scenarios ask).</summary>
+    public IReadOnlyList<double> CardTextHeights =>
+        _cardTexts.Where(t => t.IsLoaded).Select(t => Math.Round(t.ActualHeight)).Distinct().ToList();
 
     /// <param name="heading">What stands under the video in place of the title and the channel.</param>
     private FrameworkElement BuildWatch(WatchViewModel vm, FrameworkElement? heading = null, bool shorts = false)

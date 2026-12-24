@@ -187,6 +187,7 @@ public sealed partial class MainWindow
         _window.SetTitle(_localizer["app.name"]);
 
         _liveTitles.Clear();
+        _cardTexts.Clear();
         Updates?.Dispose();
         Updates = new UpdateViews(_updates, new UpdateText(_localizer, UpdateApp.Viewer, _updates), _window, UpdateText.Icon(UpdateApp.Viewer), () => _window.GetApplication()?.Quit());
         Updates.ForcedChanged += Render;
@@ -641,23 +642,21 @@ public sealed partial class MainWindow
         title.SetWrapMode(Pango.WrapMode.WordChar);
         title.SetYalign(0);
         title.SetLines(2);
-        title.SetSizeRequest(-1, TitleTextLine);
         title.SetEllipsize(Pango.EllipsizeMode.End);
         title.SetMaxWidthChars(30);
         title.AddCssClass("heading");
-        box.Append(title);
-
+        var lines = new List<Gtk.Label>();
         foreach (var text in new[] { card.Channel, card.Stats })
         {
-            if (string.IsNullOrEmpty(text)) continue;
             var meta = Gtk.Label.New(text);
             meta.SetHalign(Gtk.Align.Start);
             meta.SetEllipsize(Pango.EllipsizeMode.End);
             meta.SetMaxWidthChars(36);
             meta.AddCssClass("dim-label");
-            meta.SetSizeRequest(-1, MetaLine);
-            box.Append(meta);
+            lines.Add(meta);
         }
+
+        box.Append(CardText(title, lines[0], lines[0], lines[1], box.GetSpacing()));
 
         var button = Gtk.Button.New();
         button.AddCssClass("flat");
@@ -665,6 +664,43 @@ public sealed partial class MainWindow
         button.OnClicked += (_, _) => _home.Open(card);
         return button;
     }
+
+    /// <summary>
+    /// A video card's title (up to two lines), channel, and views and date. Each keeps its room, whether it fills it or
+    /// not, so cards side by side are the same height with the channel and the date on the same lines.
+    /// </summary>
+    /// <param name="channel">The channel's line: <paramref name="channelName"/>, alone or beside a picture.</param>
+    private Gtk.Box CardText(Gtk.Label title, Gtk.Widget channel, Gtk.Label channelName, Gtk.Label stats, int spacing)
+    {
+        KeepRoom(title, 2, TitleTextLine);
+        KeepRoom(channelName, 1, MetaLine);
+        KeepRoom(stats, 1, MetaLine);
+        var text = Gtk.Box.New(Gtk.Orientation.Vertical, spacing);
+        text.Append(title);
+        text.Append(channel);
+        text.Append(stats);
+        _cardTexts.Add(text);
+        return text;
+    }
+
+    /// <summary>
+    /// Keeps the height of <paramref name="lines"/> lines of both scripts in the label's own font, so the room grows with
+    /// the system's text size; never under <paramref name="line"/> px a line.
+    /// </summary>
+    private static void KeepRoom(Gtk.Label label, int lines, int line)
+    {
+        label.SetSizeRequest(-1, lines * line);
+        label.OnRealize += (_, _) =>
+        {
+            label.CreatePangoLayout(string.Join("\n", Enumerable.Repeat("Aغ", lines))).GetPixelSize(out _, out var height);
+            label.SetSizeRequest(-1, Math.Max(lines * line, height));
+        };
+    }
+
+    private readonly List<Gtk.Box> _cardTexts = new();
+
+    /// <summary>The heights of the text on the video cards on screen: one height when the cards are even (CI's scenarios ask).</summary>
+    public IReadOnlyList<int> CardTextHeights => _cardTexts.Where(t => t.GetMapped()).Select(t => t.GetHeight()).Distinct().ToList();
 
     /// <summary>Keeps a widget's height at ratioHeight/ratioWidth of the width it is given (re-checked each frame).</summary>
     private static void KeepAspect(Gtk.Widget widget, int ratioWidth, int ratioHeight, int minWidth)

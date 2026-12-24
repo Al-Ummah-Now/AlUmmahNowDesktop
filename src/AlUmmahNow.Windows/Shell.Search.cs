@@ -247,25 +247,43 @@ public sealed partial class Shell
                 },
             });
         }
-        body.Children.Add(new TextBlock
+        var heading = new TextBlock
         {
             Text = title, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
-        });
-        if (_search!.CardSubtitle(item) is { Length: > 0 } subtitle)
+        };
+        var metadata = _search!.CardMetadata(item);
+        var isVideo = item.Type is "video" or "live";
+        if (isVideo)
+            body.Children.Add(CardText(heading, VideoAttribution(_search.CardSubtitle(item) ?? "", item.AvatarUrl),
+                new TextBlock { Text = metadata, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.75), body.Spacing));
+        else body.Children.Add(heading);
+        if (!isVideo && _search.CardSubtitle(item) is { Length: > 0 } subtitle)
         {
             var attribution = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            if (item.Type is "video" or "live")
-                attribution.Children.Add(ViewerAvatar(subtitle, item.AvatarUrl, 24));
             attribution.Children.Add(new TextBlock { Text = subtitle, VerticalAlignment = VerticalAlignment.Center });
             body.Children.Add(attribution);
         }
-        var metadata = _search!.CardMetadata(item);
-        if (metadata.Length > 0 && item.Type != "playlist") body.Children.Add(new TextBlock { Text = metadata, TextWrapping = TextWrapping.Wrap }.Dim(0.75));
+        if (!isVideo && metadata.Length > 0 && item.Type != "playlist") body.Children.Add(new TextBlock { Text = metadata, TextWrapping = TextWrapping.Wrap }.Dim(0.75));
         button.Content = body;
         AutomationName(button, _localizer.Join(title, _search.CardSubtitle(item), metadata,
             item.Duration is { } seconds ? _localizer.Duration(seconds) : null));
         return button;
+    }
+
+    /// <summary>The channel's picture and name on one line, which stays there when the video names no channel.</summary>
+    private static FrameworkElement VideoAttribution(string channel, string? avatar)
+    {
+        const int size = 24;
+        var row = new Grid { ColumnSpacing = 6, MinHeight = size };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (channel.Length > 0) row.Children.Add(ViewerAvatar(channel, avatar, size));
+        var name = InRoom(new TextBlock { Text = channel, TextTrimming = TextTrimming.CharacterEllipsis }, 1);
+        name.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(name, 1);
+        row.Children.Add(name);
+        return row;
     }
 
     private static FrameworkElement ViewerAvatar(string name, string? url, int size)

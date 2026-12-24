@@ -290,6 +290,9 @@ public sealed partial class App : Application
                     && (automation != "notifications-badge" || shell.NotificationsVisible)
                     && (automation != "notifications-open" || shell.NotificationsInboxLoaded)
                     && (!DemoHooks.ExpectHighContrast || (SystemBrushes.IsHighContrast && looked > 0));
+                // Cards side by side are even, whatever their titles (the demo has a long one beside short ones)
+                var cardHeights = shell.CardTextHeights;
+                if (automation == "home" && DemoHooks.Demo) pass = pass && cardHeights.Count == 1;
                 if (DemoHooks.SlowOpenMs > 0) pass = pass && startingGap < 1000;
                 var mediaPlayerCreated = player.CreatedPlayer != null;
                 if (automation == "home") pass = pass && !mediaPlayerCreated;
@@ -303,7 +306,7 @@ public sealed partial class App : Application
                 var resultPath = DemoHooks.Result ?? "aun-result.txt";
                 if (player.StartupTrace is { Length: > 0 } trace) File.WriteAllText(resultPath + ".media.txt", trace);
                 File.WriteAllText(resultPath,
-                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole}{notificationLine}{(DemoHooks.SlowOpenMs > 0 ? $" startingGapMs={startingGap}" : "")} RESULT {(pass ? "PASS" : "FAIL")}");
+                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole} cardTextHeights={string.Join('/', cardHeights)}{notificationLine}{(DemoHooks.SlowOpenMs > 0 ? $" startingGapMs={startingGap}" : "")} RESULT {(pass ? "PASS" : "FAIL")}");
                 shell.EndPresentation();
                 player.Stop();
                 Exit();
