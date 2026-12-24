@@ -391,9 +391,13 @@ public sealed partial class StudioLiveTests : IDisposable
         }
 
         var rtmpIni = ObsProfileExport.BasicIni(rtmp, "Al Ummah Now - Noor");
-        Assert.Contains("Mode=Simple", rtmpIni);
-        Assert.Contains("VBitrate=4500", rtmpIni);
-        Assert.Contains("StreamEncoder=x264", rtmpIni);
+        Assert.Contains("[Output]\nMode=Advanced\n", rtmpIni); // OBS reads streamEncoder.json only then
+        Assert.Contains("[AdvOut]\nEncoder=obs_x264\n", rtmpIni);
+        using (var encoder = JsonDocument.Parse(ObsProfileExport.StreamEncoderJson()))
+        {
+            Assert.Equal(2, encoder.RootElement.GetProperty("keyint_sec").GetInt32());
+            Assert.Equal(4500, encoder.RootElement.GetProperty("bitrate").GetInt32());
+        }
 
         var hls = new StudioLiveIngest
         {
@@ -469,6 +473,7 @@ public sealed partial class StudioLiveTests : IDisposable
             Assert.Equal("Al Ummah Now - قناة النور", profileName);
             var iniBytes = File.ReadAllBytes(Path.Combine(writtenDir, "basic.ini"));
             var jsonBytes = File.ReadAllBytes(Path.Combine(writtenDir, "service.json"));
+            Assert.Equal(ObsProfileExport.StreamEncoderJson(), File.ReadAllText(Path.Combine(writtenDir, "streamEncoder.json")));
             // No UTF-8 BOM
             Assert.False(iniBytes.Length >= 3 && iniBytes[0] == 0xEF && iniBytes[1] == 0xBB && iniBytes[2] == 0xBF);
             Assert.False(jsonBytes.Length >= 3 && jsonBytes[0] == 0xEF && jsonBytes[1] == 0xBB && jsonBytes[2] == 0xBF);

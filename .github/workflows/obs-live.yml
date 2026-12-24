@@ -50,6 +50,9 @@ jobs:
       - name: OBS to the stand-in
         if: always()
         run: python -u scripts/try-obs.py local
+      - name: OBS over RTMP
+        if: always()
+        run: python -u scripts/try-obs.py rtmp
 
   save-window:
     runs-on: windows-latest

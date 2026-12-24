@@ -141,7 +141,21 @@ public static class ObsProfileExport
     }
 
     /// <summary>
-    /// Builds OBS <c>basic.ini</c> for <paramref name="ingest"/>. RTMP/SRT uses Simple stream output;
+    /// OBS's <c>streamEncoder.json</c> for RTMP/SRT. A key frame every two seconds: OBS's own choice leaves about eight
+    /// between them, and viewers get the stream that much later.
+    /// </summary>
+    public static string StreamEncoderJson() => """
+        {
+          "rate_control": "CBR",
+          "bitrate": 4500,
+          "keyint_sec": 2,
+          "preset": "veryfast"
+        }
+
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// Builds OBS <c>basic.ini</c> for <paramref name="ingest"/>. RTMP/SRT uses Advanced stream output;
     /// HTTPS-HLS uses Advanced Custom Output (FFmpeg) pushing fMP4 HLS segments over HTTP PUT.
     /// </summary>
     public static string BasicIni(StudioLiveIngest ingest, string? profileName = null)
@@ -196,13 +210,17 @@ public static class ObsProfileExport
         }
         else
         {
-            sb.Append("[Output]\n");
-            sb.Append("Mode=Simple\n\n");
-            sb.Append("[SimpleOutput]\n");
-            sb.Append("VBitrate=4500\n");
-            sb.Append("StreamEncoder=x264\n");
-            sb.Append("ABitrate=128\n");
-            sb.Append("Preset=veryfast\n");
+            // Advanced, as OBS has no key frame setting in Simple (see StreamEncoderJson)
+            sb.Append("""
+                [Output]
+                Mode=Advanced
+
+                [AdvOut]
+                Encoder=obs_x264
+                TrackIndex=1
+                Track1Bitrate=128
+
+                """.ReplaceLineEndings("\n"));
         }
 
         return sb.ToString();
@@ -254,8 +272,8 @@ public static class ObsProfileExport
     }
 
     /// <summary>
-    /// Makes a new, uniquely named OBS profile folder in any folder the person can write to, with <c>basic.ini</c> and
-    /// <c>service.json</c> for this person only. When something fails, everything this call made is gone again.
+    /// Makes a new, uniquely named OBS profile folder in any folder the person can write to, with <c>basic.ini</c>,
+    /// <c>service.json</c> and <c>streamEncoder.json</c> for this person only. When something fails, everything this call made is gone again.
     /// </summary>
     public static ObsExported WriteProfile(
         string profilesRootDirectory,
@@ -280,11 +298,16 @@ public static class ObsProfileExport
                 if (!TryCreateExclusiveOwnerOnlyDirectory(folder)) continue;
                 made.Add(folder);
                 var isPrivate = true;
-                foreach (var name in new[] { "basic.ini", "service.json" })
+                foreach (var name in new[] { "basic.ini", "service.json", "streamEncoder.json" })
                 {
                     // OBS's own Stream settings cannot reach this server: its Start Streaming asks for a service instead of failing
-                    if (name == "service.json" && ingest.Protocol == StudioLiveProtocol.HttpsHls) continue;
-                    var content = name == "basic.ini" ? BasicIni(ingest, profile) : ServiceJson(ingest);
+                    if (name != "basic.ini" && ingest.Protocol == StudioLiveProtocol.HttpsHls) continue;
+                    var content = name switch
+                    {
+                        "basic.ini" => BasicIni(ingest, profile),
+                        "service.json" => ServiceJson(ingest),
+                        _ => StreamEncoderJson(),
+                    };
                     var path = Path.Combine(folder, name);
                     isPrivate &= WriteSecretFile(path, content, overwrite: false);
                     files.Add(path);

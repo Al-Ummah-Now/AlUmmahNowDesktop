@@ -41,6 +41,7 @@ public sealed partial class StudioLiveTests
                 var made = ObsProfileExport.WriteProfile(folder, HttpsIngest, "Noor", "Evening");
                 Assert.True(made.IsPrivate);
                 Assert.False(File.Exists(Path.Combine(made.DirectoryPath, "service.json"))); // OBS would offer "Start Streaming" with it
+                Assert.False(File.Exists(Path.Combine(made.DirectoryPath, "streamEncoder.json")));
                 if (OperatingSystem.IsWindows()) continue;
                 Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(made.DirectoryPath, "basic.ini")));
                 Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(made.DirectoryPath));

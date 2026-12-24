@@ -1469,7 +1469,7 @@
   "studio.live.copyCleared": "For your safety, the copied stream key was cleared from the clipboard. Copy it again if you need it.",
   "studio.live.ffmpegHelp": "Put the path of your video file in place of “{0}”.",
   "studio.live.keyWarning": "Keep your stream key private: anyone with it can stream to your channel.",
-  "studio.live.help.rtmp": "In OBS: Settings → Stream → Service: Custom. Paste the server URL and the stream key, or export directly to OBS below.",
+  "studio.live.help.rtmp": "In OBS: Settings → Stream → Service: Custom. Paste the server URL and the stream key. Then Settings → Output: set Output Mode to Advanced and Keyframe Interval to 2 s. Or export to OBS below, with all of this set.",
   "studio.live.help.https_hls": "Export a profile to OBS, or run the ffmpeg command. OBS sends this stream with Start Recording, not Start Streaming.",
   "studio.live.help.srt": "Paste the server URL and the stream key in your encoder's SRT settings, or export to OBS below.",
   "studio.live.obs.export": "Export to OBS",
