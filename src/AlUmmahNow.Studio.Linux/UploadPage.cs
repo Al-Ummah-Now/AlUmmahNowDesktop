@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using System.Globalization;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -105,7 +106,7 @@ public sealed class UploadPage
         addBody.Append(drop);
         var watchRow = _watchRow;
         _watching.SetHexpand(true);
-        _watching.SetWrapMode(Pango.WrapMode.WordChar);
+        _watching.BreakWithoutHyphen();
         watchRow.Append(_watching);
         _stopWatching = Ui.Button(l["studio.upload.stopWatching"], () =>
         {
@@ -949,7 +950,7 @@ public sealed class UploadPage
                 var label = Ui.Label(line.Text, dim: line.Kind == StagedLineKind.Found);
                 label.AddCssClass("caption");
                 label.SetWrap(true);
-                label.SetWrapMode(Pango.WrapMode.WordChar);
+                label.BreakWithoutHyphen();
                 if (line.Kind == StagedLineKind.Problem) label.AddCssClass("warning");
                 text.Append(label);
             }
@@ -1314,7 +1315,7 @@ public sealed class UploadPage
         var label = Ui.Label(text);
         label.AddCssClass("caption");
         label.SetWrap(true);
-        label.SetWrapMode(Pango.WrapMode.WordChar);
+        label.BreakWithoutHyphen();
         label.SetNaturalWrapMode(Gtk.NaturalWrapMode.None);
         var badge = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
         badge.AddCssClass("card");

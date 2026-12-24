@@ -218,15 +218,6 @@ public sealed class StudioGeneralPage
         Ui.Status(label, notice?.Text(_l));
     }
 
-    private static Gtk.Label Pill(string text, string tone)
-    {
-        var pill = Gtk.Label.New(text);
-        pill.AddCssClass("pill-tag");
-        pill.AddCssClass(tone);
-        pill.SetValign(Gtk.Align.Center);
-        return pill;
-    }
-
     private static Gtk.Label Muted(string text)
     {
         var label = Ui.Label(text, dim: true);
@@ -518,7 +509,7 @@ public sealed class StudioGeneralPage
         title.SetWrap(true);
         title.SetHexpand(true);
         head.Append(title);
-        if (_uploads.IsDefault(template)) head.Append(Pill(_l["studio.uploadDefaults.default"], "good"));
+        if (_uploads.IsDefault(template)) head.Append(Ui.Pill(_l["studio.uploadDefaults.default"], "good"));
         card.Append(head);
         if (template.Description.Length > 0) card.Append(Ui.Label(template.Description, dim: true));
         if (template.Category is { } category) card.Append(Muted(_l.Format("studio.uploadDefaults.categoryLabel", _l["studio.category." + category])));
@@ -528,7 +519,7 @@ public sealed class StudioGeneralPage
             tags.SetSelectionMode(Gtk.SelectionMode.None);
             tags.SetColumnSpacing(4);
             tags.SetRowSpacing(4);
-            foreach (var tag in template.Tags.Take(3)) tags.Append(Pill(tag, "quiet"));
+            foreach (var tag in template.Tags.Take(3)) tags.Append(Ui.Pill(tag, "quiet"));
             if (template.Tags.Count > 3) tags.Append(Muted(_l.Plural("studio.uploadDefaults.moreTags", template.Tags.Count - 3)));
             card.Append(tags);
         }
@@ -671,7 +662,7 @@ public sealed class StudioGeneralPage
                 token.SetDirection(Gtk.TextDirection.Ltr);
                 token.SetSelectable(true);
                 row.Append(token);
-                if (variable.RequiresInput) row.Append(Pill(_l["studio.uploadDefaults.requiresInput"], "quiet"));
+                if (variable.RequiresInput) row.Append(Ui.Pill(_l["studio.uploadDefaults.requiresInput"], "quiet"));
                 var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
                 text.SetHexpand(true);
                 text.Append(Ui.Label(_l["studio.uploadDefaults.variable." + variable.Key]));

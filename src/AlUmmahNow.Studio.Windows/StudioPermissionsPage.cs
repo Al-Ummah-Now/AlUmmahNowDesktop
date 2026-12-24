@@ -214,16 +214,7 @@ internal sealed class StudioPermissionsPage
 
     private static TextBlock Error(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Brush("SystemFillColorCriticalBrush") };
 
-    private static Border Pill(string text)
-    {
-        var brush = Ui.Brush("TextFillColorSecondaryBrush");
-        return new Border
-        {
-            Child = new TextBlock { Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = brush },
-            Padding = new Thickness(10, 2, 10, 2), CornerRadius = new CornerRadius(999), BorderThickness = new Thickness(1), BorderBrush = brush,
-            Background = LanternGlass.Res("StudioSelectedBrush"), VerticalAlignment = VerticalAlignment.Center,
-        };
-    }
+    private static Border Pill(string text) => Ui.Pill(text, "quiet");
 
     private ComboBox Roles(IReadOnlyList<ChannelRole> roles, ChannelRole selected, string name, string id, Action<ChannelRole> chosen)
     {

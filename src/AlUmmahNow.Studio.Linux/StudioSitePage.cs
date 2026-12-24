@@ -275,36 +275,10 @@ public sealed class StudioSitePage
         Ui.Status(label, notice?.Text(l));
     }
 
-    private static Gtk.Label Pill(string text, string tone)
-    {
-        var pill = Gtk.Label.New(text);
-        pill.AddCssClass("pill-tag");
-        pill.AddCssClass(tone);
-        pill.SetMarginStart(0);
-        pill.SetMarginEnd(0);
-        pill.SetMarginTop(0);
-        pill.SetMarginBottom(0);
-        pill.SetValign(Gtk.Align.Center);
-        return pill;
-    }
-
     private static Gtk.Label Muted(string text)
     {
         var label = Ui.Label(text, dim: true);
         label.AddCssClass("caption");
-        return label;
-    }
-
-    /// <summary>A host, an address or a path: always left to right.</summary>
-    private static Gtk.Label Code(string text)
-    {
-        var label = Gtk.Label.New(text);
-        label.AddCssClass("monospace");
-        label.SetSelectable(true);
-        label.SetWrap(true);
-        label.SetWrapMode(Pango.WrapMode.Char);
-        label.SetXalign(0);
-        label.SetDirection(Gtk.TextDirection.Ltr);
         return label;
     }
 
@@ -475,10 +449,10 @@ public sealed class StudioSitePage
         address.AddCssClass("heading");
         address.SetHexpand(false);
         line.Append(address);
-        var host = Code(site.PrimaryHost);
+        var host = Ui.Address(site.PrimaryHost);
         host.SetHexpand(false);
         line.Append(host);
-        line.Append(Pill(_l[_vm.StatusKey], _vm.IsLive ? "good" : site.Settings.Status == "suspended" ? "bad" : "busy"));
+        line.Append(Ui.Pill(_l[_vm.StatusKey], _vm.IsLive ? "good" : site.Settings.Status == "suspended" ? "bad" : "busy"));
         if (_vm.LiveUrl != null)
         {
             var open = Ui.Button(_l["studio.site.open"], _vm.OpenSite, "flat");
@@ -840,9 +814,9 @@ public sealed class StudioSitePage
             var name = Ui.Label(page.Title(_vm.Lang));
             name.AddCssClass("heading");
             titles.Append(name);
-            titles.Append(Code("/" + page.Slug + "/"));
+            titles.Append(Ui.Address("/" + page.Slug + "/"));
             head.Append(titles);
-            head.Append(Pill(_l[page.IsPublished ? "studio.site.pages.published" : "studio.site.pages.draft"], page.IsPublished ? "good" : "quiet"));
+            head.Append(Ui.Pill(_l[page.IsPublished ? "studio.site.pages.published" : "studio.site.pages.draft"], page.IsPublished ? "good" : "quiet"));
             var edit = Ui.Button(_l["studio.site.pages.edit"], () => _ = _vm.OpenPageAsync(page.Id));
             edit.SetValign(Gtk.Align.Center);
             edit.SetSensitive(_vm.Busy == null);
@@ -917,12 +891,12 @@ public sealed class StudioSitePage
             foreach (var h in view.Hosts)
             {
                 var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-                var host = Code(h.Host);
+                var host = Ui.Address(h.Host);
                 host.SetHexpand(false);
                 row.Append(host);
                 if (h.Primary)
                 {
-                    row.Append(Pill(_l["studio.site.domains.primary"], "good"));
+                    row.Append(Ui.Pill(_l["studio.site.domains.primary"], "good"));
                 }
                 else
                 {
@@ -960,14 +934,14 @@ public sealed class StudioSitePage
     {
         var card = Ui.Card(10);
         var head = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var host = Code(d.Host);
+        var host = Ui.Address(d.Host);
         host.AddCssClass("heading");
         host.SetHexpand(false);
         head.Append(host);
-        head.Append(Pill(_l["studio.site.domains.status." + d.Status], d.IsLive ? "good" : d.Status == "failed" ? "bad" : "busy"));
+        head.Append(Ui.Pill(_l["studio.site.domains.status." + d.Status], d.IsLive ? "good" : d.Status == "failed" ? "bad" : "busy"));
         if (d.CheckedAt is { } at) head.Append(Muted(_l.Format("studio.site.domains.checkedAt", _l.DateTime(at))));
         card.Append(head);
-        if (!d.IsLive && !string.IsNullOrEmpty(d.Error)) card.Append(Code(d.Error!));
+        if (!d.IsLive && !string.IsNullOrEmpty(d.Error)) card.Append(Ui.Address(d.Error!));
         if (!d.IsLive)
         {
             var title = Ui.Label(_l["studio.site.domains.recordsTitle"]);
@@ -986,7 +960,7 @@ public sealed class StudioSitePage
             {
                 var r = d.Records[i];
                 var id = r.Name + "-" + i;
-                grid.Attach(Code(r.Type), 0, i + 1, 1, 1);
+                grid.Attach(Ui.Address(r.Type), 0, i + 1, 1, 1);
                 grid.Attach(CopyCell(r.Name, _l["studio.site.domains.name"] + " " + r.Name, null), 1, i + 1, 1, 1);
                 grid.Attach(CopyCell(r.Value, _l["studio.site.domains.value"] + " " + r.Value, _l["studio.site.domains.purpose." + r.Purpose]), 2, i + 1, 1, 1);
             }
@@ -1012,7 +986,7 @@ public sealed class StudioSitePage
     {
         var box = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
         var line = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
-        var code = Code(text);
+        var code = Ui.Address(text);
         code.SetHexpand(true);
         line.Append(code);
         var copy = new LiveCopy(_l, () => Ui.Copy(text), _l.Format("studio.site.domains.copyLabel", what), css: "flat").Button;
@@ -1055,10 +1029,10 @@ public sealed class StudioSitePage
             _editorPage.Append(back);
             _editorPage.Append(Ui.Heading(ed.Heading));
             var meta = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-            var slug = Code("/" + ed.Page.Summary.Slug + "/");
+            var slug = Ui.Address("/" + ed.Page.Summary.Slug + "/");
             slug.SetHexpand(false);
             meta.Append(slug);
-            meta.Append(Pill(_l[ed.IsPublished ? "studio.site.pages.published" : "studio.site.pages.draft"], ed.IsPublished ? "good" : "quiet"));
+            meta.Append(Ui.Pill(_l[ed.IsPublished ? "studio.site.pages.published" : "studio.site.pages.draft"], ed.IsPublished ? "good" : "quiet"));
             _editorPage.Append(meta);
 
             // Title, address, description

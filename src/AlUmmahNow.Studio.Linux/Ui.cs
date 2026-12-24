@@ -19,10 +19,44 @@ public static class Ui
     {
         var label = Gtk.Label.New(text);
         if (start) label.SetHalign(Gtk.Align.Start);
-        label.SetWrap(true);
+        WrapWhenFull(label);
         label.SetXalign(0);
         if (dim) label.AddCssClass("dim-label");
         return label;
+    }
+
+    /// <summary>
+    /// Wraps only where the line is full. By default GTK asks for the narrowest width that fits the row's height, so a
+    /// short text beside a taller label or button broke over two lines with room beside it ("3 hours / ago").
+    /// </summary>
+    public static void WrapWhenFull(Gtk.Label label)
+    {
+        label.SetWrap(true);
+        label.SetNaturalWrapMode(Gtk.NaturalWrapMode.None);
+    }
+
+    /// <summary>
+    /// An address, a path or a code, always left to right: on one line where it fits, else broken anywhere and without the
+    /// hyphen Pango adds at a break, which reads as part of the address.
+    /// </summary>
+    public static Gtk.Label Address(string text)
+    {
+        var label = Label(text);
+        label.AddCssClass("monospace");
+        label.SetSelectable(true);
+        label.BreakWithoutHyphen();
+        SetTextDirection(label, rtl: false);
+        return label;
+    }
+
+    /// <summary>A state in a rounded label on a card, in the theme's colours. <paramref name="tone"/>: good, bad, busy or quiet.</summary>
+    public static Gtk.Label Pill(string text, string tone)
+    {
+        var pill = Gtk.Label.New(text);
+        pill.AddCssClass("status-pill");
+        pill.AddCssClass(tone);
+        pill.SetValign(Gtk.Align.Center);
+        return pill;
     }
 
     /// <summary>A video's title in a list or a dialog: up to <paramref name="lines"/> lines, then an ellipsis (titles have no short limit).</summary>
@@ -31,7 +65,7 @@ public static class Ui
     public static Gtk.Label Clamp(Gtk.Label label, int lines = 2)
     {
         label.SetWrap(true);
-        label.SetWrapMode(Pango.WrapMode.WordChar);
+        label.BreakWithoutHyphen();
         label.SetLines(lines);
         label.SetEllipsize(Pango.EllipsizeMode.End);
         return label;

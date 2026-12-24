@@ -265,7 +265,7 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
             if (!center) command.SetHalign(_text.IsRtl ? Gtk.Align.End : Gtk.Align.Start);
             command.SetSelectable(true);
             command.SetCanFocus(false);
-            command.SetWrapMode(Pango.WrapMode.WordChar);
+            command.BreakWithoutHyphen();
             command.AddCssClass("update-command");
             box.Append(command);
         }

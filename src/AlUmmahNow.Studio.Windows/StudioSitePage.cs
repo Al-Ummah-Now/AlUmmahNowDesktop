@@ -252,25 +252,6 @@ internal sealed class StudioSitePage
         Ui.Status(line, notice?.Text(_l));
     }
 
-    private static Border Pill(string text, string tone, string? id = null)
-    {
-        var brush = Ui.Brush(tone switch
-        {
-            "good" => "SystemFillColorSuccessBrush",
-            "bad" => "SystemFillColorCriticalBrush",
-            "busy" => "SystemFillColorCautionBrush",
-            _ => "TextFillColorSecondaryBrush",
-        });
-        var label = new TextBlock { Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = brush };
-        if (id != null) AutomationProperties.SetAutomationId(label, id);
-        return new Border
-        {
-            Child = label,
-            Padding = new Thickness(10, 2, 10, 2), CornerRadius = new CornerRadius(999), BorderThickness = new Thickness(1), BorderBrush = brush,
-            Background = LanternGlass.Res("StudioSelectedBrush"), VerticalAlignment = VerticalAlignment.Center,
-        };
-    }
-
     private static TextBlock Muted(string text) => new()
     {
         Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = LanternGlass.Res("StudioMutedBrush"),
@@ -429,7 +410,7 @@ internal sealed class StudioSitePage
         var line = Ui.Row();
         line.Children.Add(new TextBlock { Text = _l["studio.site.address"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         line.Children.Add(Code(site.PrimaryHost, "SiteHost"));
-        line.Children.Add(Pill(_l[_vm.StatusKey], _vm.IsLive ? "good" : site.Settings.Status == "suspended" ? "bad" : "busy", "SiteStatus"));
+        line.Children.Add(Ui.Pill(_l[_vm.StatusKey], _vm.IsLive ? "good" : site.Settings.Status == "suspended" ? "bad" : "busy", "SiteStatus"));
         if (_vm.LiveUrl != null)
         {
             var open = new HyperlinkButton { Content = _l["studio.site.open"], VerticalAlignment = VerticalAlignment.Center };
@@ -753,7 +734,7 @@ internal sealed class StudioSitePage
             titles.Children.Add(new TextBlock { Text = page.Title(_vm.Lang), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             titles.Children.Add(Code("/" + page.Slug + "/"));
             head.Children.Add(titles);
-            var pill = Pill(_l[page.IsPublished ? "studio.site.pages.published" : "studio.site.pages.draft"], page.IsPublished ? "good" : "quiet", "SitePageStatus-" + page.Id);
+            var pill = Ui.Pill(_l[page.IsPublished ? "studio.site.pages.published" : "studio.site.pages.draft"], page.IsPublished ? "good" : "quiet", "SitePageStatus-" + page.Id);
             Grid.SetColumn(pill, 1);
             head.Children.Add(pill);
             var edit = Push(_l["studio.site.pages.edit"], () => Ui.Observe(_vm.OpenPageAsync(page.Id), "OpenPageAsync"), _l.Format("studio.site.pages.editPage", page.Title(_vm.Lang)), "SitePageEdit-" + page.Id);
@@ -828,7 +809,7 @@ internal sealed class StudioSitePage
                 row.Children.Add(Code(h.Host));
                 if (h.Primary)
                 {
-                    row.Children.Add(Pill(_l["studio.site.domains.primary"], "good", "SitePrimaryHost"));
+                    row.Children.Add(Ui.Pill(_l["studio.site.domains.primary"], "good", "SitePrimaryHost"));
                 }
                 else
                 {
@@ -869,7 +850,7 @@ internal sealed class StudioSitePage
         var host = Code(d.Host);
         host.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         head.Children.Add(host);
-        head.Children.Add(Pill(_l["studio.site.domains.status." + d.Status], d.IsLive ? "good" : d.Status == "failed" ? "bad" : "busy", "SiteDomainStatus-" + d.Host));
+        head.Children.Add(Ui.Pill(_l["studio.site.domains.status." + d.Status], d.IsLive ? "good" : d.Status == "failed" ? "bad" : "busy", "SiteDomainStatus-" + d.Host));
         if (d.CheckedAt is { } at) head.Children.Add(Muted(_l.Format("studio.site.domains.checkedAt", _l.DateTime(at))));
         card.Children.Add(head);
         if (!d.IsLive && !string.IsNullOrEmpty(d.Error)) card.Children.Add(Code(d.Error!));
@@ -971,7 +952,7 @@ internal sealed class StudioSitePage
             _editorPage.Children.Add(Ui.Heading(ed.Heading));
             var meta = Ui.Row();
             meta.Children.Add(Code("/" + ed.Page.Summary.Slug + "/"));
-            meta.Children.Add(Pill(_l[ed.IsPublished ? "studio.site.pages.published" : "studio.site.pages.draft"], ed.IsPublished ? "good" : "quiet", "SitePageEditorStatus"));
+            meta.Children.Add(Ui.Pill(_l[ed.IsPublished ? "studio.site.pages.published" : "studio.site.pages.draft"], ed.IsPublished ? "good" : "quiet", "SitePageEditorStatus"));
             _editorPage.Children.Add(meta);
 
             // Title, address, description

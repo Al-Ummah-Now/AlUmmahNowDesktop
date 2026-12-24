@@ -226,7 +226,7 @@ public sealed class PostsPage
         line.SetLines(2);
         line.SetEllipsize(Pango.EllipsizeMode.End);
         line.SetWrap(true);
-        line.SetWrapMode(Pango.WrapMode.WordChar);
+        line.BreakWithoutHyphen();
         body.Append(line);
 
         var meta = Gtk.Box.New(Gtk.Orientation.Horizontal, 14);

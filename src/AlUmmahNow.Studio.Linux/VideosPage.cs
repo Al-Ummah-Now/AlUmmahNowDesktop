@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using System.Globalization;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -1011,7 +1012,7 @@ public sealed class VideosPage
         // lines inside the width the card gets, then ellipsizes; a small natural width keeps it from widening the card.
         var label = Gtk.Label.New(title);
         label.SetWrap(true);
-        label.SetWrapMode(Pango.WrapMode.WordChar);
+        label.BreakWithoutHyphen();
         label.SetLines(2);
         label.SetEllipsize(Pango.EllipsizeMode.End);
         label.SetMaxWidthChars(18);

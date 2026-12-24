@@ -203,15 +203,7 @@ public sealed class StudioPermissionsPage
         return label;
     }
 
-    private static Gtk.Label Pill(string text)
-    {
-        var pill = Gtk.Label.New(text);
-        pill.AddCssClass("pill-tag");
-        pill.AddCssClass("inline");
-        pill.AddCssClass("quiet");
-        pill.SetValign(Gtk.Align.Center);
-        return pill;
-    }
+    private static Gtk.Label Pill(string text) => Ui.Pill(text, "quiet");
 
     private static Gtk.DropDown Roles(Localizer l, IReadOnlyList<ChannelRole> roles, ChannelRole selected, Action<ChannelRole> chosen)
     {

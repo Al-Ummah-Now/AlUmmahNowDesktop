@@ -531,8 +531,7 @@ internal sealed class BulkEditDialog
             reasons.SetSelectionMode(Gtk.SelectionMode.None);
             foreach (var (code, count) in _vm.Reasons)
             {
-                var chip = Gtk.Label.New(_l.Format("studio.videos.statusCount", Reason(code), count));
-                chip.AddCssClass("pill-tag");
+                var chip = Ui.Pill(_l.Format("studio.videos.statusCount", Reason(code), count), "quiet");
                 reasons.Append(chip);
             }
 
