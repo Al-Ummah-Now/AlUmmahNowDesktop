@@ -495,6 +495,12 @@ app.OnActivate += (_, _) =>
         notifications.Dispose();
     };
     var liveSource = demo ? null : new GstLiveSource();
+    liveVm.RememberedInputs = () => new(settings.LiveCamera, settings.LiveMicrophone);
+    liveVm.RememberInputs = chosen =>
+    {
+        (settings.LiveCamera, settings.LiveMicrophone) = (chosen.Camera, chosen.Microphone);
+        settingsStore.Save(settings);
+    };
     if (liveSource != null) liveVm.AttachDevice(liveSource, Path.Combine(stateDir, "live.checkpoint"));
     var livePage = new LivePage(localizer, liveVm, window.Window, liveSource);
     pages.BeforeLeavingLive = liveVm.LeaveDeviceAsync;

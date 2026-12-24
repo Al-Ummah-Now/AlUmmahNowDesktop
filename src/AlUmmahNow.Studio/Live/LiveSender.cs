@@ -8,8 +8,11 @@ using AlUmmahNow.CoreBridge.Studio;
 namespace AlUmmahNow.Studio.Live;
 
 public enum LiveFailure { UnsupportedProtocol, KeyRefused, Rejected, Api, AccessDenied, NoCamera, NoMicrophone, DeviceBusy, Capture, MissingElement, EndUnconfirmed }
-public sealed class LiveException(LiveFailure reason, string? element = null, int? status = null, string? code = null) : Exception
+public enum LivePart { Camera, Microphone }
+/// <param name="part">Which of the two it was, when that is known.</param>
+public sealed class LiveException(LiveFailure reason, string? element = null, int? status = null, string? code = null, LivePart? part = null) : Exception
 {
+    public LivePart? Part { get; } = part;
     public LiveFailure Reason { get; } = reason;
     public string? Element { get; } = element;
     public int? Status { get; } = status;

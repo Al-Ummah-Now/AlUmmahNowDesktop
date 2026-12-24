@@ -235,6 +235,21 @@ def open_live():
     click(x + w // 2, y + h // 2)
 
 
+def check_level(step):
+    if on_windows:  # Below the picture, the level may need a scroll to be seen
+        reach("meter", word("studio.device.level"))
+    levels = []
+    for _ in range(12):
+        meter = find("meter")
+        levels.append(float(meter[3]) if meter and meter[3] != "" else 0)
+        sleep(.15)
+    check(step, max(levels) > .1, f"highest {max(levels):.2f}")
+    if on_windows:
+        for _ in range(4):
+            desktop.mouse("wheel up")
+            sleep(.1)
+
+
 def prepare_stream():
     open_live()
     title = go_live_qa.TITLE + f" {name} {os.environ.get('GITHUB_RUN_NUMBER', '0')}"
@@ -273,19 +288,8 @@ def prepare_stream():
     seconds = (second[0] - first[0]) / 1000
     choices = [n[1] for n in desktop.controls(window) if n[0] in ("choice", "label", "list item") and "rial" in n[1]]
     check("camera preview", 2 < seconds < 5, f"the clock moved {seconds:.1f} s between two looks, {second[1]:.2f} s behind the camera; devices {sorted(set(choices))}")
-    if on_windows:  # Below the picture, the level may need a scroll to be seen
-        reach("meter", word("studio.device.level"))
-    levels = []
-    for _ in range(12):
-        meter = find("meter")
-        levels.append(float(meter[3]) if meter and meter[3] != "" else 0)
-        sleep(.15)
-    check("microphone level", max(levels) > .1, f"highest {max(levels):.2f}")
+    check_level("microphone level")
     shot("setup")
-    if on_windows:
-        for _ in range(4):
-            desktop.mouse("wheel up")
-            sleep(.1)
     return title
 
 
@@ -294,6 +298,7 @@ def start(qa, title):
     press(word("studio.live.goLive"))
     wait("on air", lambda: shows("studio.device.connection") and find("button", word("studio.device.mute")), 45)
     check("start", True, f"on air {monotonic() - pressed:.1f} s after Go live")
+    check_level("microphone level on air")
     stream = wait("the stream on QA", lambda: next((s for s in qa.streams() if s["title"] == title), None), 20)
     state = qa.state(stream["id"])
     check("QA has the stream", state["status"] == "live" and state["provider"] == "selfhosted",

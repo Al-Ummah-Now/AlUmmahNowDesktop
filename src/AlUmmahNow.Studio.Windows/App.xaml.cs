@@ -598,6 +598,12 @@ public sealed partial class App : Application
             WindowsEnd.Trail("notifications stopped");
         };
         var liveSource = demo ? null : new WindowsLiveSource();
+        liveVm.RememberedInputs = () => new(settings.LiveCamera, settings.LiveMicrophone);
+        liveVm.RememberInputs = chosen =>
+        {
+            (settings.LiveCamera, settings.LiveMicrophone) = (chosen.Camera, chosen.Microphone);
+            settingsStore.Save(settings);
+        };
         if (liveSource != null) liveVm.AttachDevice(liveSource, Path.Combine(dataRoot, "live.checkpoint"));
         pages.BeforeLeavingLive = liveVm.LeaveDeviceAsync;
         WindowsEnd.BeforeClose = liveVm.LeaveDeviceAsync;

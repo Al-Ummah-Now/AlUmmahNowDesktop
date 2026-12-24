@@ -10,7 +10,8 @@ public sealed partial class StudioLiveViewModel
         or "live-device-weak" or "live-device-end" or "live-device-ended" or "live-device-reconnecting"
         or "live-device-retry" or "live-device-access" or "live-device-obs" or "live-device-poor"
         or "live-device-missing" or "live-device-busy" or "live-device-camera" or "live-device-mic"
-        or "live-device-refused" or "live-device-elsewhere" or "live-device-ready";
+        or "live-device-refused" or "live-device-elsewhere" or "live-device-ready"
+        or "live-device-silent" or "live-device-muted" or "live-device-nolevel" or "live-device-camera-lost" or "live-device-mic-busy";
 
     public void ShowDeviceScene(string scene, Localizer l)
     {
@@ -23,11 +24,12 @@ public sealed partial class StudioLiveViewModel
         Microphones = [new("mic", l["studio.device.builtinMic"])];
         scenePhase = scene switch
         {
-            "live-device-setup" => BroadcastPhase.Preview,
+            "live-device-setup" or "live-device-silent" or "live-device-nolevel" => BroadcastPhase.Preview,
             "live-device-ended" or "live-device-elsewhere" or "live-device-ready" => BroadcastPhase.Ended,
             "live-device-reconnecting" => BroadcastPhase.Reconnecting,
             "live-device-access" or "live-device-retry" or "live-device-obs" or "live-device-missing"
-                or "live-device-busy" or "live-device-camera" or "live-device-mic" or "live-device-refused" => BroadcastPhase.Failed,
+                or "live-device-busy" or "live-device-camera" or "live-device-mic" or "live-device-refused"
+                or "live-device-camera-lost" or "live-device-mic-busy" => BroadcastPhase.Failed,
             _ => BroadcastPhase.Live
         };
         inputError = scene switch
@@ -35,6 +37,8 @@ public sealed partial class StudioLiveViewModel
             "live-device-camera" => new(LiveFailure.NoCamera),
             "live-device-mic" => new(LiveFailure.NoMicrophone),
             "live-device-busy" => new(LiveFailure.DeviceBusy),
+            "live-device-camera-lost" => new(LiveFailure.Capture, part: LivePart.Camera),
+            "live-device-mic-busy" => new(LiveFailure.DeviceBusy, part: LivePart.Microphone),
             "live-device-missing" => new(LiveFailure.MissingElement, "isofmp4mux"),
             "live-device-refused" => new(LiveFailure.Rejected),
             "live-device-access" => new(LiveFailure.AccessDenied),
@@ -43,6 +47,13 @@ public sealed partial class StudioLiveViewModel
             _ => null
         };
         sceneHealth = new(true, scene == "live-device-reconnecting", scene == "live-device-weak" ? 1500000 : 2500000, Waiting: scene == "live-device-poor" ? 12 : 0);
+        sceneMicrophone = scene switch
+        {
+            "live-device-silent" => "studio.device.silent",
+            "live-device-muted" => "studio.device.muted",
+            "live-device-nolevel" => "studio.device.levelUnavailable",
+            _ => null
+        };
         sceneElsewhere = scene == "live-device-elsewhere";
         sceneReady = scene == "live-device-ready";
         DraftTitle = l["studio.device.example"];

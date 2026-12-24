@@ -25,9 +25,7 @@ else
 
     var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     int frames = 0;
-    double peak = 0;
     source.PreviewJpeg += _ => frames++;
-    source.MicrophonePeak += level => peak = Math.Max(peak, level);
     try
     {
         await source.StartPipelineAsync("videotestsrc is-live=true pattern=ball", "audiotestsrc is-live=true",
@@ -39,7 +37,8 @@ else
         await await Task.WhenAny(ready.Task, source.Completion).WaitAsync(TimeSpan.FromSeconds(45));
     }
     finally { await source.StopAsync(); }
-    if (frames == 0 || peak == 0) throw new InvalidDataException();
+    // The level is measured while it streams
+    if (frames == 0 || source.TakePeak() is not > .1) throw new InvalidDataException();
 }
 
 if (fragments.Count < 10) throw new InvalidDataException($"Got {fragments.Count} fragments");

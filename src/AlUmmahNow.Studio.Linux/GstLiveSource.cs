@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.Studio.Encode;
 using AlUmmahNow.Studio.Live;
 
@@ -10,7 +11,9 @@ public sealed class GstLiveSource : ILiveSource
     private CancellationTokenSource? stop;
     public Task Completion { get; private set; } = Task.CompletedTask;
     public event Action<byte[]>? PreviewJpeg;
-    public event Action<double>? MicrophonePeak;
+    private double peak;
+    /// <summary>The level is part of the same pipeline here: there is one whenever the microphone runs.</summary>
+    public double? TakePeak() => Interlocked.Exchange(ref peak, 0);
 
     public Task<IReadOnlyList<LiveDevice>> DevicesAsync(bool cameras) => Task.Run<IReadOnlyList<LiveDevice>>(() =>
     {
@@ -37,7 +40,7 @@ public sealed class GstLiveSource : ILiveSource
                     var path = cameras ? Get("v4l2.device.path") ?? Get("node.name") ?? Get("device.path")
                         : Get("node.name") ?? PulseName(device);
                     if (path != null && devices.All(d => d.Id != path))
-                        devices.Add(new(path, Marshal.PtrToStringUTF8(name) ?? path));
+                        devices.Add(new(path, Marshal.PtrToStringUTF8(name) ?? path, gst_structure_get_boolean(props, "is-default", out var usual) && usual));
                     gst_structure_free(props);
                 }
                 g_free(name);
@@ -162,9 +165,9 @@ public sealed class GstLiveSource : ILiveSource
             if (Pull(preview.Handle) is { } frame) PreviewJpeg?.Invoke(frame);
             if (Pull(meter.Handle) is { } pcm)
             {
-                int peak = 0;
-                foreach (var sample in MemoryMarshal.Cast<byte, short>(pcm)) peak = Math.Max(peak, Math.Abs((int)sample));
-                MicrophonePeak?.Invoke(peak / 32768d);
+                int loudest = 0;
+                foreach (var sample in MemoryMarshal.Cast<byte, short>(pcm)) loudest = Math.Max(loudest, Math.Abs((int)sample));
+                if (loudest / 32768d > peak) Interlocked.Exchange(ref peak, loudest / 32768d); // The loudest until the page asks
             }
             while (media.Handle != 0 && Pull(media.Handle) is { } bytes) stream!.Write(bytes);
             if (message != null || drain.Elapsed.TotalSeconds >= 2) break;
@@ -176,20 +179,32 @@ public sealed class GstLiveSource : ILiveSource
     private static LiveException CaptureError(Gst.Message? message)
     {
         if (message?.Type != Gst.MessageType.Error) return new(LiveFailure.Capture);
-        gst_message_parse_error(message.Handle.DangerousGetHandle(), out var error, 0);
-        if (error == 0) return new(LiveFailure.Capture);
+        gst_message_parse_error(message.Handle.DangerousGetHandle(), out var error, out var debug);
+        var part = Part(Marshal.PtrToStringUTF8(debug));
+        g_free(debug);
+        if (error == 0) return new(LiveFailure.Capture, part: part);
         try
         {
-            if ((uint)Marshal.ReadInt32(error) != gst_resource_error_quark()) return new(LiveFailure.Capture);
-            return new(Marshal.ReadInt32(error, 4) switch
+            var resource = (uint)Marshal.ReadInt32(error) == gst_resource_error_quark();
+            var code = Marshal.ReadInt32(error, 4);
+            // Not GStreamer's own words: they can name the device
+            Log.For("live").Warn($"Capture failed: {(resource ? "resource" : "other")} error {code}, {part?.ToString() ?? "either device"}");
+            return new(!resource ? LiveFailure.Capture : code switch
             {
                 4 => LiveFailure.DeviceBusy, // GST_RESOURCE_ERROR_BUSY
                 15 => LiveFailure.AccessDenied, // GST_RESOURCE_ERROR_NOT_AUTHORIZED
                 _ => LiveFailure.Capture
-            });
+            }, part: part);
         }
         finally { g_error_free(error); }
     }
+
+    /// <summary>The element that failed is named in GStreamer's own details.</summary>
+    private static LivePart? Part(string? details) =>
+        details == null ? null
+        : details.Contains("pulsesrc", StringComparison.OrdinalIgnoreCase) ? LivePart.Microphone
+        : details.Contains("v4l2src", StringComparison.OrdinalIgnoreCase) || details.Contains("pipewiresrc", StringComparison.OrdinalIgnoreCase) ? LivePart.Camera
+        : null;
 
     private static byte[]? Pull(nint sink)
     {
@@ -232,7 +247,8 @@ public sealed class GstLiveSource : ILiveSource
     [DllImport("libgobject-2.0.so.0")] private static extern nint g_object_class_find_property(nint klass, string name);
     [DllImport("libgobject-2.0.so.0")] private static extern void g_object_get(nint obj, string property, out nint value, nint end);
     [DllImport(GstLib)] private static extern uint gst_resource_error_quark();
-    [DllImport(GstLib)] private static extern void gst_message_parse_error(nint message, out nint error, nint debug);
+    [DllImport(GstLib)] private static extern void gst_message_parse_error(nint message, out nint error, out nint debug);
+    [DllImport(GstLib)] private static extern bool gst_structure_get_boolean(nint props, string field, out bool value);
     [DllImport("libglib-2.0.so.0")] private static extern void g_error_free(nint error);
     [DllImport(GstLib)] private static extern nint gst_device_monitor_new();
     [DllImport(GstLib)] private static extern uint gst_device_monitor_add_filter(nint monitor, string classes, nint caps);

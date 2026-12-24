@@ -66,23 +66,28 @@ public sealed partial class StudioLiveTests : IDisposable
         /// <summary>What a start or a stop waits for: a driver that hangs, or one that throws.</summary>
         public Func<Task>? Starting, Stopping;
         public bool Bare;
+        public IReadOnlyList<LiveDevice> Cameras = [new("one", "A"), new("two", "B")], Microphones = [new("mic", "M")];
+        public LiveInputs? Opened;
         public Task Completion { get; } = new TaskCompletionSource().Task;
         public Task<IReadOnlyList<LiveDevice>> DevicesAsync(bool cameras)
         {
             Enumerations++;
             if (Bare) return Task.FromResult<IReadOnlyList<LiveDevice>>([]);
-            return Task.FromResult<IReadOnlyList<LiveDevice>>(cameras ? [new("one", "A"), new("two", "B")] : [new("mic", "M")]);
+            return Task.FromResult<IReadOnlyList<LiveDevice>>(cameras ? Cameras : Microphones);
         }
         public Task StartAsync(LiveInputs inputs, bool muted, int bitrate, Action<LiveFragment>? output)
         {
             if (Denied) throw new UnauthorizedAccessException();
             Opens++;
             Capturing = true;
+            Opened = inputs;
             Muted = muted;
             output?.Invoke(new([1], [2], 2, DateTimeOffset.UnixEpoch));
             return Starting?.Invoke() ?? Task.CompletedTask;
         }
         public void Mute(bool muted) => Muted = muted;
+        public double? Level = .3;
+        public double? TakePeak() => Level;
         public async Task StopAsync()
         {
             if (Stopping != null) await Stopping();
@@ -92,14 +97,14 @@ public sealed partial class StudioLiveTests : IDisposable
 
     private StudioShellViewModel? shell;
 
-    private async Task<StudioLiveViewModel> DevicePage(Camera camera, string checkpoint, bool terms = true, double limit = 10)
+    private async Task<StudioLiveViewModel> DevicePage(Camera camera, string checkpoint, bool terms = true, double limit = 10, Func<DateTimeOffset>? now = null)
     {
         _server.On("GET /v1/api/me/creator", 200, JsonSerializer.Serialize(new { success = true, result = new { termsAccepted = terms, live = new { allowed = true } } }));
         _server.On("GET /v1/api/live-streams", 200, """{"success":true,"result":{"data":[]}}""");
         _server.On("POST /v1/api/live-streams", 200, """{"success":true,"result":{"stream":{"id":"test","title":"Evening","status":"scheduled"}}}""");
         _server.On("GET /v1/api/live-streams/test/ingest", 200, """{"success":true,"result":{"ingest":{"protocol":"https-hls","url":"https://edge.invalid/live","streamKey":"fixture"}}}""");
         shell = CreateShell();
-        var vm = new StudioLiveViewModel(shell, _api);
+        var vm = new StudioLiveViewModel(shell, _api, now);
         vm.AttachDevice(new LiveBroadcaster(camera, _api, checkpoint) 
         {
             Put = (_, _, _, _) => Task.FromResult(201),

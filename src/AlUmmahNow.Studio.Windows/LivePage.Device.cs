@@ -103,13 +103,17 @@ internal sealed partial class LivePage
         left.Children.Add(inputs);
         var meter = Name(new ProgressBar { Maximum = 1 }, T("level"));
         left.Children.Add(meter);
+        var hears = new LiveLine(() => vm.IsTabSelected);
+        left.Children.Add(hears.Text);
+        // Not with the picture: the level is there on air too, and when the camera sends nothing
+        var listen = Root.DispatcherQueue.CreateTimer();
+        listen.Interval = TimeSpan.FromMilliseconds(100);
+        listen.Tick += (_, _) => { meter.Value = vm.ReadMicrophone(); if (!vm.ShowsMicrophone) listen.Stop(); };
         if (source != null)
         {
             var queue = Root.DispatcherQueue;
             var bitmap = new SoftwareBitmapSource();
             var pending = 0;
-            double peak = 0;
-            source.MicrophonePeak += value => Interlocked.Exchange(ref peak, value);
             source.Preview += image =>
             {
                 if (Interlocked.Exchange(ref pending, 1) != 0) { image.Dispose(); return; }
@@ -129,7 +133,6 @@ internal sealed partial class LivePage
                     await bitmap.SetBitmapAsync(image);
                     if (!vm.ShowsPicture) return;
                     picture.Source = bitmap;
-                    meter.Value = Interlocked.Exchange(ref peak, 0);
                 }
                 finally { image.Dispose(); Interlocked.Exchange(ref pending, 0); }
             }
@@ -272,7 +275,7 @@ internal sealed partial class LivePage
             from.Root.Visibility = Shown(vm.ShowsSourceChoice);
             from.Show(vm.DeviceShown ? 0 : 1, l[vm.SourceHelpKey]);
             columns.Visibility = Shown(vm.DeviceShown);
-            if (!vm.DeviceShown || vm.CameraOff) { frame = null; picture.Source = null; meter.Value = 0; }
+            if (!vm.DeviceShown || vm.CameraOff) { frame = null; picture.Source = null; }
             if (!vm.DeviceShown) return;
             off.Visibility = Shown(vm.CameraOff);
             offText.Text = T(vm.CameraStarting ? "turningOn" : "off");
@@ -285,7 +288,6 @@ internal sealed partial class LivePage
                 var art = new BitmapImage();
                 picture.Source = art;
                 Ui.LoadBitmap(art, () => new MemoryStream(bytes), "Live preview");
-                meter.Value = .58;
             }
             var preview = vm.DeviceSetup;
             var ended = vm.DeviceEnded;
@@ -305,7 +307,10 @@ internal sealed partial class LivePage
             startLine.Show(vm.MessageText(l, LiveSpot.Start), true, vm.Message(LiveSpot.Start));
             Ui.Status(needs, vm.DeviceNeedsKey is { } need ? l[need] : null);
             settings.Visibility = Shown(vm.DeviceFailure?.Reason == LiveFailure.AccessDenied);
-            inputs.Visibility = meter.Visibility = Shown(preview && !vm.CameraOff && vm.Cameras.Count > 0);
+            inputs.Visibility = Shown(preview && !vm.CameraOff && vm.Cameras.Count > 0);
+            meter.Visibility = Shown(vm.ShowsMicrophone);
+            if (vm.ShowsMicrophone && !listen.IsRunning) listen.Start();
+            hears.Show(vm.MicrophoneKey is { } about ? l[about] : null, vm.MicrophoneKey == "studio.device.silent", follow: false);
             if (devices != vm.Cameras)
             {
                 devices = vm.Cameras;

@@ -54,7 +54,7 @@ public sealed partial class StudioLiveViewModel
     public IReadOnlyList<LiveDevice> Cameras { get; private set; } = [];
     public IReadOnlyList<LiveDevice> Microphones { get; private set; } = [];
     public LiveInputs Inputs => broadcaster?.Inputs ?? new();
-    public bool Muted => broadcaster?.Muted == true;
+    public bool Muted => broadcaster?.Muted == true || sceneMicrophone == "studio.device.muted";
     public BroadcastPhase DevicePhase => scenePhase ?? (startingDevice && broadcaster?.Phase is BroadcastPhase.Preview or BroadcastPhase.Idle
         ? BroadcastPhase.Preparing : broadcaster?.Phase ?? BroadcastPhase.Idle);
     public LiveException? DeviceFailure => inputError ?? broadcaster?.Failure;
@@ -123,6 +123,8 @@ public sealed partial class StudioLiveViewModel
     internal static string FailureText(Localizer l, LiveException error)
     {
         if (error.Reason == LiveFailure.Api) return VideoTitleText.Show(l, DeviceApiError(error.Code));
+        if (error is { Part: { } part, Reason: LiveFailure.Capture or LiveFailure.DeviceBusy or LiveFailure.AccessDenied })
+            return l["studio.device." + error.Reason + "." + part];
         if (error.Reason != LiveFailure.MissingElement) return l["studio.device." + error.Reason];
         var package = error.Element switch
         {
@@ -252,7 +254,7 @@ public sealed partial class StudioLiveViewModel
             if (mics.Count == 0) throw new LiveException(LiveFailure.NoMicrophone);
             Cameras = cameras;
             Microphones = mics;
-            await broadcaster.PreviewAsync(new(cameras[0].Id, mics[0].Id));
+            await broadcaster.PreviewAsync(new(Usual(cameras, RememberedInputs().Camera), Usual(mics, RememberedInputs().Microphone)));
             if (generation != deviceGeneration) return;
         }
         catch (Exception ex)
@@ -269,8 +271,14 @@ public sealed partial class StudioLiveViewModel
         var choices = camera ? Cameras : Microphones;
         if (index < 0 || index >= choices.Count || broadcaster == null) return;
         var id = choices[index].Id;
-        broadcaster.Select(camera ? Inputs with { Camera = id } : Inputs with { Microphone = id });
+        var chosen = camera ? Inputs with { Camera = id } : Inputs with { Microphone = id };
+        broadcaster.Select(chosen);
+        RememberInputs(chosen);
     }
+
+    /// <summary>What the person chose last time, else the system's own choice. One that is not connected now is passed over.</summary>
+    private static string Usual(IReadOnlyList<LiveDevice> devices, string? last) =>
+        (devices.FirstOrDefault(d => d.Id == last) ?? devices.FirstOrDefault(d => d.IsDefault) ?? devices[0]).Id;
     public void SwitchCamera() => SelectInput(true, (Cameras.ToList().FindIndex(d => d.Id == Inputs.Camera) + 1) % Math.Max(1, Cameras.Count));
     public void ToggleMute() => broadcaster?.Mute(!Muted);
 
