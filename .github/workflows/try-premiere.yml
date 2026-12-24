@@ -4,7 +4,7 @@ name: Try a premiere from a file
 on:
   workflow_dispatch:
   push:
-    branches: [t3/try-premiere-qa]
+    branches: [t3/run-premiere-qa]
 
 permissions:
   contents: read

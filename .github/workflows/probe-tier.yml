@@ -1,0 +1,28 @@
+name: Probe the QA creator's tier (read only)
+on:
+  push:
+    branches: [t3/try-premiere-qa]
+permissions: { contents: read }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env: { QA_SEED_PASSWORD: "${{ secrets.QA_SEED_PASSWORD }}", PYTHONPATH: scripts }
+        run: |
+          python - <<'P'
+          import json, os
+          from go_live_qa import Qa
+          qa = Qa(os.environ["QA_SEED_PASSWORD"])
+          me = qa.call("GET", "/api/me/creator")[1]["result"]
+          print("tier", json.dumps({k: me.get(k) for k in ("tier", "via", "live", "termsAccepted")}, ensure_ascii=False))
+          status, answer = qa.call("GET", "/api/channels/access")
+          for channel in answer.get("data", []):
+              found = qa.call("GET", "/api/me/features?channelId=" + channel["id"])[1].get("features", {})
+              print("channel", channel.get("role"), {k: v for k, v in found.items() if k.startswith("live")})
+          status, answer = qa.call("GET", "/api/tiers/upgrade")
+          print("upgrade", status, json.dumps(answer)[:3000])
+          # Which server commit answers
+          print("version", json.dumps(qa.call("GET", "/api/version")[1])[:300], json.dumps(qa.call("GET", "/health")[1])[:300])
+          P
