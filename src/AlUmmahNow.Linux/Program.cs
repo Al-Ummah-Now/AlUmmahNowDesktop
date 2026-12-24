@@ -245,9 +245,9 @@ app.OnActivate += async (_, _) =>
             pass = pass && window.LiveTitlesAreWhole
                 && (automation != "notifications-badge" || window.NotificationsVisible)
                 && (automation != "notifications-open" || window.NotificationsInboxLoaded);
-            // Cards side by side are even, whatever their titles (the demo has a long one beside short ones)
+            // Cards side by side are even, whatever their titles (the demo has a long one beside short ones; an update page has no card)
             var cardHeights = window.CardTextHeights;
-            if (automation == "home" && DemoHooks.Demo) pass = pass && cardHeights.Count == 1;
+            if (automation == "home" && DemoHooks.Demo) pass = pass && cardHeights.Count <= 1;
             if (automation == "accounts-menu") pass = pass && identity.OtherAccounts.Count == 2;
             if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
             if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && window.Watch != null;
