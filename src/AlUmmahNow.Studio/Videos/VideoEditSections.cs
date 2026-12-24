@@ -655,12 +655,18 @@ public sealed partial class CaptionTranslateViewModel : ObservableObject
     private EditText Cost(double needed)
     {
         var usage = Minutes!;
-        if (usage.Unlimited) return EditText.Of("studio.edit.translateCaptions.costUnlimited", needed);
+        if (usage.Unlimited) return EditText.Of("studio.edit.translateCaptions.costUnlimited", Uses(needed));
         var remaining = usage.Remaining ?? 0;
         return needed > remaining
-            ? EditText.Of("studio.edit.translateCaptions.costOver", needed, remaining, needed - remaining)
-            : EditText.Of("studio.edit.translateCaptions.cost", needed, remaining);
+            ? EditText.Of("studio.edit.translateCaptions.costOver", Uses(needed), Left(remaining), Left(needed - remaining))
+            : EditText.Of("studio.edit.translateCaptions.cost", Uses(needed), Left(remaining));
     }
+
+    /// <summary>"11 caption minutes", «١١ دقيقة تفريغ»: the object of the sentence.</summary>
+    private static EditText Uses(double minutes) => EditText.Plural("studio.edit.translateCaptions.uses", (long)Math.Ceiling(minutes));
+
+    /// <summary>«دقيقتان», «١١ دقيقة»; in English the number alone, as its noun is already in the sentence.</summary>
+    private static EditText Left(double minutes) => EditText.Plural("studio.edit.translateCaptions.minutes", (long)Math.Round(minutes));
 
     partial void OnChosenChanged(IReadOnlyList<string> value) => Changed();
 

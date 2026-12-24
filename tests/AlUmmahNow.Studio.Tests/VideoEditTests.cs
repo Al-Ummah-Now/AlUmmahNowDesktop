@@ -599,7 +599,8 @@ public sealed class VideoEditTests : IDisposable
         t.Toggle("fr", true);
         Assert.Equal(6, t.Total);
         Assert.Equal("studio.edit.translateCaptions.costOver", t.CostText!.Key);
-        Assert.Equal(new object[] { 6d, 5d, 1d }, t.CostText.Args);
+        Assert.Equal("Uses 6 caption minutes, 1 more than the 5 you have left. The extra comes off next month.", t.CostText.Show(new Localizer("en")));
+        Assert.Equal("تستهلك ٦ دقائق تفريغ، والمتبقي لك ٥ دقائق. ويُخصم الفرق، وهو دقيقة واحدة، من الشهر القادم.", t.CostText.Show(new Localizer("ar")));
         Assert.True(t.CanTranslate);
 
         t.Toggle("fr", false);

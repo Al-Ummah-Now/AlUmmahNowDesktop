@@ -1027,7 +1027,7 @@ internal sealed class VideoEditPage
                 if (job.Status == CaptionJobStatus.Failed)
                 {
                     box.Children.Add(Danger(_l.Format("studio.edit.translateCaptions.chip", name, _l[CaptionTranslateViewModel.FailedKey(job)])));
-                    if (job.MinutesReserved > 0 && !job.Waived) box.Children.Add(Muted(_l.Format("studio.edit.translateCaptions.refunded", job.MinutesReserved)));
+                    if (job.MinutesReserved > 0 && !job.Waived) box.Children.Add(Muted(_l.Plural("studio.edit.translateCaptions.refunded", (long)job.MinutesReserved)));
                     continue;
                 }
 

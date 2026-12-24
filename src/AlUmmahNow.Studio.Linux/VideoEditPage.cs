@@ -1057,7 +1057,7 @@ public sealed class VideoEditPage
                     failed.AddCssClass("error");
                     row.Append(failed);
                     box.Append(row);
-                    if (job.MinutesReserved > 0 && !job.Waived) box.Append(Ui.Label(_l.Format("studio.edit.translateCaptions.refunded", job.MinutesReserved), dim: true));
+                    if (job.MinutesReserved > 0 && !job.Waived) box.Append(Ui.Label(_l.Plural("studio.edit.translateCaptions.refunded", (long)job.MinutesReserved), dim: true));
                     continue;
                 }
 

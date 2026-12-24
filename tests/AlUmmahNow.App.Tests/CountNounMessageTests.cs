@@ -72,8 +72,11 @@ public class CountNounMessageTests
         Assert.Equal("1 live hour", En.PluralDecimal("studio.live.quota.hours", 1));
         Assert.Equal("دقيقتين", Ar.Plural("studio.live.quota.minutes", 2));
         Assert.Equal("تتبقى ٥ دقائق ترجمة نصية هذا الشهر.", Ar.Plural("studio.captions.minutes.left", 5));
-        Assert.Equal("يحتاج هذا المرئي إلى دقيقتين. يتبقى ٣٠ هذا الشهر.", Ar.PluralWith("studio.captions.minutes.needed", 2, 2L, 30L));
+        Assert.Equal("يحتاج هذا المرئي إلى دقيقتين. المتبقي لك هذا الشهر ٣٠ دقيقة.",
+            Ar.PluralWith("studio.captions.minutes.needed", 2, 2L, Ar.Plural("studio.edit.translateCaptions.minutes", 30)));
         Assert.Equal("٣ من ٥٠ ملفًا، ١ م.ب من ٢ م.ب", Ar.PluralWith("studio.assets.usage", 50, "٣", "٥٠", "١ م.ب", "٢ م.ب"));
-        Assert.Equal("This video needs 1 minute. 30 left this month.", En.PluralWith("studio.captions.minutes.needed", 1, 1L, 30L));
+        Assert.Equal("This video needs 1 minute. 30 left this month.", En.PluralWith("studio.captions.minutes.needed", 1, 1L, En.Plural("studio.edit.translateCaptions.minutes", 30)));
+        Assert.Equal("أُعيدت إليك دقيقتا تفريغ.", Ar.Plural("studio.edit.translateCaptions.refunded", 2));
+        Assert.Equal("Your 1 caption minute was given back.", En.Plural("studio.edit.translateCaptions.refunded", 1));
     }
 }
