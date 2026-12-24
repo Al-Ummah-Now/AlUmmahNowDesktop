@@ -330,7 +330,7 @@ public sealed class StudioPermissionsPage
                     var cancel = Ui.Button(_vm.Busy == invite.Id ? _l["studio.team.inviting"] : _l["studio.team.cancelInvite"], () => _ = _vm.CancelInviteAsync(invite), "flat");
                     cancel.SetSensitive(_vm.Busy == null);
                     cancel.SetValign(Gtk.Align.Center);
-                    if (_vm.Busy != invite.Id) Ui.Say(cancel, _l.Format("studio.team.cancelInviteLabel", who));
+                    if (_vm.Busy != invite.Id) Ui.Say(cancel, TeamViewModel.CancelInviteLabel(_l, invite));
                     row.Append(cancel);
                 }
 
@@ -397,7 +397,7 @@ public sealed class StudioPermissionsPage
         }
         else if (_vm.ActivityFailed && _vm.Activity.Count == 0)
         {
-            var message = Ui.Label(_l["studio.team.error.loadFailed"]);
+            var message = Ui.Label(_l[TeamViewModel.ActivityFailedKey]);
             message.AddCssClass("error");
             card.Append(message);
             var retry = Ui.Button(_l["studio.team.retry"], () => _ = _vm.LoadActivityAsync(null));
@@ -422,7 +422,7 @@ public sealed class StudioPermissionsPage
 
             if (_vm.ActivityFailed)
             {
-                var message = Ui.Label(_l["studio.team.error.loadFailed"]);
+                var message = Ui.Label(_l[TeamViewModel.ActivityFailedKey]);
                 message.AddCssClass("error");
                 card.Append(message);
             }

@@ -2567,6 +2567,7 @@
   "studio.team.error.invite_not_found": "This invitation is no longer open.",
   "studio.team.error.invalid_email": "Enter a valid email address or an @handle.",
   "studio.team.error.loadFailed": "We couldn’t load the team. Please try again.",
+  "studio.team.error.activityLoadFailed": "We couldn’t load the activity. Please try again.",
   "studio.team.error.generic": "Something went wrong. Please try again.",
   "studio.uploadDefaults.body": "Create templates to save time when uploading videos. Use variables to auto-fill metadata.",
   "studio.uploadDefaults.create": "Create New Template",

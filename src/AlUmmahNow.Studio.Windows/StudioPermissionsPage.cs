@@ -332,7 +332,7 @@ internal sealed class StudioPermissionsPage
                 if (_vm.CanCancel(invite))
                 {
                     var cancel = Ui.Button(_l["studio.team.cancelInvite"], () => _vm.CancelInviteAsync(invite),
-                        name: _l.Format("studio.team.cancelInviteLabel", who), id: "TeamInviteCancel-" + invite.Id);
+                        name: TeamViewModel.CancelInviteLabel(_l, invite), id: "TeamInviteCancel-" + invite.Id);
                     cancel.IsEnabled = _vm.Busy == null;
                     pending.Children.Add(Row(face, text, cancel));
                 }
@@ -426,7 +426,7 @@ internal sealed class StudioPermissionsPage
         }
         else if (_vm.ActivityFailed && _vm.Activity.Count == 0)
         {
-            card.Children.Add(Error(_l["studio.team.error.loadFailed"]));
+            card.Children.Add(Error(_l[TeamViewModel.ActivityFailedKey]));
             card.Children.Add(Ui.Button(_l["studio.team.retry"], () => _vm.LoadActivityAsync(null), id: "ActivityRetry"));
         }
         else if (_vm.ActivityLoaded && _vm.Activity.Count == 0)
@@ -444,7 +444,7 @@ internal sealed class StudioPermissionsPage
                 card.Children.Add(row);
             }
 
-            if (_vm.ActivityFailed) card.Children.Add(Error(_l["studio.team.error.loadFailed"]));
+            if (_vm.ActivityFailed) card.Children.Add(Error(_l[TeamViewModel.ActivityFailedKey]));
             if (_vm.ActivityCursor != null)
             {
                 var more = Ui.Button(_vm.ActivityLoading ? _l["studio.team.activityLoading"] : _l["studio.team.loadMore"], () => _vm.MoreActivityAsync(), id: "ActivityMore");
