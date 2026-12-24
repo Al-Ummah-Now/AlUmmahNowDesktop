@@ -116,7 +116,7 @@ public sealed partial class StudioLiveViewModel
                 Tell(LiveSpot.ObsExport, WriteProblem(new IOException(), folder));
                 break;
             case "live-say-notprivate":
-                Tell(LiveSpot.ObsExport, ExportedMessage(new("Al Ummah Now - " + title, folder, false), inObs: false, StudioLiveProtocol.HttpsHls));
+                Tell(LiveSpot.ObsExport, ExportedMessage(new("Al Ummah Now - " + title, folder, false), inObs: false, Ingest!.Protocol));
                 break;
             case "live-say-service":
                 Tell(LiveSpot.ObsService, WriteProblem(new IOException(), folder));
