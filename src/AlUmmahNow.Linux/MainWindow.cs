@@ -639,7 +639,7 @@ public sealed partial class MainWindow
         // Fixed line boxes: a line that falls back to another font for one glyph (an Arabic decimal mark, a shadda) is a
         // few pixels taller, which put the meta lines of neighbouring cards out of line.
         title.SetWrap(true);
-        title.SetWrapMode(Pango.WrapMode.WordChar);
+        title.BreakWithoutHyphen();
         title.SetYalign(0);
         title.SetLines(2);
         title.SetEllipsize(Pango.EllipsizeMode.End);

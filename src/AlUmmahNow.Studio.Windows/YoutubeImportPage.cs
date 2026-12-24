@@ -805,7 +805,7 @@ internal sealed class YoutubeImportPage
         }
         else if (phase == LivePhase.Ready && item.VideoId is { } videoId)
         {
-            var watch = new Button { Content = new FontIcon { Glyph = "", FontSize = 14, MirroredWhenRightToLeft = true } };
+            var watch = new Button { Content = new FontIcon { Glyph = "", FontSize = 14 } };
             AutomationProperties.SetName(watch, _l.Format("studio.youtube.progress.watch", item.Title));
             ToolTipService.SetToolTip(watch, _l.Format("studio.youtube.progress.watch", item.Title));
             watch.Click += (_, _) => _links.OpenVideo(videoId);

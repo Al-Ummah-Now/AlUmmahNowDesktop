@@ -29,6 +29,29 @@ internal static class Ui
 
     public static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
 
+    /// <summary>A state in a rounded label. <paramref name="tone"/>: good, bad, busy or quiet.</summary>
+    public static Border Pill(string text, string tone, string? id = null)
+    {
+        var brush = Brush(tone switch
+        {
+            "good" => "SystemFillColorSuccessBrush",
+            "bad" => "SystemFillColorCriticalBrush",
+            "busy" => "SystemFillColorCautionBrush",
+            _ => "TextFillColorSecondaryBrush",
+        });
+        var label = new TextBlock { Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = brush };
+        if (id != null) AutomationProperties.SetAutomationId(label, id);
+        return new Border
+        {
+            Child = label,
+            // Half the height: WinUI scales a larger radius down on each side alone, which draws an oval
+            Padding = new Thickness(10, 2, 10, 2), CornerRadius = new CornerRadius(PillRadius), BorderThickness = new Thickness(1), BorderBrush = brush,
+            Background = LanternGlass.Res("StudioSelectedBrush"), VerticalAlignment = VerticalAlignment.Center,
+        };
+    }
+
+    public const double PillRadius = 11;
+
     public static TextBlock Heading(string text)
     {
         var t = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"], Margin = new Thickness(0, 8, 0, 0) };

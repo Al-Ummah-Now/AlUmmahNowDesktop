@@ -237,17 +237,6 @@ internal sealed class StudioGeneralPage
 
     private static TextBlock Error(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Brush("SystemFillColorCriticalBrush") };
 
-    private static Border Pill(string text, string tone)
-    {
-        var brush = Ui.Brush(tone == "good" ? "SystemFillColorSuccessBrush" : "TextFillColorSecondaryBrush");
-        return new Border
-        {
-            Child = new TextBlock { Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = brush },
-            Padding = new Thickness(10, 2, 10, 2), CornerRadius = new CornerRadius(999), BorderThickness = new Thickness(1), BorderBrush = brush,
-            Background = LanternGlass.Res("StudioSelectedBrush"), VerticalAlignment = VerticalAlignment.Center,
-        };
-    }
-
     private TextBox Entry(string value, Action<string> changed, string? placeholder = null, FlowDirection? direction = null, int max = 0, string? id = null)
     {
         var box = new TextBox { Text = value, PlaceholderText = placeholder ?? "", MaxLength = max };
@@ -544,13 +533,13 @@ internal sealed class StudioGeneralPage
         card.Width = 300;
         AutomationProperties.SetAutomationId(card, "Template-" + template.Id);
         var title = new TextBlock { Text = name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
-        card.Children.Add(_uploads.IsDefault(template) ? Line(title, Pill(_l["studio.uploadDefaults.default"], "good")) : (FrameworkElement)title);
+        card.Children.Add(_uploads.IsDefault(template) ? Line(title, Ui.Pill(_l["studio.uploadDefaults.default"], "good")) : (FrameworkElement)title);
         if (template.Description.Length > 0) card.Children.Add(Ui.Text(template.Description, dim: true));
         if (template.Category is { } category) card.Children.Add(Muted(_l.Format("studio.uploadDefaults.categoryLabel", _l["studio.category." + category])));
         if (template.Tags.Count > 0)
         {
             var tags = new WrapRow();
-            foreach (var tag in template.Tags.Take(3)) tags.Children.Add(Pill(tag, "quiet"));
+            foreach (var tag in template.Tags.Take(3)) tags.Children.Add(Ui.Pill(tag, "quiet"));
             if (template.Tags.Count > 3) tags.Children.Add(Muted(_l.Plural("studio.uploadDefaults.moreTags", template.Tags.Count - 3)));
             card.Children.Add(tags);
         }
@@ -672,7 +661,7 @@ internal sealed class StudioGeneralPage
                 var text = new StackPanel { Spacing = 2 };
                 var label = Ui.Row(8);
                 label.Children.Add(token);
-                if (variable.RequiresInput) label.Children.Add(Pill(_l["studio.uploadDefaults.requiresInput"], "quiet"));
+                if (variable.RequiresInput) label.Children.Add(Ui.Pill(_l["studio.uploadDefaults.requiresInput"], "quiet"));
                 text.Children.Add(label);
                 text.Children.Add(Ui.Text(_l["studio.uploadDefaults.variable." + variable.Key]));
                 text.Children.Add(Muted(_l.Format("studio.uploadDefaults.example", _l["studio.uploadDefaults.variable." + variable.Key + ".example"])));

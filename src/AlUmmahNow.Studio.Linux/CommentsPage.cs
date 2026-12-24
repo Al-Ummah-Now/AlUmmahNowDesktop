@@ -265,13 +265,7 @@ public sealed class CommentsPage
         main.Append(meta);
 
         var on = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var kind = Gtk.Label.New(_l[c.Kind == StudioCommentKind.Post ? "studio.comments.kind.post" : "studio.comments.kind.video"]);
-        kind.AddCssClass("pill-tag");
-        kind.SetMarginStart(0);
-        kind.SetMarginEnd(0);
-        kind.SetMarginTop(0);
-        kind.SetMarginBottom(0);
-        kind.SetValign(Gtk.Align.Center);
+        var kind = Ui.Pill(_l[c.Kind == StudioCommentKind.Post ? "studio.comments.kind.post" : "studio.comments.kind.video"], "quiet");
         on.Append(kind);
         var link = Gtk.LinkButton.NewWithLabel("", _l.Format("studio.comments.on", AlUmmahNow.CoreBridge.Studio.VideoTitle.Short(c.TitleIn(lang), 80)));
         link.OnActivateLink += (_, _) =>

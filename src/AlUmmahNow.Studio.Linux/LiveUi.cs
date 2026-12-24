@@ -91,7 +91,7 @@ internal sealed class LiveLine
         _window = window;
         _open = open;
         Text.SetVisible(false);
-        Text.SetWrapMode(Pango.WrapMode.WordChar); // A folder's path has no spaces to break at
+        Text.BreakWithoutHyphen(); // A folder's path has no spaces to break at
         Text.SetHalign(Gtk.Align.Fill);
     }
 

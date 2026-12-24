@@ -228,18 +228,8 @@ public sealed class SocialPage
         Ui.Status(label, notice?.Text(l));
     }
 
-    private static Gtk.Label Pill(string text, string tone)
-    {
-        var pill = Gtk.Label.New(text);
-        pill.AddCssClass("pill-tag");
-        pill.AddCssClass(tone switch { "ok" => "good", "error" => "bad", "warn" => "busy", _ => "quiet" });
-        pill.SetMarginStart(0);
-        pill.SetMarginEnd(0);
-        pill.SetMarginTop(0);
-        pill.SetMarginBottom(0);
-        pill.SetValign(Gtk.Align.Center);
-        return pill;
-    }
+    private static Gtk.Label Pill(string text, string tone) =>
+        Ui.Pill(text, tone switch { "ok" => "good", "error" => "bad", "warn" => "busy", _ => "quiet" });
 
     private static Gtk.Widget Mark(string network, int size = 40) =>
         Ui.Avatar(network switch { "x" => "X", "telegram" => "TG", "bluesky" => "BS", _ => "M" }, null, size, person: false);
@@ -961,14 +951,8 @@ public sealed class SocialPage
             _secret.Append(title);
             _secret.Append(Muted(_l["studio.social.webhooks.secretOnce"]));
             var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-            var value = Gtk.Label.New(secret);
-            value.AddCssClass("monospace");
-            value.SetSelectable(true);
-            value.SetWrap(true);
-            value.SetWrapMode(Pango.WrapMode.Char);
+            var value = Ui.Address(secret);
             value.SetHexpand(true);
-            value.SetXalign(0);
-            Ui.SetTextDirection(value, false);
             row.Append(value);
             var copy = CopyButton("studio.social.webhooks.copySecret", _vm.CopySecret);
             copy.SetValign(Gtk.Align.Center);

@@ -66,6 +66,26 @@ public sealed class StudioThemeTests
         Assert.Contains(FormattableString.Invariant($"linear-gradient(to bottom, alpha(@fanous_primary, {StudioTheme.PickedTop}), alpha(@fanous_primary, {StudioTheme.PickedBottom}))"), StudioTheme.Studio("glass.css"));
     }
 
+    /// <summary>A state label (Main address, Live, Waiting for DNS) follows the theme: its text is readable on its own fill.</summary>
+    [Theory]
+    [InlineData("Default")]
+    [InlineData("Light")]
+    public void AStateLabelIsReadable(string theme)
+    {
+        var css = StudioTheme.Studio("glass.css").Replace("\r\n", "\n");
+        var fill = System.Text.RegularExpressions.Regex.Match(css, @"\.status-pill \{[^}]*background-color: alpha\(@fanous_primary, ([0-9.]+)\); color: @fanous_text_secondary; \}");
+        Assert.True(fill.Success);
+        Assert.Contains(".status-pill.good { color: @fanous_success_text; }", css);
+        Assert.Contains(".status-pill.bad { color: @fanous_error_text; }", css);
+        Assert.Contains(".status-pill.busy { color: @fanous_link; }", css);
+        var c = StudioTheme.ReadXamlColors(StudioTheme.Fanous("Fanous.Colors.xaml"))[theme];
+        var on = ColorMath.Over(c["FanousPrimaryColor"], c["FanousSurfaceColor"], double.Parse(fill.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
+        foreach (var text in new[] { "TextSecondary", "SuccessText", "ErrorText", "Link" })
+        {
+            Assert.True(Contrast(c["Fanous" + text + "Color"], on) >= 4.5, theme + ": " + text + " on a state label");
+        }
+    }
+
     [Fact]
     public void AChartsBarsAreSeenOnTheirCard()
     {

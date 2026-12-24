@@ -201,10 +201,11 @@ button.schedule-day:checked label { color: @fanous_on_primary; font-weight: 700;
 .video-thumb { border-radius: 14px 14px 0 0; background-color: #09151e; }
 .video-thumb .file-tile { border-radius: 14px 14px 0 0; border: none; }
 .pill-tag { margin: 8px; padding: 2px 8px; border-radius: 999px; font-size: 0.8em; font-weight: 700; background-color: alpha(#09151e, 0.72); color: #f7f1e8; }
-.pill-tag.good { color: #4ade80; }
-.pill-tag.bad { color: #ff9c94; }
-.pill-tag.busy { color: #fbc661; }
-.pill-tag.quiet { color: #d6dfe2; }
+/* A state on a card, in the theme's colours; .pill-tag above lies on a thumbnail and stays dark in both themes. */
+.status-pill { padding: 2px 8px; border-radius: 999px; font-size: 0.8em; font-weight: 700; border: 1px solid alpha(currentColor, 0.55); background-color: alpha(@fanous_primary, 0.10); color: @fanous_text_secondary; }
+.status-pill.good { color: @fanous_success_text; }
+.status-pill.bad { color: @fanous_error_text; }
+.status-pill.busy { color: @fanous_link; }
 .duration { margin: 6px; padding: 1px 6px; border-radius: 4px; font-size: 0.8em; font-weight: 700; background-color: alpha(#09151e, 0.82); color: #f7f1e8; font-feature-settings: "tnum"; }
 .card-footer.quiet { border-top: none; padding: 0 10px 4px; }
 .selection-bar { padding: 8px 12px; border-radius: 12px; border: 1px solid alpha(@fanous_primary_edge, 0.45); background-image: linear-gradient(to right, alpha(@fanous_primary, 0.24), alpha(@fanous_primary, 0.07)); }
@@ -244,7 +245,6 @@ button.kpi:checked {
 button.post-type { padding: 10px 12px; border-radius: 12px; }
 button.post-type:checked { background-color: alpha(@fanous_primary, 0.14); box-shadow: inset 0 0 0 2px @fanous_primary_edge; color: inherit; }
 
-.pill-tag.inline { margin: 0; }
 .danger-card { border: 1px solid alpha(#ff6b5e, 0.55); }
 /* Videos' one filter bar (web .aun-filter): a set filter is a chip on the control surface with a 2px primary edge, a
    14% primary tint and semibold text; Filter and Sort are quiet buttons; × removes only that chip. */

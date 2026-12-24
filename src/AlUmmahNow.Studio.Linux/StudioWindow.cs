@@ -760,7 +760,7 @@ public sealed class StudioWindow
         var label = Gtk.Label.New(text);
         label.SetXalign(0);
         label.SetWrap(true);
-        label.SetWrapMode(Pango.WrapMode.WordChar);
+        label.BreakWithoutHyphen();
         label.SetMaxWidthChars(12);
         label.SetHexpand(true);
         // A fixed 22 px per line (glass.css .menu-action), so the wrapped sign-out item is as tall in Arabic as in English.

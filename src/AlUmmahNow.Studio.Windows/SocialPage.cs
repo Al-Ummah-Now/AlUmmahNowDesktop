@@ -236,22 +236,8 @@ internal sealed class SocialPage
         Ui.Status(line, notice?.Text(_l));
     }
 
-    private static Border Pill(string text, string tone)
-    {
-        var brush = Ui.Brush(tone switch
-        {
-            "ok" => "SystemFillColorSuccessBrush",
-            "error" => "SystemFillColorCriticalBrush",
-            "warn" => "SystemFillColorCautionBrush",
-            _ => "TextFillColorSecondaryBrush",
-        });
-        return new Border
-        {
-            Child = new TextBlock { Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = brush },
-            Padding = new Thickness(10, 2, 10, 2), CornerRadius = new CornerRadius(999), BorderThickness = new Thickness(1), BorderBrush = brush,
-            Background = LanternGlass.Res("StudioSelectedBrush"), VerticalAlignment = VerticalAlignment.Center,
-        };
-    }
+    private static Border Pill(string text, string tone) =>
+        Ui.Pill(text, tone switch { "ok" => "good", "error" => "bad", "warn" => "busy", _ => "quiet" });
 
     private static FrameworkElement Mark(string network, double size = 40) =>
         LanternGlass.Avatar(network switch { "x" => "X", "telegram" => "TG", "bluesky" => "BS", _ => "M" }, null, size, person: false);
@@ -522,7 +508,7 @@ internal sealed class SocialPage
         {
             var chip = new Button
             {
-                Content = "+ " + _l["studio.social.templates.fields." + field], CornerRadius = new CornerRadius(999), Padding = new Thickness(12, 2, 12, 4), FontSize = 12,
+                Content = "+ " + _l["studio.social.templates.fields." + field], CornerRadius = new CornerRadius(Ui.PillRadius), Padding = new Thickness(12, 2, 12, 4), FontSize = 12,
             };
             AutomationProperties.SetName(chip, _l.Format("studio.social.templates.insert", _l["studio.social.templates.fields." + field]));
             chip.Click += (_, _) =>
@@ -594,7 +580,7 @@ internal sealed class SocialPage
             {
                 var tab = new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton
                 {
-                    Content = Network(t.Network), IsChecked = t.Network == p.Target?.Network, CornerRadius = new CornerRadius(999), FontSize = 12, Padding = new Thickness(10, 2, 10, 4),
+                    Content = Network(t.Network), IsChecked = t.Network == p.Target?.Network, CornerRadius = new CornerRadius(Ui.PillRadius), FontSize = 12, Padding = new Thickness(10, 2, 10, 4),
                 };
                 AutomationProperties.SetAutomationId(tab, "SocialPreviewTab-" + t.Network);
                 tab.Click += (_, _) => _vm.PickPreview(socialEvent, lang, t.Network);

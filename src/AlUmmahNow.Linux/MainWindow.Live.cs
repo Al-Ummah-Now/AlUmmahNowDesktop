@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Live;
 using AlUmmahNow.App.ViewModels;
@@ -460,7 +461,7 @@ public sealed partial class MainWindow
         text.SetHalign(Gtk.Align.Start);
         text.SetXalign(0);
         text.SetWrap(true);
-        text.SetWrapMode(Pango.WrapMode.WordChar);
+        text.BreakWithoutHyphen();
         box.Append(text);
         return box;
     }
