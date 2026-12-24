@@ -10,7 +10,7 @@ public sealed partial class LivePage
     /// <summary>CI: nothing on the camera page is past the window's edge, also in the smallest window.</summary>
     public bool DeviceFits => Root.GetHadjustment() is { } across && across.GetPageSize() > 0 && across.GetUpper() <= across.GetPageSize();
 
-    private void BuildDevice(Gtk.Box page, Gtk.Box encoder, GstLiveSource? source)
+    private void BuildDevice(Gtk.Box page, GstLiveSource? source)
     {
         var vm = _vm;
         var l = _l;
@@ -23,10 +23,8 @@ public sealed partial class LivePage
             return widget;
         }
         Gtk.Button Button(string text, Action action, string? css = null) => Name(Ui.Button(text, action, css), text);
-        var choose = Row();
-        choose.Append(Button(l.Join(l["studio.live.goLive"], T("this")), () => _ = vm.PreviewDeviceAsync(), "suggested-action"));
-        choose.Append(Button(T("encoder"), () => _titleEntry.GrabFocus()));
-        page.Append(choose);
+        var from = SourceChoice(() => _ = vm.ChooseSourceAsync(true), () => _ = vm.ChooseSourceAsync(false));
+        page.Append(from.Root);
         var columns = Row(18);
         page.Append(columns);
         var left = Column();
@@ -51,6 +49,16 @@ public sealed partial class LivePage
             return true;
         });
         left.Append(overlay);
+        var off = Column();
+        off.SetHalign(Gtk.Align.Center);
+        off.SetValign(Gtk.Align.Center);
+        var offText = Ui.Label(T("off"), start: false);
+        offText.AddCssClass("device-off");
+        offText.SetJustify(Gtk.Justification.Center);
+        var turnOn = Button(T("turnOn"), () => _ = vm.PreviewDeviceAsync(), "suggested-action");
+        turnOn.SetHalign(Gtk.Align.Center);
+        off.Append(offText); off.Append(turnOn);
+        overlay.AddOverlay(off);
         var badges = Row();
         badges.SetHalign(Gtk.Align.Start);
         badges.SetValign(Gtk.Align.Start);
@@ -66,9 +74,13 @@ public sealed partial class LivePage
         audience.Append(Gtk.Image.NewFromIconName("aun-view-reveal-symbolic"));
         audience.Append(viewers);
         badges.Append(audience);
-        var notice = Ui.Label("");
-        notice.AddCssClass("warning");
-        left.Append(notice);
+        LiveLine Beside(Gtk.Box box)
+        {
+            var line = new LiveLine(_window, () => vm.IsTabSelected);
+            box.Append(line.Text);
+            return line;
+        }
+        var notice = Beside(left);
         var inputs = Row();
         inputs.SetHomogeneous(true);
         left.Append(inputs);
@@ -88,7 +100,7 @@ public sealed partial class LivePage
             source.MicrophonePeak += value => Interlocked.Exchange(ref level, value);
             source.PreviewJpeg += bytes => ui.Post(_ =>
             {
-                if (!vm.DeviceOpen || vm.DeviceEnded) return;
+                if (!vm.ShowsPicture) return; // One that was on its way when the person left
                 try { Picture(bytes); }
                 catch (GLib.GException) { return; }
                 meter.SetFraction(Interlocked.Exchange(ref level, 0));
@@ -117,7 +129,8 @@ public sealed partial class LivePage
         end.SetHexpand(true); end.SetHalign(Gtk.Align.End);
         controls.Append(mute); controls.Append(flip); controls.Append(end);
         left.Append(controls);
-        var retry = Button(T("retry"), () => _ = vm.RetryEnd ? vm.EndDeviceAsync() : vm.PreviewDeviceAsync(), "suggested-action");
+        Gtk.Button Retry() => Button(T("retry"), () => _ = vm.RetryEnd ? vm.EndDeviceAsync() : vm.PreviewDeviceAsync(), "suggested-action");
+        var retry = Retry();
         left.Append(retry);
 
         var side = Column();
@@ -132,11 +145,8 @@ public sealed partial class LivePage
         var setup = Column();
         var setupCard = Ui.Card(setup);
         side.Append(setupCard);
-        var tabs = Row(2);
-        tabs.SetHomogeneous(true);
-        tabs.Append(Button(T("this"), () => { }, "suggested-action"));
-        tabs.Append(Name(Button(T("obs"), () => _ = vm.LeaveDeviceAsync()), T("encoder")));
-        setup.Append(tabs);
+        var back = Button(T("backToStream"), () => _ = vm.ChooseSourceAsync(false));
+        setup.Append(back);
         var syncing = false;
         var fields = Column();
         setup.Append(fields);
@@ -157,6 +167,7 @@ public sealed partial class LivePage
         var title = Field(l["studio.live.title"], s => vm.DraftTitle = s, fields);
         var problem = Ui.TitleProblem(l, "");
         fields.Append(problem);
+        var titleLine = Beside(fields);
         var who = Picker(fields, T("who"), [T("public"), T("private")], i => vm.DraftIsPrivate = i == 1);
         var chatRow = Row();
         var chatLabel = Ui.Label(l["studio.live.chat.title"]);
@@ -166,7 +177,8 @@ public sealed partial class LivePage
         chat.OnNotify += (_, e) => { if (!syncing && e.Pspec.GetName() == "active") vm.SetDraftChat(c => c.AllowChat = chat.GetActive()); };
         chatRow.Append(chat); fields.Append(chatRow);
         var extras = Column();
-        var more = new Disclosure(l, T("more"), extras).Root;
+        var disclosure = new Disclosure(l, T("more"), extras);
+        var more = disclosure.Root;
         more.SetSpacing(2);
         more.InsertChildAfter(Ui.Label(T("details"), dim: true), more.GetFirstChild());
         extras.SetMarginTop(10);
@@ -175,11 +187,17 @@ public sealed partial class LivePage
         description.SetMaxLength(StudioLiveStream.MaxDescriptionChars);
         var start = new LiveStartField(l, () => vm.Now, true, () => vm.DraftStart, v => vm.DraftStart = v);
         extras.Append(start.Root);
+        var startLine = Beside(extras);
         var slow = Picker(extras, l["studio.live.chat.slowMode"], SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Plural("studio.live.chat.slowModeEvery", sec)).ToArray(),
             i => vm.SetDraftChat(c => c.SlowModeSeconds = SlowModes[i]));
         var go = Button(l["studio.live.goLive"], () => _ = vm.StartDeviceAsync(), "suggested-action");
         go.SetSizeRequest(-1, 44);
         setup.Append(go);
+        var needs = Ui.Label("", dim: true);
+        setup.Append(needs);
+        var goLine = Beside(setup);
+        var goRetry = Retry();
+        setup.Append(goRetry);
 
         var discussion = Column();
         var chatCard = Ui.Card(discussion);
@@ -218,37 +236,61 @@ public sealed partial class LivePage
         vm.ConfirmDeviceEnd = () => Confirm.AskAsync(_window, T("end"), T("body"), l["studio.live.endStream"], T("stay"));
 
         IReadOnlyList<LiveDevice>? devices = null;
+        Gtk.DropDown? cameras = null, mics = null;
         IReadOnlyList<StudioLiveChatMessage>? shown = null;
         byte[]? frame = null;
         void RenderDevice()
         {
             if (syncing) return;
-            choose.SetVisible(vm.HasDevice && vm.ShowsStreamForm && !vm.DeviceOpen);
-            columns.SetVisible(vm.DeviceOpen);
-            encoder.SetVisible(!vm.DeviceOpen);
-            _plan.KindChoice.SetSensitive(!vm.DeviceOpen);
-            if (!vm.DeviceOpen) { picture.SetPaintable(null); meter.SetFraction(0); return; }
             syncing = true;
-            if (vm.SceneFrame is { } bytes && frame != bytes) { Picture(frame = bytes); meter.SetFraction(.58); }
+            try { DrawDevice(); }
+            finally { syncing = false; }
+        }
+        void DrawDevice()
+        {
+            from.Root.SetVisible(vm.ShowsSourceChoice);
+            from.Show(vm.DeviceShown ? 0 : 1, l[vm.SourceHelpKey]);
+            columns.SetVisible(vm.DeviceShown);
+            if (!vm.DeviceShown || vm.CameraOff) { frame = null; picture.SetPaintable(null); meter.SetFraction(0); }
+            if (!vm.DeviceShown) return;
+            off.SetVisible(vm.CameraOff);
+            offText.SetText(T(vm.CameraStarting ? "turningOn" : "off"));
+            turnOn.SetVisible(!vm.CameraStarting);
+            turnOn.SetSensitive(vm.CanTurnCameraOn);
+            back.SetVisible(vm.CanGoBackToStream);
+            if (vm.SceneFrame is { } bytes && frame != bytes && !vm.CameraOff) { Picture(frame = bytes); meter.SetFraction(.58); }
             var preview = vm.DeviceSetup;
             var ended = vm.DeviceEnded;
             var onAir = vm.DeviceOnAir;
-            badges.SetVisible(!ended && !vm.RetryEnd);
+            badges.SetVisible(!ended && !vm.RetryEnd && !vm.CameraOff);
             badge.SetText(vm.DeviceBadge(l));
             if (onAir) badge.AddCssClass("on-air"); else badge.RemoveCssClass("on-air");
             audience.SetVisible(onAir);
             viewers.SetText(vm.DeviceViewers(l));
-            Ui.Status(notice, vm.DeviceNotice(l));
-            inputs.SetVisible(preview); meter.SetVisible(preview);
+            var trouble = vm.DeviceNotice(l);
+            // Beside "Go live" when that is what failed, else under the picture. On air it is seen where the person looks
+            notice.Show(vm.FailedAtStart ? null : trouble, vm.DeviceFailure != null || preview, follow: !onAir);
+            goLine.Show(vm.FailedAtStart ? trouble : vm.MessageText(l, LiveSpot.Create), true, vm.FailedAtStart ? null : vm.Message(LiveSpot.Create));
+            titleLine.Show(VideoTitleText.Problem(l, vm.DeviceTitle) == null ? vm.MessageText(l, LiveSpot.Title) : null, true, vm.Message(LiveSpot.Title));
+            if (vm.Message(LiveSpot.Start) != null) disclosure.Open();
+            startLine.Show(vm.MessageText(l, LiveSpot.Start), true, vm.Message(LiveSpot.Start));
+            Ui.Status(needs, vm.DeviceNeedsKey is { } need ? l[need] : null);
+            var on = preview && !vm.CameraOff && vm.Cameras.Count > 0;
+            inputs.SetVisible(on); meter.SetVisible(on);
             if (devices != vm.Cameras)
             {
                 devices = vm.Cameras;
                 Ui.Clear(inputs);
                 if (devices.Count > 0)
                 {
-                    Picker(inputs, T("camera"), devices.Select(d => d.Name).ToArray(), i => vm.SelectInput(true, i));
-                    Picker(inputs, T("mic"), vm.Microphones.Select(d => d.Name).ToArray(), i => vm.SelectInput(false, i));
+                    cameras = Picker(inputs, T("camera"), devices.Select(d => d.Name).ToArray(), i => vm.SelectInput(true, i));
+                    mics = Picker(inputs, T("mic"), vm.Microphones.Select(d => d.Name).ToArray(), i => vm.SelectInput(false, i));
                 }
+            }
+            if (devices.Count > 0)
+            {
+                cameras?.SetSelected((uint)Math.Max(0, vm.Cameras.ToList().FindIndex(d => d.Id == vm.Inputs.Camera)));
+                mics?.SetSelected((uint)Math.Max(0, vm.Microphones.ToList().FindIndex(d => d.Id == vm.Inputs.Microphone)));
             }
             metrics.SetVisible(onAir || ended);
             values[0].SetText(vm.DeviceTime(l)); values[1].SetText(vm.DeviceViewers(l));
@@ -261,7 +303,8 @@ public sealed partial class LivePage
             end.SetSensitive(vm.CanRequestEnd);
             mute.SetLabel(T(vm.Muted ? "unmute" : "mute")); AccessibleName.Set(mute, mute.GetLabel()!);
             flip.SetSensitive(vm.Cameras.Count > 1 || frame != null);
-            retry.SetVisible(vm.DeviceFailure != null);
+            retry.SetVisible(vm.DeviceFailure != null && !vm.FailedAtStart);
+            goRetry.SetVisible(vm.FailedAtStart);
             retry.SetSensitive(!vm.RetryEnd || vm.CanRequestEnd);
             setupCard.SetVisible(preview);
             fields.SetSensitive(!vm.DeviceCreated);
@@ -299,7 +342,6 @@ public sealed partial class LivePage
             var ready = vm.RecordingReady;
             status.SetText(ready ? l["studio.live.health.recordingReady"] : T("preparing"));
             explanation.SetVisible(!ready); watch.SetSensitive(ready);
-            syncing = false;
         }
         vm.DeviceChanged += RenderDevice;
         vm.PropertyChanged += (_, _) => RenderDevice();

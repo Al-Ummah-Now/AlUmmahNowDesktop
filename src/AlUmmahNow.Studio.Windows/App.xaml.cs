@@ -717,6 +717,7 @@ public sealed partial class App : Application
                 "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
                 var device when StudioLiveViewModel.IsDeviceScene(device) => liveVm.SceneFrame != null && livePage.DeviceFits,
                 var plan when LivePlanScenes.Is(plan) => LivePlanScenes.Ok(liveVm, plan),
+                var way when StudioLiveViewModel.IsWayScene(way) => liveVm.WaySceneOk(way),
                 "live-onair" => liveVm.Phase == StudioGoLivePhase.Live && liveVm.IsSignalArriving && liveVm.StreamState?.BitrateKbps > 0
                     && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
                 _ => liveVm.Ingest != null && !liveVm.IsKeyRevealed && liveVm.Phase == StudioGoLivePhase.Ready
@@ -939,7 +940,7 @@ public sealed partial class App : Application
                 "channel-leave" => shell.Channels.Count >= 2 && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
                 "channel-create" => institutionVm.State != null && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
-                _ when StudioLiveViewModel.IsDeviceScene(act) || LivePlanScenes.Is(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
+                _ when StudioLiveViewModel.IsDeviceScene(act) || LivePlanScenes.Is(act) || StudioLiveViewModel.IsWayScene(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
                 _ when UploadScenes.StagesItsOwn(act) => uploads.Root.IsLoaded,
                 _ when UploadPage.IsUploadScene(act) => uploadsVm.Staged.Count > 0 && uploads.Root.IsLoaded,
                 "editor-titles" => institutionVm.State != null,
@@ -1019,6 +1020,7 @@ public sealed partial class App : Application
                     Ui.Observe(channelActions.LeaveAsync(), "LeaveAsync");
                 }
                 else if (StudioLiveViewModel.IsDeviceScene(act)) liveVm.ShowDeviceScene(act, localizer);
+                else if (StudioLiveViewModel.IsWayScene(act)) await livePage.RunWaySceneAsync(act, id => demoLiveServices?.SimulateEncoderOnAir(id));
                 else if (LivePlanScenes.Is(act)) await LivePlanScenes.RunAsync(liveVm, act, localizer.Language, liveVm.Now);
                 else if (act == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
                 else if (act == "live-onair")

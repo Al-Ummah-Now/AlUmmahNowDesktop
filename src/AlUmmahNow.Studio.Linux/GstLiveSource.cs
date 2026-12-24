@@ -208,11 +208,12 @@ public sealed class GstLiveSource : ILiveSource
     public async Task StopAsync()
     {
         stop?.Cancel();
+        var (closing, token) = (pipeline, stop);
+        (pipeline, stop) = (null, null);
         await Completion.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        pipeline?.SetState(Gst.State.Null);
-        pipeline = null;
-        stop?.Dispose();
-        stop = null;
+        // A driver that hangs here must not hold the page
+        if (closing != null) await Task.Run(() => closing.SetState(Gst.State.Null));
+        token?.Dispose();
     }
 
     // Gir.Core does not include GstApp. Keep ownership of each pulled sample until its bytes are copied.

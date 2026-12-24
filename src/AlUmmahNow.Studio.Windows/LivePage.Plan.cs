@@ -5,7 +5,6 @@ using AlUmmahNow.Studio.Upload;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace AlUmmahNow.Studio.WindowsApp;
@@ -191,9 +190,7 @@ internal sealed class LiveOptionsUi
 /// </summary>
 internal sealed partial class LivePage
 {
-    private ToggleButton _kindStream = null!;
-    private ToggleButton _kindPremiere = null!;
-    private StackPanel _kindChoice = null!;
+    private LiveChoice _kindChoice = null!;
     private StackPanel _streamExtras = null!;
     private LiveStartField _streamStart = null!;
     private LiveOptionsUi _streamOptions = null!;
@@ -208,13 +205,12 @@ internal sealed partial class LivePage
     private TextBox _premiereTitle = null!;
     private LiveStartField _premiereStart = null!;
     private LiveOptionsUi _premiereOptions = null!;
-    private TextBlock _premiereError = null!;
     private Button _schedule = null!;
     private FrameworkElement _manageCard = null!;
     private TextBlock _manageTitle = null!;
     private TextBlock _manageStatus = null!;
     private TextBlock _reminded = null!;
-    private TextBlock _manageNotice = null!;
+    private LiveLine _manageNotice = null!;
     private Button _startNow = null!;
     private Button _swap = null!;
     private Button _cancelPremiere = null!;
@@ -231,30 +227,23 @@ internal sealed partial class LivePage
     /// <summary>The kind choice, the stream form's extras and the premiere form; called before the create card is made.</summary>
     private void BuildPlanForms(Localizer l)
     {
-        _kindStream = new ToggleButton { Content = l["studio.live.kindStream"] };
-        _kindPremiere = new ToggleButton { Content = l["studio.live.newPremiere"] };
-        AutomationProperties.SetAutomationId(_kindStream, "LiveKindStream");
-        AutomationProperties.SetAutomationId(_kindPremiere, "LiveKindPremiere");
-        _kindStream.Click += (_, _) => _vm.DraftIsPremiere = false;
-        _kindPremiere.Click += (_, _) =>
-        {
-            _vm.DraftIsPremiere = true;
-            if (_vm.PremiereCandidates.Count == 0) Ui.Observe(_vm.FindPremiereVideosAsync(""), "FindPremiereVideosAsync");
-        };
-        _kindChoice = Ui.Row(8);
-        _kindChoice.Children.Add(_kindStream);
-        _kindChoice.Children.Add(_kindPremiere);
-        AutomationProperties.SetName(_kindChoice, l["studio.live.kindLabel"]);
+        _kindChoice = new LiveChoice(l["studio.live.kindLabel"], Render,
+            (l["studio.live.kindStream"], "LiveKindStream", () => _vm.DraftIsPremiere = false),
+            (l["studio.live.newPremiere"], "LiveKindPremiere", () =>
+            {
+                _vm.DraftIsPremiere = true;
+                if (_vm.PremiereCandidates.Count == 0) Ui.Observe(_vm.FindPremiereVideosAsync(""), "FindPremiereVideosAsync");
+            }));
 
         _streamExtras = new StackPanel { Spacing = 10 };
         _streamStart = new LiveStartField(l, () => _vm.Now, optional: true, "LiveDraftStart", () => _vm.DraftStart, v => _vm.DraftStart = v);
         _streamOptions = new LiveOptionsUi(l, "LiveDraft", () => _vm.DraftEventType, v => _vm.DraftEventType = v, () => _vm.DraftChat, _vm.SetDraftChat);
         _streamExtras.Children.Add(_streamStart.Root);
+        _streamExtras.Children.Add(Line(LiveSpot.Start));
         _streamExtras.Children.Add(_streamOptions.Root);
 
         var premiere = new StackPanel { Spacing = 10 };
         premiere.Children.Add(CardHeading(l["studio.live.newPremiere"]));
-        premiere.Children.Add(MutedLine(l["studio.live.premiereHelp"]));
         premiere.Children.Add(BoldLine(l["studio.live.video"]));
         _chosen = Ui.Clamp(BodyLine());
         _chosenRow = new Grid { ColumnSpacing = 8 };
@@ -275,6 +264,7 @@ internal sealed partial class LivePage
         _pickBox.Children.Add(_noCandidates);
         _pickBox.Children.Add(_candidates);
         premiere.Children.Add(_pickBox);
+        premiere.Children.Add(Line(LiveSpot.PremiereVideo));
         _premiereTitle = new TextBox
         {
             Header = l["studio.live.title"].Replace("_", "", StringComparison.Ordinal),
@@ -290,12 +280,13 @@ internal sealed partial class LivePage
         premiere.Children.Add(_premiereTitle);
         _premiereTitleProblem = Ui.TitleProblem(l, "");
         premiere.Children.Add(_premiereTitleProblem);
+        premiere.Children.Add(Line(LiveSpot.PremiereTitle));
         _premiereStart = new LiveStartField(l, () => _vm.Now, optional: false, "LivePremiereStart", () => _vm.DraftStart, v => _vm.DraftStart = v);
         premiere.Children.Add(_premiereStart.Root);
+        premiere.Children.Add(Line(LiveSpot.PremiereStart));
         _premiereOptions = new LiveOptionsUi(l, "LivePremiere", () => _vm.DraftEventType, v => _vm.DraftEventType = v, () => _vm.DraftChat, _vm.SetDraftChat);
         premiere.Children.Add(_premiereOptions.Root);
-        _premiereError = DangerLine();
-        premiere.Children.Add(_premiereError);
+        premiere.Children.Add(Line(LiveSpot.Premiere));
         _schedule = Ui.Button(l["studio.live.schedule"], () => _vm.SchedulePremiereAsync(), accent: true, id: "LivePremiereSchedule");
         _premiereCard = LanternGlass.Card(premiere, _schedule);
     }
@@ -308,11 +299,10 @@ internal sealed partial class LivePage
         _manageTitle = Ui.Clamp(BoldLine());
         _manageStatus = BodyLine();
         _reminded = MutedLine();
-        _manageNotice = AccentLine();
+        _manageNotice = new(() => _vm.IsTabSelected);
         manage.Children.Add(_manageTitle);
         manage.Children.Add(_manageStatus);
         manage.Children.Add(_reminded);
-        manage.Children.Add(_manageNotice);
         _startNow = Ui.Button(l["studio.live.startNow"], () => _vm.StartPremiereNowAsync(), accent: true, id: "LivePremiereStartNow");
         _swap = Ui.Button(l["studio.live.swap"], _vm.ToggleSwap, id: "LivePremiereSwap");
         _cancelPremiere = Ui.Button(l["studio.live.cancelPremiere"], () => _vm.CancelPremiereAsync(), id: "LivePremiereCancel");
@@ -322,6 +312,7 @@ internal sealed partial class LivePage
         var wrap = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (var b in new[] { _startNow, _swap, _cancelPremiere, _endPremiere, _watchPage, _openVideo }) wrap.Children.Add(b);
         manage.Children.Add(new ScrollViewer { Content = wrap, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled });
+        manage.Children.Add(_manageNotice.Text);
         manage.Children.Add(_swapBox);
         _manageCard = LanternGlass.Card(manage);
 
@@ -330,6 +321,7 @@ internal sealed partial class LivePage
         _settingsStart = new LiveStartField(l, () => _vm.Now, optional: true, "LiveSettingsStart", () => _vm.SettingsStart, v => _vm.SettingsStart = v);
         _settingsStartBox = new StackPanel();
         _settingsStartBox.Children.Add(_settingsStart.Root);
+        _settingsStartBox.Children.Add(Line(LiveSpot.SettingsStart));
         settings.Children.Add(_settingsStartBox);
         _settingsOptions = new LiveOptionsUi(l, "LiveSettings", () => _vm.SettingsEventType, v => _vm.SettingsEventType = v, null, null);
         settings.Children.Add(_settingsOptions.Root);
@@ -345,11 +337,12 @@ internal sealed partial class LivePage
         _syncing = true;
         try
         {
-            _kindChoice.Visibility = Shown(_vm.ShowsKindChoice);
-            _kindStream.IsChecked = !_vm.DraftIsPremiere;
-            _kindPremiere.IsChecked = _vm.DraftIsPremiere;
+            _kindChoice.Root.Visibility = Shown(_vm.ShowsKindChoice && _vm.CanChangeKind);
+            _kindChoice.Show(_vm.DraftIsPremiere ? 1 : 0, _vm.DraftIsPremiere ? _l["studio.live.premiereHelp"] : null);
 
             _streamExtras.Visibility = Shown(_vm.ShowsStreamForm);
+            RenderLine(LiveSpot.Start, !_vm.DeviceShown);
+            RenderLine(LiveSpot.SettingsStart);
             if (_vm.ShowsStreamForm)
             {
                 _streamStart.Root.Visibility = Shown(offers.Schedule);
@@ -380,8 +373,7 @@ internal sealed partial class LivePage
         _noCandidates.Visibility = Shown(video == null && !_vm.IsFindingVideos && _vm.PremiereCandidates.Count == 0);
         _premiereStart.Render();
         _premiereOptions.Render(offers);
-        _premiereError.Text = _vm.PremiereErrorKey is { } e ? AlUmmahNow.Studio.Videos.VideoTitleText.Show(_l, e) : "";
-        _premiereError.Visibility = Shown(_vm.PremiereErrorKey != null);
+        foreach (var spot in new[] { LiveSpot.PremiereVideo, LiveSpot.PremiereStart, LiveSpot.Premiere }) RenderLine(spot);
         _schedule.Content = _l[_vm.IsSchedulingPremiere ? "studio.live.scheduling" : "studio.live.schedule"];
         RenderPremiereTitleProblem();
     }
@@ -390,6 +382,7 @@ internal sealed partial class LivePage
     {
         var problem = _vm.PremiereVideo == null ? null : AlUmmahNow.Studio.Videos.VideoTitleText.Problem(_l, _premiereTitle.Text);
         Ui.Status(_premiereTitleProblem, problem);
+        RenderLine(LiveSpot.PremiereTitle, problem == null);
         if (_schedule != null) _schedule.IsEnabled = !_vm.IsSchedulingPremiere && problem == null;
     }
 
@@ -431,16 +424,14 @@ internal sealed partial class LivePage
     private void RenderManage()
     {
         var s = _vm.SelectedStream;
-        var shown = _vm.CanManage && _vm.SelectedIsPremiere && s != null;
+        var shown = _vm.CanManage && _vm.SelectedIsPremiere && s != null && !_vm.DeviceShown;
         _manageCard.Visibility = Shown(shown);
         if (!shown || s == null) return;
         _manageTitle.Text = s.Title;
         _manageStatus.Text = _vm.PremiereStatus(_l) ?? "";
         _reminded.Text = _vm.RemindedLine(_l) ?? "";
         _reminded.Visibility = Shown(_reminded.Text.Length > 0);
-        _manageNotice.Text = _vm.PremiereNoticeKey is { } n ? _l[n] : "";
-        _manageNotice.Foreground = LanternGlass.Res(_vm.PremiereNoticeIsError ? "StudioDangerBrush" : "StudioLinkBrush");
-        _manageNotice.Visibility = Shown(_vm.PremiereNoticeKey != null);
+        _manageNotice.Show(_vm.PremiereNoticeKey is { } n ? _l[n] : null, _vm.PremiereNoticeIsError);
         var scheduled = s.Status == StudioLiveStatus.Scheduled;
         _startNow.Visibility = Shown(scheduled);
         _swap.Visibility = Shown(scheduled);
@@ -455,7 +446,7 @@ internal sealed partial class LivePage
 
     private void RenderPlanSettings(LiveOffers offers)
     {
-        _settingsCard.Visibility = Shown(_vm.ShowsSettings);
+        _settingsCard.Visibility = Shown(_vm.ShowsSettings && !_vm.DeviceShown);
         if (!_vm.ShowsSettings) return;
         _settingsStartBox.Visibility = Shown(_vm.SettingsTimed);
         if (_vm.SettingsTimed) _settingsStart.Render();

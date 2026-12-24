@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Videos;
@@ -26,8 +27,7 @@ internal sealed partial class LivePage
 
     private readonly TextBlock _quota;
     private readonly TextBlock _readOnly;
-    private readonly TextBlock _error;
-    private readonly TextBlock _notice;
+    private readonly Dictionary<LiveSpot, LiveLine> _lines = [];
 
     private readonly FrameworkElement _createCard;
     private readonly TextBox _titleBox;
@@ -39,11 +39,14 @@ internal sealed partial class LivePage
     private readonly TextBlock _loadingStreams;
     private readonly TextBlock _emptyStreams;
     private readonly Button _retryStreams;
+    // A message about a stream stands after its row, or where the row was
     private readonly StackPanel _streamsBox = new() { Spacing = 8 };
+    private readonly StackPanel _streamsAfter = new() { Spacing = 8 };
+    private readonly FrameworkElement _streamsCard;
     private readonly Button _loadMoreButton;
 
-    private readonly FrameworkElement _healthCard;
-    private readonly TextBlock _healthStreamTitle;
+    private readonly FrameworkElement _openCard;
+    private readonly TextBlock _openTitle;
     private readonly TextBlock _phaseHeadline;
     private readonly TextBlock _startedAtText;
     private readonly (Border Tile, TextBlock Value) _connMetric;
@@ -52,22 +55,25 @@ internal sealed partial class LivePage
     private readonly (Border Tile, TextBlock Value) _droppedMetric;
     private readonly (Border Tile, TextBlock Value) _watchingMetric;
     private readonly TextBlock _recordingStatus;
+    private readonly StackPanel _health = new() { Spacing = 10 };
     private readonly WrapRow _healthActions = new();
-    private readonly Button _deviceButton;
+    private readonly LiveChoice _openSource;
     private readonly Button _goLiveButton;
     private readonly Button _endStreamButton;
 
-    private readonly TextBlock _selectedTitle;
     private readonly TextBlock _encoderState;
     private readonly TextBlock _ingestError;
     private readonly StackPanel _credentialsBox = new() { Spacing = 10 };
+    private readonly StackPanel _serverRows = new() { Spacing = 10 };
     private readonly TextBox _serverUrlBox;
     private readonly (Border Box, TextBlock Text) _streamKeyField;
     private readonly Button _revealKeyButton;
+    private readonly Button _revealFfmpegButton;
     private readonly (Border Box, TextBlock Text) _ffmpegField;
     private readonly TextBlock _protocolHelp;
     private readonly WrapRow _obsActions = new();
     private readonly Button _exportObsButton;
+    private readonly Button _otherFolderButton;
     private readonly Button _saveServiceButton;
 
     private const uint CfUnicodeText = 13;
@@ -93,15 +99,18 @@ internal sealed partial class LivePage
     private readonly TextBlock _chatStatusText;
     private readonly Button _retryChatButton;
     private readonly StackPanel _chatMessagesBox = new() { Spacing = 6 };
+    private readonly StackPanel _chatMessagesAfter = new() { Spacing = 6 };
+    private readonly StackPanel _chatNoticePlace = new();
+    private readonly StackPanel _heldNoticePlace = new();
     private readonly Grid _chatNoticeRow = new() { ColumnSpacing = 8 };
-    private readonly TextBlock _chatNoticeText;
+    private readonly LiveLine _chatNoticeText;
     private readonly Button _undoRemoveButton;
     private readonly TextBlock _chatNotOpenText;
     private readonly StackPanel _composerBox = new() { Spacing = 6 };
     private readonly TextBox _chatInput;
     private readonly Button _chatSendButton;
     private readonly TextBlock _chatCounterText;
-    private readonly TextBlock _composerErrorText;
+    private readonly LiveLine _composerErrorText;
 
     private readonly FrameworkElement _chatSettingsCard;
     private readonly CheckBox _allowChatCheck;
@@ -109,7 +118,7 @@ internal sealed partial class LivePage
     private readonly CheckBox _subscribersOnlyCheck;
     private readonly ComboBox _slowModeCombo;
     private readonly ComboBox _aiHoldCombo;
-    private readonly TextBlock _settingsNoticeText;
+    private readonly LiveLine _settingsNoticeText;
     private readonly Button _saveSettingsButton;
     private readonly Grid _saveRow;
     private bool _syncing;
@@ -137,12 +146,8 @@ internal sealed partial class LivePage
 
         _quota = MutedLine();
         _readOnly = MutedLine();
-        _error = DangerLine();
-        _notice = AccentLine();
         Root.Children.Add(_quota);
         Root.Children.Add(_readOnly);
-        Root.Children.Add(_error);
-        Root.Children.Add(_notice);
 
         string H(string key) => l[key].Replace("_", "", StringComparison.Ordinal);
 
@@ -165,6 +170,7 @@ internal sealed partial class LivePage
         createBody.Children.Add(_titleBox);
         _titleProblem = Ui.TitleProblem(l, "");
         createBody.Children.Add(_titleProblem);
+        createBody.Children.Add(Line(LiveSpot.Title));
 
         _descBox = new TextBox
         {
@@ -194,13 +200,12 @@ internal sealed partial class LivePage
         BuildPlanForms(l);
         createBody.Children.Add(_streamExtras);
         _createButton = Ui.Button(l["studio.live.create"], () => _vm.CreateStreamAsync(), accent: true, id: "LiveCreateStream");
+        createBody.Children.Add(Line(LiveSpot.Create));
         _createCard = LanternGlass.Card(createBody, _createButton);
-        Root.Children.Add(_kindChoice);
-        var encoder = new StackPanel { Spacing = 18 };
-        BuildDevice(encoder, source, root);
-        Root.Children.Add(encoder);
-        encoder.Children.Add(_createCard);
-        encoder.Children.Add(_premiereCard);
+        Root.Children.Add(_kindChoice.Root);
+        BuildDevice(source, root);
+        Root.Children.Add(_createCard);
+        Root.Children.Add(_premiereCard);
 
         // Card 2: Channel's live streams
         var streamsBody = new StackPanel { Spacing = 10 };
@@ -215,26 +220,84 @@ internal sealed partial class LivePage
 
         _loadingStreams = MutedLine();
         _emptyStreams = MutedLine(l["studio.live.empty"]);
+        streamsBody.Children.Add(Line(LiveSpot.List));
         streamsBody.Children.Add(_loadingStreams);
         streamsBody.Children.Add(_emptyStreams);
         streamsBody.Children.Add(_streamsBox);
+        streamsBody.Children.Add(Line(LiveSpot.Row));
+        streamsBody.Children.Add(_streamsAfter);
 
         _loadMoreButton = Ui.Button(l["studio.live.loadMore"], () => _vm.LoadMoreAsync(), id: "LiveLoadMore");
         streamsBody.Children.Add(_loadMoreButton);
-        encoder.Children.Add(LanternGlass.Card(streamsBody));
+        streamsBody.Children.Add(Line(LiveSpot.More));
+        _streamsCard = LanternGlass.Card(streamsBody);
+        Root.Children.Add(_streamsCard);
         BuildPlanCards(l);
-        encoder.Children.Add(_manageCard);
+        Root.Children.Add(_manageCard);
 
-        // Card 3: Stream health & Go live / End stream controls
-        var healthBody = new StackPanel { Spacing = 10 };
-        healthBody.Children.Add(CardHeading(l["studio.live.health.title"]));
-        _healthStreamTitle = MutedLine();
+        // Card 3: the open stream, in the order it is worked through: where it comes from, what the encoder needs,
+        // "Go live", then its health
+        var open = new StackPanel { Spacing = 10 };
+        _openTitle = Ui.Clamp(CardHeading(""));
         _phaseHeadline = BoldLine();
         _startedAtText = MutedLine();
-        healthBody.Children.Add(_healthStreamTitle);
-        healthBody.Children.Add(_phaseHeadline);
-        healthBody.Children.Add(_startedAtText);
+        open.Children.Add(_openTitle);
+        open.Children.Add(_phaseHeadline);
+        open.Children.Add(_startedAtText);
+        _openSource = SourceChoice("LiveOpenSource", () => { _vm.OpenSelectedOnDevice(); return Task.CompletedTask; }, () => Task.CompletedTask);
+        open.Children.Add(_openSource.Root);
 
+        _encoderState = MutedLine();
+        _ingestError = DangerLine();
+        open.Children.Add(_encoderState);
+        open.Children.Add(_ingestError);
+        _credentialsBox.Children.Add(BoldLine(l["studio.live.encoder"]));
+        _protocolHelp = MutedLine();
+        _credentialsBox.Children.Add(_protocolHelp);
+
+        // Server URL, stream key and ffmpeg command are strictly LTR so they never mirror in RTL.
+        // Revealed credentials use non-selectable TextBlocks so Ctrl+C cannot bypass secret clipboard protections.
+        _serverUrlBox = ReadOnlyLtrBox(H("studio.live.serverUrl"), "LiveServerUrl");
+        var copyUrl = new LiveCopy(l, _vm.CopyServerUrl, l["studio.live.copyServerUrl"], "LiveCopyServerUrl");
+        _serverRows.Children.Add(CredentialRow(H("studio.live.serverUrl"), _serverUrlBox, copyUrl.Button));
+
+        var copyKey = _copyKey = new LiveCopy(l, _vm.CopyStreamKey, l["studio.live.copyStreamKey"], "LiveCopyStreamKey");
+        _streamKeyField = NonSelectableLtrField(H("studio.live.streamKey"), "LiveStreamKey", copyKey.Copy);
+        _revealKeyButton = Ui.Button(l["studio.live.reveal"], () => _vm.ToggleRevealKey(), name: l["studio.live.revealKey"], id: "LiveRevealKey");
+        _serverRows.Children.Add(CredentialRow(H("studio.live.streamKey"), _streamKeyField.Box, _revealKeyButton, copyKey.Button));
+        _serverRows.Children.Add(Line(LiveSpot.StreamKey));
+        _credentialsBox.Children.Add(_serverRows);
+
+        _saveServiceButton = Ui.Button(l["studio.live.obs.saveService"], () => _vm.SaveObsServiceFileAsync(), id: "LiveSaveObsService");
+        _exportObsButton = Ui.Button(l["studio.live.obs.export"], () => _vm.ExportToObsAsync(), id: "LiveExportObs");
+        _otherFolderButton = Ui.Button(l["studio.live.obs.otherFolder"], () => _vm.ExportToObsAsync(elsewhere: true), id: "LiveObsOtherFolder");
+        _obsActions.Children.Add(_exportObsButton);
+        _obsActions.Children.Add(_otherFolderButton);
+        _obsActions.Children.Add(_saveServiceButton);
+        _credentialsBox.Children.Add(_obsActions);
+        _credentialsBox.Children.Add(Line(LiveSpot.ObsExport));
+        _credentialsBox.Children.Add(Line(LiveSpot.ObsService));
+
+        var copyFfmpeg = new LiveCopy(l, _vm.CopyFfmpegCommand, l["studio.live.copyFfmpeg"], "LiveCopyFfmpeg");
+        _ffmpegField = NonSelectableLtrField(H("studio.live.ffmpeg"), "LiveFfmpegCommand", copyFfmpeg.Copy);
+        _revealFfmpegButton = Ui.Button(l["studio.live.reveal"], () => _vm.ToggleRevealKey(), name: l["studio.live.revealKey"], id: "LiveRevealFfmpeg");
+        _credentialsBox.Children.Add(CredentialRow(H("studio.live.ffmpeg"), _ffmpegField.Box, _revealFfmpegButton, copyFfmpeg.Button));
+        _credentialsBox.Children.Add(MutedLine(l["studio.live.ffmpegHelp"]));
+        _credentialsBox.Children.Add(Line(LiveSpot.Ffmpeg));
+        _credentialsBox.Children.Add(MutedLine(l["studio.live.keyWarning"]));
+        open.Children.Add(_credentialsBox);
+
+        _goLiveButton = Ui.Button(l["studio.live.goLive"], () => _vm.GoLiveAsync(), accent: true, id: "LiveGoLive");
+        _endStreamButton = Ui.Button(l["studio.live.endStream"], () => _vm.EndStreamAsync(), id: "LiveEndStream");
+        _endStreamButton.Background = LanternGlass.Res("StudioDangerFillBrush");
+        _endStreamButton.Foreground = LanternGlass.Res("StudioOnDangerFillBrush");
+        _endStreamButton.BorderBrush = LanternGlass.Res("StudioDangerEdgeBrush");
+        _healthActions.Children.Add(_goLiveButton);
+        _healthActions.Children.Add(_endStreamButton);
+        open.Children.Add(_healthActions);
+        open.Children.Add(Line(LiveSpot.Control));
+
+        _health.Children.Add(BoldLine(l["studio.live.health.title"]));
         var metricsRow = new WrapRow();
         _connMetric = MetricTile(l["studio.live.health.connection"], "LiveMetricConnection");
         _signalMetric = MetricTile(l["studio.live.health.signal"], "LiveMetricSignal");
@@ -246,60 +309,12 @@ internal sealed partial class LivePage
         metricsRow.Children.Add(_bitrateMetric.Tile);
         metricsRow.Children.Add(_droppedMetric.Tile);
         metricsRow.Children.Add(_watchingMetric.Tile);
-        healthBody.Children.Add(metricsRow);
-
+        _health.Children.Add(metricsRow);
         _recordingStatus = MutedLine();
-        healthBody.Children.Add(_recordingStatus);
-
-        _goLiveButton = Ui.Button(l["studio.live.goLive"], () => _vm.GoLiveAsync(), accent: true, id: "LiveGoLive");
-        _endStreamButton = Ui.Button(l["studio.live.endStream"], () => _vm.EndStreamAsync(), id: "LiveEndStream");
-        _endStreamButton.Background = LanternGlass.Res("StudioDangerFillBrush");
-        _endStreamButton.Foreground = LanternGlass.Res("StudioOnDangerFillBrush");
-        _endStreamButton.BorderBrush = LanternGlass.Res("StudioDangerEdgeBrush");
-        _deviceButton = Ui.Button(l["studio.device.this"], vm.PreviewSelectedAsync, name: l.Join(l["studio.live.goLive"], l["studio.device.this"]));
-        _healthActions.Children.Add(_deviceButton);
-        _healthActions.Children.Add(_goLiveButton);
-        _healthActions.Children.Add(_endStreamButton);
-        healthBody.Children.Add(_healthActions);
-        _healthCard = LanternGlass.Card(healthBody);
-        encoder.Children.Add(_healthCard);
-
-        // Card 4: Encoder settings & one-click OBS export
-        var encoderBody = new StackPanel { Spacing = 10 };
-        encoderBody.Children.Add(CardHeading(l["studio.live.encoder"]));
-        _selectedTitle = MutedLine();
-        _encoderState = MutedLine();
-        _ingestError = DangerLine();
-        encoderBody.Children.Add(_selectedTitle);
-        encoderBody.Children.Add(_encoderState);
-        encoderBody.Children.Add(_ingestError);
-
-        // Server URL, stream key and ffmpeg command are strictly LTR so they never mirror in RTL.
-        // Revealed credentials use non-selectable TextBlocks so Ctrl+C cannot bypass secret clipboard protections.
-        _serverUrlBox = ReadOnlyLtrBox(H("studio.live.serverUrl"), "LiveServerUrl");
-        var copyUrl = Ui.Button(l["studio.live.copy"], () => _vm.CopyServerUrl(), name: l["studio.live.copyServerUrl"], id: "LiveCopyServerUrl");
-        _credentialsBox.Children.Add(CredentialRow(H("studio.live.serverUrl"), _serverUrlBox, copyUrl));
-
-        _streamKeyField = NonSelectableLtrField(H("studio.live.streamKey"), "LiveStreamKey", () => _vm.CopyStreamKey());
-        _revealKeyButton = Ui.Button(l["studio.live.reveal"], () => _vm.ToggleRevealKey(), name: l["studio.live.revealKey"], id: "LiveRevealKey");
-        var copyKey = Ui.Button(l["studio.live.copy"], () => _vm.CopyStreamKey(), name: l["studio.live.copyStreamKey"], id: "LiveCopyStreamKey");
-        _credentialsBox.Children.Add(CredentialRow(H("studio.live.streamKey"), _streamKeyField.Box, _revealKeyButton, copyKey));
-        _credentialsBox.Children.Add(MutedLine(l["studio.live.keyWarning"]));
-
-        _ffmpegField = NonSelectableLtrField(H("studio.live.ffmpeg"), "LiveFfmpegCommand", () => _vm.CopyFfmpegCommand());
-        var copyFfmpeg = Ui.Button(l["studio.live.copy"], () => _vm.CopyFfmpegCommand(), name: l["studio.live.copyFfmpeg"], id: "LiveCopyFfmpeg");
-        _credentialsBox.Children.Add(CredentialRow(H("studio.live.ffmpeg"), _ffmpegField.Box, copyFfmpeg));
-
-        _protocolHelp = MutedLine();
-        _credentialsBox.Children.Add(_protocolHelp);
-        encoderBody.Children.Add(_credentialsBox);
-
-        _saveServiceButton = Ui.Button(l["studio.live.obs.saveService"], () => _vm.SaveObsServiceFileAsync(), id: "LiveSaveObsService");
-        _exportObsButton = Ui.Button(l["studio.live.obs.export"], () => _vm.ExportToObsAsync(), accent: true, id: "LiveExportObs");
-        _obsActions.Children.Add(_saveServiceButton);
-        _obsActions.Children.Add(_exportObsButton);
-        encoderBody.Children.Add(_obsActions);
-        encoder.Children.Add(LanternGlass.Card(encoderBody));
+        _health.Children.Add(_recordingStatus);
+        open.Children.Add(_health);
+        _openCard = LanternGlass.Card(open);
+        Root.Children.Add(_openCard);
 
         // Card 5: Live chat & moderation
         var chatBody = new StackPanel { Spacing = 10 };
@@ -327,6 +342,7 @@ internal sealed partial class LivePage
         _heldHeading = BoldLine();
         _heldSection.Children.Add(_heldHeading);
         _heldSection.Children.Add(_heldList);
+        _heldSection.Children.Add(_heldNoticePlace);
         chatBody.Children.Add(_heldSection);
 
         _loadOlderChatButton = Ui.Button(l["studio.live.chat.older"], () => _chat.LoadOlderAsync(), id: "LiveChatLoadOlder");
@@ -340,13 +356,15 @@ internal sealed partial class LivePage
 
         _chatNoticeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _chatNoticeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _chatNoticeText = AccentLine();
-        _chatNoticeText.VerticalAlignment = VerticalAlignment.Center;
+        _chatNoticeText = new(() => _vm.IsTabSelected);
+        _chatNoticeText.Text.VerticalAlignment = VerticalAlignment.Center;
         _undoRemoveButton = Ui.Button(l["studio.live.chat.undo"], () => _chat.UndoRemoveAsync(), id: "LiveChatUndo");
         Grid.SetColumn(_undoRemoveButton, 1);
-        _chatNoticeRow.Children.Add(_chatNoticeText);
+        _chatNoticeRow.Children.Add(_chatNoticeText.Text);
         _chatNoticeRow.Children.Add(_undoRemoveButton);
-        chatBody.Children.Add(_chatNoticeRow);
+        _chatNoticePlace.Children.Add(_chatNoticeRow);
+        chatBody.Children.Add(_chatNoticePlace);
+        chatBody.Children.Add(_chatMessagesAfter);
 
         _chatNotOpenText = MutedLine(l["studio.live.chat.notOpen"]);
         chatBody.Children.Add(_chatNotOpenText);
@@ -377,14 +395,14 @@ internal sealed partial class LivePage
         inputGrid.Children.Add(_chatInput);
         inputGrid.Children.Add(_chatSendButton);
         _chatCounterText = MutedLine();
-        _composerErrorText = DangerLine();
+        _composerErrorText = new(() => _vm.IsTabSelected);
         _composerBox.Children.Add(inputGrid);
         _composerBox.Children.Add(_chatCounterText);
-        _composerBox.Children.Add(_composerErrorText);
+        _composerBox.Children.Add(_composerErrorText.Text);
         chatBody.Children.Add(_composerBox);
 
         _chatCard = LanternGlass.Card(chatBody);
-        encoder.Children.Add(_chatCard);
+        Root.Children.Add(_chatCard);
 
         // Card 6: Live chat settings
         var settingsBody = new StackPanel { Spacing = 10 };
@@ -446,19 +464,68 @@ internal sealed partial class LivePage
         _chatSettingsCard = LanternGlass.Card(settingsBody);
 
         // The open stream's settings come last: one Save stores them and the chat's
-        encoder.Children.Add(_settingsCard);
-        encoder.Children.Add(_chatSettingsCard);
-        _settingsNoticeText = AccentLine();
+        Root.Children.Add(_settingsCard);
+        Root.Children.Add(_chatSettingsCard);
+        _settingsNoticeText = new(() => _vm.IsTabSelected);
         _saveSettingsButton = Ui.Button(l["studio.live.save"], () => _vm.SaveAsync(), id: "LiveSave");
-        _saveRow = Ui.PageSave(_saveSettingsButton, _settingsNoticeText);
-        encoder.Children.Add(_saveRow);
+        _saveRow = Ui.PageSave(_saveSettingsButton, _settingsNoticeText.Text);
+        Root.Children.Add(_saveRow);
 
         _vm.PropertyChanged += (_, _) => Render();
         _chat.PropertyChanged += (_, _) => Render();
+        _vm.DeviceChanged += Render;
+        _vm.StreamOpened += () => { _goTo = true; Render(); };
         Render();
     }
 
     public StackPanel Root { get; }
+
+    private readonly LiveCopy _copyKey;
+
+#if DEMO_HOOKS
+    /// <summary>CI: one step or message of <see cref="StudioLiveViewModel.WayScenes"/>.</summary>
+    public async Task RunWaySceneAsync(string scene, Action<string> onAir)
+    {
+        await _vm.RunWaySceneAsync(scene, _l, onAir);
+        if (scene is not ("live-say-copied" or "live-say-copyrefused")) return;
+        _copyKey.Stay(refused: scene == "live-say-copyrefused");
+        _copyKey.Button.Focus(FocusState.Keyboard);
+        _copyKey.Button.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5, AnimationDesired = false });
+    }
+#endif
+
+    private bool _goTo; // The page goes to the open stream, and stays there until its settings are in
+
+    /// <summary>The line for a message beside its field or button; the page has one for each place.</summary>
+    private TextBlock Line(LiveSpot spot) => (_lines[spot] = new(() => _vm.IsTabSelected)).Text;
+
+    private void RenderLine(LiveSpot spot, bool here = true) =>
+        _lines[spot].Show(here ? _vm.MessageText(_l, spot) : null, _vm.Message(spot)?.IsError == true, _vm.Message(spot), spot != LiveSpot.List);
+
+    /// <summary>The choice of where a stream comes from, the same in a new stream's form and on an open stream.</summary>
+    private LiveChoice SourceChoice(string id, Func<Task> device, Func<Task> encoder) => new(_l["studio.device.from"], Render,
+        (_l["studio.device.this"], id + "Device", () => Ui.Observe(device(), "choose this device")),
+        (_l["studio.device.encoder"], id + "Encoder", () => Ui.Observe(encoder(), "choose an encoder")));
+
+    /// <summary>Puts the opened stream's title at the top of the window, the keyboard on its first control, and says what is next.</summary>
+    private void GoToOpenStream()
+    {
+        var card = _vm.SelectedIsPremiere ? _manageCard : _openCard;
+        if (!_goTo || card.Visibility == Visibility.Collapsed || !_vm.IsTabSelected) return;
+        var arrived = !_vm.IsLoadingIngest;
+        if (arrived) _goTo = false;
+        Root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!card.IsLoaded) return;
+            if (arrived)
+            {
+                (Microsoft.UI.Xaml.Input.FocusManager.FindFirstFocusableElement(card) as Control)?.Focus(FocusState.Programmatic);
+                LiveSay.Say(_phaseHeadline, _vm.SelectedIsPremiere ? _manageTitle.Text : _openTitle.Text + "\n" + _phaseHeadline.Text);
+            }
+
+            card.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+        });
+    }
 
     private static Border InnerSurface(UIElement child) => new()
     {
@@ -515,6 +582,7 @@ internal sealed partial class LivePage
         var problem = VideoTitleText.Problem(_l, _titleBox.Text);
         Ui.Status(_titleProblem, problem);
         if (_createButton != null) _createButton.IsEnabled = _vm.CanManage && !_vm.IsCreating && problem == null;
+        RenderLine(LiveSpot.Title, problem == null && !_vm.DeviceShown);
     }
 
     private static TextBlock BoldLine(string text = "") => new()
@@ -643,10 +711,12 @@ internal sealed partial class LivePage
     {
         Ui.Status(_quota, _vm.QuotaLine(_l));
         Ui.Status(_readOnly, _vm.ActiveChannel != null && !_vm.CanManage ? _l["studio.live.readOnly"] : null);
-        Ui.Status(_error, _vm.ErrorKey is { } err ? VideoTitleText.Show(_l, err) : null);
-        Ui.Status(_notice, _vm.FormattedNotice(_l));
 
-        _createCard.Visibility = _vm.ShowsStreamForm ? Visibility.Visible : Visibility.Collapsed;
+        _createCard.Visibility = Shown(_vm.ShowsStreamForm && !_vm.DeviceShown);
+        _streamsCard.Visibility = Shown(_vm.ShowsStreams);
+        foreach (var spot in new[] { LiveSpot.List, LiveSpot.More, LiveSpot.Row, LiveSpot.Control, LiveSpot.StreamKey, LiveSpot.Ffmpeg, LiveSpot.ObsExport, LiveSpot.ObsService })
+            RenderLine(spot);
+        RenderLine(LiveSpot.Create, !_vm.DeviceShown);
         RenderPlan();
         _syncing = true;
         try
@@ -669,12 +739,15 @@ internal sealed partial class LivePage
         _privateCheck.IsEnabled = _vm.CanManage && !_vm.IsCreating;
 
         Ui.Status(_loadingStreams, _vm.IsLoading ? _l["studio.shell.loading"] : null);
-        _retryStreams.Visibility = _vm.ErrorKey == "studio.live.loadFailed" && !_vm.IsLoading ? Visibility.Visible : Visibility.Collapsed;
-        _emptyStreams.Visibility = !_vm.IsLoading && _vm.ErrorKey != "studio.live.loadFailed" && _vm.Streams.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _retryStreams.Visibility = _vm.Message(LiveSpot.List) != null && !_vm.IsLoading ? Visibility.Visible : Visibility.Collapsed;
+        _emptyStreams.Visibility = !_vm.IsLoading && _vm.Message(LiveSpot.List) == null && _vm.Streams.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _loadMoreButton.Visibility = _vm.HasMore ? Visibility.Visible : Visibility.Collapsed;
         _loadMoreButton.IsEnabled = !_vm.IsLoadingMore;
 
         _streamsBox.Children.Clear();
+        _streamsAfter.Children.Clear();
+        var said = _vm.Message(LiveSpot.Row);
+        var place = said == null ? _vm.Streams.Count : _vm.Streams.ToList().FindIndex(x => x.Id == said.StreamId) is >= 0 and var at ? at + 1 : said.Index;
         foreach (var stream in _vm.Streams)
         {
             var row = new Grid
@@ -701,7 +774,7 @@ internal sealed partial class LivePage
 
             var actions = Ui.Row(8);
             actions.VerticalAlignment = VerticalAlignment.Center;
-            if (_vm.SelectedStream?.Id == stream.Id)
+            if (!_vm.DeviceShown && _vm.SelectedStream?.Id == stream.Id)
             {
                 actions.Children.Add(new TextBlock
                 {
@@ -741,92 +814,88 @@ internal sealed partial class LivePage
 
             Grid.SetColumn(actions, 1);
             row.Children.Add(actions);
-            _streamsBox.Children.Add(row);
+            (_streamsBox.Children.Count < place ? _streamsBox : _streamsAfter).Children.Add(row);
         }
 
         var sel = _vm.SelectedStream;
 
-        // Stream health card
-        var showHealth = sel is { HasEncoderIngest: true };
-        _healthCard.Visibility = showHealth ? Visibility.Visible : Visibility.Collapsed;
-        if (showHealth)
+        // The open stream
+        var showOpen = sel is { HasEncoderIngest: true } && !_vm.DeviceShown;
+        _openCard.Visibility = Shown(showOpen);
+        if (showOpen)
         {
-            Ui.Status(_healthStreamTitle, sel!.Title);
-            _phaseHeadline.Text = _l[_vm.PhaseHeadlineKey];
+            var ready = _vm.Phase == StudioGoLivePhase.Ready;
+            _openTitle.Text = sel!.Title;
+            _phaseHeadline.Text = ready && _vm.Ingest == null ? _l["studio.live.status." + StatusKey(sel.Status)] : _l[_vm.PhaseHeadlineKey];
             Ui.Status(_startedAtText, _vm.StartedAtDisplay(_l));
+            _openSource.Root.Visibility = Shown(ready && _vm.CanManage && _vm.HasDevice && _vm.Offers.Streams);
+            _openSource.Show(1, _l["studio.device.encoderHelp"], _vm.CanGoLive);
+
+            string? encoderHint = sel.IsSettled || _vm.Phase == StudioGoLivePhase.Ended ? _l["studio.live.settledNoEncoder"]
+                : _vm.IsLoadingIngest ? _l["studio.shell.loading"]
+                : null;
+            Ui.Status(_encoderState, encoderHint);
+            Ui.Status(_ingestError, _vm.IngestErrorKey is { } ie ? _l[ie] : null);
+            var hasIngest = _vm.Ingest != null && encoderHint == null && _vm.IngestErrorKey == null;
+            _credentialsBox.Visibility = Shown(hasIngest);
+            if (_vm.Ingest is { } ingest)
+            {
+                _serverRows.Visibility = _saveServiceButton.Visibility = Shown(_vm.TakesServerAndKey);
+                _revealFfmpegButton.Visibility = Shown(!_vm.TakesServerAndKey);
+                _otherFolderButton.Visibility = Shown(_vm.CanChooseAnotherFolder);
+                SetText(_serverUrlBox, ingest.Url);
+                _streamKeyField.Text.Text = _vm.DisplayedStreamKey;
+                _ffmpegField.Text.Text = _vm.DisplayedFfmpegCommand;
+                foreach (var reveal in new[] { _revealKeyButton, _revealFfmpegButton })
+                {
+                    reveal.Content = _l[_vm.IsKeyRevealed ? "studio.live.hide" : "studio.live.reveal"];
+                    AutomationProperties.SetName(reveal, _l[_vm.IsKeyRevealed ? "studio.live.hideKey" : "studio.live.revealKey"]);
+                }
+
+                Ui.Status(_protocolHelp, _vm.ProtocolHelpKey is { } hk ? _l[hk] : null);
+            }
+
+            var showGoLive = _vm.CanManage && ready;
+            var showEnd = _vm.CanManage && _vm.Phase is StudioGoLivePhase.Waiting or StudioGoLivePhase.Live;
+            var goLabel = _l[_vm.IsStarting ? "studio.live.starting" : "studio.live.goLive"];
+            _goLiveButton.Content = goLabel;
+            AutomationProperties.SetName(_goLiveButton, goLabel);
+            _goLiveButton.Visibility = Shown(showGoLive);
+            _goLiveButton.IsEnabled = _vm.CanGoLive;
+            var endLabel = _l[_vm.IsEnding ? "studio.live.ending" : "studio.live.endStream"];
+            _endStreamButton.Content = endLabel;
+            AutomationProperties.SetName(_endStreamButton, endLabel);
+            _endStreamButton.Visibility = Shown(showEnd);
+            _endStreamButton.IsEnabled = _vm.CanEndStream;
+            _healthActions.Visibility = Shown(showGoLive || showEnd);
+
             UpdateMetric(_connMetric, "studio.live.health.connection", _l[_vm.ConnectionStateKey]);
             UpdateMetric(_signalMetric, "studio.live.health.signal", _l[_vm.SignalStateKey]);
             UpdateMetric(_bitrateMetric, "studio.live.health.bitrate", _vm.BitrateDisplay(_l));
             UpdateMetric(_droppedMetric, "studio.live.health.droppedFrames", _vm.DroppedFramesDisplay(_l));
             UpdateMetric(_watchingMetric, "studio.live.health.watching", _vm.WatchingDisplay(_l));
             Ui.Status(_recordingStatus, _vm.RecordingStatusKey is { } rk ? _l[rk] : null);
-
-            var showGoLive = _vm.CanManage && _vm.Phase == StudioGoLivePhase.Ready;
-            var showEnd = _vm.CanManage && (_vm.Phase == StudioGoLivePhase.Waiting || _vm.Phase == StudioGoLivePhase.Live);
-            var chooseDevice = _vm.HasDevice && _vm.Offers.Streams;
-            _deviceButton.Visibility = Shown(showGoLive && chooseDevice);
-            _deviceButton.IsEnabled = _vm.CanGoLive;
-            var goLabel = _vm.IsStarting ? _l["studio.live.starting"] : _l[chooseDevice ? "studio.device.encoder" : "studio.live.goLive"];
-            _goLiveButton.Content = goLabel;
-            AutomationProperties.SetName(_goLiveButton, goLabel);
-            _goLiveButton.Visibility = showGoLive ? Visibility.Visible : Visibility.Collapsed;
-            _goLiveButton.IsEnabled = _vm.CanGoLive;
-
-            var endLabel = _vm.IsEnding ? _l["studio.live.ending"] : _l["studio.live.endStream"];
-            _endStreamButton.Content = endLabel;
-            AutomationProperties.SetName(_endStreamButton, endLabel);
-            _endStreamButton.Visibility = showEnd ? Visibility.Visible : Visibility.Collapsed;
-            _endStreamButton.IsEnabled = _vm.CanEndStream;
-            _healthActions.Visibility = (showGoLive || showEnd) ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        // Encoder card
-        Ui.Status(_selectedTitle, sel?.Title);
-        string? encoderHint = sel == null ? _l["studio.live.pickStreamHint"]
-            : !sel.HasEncoderIngest ? _l["studio.live.premiereNoEncoder"]
-            : (sel.IsSettled || _vm.Phase == StudioGoLivePhase.Ended) ? _l["studio.live.settledNoEncoder"]
-            : _vm.IsLoadingIngest ? _l["studio.shell.loading"]
-            : null;
-        Ui.Status(_encoderState, encoderHint);
-        Ui.Status(_ingestError, _vm.IngestErrorKey is { } ie ? _l[ie] : null);
-
-        var hasIngest = _vm.Ingest != null && encoderHint == null && _vm.IngestErrorKey == null;
-        _credentialsBox.Visibility = hasIngest ? Visibility.Visible : Visibility.Collapsed;
-        _obsActions.Visibility = hasIngest ? Visibility.Visible : Visibility.Collapsed;
-        _exportObsButton.IsEnabled = hasIngest;
-        _saveServiceButton.IsEnabled = hasIngest;
-
-        if (_vm.Ingest is { } ingest)
-        {
-            SetText(_serverUrlBox, ingest.Url);
-            _streamKeyField.Text.Text = _vm.DisplayedStreamKey;
-            _ffmpegField.Text.Text = _vm.DisplayedFfmpegCommand;
-            var revealText = _vm.IsKeyRevealed ? _l["studio.live.hide"] : _l["studio.live.reveal"];
-            var revealSay = _vm.IsKeyRevealed ? _l["studio.live.hideKey"] : _l["studio.live.revealKey"];
-            _revealKeyButton.Content = revealText;
-            AutomationProperties.SetName(_revealKeyButton, revealSay);
-            Ui.Status(_protocolHelp, _vm.ProtocolHelpKey is { } hk ? _l[hk] : null);
         }
 
         RenderChat();
         RenderSave();
+        GoToOpenStream();
     }
 
     private void RenderSave()
     {
-        _saveRow.Visibility = Shown(_vm.ShowsSave);
+        _saveRow.Visibility = Shown(_vm.ShowsSave && !_vm.DeviceShown);
         var label = _l[_vm.IsSaving ? "studio.live.saving" : "studio.live.save"];
         _saveSettingsButton.Content = label;
         AutomationProperties.SetName(_saveSettingsButton, label);
         _saveSettingsButton.IsEnabled = !_vm.IsSaving;
         var (key, isError) = _vm.SaveNotice;
-        _settingsNoticeText.Foreground = LanternGlass.Res(isError ? "StudioDangerBrush" : "StudioLinkBrush");
-        Ui.Status(_settingsNoticeText, key != null ? _l[key] : null);
+        _settingsNoticeText.Show(key != null ? _l[key] : null, isError);
     }
 
     private void RenderChat()
     {
-        var showChat = _chat.IsVisible;
+        var showChat = _chat.IsVisible && !_vm.DeviceShown;
         _chatCard.Visibility = showChat ? Visibility.Visible : Visibility.Collapsed;
         _chatSettingsCard.Visibility = (showChat && _chat.CanManageSettings) ? Visibility.Visible : Visibility.Collapsed;
         if (!showChat) return;
@@ -887,6 +956,8 @@ internal sealed partial class LivePage
         _retryChatButton.Visibility = (_chat.Messages.Count == 0 && _chat.Status == StudioLiveChatLoadStatus.Failed) ? Visibility.Visible : Visibility.Collapsed;
 
         _chatMessagesBox.Children.Clear();
+        _chatMessagesAfter.Children.Clear();
+        var place = _chat.ChatNoticeKey == null || _chat.ChatNoticeIndex < 0 ? _chat.Messages.Count : _chat.ChatNoticeIndex;
         foreach (var msg in _chat.Messages)
         {
             var target = msg;
@@ -927,18 +998,25 @@ internal sealed partial class LivePage
             }
 
             if (actions.Children.Count > 0) itemStack.Children.Add(actions);
-            _chatMessagesBox.Children.Add(InnerSurface(itemStack));
+            (_chatMessagesBox.Children.Count < place ? _chatMessagesBox : _chatMessagesAfter).Children.Add(InnerSurface(itemStack));
         }
 
         if (_chat.ChatNoticeKey is { } cnk)
         {
             _chatNoticeRow.Visibility = Visibility.Visible;
-            _chatNoticeText.Text = _l[cnk];
-            _chatNoticeText.Foreground = LanternGlass.Res(_chat.ChatNoticeIsError ? "StudioDangerBrush" : "StudioLinkBrush");
+            var where = _chat.ChatNoticeIndex < 0 && showHeld ? _heldNoticePlace : _chatNoticePlace;
+            if (where.Children.Count == 0)
+            {
+                (where == _heldNoticePlace ? _chatNoticePlace : _heldNoticePlace).Children.Clear();
+                where.Children.Add(_chatNoticeRow);
+            }
+
+            _chatNoticeText.Show(_l[cnk], _chat.ChatNoticeIsError);
             _undoRemoveButton.Visibility = _chat.UndoMessage != null ? Visibility.Visible : Visibility.Collapsed;
         }
         else
         {
+            _chatNoticeText.Show(null, false);
             _chatNoticeRow.Visibility = Visibility.Collapsed;
         }
 
@@ -965,7 +1043,7 @@ internal sealed partial class LivePage
             _chatSendButton.IsEnabled = _chat.CanSend;
             _chatInput.IsReadOnly = _chat.IsSending;
             Ui.Status(_chatCounterText, _chat.ShowCharacterCounter ? _l.Format("studio.live.chat.left", _l.Number(_chat.RemainingCharacters)) : null);
-            Ui.Status(_composerErrorText, _chat.ComposerErrorKey is { } cek ? _l[cek] : null);
+            _composerErrorText.Show(_chat.ComposerErrorKey is { } cek ? _l[cek] : null, error: true);
         }
 
         if (_chat.CanManageSettings)
@@ -1109,7 +1187,7 @@ internal sealed partial class LivePage
         }
     }
 
-    private void CopyPublicText(string value)
+    private bool CopyPublicText(string value)
     {
         try
         {
@@ -1121,13 +1199,17 @@ internal sealed partial class LivePage
                 _pendingSecretText = null;
                 _pendingSecretToken = 0;
             }
+
+            return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            Log.For("live").Warn($"The clipboard refused: {ex.HResult:X8}");
+            return false;
         }
     }
 
-    private void CopySecretText(string value)
+    private bool CopySecretText(string value)
     {
         var token = (ulong)Interlocked.Increment(ref _nextSecretToken);
         var byteCount = checked(((nuint)value.Length + 1) * sizeof(char));
@@ -1140,7 +1222,7 @@ internal sealed partial class LivePage
                 {
                     if (!EmptyClipboard())
                     {
-                        return;
+                        return false;
                     }
 
                     lock (_clipboardGate)
@@ -1159,7 +1241,7 @@ internal sealed partial class LivePage
                     if (hText == IntPtr.Zero)
                     {
                         _ = EmptyClipboard();
-                        return;
+                        return false;
                     }
 
                     var ptr = GlobalLock(hText);
@@ -1167,7 +1249,7 @@ internal sealed partial class LivePage
                     {
                         _ = GlobalFree(hText);
                         _ = EmptyClipboard();
-                        return;
+                        return false;
                     }
 
                     try
@@ -1184,7 +1266,7 @@ internal sealed partial class LivePage
                     {
                         _ = GlobalFree(hText);
                         _ = EmptyClipboard();
-                        return;
+                        return false;
                     }
 
                     // Captured while OpenClipboard is still held so another copy cannot interleave before recording ownership.
@@ -1194,7 +1276,7 @@ internal sealed partial class LivePage
                         _pendingSecretToken = tokenSaved ? token : 0;
                     }
 
-                    return;
+                    return true;
                 }
                 finally
                 {
@@ -1202,14 +1284,14 @@ internal sealed partial class LivePage
                 }
             }
 
-            if (Environment.TickCount64 >= deadline) return;
+            if (Environment.TickCount64 >= deadline) return false;
             Thread.Sleep(10);
         }
     }
 
-    private bool ClearOwnedSecret(string secret) => TryClearOwnedSecretNow();
+    private ClipboardClear ClearOwnedSecret(string secret) => TryClearOwnedSecretNow();
 
-    public bool TryClearOwnedSecretNow()
+    public ClipboardClear TryClearOwnedSecretNow()
     {
         string? expectedText;
         ulong expectedToken;
@@ -1221,7 +1303,7 @@ internal sealed partial class LivePage
 
         if (string.IsNullOrEmpty(expectedText))
         {
-            return true;
+            return ClipboardClear.NotOurs;
         }
 
         var deadline = Environment.TickCount64 + 200;
@@ -1237,12 +1319,12 @@ internal sealed partial class LivePage
                     {
                         // Content is no longer ours; drop pending record without erasing the current owner's clipboard.
                         DropPendingSecret(expectedText, expectedToken);
-                        return true;
+                        return ClipboardClear.NotOurs;
                     }
 
                     if (!TryReadClipboardUnicodeText(out var currentText))
                     {
-                        return false;
+                        return ClipboardClear.Busy;
                     }
 
                     var tokenMatches = true;
@@ -1250,7 +1332,7 @@ internal sealed partial class LivePage
                     {
                         if (!TryReadClipboardUInt64(_cfStudioSecretToken, out var currentToken))
                         {
-                            return false;
+                            return ClipboardClear.Busy;
                         }
 
                         tokenMatches = currentToken == expectedToken;
@@ -1259,17 +1341,17 @@ internal sealed partial class LivePage
                     if (!tokenMatches || !string.Equals(currentText, expectedText, StringComparison.Ordinal))
                     {
                         DropPendingSecret(expectedText, expectedToken);
-                        return true;
+                        return ClipboardClear.NotOurs;
                     }
 
                     if (!EmptyClipboard())
                     {
                         // Keep pending record intact so Tick() or awaited shutdown retries.
-                        return false;
+                        return ClipboardClear.Busy;
                     }
 
                     DropPendingSecret(expectedText, expectedToken);
-                    return true;
+                    return ClipboardClear.Cleared;
                 }
                 finally
                 {
@@ -1279,7 +1361,7 @@ internal sealed partial class LivePage
 
             if (Environment.TickCount64 >= deadline)
             {
-                return false;
+                return ClipboardClear.Busy;
             }
 
             Thread.Sleep(10);

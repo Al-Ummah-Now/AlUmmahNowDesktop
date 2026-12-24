@@ -19,7 +19,7 @@ internal sealed partial class LivePage
     /// <summary>CI: the camera page ends where the page does, also in the smallest window.</summary>
     public bool DeviceFits => _deviceFits();
 
-    private void BuildDevice(StackPanel encoder, WindowsLiveSource? source, Func<XamlRoot?> root)
+    private void BuildDevice(WindowsLiveSource? source, Func<XamlRoot?> root)
     {
         var vm = _vm;
         var l = _l;
@@ -42,10 +42,8 @@ internal sealed partial class LivePage
             grid.Children.Add(element);
         }
         static StackPanel Column(double spacing = 12) => new() { Spacing = spacing };
-        var choose = Ui.Row();
-        choose.Children.Add(Ui.Button(l.Join(l["studio.live.goLive"], T("this")), vm.PreviewDeviceAsync, true, T("this")));
-        choose.Children.Add(Ui.Button(T("encoder"), () => _titleBox.Focus(FocusState.Programmatic), name: T("encoder")));
-        Root.Children.Add(choose);
+        var from = SourceChoice("LiveSource", () => vm.ChooseSourceAsync(true), () => vm.ChooseSourceAsync(false));
+        Root.Children.Add(from.Root);
         var columns = Columns(1, 0);
         columns.ColumnSpacing = 18;
         // Three tenths of the page, and room for the buttons in a narrow window. A star column with a minimum width does
@@ -64,6 +62,14 @@ internal sealed partial class LivePage
         left.Children.Add(overlay);
         var picture = Name(new Image { Stretch = Stretch.Uniform, FlowDirection = FlowDirection.LeftToRight }, T("camera"));
         overlay.Children.Add(picture);
+        var off = new StackPanel { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(16) };
+        var offText = Ui.Text(T("off"));
+        offText.Foreground = white;
+        offText.TextAlignment = TextAlignment.Center;
+        var turnOn = Ui.Button(T("turnOn"), vm.PreviewDeviceAsync, true, T("turnOn"), "LiveTurnOnCamera");
+        turnOn.HorizontalAlignment = HorizontalAlignment.Center;
+        off.Children.Add(offText); off.Children.Add(turnOn);
+        overlay.Children.Add(off);
         var badges = Ui.Row();
         badges.Margin = new Thickness(12);
         badges.VerticalAlignment = VerticalAlignment.Top;
@@ -77,8 +83,8 @@ internal sealed partial class LivePage
         audience.Children.Add(viewers);
         foreach (var content in new FrameworkElement[] { badge, audience })
             badges.Children.Add(new Border { CornerRadius = new CornerRadius(20), Background = night, Child = content, Padding = new Thickness(12, 5, 12, 5) });
-        var notice = Ui.Text("");
-        left.Children.Add(notice);
+        var notice = new LiveLine(() => vm.IsTabSelected);
+        left.Children.Add(notice.Text);
         var settings = Ui.Row();
         foreach (var (label, uri) in new[] { ("cameraSettings", "ms-settings:privacy-webcam"), ("micSettings", "ms-settings:privacy-microphone") })
             settings.Children.Add(Name(new HyperlinkButton { Content = T(label), NavigateUri = new Uri(uri) }, T(label)));
@@ -118,9 +124,11 @@ internal sealed partial class LivePage
             {
                 try
                 {
-                    if (!vm.DeviceOpen || vm.DeviceEnded) return;
-                    picture.Source = bitmap;
+                    // A picture that was on its way when the person left does not bring the camera's page back
+                    if (!vm.ShowsPicture) return;
                     await bitmap.SetBitmapAsync(image);
+                    if (!vm.ShowsPicture) return;
+                    picture.Source = bitmap;
                     meter.Value = Interlocked.Exchange(ref peak, 0);
                 }
                 finally { image.Dispose(); Interlocked.Exchange(ref pending, 0); }
@@ -146,7 +154,8 @@ internal sealed partial class LivePage
         end.Background = red; end.Foreground = white; end.HorizontalAlignment = HorizontalAlignment.Right;
         Add(controls, 0, mute); Add(controls, 1, flip); Add(controls, 2, end);
         left.Children.Add(controls);
-        var retry = Ui.Button(T("retry"), () => vm.RetryEnd ? vm.EndDeviceAsync() : vm.PreviewDeviceAsync(), true, T("retry"));
+        Button Retry() => Ui.Button(T("retry"), () => vm.RetryEnd ? vm.EndDeviceAsync() : vm.PreviewDeviceAsync(), true, T("retry"));
+        var retry = Retry();
         left.Children.Add(retry);
 
         var side = Column();
@@ -156,14 +165,8 @@ internal sealed partial class LivePage
         var setup = Column();
         var setupCard = LanternGlass.Card(setup);
         side.Children.Add(setupCard);
-        var tabs = Columns(1, 1);
-        tabs.ColumnSpacing = 2;
-        var current = Name(new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton { Content = T("this"), IsChecked = true }, T("this"));
-        current.Click += (_, _) => current.IsChecked = true;
-        var obs = Ui.Button(T("obs"), vm.LeaveDeviceAsync, name: T("encoder"));
-        current.HorizontalAlignment = obs.HorizontalAlignment = HorizontalAlignment.Stretch;
-        Add(tabs, 0, current); Add(tabs, 1, obs);
-        setup.Children.Add(tabs);
+        var back = Ui.Button(T("backToStream"), () => vm.ChooseSourceAsync(false), name: T("backToStream"), id: "LiveBackToStream");
+        setup.Children.Add(back);
         var fields = Column();
         setup.Children.Add(fields);
         TextBox Field(string label, Action<string> change)
@@ -176,6 +179,13 @@ internal sealed partial class LivePage
         fields.Children.Add(title);
         var problem = Ui.TitleProblem(l, "");
         fields.Children.Add(problem);
+        LiveLine Beside(StackPanel box)
+        {
+            var line = new LiveLine(() => vm.IsTabSelected);
+            box.Children.Add(line.Text);
+            return line;
+        }
+        var titleLine = Beside(fields);
         var who = Picker(T("who"), i => vm.DraftIsPrivate = i == 1, [T("public"), T("private")]);
         fields.Children.Add(who);
         var chatRow = Columns(1, 0);
@@ -189,20 +199,29 @@ internal sealed partial class LivePage
         var header = Column(2);
         header.Margin = new Thickness(0, 10, 0, 10);
         header.Children.Add(Ui.Text(T("more"))); header.Children.Add(Ui.Text(T("details"), true));
-        fields.Children.Add(Name(new Expander { Header = header, Content = extras, HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch }, T("more")));
+        var more = Name(new Expander { Header = header, Content = extras, HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch }, T("more"));
+        fields.Children.Add(more);
         var description = Field(l["studio.live.description"], s => vm.DraftDescription = s);
         description.MaxLength = StudioLiveStream.MaxDescriptionChars;
         extras.Children.Add(description);
         var start = new LiveStartField(l, () => vm.Now, true, "LiveDeviceStart", () => vm.DraftStart, v => vm.DraftStart = v);
         extras.Children.Add(start.Root);
+        var startLine = Beside(extras);
         var slow = Picker(l["studio.live.chat.slowMode"], i => vm.SetDraftChat(c => c.SlowModeSeconds = SlowModes[i]),
             SlowModes.Select(sec => sec == 0 ? l["studio.live.chat.slowModeOff"] : l.Plural("studio.live.chat.slowModeEvery", sec)).ToArray());
         extras.Children.Add(slow);
         var go = Ui.Button(l["studio.live.goLive"], vm.StartDeviceAsync, true, l["studio.live.goLive"]);
         go.HorizontalAlignment = HorizontalAlignment.Stretch;
         go.Height = 44;
+        AutomationProperties.SetAutomationId(go, "LiveDeviceGoLive");
+        AutomationProperties.SetAutomationId(title, "LiveDeviceTitle");
         setup.Children.Add(go);
+        var needs = Ui.Text("", true);
+        setup.Children.Add(needs);
+        var goLine = Beside(setup);
+        var goRetry = Retry();
+        setup.Children.Add(goRetry);
 
         var discussion = Column();
         var chatCard = LanternGlass.Card(discussion);
@@ -243,14 +262,23 @@ internal sealed partial class LivePage
         void RenderDevice()
         {
             if (syncing) return;
-            choose.Visibility = Shown(vm.HasDevice && vm.ShowsStreamForm && !vm.DeviceOpen);
-            columns.Visibility = Shown(vm.DeviceOpen);
-            encoder.Visibility = Shown(!vm.DeviceOpen);
-            _kindChoice.IsHitTestVisible = !vm.DeviceOpen;
-            _kindPremiere.IsEnabled = !vm.DeviceOpen;
-            if (!vm.DeviceOpen) { picture.Source = null; meter.Value = 0; return; }
             syncing = true;
-            if (vm.SceneFrame is { } bytes && frame != bytes)
+            try { DrawDevice(); }
+            finally { syncing = false; }
+        }
+        void DrawDevice()
+        {
+            from.Root.Visibility = Shown(vm.ShowsSourceChoice);
+            from.Show(vm.DeviceShown ? 0 : 1, l[vm.SourceHelpKey]);
+            columns.Visibility = Shown(vm.DeviceShown);
+            if (!vm.DeviceShown || vm.CameraOff) { frame = null; picture.Source = null; meter.Value = 0; }
+            if (!vm.DeviceShown) return;
+            off.Visibility = Shown(vm.CameraOff);
+            offText.Text = T(vm.CameraStarting ? "turningOn" : "off");
+            turnOn.Visibility = Shown(!vm.CameraStarting);
+            turnOn.IsEnabled = vm.CanTurnCameraOn;
+            back.Visibility = Shown(vm.CanGoBackToStream);
+            if (vm.SceneFrame is { } bytes && frame != bytes && !vm.CameraOff)
             {
                 frame = bytes;
                 var art = new BitmapImage();
@@ -261,20 +289,32 @@ internal sealed partial class LivePage
             var preview = vm.DeviceSetup;
             var ended = vm.DeviceEnded;
             var onAir = vm.DeviceOnAir;
-            badges.Visibility = Shown(!ended && !vm.RetryEnd);
+            badges.Visibility = Shown(!ended && !vm.RetryEnd && !vm.CameraOff);
             badge.Text = vm.DeviceBadge(l);
             ((Border)badges.Children[0]).Background = onAir ? red : night;
             badges.Children[1].Visibility = Shown(onAir);
             viewers.Text = vm.DeviceViewers(l);
-            Ui.Status(notice, vm.DeviceNotice(l));
+            var trouble = vm.DeviceNotice(l);
+            var wrong = vm.DeviceFailure != null || preview;
+            // Beside "Go live" when that is what failed, else under the picture. On air it is seen where the person looks
+            notice.Show(vm.FailedAtStart ? null : trouble, wrong, follow: !onAir);
+            goLine.Show(vm.FailedAtStart ? trouble : vm.MessageText(l, LiveSpot.Create), true, vm.FailedAtStart ? null : vm.Message(LiveSpot.Create));
+            titleLine.Show(VideoTitleText.Problem(l, vm.DeviceTitle) == null ? vm.MessageText(l, LiveSpot.Title) : null, true, vm.Message(LiveSpot.Title));
+            if (vm.Message(LiveSpot.Start) != null) more.IsExpanded = true;
+            startLine.Show(vm.MessageText(l, LiveSpot.Start), true, vm.Message(LiveSpot.Start));
+            Ui.Status(needs, vm.DeviceNeedsKey is { } need ? l[need] : null);
             settings.Visibility = Shown(vm.DeviceFailure?.Reason == LiveFailure.AccessDenied);
-            inputs.Visibility = meter.Visibility = Shown(preview);
+            inputs.Visibility = meter.Visibility = Shown(preview && !vm.CameraOff && vm.Cameras.Count > 0);
             if (devices != vm.Cameras)
             {
                 devices = vm.Cameras;
                 cameras.ItemsSource = devices.Select(d => d.Name).ToArray();
                 mics.ItemsSource = vm.Microphones.Select(d => d.Name).ToArray();
-                if (devices.Count > 0) cameras.SelectedIndex = mics.SelectedIndex = 0;
+            }
+            if (devices.Count > 0)
+            {
+                cameras.SelectedIndex = Math.Max(0, vm.Cameras.ToList().FindIndex(d => d.Id == vm.Inputs.Camera));
+                mics.SelectedIndex = Math.Max(0, vm.Microphones.ToList().FindIndex(d => d.Id == vm.Inputs.Microphone));
             }
             metrics.Visibility = Shown(onAir || ended);
             values[0].Text = vm.DeviceTime(l); values[1].Text = vm.DeviceViewers(l);
@@ -287,7 +327,8 @@ internal sealed partial class LivePage
             end.IsEnabled = vm.CanRequestEnd;
             mute.Content = T(vm.Muted ? "unmute" : "mute"); Name(mute, (string)mute.Content);
             flip.IsEnabled = vm.Cameras.Count > 1 || frame != null;
-            retry.Visibility = Shown(vm.DeviceFailure != null);
+            retry.Visibility = Shown(vm.DeviceFailure != null && !vm.FailedAtStart);
+            goRetry.Visibility = Shown(vm.FailedAtStart);
             retry.IsEnabled = !vm.RetryEnd || vm.CanRequestEnd;
             setupCard.Visibility = Shown(preview);
             foreach (var field in fields.Children.OfType<Control>()) field.IsEnabled = !vm.DeviceCreated;
@@ -326,7 +367,6 @@ internal sealed partial class LivePage
             var ready = vm.RecordingReady;
             status.Text = ready ? l["studio.live.health.recordingReady"] : T("preparing");
             explanation.Visibility = Shown(!ready); watch.IsEnabled = ready;
-            syncing = false;
         }
         vm.DeviceChanged += RenderDevice;
         vm.PropertyChanged += (_, _) => RenderDevice();

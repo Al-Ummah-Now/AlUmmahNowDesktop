@@ -68,21 +68,34 @@ public sealed class WindowsLiveSource : ILiveSource
         try
         {
             await capture.InitializeAsync(settings);
+            Check(capture);
             if (Preview != null) await StartPreviewAsync(capture);
-            if (output == null && MicrophonePeak != null && inputs.Microphone != null)
-                await StartMeterAsync(inputs.Microphone);
+            if (capture == Capture && output == null && MicrophonePeak != null && inputs.Microphone != null)
+                await StartMeterAsync(capture, inputs.Microphone);
         }
-        catch (Exception ex) when (ex is not LiveException) { throw CaptureError((uint)ex.HResult); }
+        catch (Exception ex) when (ex is not (LiveException or OperationCanceledException)) { throw CaptureError((uint)ex.HResult); }
+        Check(capture);
         if (output == null) return;
         fragments = new FragmentStream(output, cutAtKeyFrames: true);
         sink = fragments.AsRandomAccessStream();
-        recording = await capture.PrepareLowLagRecordToStreamAsync(Profile(bitrate), sink);
+        var record = await capture.PrepareLowLagRecordToStreamAsync(Profile(bitrate), sink);
+        Check(capture);
+        recording = record;
         // The profile asks for it too: some cameras' own encoders refuse this call
         try { capture.SetEncoderProperty(MediaStreamType.VideoRecord, Gop, KeyFrameEvery); }
         catch (Exception ex) { Log.For("live").Warn($"Key frame spacing refused: {ex.HResult:X8}"); }
         recordingSince = Stopwatch.GetTimestamp();
         Mute(muted);
-        await recording.StartAsync();
+        await record.StartAsync();
+    }
+
+    /// <summary>The page left while the camera was still starting: whoever stopped it has let go of this one already.</summary>
+    private void Check(MediaCapture capture)
+    {
+        if (capture == Capture) return;
+        try { capture.Dispose(); }
+        catch (Exception ex) { Log.For("live").Warn($"Camera close failed: {ex.HResult:X8}"); }
+        throw new OperationCanceledException();
     }
 
     private static LiveException CaptureError(uint code) => new(code switch
@@ -97,10 +110,13 @@ public sealed class WindowsLiveSource : ILiveSource
         var color = capture.FrameSources.Values.Where(s => s.Info.SourceKind == MediaFrameSourceKind.Color)
             .OrderByDescending(s => s.Info.MediaStreamType == MediaStreamType.VideoPreview).FirstOrDefault()
             ?? throw new LiveException(LiveFailure.NoCamera);
-        reader = await capture.CreateFrameReaderAsync(color, MediaEncodingSubtypes.Bgra8);
-        reader.AcquisitionMode = MediaFrameReaderAcquisitionMode.Realtime;
-        reader.FrameArrived += Frame;
-        var status = await reader.StartAsync();
+        var frames = await capture.CreateFrameReaderAsync(color, MediaEncodingSubtypes.Bgra8);
+        if (capture != Capture) { frames.Dispose(); return; }
+        reader = frames;
+        frames.AcquisitionMode = MediaFrameReaderAcquisitionMode.Realtime;
+        frames.FrameArrived += Frame;
+        var status = await frames.StartAsync();
+        if (capture != Capture) return;
         if (status != MediaFrameReaderStartStatus.Success)
             throw new LiveException(status == MediaFrameReaderStartStatus.DeviceNotAvailable ? LiveFailure.DeviceBusy : LiveFailure.Capture);
     }
@@ -115,18 +131,22 @@ public sealed class WindowsLiveSource : ILiveSource
             show(SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied));
     }
 
-    private async Task StartMeterAsync(string id)
+    private async Task StartMeterAsync(MediaCapture capture, string id)
     {
         var result = await AudioGraph.CreateAsync(new AudioGraphSettings(AudioRenderCategory.Media));
-        meter = result.Graph ?? throw new LiveException(LiveFailure.Capture);
+        var graph = result.Graph ?? throw new LiveException(LiveFailure.Capture);
+        if (capture != Capture) { graph.Dispose(); return; }
+        meter = graph;
         var device = await DeviceInformation.CreateFromIdAsync(id);
-        var input = await meter.CreateDeviceInputNodeAsync(MediaCategory.Media, meter.EncodingProperties, device);
+        if (capture != Capture) return;
+        var input = await graph.CreateDeviceInputNodeAsync(MediaCategory.Media, graph.EncodingProperties, device);
+        if (capture != Capture) return; // The graph was closed with everything on it
         if (input.DeviceInputNode == null) throw new LiveException(input.Status == AudioDeviceNodeCreationStatus.AccessDenied
             ? LiveFailure.AccessDenied : LiveFailure.DeviceBusy);
-        meterOutput = meter.CreateFrameOutputNode();
+        meterOutput = graph.CreateFrameOutputNode();
         input.DeviceInputNode.AddOutgoingConnection(meterOutput);
-        meter.QuantumStarted += Measure;
-        meter.Start();
+        graph.QuantumStarted += Measure;
+        graph.Start();
     }
 
     private void Measure(AudioGraph graph, object args)
@@ -161,44 +181,44 @@ public sealed class WindowsLiveSource : ILiveSource
         if (capture == Capture) completion.TrySetException(CaptureError(args.Code));
     }
 
+    /// <summary>
+    /// Lets go of everything at once, then closes each part on its own: one that hangs or fails keeps neither the camera
+    /// nor the others open. Works while a start is still on its way.
+    /// </summary>
     public async Task StopAsync()
     {
         if (Capture is not { } capture) return;
         Capture = null;
         capture.Failed -= Failed;
-        if (meter != null)
+        var (sound, frames, record, cut, stream) = (meter, reader, recording, fragments, sink);
+        (meter, meterOutput, reader, recording, fragments, sink) = (null, null, null, null, null, null);
+        if (sound != null)
         {
-            meter.QuantumStarted -= Measure;
-            meter.Stop();
-            meter.Dispose();
-            meter = null;
-            meterOutput = null;
+            sound.QuantumStarted -= Measure;
+            await PartAsync("meter", () => { sound.Stop(); sound.Dispose(); return Task.CompletedTask; });
         }
-        if (reader != null)
+
+        if (record != null)
         {
-            reader.FrameArrived -= Frame;
-            try { await reader.StopAsync(); }
-            catch (Exception ex) { Log.For("live").Warn($"Preview stop failed: {ex.HResult}"); }
-            reader.Dispose();
-            reader = null;
+            await PartAsync("recording", async () => { await record.StopAsync(); await record.FinishAsync(); });
+            await PartAsync("last piece", () => { cut?.Complete(); return Task.CompletedTask; });
         }
-        try
+
+        if (frames != null)
         {
-            if (recording != null)
-            {
-                await recording.StopAsync();
-                await recording.FinishAsync();
-            }
-            fragments?.Complete();
+            frames.FrameArrived -= Frame;
+            await PartAsync("preview", async () => { await frames.StopAsync(); frames.Dispose(); });
         }
-        finally
-        {
-            recording = null;
-            capture.Dispose();
-            sink?.Dispose();
-            fragments?.Dispose();
-            fragments = null;
-            sink = null;
-        }
+
+        await PartAsync("camera", () => { capture.Dispose(); return Task.CompletedTask; });
+        stream?.Dispose();
+        cut?.Dispose();
+    }
+
+    /// <summary>One part's close, away from the page's thread and with a limit.</summary>
+    private static async Task PartAsync(string part, Func<Task> close)
+    {
+        try { await Task.Run(close).WaitAsync(TimeSpan.FromSeconds(3)); }
+        catch (Exception ex) { Log.For("live").Warn($"Closing the {part} failed: {ex.GetType().Name} {ex.HResult:X8}"); }
     }
 }

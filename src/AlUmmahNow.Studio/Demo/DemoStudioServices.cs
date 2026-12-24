@@ -187,6 +187,15 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
         };
     }
 
+    /// <summary>As the server gives them today: HTTPS only, so no server and key for an encoder's own settings.</summary>
+    private static StudioLiveIngest MakeHttpsDemoIngest(string key) => new()
+    {
+        Protocol = StudioLiveProtocol.HttpsHls,
+        Url = "https://live-ingest.alummahnow.example/ingest/demo",
+        StreamKey = key,
+        FfmpegExample = "ffmpeg -re -i INPUT -c:v libx264 -c:a aac -f hls -method PUT https://live-ingest.alummahnow.example/ingest/demo/" + key + "/%v/index.m3u8",
+    };
+
     private static StudioLiveIngest MakeDemoIngest(string key) => new()
     {
         Protocol = StudioLiveProtocol.Rtmp,
@@ -476,7 +485,7 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
             };
             if (request.Chat is { } chat) Apply(stream, chat);
             _liveStreams.Insert(0, stream);
-            _liveIngests[id] = MakeDemoIngest("aun_live_" + Guid.NewGuid().ToString("N").Substring(0, 16));
+            _liveIngests[id] = MakeHttpsDemoIngest("aun_live_" + Guid.NewGuid().ToString("N").Substring(0, 16));
             return Task.FromResult(stream);
         }
     }

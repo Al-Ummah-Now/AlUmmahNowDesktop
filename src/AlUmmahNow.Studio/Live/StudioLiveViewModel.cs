@@ -1213,14 +1213,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         try
         {
             var made = ObsProfileExport.WriteProfile(folder!, ingest, channelName, stream.Title);
-            List<LiveMessage> steps =
-            [
-                inObs ? Step("studio.live.obs.stepProfile", made.ProfileName) : Step("studio.live.obs.stepImport", made.DirectoryPath),
-                Step("studio.live.obs.stepGoLive"),
-                Step(ingest.Protocol == StudioLiveProtocol.HttpsHls ? "studio.live.obs.stepRecord" : "studio.live.obs.stepStream"),
-            ];
-            if (!made.IsPrivate) steps.Insert(0, Step("studio.live.obs.notPrivate"));
-            Tell(LiveSpot.ObsExport, Step("studio.live.obs.exported", made.ProfileName) with { Then = steps });
+            Tell(LiveSpot.ObsExport, ExportedMessage(made, inObs, ingest.Protocol));
             Logger.Info("exported OBS profile");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -1228,6 +1221,19 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             Logger.Warn("OBS profile export failed", ex);
             Tell(LiveSpot.ObsExport, WriteProblem(ex, folder!));
         }
+    }
+
+    /// <summary>What was made, and what to do next in OBS and here.</summary>
+    private static LiveMessage ExportedMessage(ObsExported made, bool inObs, StudioLiveProtocol protocol)
+    {
+        List<LiveMessage> steps =
+        [
+            inObs ? Step("studio.live.obs.stepProfile", made.ProfileName) : Step("studio.live.obs.stepImport", made.DirectoryPath),
+            Step("studio.live.obs.stepGoLive"),
+            Step(protocol == StudioLiveProtocol.HttpsHls ? "studio.live.obs.stepRecord" : "studio.live.obs.stepStream"),
+        ];
+        if (!made.IsPrivate) steps.Insert(0, Step("studio.live.obs.notPrivate"));
+        return Step("studio.live.obs.exported", made.ProfileName) with { Then = steps };
 
         static LiveMessage Step(string key, params object[] args) => new(key, false, args);
     }
