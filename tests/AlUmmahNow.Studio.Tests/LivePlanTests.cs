@@ -30,6 +30,9 @@ public sealed class LivePlanTests
         return (vm, live, shell);
     }
 
+    private static void AssertQuiet(StudioLiveViewModel vm) =>
+        Assert.All(Enum.GetValues<LiveSpot>(), spot => Assert.Null(vm.Message(spot)));
+
     [Fact]
     public void OffersFollowTheFeatures()
     {
@@ -112,13 +115,13 @@ public sealed class LivePlanTests
         vm.DraftTitle = "Dawn lesson";
         vm.DraftStart = Now.AddMinutes(-5);
         await vm.CreateStreamAsync();
-        Assert.Equal("studio.live.timeTooSoon", vm.ErrorKey);
+        Assert.Equal("studio.live.timeTooSoon", vm.Message(LiveSpot.Start)?.Key);
 
         vm.DraftStart = Now.AddDays(2);
         vm.DraftEventType = "taraweeh";
         vm.SetDraftChat(c => c.SubscribersOnly = true);
         await vm.CreateStreamAsync();
-        Assert.Null(vm.ErrorKey);
+        AssertQuiet(vm);
         var made = vm.SelectedStream!;
         Assert.Equal(("Dawn lesson", "taraweeh", Now.AddDays(2)), (made.Title, made.EventType, made.ScheduledStartTime!.Value));
         Assert.True(made.SubscribersOnly);
@@ -136,7 +139,7 @@ public sealed class LivePlanTests
         vm.DraftStart = Now.AddMinutes(-5);
         vm.DraftEventType = "jumuah";
         await vm.CreateStreamAsync();
-        Assert.Null(vm.ErrorKey);
+        AssertQuiet(vm);
         Assert.Null(vm.SelectedStream!.ScheduledStartTime);
         Assert.Null(vm.SelectedStream.EventType);
     }
@@ -149,7 +152,7 @@ public sealed class LivePlanTests
         Assert.True(vm.ShowsPremiereForm);
         Assert.False(vm.ShowsStreamForm);
         await vm.SchedulePremiereAsync();
-        Assert.Equal("studio.live.videoRequired", vm.PremiereErrorKey);
+        Assert.Equal("studio.live.videoRequired", vm.Message(LiveSpot.PremiereVideo)?.Key);
 
         await vm.FindPremiereVideosAsync("");
         Assert.NotEmpty(vm.PremiereCandidates);
@@ -159,15 +162,16 @@ public sealed class LivePlanTests
         var chosen = vm.PremiereTitle;
         vm.PremiereTitle = new string('x', VideoTitle.Max + 1);
         await vm.SchedulePremiereAsync();
-        Assert.Equal(AlUmmahNow.Studio.Videos.VideoTitleText.TooLongKey, vm.PremiereErrorKey);
+        Assert.Equal(AlUmmahNow.Studio.Videos.VideoTitleText.TooLongKey, vm.Message(LiveSpot.PremiereTitle)?.Key);
         vm.PremiereTitle = chosen;
         await vm.SchedulePremiereAsync();
-        Assert.Equal("studio.live.timeRequired", vm.PremiereErrorKey);
+        Assert.Null(vm.Message(LiveSpot.PremiereTitle));
+        Assert.Equal("studio.live.timeRequired", vm.Message(LiveSpot.PremiereStart)?.Key);
 
         vm.DraftStart = Now.AddDays(1);
         vm.DraftEventType = "conference";
         await vm.SchedulePremiereAsync();
-        Assert.Null(vm.PremiereErrorKey);
+        AssertQuiet(vm);
         Assert.True(vm.SelectedIsPremiere);
         Assert.Equal("conference", vm.SelectedStream!.EventType);
         Assert.Null(vm.PremiereVideo);
@@ -216,7 +220,8 @@ public sealed class LivePlanTests
         // A start that is refused says so, and the chat's settings are stored all the same
         vm.SettingsStart = Now.AddHours(-1);
         await vm.SaveAsync();
-        Assert.Equal(("studio.live.timeTooSoon", true), vm.SaveNotice);
+        Assert.Equal("studio.live.timeTooSoon", vm.Message(LiveSpot.SettingsStart)?.Key);
+        Assert.Null(vm.SaveNotice.Key);
         Assert.Equal(0, vm.Chat.SavedSettings.SlowModeSeconds);
     }
 
@@ -229,9 +234,10 @@ public sealed class LivePlanTests
         Assert.Equal("jumuah", vm.SettingsEventType);
         vm.SettingsStart = Now.AddHours(-1);
         await vm.SaveSettingsAsync();
-        Assert.Equal(("studio.live.timeTooSoon", true), (vm.SettingsNoticeKey, vm.SettingsNoticeIsError));
+        Assert.Equal("studio.live.timeTooSoon", vm.Message(LiveSpot.SettingsStart)?.Key);
 
         vm.SettingsStart = Now.AddDays(3);
+        AssertQuiet(vm);
         vm.SettingsEventType = null;
         await vm.SaveSettingsAsync();
         Assert.Equal(("studio.live.saved", false), (vm.SettingsNoticeKey, vm.SettingsNoticeIsError));

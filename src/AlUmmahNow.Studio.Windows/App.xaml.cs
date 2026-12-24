@@ -373,14 +373,14 @@ public sealed partial class App : Application
 
         Task<string?> PickSaveAsync(string suggestedName) => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggestedName), "CSV", ".csv");
 
-        async Task<string?> PickSaveAsAsync(string suggestedName, string typeLabel, string extension)
+        Task<string?> PickSaveAsAsync(string suggestedName, string typeLabel, string extension) => SavePick.RunAsync(async () =>
         {
             var picker = new global::Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = suggestedName };
             picker.FileTypeChoices.Add(typeLabel, new List<string> { extension });
             WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window.Window));
             var file = await picker.PickSaveFileAsync();
             return file?.Path;
-        }
+        });
 
         // A thumbnail of the uploader's own (the view-model checks its type, size and shape)
         Task<string?> PickImageAsync() => PickFileAsync(new[] { ".jpg", ".jpeg", ".png", ".webp" });

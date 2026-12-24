@@ -1,0 +1,102 @@
+using AlUmmahNow.App.I18n;
+using AlUmmahNow.Studio.Videos;
+
+namespace AlUmmahNow.Studio.Live;
+
+/// <summary>Where on the Live page a message belongs: beside the field, button or list that caused it.</summary>
+public enum LiveSpot
+{
+    /// <summary>The channel's streams did not load.</summary>
+    List,
+    /// <summary>The next page of streams did not load: beside "Load more".</summary>
+    More,
+    /// <summary>One stream's row, or the place in the list where it was.</summary>
+    Row,
+    Title,
+    Start,
+    /// <summary>The button that creates a stream or takes it on air from this device.</summary>
+    Create,
+    PremiereVideo,
+    PremiereTitle,
+    PremiereStart,
+    Premiere,
+    /// <summary>"Go live" and "End stream" of the open stream.</summary>
+    Control,
+    SettingsStart,
+    StreamKey,
+    Ffmpeg,
+    ObsExport,
+    ObsService,
+}
+
+/// <param name="StreamId">The stream a <see cref="LiveSpot.Row"/> message is about.</param>
+/// <param name="Index">Where its row is, or was.</param>
+public sealed record LiveMessage(string Key, bool IsError, IReadOnlyList<object> Args, string? StreamId = null, int Index = -1)
+{
+    /// <summary>Lines that follow, such as what to do next.</summary>
+    public IReadOnlyList<LiveMessage> Then { get; init; } = [];
+}
+
+/// <summary>How clearing a copied secret went.</summary>
+public enum ClipboardClear
+{
+    Cleared,
+    /// <summary>Something else was copied since: there is nothing of ours to clear.</summary>
+    NotOurs,
+    /// <summary>Another app holds the clipboard: try again.</summary>
+    Busy,
+}
+
+/// <summary>The page's messages, each beside what caused it. Nothing is written at the top of the page.</summary>
+public sealed partial class StudioLiveViewModel
+{
+    private static readonly LiveSpot[] FormSpots =
+        [LiveSpot.Title, LiveSpot.Start, LiveSpot.Create, LiveSpot.PremiereVideo, LiveSpot.PremiereTitle, LiveSpot.PremiereStart, LiveSpot.Premiere];
+
+    private static readonly LiveSpot[] StreamSpots =
+        [LiveSpot.Control, LiveSpot.SettingsStart, LiveSpot.StreamKey, LiveSpot.Ffmpeg, LiveSpot.ObsExport, LiveSpot.ObsService];
+
+    private readonly Dictionary<LiveSpot, LiveMessage> messages = [];
+
+    public LiveMessage? Message(LiveSpot spot) => messages.GetValueOrDefault(spot);
+
+    public string? MessageText(Localizer l, LiveSpot spot)
+    {
+        return Message(spot) is { } said ? string.Join("\n", said.Then.Prepend(said).Select(Line)) : null;
+
+        // Names and folders keep their own direction inside an Arabic sentence
+        string Line(LiveMessage m) => m.Args.Count == 0 ? VideoTitleText.Show(l, m.Key) : l.Format(m.Key, m.Args.ToArray());
+    }
+
+    private void Tell(LiveSpot spot, string key, bool error = true, params object[] args) => Tell(spot, new(key, error, args));
+
+    private void Tell(LiveSpot spot, LiveMessage message)
+    {
+        messages[spot] = message;
+        OnPropertyChanged(nameof(Message));
+    }
+
+    /// <summary>The person tries again, edits the field or moves on: what was said there no longer holds.</summary>
+    private void Forget(params LiveSpot[] spots)
+    {
+        var any = false;
+        foreach (var spot in spots) any |= messages.Remove(spot);
+        if (any) OnPropertyChanged(nameof(Message));
+    }
+
+    private static LiveSpot SpotOf(string key, LiveSpot title, LiveSpot otherwise) => key == VideoTitleText.TooLongKey ? title : otherwise;
+
+    partial void OnDraftTitleChanged(string value) => Forget(LiveSpot.Title);
+
+    partial void OnDraftStartChanged(DateTimeOffset? value) => Forget(LiveSpot.Start, LiveSpot.PremiereStart);
+
+    partial void OnPremiereTitleChanged(string value) => Forget(LiveSpot.PremiereTitle);
+
+    partial void OnSettingsStartChanged(DateTimeOffset? value)
+    {
+        Forget(LiveSpot.SettingsStart);
+        SettingsNoticeKey = null;
+    }
+
+    partial void OnSettingsEventTypeChanged(string? value) => SettingsNoticeKey = null;
+}
