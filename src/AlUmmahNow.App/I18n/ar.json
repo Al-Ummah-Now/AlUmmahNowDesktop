@@ -2567,6 +2567,7 @@
   "studio.team.error.invite_not_found": "هذه الدعوة لم تعد متاحة.",
   "studio.team.error.invalid_email": "أدخل بريدًا إلكترونيًا صحيحًا أو اسم مستخدم.",
   "studio.team.error.loadFailed": "تعذّر تحميل الفريق. يُرجى المحاولة مرة أخرى.",
+  "studio.team.error.activityLoadFailed": "تعذّر تحميل النشاط. حاول مرة أخرى.",
   "studio.team.error.generic": "حدث خطأ ما. يُرجى المحاولة مرة أخرى.",
   "studio.uploadDefaults.body": "أنشئ قوالب لتوفير الوقت عند رفع المرئيات. يمكنك استخدام المتغيرات لتعبئة البيانات تلقائيًا.",
   "studio.uploadDefaults.create": "إنشاء قالب جديد",

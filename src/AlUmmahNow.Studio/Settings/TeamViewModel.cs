@@ -58,6 +58,10 @@ public sealed partial class TeamViewModel : ObservableObject
     [ObservableProperty] private string? _activityCursor;
     [ObservableProperty] private bool _activityLoading;
     [ObservableProperty] private bool _activityFailed;
+
+    /// <summary>What a failed Activity load says: the activity did not load, the team may have (web activityLoadFailed).</summary>
+    public const string ActivityFailedKey = "studio.team.error.activityLoadFailed";
+
     [ObservableProperty] private bool _activityLoaded;
 
     public TeamViewModel(StudioShellViewModel shell, IStudioChannelSettingsApi api, Func<TimeSpan, CancellationToken, Task>? delay = null)
@@ -100,9 +104,18 @@ public sealed partial class TeamViewModel : ObservableObject
     public static string NameOf(Localizer l, TeamMember member) =>
         member.IsYou ? l["studio.team.you"] : !string.IsNullOrWhiteSpace(member.DisplayName) ? member.DisplayName! : RoleName(l, member.Role);
 
-    /// <summary>Who an invitation is for: their name, the address that was typed, or "someone".</summary>
-    public static string InviteeOf(Localizer l, TeamInvite invite) =>
-        !string.IsNullOrWhiteSpace(invite.InviteeName) ? invite.InviteeName! : !string.IsNullOrWhiteSpace(invite.InviteeEmail) ? invite.InviteeEmail! : l["studio.team.someone"];
+    /// <summary>Who an invitation is for: their name, the address that was typed, or "Someone".</summary>
+    public static string InviteeOf(Localizer l, TeamInvite invite) => Invitee(invite) ?? AtStart(l["studio.team.someone"]);
+
+    /// <summary>Cancel's spoken name: "Cancel the invitation for someone".</summary>
+    public static string CancelInviteLabel(Localizer l, TeamInvite invite) =>
+        l.Format("studio.team.cancelInviteLabel", Invitee(invite) ?? l["studio.team.someone"]);
+
+    private static string? Invitee(TeamInvite invite) =>
+        !string.IsNullOrWhiteSpace(invite.InviteeName) ? invite.InviteeName : !string.IsNullOrWhiteSpace(invite.InviteeEmail) ? invite.InviteeEmail : null;
+
+    /// <summary>Our own word for an unnamed person where it starts the line; a person's name keeps its spelling.</summary>
+    private static string AtStart(string word) => word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word.Substring(1);
 
     /// <summary>"Editor, expires in 3 days" (web pendingMeta).</summary>
     public static string InviteMeta(Localizer l, TeamInvite invite, DateTimeOffset now)
@@ -115,11 +128,18 @@ public sealed partial class TeamViewModel : ObservableObject
     /// <summary>One activity row in the reader's language (web activityLine).</summary>
     public static string ActivityLine(Localizer l, TeamActivityEntry entry)
     {
-        string Person(string? id, string? name) =>
-            id == ChannelSettingsRules.DeletedUserId ? l["studio.team.deletedAccount"] : !string.IsNullOrWhiteSpace(name) ? name! : l["studio.team.someone"];
-        return l.Format("studio.team.activity." + ChannelSettingsRules.ActivityKey(entry),
-            Person(entry.ActorId, entry.ActorName),
-            Person(entry.TargetUserId, entry.TargetName),
+        var key = "studio.team.activity." + ChannelSettingsRules.ActivityKey(entry);
+        string Person(string place, string? id, string? name)
+        {
+            var deleted = id == ChannelSettingsRules.DeletedUserId;
+            if (!deleted && !string.IsNullOrWhiteSpace(name)) return name!;
+            var word = l[deleted ? "studio.team.deletedAccount" : "studio.team.someone"];
+            return l[key].StartsWith(place, StringComparison.Ordinal) ? AtStart(word) : word;
+        }
+
+        return l.Format(key,
+            Person("{0}", entry.ActorId, entry.ActorName),
+            Person("{1}", entry.TargetUserId, entry.TargetName),
             entry.NewRole is { } r ? RoleName(l, r) : "",
             entry.OldRole is { } o ? RoleName(l, o) : "");
     }

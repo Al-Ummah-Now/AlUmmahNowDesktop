@@ -264,7 +264,22 @@ public sealed class StudioChannelSettingsTests : IDisposable
         Assert.Contains("٣", TeamViewModel.InviteMeta(ar, invite, at), StringComparison.Ordinal);
         Assert.Contains("Yusuf", TeamViewModel.ActivityLine(en, changed));
         Assert.Contains("Channel moderator", TeamViewModel.ActivityLine(en, changed));
-        Assert.Contains("a deleted account", TeamViewModel.ActivityLine(en, new TeamActivityEntry { Id = "d", Action = "member_removed_account_deleted", TargetUserId = ChannelSettingsRules.DeletedUserId }));
+        Assert.Equal("A deleted account was removed because their account was deleted", TeamViewModel.ActivityLine(en, new TeamActivityEntry { Id = "d", Action = "member_removed_account_deleted", TargetUserId = ChannelSettingsRules.DeletedUserId }));
+    }
+
+    [Fact]
+    public void AnUnnamedPersonStartsALineWithACapitalAndANameKeepsItsSpelling()
+    {
+        var en = new Localizer("en");
+        var ar = new Localizer("ar");
+        var removed = new TeamActivityEntry { Id = "r", Action = "member_removed" };
+        Assert.Equal("Someone removed someone", TeamViewModel.ActivityLine(en, removed));
+        Assert.Equal("أزال شخص شخص", TeamViewModel.ActivityLine(ar, removed));
+        Assert.Equal("amina removed someone", TeamViewModel.ActivityLine(en, new TeamActivityEntry { Id = "n", Action = "member_removed", ActorName = "amina" }));
+        var invite = new TeamInvite { Id = "i", Role = ChannelRole.Editor };
+        Assert.Equal("Someone", TeamViewModel.InviteeOf(en, invite));
+        Assert.Equal("شخص", TeamViewModel.InviteeOf(ar, invite));
+        Assert.Equal("Cancel the invitation for someone", TeamViewModel.CancelInviteLabel(en, invite));
     }
 
     // View-models
@@ -500,6 +515,28 @@ public sealed class StudioChannelSettingsTests : IDisposable
         Assert.Null(s.Team.ActivityCursor);
     }
 
+    [Theory]
+    [InlineData("en", "We couldn’t load the activity. Please try again.")]
+    [InlineData("ar", "تعذّر تحميل النشاط. حاول مرة أخرى.")]
+    public async Task AFailedActivityTalksAboutTheActivityNotTheTeam(string language, string words)
+    {
+        var s = await CreateAsync();
+        s.Api.ActivityFails = true;
+        s.Team.Tab = "activity";
+        await ScreensSetup.Until(() => s.Team.ActivityFailed && !s.Team.ActivityLoading);
+        Assert.Null(s.Team.LoadErrorKey);
+        Assert.Equal(words, new Localizer(language)[TeamViewModel.ActivityFailedKey]);
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "AlUmmahNow.sln"))) root = root.Parent;
+        // Neither desktop page falls back to the team's words for it
+        foreach (var os in new[] { "Linux", "Windows" })
+        {
+            var page = File.ReadAllText(Path.Combine(root!.FullName, "src", "AlUmmahNow.Studio." + os, "StudioPermissionsPage.cs"));
+            Assert.Contains("TeamViewModel.ActivityFailedKey", page, StringComparison.Ordinal);
+            Assert.DoesNotContain("studio.team.error.loadFailed", page, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task ChangingChannelStartsAgain()
     {
@@ -698,6 +735,7 @@ internal sealed class ScriptedSettings : IStudioChannelSettingsApi
     public readonly List<(string Channel, string? NewMain)> Deletes = new();
     public readonly List<string> TeamReads = new();
     public bool ReauthOnce;
+    public bool ActivityFails;
     public int OfferAttempts;
 
     public Task<TeamState> TeamAsync(string channelId, CancellationToken cancellationToken = default)
@@ -743,7 +781,8 @@ internal sealed class ScriptedSettings : IStudioChannelSettingsApi
         await Wait();
         await _demo.RemoveMemberAsync(channelId, userId, cancellationToken);
     }
-    public Task<TeamActivityPage> ActivityAsync(string channelId, string? cursor, CancellationToken cancellationToken = default) => _demo.ActivityAsync(channelId, cursor, cancellationToken);
+    public Task<TeamActivityPage> ActivityAsync(string channelId, string? cursor, CancellationToken cancellationToken = default) =>
+        ActivityFails ? throw StudioApiException.FromServer("Down", 503, "unavailable") : _demo.ActivityAsync(channelId, cursor, cancellationToken);
     public Task<CreatorLimits> CreatorAsync(CancellationToken cancellationToken = default) => _demo.CreatorAsync(cancellationToken);
     public Task<MoveState> MoveStateAsync(string channelId, CancellationToken cancellationToken = default) => _demo.MoveStateAsync(channelId, cancellationToken);
     public Task<IReadOnlyList<MovePerson>> MoveReceiversAsync(string channelId, string query, CancellationToken cancellationToken = default) => _demo.MoveReceiversAsync(channelId, query, cancellationToken);
