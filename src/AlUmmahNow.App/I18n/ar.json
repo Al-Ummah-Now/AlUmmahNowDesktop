@@ -1467,7 +1467,7 @@
   "studio.live.obs.pickFolder": "اختر مجلدًا لملف إعدادات OBS",
   "studio.live.obs.saveFileTitle": "حفظ ملف خدمة OBS",
   "studio.live.obs.fileType": "خدمة OBS",
-  "studio.live.obs.exported": "ملف إعدادات OBS «{0}» جاهز.",
+  "studio.live.obs.exported": "ملف الإعدادات «{0}» جاهز.",
   "studio.live.obs.savedService": "حُفظ ملف خدمة OBS في {0}.",
   "studio.live.obs.failed": "تعذّرت كتابة ملف إعدادات OBS.",
   "studio.live.obs.stepProfile": "١. في OBS افتح قائمة «الملف الشخصي» (Profile) واختر «{0}». إن لم تجده فأغلق OBS وافتحه من جديد.",
