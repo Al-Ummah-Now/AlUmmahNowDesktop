@@ -91,7 +91,12 @@ internal sealed class LiveLine
             // After the layout has made room for it
             Text.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
             {
-                if (Text.IsLoaded) Text.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+                // With room around it, so that it does not lie on the window's edge
+                if (Text.IsLoaded) Text.StartBringIntoView(new BringIntoViewOptions
+                {
+                    AnimationDesired = false,
+                    TargetRect = new global::Windows.Foundation.Rect(0, -24, Text.ActualWidth, Text.ActualHeight + 48),
+                });
             });
         }
 

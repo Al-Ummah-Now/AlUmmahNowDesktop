@@ -16,6 +16,7 @@ namespace AlUmmahNow.Studio.WindowsApp;
 /// </summary>
 internal sealed class SchedulePicker
 {
+    private readonly string _label;
     private readonly Localizer _l;
     private readonly SchedulePick _pick;
     private readonly Button _field = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -33,8 +34,9 @@ internal sealed class SchedulePicker
     private readonly Flyout _flyout;
     private bool _rendering;
 
-    public SchedulePicker(Localizer l, SchedulePick pick, Action picked)
+    public SchedulePicker(Localizer l, SchedulePick pick, Action picked, string label = "studio.upload.scheduleStart")
     {
+        _label = l[label];
         _l = l;
         _pick = pick;
         var direction = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
@@ -125,7 +127,7 @@ internal sealed class SchedulePicker
         };
         _field.Flyout = _flyout;
 
-        Root.Children.Add(new TextBlock { Text = l["studio.upload.scheduleStart"], TextWrapping = TextWrapping.Wrap });
+        Root.Children.Add(new TextBlock { Text = _label, TextWrapping = TextWrapping.Wrap });
         Root.Children.Add(_field);
         Root.Children.Add(_error);
         pick.Changed += (_, _) =>
@@ -151,8 +153,8 @@ internal sealed class SchedulePicker
         _rendering = true;
         var label = _pick.Label;
         _value.Text = label;
-        AutomationProperties.SetName(_field, _l.Join(_l["studio.upload.scheduleStart"], label));
-        _error.Visibility = _errorInside.Visibility = _pick.IsTooSoon ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(_field, _l.Join(_label, label));
+        _error.Visibility = _errorInside.Visibility = _pick.SaysTooSoon ? Visibility.Visible : Visibility.Collapsed;
         _month.Text = _pick.MonthLabel;
         _back.IsEnabled = _pick.CanGoBack;
         _next.IsEnabled = _pick.CanGoNext;

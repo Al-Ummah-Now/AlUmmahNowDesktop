@@ -2,6 +2,7 @@
 
 What is in each file is compared, never printed. `--find-cause` tells what happened instead of failing.
 """
+import ctypes as c
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ from go_live_windows import automation, uia, user
 
 words = json.loads(Path("src/AlUmmahNow.App/I18n/en.json").read_text(encoding="utf-8-sig"))
 find_cause = "--find-cause" in sys.argv
+MINE = {"mine": True}
 failures = []
 
 
@@ -40,15 +42,29 @@ def press(node):
 
 
 def dialogs():
-    """Windows' own save windows, with the question they ask over them."""
-    root = automation.GetRootElement()
-    kind = automation.CreatePropertyCondition(uia.UIA_ClassNamePropertyId, "#32770")
-    found = root.FindAll(uia.TreeScope_Children, kind)
-    every = [found.GetElement(i) for i in range(found.Length)]
-    for parent in list(every):
-        inner = parent.FindAll(uia.TreeScope_Children, kind)
-        every += [inner.GetElement(i) for i in range(inner.Length)]
-    return every
+    """Every plain Windows dialog, also one that belongs to another window or to the picker's own process."""
+    found = []
+    for window in desktop.stack():
+        name = c.create_unicode_buffer(128)
+        user.GetClassNameW(window, name, len(name))
+        if name.value == "#32770":
+            found.append(window)
+    return [automation.ElementFromHandle(window) for window in reversed(found)]
+
+
+def by_id(root, automation_id, kind):
+    both = automation.CreateAndCondition(automation.CreatePropertyCondition(uia.UIA_AutomationIdPropertyId, automation_id),
+                                         automation.CreatePropertyCondition(uia.UIA_ControlTypePropertyId, kind))
+    return root.FindFirst(uia.TreeScope_Descendants, both) or None
+
+
+def save_window():
+    """The save window's name field and its Save button. The runner has dialogs of its own on the desktop."""
+    for dialog in dialogs():
+        field, accept = by_id(dialog, "1001", uia.UIA_EditControlTypeId), by_id(dialog, "1", uia.UIA_ButtonControlTypeId)
+        if field and accept:
+            return field, accept
+    return None
 
 
 def told(path):
@@ -56,9 +72,18 @@ def told(path):
         return "no file"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return "whole" if data["type"] == "rtmp_custom" and data["settings"]["server"] and data["settings"]["key"] else "incomplete"
+        if data == MINE:
+            return "unchanged"
+        return "whole" if data.get("type") == "rtmp_custom" and data["settings"]["server"] and data["settings"]["key"] else "incomplete"
     except ValueError:
         return f"{path.stat().st_size} bytes, not JSON"
+
+
+def picture(name):
+    """Demo data only."""
+    from PIL import ImageGrab
+    Path("artifacts/obs").mkdir(parents=True, exist_ok=True)
+    ImageGrab.grab().save(f"artifacts/obs/{name.replace(' ', '-')}.png")
 
 
 def save(name, path, answer="ok", wanted="whole"):
@@ -70,14 +95,14 @@ def save(name, path, answer="ok", wanted="whole"):
         key = until(lambda: button(root, words["studio.live.obs.saveService"]), 40)
         user.SetForegroundWindow(window)
         press(key)
-        picker = until(lambda: next(iter(dialogs()), None), 20)
+        picker = until(save_window, 20)
         if not picker:
             raise RuntimeError("Windows' save window did not open")
+        field, accept = picker
         sleep(1)
-        picker.SetFocus()
+        field.GetCurrentPattern(uia.UIA_ValuePatternId).QueryInterface(uia.IUIAutomationValuePattern).SetValue(str(path))
         sleep(.5)
-        desktop.write(str(path))
-        desktop.key("Enter")
+        press(accept)
         for _ in range(24):
             sleep(.25)
             for dialog in dialogs():
@@ -95,12 +120,11 @@ def save(name, path, answer="ok", wanted="whole"):
         print(f"{'PASS' if good else 'FAIL'} {name}: {result}; {questions}; Studio says {said}", flush=True)
         if not good:
             failures.append(name)
+            picture(name)
     except Exception as error:
         failures.append(name)
         print(f"FAIL {name}: {type(error).__name__}: {error}", flush=True)
-        from PIL import ImageGrab
-        Path("artifacts/obs").mkdir(parents=True, exist_ok=True)
-        ImageGrab.grab().save(f"artifacts/obs/{name.replace(' ', '-')}.png")
+        picture(name)
     finally:
         app.kill()
         app.wait()
@@ -114,7 +138,7 @@ save("a new file in the home folder", home / "one.json")
 save("a new file in a folder on the drive", drive / "two.json")
 if find_cause:
     save("a new file, the question answered with no", home / "three.json", "cancel")
-(home / "four.json").write_text('{"mine": true}')
+(home / "four.json").write_text(json.dumps(MINE))
 save("a file with content that is replaced", home / "four.json")
 if failures and not find_cause:
     sys.exit("Failed: " + ", ".join(failures))

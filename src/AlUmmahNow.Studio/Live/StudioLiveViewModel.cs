@@ -1228,12 +1228,12 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     {
         List<LiveMessage> steps =
         [
-            inObs ? Step("studio.live.obs.stepProfile", made.ProfileName) : Step("studio.live.obs.stepImport", made.DirectoryPath),
+            inObs ? Step("studio.live.obs.stepProfile", Localizer.Isolate(made.ProfileName)) : Step("studio.live.obs.stepImport", made.DirectoryPath),
             Step("studio.live.obs.stepGoLive"),
             Step(protocol == StudioLiveProtocol.HttpsHls ? "studio.live.obs.stepRecord" : "studio.live.obs.stepStream"),
         ];
         if (!made.IsPrivate) steps.Insert(0, Step("studio.live.obs.notPrivate"));
-        return Step("studio.live.obs.exported", made.ProfileName) with { Then = steps };
+        return Step("studio.live.obs.exported", Localizer.Isolate(made.ProfileName)) with { Then = steps };
 
         static LiveMessage Step(string key, params object[] args) => new(key, false, args);
     }
