@@ -596,6 +596,7 @@ app.OnActivate += (_, _) =>
             "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
             _ when StudioLiveViewModel.IsDeviceScene(scene) => liveVm.SceneFrame != null && livePage.DeviceFits,
             _ when LivePlanScenes.Is(scene) => LivePlanScenes.Ok(liveVm, scene),
+            _ when StudioLiveViewModel.IsWayScene(scene) => liveVm.WaySceneOk(scene) && livePage.DeviceFits,
             "live-onair" => liveVm.Phase == StudioGoLivePhase.Live && liveVm.IsSignalArriving && liveVm.StreamState?.BitrateKbps > 0
                 && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
             _ => liveVm.Ingest != null && !liveVm.IsKeyRevealed && liveVm.Phase == StudioGoLivePhase.Ready
@@ -767,6 +768,7 @@ app.OnActivate += (_, _) =>
             }
             else if (scene == "nochannel") { }
             else if (StudioLiveViewModel.IsDeviceScene(scene)) liveVm.ShowDeviceScene(scene, localizer);
+            else if (StudioLiveViewModel.IsWayScene(scene)) _ = livePage.RunWaySceneAsync(scene, id => demoLiveServices?.SimulateEncoderOnAir(id));
             else if (LivePlanScenes.Is(scene)) _ = LivePlanScenes.RunAsync(liveVm, scene, localizer.Language, liveVm.Now);
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
             else if (scene == "live-onair")

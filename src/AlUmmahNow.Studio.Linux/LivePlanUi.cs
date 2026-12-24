@@ -173,8 +173,7 @@ internal sealed class LivePlanUi
 {
     private readonly Localizer _l;
     private readonly StudioLiveViewModel _vm;
-    private readonly Gtk.ToggleButton _kindStream;
-    private readonly Gtk.ToggleButton _kindPremiere;
+    private readonly LiveLines _lines;
     private readonly LiveStartField _streamStart;
     private readonly LiveOptionsUi _streamOptions;
     private readonly Gtk.Label _chosen = Ui.Label("");
@@ -188,12 +187,11 @@ internal sealed class LivePlanUi
     private readonly Gtk.Label _premiereTitleProblem;
     private readonly LiveStartField _premiereStart;
     private readonly LiveOptionsUi _premiereOptions;
-    private readonly Gtk.Label _premiereError = Ui.Label("");
     private readonly Gtk.Button _schedule;
     private readonly Gtk.Label _manageTitle = Ui.Label("");
     private readonly Gtk.Label _manageStatus = Ui.Label("");
     private readonly Gtk.Label _reminded = Ui.Label("", dim: true);
-    private readonly Gtk.Label _manageNotice = Ui.Label("");
+    private readonly LiveLine _manageNotice;
     private readonly Gtk.Button _openVideo;
     private readonly Gtk.Button _startNow;
     private readonly Gtk.Button _swap;
@@ -207,36 +205,32 @@ internal sealed class LivePlanUi
     private bool _syncing;
     private string _candidatesShown = "\0";
 
-    public LivePlanUi(Localizer l, StudioLiveViewModel vm)
+    public LivePlanUi(Localizer l, StudioLiveViewModel vm, Gtk.Window window, LiveLines lines, Action render)
     {
         _l = l;
         _vm = vm;
+        _lines = lines;
+        _manageNotice = new(window, () => vm.IsTabSelected);
 
         // What to create, when both are on
-        _kindStream = Gtk.ToggleButton.NewWithLabel(l["studio.live.kindStream"]);
-        _kindPremiere = Gtk.ToggleButton.NewWithLabel(l["studio.live.newPremiere"]);
-        _kindPremiere.SetGroup(_kindStream);
-        _kindStream.OnToggled += (_, _) => { if (!_syncing && _kindStream.GetActive()) vm.DraftIsPremiere = false; };
-        _kindPremiere.OnToggled += (_, _) =>
-        {
-            if (_syncing || !_kindPremiere.GetActive()) return;
-            vm.DraftIsPremiere = true;
-            if (vm.PremiereCandidates.Count == 0) _ = vm.FindPremiereVideosAsync("");
-        };
-        KindChoice.Append(_kindStream);
-        KindChoice.Append(_kindPremiere);
-        Ui.Say(KindChoice, l["studio.live.kindLabel"]);
+        KindChoice = new LiveChoice(l["studio.live.kindLabel"], render,
+            (l["studio.live.kindStream"], () => vm.DraftIsPremiere = false),
+            (l["studio.live.newPremiere"], () =>
+            {
+                vm.DraftIsPremiere = true;
+                if (vm.PremiereCandidates.Count == 0) _ = vm.FindPremiereVideosAsync("");
+            }));
 
         // The stream form's start and options
         _streamStart = new LiveStartField(l, () => vm.Now, optional: true, () => vm.DraftStart, v => vm.DraftStart = v);
         _streamOptions = new LiveOptionsUi(l, () => vm.DraftEventType, v => vm.DraftEventType = v, () => vm.DraftChat, vm.SetDraftChat);
         StreamExtras.Append(_streamStart.Root);
+        StreamExtras.Append(lines.At(LiveSpot.Start));
         StreamExtras.Append(_streamOptions.Root);
 
         // The premiere form
         var premiere = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
         premiere.Append(Ui.CardTitle(l["studio.live.newPremiere"]));
-        premiere.Append(Ui.Label(l["studio.live.premiereHelp"], dim: true));
         premiere.Append(Ui.Label(l["studio.live.video"]));
         _chosen.SetHexpand(true);
         Ui.Clamp(_chosen);
@@ -251,6 +245,7 @@ internal sealed class LivePlanUi
         _pickBox.Append(_noCandidates);
         _pickBox.Append(_candidates);
         premiere.Append(_pickBox);
+        premiere.Append(lines.At(LiveSpot.PremiereVideo));
         _premiereTitle.OnChanged += (_, _) => 
         {
             if (!_syncing) vm.PremiereTitle = _premiereTitle.GetText();
@@ -260,12 +255,13 @@ internal sealed class LivePlanUi
         premiere.Append(_premiereTitleBox);
         _premiereTitleProblem = Ui.TitleProblem(l, "");
         premiere.Append(_premiereTitleProblem);
+        premiere.Append(lines.At(LiveSpot.PremiereTitle));
         _premiereStart = new LiveStartField(l, () => vm.Now, optional: false, () => vm.DraftStart, v => vm.DraftStart = v);
         premiere.Append(_premiereStart.Root);
+        premiere.Append(lines.At(LiveSpot.PremiereStart));
         _premiereOptions = new LiveOptionsUi(l, () => vm.DraftEventType, v => vm.DraftEventType = v, () => vm.DraftChat, vm.SetDraftChat);
         premiere.Append(_premiereOptions.Root);
-        _premiereError.AddCssClass("error");
-        premiere.Append(_premiereError);
+        premiere.Append(lines.At(LiveSpot.Premiere));
         _schedule = Ui.Button(l["studio.live.schedule"], () => _ = vm.SchedulePremiereAsync(), "suggested-action");
         PremiereCard = Ui.Card(premiere, _schedule);
 
@@ -277,7 +273,6 @@ internal sealed class LivePlanUi
         manage.Append(_manageTitle);
         manage.Append(_manageStatus);
         manage.Append(_reminded);
-        manage.Append(_manageNotice);
         var actions = Gtk.FlowBox.New();
         actions.SetSelectionMode(Gtk.SelectionMode.None);
         actions.SetColumnSpacing(8);
@@ -290,6 +285,7 @@ internal sealed class LivePlanUi
         _openVideo = Ui.Button(l["studio.live.videoOpen"], () => { if (vm.SelectedStream?.PremiereVideoId is { } id) vm.OpenVideo?.Invoke(id); }, "flat");
         foreach (var b in new[] { _startNow, _swap, _cancel, _end, _watchPage, _openVideo }) actions.Insert(b, -1);
         manage.Append(actions);
+        manage.Append(_manageNotice.Text);
         manage.Append(_swapBox);
         ManageCard = Ui.Card(manage);
 
@@ -298,13 +294,14 @@ internal sealed class LivePlanUi
         settings.Append(Ui.CardTitle(l["studio.live.settings"]));
         _settingsStart = new LiveStartField(l, () => vm.Now, optional: true, () => vm.SettingsStart, v => vm.SettingsStart = v);
         _settingsStartBox.Append(_settingsStart.Root);
+        _settingsStartBox.Append(lines.At(LiveSpot.SettingsStart));
         settings.Append(_settingsStartBox);
         _settingsOptions = new LiveOptionsUi(l, () => vm.SettingsEventType, v => vm.SettingsEventType = v, null, null);
         settings.Append(_settingsOptions.Root);
         SettingsCard = Ui.Card(settings);
     }
 
-    public Gtk.Box KindChoice { get; } = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+    public LiveChoice KindChoice { get; }
 
     public Gtk.Box StreamExtras { get; } = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
 
@@ -320,11 +317,12 @@ internal sealed class LivePlanUi
         _syncing = true;
         try
         {
-            KindChoice.SetVisible(_vm.ShowsKindChoice);
-            _kindStream.SetActive(!_vm.DraftIsPremiere);
-            _kindPremiere.SetActive(_vm.DraftIsPremiere);
+            KindChoice.Root.SetVisible(_vm.ShowsKindChoice && _vm.CanChangeKind);
+            KindChoice.Show(_vm.DraftIsPremiere ? 1 : 0, _vm.DraftIsPremiere ? _l["studio.live.premiereHelp"] : null);
 
             StreamExtras.SetVisible(_vm.ShowsStreamForm);
+            _lines.Render(LiveSpot.Start, !_vm.DeviceShown);
+            _lines.Render(LiveSpot.SettingsStart);
             if (_vm.ShowsStreamForm)
             {
                 _streamStart.Root.SetVisible(offers.Schedule);
@@ -355,7 +353,7 @@ internal sealed class LivePlanUi
         _noCandidates.SetVisible(video == null && !_vm.IsFindingVideos && _vm.PremiereCandidates.Count == 0);
         _premiereStart.Render();
         _premiereOptions.Render(offers);
-        Ui.Status(_premiereError, _vm.PremiereErrorKey is { } e ? AlUmmahNow.Studio.Videos.VideoTitleText.Show(_l, e) : null);
+        foreach (var spot in new[] { LiveSpot.PremiereVideo, LiveSpot.PremiereStart, LiveSpot.Premiere }) _lines.Render(spot);
         _schedule.SetLabel(_l[_vm.IsSchedulingPremiere ? "studio.live.scheduling" : "studio.live.schedule"]);
         RenderTitleProblem();
     }
@@ -364,6 +362,7 @@ internal sealed class LivePlanUi
     {
         var problem = _vm.PremiereVideo == null ? null : AlUmmahNow.Studio.Videos.VideoTitleText.Problem(_l, _premiereTitle.GetText());
         Ui.Status(_premiereTitleProblem, problem);
+        _lines.Render(LiveSpot.PremiereTitle, problem == null);
         _schedule?.SetSensitive(!_vm.IsSchedulingPremiere && problem == null);
     }
 
@@ -395,15 +394,13 @@ internal sealed class LivePlanUi
     private void RenderManage()
     {
         var s = _vm.SelectedStream;
-        var shown = _vm.CanManage && _vm.SelectedIsPremiere && s != null;
+        var shown = _vm.CanManage && _vm.SelectedIsPremiere && s != null && !_vm.DeviceShown;
         ManageCard.SetVisible(shown);
         if (!shown || s == null) return;
         _manageTitle.SetText(s.Title);
         _manageStatus.SetText(_vm.PremiereStatus(_l) ?? "");
         Ui.Status(_reminded, _vm.RemindedLine(_l));
-        Ui.Status(_manageNotice, _vm.PremiereNoticeKey is { } n ? _l[n] : null);
-        if (_vm.PremiereNoticeIsError) _manageNotice.AddCssClass("error");
-        else _manageNotice.RemoveCssClass("error");
+        _manageNotice.Show(_vm.PremiereNoticeKey is { } n ? _l[n] : null, _vm.PremiereNoticeIsError);
         var scheduled = s.Status == StudioLiveStatus.Scheduled;
         _startNow.SetVisible(scheduled);
         _swap.SetVisible(scheduled);
@@ -418,7 +415,7 @@ internal sealed class LivePlanUi
 
     private void RenderSettings(LiveOffers offers)
     {
-        SettingsCard.SetVisible(_vm.ShowsSettings);
+        SettingsCard.SetVisible(_vm.ShowsSettings && !_vm.DeviceShown);
         if (!_vm.ShowsSettings) return;
         _settingsStartBox.SetVisible(_vm.SettingsTimed);
         if (_vm.SettingsTimed) _settingsStart.Render();

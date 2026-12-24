@@ -205,6 +205,13 @@ for theme in dark light; do
     # Snapped to half the screen in one step: the sidebar becomes the rail and the whole page stays inside
     shot live live-device-ready "$lang" dark 1440x900 1024x700
   fi
+  # A new person's way to go live in order, and each message beside what caused it, in the smallest window too
+  if [[ $theme == dark ]]; then
+    for scene in $(python3 scripts/live-way-scenes.py); do
+      if [[ $scene == live-way-* ]]; then shot live "$scene" "$lang" dark 1440x900; fi
+      shot live "$scene" "$lang" dark 1024x700
+    done
+  fi
   # Live planning (wiki E17): a planned stream, the premiere form and a premiere's own page.
   shot live live-plan $lang $theme 1440x900; shot live live-premiere $lang $theme 1440x900; shot live live-premiere-manage $lang $theme 1440x900
   # Settings (§14): General with Move channel (filled in, then sent), an upload default in the editor and Delete

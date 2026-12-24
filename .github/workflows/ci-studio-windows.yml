@@ -528,6 +528,55 @@ jobs:
             artifacts/review/*.png
             artifacts/review/*.txt
 
+  # The Live page: a new person's way to go live in order, and each message beside what caused it, in the smallest window too.
+  studio-windows-live:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, ar]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Fetch AlUmmahNow.Core
+        shell: bash
+        run: ./scripts/fetch-core.sh
+      - name: Enable Media Foundation (optional feature on Windows Server)
+        run: Install-WindowsFeature Server-Media-Foundation | Format-List
+      - name: Build Studio
+        run: dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64
+      - name: Live scenes (${{ matrix.lang }})
+        env:
+          AUN_DEMO_TODAY: "2026-11-21"
+          LANG_SHOTS: ${{ matrix.lang }}
+        shell: pwsh
+        run: |
+          ./scripts/set-resolution.ps1 1920 1080
+          $out = (New-Item -ItemType Directory -Force artifacts/review).FullName
+          $exe = (Resolve-Path "src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowStudio.exe").Path
+          $env:AUN_DEMO_THUMBS = (Resolve-Path tests/fixtures/studio-thumbs).Path
+          $lang = $env:LANG_SHOTS
+          $failed = @()
+          foreach ($scene in (python scripts/live-way-scenes.py)) {
+            $sizes = if ($scene.StartsWith("live-way-")) { "1440x900","1024x700" } else { ,"1024x700" }
+            foreach ($size in $sizes) {
+              $name = "windows-live-$scene-$lang-dark-$size"
+              ./scripts/windows-studio-shot.ps1 $exe $lang dark $size $scene $name $out live
+              if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+            }
+          }
+          if ($failed) { throw "failed: $($failed -join ', ')" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-windows-live-${{ matrix.lang }}
+          path: |
+            artifacts/review/*.png
+            artifacts/review/*.txt
+
   # The update bar, the screen of an unsupported version and Settings → Updates, in both languages and modes.
   updates:
     runs-on: windows-latest

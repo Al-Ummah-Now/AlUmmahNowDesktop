@@ -263,7 +263,12 @@ button.attention-chip:dir(rtl) { padding: 1px 7px 1px 9px; }
 button.attention-chip:hover { background-color: alpha(@fanous_primary, 0.12); }
 /* Needs attention: one small chip per reason on a card, each a link to where it is fixed. */
 
+/* A choice: the chosen way is gold, with a mark that keeps its room when it is not chosen. */
+button.secondary.choice:not(.suggested-action):not(.destructive-action):not(.destructive):checked { background-image: linear-gradient(to bottom, @fanous_primary_hover, @fanous_primary 60%, @fanous_primary_pressed); color: @fanous_on_primary; }
+.choice-mark { border-radius: 999px; border: 1.5px solid currentColor; padding: 2px; color: inherit; }
+button.choice:not(:checked) .choice-mark { -gtk-icon-size: 10px; -gtk-icon-palette: default transparent; -gtk-icon-filter: opacity(0); }
 .device-picture { border-radius: 12px; background: #07131c; }
+.device-off { color: white; }
 .device-badge { border-radius: 999px; padding: 6px 12px; background: alpha(#07131c, .9); color: white; font-weight: bold; }
 .device-badge.on-air { background: #c61f31; }
 progressbar.device-meter > trough > progress { background-image: linear-gradient(to right, #55d89b, #ffc252); }
