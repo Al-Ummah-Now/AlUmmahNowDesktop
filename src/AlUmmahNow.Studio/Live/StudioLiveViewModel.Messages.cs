@@ -64,10 +64,10 @@ public sealed partial class StudioLiveViewModel
     {
         return Message(spot) is { } said ? string.Join("\n", said.Then.Prepend(said).Select(Line)) : null;
 
-        // Names and folders keep their own direction inside an Arabic sentence
+        // Names and folders keep their own direction inside an Arabic sentence, also where Windows ignores the isolate
         string Line(LiveMessage m) => m.Args.Count == 0 ? VideoTitleText.Show(l, m.Key) : l.Format(m.Key, m.Args.Select(Apart).ToArray());
         object Apart(object arg) => !l.IsRtl || arg is not string text ? arg
-            : text.FirstOrDefault(char.IsLetter) < '\u0590' ? Localizer.IsolateLtr(text) : Localizer.Isolate(text);
+            : text.FirstOrDefault(char.IsLetter) < '\u0590' ? Localizer.IsolateLtr("\u202A" + text + "\u202C") : Localizer.Isolate(text);
     }
 
     private void Tell(LiveSpot spot, string key, bool error = true, params object[] args) => Tell(spot, new(key, error, args));
