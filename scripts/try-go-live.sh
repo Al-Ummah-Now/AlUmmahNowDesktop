@@ -8,4 +8,4 @@ openbox &
 wm=$!
 trap 'kill "$wm" 2>/dev/null || true' EXIT
 sleep 2
-/usr/bin/python3 -u scripts/try-go-live.py
+/usr/bin/python3 -u "${@:-scripts/try-go-live.py}"

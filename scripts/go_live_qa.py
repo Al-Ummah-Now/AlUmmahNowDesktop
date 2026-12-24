@@ -34,6 +34,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 class Qa:
     def __init__(self, password):
         self.browser = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.password = password
         self.token = self.sign_in(password)
 
     def step(self, url, form=None):
@@ -73,10 +74,19 @@ class Qa:
         with urllib.request.urlopen(urllib.request.Request(AUTH + "/token", form, {"User-Agent": "studio-trial"}), timeout=30) as r:
             return json.load(r)["access_token"]
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, channel=None):
         """(status, answer). A refusal is an answer too."""
+        status, answer = self.ask(method, path, body, channel)
+        if status == 401:  # A long trial outlives its sign-in
+            self.browser = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            self.token = self.sign_in(self.password)
+            status, answer = self.ask(method, path, body, channel)
+        return status, answer
+
+    def ask(self, method, path, body, channel):
         request = urllib.request.Request(API + path, None if body is None else json.dumps(body).encode(), method=method, headers={
-            "Authorization": "Bearer " + self.token, "User-Agent": "studio-trial", "Content-Type": "application/json"})
+            "Authorization": "Bearer " + self.token, "User-Agent": "studio-trial", "Content-Type": "application/json",
+            **({"channelId": channel, "Idempotency-Key": secrets.token_hex(16)} if channel else {})})
         try:
             with urllib.request.urlopen(request, timeout=30) as r:
                 body, status = r.read(), r.status
@@ -99,13 +109,30 @@ class Qa:
             raise RuntimeError(f"GET state: HTTP {status}")
         return answer["result"]
 
-    def clean(self):
+    def videos(self, title):
+        """The videos the premiere trial uploaded, by their title: {id: channel}."""
+        channels = {s["channelId"] for s in self.call("GET", "/api/live-streams?limit=50")[1]["result"]["data"] if s.get("channelId")}
+        found = {}
+        for channel in channels:
+            status, answer = self.call("GET", f"/api/channels/{channel}/content?q={urllib.parse.quote(title)}&limit=50")
+            items = answer.get("result", answer).get("items", []) if status == 200 else []
+            found |= {v["id"]: channel for v in items if v.get("title", "").startswith(title)}
+        return found
+
+    def clean(self, title=TITLE):
         left = 0
-        for stream in self.streams():
+        videos = self.videos(title)
+        for stream in (s for s in self.streams() if s["title"].startswith(title)):
+            if video := self.state(stream["id"]).get("premiereVideoId"):
+                videos[video] = stream["channelId"]
             ended = self.call("POST", f"/api/live-streams/{stream['id']}/end")[0] if stream["status"] == "live" else "not live"
             deleted = self.call("DELETE", f"/api/live-streams/{stream['id']}")[0]
             print(f"cleanup {stream['id']}: end {ended}, delete {deleted}")
             left += deleted not in (200, 204, 404)
+        for video, channel in videos.items():
+            gone = [self.call("POST", f"/api/videos/bulk-{step}", {"videoIds": [video]}, channel) for step in ("delete", "purge")]
+            print(f"cleanup video {video}: " + ", ".join(f"HTTP {status} {json.dumps(answer.get('results'))[:200]}" for status, answer in gone))
+            left += gone[0][0] != 200
         return left
 
 
@@ -116,4 +143,4 @@ if __name__ == "__main__":
         print("GET /api/me/creator", status, json.dumps(creator.get("result", creator).get("live")))
         print("trial streams left on QA:", len(qa.streams()))
     elif sys.argv[1] == "clean":
-        sys.exit(qa.clean())
+        sys.exit(qa.clean(*sys.argv[2:]))

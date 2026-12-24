@@ -1,0 +1,48 @@
+name: Try a premiere from a file
+# The real Studio for Linux on the QA site only: a file of the computer becomes a premiere, with its owner's and a viewer's page.
+# scripts/try-premiere.py deletes the premiere and its video; the last step does so too when a run is stopped.
+on:
+  workflow_dispatch:
+  push:
+    branches: [t3/try-premiere-qa]
+
+permissions:
+  contents: read
+
+jobs:
+  premiere:
+    strategy:
+      fail-fast: false
+      matrix:
+        video: [ready, late]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { AUN_LANG: en, PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: ./scripts/fetch-core.sh
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: libgtk-4-1 libadwaita-1-0 libsecret-1-0 gnome-keyring libges-1.0-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav ffmpeg xvfb openbox xdotool xclip x11-utils dbus-x11 fonts-noto-core at-spi2-core python3-pyatspi python3-pil python3-pip adwaita-icon-theme iptables
+      - name: Build Studio for Linux without test hooks
+        run: |
+          dotnet build src/AlUmmahNow.Studio.Linux -c Release -p:DemoHooks=false
+          /usr/bin/python3 -m pip install --user --break-system-packages playwright==1.66.1
+      - name: Premiere from a file
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1600x900x24" bash scripts/try-go-live.sh scripts/try-premiere.py ${{ matrix.video }}
+      - name: Delete what a stopped run left on QA
+        if: always()
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+        run: python scripts/go_live_qa.py clean "Studio camera trial premiere ${{ matrix.video }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: premiere-${{ matrix.video }}
+          path: artifacts/trial
+          if-no-files-found: error
