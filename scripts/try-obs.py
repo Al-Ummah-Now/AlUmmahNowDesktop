@@ -181,6 +181,11 @@ def on_qa():
         made = answer["result"]
         stream = (made.get("stream") or made.get("liveStream") or made)["id"]
         status, answer = qa.call("GET", f"/api/live-streams/{stream}/ingest")
+        if status != 200:  # An answer without "result" has no key in it
+            print(f"asked for any encoder: HTTP {status} {answer.get('code')}", flush=True)
+            status, answer = qa.call("GET", f"/api/live-streams/{stream}/ingest?protocol=https-hls")
+        if status != 200:
+            raise RuntimeError(f"settings: HTTP {status} {answer.get('code')}")
         given = answer["result"].get("ingest") or answer["result"]
         secret = given["streamKey"]
         print("::add-mask::" + secret, flush=True)
