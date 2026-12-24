@@ -156,6 +156,7 @@ public static class ObsProfileExport
         {
             // What a real OBS on Windows streamed with, checked by .github/workflows/obs-live.yml: ffmpeg writes the master
             // list, the picture size's own list and the pieces where the server looks for them (%v becomes "720").
+            // Without ignore_io_errors OBS stops for good at the first connection that is refused, as when the network is gone.
             var target = ingest.Url.TrimEnd('/') + "/" + ingest.StreamKey;
             sb.Append($"""
                 [Output]
@@ -169,7 +170,7 @@ public static class ObsProfileExport
                 FFFormat=hls
                 FFFormatMimeType=
                 FFExtension=m3u8
-                FFMCustom=hls_time=2 hls_list_size=6 hls_segment_type=fmp4 hls_flags=independent_segments+program_date_time hls_start_number_source=epoch method=PUT http_persistent=0 master_pl_name=master.m3u8 var_stream_map=v:0,a:0,name:720 hls_fmp4_init_filename=init.mp4 hls_segment_filename={target}/%v/seg_%d.m4s
+                FFMCustom=hls_time=2 hls_list_size=6 hls_segment_type=fmp4 hls_flags=independent_segments+program_date_time hls_start_number_source=epoch method=PUT http_persistent=0 ignore_io_errors=1 master_pl_name=master.m3u8 var_stream_map=v:0,a:0,name:720 hls_fmp4_init_filename=init.mp4 hls_segment_filename={target}/%v/seg_%d.m4s
                 FFVBitrate=2800
                 FFVGOPSize=60
                 FFVCustom=preset=veryfast tune=zerolatency profile=main sc_threshold=0

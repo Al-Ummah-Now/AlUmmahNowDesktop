@@ -121,14 +121,17 @@ internal static class LiveView
         var tries = 0;
         GLib.Functions.TimeoutAdd(GLib.Constants.PRIORITY_DEFAULT_IDLE, 30, () =>
         {
-            if (widget.GetHeight() == 0 && ++tries < 10) return true;
+            if ((widget.GetHeight() == 0 || !widget.GetMapped()) && ++tries < 10) return true;
             if (!widget.GetMapped() || widget.GetAncestor(Gtk.ScrolledWindow.GetGType()) is not Gtk.ScrolledWindow scroller) return false;
-            if (scroller.GetChild() is not { } inside || !widget.ComputeBounds(scroller, out var at)) return false;
+            // Measured inside the page: its place in the window is an old one until the last scroll is drawn, and two
+            // messages at once would scroll twice as far
+            var page = scroller.GetChild() is Gtk.Viewport view ? view.GetChild() : scroller.GetChild();
+            if (page == null || !widget.ComputeBounds(page, out var at)) return false;
             var by = scroller.GetVadjustment();
             const double room = 24;
-            double y = at.GetY(), height = at.GetHeight(), page = by.GetPageSize();
+            double y = at.GetY() + page.GetMarginTop() - by.GetValue(), height = at.GetHeight(), shown = by.GetPageSize();
             if (top || y < room) by.SetValue(by.GetValue() + y - room);
-            else if (y + height > page - room) by.SetValue(by.GetValue() + Math.Min(y - room, y + height - page + room));
+            else if (y + height > shown - room) by.SetValue(by.GetValue() + Math.Min(y - room, y + height - shown + room));
             return false;
         });
     }

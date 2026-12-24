@@ -401,6 +401,7 @@ public sealed partial class StudioLiveTests : IDisposable
         Assert.Contains("RecType=FFmpeg", hlsIni);
         Assert.Contains("FFOutputToFile=false", hlsIni);
         Assert.Contains("FFURL=https://edge-ingest.example.net/ingest/sess-42/hls_key_99/%v/index.m3u8\n", hlsIni);
+        Assert.Contains(" ignore_io_errors=1 ", hlsIni); // Else OBS stops for good when the network goes for a moment
         Assert.Contains("hls_segment_filename=https://edge-ingest.example.net/ingest/sess-42/hls_key_99/%v/seg_%d.m4s\n", hlsIni);
         Assert.Contains("master_pl_name=master.m3u8", hlsIni); // The server plays from it
 

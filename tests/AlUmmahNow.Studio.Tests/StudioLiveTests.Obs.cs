@@ -69,6 +69,7 @@ public sealed partial class StudioLiveTests
             await vm.ExportToObsAsync();
             Assert.Equal(("studio.live.obs.failedFolder", true), Said(vm, LiveSpot.ObsExport));
             Assert.Contains(blocked, vm.MessageText(new Localizer("en"), LiveSpot.ObsExport));
+            Assert.Contains(Localizer.IsolateLtr(blocked), vm.MessageText(new Localizer("ar"), LiveSpot.ObsExport));
             Assert.True(vm.CanChooseAnotherFolder);
             Assert.Equal("mine", File.ReadAllText(blocked));
 
