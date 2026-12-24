@@ -120,6 +120,9 @@ public sealed class PremiereUploadTests : IAsyncLifetime
         Assert.Equal(1, _server.Asked);
         var entry = Assert.Single(app.Live.WaitingPremieres);
         Assert.Equal("studio.live.file.refused", entry.ErrorKey);
+        // Beside the button too, in place of "The upload has started"
+        Assert.Equal("studio.live.file.refused", app.Live.Message(LiveSpot.Premiere)?.Key);
+        Assert.True(app.Live.Message(LiveSpot.Premiere)!.IsError);
         await app.Live.CancelWaitingPremiereAsync(entry);
         Assert.Empty(app.Live.WaitingPremieres);
         // Only the line goes: the video goes on uploading, private
