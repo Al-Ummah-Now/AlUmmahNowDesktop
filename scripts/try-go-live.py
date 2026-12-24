@@ -273,6 +273,8 @@ def prepare_stream():
     seconds = (second[0] - first[0]) / 1000
     choices = [n[1] for n in desktop.controls(window) if n[0] in ("choice", "label", "list item") and "rial" in n[1]]
     check("camera preview", 2 < seconds < 5, f"the clock moved {seconds:.1f} s between two looks, {second[1]:.2f} s behind the camera; devices {sorted(set(choices))}")
+    if on_windows:  # Below the picture, the level may need a scroll to be seen
+        reach("meter", word("studio.device.level"))
     levels = []
     for _ in range(12):
         meter = find("meter")
@@ -280,6 +282,10 @@ def prepare_stream():
         sleep(.15)
     check("microphone level", max(levels) > .1, f"highest {max(levels):.2f}")
     shot("setup")
+    if on_windows:
+        for _ in range(4):
+            desktop.mouse("wheel up")
+            sleep(.1)
     return title
 
 
