@@ -37,7 +37,7 @@ def local(playlist, master):
 
 class Edge:
     def __init__(self):
-        self.seen, self.files, self.fault = [], {}, None
+        self.seen, self.files, self.fault, self.lose = [], {}, None, set()
         edge = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -119,6 +119,9 @@ class Edge:
         if method == "DELETE":
             return 204, ""
         rest = parts[3:]
+        if "/".join(rest) in self.lose:  # Once each
+            self.lose.remove("/".join(rest))
+            return 503, "lost"
         if len(rest) == 1 and rest[0] == "master.m3u8":
             kind = "master"
         elif len(rest) == 1 and INIT.fullmatch(rest[0]):
