@@ -451,6 +451,8 @@ app.OnActivate += (_, _) =>
     var institutionVm = new InstitutionViewModel(shell, institutionApi);
     var brand = new BrandPage(localizer, institutionVm, window.Window);
     var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    liveVm.Files = new PremiereUploads(shell, uploadsVm, liveApi, api, Path.Combine(stateDir, demo ? "demo" : "studio"),
+        demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     liveVm.FindVideos = async (channelId, text) =>
         (await api.ListVideosAsync(new StudioVideoQuery { ChannelId = channelId, Text = text, Visibility = StudioVisibilityFilter.Private, Limit = 30 })).Items;
     liveVm.OpenWatchPage = stream =>

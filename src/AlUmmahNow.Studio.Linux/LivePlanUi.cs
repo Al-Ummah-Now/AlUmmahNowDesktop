@@ -202,6 +202,11 @@ internal sealed class LivePlanUi
     private readonly LiveStartField _settingsStart;
     private readonly LiveOptionsUi _settingsOptions;
     private readonly Gtk.Box _settingsStartBox = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+    private readonly LivePremiereFile _file;
+    private readonly Gtk.Label _fileHelp;
+    private readonly Gtk.Label _fileState = Ui.Label("");
+    private readonly Gtk.Label _fileWaits;
+    private readonly Gtk.Button _fileRetry;
     private bool _syncing;
     private string _candidatesShown = "\0";
 
@@ -211,6 +216,11 @@ internal sealed class LivePlanUi
         _vm = vm;
         _lines = lines;
         _manageNotice = new(window, () => vm.IsTabSelected);
+
+        _fileHelp = Ui.Label(l["studio.live.file.help"], dim: true);
+        _fileWaits = Ui.Label(l["studio.live.file.startNowWaits"], dim: true);
+        _fileRetry = Ui.Button(l["studio.live.file.retry"], () => { if (vm.Files?.Of(vm.SelectedStream?.Id) is { } entry) vm.Files.Retry(entry); });
+        _fileRetry.SetHalign(Gtk.Align.Start);
 
         // What to create, when both are on
         KindChoice = new LiveChoice(l["studio.live.kindLabel"], render,
@@ -237,6 +247,8 @@ internal sealed class LivePlanUi
         _chosenRow.Append(_chosen);
         _chosenRow.Append(Ui.Button(l["studio.live.videoChange"], vm.ChangePremiereVideo));
         premiere.Append(_chosenRow);
+        _file = new LivePremiereFile(l, vm, window);
+        premiere.Append(_file.Pick);
         _search.SetPlaceholderText(l["studio.live.videoPick"]);
         Ui.Say(_search, l["studio.live.videoSearch"]);
         _search.OnSearchChanged += (_, _) => { if (!_syncing) _ = vm.FindPremiereVideosAsync(_search.GetText()); };
@@ -256,14 +268,17 @@ internal sealed class LivePlanUi
         _premiereTitleProblem = Ui.TitleProblem(l, "");
         premiere.Append(_premiereTitleProblem);
         premiere.Append(lines.At(LiveSpot.PremiereTitle));
+        premiere.Append(_file.Thumbnail);
         _premiereStart = new LiveStartField(l, () => vm.Now, optional: false, () => vm.DraftStart, v => vm.DraftStart = v);
         premiere.Append(_premiereStart.Root);
         premiere.Append(lines.At(LiveSpot.PremiereStart));
+        premiere.Append(_fileHelp);
         _premiereOptions = new LiveOptionsUi(l, () => vm.DraftEventType, v => vm.DraftEventType = v, () => vm.DraftChat, vm.SetDraftChat);
         premiere.Append(_premiereOptions.Root);
         premiere.Append(lines.At(LiveSpot.Premiere));
         _schedule = Ui.Button(l["studio.live.schedule"], () => _ = vm.SchedulePremiereAsync(), "suggested-action");
         PremiereCard = Ui.Card(premiere, _schedule);
+        _file.TakeDrops(PremiereCard);
 
         // The open premiere
         var manage = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
@@ -273,6 +288,9 @@ internal sealed class LivePlanUi
         manage.Append(_manageTitle);
         manage.Append(_manageStatus);
         manage.Append(_reminded);
+        manage.Append(_fileState);
+        manage.Append(_fileRetry);
+        manage.Append(_fileWaits);
         var actions = Gtk.FlowBox.New();
         actions.SetSelectionMode(Gtk.SelectionMode.None);
         actions.SetColumnSpacing(8);
@@ -343,24 +361,26 @@ internal sealed class LivePlanUi
 
     private void RenderPremiereForm(LiveOffers offers)
     {
-        var video = _vm.PremiereVideo;
-        _chosenRow.SetVisible(video != null);
-        _chosen.SetText(video?.TitleFor(_l.Language) ?? "");
-        _pickBox.SetVisible(video == null);
-        _premiereTitleBox.SetVisible(video != null);
+        var video = _vm.HasPremiereVideo;
+        _chosenRow.SetVisible(video);
+        _chosen.SetText(_vm.PremiereVideoName(_l));
+        _pickBox.SetVisible(!video);
+        _file.Render();
+        _fileHelp.SetVisible(_vm.PremiereFile != null);
+        _premiereTitleBox.SetVisible(video);
         if (_premiereTitle.GetText() != _vm.PremiereTitle) _premiereTitle.SetText(_vm.PremiereTitle);
-        if (video == null) RenderCandidates(_candidates, v => _vm.ChoosePremiereVideo(v, _l.Language));
-        _noCandidates.SetVisible(video == null && !_vm.IsFindingVideos && _vm.PremiereCandidates.Count == 0);
+        if (!video) RenderCandidates(_candidates, v => _vm.ChoosePremiereVideo(v, _l.Language));
+        _noCandidates.SetVisible(!video && !_vm.IsFindingVideos && _vm.PremiereCandidates.Count == 0);
         _premiereStart.Render();
         _premiereOptions.Render(offers);
         foreach (var spot in new[] { LiveSpot.PremiereVideo, LiveSpot.PremiereStart, LiveSpot.Premiere }) _lines.Render(spot);
-        _schedule.SetLabel(_l[_vm.IsSchedulingPremiere ? "studio.live.scheduling" : "studio.live.schedule"]);
+        _schedule.SetLabel(_l[_vm.ScheduleKey]);
         RenderTitleProblem();
     }
 
     private void RenderTitleProblem()
     {
-        var problem = _vm.PremiereVideo == null ? null : AlUmmahNow.Studio.Videos.VideoTitleText.Problem(_l, _premiereTitle.GetText());
+        var problem = !_vm.HasPremiereVideo ? null : AlUmmahNow.Studio.Videos.VideoTitleText.Problem(_l, _premiereTitle.GetText());
         Ui.Status(_premiereTitleProblem, problem);
         _lines.Render(LiveSpot.PremiereTitle, problem == null);
         _schedule?.SetSensitive(!_vm.IsSchedulingPremiere && problem == null);
@@ -409,8 +429,22 @@ internal sealed class LivePlanUi
         _watchPage.SetVisible(s.Status != StudioLiveStatus.Cancelled);
         _openVideo.SetVisible(s.PremiereVideoId != null && _vm.OpenVideo != null);
         foreach (var b in new[] { _startNow, _swap, _cancel, _end }) b.SetSensitive(!_vm.IsChangingPremiere);
+        RenderFile();
+        var waits = scheduled && _vm.PremiereWaitsForVideo;
+        if (waits) _startNow.SetSensitive(false);
+        _fileWaits.SetVisible(waits);
         _swapBox.SetVisible(_vm.IsSwapping && scheduled);
         if (_vm.IsSwapping) RenderCandidates(_swapBox, v => _ = _vm.SwapPremiereAsync(v));
+    }
+
+    /// <summary>How far the open premiere's video is.</summary>
+    public void RenderFile()
+    {
+        var entry = _vm.Files?.Of(_vm.SelectedStream?.Id);
+        Ui.Status(_fileState, StudioLiveViewModel.FileLine(_l, entry));
+        if (entry?.HasFailed == true) _fileState.AddCssClass("error");
+        else _fileState.RemoveCssClass("error");
+        _fileRetry.SetVisible(entry?.Stage == PremiereFileStage.UploadFailed);
     }
 
     private void RenderSettings(LiveOffers offers)
