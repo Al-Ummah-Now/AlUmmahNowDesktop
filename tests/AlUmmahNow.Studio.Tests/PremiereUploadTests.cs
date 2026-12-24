@@ -11,7 +11,7 @@ using Xunit;
 namespace AlUmmahNow.Studio.Tests;
 
 /// <summary>A premiere of a video file of this computer: uploaded, scheduled at once, followed until it is ready.</summary>
-public sealed class PremiereUploadTests : IDisposable
+public sealed class PremiereUploadTests : IAsyncLifetime
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("aun-premiere").FullName;
     private readonly Dictionary<string, UploadSnapshot> _queue = [];
@@ -21,7 +21,16 @@ public sealed class PremiereUploadTests : IDisposable
 
     private DateTimeOffset Evening => new(2026, 11, 21, 20, 0, 0, TimeSpan.Zero);
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    private readonly List<UploadsViewModel> _uploads = [];
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        // What is still read and written in the background ends before its folder goes
+        foreach (var uploads in _uploads) await uploads.StopAsync(detailsLimit: TimeSpan.FromSeconds(20));
+        Directory.Delete(_dir, recursive: true);
+    }
 
     [Fact]
     public async Task TheFormFillsItselfAndThePremiereIsTheServersAsSoonAsTheUploadBegins()
@@ -301,6 +310,7 @@ public sealed class PremiereUploadTests : IDisposable
         var shell = new StudioShellViewModel(new DemoAccounts("en"), api, new FeaturesClient(demo));
         await shell.InitializeAsync();
         var uploads = new UploadsViewModel(shell, api, _ => new Queue(this), _dir, () => _now) { Frames = new Frames() };
+        _uploads.Add(uploads);
         var live = _server.Live = new DemoStudioServices("en");
         var files = new PremiereUploads(shell, uploads, Live.Of(live, _server), api, _dir, () => _now);
         var vm = new StudioLiveViewModel(shell, live, () => _now) { Confirm = (_, _) => Task.FromResult(true), Files = files };
