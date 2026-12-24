@@ -272,3 +272,4 @@ button.choice:not(:checked) .choice-mark { -gtk-icon-size: 10px; -gtk-icon-palet
 .device-badge { border-radius: 999px; padding: 6px 12px; background: alpha(#07131c, .9); color: white; font-weight: bold; }
 .device-badge.on-air { background: #c61f31; }
 progressbar.device-meter > trough > progress { background-image: linear-gradient(to right, #55d89b, #ffc252); }
+progressbar.device-meter:dir(rtl) > trough > progress { background-image: linear-gradient(to left, #55d89b, #ffc252); }

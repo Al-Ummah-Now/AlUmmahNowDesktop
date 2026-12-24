@@ -27,6 +27,7 @@ public sealed class WindowsLiveSource : ILiveSource
     private long recordingSince;
     private MediaFrameReader? reader;
     private AudioGraph? meter;
+    private Task? measuring;
     private AudioFrameOutputNode? meterOutput;
     private readonly Lock meterGate = new(); // The meter starts beside the camera, and the page can leave meanwhile
     private bool unmeasured;
@@ -81,7 +82,7 @@ public sealed class WindowsLiveSource : ILiveSource
             stage = "preview";
             if (Preview != null) await StartPreviewAsync(capture);
             Check(capture);
-            Ui.Observe(MeasureAsync(capture, inputs.Microphone), "measure the microphone");
+            measuring = MeasureAsync(capture, inputs.Microphone);
             if (output == null) return;
             stage = "recording";
             fragments = new FragmentStream(output, cutAtKeyFrames: true);
@@ -265,7 +266,7 @@ public sealed class WindowsLiveSource : ILiveSource
             (meter, meterOutput) = (null, null);
         }
 
-        var (frames, record, cut, stream) = (reader, recording, fragments, sink);
+        var (frames, record, cut, stream, level) = (reader, recording, fragments, sink, measuring);
         (reader, recording, fragments, sink) = (null, null, null, null);
         if (sound != null)
         {
@@ -286,6 +287,8 @@ public sealed class WindowsLiveSource : ILiveSource
         }
 
         await PartAsync("camera", () => { capture.Dispose(); return Task.CompletedTask; });
+        // The level may still have been opening the microphone: it lets go of it by itself, after the camera is off
+        if (level != null) await PartAsync("microphone level", () => level);
         stream?.Dispose();
         cut?.Dispose();
     }
