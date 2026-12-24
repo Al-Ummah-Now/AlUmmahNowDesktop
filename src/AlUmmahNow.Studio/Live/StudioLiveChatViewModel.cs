@@ -711,6 +711,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         var channelId = ChannelId;
         var unpin = PinnedMessage?.Id == message.Id;
         ClearChatNotice();
+        PlaceChatNotice(message, held: false);
         try
         {
             await _api.ModerateLiveChatAsync(streamId, message.Id, unpin ? StudioLiveChatAction.Unpin : StudioLiveChatAction.Pin, channelId);
@@ -747,6 +748,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         }
 
         ClearChatNotice();
+        PlaceChatNotice(message, held: false);
         try
         {
             await _api.ModerateLiveChatAsync(streamId, message.Id, StudioLiveChatAction.Remove, channelId);
@@ -778,6 +780,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         var streamId = stream.Id;
         var channelId = ChannelId;
         ClearChatNotice();
+        PlaceChatNotice(message, held: false);
         try
         {
             await _api.ModerateLiveChatAsync(streamId, message.Id, StudioLiveChatAction.Restore, channelId);
@@ -811,6 +814,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         if (!IsSameChatSession(gen, sessionGen, streamId, channelId) || !CanBlockAuthor(message)) return;
 
         ClearChatNotice();
+        PlaceChatNotice(message, held: false);
         try
         {
             await _api.ModerateLiveChatAsync(streamId, message.Id, StudioLiveChatAction.BlockAuthor, channelId);
@@ -851,6 +855,7 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         var streamId = stream.Id;
         var channelId = ChannelId;
         ClearChatNotice();
+        PlaceChatNotice(message, held: true);
         try
         {
             await _api.ModerateLiveChatAsync(streamId, message.Id, action, channelId);
@@ -1159,6 +1164,31 @@ public sealed partial class StudioLiveChatViewModel : ObservableObject
         UndoMessage = undo;
         ChatNoticeIsError = isError;
         ChatNoticeKey = key;
+    }
+
+    /// <summary>
+    /// Where the notice of the last action belongs: under its message, or where that message was. -1: the message is held.
+    /// </summary>
+    public int ChatNoticeIndex
+    {
+        get
+        {
+            if (noticeHeld) return -1;
+            var now = Messages.ToList().FindIndex(m => m.Id == noticeMessage);
+            return now >= 0 ? now + 1 : Math.Min(noticeIndex, Messages.Count);
+        }
+    }
+
+    private string? noticeMessage;
+    private int noticeIndex;
+    private bool noticeHeld;
+
+    private void PlaceChatNotice(StudioLiveChatMessage message, bool held)
+    {
+        noticeMessage = message.Id;
+        noticeHeld = held;
+        var at = Messages.ToList().FindIndex(m => m.Id == message.Id);
+        if (at >= 0) noticeIndex = at;
     }
 
     private void ClearChatNotice()

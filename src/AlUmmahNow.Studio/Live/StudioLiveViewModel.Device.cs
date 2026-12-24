@@ -9,16 +9,47 @@ public sealed partial class StudioLiveViewModel
     private LiveBroadcaster? broadcaster;
     private LiveException? inputError;
     private StudioLiveStream? deviceStream;
-    private bool startingDevice, leaving, asking, existingStream, publishing;
+    private bool startingDevice, asking, existingStream, publishing, opening;
+    // The page's choice of where the stream comes from, and whether the person made it
+    private bool deviceChosen, personChose;
+    private bool? hasInputs;
+    private bool checkingInputs;
     private int deviceGeneration, lastSecond, peak;
     private bool sceneElsewhere = false, sceneReady = false;
-    private BroadcastPhase? scenePhase = null;
+    private BroadcastPhase? scenePhase;
     private LiveHealth? sceneHealth = null;
     private IReadOnlyList<StudioLiveChatMessage>? sceneMessages = null;
 
     public event Action? DeviceChanged;
     public Func<Task<bool>> ConfirmDeviceEnd { get; set; } = () => Task.FromResult(false);
+    /// <summary>This device's page holds something of its own: a camera, a stream or its end.</summary>
     public bool DeviceOpen { get; private set; }
+
+    /// <summary>"This device" is the chosen way to go live, and its form is shown. Otherwise the encoder's is.</summary>
+    public bool DeviceShown => DeviceOpen || (deviceChosen && HasDevice && ShowsStreamForm);
+
+    /// <summary>The choice between this device and an encoder. A stream that is on air is ended first.</summary>
+    public bool ShowsSourceChoice => HasDevice && (DeviceOpen ? DeviceSetup : ShowsStreamForm);
+
+    /// <summary>What to create can change until the stream starts.</summary>
+    public bool CanChangeKind => !DeviceOpen || DeviceSetup;
+
+    /// <summary>The channel's streams are listed under both ways to go live, but not beside a stream of this device.</summary>
+    public bool ShowsStreams => !DeviceShown || (DeviceSetup && !DeviceCreated);
+
+    /// <summary>The camera and microphone are off, and nothing is wrong: the person turns them on.</summary>
+    public bool CameraOff => DeviceSetup && DevicePhase == BroadcastPhase.Idle && DeviceFailure == null;
+    public bool CameraStarting => CameraOff && opening;
+    public bool CanTurnCameraOn => CameraOff && !opening && DeviceRefusal == null;
+
+    /// <summary>A picture from the camera belongs on the page now. One that arrives after the person left does not.</summary>
+    public bool ShowsPicture => DeviceOpen && !DeviceEnded && broadcaster?.Capturing == true;
+
+    /// <summary>The form is for a stream that was planned before: there is a way back to it.</summary>
+    public bool CanGoBackToStream => DeviceOpen && existingStream && DeviceSetup;
+
+    /// <summary>What the chosen way to go live means, in one line.</summary>
+    public string SourceHelpKey => DeviceShown ? "studio.device.thisHelp" : "studio.device.encoderHelp";
     public bool HasDevice => broadcaster != null || scenePhase != null;
     public IReadOnlyList<LiveDevice> Cameras { get; private set; } = [];
     public IReadOnlyList<LiveDevice> Microphones { get; private set; } = [];
@@ -43,7 +74,14 @@ public sealed partial class StudioLiveViewModel
     };
     public bool DeviceReady => (deviceStream == null || (SelectedStream?.Id == deviceStream.Id && Phase != StudioGoLivePhase.Ended))
         && DeviceRefusal == null && DevicePhase == BroadcastPhase.Preview && DeviceSetup && ShowsStreamForm &&
-        !IsLoading && !IsCreating && !leaving && (deviceStream != null || (!string.IsNullOrWhiteSpace(DraftTitle) && !VideoTitle.IsTooLong(DraftTitle)));
+        !IsLoading && !IsCreating && (deviceStream != null || (!string.IsNullOrWhiteSpace(DraftTitle) && !VideoTitle.IsTooLong(DraftTitle)));
+    /// <summary>Why "Go live" cannot be pressed yet, when it is the person's turn to do something.</summary>
+    public string? DeviceNeedsKey => !DeviceSetup || DeviceReady || DeviceRefusal != null || DeviceFailure != null ? null :
+        CanTurnCameraOn ? "studio.device.needsCamera" :
+        !DeviceCreated && string.IsNullOrWhiteSpace(DraftTitle) ? "studio.live.titleRequired" : null;
+
+    /// <summary>What went wrong came from "Go live", not from the camera: it is said beside that button.</summary>
+    public bool FailedAtStart => DeviceSetup && DeviceCreated && inputError == null && broadcaster?.Failure != null;
     public bool DeviceCreated => deviceStream != null;
     public bool DevicePrivate => deviceStream?.IsPrivate ?? DraftIsPrivate;
     public bool DeviceAllowsChat => deviceStream?.AllowChat ?? DraftChat.AllowChat;
@@ -112,6 +150,58 @@ public sealed partial class StudioLiveViewModel
         broadcaster = engine;
         broadcaster.PropertyChanged += (_, _) => DeviceChanged?.Invoke();
         _shell.BeforeIdentityChange = LeaveDeviceAsync;
+        SettleSource();
+    }
+
+    /// <summary>
+    /// The way to go live until the person chooses one: this device when the account and the computer can, and the
+    /// encoder when they cannot or when the open stream is already coming from one.
+    /// </summary>
+    private void SettleSource()
+    {
+        if (personChose || DeviceOpen) return;
+        var device = HasDevice && DeviceRefusal == null && hasInputs != false && Phase is not (StudioGoLivePhase.Waiting or StudioGoLivePhase.Live);
+        if (device == deviceChosen) return;
+        deviceChosen = device;
+        DeviceChanged?.Invoke();
+    }
+
+    /// <summary>Whether this computer has a camera and a microphone. Reading the list turns nothing on.</summary>
+    private async Task CheckInputsAsync()
+    {
+        if (broadcaster is not { } engine || checkingInputs || personChose || !IsTabSelected) return;
+        checkingInputs = true;
+        try
+        {
+            hasInputs = (await engine.DevicesAsync(true)).Count > 0 && (await engine.DevicesAsync(false)).Count > 0;
+        }
+        catch (Exception ex)
+        {
+            Logger.Info("this computer cannot list its cameras: " + ((ex as LiveException)?.Reason.ToString() ?? ex.GetType().Name));
+            hasInputs = false;
+        }
+        finally { checkingInputs = false; }
+        SettleSource();
+    }
+
+    /// <summary>
+    /// The person chooses this device or an encoder. The page changes at once and what was typed stays. The camera stays
+    /// off until it is asked for.
+    /// </summary>
+    public async Task ChooseSourceAsync(bool device)
+    {
+        if (device != DeviceShown && HasDevice)
+        {
+            var back = !device && deviceStream != null;
+            if (!device && !await LeaveDeviceAsync()) return;
+            personChose = true;
+            deviceChosen = device;
+            if (back) StreamOpened?.Invoke();
+            Forget(FormSpots);
+            IsKeyRevealed = false;
+        }
+        // Also when nothing changed: a pressed button shows the page's choice again
+        DeviceChanged?.Invoke();
     }
 
     private void DeviceTick()
@@ -124,31 +214,36 @@ public sealed partial class StudioLiveViewModel
         DeviceChanged?.Invoke();
     }
 
-    public Task PreviewSelectedAsync()
+    /// <summary>The form of this device for the stream that is open, planned before. The camera stays off.</summary>
+    public void OpenSelectedOnDevice()
     {
-        if (!CanGoLive || DeviceOpen || !Offers.Streams || broadcaster == null) return Task.CompletedTask;
+        if (!CanGoLive || DeviceOpen || !Offers.Streams || !HasDevice) return;
         DraftIsPremiere = false;
-        existingStream = true;
+        existingStream = DeviceOpen = true;
+        personChose = deviceChosen = true;
         deviceStream = SelectedStream;
         ClearCopiedSecret();
         IsKeyRevealed = false;
         Ingest = null;
-        return PreviewDeviceAsync();
+        DeviceChanged?.Invoke();
     }
 
+    /// <summary>Turns the camera and microphone on, only for the person to see.</summary>
     public async Task PreviewDeviceAsync()
     {
-        if (broadcaster == null || DeviceProtected || leaving || !ShowsStreamForm || !IsTabSelected) return;
+        if (broadcaster == null || opening || DeviceProtected || !ShowsStreamForm || !IsTabSelected) return;
         var generation = ++deviceGeneration;
         publishing = false;
         DeviceOpen = true;
-        ErrorKey = null;
+        personChose = deviceChosen = true;
+        Forget(LiveSpot.Create);
         inputError = null;
+        opening = DeviceRefusal == null;
         DeviceChanged?.Invoke();
-        if (DeviceRefusal != null) return;
+        if (!opening) return;
         try
         {
-            await broadcaster.CloseAsync();
+            broadcaster.Release();
             var cameras = await broadcaster.DevicesAsync(true);
             if (generation != deviceGeneration) return;
             if (cameras.Count == 0) throw new LiveException(LiveFailure.NoCamera);
@@ -158,12 +253,14 @@ public sealed partial class StudioLiveViewModel
             Cameras = cameras;
             Microphones = mics;
             await broadcaster.PreviewAsync(new(cameras[0].Id, mics[0].Id));
+            if (generation != deviceGeneration) return;
         }
         catch (Exception ex)
         {
             if (generation != deviceGeneration) return;
             inputError = ex as LiveException ?? new(ex is UnauthorizedAccessException ? LiveFailure.AccessDenied : LiveFailure.Capture);
         }
+        opening = false;
         DeviceChanged?.Invoke();
     }
 
@@ -189,7 +286,7 @@ public sealed partial class StudioLiveViewModel
                 var scope = CurrentScopeKey;
                 var previous = SelectedStream;
                 await CreateStreamAsync(true);
-                if (scope != CurrentScopeKey || ErrorKey != null || SelectedStream == previous || SelectedStream == null) return;
+                if (scope != CurrentScopeKey || FormSpots.Any(messages.ContainsKey) || SelectedStream == previous || SelectedStream == null) return;
                 deviceStream = SelectedStream;
             }
             if (deviceStream.Id != SelectedStream?.Id || broadcaster.Phase != BroadcastPhase.Preview) return;
@@ -235,31 +332,40 @@ public sealed partial class StudioLiveViewModel
         if (deviceStream != null && RecordingReady) OpenWatch(deviceStream);
     }
 
+    /// <summary>
+    /// Leaves this device's page, for another page, another account or the app's end. A stream on air asks first and is
+    /// ended. A camera is not waited for: it closes behind the page.
+    /// </summary>
     public async Task<bool> LeaveDeviceAsync()
     {
-        if (!DeviceOpen) return true;
-        if (leaving) return false;
-        leaving = true;
-        try
+        if (DeviceOpen && DeviceProtected && !await EndDeviceAsync()) return false;
+        CloseDevice();
+        return true;
+    }
+
+    private void CloseDevice()
+    {
+        if (!DeviceOpen) return;
+        var fallback = deviceStream != null && !DeviceEnded && SelectedStream?.Id == deviceStream.Id;
+        if (deviceStream != null && !existingStream)
         {
-            if (DeviceProtected && !await EndDeviceAsync()) return false;
-            deviceGeneration++;
-            if (broadcaster != null) await broadcaster.CloseAsync();
-            DeviceOpen = false;
-            var fallback = deviceStream != null && !DeviceEnded && SelectedStream?.Id == deviceStream.Id;
-            if (deviceStream != null && !existingStream)
-            {
-                DraftTitle = DraftDescription = "";
-                DraftIsPrivate = false;
-                ClearPlanDrafts();
-            }
-            publishing = existingStream = false;
-            deviceStream = null;
-            inputError = null;
-            DeviceChanged?.Invoke();
-            if (fallback && IsTabSelected) await SelectStreamAsync(SelectedStream);
-            return true;
+            DraftTitle = DraftDescription = "";
+            DraftIsPrivate = false;
+            ClearPlanDrafts();
         }
-        finally { leaving = false; }
+        Forget(FormSpots);
+        deviceGeneration++;
+        DeviceOpen = opening = publishing = existingStream = false;
+        deviceStream = null;
+        inputError = null;
+        scenePhase = scenePhase == null ? null : BroadcastPhase.Idle;
+        broadcaster?.Release();
+        // Its stream is still there for an encoder: show it, and its settings
+        if (fallback)
+        {
+            deviceChosen = false;
+            if (IsTabSelected) _ = SelectStreamCoreAsync(SelectedStream, _loadGeneration);
+        }
+        DeviceChanged?.Invoke();
     }
 }

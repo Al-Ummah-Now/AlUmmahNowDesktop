@@ -57,7 +57,6 @@ public sealed partial class StudioLiveViewModel
     [ObservableProperty] private IReadOnlyList<StudioVideo> _premiereCandidates = Array.Empty<StudioVideo>();
     [ObservableProperty] private bool _isFindingVideos;
     [ObservableProperty] private bool _isSchedulingPremiere;
-    [ObservableProperty] private string? _premiereErrorKey;
     [ObservableProperty] private DateTimeOffset? _settingsStart;
     [ObservableProperty] private string? _settingsEventType;
     [ObservableProperty] private bool _isSavingSettings;
@@ -114,7 +113,13 @@ public sealed partial class StudioLiveViewModel
             ? (s.Kind == StudioLiveKind.Premiere ? l.Format("studio.live.premiereOn", l.DateTime(at)) : l.DateTime(at))
             : s.DateCreated is { } made ? l.Format("studio.live.created", l.Date(made)) : null;
 
-    partial void OnDraftIsPremiereChanged(bool value) => NotifyPlan();
+    partial void OnDraftIsPremiereChanged(bool value)
+    {
+        // A premiere needs no camera
+        if (value && !DeviceProtected) CloseDevice();
+        Forget(FormSpots);
+        NotifyPlan();
+    }
 
     partial void OnPremiereVideoChanged(StudioVideo? value) => NotifyPlan();
 
@@ -132,6 +137,7 @@ public sealed partial class StudioLiveViewModel
         SettingsEventType = stream?.EventType;
         SettingsNoticeKey = null;
         PremiereNoticeKey = null;
+        Forget(LiveSpot.SettingsStart);
         IsSwapping = false;
         OnPropertyChanged(nameof(SelectedIsPremiere));
         OnPropertyChanged(nameof(SettingsTimed));
@@ -200,7 +206,7 @@ public sealed partial class StudioLiveViewModel
     {
         PremiereVideo = video;
         PremiereTitle = video.TitleFor(language);
-        PremiereErrorKey = null;
+        Forget(LiveSpot.PremiereVideo, LiveSpot.PremiereTitle, LiveSpot.Premiere);
     }
 
     public void ChangePremiereVideo()
@@ -212,29 +218,28 @@ public sealed partial class StudioLiveViewModel
     public async Task SchedulePremiereAsync()
     {
         if (!CanManage || IsSchedulingPremiere || _shell.ActiveChannel is not { } channel) return;
+        Forget(FormSpots);
         if (PremiereVideo is not { } video)
         {
-            PremiereErrorKey = "studio.live.videoRequired";
+            Tell(LiveSpot.PremiereVideo, "studio.live.videoRequired");
             return;
         }
 
         if (VideoTitle.IsTooLong(PremiereTitle))
         {
-            PremiereErrorKey = VideoTitleText.TooLongKey;
+            Tell(LiveSpot.PremiereTitle, VideoTitleText.TooLongKey);
             return;
         }
 
         var (start, problem) = ReadDraftStart(required: true);
         if (problem != null)
         {
-            PremiereErrorKey = problem;
+            Tell(LiveSpot.PremiereStart, problem);
             return;
         }
 
         var scopeKey = CurrentScopeKey;
         IsSchedulingPremiere = true;
-        PremiereErrorKey = null;
-        ClearNotice();
         try
         {
             var (eventType, chat) = DraftOptions();
@@ -248,7 +253,7 @@ public sealed partial class StudioLiveViewModel
             if (CurrentScopeKey != scopeKey) return;
             ClearPlanDrafts();
             Streams = new[] { created }.Concat(Streams.Where(s => s.Id != created.Id)).ToList();
-            await SelectStreamCoreAsync(created, _loadGeneration);
+            await OpenAsync(created);
             Logger.Info("premiere scheduled");
         }
         catch (AuthRequiredException)
@@ -262,11 +267,13 @@ public sealed partial class StudioLiveViewModel
         catch (StudioApiException ex)
         {
             Logger.Warn("premiere not scheduled", ex);
-            if (CurrentScopeKey == scopeKey) PremiereErrorKey = MapLiveError(ex);
+            if (CurrentScopeKey != scopeKey) return;
+            var refused = MapLiveError(ex);
+            Tell(SpotOf(refused, LiveSpot.PremiereTitle, LiveSpot.Premiere), refused);
         }
         catch (RateLimitedException)
         {
-            if (CurrentScopeKey == scopeKey) PremiereErrorKey = "studio.live.error.generic";
+            if (CurrentScopeKey == scopeKey) Tell(LiveSpot.Premiere, "studio.live.error.generic");
         }
         finally
         {
@@ -281,17 +288,19 @@ public sealed partial class StudioLiveViewModel
     {
         if (!CanManage || IsSavingSettings || SelectedStream is not { } stream || _shell.ActiveChannel is not { } channel) return;
         var update = new StudioLiveUpdate();
+        Forget(LiveSpot.SettingsStart);
+        SettingsNoticeKey = null;
         if (SettingsTimed && SettingsStart != stream.ScheduledStartTime)
         {
             if (SettingsStart is not { } at)
             {
-                SetSettingsNotice("studio.live.timeRequired", error: true);
+                Tell(LiveSpot.SettingsStart, "studio.live.timeRequired");
                 return;
             }
 
             if (LivePlan.IsPast(at, _now()))
             {
-                SetSettingsNotice("studio.live.timeTooSoon", error: true);
+                Tell(LiveSpot.SettingsStart, "studio.live.timeTooSoon");
                 return;
             }
 
@@ -352,6 +361,7 @@ public sealed partial class StudioLiveViewModel
 
     /// <summary>How the last Save went: what failed first, and nothing while chat settings wait to be saved.</summary>
     public (string? Key, bool IsError) SaveNotice =>
+        Message(LiveSpot.SettingsStart) != null ? (null, false) : // Said under its field: "Saved" beside the button would hide it
         ShowsSettings && SettingsNoticeKey != null && SettingsNoticeIsError ? (SettingsNoticeKey, true)
         : ShowsChatSettings && Chat.SettingsNoticeKey != null && Chat.SettingsNoticeIsError ? (Chat.SettingsNoticeKey, true)
         : ShowsChatSettings && Chat.SettingsDirty ? (null, false)

@@ -6,15 +6,20 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using Microsoft.Win32.SafeHandles;
 
 namespace AlUmmahNow.Studio.Live;
 
+/// <summary>An OBS profile that was written.</summary>
+/// <param name="IsPrivate">Only this person can read it. False on a drive without permissions.</param>
+public sealed record ObsExported(string ProfileName, string DirectoryPath, bool IsPrivate);
+
 /// <summary>
 /// Exports provider-neutral encoder settings (<see cref="StudioLiveIngest"/>) into an OBS Studio profile folder
 /// (<c>basic.ini</c> + <c>service.json</c>) or standalone <c>service.json</c>, for both RTMP/SRT and HTTPS-HLS ingest.
-/// Credential files are verified owner-only on the open handle before writing and published atomically on the same volume.
+/// The files are for this person only from their first byte, where the drive has permissions, and appear whole or not at all.
 /// </summary>
 public static class ObsProfileExport
 {
@@ -25,6 +30,7 @@ public static class ObsProfileExport
     private const int MaxUniqueCollisionAttempts = 999;
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
+    private const int ErrnoEperm = 1;
     private const int ErrnoEnoent = 2;
     private const int ErrnoEexist = 17;
     private const int ErrnoExdev = 18;
@@ -43,16 +49,6 @@ public static class ObsProfileExport
     private const int AclExtendedAllow = 1;
     private const int AclExtendedDeny = 2;
     private const int MacIdTypeUid = 0;
-    private const ulong MacAclUntrustedWriteMask =
-        (1UL << 2)    // ACL_WRITE_DATA / ACL_ADD_FILE
-        | (1UL << 4)  // ACL_DELETE
-        | (1UL << 5)  // ACL_APPEND_DATA / ACL_ADD_SUBDIRECTORY
-        | (1UL << 6)  // ACL_DELETE_CHILD
-        | (1UL << 8)  // ACL_WRITE_ATTRIBUTES
-        | (1UL << 10) // ACL_WRITE_EXTATTRIBUTES
-        | (1UL << 12) // ACL_WRITE_SECURITY
-        | (1UL << 13); // ACL_CHANGE_OWNER
-
     private const int ErrorNotSameDevice = 17;
     private const int ErrorFileExists = 80;
     private const int ErrorAlreadyExists = 183;
@@ -60,15 +56,6 @@ public static class ObsProfileExport
     private const int SeFileObject = 1;
     private const uint OwnerSecurityInformation = 0x00000001;
     private const uint DaclSecurityInformation = 0x00000004;
-
-    [SupportedOSPlatform("windows")]
-    private const FileSystemRights UntrustedWriteRights =
-        FileSystemRights.WriteData
-        | FileSystemRights.AppendData
-        | FileSystemRights.Delete
-        | FileSystemRights.DeleteSubdirectoriesAndFiles
-        | FileSystemRights.ChangePermissions
-        | FileSystemRights.TakeOwnership;
 
     /// <summary>Replaces occurrences of <paramref name="secret"/> in <paramref name="text"/> while the key is hidden.</summary>
     public static string MaskSecret(string? text, string? secret)
@@ -167,26 +154,42 @@ public static class ObsProfileExport
 
         if (ingest.Protocol == StudioLiveProtocol.HttpsHls)
         {
-            var target = ingest.Url.TrimEnd('/') + "/" + ingest.StreamKey + "/720";
-            sb.Append("[Output]\n");
-            sb.Append("Mode=Advanced\n\n");
-            sb.Append("[AdvOut]\n");
-            sb.Append("TrackIndex=1\n");
-            sb.Append("RecType=FFmpeg\n");
-            sb.Append("FFOutputToFile=false\n");
-            sb.Append("FFURL=").Append(target).Append("/index.m3u8\n");
-            sb.Append("FFFormat=hls\n");
-            sb.Append("FFFormatMimeType=application/vnd.apple.mpegurl\n");
-            sb.Append("FFMCustom=hls_time=2 hls_list_size=6 hls_segment_type=fmp4 hls_flags=independent_segments+program_date_time hls_start_number_source=epoch method=PUT http_persistent=1 hls_fmp4_init_filename=init.mp4 hls_segment_filename=")
-              .Append(target)
-              .Append("/seg_%d.m4s\n");
-            sb.Append("FFVBitrate=2800\n");
-            sb.Append("FFVGOPSize=60\n");
-            sb.Append("FFUseRescale=false\n");
-            sb.Append("FFVEncoder=libx264\n");
-            sb.Append("FFABitrate=128\n");
-            sb.Append("FFAudioTrack=1\n");
-            sb.Append("FFAEncoder=aac\n");
+            // What a real OBS on Windows streamed with, checked by .github/workflows/obs-live.yml: ffmpeg writes the master
+            // list, the picture size's own list and the pieces where the server looks for them (%v becomes "720").
+            var target = ingest.Url.TrimEnd('/') + "/" + ingest.StreamKey;
+            sb.Append($"""
+                [Output]
+                Mode=Advanced
+
+                [AdvOut]
+                TrackIndex=1
+                RecType=FFmpeg
+                FFOutputToFile=false
+                FFURL={target}/%v/index.m3u8
+                FFFormat=hls
+                FFFormatMimeType=
+                FFExtension=m3u8
+                FFMCustom=hls_time=2 hls_list_size=6 hls_segment_type=fmp4 hls_flags=independent_segments+program_date_time hls_start_number_source=epoch method=PUT http_persistent=1 master_pl_name=master.m3u8 var_stream_map=v:0,a:0,name:720 hls_fmp4_init_filename=init.mp4 hls_segment_filename={target}/%v/seg_%d.m4s
+                FFVBitrate=2800
+                FFVGOPSize=60
+                FFVCustom=preset=veryfast tune=zerolatency profile=main sc_threshold=0
+                FFUseRescale=false
+                FFVEncoder=libx264
+                FFVEncoderId=27
+                FFABitrate=128
+                FFAudioMixes=1
+                FFAEncoder=aac
+                FFAEncoderId=86018
+
+                [Video]
+                BaseCX=1920
+                BaseCY=1080
+                OutputCX=1280
+                OutputCY=720
+                FPSType=0
+                FPSCommon=30
+
+                """.ReplaceLineEndings("\n"));
         }
         else
         {
@@ -248,11 +251,10 @@ public static class ObsProfileExport
     }
 
     /// <summary>
-    /// Atomically reserves a brand-new, uniquely named OBS profile directory under <paramref name="profilesRootDirectory"/>
-    /// and publishes owner-only <c>basic.ini</c> and <c>service.json</c>. Retries with the next numeric suffix on race collisions
-    /// and cleans up strictly the objects created by this attempt.
+    /// Makes a new, uniquely named OBS profile folder in any folder the person can write to, with <c>basic.ini</c> and
+    /// <c>service.json</c> for this person only. When something fails, everything this call made is gone again.
     /// </summary>
-    public static (string ProfileName, string DirectoryPath) WriteProfile(
+    public static ObsExported WriteProfile(
         string profilesRootDirectory,
         StudioLiveIngest ingest,
         string? channelName,
@@ -261,67 +263,48 @@ public static class ObsProfileExport
         if (string.IsNullOrWhiteSpace(profilesRootDirectory)) throw new ArgumentException("Target directory is required.", nameof(profilesRootDirectory));
         ValidateIngest(ingest);
 
-        var createdAncestors = new List<string>();
-        string? reservedDir = null;
-        var createdBasicIni = false;
-        var createdServiceJson = false;
-
+        var made = new List<string>();
+        var files = new List<string>();
         try
         {
-            var fullRoot = EnsureProtectedDestinationDirectory(profilesRootDirectory, createdAncestors);
+            var root = Path.GetFullPath(profilesRootDirectory);
+            MakeFolders(root, made);
             var baseName = ProfileName(channelName, streamTitle);
-            string? profile = null;
-
             for (var attempt = 1; attempt <= MaxUniqueCollisionAttempts; attempt++)
             {
-                var candidate = CandidateProfileName(baseName, attempt);
-                var candidateDir = Path.Combine(fullRoot, candidate);
-                if (TryCreateExclusiveOwnerOnlyDirectory(candidateDir))
+                var profile = CandidateProfileName(baseName, attempt);
+                var folder = Path.Combine(root, profile);
+                if (!TryCreateExclusiveOwnerOnlyDirectory(folder)) continue;
+                made.Add(folder);
+                var isPrivate = true;
+                foreach (var name in new[] { "basic.ini", "service.json" })
                 {
-                    profile = candidate;
-                    reservedDir = candidateDir;
-                    break;
+                    // OBS's own Stream settings cannot reach this server: its Start Streaming asks for a service instead of failing
+                    if (name == "service.json" && ingest.Protocol == StudioLiveProtocol.HttpsHls) continue;
+                    var content = name == "basic.ini" ? BasicIni(ingest, profile) : ServiceJson(ingest);
+                    var path = Path.Combine(folder, name);
+                    isPrivate &= WriteSecretFile(path, content, overwrite: false);
+                    files.Add(path);
                 }
+
+                return new(profile, folder, isPrivate);
             }
 
-            if (profile == null || reservedDir == null)
-            {
-                throw new IOException("Could not reserve a unique OBS profile directory name.");
-            }
-
-            var basicIniPath = Path.Combine(reservedDir, "basic.ini");
-            var serviceJsonPath = Path.Combine(reservedDir, "service.json");
-
-            WriteSecretFile(basicIniPath, BasicIni(ingest, profile), overwrite: false);
-            createdBasicIni = true;
-
-            WriteSecretFile(serviceJsonPath, ServiceJson(ingest), overwrite: false);
-            createdServiceJson = true;
-
-            return (profile, reservedDir);
+            throw new IOException("Could not find an unused OBS profile directory name.");
         }
         catch
         {
-            if (reservedDir != null)
-            {
-                if (createdServiceJson) TryDeleteFile(Path.Combine(reservedDir, "service.json"));
-                if (createdBasicIni) TryDeleteFile(Path.Combine(reservedDir, "basic.ini"));
-                TryDeleteEmptyDirectory(reservedDir);
-            }
-
-            for (var i = createdAncestors.Count - 1; i >= 0; i--)
-            {
-                TryDeleteEmptyDirectory(createdAncestors[i]);
-            }
-
+            foreach (var file in files) TryDeleteFile(file);
+            for (var i = made.Count - 1; i >= 0; i--) TryDeleteEmptyDirectory(made[i]);
             throw;
         }
     }
 
     /// <summary>
-    /// Writes a standalone OBS <c>service.json</c> file created owner-only from byte zero inside a verified protected parent directory.
+    /// Writes a standalone OBS <c>service.json</c> for this person only: whole, or not at all. True when others who use the
+    /// same drive cannot read it.
     /// </summary>
-    public static void WriteServiceFile(string filePath, StudioLiveIngest ingest, bool overwrite = false)
+    public static bool WriteServiceFile(string filePath, StudioLiveIngest ingest, bool overwrite = false)
     {
         if (string.IsNullOrWhiteSpace(filePath)) throw new ArgumentException("File path is required.", nameof(filePath));
         ValidateIngest(ingest);
@@ -330,163 +313,47 @@ public static class ObsProfileExport
         var parent = Path.GetDirectoryName(fullPath);
         if (string.IsNullOrEmpty(parent)) throw new ArgumentException("File path must include a parent directory.", nameof(filePath));
 
-        var createdAncestors = new List<string>();
+        var made = new List<string>();
         try
         {
-            EnsureProtectedDestinationDirectory(parent, createdAncestors);
-            RejectIfLink(fullPath);
-            if (!overwrite && EntryOrLinkExists(fullPath))
-            {
-                throw new IOException("OBS service file already exists: " + fullPath);
-            }
-
-            WriteSecretFile(fullPath, ServiceJson(ingest), overwrite);
+            MakeFolders(parent, made);
+            return WriteSecretFile(fullPath, ServiceJson(ingest), overwrite);
         }
         catch
         {
-            for (var i = createdAncestors.Count - 1; i >= 0; i--)
-            {
-                TryDeleteEmptyDirectory(createdAncestors[i]);
-            }
-
+            for (var i = made.Count - 1; i >= 0; i--) TryDeleteEmptyDirectory(made[i]);
             throw;
         }
     }
 
-    private static string EnsureProtectedDestinationDirectory(string directoryPath, List<string> createdDirs)
+    /// <summary>Makes the folders that are missing, outermost first, and notes them in <paramref name="made"/>.</summary>
+    private static void MakeFolders(string path, List<string> made)
     {
-        var full = NormalizePath(directoryPath);
-        var (parts, insideHome) = AncestorsFromBoundaryToTarget(full);
-
-        for (var i = 0; i < parts.Count; i++)
-        {
-            var part = parts[i];
-            var isTarget = i == parts.Count - 1;
-            var mustOwn = insideHome || isTarget;
-
-            RejectIfLink(part);
-            if (File.Exists(part))
-            {
-                throw new IOException(part + " is a file, not a directory.");
-            }
-
-            if (!Directory.Exists(part))
-            {
-                if (TryCreateExclusiveOwnerOnlyDirectory(part))
-                {
-                    createdDirs.Add(part);
-                }
-                else
-                {
-                    // Concurrent creation of an intermediate ancestor: verify it without claiming cleanup ownership.
-                    RejectIfLink(part);
-                    if (!Directory.Exists(part)) throw new IOException("Destination directory does not exist: " + part);
-                    VerifyProtectedDirectory(part, lockDown: false, mustOwn: true);
-                }
-            }
-            else
-            {
-                VerifyProtectedDirectory(part, lockDown: false, mustOwn: mustOwn);
-            }
-        }
-
-        return full;
-    }
-
-    private static (List<string> Parts, bool InsideHome) AncestorsFromBoundaryToTarget(string fullTarget)
-    {
-        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        string? home = null;
-        var rawHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (!string.IsNullOrWhiteSpace(rawHome))
-        {
-            home = NormalizePath(rawHome);
-        }
-
-        var insideHome = home != null
-            && (string.Equals(fullTarget, home, cmp)
-                || fullTarget.StartsWith(home + Path.DirectorySeparatorChar, cmp));
-
-        var stopAt = insideHome ? home! : NormalizePath(Path.GetPathRoot(fullTarget) ?? throw new IOException("Invalid destination path: " + fullTarget));
-        var parts = new List<string>();
-        for (var cur = fullTarget; !string.IsNullOrEmpty(cur);)
-        {
-            parts.Add(cur);
-            if (string.Equals(cur, stopAt, cmp))
-            {
-                parts.Reverse();
-                return (parts, insideHome);
-            }
-
-            var next = Path.GetDirectoryName(cur);
-            if (string.IsNullOrEmpty(next) || string.Equals(next, cur, cmp))
-            {
-                // Reached filesystem root
-                if (!string.Equals(cur, stopAt, cmp)) parts.Add(stopAt);
-                parts.Reverse();
-                return (parts, insideHome);
-            }
-
-            cur = NormalizePath(next);
-        }
-
-        throw new IOException("Could not resolve ancestor directories for: " + fullTarget);
-    }
-
-    private static string NormalizePath(string path)
-    {
-        var full = Path.GetFullPath(path);
-        var root = Path.GetPathRoot(full);
-        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return root != null && string.Equals(full, root, cmp) ? full : Path.TrimEndingDirectorySeparator(full);
+        if (Directory.Exists(path)) return;
+        if (Path.GetDirectoryName(path) is { Length: > 0 } parent) MakeFolders(parent, made);
+        Directory.CreateDirectory(path);
+        made.Add(path);
     }
 
     /// <summary>
-    /// Creates <paramref name="path"/> exclusively with owner-only permissions.
-    /// Returns <c>true</c> if created by this call, or <c>false</c> if an entry already existed at <paramref name="path"/>.
+    /// Makes <paramref name="path"/> for this person only, where the drive has permissions. False when something of that
+    /// name was already there: it is left as it is.
     /// </summary>
     public static bool TryCreateExclusiveOwnerOnlyDirectory(string path)
     {
-        RejectIfLink(path);
-        if (OperatingSystem.IsWindows())
-        {
-            return TryCreateExclusiveOwnerOnlyDirectoryWindows(path);
-        }
-
-        return TryCreateExclusiveOwnerOnlyDirectoryUnix(path);
-    }
-
-    [UnsupportedOSPlatform("windows")]
-    private static bool TryCreateExclusiveOwnerOnlyDirectoryUnix(string path)
-    {
-        const UnixFileMode OwnerAll = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-        if (mkdir(path, 0x1C0u) != 0)
-        {
-            var err = Marshal.GetLastPInvokeError();
-            if (err == ErrnoEexist) return false;
-            throw new IOException($"Could not create protected directory '{path}' (errno {err}).");
-        }
-
-        try
-        {
-            File.SetUnixFileMode(path, OwnerAll);
-            VerifyProtectedDirectoryUnix(path, lockDown: true, mustOwn: true);
-            return true;
-        }
-        catch
-        {
-            TryDeleteEmptyDirectory(path);
-            throw;
-        }
+        if (EntryOrLinkExists(path)) return false;
+        if (OperatingSystem.IsWindows()) return TryCreateExclusiveOwnerOnlyDirectoryWindows(path);
+        if (mkdir(path, 0x1C0u) == 0) return true;
+        var err = Marshal.GetLastPInvokeError();
+        return err == ErrnoEexist ? false : throw Failed("Could not create the directory", path, err);
     }
 
     [SupportedOSPlatform("windows")]
     private static bool TryCreateExclusiveOwnerOnlyDirectoryWindows(string path)
     {
-        var trusted = TrustedWindowsSids();
         var security = new DirectorySecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        foreach (var sid in trusted)
+        foreach (var sid in TrustedWindowsSids())
         {
             security.AddAccessRule(new FileSystemAccessRule(
                 sid,
@@ -507,102 +374,25 @@ public static class ObsProfileExport
                 lpSecurityDescriptor = sdPtr,
                 bInheritHandle = false,
             };
-
-            if (!CreateDirectoryW(path, ref sa))
-            {
-                var err = Marshal.GetLastWin32Error();
-                if (err is ErrorAlreadyExists or ErrorFileExists) return false;
-                throw new IOException($"Could not create protected directory '{path}' (Win32 error {err}).");
-            }
+            if (CreateDirectoryW(path, ref sa)) return true;
+            var err = Marshal.GetLastWin32Error();
+            if (err is ErrorAlreadyExists or ErrorFileExists) return false;
+            // Some network drives take a folder but not its permissions
+            sa.lpSecurityDescriptor = IntPtr.Zero;
+            if (CreateDirectoryW(path, ref sa)) return true;
+            err = Marshal.GetLastWin32Error();
+            return err is ErrorAlreadyExists or ErrorFileExists ? false : throw Failed("Could not create the directory", path, err);
         }
         finally
         {
             Marshal.FreeHGlobal(sdPtr);
         }
-
-        try
-        {
-            VerifyProtectedDirectoryWindows(path, lockDown: true, mustOwn: true);
-            return true;
-        }
-        catch
-        {
-            TryDeleteEmptyDirectory(path);
-            throw;
-        }
     }
 
-    private static void VerifyProtectedDirectory(string path, bool lockDown, bool mustOwn)
-    {
-        RejectIfLink(path);
-        if (OperatingSystem.IsWindows())
-        {
-            VerifyProtectedDirectoryWindows(path, lockDown, mustOwn);
-        }
-        else
-        {
-            VerifyProtectedDirectoryUnix(path, lockDown, mustOwn);
-        }
-    }
-
-    [UnsupportedOSPlatform("windows")]
-    private static void VerifyProtectedDirectoryUnix(string path, bool lockDown, bool mustOwn)
-    {
-        const UnixFileMode OwnerAll = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-        UnixFileMode current;
-        try
-        {
-            current = File.GetUnixFileMode(path);
-            if (mustOwn || lockDown)
-            {
-                var target = lockDown ? OwnerAll : current;
-                // Only the inode owner may set a directory's mode, proving ownership without mutating existing ancestor bits.
-                File.SetUnixFileMode(path, target);
-                current = File.GetUnixFileMode(path);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
-        {
-            throw new IOException("Destination directory is not owned by the current user or cannot be protected: " + path, ex);
-        }
-
-        if ((current & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != 0)
-        {
-            throw new IOException("Destination directory or an ancestor is writable by group or others: " + path);
-        }
-
-        if (lockDown && (current & ~OwnerAll) != 0)
-        {
-            throw new IOException("Could not restrict OBS profile directory permissions to owner-only: " + path);
-        }
-
-        if (OperatingSystem.IsMacOS())
-        {
-            VerifyAllowedAclOnPathMacOs(path, mustOwn: mustOwn, rejectAnyUntrustedAllow: lockDown);
-        }
-    }
-
-    [SupportedOSPlatform("macos")]
-    private static void VerifyAllowedAclOnPathMacOs(string path, bool mustOwn, bool rejectAnyUntrustedAllow)
-    {
-        Marshal.SetLastSystemError(0);
-        var acl = acl_get_link_np(path, AclTypeExtended);
-        if (acl == IntPtr.Zero)
-        {
-            var err = Marshal.GetLastPInvokeError();
-            if (err is 0 or ErrnoEnoent or ErrnoEnotsup or ErrnoEopnotsupp) return;
-            throw new IOException($"OBS export refused: could not inspect macOS ACL on '{path}' (errno {err}).");
-        }
-
-        try
-        {
-            VerifyMacAclEntries(acl, mustOwn, rejectAnyUntrustedAllow, path);
-        }
-        finally
-        {
-            _ = acl_free(acl);
-        }
-    }
+    /// <summary>The system's own reason, with its number: the page says which folder, the log says why.</summary>
+    private static IOException Failed(string what, string path, int code) =>
+        new($"{what} '{path}': {Marshal.GetPInvokeErrorMessage(code)} ({code})",
+            OperatingSystem.IsWindows() ? unchecked((int)0x80070000) | code : code);
 
     [SupportedOSPlatform("macos")]
     private static void VerifyAllowedAclOnFdMacOs(int fd, string displayPath)
@@ -618,7 +408,7 @@ public static class ObsProfileExport
 
         try
         {
-            VerifyMacAclEntries(acl, mustOwn: true, rejectAnyUntrustedAllow: true, displayPath);
+            VerifyMacAclEntries(acl, displayPath);
         }
         finally
         {
@@ -627,10 +417,9 @@ public static class ObsProfileExport
     }
 
     [SupportedOSPlatform("macos")]
-    private static void VerifyMacAclEntries(IntPtr acl, bool mustOwn, bool rejectAnyUntrustedAllow, string displayPath)
+    private static void VerifyMacAclEntries(IntPtr acl, string displayPath)
     {
         var currentUid = geteuid();
-        var forbiddenMask = rejectAnyUntrustedAllow ? ~0UL : MacAclUntrustedWriteMask;
 
         for (var entryId = AclFirstEntry; acl_get_entry(acl, entryId, out var entry) == 0; entryId = AclNextEntry)
         {
@@ -655,7 +444,7 @@ public static class ObsProfileExport
                 throw new IOException("OBS export refused: could not read macOS ACL permissions on: " + displayPath);
             }
 
-            if ((mask & forbiddenMask) == 0)
+            if (mask == 0)
             {
                 continue;
             }
@@ -680,154 +469,65 @@ public static class ObsProfileExport
 
             var isTrustedOwner = mapRc == 0
                 && idType == MacIdTypeUid
-                && (principalId == currentUid || (!mustOwn && principalId == 0u));
+                && principalId == currentUid;
 
             if (!isTrustedOwner)
             {
-                throw new IOException("OBS export refused: macOS ACL grants write or admin permission to another principal on: " + displayPath);
+                throw new IOException("OBS export refused: macOS ACL grants access to another principal on: " + displayPath);
             }
         }
     }
 
     [SupportedOSPlatform("windows")]
-    private static SecurityIdentifier[] TrustedWindowsSids(bool includeTrustedInstaller = false)
+    private static SecurityIdentifier[] TrustedWindowsSids()
     {
         using var identity = WindowsIdentity.GetCurrent();
-        var user = identity.User ?? throw new IOException("Current Windows user SID is unavailable.");
-        return includeTrustedInstaller
-            ? new[]
-            {
-                user,
-                new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-                new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
-                new SecurityIdentifier("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"),
-            }
-            : new[]
-            {
-                user,
-                new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-                new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
-            };
+        return
+        [
+            identity.User ?? throw new IOException("Current Windows user SID is unavailable."),
+            new(WellKnownSidType.LocalSystemSid, null),
+            new(WellKnownSidType.BuiltinAdministratorsSid, null),
+        ];
     }
 
-    /// <summary>Returns <c>true</c> when a raw Windows security descriptor has no DACL or an unrestricted null DACL.</summary>
-    [SupportedOSPlatform("windows")]
-    public static bool HasNullDiscretionaryAcl(byte[] securityDescriptorBinaryForm)
-    {
-        if (securityDescriptorBinaryForm == null || securityDescriptorBinaryForm.Length == 0) return true;
-        var raw = new RawSecurityDescriptor(securityDescriptorBinaryForm, 0);
-        return (raw.ControlFlags & ControlFlags.DiscretionaryAclPresent) == 0 || raw.DiscretionaryAcl == null;
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static void VerifyProtectedDirectoryWindows(string path, bool lockDown, bool mustOwn)
-    {
-        var trusted = TrustedWindowsSids();
-        var allowedOwners = TrustedWindowsSids(includeTrustedInstaller: !mustOwn);
-        var info = new DirectoryInfo(path);
-        if (lockDown)
-        {
-            var own = new DirectorySecurity();
-            own.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-            foreach (var sid in trusted)
-            {
-                own.AddAccessRule(new FileSystemAccessRule(
-                    sid,
-                    FileSystemRights.FullControl,
-                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-                    PropagationFlags.None,
-                    AccessControlType.Allow));
-            }
-
-            try
-            {
-                info.SetAccessControl(own);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or InvalidOperationException)
-            {
-                throw new IOException("Destination directory cannot be restricted to the current user: " + path, ex);
-            }
-        }
-
-        DirectorySecurity security;
-        try
-        {
-            security = info.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-        {
-            throw new IOException("Could not inspect destination directory ACL: " + path, ex);
-        }
-
-        if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !allowedOwners.Contains(owner))
-        {
-            throw new IOException("Destination directory belongs to another user: " + path);
-        }
-
-        if (HasNullDiscretionaryAcl(security.GetSecurityDescriptorBinaryForm()))
-        {
-            throw new IOException("Destination directory or an ancestor has an unrestricted null DACL: " + path);
-        }
-
-        foreach (FileSystemAccessRule rule in security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)))
-        {
-            if (rule.AccessControlType != AccessControlType.Allow || (rule.PropagationFlags & PropagationFlags.InheritOnly) != 0) continue;
-            var sid = (SecurityIdentifier)rule.IdentityReference;
-            if (allowedOwners.Contains(sid)) continue;
-            if (lockDown || (rule.FileSystemRights & UntrustedWriteRights) != 0)
-            {
-                throw new IOException("Destination directory or an ancestor is writable by other users: " + path);
-            }
-        }
-    }
-
-    private static void WriteSecretFile(string finalPath, string content, bool overwrite)
+    /// <summary>
+    /// Writes the file beside its place and then moves it there, so it is whole or not there at all, and one that was there
+    /// is unchanged when this fails. True when only this person can read it: a drive without permissions (exFAT, some
+    /// network drives) takes the file all the same.
+    /// </summary>
+    private static bool WriteSecretFile(string finalPath, string content, bool overwrite)
     {
         RejectIfLink(finalPath);
-        if (!overwrite && EntryOrLinkExists(finalPath))
-        {
-            throw new IOException("Refusing to overwrite existing credential file: " + finalPath);
-        }
+        if (!overwrite && EntryOrLinkExists(finalPath)) throw new IOException("Refusing to overwrite existing credential file: " + finalPath);
 
         var parent = Path.GetDirectoryName(finalPath) ?? throw new ArgumentException("Invalid file path.", nameof(finalPath));
         var tempPath = Path.Combine(parent, "." + Path.GetFileName(finalPath) + "." + Guid.NewGuid().ToString("N") + ".tmp");
-        var bytes = Utf8NoBom.GetBytes(content);
-        var published = false;
-
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                WriteOwnerOnlyTempWindows(tempPath, bytes);
-            }
-            else
-            {
-                WriteOwnerOnlyTempUnix(tempPath, bytes);
-            }
-
-            RejectIfLink(finalPath);
+            var bytes = Utf8NoBom.GetBytes(content);
+            var isPrivate = OperatingSystem.IsWindows() ? WriteOwnerOnlyTempWindows(tempPath, bytes) : WriteOwnerOnlyTempUnix(tempPath, bytes);
             AtomicPublishSameVolume(tempPath, finalPath, overwrite);
-            published = true;
-
-            if (OperatingSystem.IsWindows())
-            {
-                VerifyOwnerOnlyPathWindows(finalPath);
-            }
-            else
-            {
-                VerifyOwnerOnlyPathUnix(finalPath);
-            }
+            return isPrivate;
         }
         catch
         {
             TryDeleteFile(tempPath);
-            // Only remove finalPath if this exact call created it exclusively and post-publish verification threw.
-            if (published && !overwrite)
-            {
-                TryDeleteFile(finalPath);
-            }
-
             throw;
+        }
+    }
+
+    /// <summary>Whether a check that others have no access passes. It does not on a drive that has no permissions.</summary>
+    private static bool Holds(Action check)
+    {
+        try
+        {
+            check();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException or NotSupportedException or InvalidOperationException)
+        {
+            Log.For("live").Info("this drive does not keep the file to one person: " + ex.Message);
+            return false;
         }
     }
 
@@ -849,7 +549,7 @@ public static class ObsProfileExport
                     throw new IOException("OBS export refused: temporary file and destination are on different volumes.");
                 }
 
-                throw new IOException($"Could not atomically publish credential file '{finalPath}' (Win32 error {err}).");
+                throw Failed("Could not publish the credential file", finalPath, err);
             }
 
             return;
@@ -872,7 +572,7 @@ public static class ObsProfileExport
 
                 if (err is not (ErrnoEnotsup or ErrnoEopnotsupp or MacErrnoEnosys))
                 {
-                    throw new IOException($"Could not atomically publish credential file '{finalPath}' (errno {err}).");
+                    throw Failed("Could not publish the credential file", finalPath, err);
                 }
             }
             else if (OperatingSystem.IsLinux())
@@ -892,7 +592,7 @@ public static class ObsProfileExport
 
                     if (err is not (LinuxErrnoEnosys or LinuxErrnoEinval or LinuxErrnoEopnotsupp))
                     {
-                        throw new IOException($"Could not atomically publish credential file '{finalPath}' (errno {err}).");
+                        throw Failed("Could not publish the credential file", finalPath, err);
                     }
                 }
                 catch (EntryPointNotFoundException)
@@ -914,7 +614,7 @@ public static class ObsProfileExport
                 throw new IOException("OBS export refused: temporary file and destination are on different volumes.");
             }
 
-            throw new IOException($"Could not atomically replace credential file '{finalPath}' (errno {err}).");
+            throw Failed("Could not replace the credential file", finalPath, err);
         }
     }
 
@@ -929,12 +629,15 @@ public static class ObsProfileExport
         if (link(tempPath, finalPath) != 0)
         {
             var err = Marshal.GetLastPInvokeError();
-            if (err == ErrnoExdev)
+            // exFAT and some network drives have neither: look first, then move
+            if (err is ErrnoEperm or ErrnoEnotsup or ErrnoEopnotsupp or LinuxErrnoEopnotsupp or LinuxErrnoEnosys or MacErrnoEnosys)
             {
-                throw new IOException("OBS export refused: temporary file and destination are on different volumes.");
+                if (EntryOrLinkExists(finalPath)) throw new IOException("Refusing to overwrite existing credential file: " + finalPath);
+                if (rename(tempPath, finalPath) == 0) return;
+                err = Marshal.GetLastPInvokeError();
             }
 
-            throw new IOException($"Could not atomically publish credential file '{finalPath}' (errno {err}).");
+            throw Failed("Could not publish the credential file", finalPath, err);
         }
 
         var unlinkRc = unlinkTempOverride != null ? unlinkTempOverride(tempPath) : unlink(tempPath);
@@ -951,7 +654,7 @@ public static class ObsProfileExport
     }
 
     [UnsupportedOSPlatform("windows")]
-    private static void WriteOwnerOnlyTempUnix(string tempPath, byte[] bytes)
+    private static bool WriteOwnerOnlyTempUnix(string tempPath, byte[] bytes)
     {
         const UnixFileMode OwnerReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         var options = new FileStreamOptions
@@ -963,10 +666,11 @@ public static class ObsProfileExport
         };
 
         using var stream = new FileStream(tempPath, options);
-        VerifyOwnerOnlyHandleUnix(stream.SafeFileHandle, tempPath);
+        // Before the key is in it
+        var isPrivate = Holds(() => VerifyOwnerOnlyHandleUnix(stream.SafeFileHandle, tempPath));
         stream.Write(bytes, 0, bytes.Length);
         stream.Flush(flushToDisk: true);
-        VerifyOwnerOnlyHandleUnix(stream.SafeFileHandle, tempPath);
+        return isPrivate;
     }
 
     [UnsupportedOSPlatform("windows")]
@@ -996,47 +700,36 @@ public static class ObsProfileExport
         }
     }
 
-    [UnsupportedOSPlatform("windows")]
-    private static void VerifyOwnerOnlyPathUnix(string path)
-    {
-        RejectIfLink(path);
-        const UnixFileMode OwnerReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        var mode = File.GetUnixFileMode(path);
-        if ((mode & ~OwnerReadWrite) != 0)
-        {
-            throw new IOException("Credential file permissions are broader than 0600: " + path);
-        }
-
-        if (OperatingSystem.IsMacOS())
-        {
-            VerifyAllowedAclOnPathMacOs(path, mustOwn: true, rejectAnyUntrustedAllow: true);
-        }
-    }
-
     [SupportedOSPlatform("windows")]
-    private static void WriteOwnerOnlyTempWindows(string tempPath, byte[] bytes)
+    private static bool WriteOwnerOnlyTempWindows(string tempPath, byte[] bytes)
     {
-        var trusted = TrustedWindowsSids();
         var security = new FileSecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        foreach (var sid in trusted)
+        foreach (var sid in TrustedWindowsSids())
         {
             security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl, AccessControlType.Allow));
         }
 
-        using var stream = FileSystemAclExtensions.Create(
-            new FileInfo(tempPath),
-            FileMode.CreateNew,
-            FileSystemRights.Write | FileSystemRights.ReadPermissions,
-            FileShare.Read,
-            4096,
-            FileOptions.None,
-            security);
-
-        VerifyOwnerOnlyHandleWindows(stream.SafeFileHandle, tempPath);
+        using var stream = Open();
+        // Before the key is in it
+        var isPrivate = Holds(() => VerifyOwnerOnlyHandleWindows(stream.SafeFileHandle, tempPath));
         stream.Write(bytes, 0, bytes.Length);
         stream.Flush(flushToDisk: true);
-        VerifyOwnerOnlyHandleWindows(stream.SafeFileHandle, tempPath);
+        return isPrivate;
+
+        FileStream Open()
+        {
+            try
+            {
+                return FileSystemAclExtensions.Create(new FileInfo(tempPath), FileMode.CreateNew,
+                    FileSystemRights.Write | FileSystemRights.ReadPermissions, FileShare.Read, 4096, FileOptions.None, security);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
+            {
+                // Some network drives take a file but not its permissions
+                return new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            }
+        }
     }
 
     [SupportedOSPlatform("windows")]
@@ -1099,47 +792,6 @@ public static class ObsProfileExport
             else
             {
                 throw new IOException("Unexpected ACE type on credential file handle: " + displayPath);
-            }
-        }
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static void VerifyOwnerOnlyPathWindows(string path)
-    {
-        RejectIfLink(path);
-        var trusted = TrustedWindowsSids();
-        var info = new FileInfo(path);
-        FileSecurity security;
-        try
-        {
-            security = info.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-        {
-            throw new IOException("Could not verify credential file ACL: " + path, ex);
-        }
-
-        if (!security.AreAccessRulesProtected)
-        {
-            throw new IOException("Credential file ACL inherits unprotected rules: " + path);
-        }
-
-        if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !trusted.Contains(owner))
-        {
-            throw new IOException("Credential file belongs to another user: " + path);
-        }
-
-        if (HasNullDiscretionaryAcl(security.GetSecurityDescriptorBinaryForm()))
-        {
-            throw new IOException("Credential file has an unrestricted null DACL: " + path);
-        }
-
-        foreach (FileSystemAccessRule rule in security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)))
-        {
-            if (rule.AccessControlType != AccessControlType.Allow) continue;
-            if (!trusted.Contains((SecurityIdentifier)rule.IdentityReference))
-            {
-                throw new IOException("Credential file grants access to another user: " + path);
             }
         }
     }
@@ -1274,9 +926,6 @@ public static class ObsProfileExport
 
     [DllImport("libc")]
     private static extern uint geteuid();
-
-    [DllImport("libc", SetLastError = true)]
-    private static extern IntPtr acl_get_link_np([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int type);
 
     [DllImport("libc", SetLastError = true)]
     private static extern IntPtr acl_get_fd_np(int fd, int type);
