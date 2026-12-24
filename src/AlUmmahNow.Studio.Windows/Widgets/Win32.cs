@@ -209,6 +209,7 @@ internal static class Win32
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(nint window, [Out] char[] name, int length);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point point);
+    [DllImport("user32.dll")] public static extern uint GetMessagePos();
     [DllImport("user32.dll")] public static extern nint LoadCursorW(nint instance, nint name);
     [DllImport("user32.dll")] public static extern nint SetCursor(nint cursor);
     [DllImport("user32.dll")] public static extern nint SetCapture(nint window);
