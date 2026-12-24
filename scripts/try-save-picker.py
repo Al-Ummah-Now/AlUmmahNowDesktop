@@ -100,8 +100,17 @@ def save(name, path, answer="ok", wanted="whole"):
             raise RuntimeError("Windows' save window did not open")
         field, accept = picker
         sleep(1)
-        field.GetCurrentPattern(uia.UIA_ValuePatternId).QueryInterface(uia.IUIAutomationValuePattern).SetValue(str(path))
-        sleep(.5)
+        # Typed: the window takes no notice of a text that is only put in the field
+        value = field.GetCurrentPattern(uia.UIA_ValuePatternId).QueryInterface(uia.IUIAutomationValuePattern)
+        for _ in range(3):
+            field.SetFocus()
+            sleep(.3)
+            desktop.write(str(path))
+            sleep(.3)
+            if value.CurrentValue == str(path):
+                break
+        else:
+            raise RuntimeError("the save window did not take the typed name")
         press(accept)
         for _ in range(24):
             sleep(.25)
@@ -111,7 +120,7 @@ def save(name, path, answer="ok", wanted="whole"):
                     press(yes)
                     sleep(.5)
             if ours := button(root, "Replace file"):
-                questions.append(f"Studio asks to replace, a file of {path.stat().st_size} bytes is there, answered {answer}")
+                questions.append(f"Studio asks to replace, a file of {path.stat().st_size if path.exists() else 'no'} bytes is there, answered {answer}")
                 press(ours if answer == "ok" else button(root, words["common.cancel"]))
                 sleep(1)
         said = [node[1].replace(str(path.parent), "FOLDER") for node in desktop.controls(window) if node[0] == "label" and ("OBS" in node[1] and str(path) in node[1] or "Could" in node[1])]
