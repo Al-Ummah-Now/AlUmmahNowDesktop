@@ -694,6 +694,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         }
 
         DeviceTick();
+        Files?.Tick();
         Chat.Tick();
         if (!IsPageActive || _activeHealthPollCts != null || IsLoading || IsLoadingIngest || IsStarting || IsEnding) return;
         if (SelectedStream is not { HasEncoderIngest: true } || IsHealthSettled) return;

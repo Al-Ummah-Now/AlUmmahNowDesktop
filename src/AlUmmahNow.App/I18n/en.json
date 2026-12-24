@@ -4068,7 +4068,6 @@
   "studio.live.file.retry": "Try the upload again",
   "studio.live.file.schedule": "Upload and schedule premiere",
   "studio.live.file.startNowWaits": "“Start now” works once the video is ready.",
-  "studio.live.file.stop": "Cancel the premiere and its upload",
   "studio.live.file.time": "Choose a time at least 5 minutes from now and within a year.",
   "studio.live.file.unreadable": "This file is empty or can’t be opened. Choose another one.",
   "studio.live.file.uploadFailed": "The upload stopped. Try again, or the premiere can’t start.",
