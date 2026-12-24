@@ -1,6 +1,6 @@
 """A real OBS and ffmpeg with what Studio's Live page gives them, on Windows (.github/workflows/obs-live.yml).
 
-`local` streams to a stand-in for the live server on this computer, `qa` to a stream on the QA site, which is ended and
+`local` streams to a stand-in for the live server on this computer, `rtmp` the same with Start Streaming, `qa` to a stream on the QA site, which is ended and
 deleted. `shells` pastes the copied ffmpeg command into PowerShell and cmd. The stream key is in no output.
 """
 import json
@@ -170,6 +170,29 @@ def local():
         obs.close(KEY)
 
 
+def rtmp():
+    """Start Streaming with the exported profile: how far apart the key frames are that a server receives."""
+    ingest = {"url": "rtmp://127.0.0.1:19350/live", "streamKey": KEY, "ffmpegExample": f"ffmpeg -re -i INPUT -f flv rtmp://127.0.0.1:19350/live/{KEY}"}
+    profile, _ = take(ingest, "rtmp")
+    received = work / "received.flv"
+    server = sp.Popen(["ffmpeg", "-y", "-loglevel", "error", "-listen", "1", "-i", f"{ingest['url']}/{KEY}", "-c", "copy", str(received)])
+    obs = Obs(profile, clip(20))
+    try:
+        obs.ws.start_stream()  # What "Start Streaming" does
+        sending = until(lambda: obs.ws.get_stream_status().output_active, 20)
+        sleep(20)
+        obs.ws.stop_stream()
+        server.wait(30)
+        packets = sp.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", str(received)],
+                         capture_output=True, text=True, check=True).stdout.splitlines()
+        keys = [float(line.split(",")[0]) for line in packets if ",K" in line]
+        gaps = [round(b - a, 2) for a, b in zip(keys, keys[1:])]
+        check("a key frame every 2 seconds", sending and len(gaps) >= 5 and all(abs(gap - 2) < 0.1 for gap in gaps), f"{len(packets)} frames, seconds between key frames {gaps}")
+    finally:
+        server.kill()
+        obs.close(KEY)
+
+
 def fetch(url):
     if ".qa." not in urllib.parse.urlsplit(url).hostname:
         raise RuntimeError("Not a QA address")
@@ -280,6 +303,6 @@ def shells():
             print(said.read()[-2500:].replace(KEY, "KEY"))
 
 
-{"local": local, "qa": on_qa, "shells": shells}[sys.argv[1]]()
+{"local": local, "rtmp": rtmp, "qa": on_qa, "shells": shells}[sys.argv[1]]()
 if failures:
     sys.exit("Failed: " + ", ".join(failures))

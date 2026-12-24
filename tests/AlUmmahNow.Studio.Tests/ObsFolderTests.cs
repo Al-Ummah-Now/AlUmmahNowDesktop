@@ -147,7 +147,8 @@ public sealed class ObsFolderTests(ITestOutputHelper output) : IDisposable
         if (Environment.GetEnvironmentVariable("AUN_TRIAL_INGEST") is not { Length: > 0 } file) return;
         using var given = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
         string Text(string name) => given.RootElement.GetProperty(name).GetString()!;
-        var ingest = new StudioLiveIngest { Protocol = StudioLiveProtocol.HttpsHls, Url = Text("url"), StreamKey = Text("streamKey") };
+        var protocol = Text("url").StartsWith("rtmp", StringComparison.Ordinal) ? StudioLiveProtocol.Rtmp : StudioLiveProtocol.HttpsHls;
+        var ingest = new StudioLiveIngest { Protocol = protocol, Url = Text("url"), StreamKey = Text("streamKey") };
         var folder = ObsProfileExport.DetectObsProfilesDirectory();
         Assert.NotNull(folder);
         var made = ObsProfileExport.WriteProfile(folder!, ingest, "Noor Channel", "Evening");
