@@ -1457,7 +1457,7 @@
   "studio.live.copied": "نُسخ",
   "studio.live.copyRefused": "تعذّر النسخ",
   "studio.live.copyCleared": "حفاظًا على سرّية مفتاح البث، أُزيل من الحافظة. انسخه مرة أخرى إن احتجت إليه.",
-  "studio.live.ffmpegHelp": "ضع مسار ملف المرئي مكان ⁦\"video.mp4\"⁩.",
+  "studio.live.ffmpegHelp": "ضع مسار ملف المرئي مكان ⁦\"{0}\"⁩.",
   "studio.live.keyWarning": "احفظ مفتاح البث سرًّا: من يملكه يستطيع البث إلى قناتك.",
   "studio.live.help.rtmp": "في OBS: الإعدادات ← البث ← الخدمة: مخصّص. الصق عنوان الخادم ومفتاح البث، أو صدّر الإعدادات مباشرة إلى OBS أدناه.",
   "studio.live.help.https_hls": "صدّر ملف الإعدادات إلى OBS، أو شغّل أمر ffmpeg. يرسل OBS هذا البث بزر «بدء التسجيل» (Start Recording) لا «بدء البث» (Start Streaming).",

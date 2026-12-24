@@ -159,7 +159,7 @@ internal sealed class LiveCopy
             answer.SetHalign(Gtk.Align.Center);
             if (i == 1) answer.Append(Gtk.Image.NewFromIconName("aun-object-select-symbolic"));
             answer.Append(Gtk.Label.New(_texts[i]));
-            _stack.AddNamed(answer, i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            _stack.AddNamed(answer, $"{i}");
         }
 
         Button.SetChild(_stack);

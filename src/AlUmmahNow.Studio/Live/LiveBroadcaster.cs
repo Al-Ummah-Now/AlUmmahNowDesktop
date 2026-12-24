@@ -143,7 +143,7 @@ public sealed class LiveBroadcaster(ILiveSource source, IDeviceLiveApi api, stri
             }
             if (late || await InTimeAsync(closed)) return closed.IsCompleted;
             late = true;
-            Log.For("live").Warn($"The camera did not close in {StopLimit.TotalSeconds:0} s. It is still closing");
+            Log.For("live").Warn($"The camera did not close in {StopLimit.TotalSeconds} s. It is still closing");
             return false;
         }
         async Task LetGo()

@@ -49,6 +49,20 @@ def launch(environment):
     return app
 
 
+def in_use():
+    """The devices Studio holds: its open camera files and its recordings at the sound server."""
+    held = set()
+    for file in Path(f"/proc/{app_pid}/fd").iterdir():
+        try:
+            if os.readlink(file).startswith("/dev/video"):
+                held.add("webcam")
+        except OSError:  # Closed meanwhile
+            pass
+    if f'application.process.id = "{app_pid}"' in run("pactl", "list", "source-outputs"):
+        held.add("microphone")
+    return held
+
+
 def network(on):
     for tables in ("iptables", "ip6tables"):
         sp.check_call(["sudo", tables, "-D" if on else "-I", "OUTPUT", "!", "-o", "lo", "-m", "cgroup", "--path", NET.name, "-j", "DROP"])

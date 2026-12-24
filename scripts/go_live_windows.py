@@ -74,6 +74,20 @@ def launch(environment):
     return sp.Popen(exe, env=environment)
 
 
+def in_use():
+    """The devices Studio holds, as Windows' own list behind the camera light tells it."""
+    held = set()
+    for device in ("webcam", "microphone"):
+        place = rf"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{device}\NonPackaged\{exe[0].replace(chr(92), '#')}"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, place) as key:
+                if winreg.QueryValueEx(key, "LastUsedTimeStart")[0] and not winreg.QueryValueEx(key, "LastUsedTimeStop")[0]:
+                    held.add(device)
+        except FileNotFoundError:
+            pass
+    return held
+
+
 def network(on):
     if on:
         sp.check_call(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={RULE}"], stdout=sp.DEVNULL)
@@ -83,7 +97,7 @@ def network(on):
 
 
 def key(chord):
-    codes = [{"ctrl": 17, "alt": 18, "F4": 115, "a": 65, "Escape": 27}[k] for k in chord.split("+")]
+    codes = [{"ctrl": 17, "alt": 18, "F4": 115, "a": 65, "Escape": 27, "Enter": 13}[k] for k in chord.split("+")]
     for flags, order in [(0, codes), (2, reversed(codes))]:
         for code in order:
             send(Input(1, InputData(key=Keyboard(code, 0, flags))))

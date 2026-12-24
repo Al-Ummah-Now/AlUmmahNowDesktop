@@ -1,0 +1,113 @@
+name: OBS and ffmpeg go live
+# What the Live page gives a person for OBS and ffmpeg, used by a real OBS and real Windows shells: against a stand-in for
+# the live server, and with a stream on the QA site when started by hand. Also the export into the folders people have.
+on:
+  push:
+    paths:
+      - src/AlUmmahNow.Studio/Live/ObsProfileExport.cs
+      - src/AlUmmahNow.Studio/Live/LiveFfmpeg.cs
+      - src/AlUmmahNow.Studio/SavePick.cs
+      - tests/AlUmmahNow.Studio.Tests/ObsFolderTests.cs
+      - scripts/try-obs.py
+      - scripts/try-save-picker.py
+      - scripts/live_edge_stand_in.py
+      - .github/workflows/obs-live.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  obs:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env: { PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: ./scripts/fetch-core.sh
+        shell: bash
+      - run: ./scripts/install-ffmpeg.ps1
+      - name: Install OBS, an exFAT drive and a network folder, and build
+        run: |
+          choco install obs-studio -y --no-progress | Select-Object -Last 3
+          python -m pip install -q obsws-python==1.8.0
+          $disk = "$env:RUNNER_TEMP\exfat.vhd"
+          "create vdisk file=`"$disk`" maximum=64 type=fixed`nselect vdisk file=`"$disk`"`nattach vdisk`ncreate partition primary`nformat fs=exfat quick label=AUN`nassign letter=X" | Set-Content "$env:RUNNER_TEMP\disk.txt"
+          diskpart /s "$env:RUNNER_TEMP\disk.txt"
+          New-Item -ItemType Directory C:\aun-share, "$env:APPDATA\obs-studio" -Force | Out-Null
+          New-SmbShare -Name aunshare -Path C:\aun-share -FullAccess "$env:COMPUTERNAME\$env:USERNAME" | Out-Null
+          "AUN_EXFAT=X:\", "AUN_SHARE=\\localhost\aunshare" >> $env:GITHUB_ENV
+          dotnet build tests/AlUmmahNow.Studio.Tests -c Release --nologo -v q
+          if ($LASTEXITCODE) { throw "The tests did not build" }
+      - name: Export into the folders people have
+        run: dotnet test tests/AlUmmahNow.Studio.Tests -c Release --no-build --filter "FullyQualifiedName~ObsFolderTests" --logger "console;verbosity=detailed"
+      - name: The ffmpeg command, pasted into PowerShell and cmd
+        if: always()
+        run: python -u scripts/try-obs.py shells
+      - name: OBS to the stand-in
+        if: always()
+        run: python -u scripts/try-obs.py local
+
+  save-window:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env: { PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: ./scripts/fetch-core.sh
+        shell: bash
+      - name: Build Studio
+        run: |
+          Install-WindowsFeature Server-Media-Foundation | Out-Null
+          python -m pip install -q comtypes==1.5.0 pillow==13.0.0
+          dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64
+      - name: Save the OBS service file through Windows' save window
+        run: |
+          ./scripts/set-resolution.ps1 1920 1080
+          python -u scripts/try-save-picker.py
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: save-window
+          path: artifacts/obs
+          if-no-files-found: ignore
+
+  qa:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    concurrency:
+      # The same seeded creator as the camera's trial: two at once would end each other's streams
+      group: try-go-live
+      cancel-in-progress: false
+    env: { PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: ./scripts/fetch-core.sh
+        shell: bash
+      - run: ./scripts/install-ffmpeg.ps1
+      - name: Install OBS and build
+        run: |
+          choco install obs-studio -y --no-progress | Select-Object -Last 3
+          python -m pip install -q obsws-python==1.8.0
+          New-Item -ItemType Directory "$env:APPDATA\obs-studio" -Force | Out-Null
+          dotnet build tests/AlUmmahNow.Studio.Tests -c Release --nologo -v q
+          if ($LASTEXITCODE) { throw "The tests did not build" }
+      - name: OBS to a stream on QA
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+        run: python -u scripts/try-obs.py qa
+      - name: End and delete what a stopped run left on QA
+        if: always()
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+        run: python scripts/go_live_qa.py clean
