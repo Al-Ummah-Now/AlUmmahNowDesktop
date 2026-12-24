@@ -546,6 +546,9 @@ jobs:
         run: ./scripts/fetch-core.sh
       - name: Enable Media Foundation (optional feature on Windows Server)
         run: Install-WindowsFeature Server-Media-Foundation | Format-List
+      - name: Install ffmpeg to make the videos the premiere scenes choose
+        shell: pwsh
+        run: ./scripts/install-ffmpeg.ps1
       - name: Build Studio
         run: dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64
       - name: Live scenes (${{ matrix.lang }})
