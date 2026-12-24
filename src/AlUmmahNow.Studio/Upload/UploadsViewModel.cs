@@ -244,7 +244,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         return 0;
     }
 
-    private int Queue(IReadOnlyList<PlannedUpload> plans, bool clearStaged)
+    private int Queue(IReadOnlyList<PlannedUpload> plans, bool clearStaged, Action<string>? queuedAs = null)
     {
         var service = _service;
         var channel = _shell.ActiveChannel;
@@ -265,6 +265,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
                 // Its earlier upload never finished: the file goes on in that same video, as the server's claim would
                 if (plan.Check is { State: FileCheckState.Unfinished, VideoId: { } unfinished }) spec.ReuploadVideoId = unfinished;
                 var id = service.Enqueue(spec);
+                queuedAs?.Invoke(id);
                 HoldIfOn(service, id);
                 QueueDubs(plan, id, channel.Id, null);
                 if (PreEncode && PreEncoder != null) PreEncoder.Want(id, plan.FilePath, channel.Id);
@@ -431,6 +432,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         list = ApplyHold(_service, list);
 
         Items = WithDubRows(list);
+        HasListed = true;
         OnPropertyChanged(nameof(ActiveCount));
         PreEncoder?.Observe(list);
         RecordDone(list);
@@ -682,6 +684,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         SwitchHold(null);
         _uploaded = new UploadedFiles(null);
         Items = Array.Empty<UploadSnapshot>();
+        HasListed = false;
         // Upload defaults are the account's own
         ResetForm();
         _templatesGeneration++;
