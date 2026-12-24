@@ -124,14 +124,15 @@ class Obs:
 
 def local():
     edge = Edge()
+    edge.lose = {"master.m3u8", "720/init.mp4"}  # The files ffmpeg sends only once unless told otherwise
     ingest = {"url": edge.url, "streamKey": KEY, "ffmpegExample": example(f"{edge.url}/{KEY}")}
     profile, _ = take(ingest, "local")
     obs = Obs(profile, clip(20))
     try:
         obs.ws.start_record()  # What "Start Recording" does
-        until(lambda: "master.m3u8" in edge.files and sum("seg_" in name for name in edge.files) >= 4, 30)
-        refused = [seen for seen in edge.seen if not isinstance(seen[3], int)]
-        check("the server takes every file", not refused and "master.m3u8" in edge.files, edge.summary())
+        until(lambda: {"master.m3u8", "720/init.mp4"} <= edge.files.keys() and sum("seg_" in name for name in edge.files) >= 4, 30)
+        refused = [seen for seen in edge.seen if not isinstance(seen[3], int) and "lost" not in seen[3]]
+        check("the server takes every file, and gets a lost one again", not refused and not edge.lose and {"master.m3u8", "720/init.mp4"} <= edge.files.keys(), edge.summary())
         streams, plays = looks(edge.play)
         check("it plays", plays and any("width=1280|height=720" in s for s in streams), streams)
         for fault in ("drop", 503, "refused"):
@@ -171,7 +172,14 @@ def try_pieces(address):
     try:
         return pieces(address)
     except Exception as error:
-        print(f"playlist: {type(error).__name__} {getattr(error, 'code', '')}")
+        sizes = []
+        for name in ("720/index.m3u8", "720/init.mp4"):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(urllib.parse.urljoin(address, name), headers={"User-Agent": "studio-trial"}), timeout=20) as answer:
+                    sizes.append(f"{name} {answer.status}")
+            except Exception as other:
+                sizes.append(f"{name} {getattr(other, 'code', type(other).__name__)}")
+        print(f"playlist: {type(error).__name__} {getattr(error, 'code', '')}; {', '.join(sizes)}", flush=True)
         return None
 
 
