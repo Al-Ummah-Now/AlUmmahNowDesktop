@@ -4059,7 +4059,7 @@
   "studio.live.file.help": "The video uploads now and stays private until the premiere. If it isn’t ready by the start, the premiere starts as soon as it is, up to an hour late. After that it is canceled and the video stays private.",
   "studio.live.file.missed": "The start passed before the upload began. The video stays private. When it is ready, you can choose it here again.",
   "studio.live.file.notQueued": "The video could not be added to your uploads. Try again.",
-  "studio.live.file.notVideo": "This file is not a video Studio can upload. Choose an MP4, MOV, MKV or WebM file.",
+  "studio.live.file.notVideo": "This file is not a video Studio can upload. Choose a video file, such as MOV, MKV or WebM.",
   "studio.live.file.paused": "Upload paused at {0}",
   "studio.live.file.processing": "Uploaded. The video is being processed.",
   "studio.live.file.queued": "The upload has started. You can leave this page. Studio schedules the premiere by itself, and an upload you interrupt goes on the next time you open Studio.",

@@ -223,6 +223,7 @@ internal sealed partial class LivePage
         streamsBody.Children.Add(Line(LiveSpot.List));
         streamsBody.Children.Add(_loadingStreams);
         streamsBody.Children.Add(_emptyStreams);
+        streamsBody.Children.Add(_waiting);
         streamsBody.Children.Add(_streamsBox);
         streamsBody.Children.Add(Line(LiveSpot.Row));
         streamsBody.Children.Add(_streamsAfter);
@@ -472,6 +473,7 @@ internal sealed partial class LivePage
         Root.Children.Add(_saveRow);
 
         _vm.PropertyChanged += (_, _) => Render();
+        if (_vm.Files is { } files) files.Progressed += RenderFileLines;
         _chat.PropertyChanged += (_, _) => Render();
         _vm.DeviceChanged += Render;
         _vm.StreamOpened += () => { _goTo = true; Render(); };
@@ -743,28 +745,18 @@ internal sealed partial class LivePage
 
         Ui.Status(_loadingStreams, _vm.IsLoading ? _l["studio.shell.loading"] : null);
         _retryStreams.Visibility = _vm.Message(LiveSpot.List) != null && !_vm.IsLoading ? Visibility.Visible : Visibility.Collapsed;
-        _emptyStreams.Visibility = !_vm.IsLoading && _vm.Message(LiveSpot.List) == null && _vm.Streams.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _emptyStreams.Visibility = !_vm.IsLoading && _vm.Message(LiveSpot.List) == null && _vm.Streams.Count == 0 && _vm.WaitingPremieres.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _loadMoreButton.Visibility = _vm.HasMore ? Visibility.Visible : Visibility.Collapsed;
         _loadMoreButton.IsEnabled = !_vm.IsLoadingMore;
 
+        RenderWaiting();
         _streamsBox.Children.Clear();
         _streamsAfter.Children.Clear();
         var said = _vm.Message(LiveSpot.Row);
         var place = said == null ? _vm.Streams.Count : _vm.Streams.ToList().FindIndex(x => x.Id == said.StreamId) is >= 0 and var at ? at + 1 : said.Index;
         foreach (var stream in _vm.Streams)
         {
-            var row = new Grid
-            {
-                ColumnSpacing = 12,
-                Padding = new Thickness(14, 10, 14, 10),
-                Background = LanternGlass.Res("StudioCardBrush"),
-                BorderBrush = LanternGlass.Res("StudioEdgeBrush"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-            };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
+            var row = StreamRow();
             var text = new StackPanel { Spacing = 2 };
             text.Children.Add(Ui.Clamp(BoldLine(stream.Title)));
 
@@ -774,6 +766,7 @@ internal sealed partial class LivePage
             var visText = stream.IsPrivate ? _l["studio.live.private"] : null;
             var eventText = stream.EventType is { } type ? _l[LivePlan.EventKey(type)] : null;
             text.Children.Add(MutedLine(_l.Join(statusText, kindText, eventText, visText, StudioLiveViewModel.RowWhen(_l, stream))));
+            if (_vm.Files?.Of(stream.Id) is { } file) text.Children.Add(FileLine(file));
             row.Children.Add(text);
 
             var actions = Ui.Row(8);

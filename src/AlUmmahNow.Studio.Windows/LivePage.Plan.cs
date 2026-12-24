@@ -258,6 +258,8 @@ internal sealed partial class LivePage
         AutomationProperties.SetName(_videoSearch, l["studio.live.videoSearch"]);
         AutomationProperties.SetAutomationId(_videoSearch, "LivePremiereSearch");
         _videoSearch.TextChanged += (_, _) => { if (!_syncing) Ui.Observe(_vm.FindPremiereVideosAsync(_videoSearch.Text), "FindPremiereVideosAsync"); };
+        BuildFile(l);
+        premiere.Children.Add(_filePick);
         _pickBox = new StackPanel { Spacing = 6 };
         _pickBox.Children.Add(_videoSearch);
         _noCandidates = MutedLine(l["studio.live.videoEmpty"]);
@@ -281,14 +283,17 @@ internal sealed partial class LivePage
         _premiereTitleProblem = Ui.TitleProblem(l, "");
         premiere.Children.Add(_premiereTitleProblem);
         premiere.Children.Add(Line(LiveSpot.PremiereTitle));
+        premiere.Children.Add(_fileThumbnail);
         _premiereStart = new LiveStartField(l, () => _vm.Now, optional: false, "LivePremiereStart", () => _vm.DraftStart, v => _vm.DraftStart = v);
         premiere.Children.Add(_premiereStart.Root);
         premiere.Children.Add(Line(LiveSpot.PremiereStart));
+        premiere.Children.Add(_fileHelp);
         _premiereOptions = new LiveOptionsUi(l, "LivePremiere", () => _vm.DraftEventType, v => _vm.DraftEventType = v, () => _vm.DraftChat, _vm.SetDraftChat);
         premiere.Children.Add(_premiereOptions.Root);
         premiere.Children.Add(Line(LiveSpot.Premiere));
         _schedule = Ui.Button(l["studio.live.schedule"], () => _vm.SchedulePremiereAsync(), accent: true, id: "LivePremiereSchedule");
         _premiereCard = LanternGlass.Card(premiere, _schedule);
+        TakeDrops(_premiereCard);
     }
 
     /// <summary>The open premiere's card and the open stream's settings; added after the list of streams.</summary>
@@ -303,6 +308,9 @@ internal sealed partial class LivePage
         manage.Children.Add(_manageTitle);
         manage.Children.Add(_manageStatus);
         manage.Children.Add(_reminded);
+        manage.Children.Add(_fileState);
+        manage.Children.Add(_fileRetry);
+        manage.Children.Add(_fileWaits);
         _startNow = Ui.Button(l["studio.live.startNow"], () => _vm.StartPremiereNowAsync(), accent: true, id: "LivePremiereStartNow");
         _swap = Ui.Button(l["studio.live.swap"], _vm.ToggleSwap, id: "LivePremiereSwap");
         _cancelPremiere = Ui.Button(l["studio.live.cancelPremiere"], () => _vm.CancelPremiereAsync(), id: "LivePremiereCancel");
@@ -363,24 +371,25 @@ internal sealed partial class LivePage
 
     private void RenderPremiereForm(LiveOffers offers)
     {
-        var video = _vm.PremiereVideo;
-        _chosenRow.Visibility = Shown(video != null);
-        _chosen.Text = video?.TitleFor(_l.Language) ?? "";
-        _pickBox.Visibility = Shown(video == null);
-        _premiereTitle.Visibility = Shown(video != null);
+        var video = _vm.HasPremiereVideo;
+        _chosenRow.Visibility = Shown(video);
+        _chosen.Text = _vm.PremiereVideoName(_l);
+        _pickBox.Visibility = Shown(!video);
+        RenderFileForm();
+        _premiereTitle.Visibility = Shown(video);
         if (_premiereTitle.Text != _vm.PremiereTitle) _premiereTitle.Text = _vm.PremiereTitle;
-        if (video == null) RenderCandidates(_candidates, v => _vm.ChoosePremiereVideo(v, _l.Language));
-        _noCandidates.Visibility = Shown(video == null && !_vm.IsFindingVideos && _vm.PremiereCandidates.Count == 0);
+        if (!video) RenderCandidates(_candidates, v => _vm.ChoosePremiereVideo(v, _l.Language));
+        _noCandidates.Visibility = Shown(!video && !_vm.IsFindingVideos && _vm.PremiereCandidates.Count == 0);
         _premiereStart.Render();
         _premiereOptions.Render(offers);
         foreach (var spot in new[] { LiveSpot.PremiereVideo, LiveSpot.PremiereStart, LiveSpot.Premiere }) RenderLine(spot);
-        _schedule.Content = _l[_vm.IsSchedulingPremiere ? "studio.live.scheduling" : "studio.live.schedule"];
+        _schedule.Content = _l[_vm.ScheduleKey];
         RenderPremiereTitleProblem();
     }
 
     private void RenderPremiereTitleProblem()
     {
-        var problem = _vm.PremiereVideo == null ? null : AlUmmahNow.Studio.Videos.VideoTitleText.Problem(_l, _premiereTitle.Text);
+        var problem = !_vm.HasPremiereVideo ? null : AlUmmahNow.Studio.Videos.VideoTitleText.Problem(_l, _premiereTitle.Text);
         Ui.Status(_premiereTitleProblem, problem);
         RenderLine(LiveSpot.PremiereTitle, problem == null);
         if (_schedule != null) _schedule.IsEnabled = !_vm.IsSchedulingPremiere && problem == null;
@@ -440,6 +449,10 @@ internal sealed partial class LivePage
         _watchPage.Visibility = Shown(s.Status != StudioLiveStatus.Cancelled);
         _openVideo.Visibility = Shown(s.PremiereVideoId != null && _vm.OpenVideo != null);
         foreach (var b in new[] { _startNow, _swap, _cancelPremiere, _endPremiere }) b.IsEnabled = !_vm.IsChangingPremiere;
+        RenderFileState();
+        var waits = scheduled && _vm.PremiereWaitsForVideo;
+        if (waits) _startNow.IsEnabled = false;
+        _fileWaits.Visibility = Shown(waits);
         _swapBox.Visibility = Shown(_vm.IsSwapping && scheduled);
         if (_vm.IsSwapping) RenderCandidates(_swapBox, v => Ui.Observe(_vm.SwapPremiereAsync(v), "SwapPremiereAsync"));
     }

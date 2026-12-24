@@ -1,4 +1,5 @@
 #if DEMO_HOOKS
+using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Upload;
@@ -15,6 +16,8 @@ public sealed partial class StudioLiveViewModel
     [
         "live-way-1-start", "live-way-2-encoder", "live-way-3-created", "live-way-4-exported", "live-way-5-waiting", "live-way-6-onair",
         "live-way-back", "live-way-premiere-empty",
+        "live-way-file-form", "live-way-file-notvideo", "live-way-file-queued", "live-way-file-uploading", "live-way-file-processing",
+        "live-way-file-ready", "live-way-file-failed", "live-way-file-refused",
         "live-say-list", "live-say-title", "live-say-start", "live-say-create", "live-say-row", "live-say-deleted", "live-say-control",
         "live-say-export", "live-say-notprivate", "live-say-service", "live-say-cleared", "live-say-premiere-video", "live-say-premiere",
         "live-say-manage", "live-say-save", "live-say-saved", "live-say-chat", "live-say-device-title", "live-say-device-start", "live-say-device-create",
@@ -35,6 +38,9 @@ public sealed partial class StudioLiveViewModel
         "live-way-6-onair" => Phase == StudioGoLivePhase.Live,
         "live-way-back" => DeviceShown && CanGoBackToStream,
         "live-way-premiere-empty" => ShowsPremiereForm && PremiereCandidates.Count == 0 && !IsFindingVideos,
+        "live-way-file-form" => PremiereFile != null && PremiereThumbnail != null && DraftStart != null,
+        "live-way-file-uploading" or "live-way-file-processing" or "live-way-file-ready" or "live-way-file-failed" => Files?.Of(SelectedStream?.Id) != null,
+        "live-way-file-refused" => WaitingPremieres.Count > 0,
         "live-say-manage" => PremiereNoticeKey != null,
         "live-say-save" or "live-say-saved" => SaveNotice.Key != null,
         "live-say-chat" => Chat.ChatNoticeKey != null,
@@ -45,6 +51,14 @@ public sealed partial class StudioLiveViewModel
     public async Task RunWaySceneAsync(string scene, Localizer l, Action<string> onAir)
     {
         for (var i = 0; i < 100 && (IsLoading || Streams.Count == 0); i++) await Task.Delay(100);
+        if (scene.StartsWith("live-way-file-", StringComparison.Ordinal))
+        {
+            await RunFileSceneAsync(scene, l.Language);
+            wayDone = scene;
+            OnPropertyChanged(nameof(Message));
+            return;
+        }
+
         var way = scene.StartsWith("live-way-", StringComparison.Ordinal);
         if (way || scene.StartsWith("live-say-device", StringComparison.Ordinal))
         {
@@ -164,6 +178,63 @@ public sealed partial class StudioLiveViewModel
 
         wayDone = scene;
         OnPropertyChanged(nameof(Message));
+    }
+
+    /// <summary>A premiere of a file of this computer: the form, then each state of its upload, held still.</summary>
+    private async Task RunFileSceneAsync(string scene, string language)
+    {
+        DraftIsPremiere = true;
+        await FindPremiereVideosAsync("");
+        if (scene == "live-way-file-notvideo")
+        {
+            await ChoosePremiereFileAsync("notes.txt", language);
+            return;
+        }
+
+        var files = (DemoHooks.EditorFiles ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries);
+        var path = language == "ar" ? files[^1] : files[0];
+        var start = SchedulePick.TomorrowMorning(Now).AddHours(10);
+        if (scene is "live-way-file-form" or "live-way-file-queued")
+        {
+            await ChoosePremiereFileAsync(path, language);
+            DraftStart = start;
+            if (scene == "live-way-file-form") return;
+        }
+
+        var stage = scene switch
+        {
+            "live-way-file-queued" => PremiereFileStage.Waiting,
+            "live-way-file-uploading" => PremiereFileStage.Uploading,
+            "live-way-file-processing" => PremiereFileStage.Processing,
+            "live-way-file-ready" => PremiereFileStage.Ready,
+            "live-way-file-failed" => PremiereFileStage.UploadFailed,
+            _ => PremiereFileStage.NotScheduled,
+        };
+        var entry = new PremiereUpload
+        {
+            UploadId = "scene",
+            ChannelId = _shell.ActiveChannel!.Id,
+            Title = Path.GetFileNameWithoutExtension(path),
+            Start = start,
+            Stage = stage,
+            Fraction = .42,
+            ErrorKey = stage == PremiereFileStage.NotScheduled ? "studio.live.file.refused" : null,
+            IsHeld = true,
+        };
+        if (scene == "live-way-file-queued")
+        {
+            ClearPlanDrafts();
+            Tell(LiveSpot.Premiere, "studio.live.file.queued", error: false);
+        }
+        else if (stage != PremiereFileStage.NotScheduled)
+        {
+            var stream = await _api.SchedulePremiereAsync("scene", new StudioPremiereRequest { Title = entry.Title, ScheduledStartTime = start }, entry.ChannelId);
+            entry.StreamId = stream.Id;
+            Streams = new[] { stream }.Concat(Streams.Where(s => s.Id != stream.Id)).ToList();
+        }
+
+        Files!.Show(entry);
+        if (entry.StreamId != null) await SelectStreamAsync(Streams[0]);
     }
 }
 #endif
