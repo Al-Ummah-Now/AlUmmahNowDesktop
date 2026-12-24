@@ -551,6 +551,7 @@ public sealed partial class App : Application
             asset => PickSaveAsAsync(Path.GetFileNameWithoutExtension(asset.FileName), localizer["studio.assets.kind." + asset.Kind.ToString().ToLowerInvariant()],
                 asset.Extension.Length > 0 ? asset.Extension : ".bin"));
         var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+        liveVm.Files = new PremiereUploads(shell, uploadsVm, liveApi, api, Path.Combine(dataRoot, demo ? "demo" : "studio"), demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         liveVm.FindVideos = async (channelId, text) =>
             (await api.ListVideosAsync(new StudioVideoQuery { ChannelId = channelId, Text = text, Visibility = StudioVisibilityFilter.Private, Limit = 30 })).Items;
         liveVm.OpenWatchPage = stream =>
@@ -602,7 +603,11 @@ public sealed partial class App : Application
         pages.BeforeLeavingLive = liveVm.LeaveDeviceAsync;
         WindowsEnd.BeforeClose = liveVm.LeaveDeviceAsync;
         var livePage = new LivePage(localizer, liveVm, () => window.Window.Content?.XamlRoot, PickFolderAsync,
-            suggested => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggested), localizer["studio.live.obs.fileType"], ".json"), liveSource);
+            suggested => PickSaveAsAsync(Path.GetFileNameWithoutExtension(suggested), localizer["studio.live.obs.fileType"], ".json"), liveSource)
+        {
+            PickVideo = () => PickFileAsync(UploadPlanner.VideoExtensions),
+            PickImage = PickImageAsync,
+        };
         var postsVm = new PostsViewModel(shell, postsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null, () => localizer.Language, sourcesApi);
         // New post: images (several) or a GIF, chosen with the system picker
         async Task<IReadOnlyList<string>> PickPostImagesAsync(bool several, bool gif)

@@ -48,6 +48,10 @@ public sealed class PremiereUpload
     [JsonIgnore] internal bool IsBusy { get; set; }
     [JsonIgnore] internal DateTimeOffset NotBefore { get; set; }
     [JsonIgnore] internal int Attempts { get; set; }
+#if DEMO_HOOKS
+    /// <summary>A review scene: it stays as it is.</summary>
+    [JsonIgnore] internal bool IsHeld { get; init; }
+#endif
 
     public bool HasFailed => Stage is PremiereFileStage.UploadFailed or PremiereFileStage.VideoFailed or PremiereFileStage.NotScheduled;
 }
@@ -127,6 +131,14 @@ public sealed class PremiereUploads
         return true;
     }
 
+#if DEMO_HOOKS
+    internal void Show(PremiereUpload entry)
+    {
+        _store.Entries.Add(entry);
+        Changed?.Invoke();
+    }
+#endif
+
     /// <summary>Sends a failed upload again.</summary>
     public void Retry(PremiereUpload entry)
     {
@@ -178,6 +190,9 @@ public sealed class PremiereUploads
         var progressed = false;
         foreach (var entry in _store.Entries.ToList())
         {
+#if DEMO_HOOKS
+            if (entry.IsHeld) continue;
+#endif
             var before = (entry.Stage, entry.VideoId, entry.IsUploaded);
             var percent = (int)(entry.Fraction * 100);
             if (!Follow(entry)) continue;
