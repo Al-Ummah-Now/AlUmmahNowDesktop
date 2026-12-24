@@ -290,9 +290,9 @@ public sealed partial class App : Application
                     && (automation != "notifications-badge" || shell.NotificationsVisible)
                     && (automation != "notifications-open" || shell.NotificationsInboxLoaded)
                     && (!DemoHooks.ExpectHighContrast || (SystemBrushes.IsHighContrast && looked > 0));
-                // Cards side by side are even, whatever their titles (the demo has a long one beside short ones)
+                // Cards side by side are even, whatever their titles (the demo has a long one beside short ones; an update page has no card)
                 var cardHeights = shell.CardTextHeights;
-                if (automation == "home" && DemoHooks.Demo) pass = pass && cardHeights.Count == 1;
+                if (automation == "home" && DemoHooks.Demo) pass = pass && cardHeights.Count <= 1;
                 if (DemoHooks.SlowOpenMs > 0) pass = pass && startingGap < 1000;
                 var mediaPlayerCreated = player.CreatedPlayer != null;
                 if (automation == "home") pass = pass && !mediaPlayerCreated;
