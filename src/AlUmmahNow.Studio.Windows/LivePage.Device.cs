@@ -153,7 +153,8 @@ internal sealed partial class LivePage
         var end = Ui.Button(l["studio.live.endStream"], vm.EndDeviceAsync, name: l["studio.live.endStream"]);
         end.Background = red; end.Foreground = white; end.HorizontalAlignment = HorizontalAlignment.Right;
         Add(controls, 0, mute); Add(controls, 1, flip); Add(controls, 2, end);
-        left.Children.Add(controls);
+        // Above what comes and goes: "Reconnecting…" must not move a button away from under the pointer
+        left.Children.Insert(left.Children.IndexOf(notice.Text), controls);
         Button Retry() => Ui.Button(T("retry"), () => vm.RetryEnd ? vm.EndDeviceAsync() : vm.PreviewDeviceAsync(), true, T("retry"));
         var retry = Retry();
         left.Children.Add(retry);

@@ -128,7 +128,8 @@ public sealed partial class LivePage
         var end = Button(l["studio.live.endStream"], () => _ = vm.EndDeviceAsync(), "destructive-action");
         end.SetHexpand(true); end.SetHalign(Gtk.Align.End);
         controls.Append(mute); controls.Append(flip); controls.Append(end);
-        left.Append(controls);
+        // Above what comes and goes: "Reconnecting…" must not move a button away from under the pointer
+        left.InsertChildAfter(controls, notice.Text.GetPrevSibling());
         Gtk.Button Retry() => Button(T("retry"), () => _ = vm.RetryEnd ? vm.EndDeviceAsync() : vm.PreviewDeviceAsync(), "suggested-action");
         var retry = Retry();
         left.Append(retry);
