@@ -254,6 +254,26 @@ public sealed class PremiereUploadTests : IAsyncLifetime
         Assert.Null(app.Live.Message(LiveSpot.PremiereVideo));
     }
 
+    /// <summary>A slow computer: the first frame comes after the person has chosen an image of their own.</summary>
+    [Fact]
+    public async Task ALateFirstFrameDoesNotReplaceTheChosenImage()
+    {
+        var app = await AppAsync();
+        var first = new TaskCompletionSource<byte[]?>();
+        app.Uploads.Frames = new Frames { First = first.Task };
+        var choosing = app.Live.ChoosePremiereFileAsync(Video("talk.mp4"), "en");
+        await ScreensSetup.Until(() => app.Live.PremiereFile != null);
+        var image = Path.Combine(_dir, "mine.png");
+        // A 1280×720 PNG's first bytes
+        await File.WriteAllBytesAsync(image, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 5, 0, 0, 0, 2, 0xD0, 8, 2, 0, 0, 0, 0, 0, 0, 0]);
+        await app.Live.UsePremiereImageAsync(image);
+        Assert.Null(app.Live.PremiereThumbnailProblem);
+        Assert.Equal("mine.png", app.Live.PremiereThumbnail?.FileName);
+        first.SetResult([0xFF, 0xD8, 0xFF]);
+        await choosing;
+        Assert.Equal("mine.png", app.Live.PremiereThumbnail?.FileName);
+    }
+
     [Fact]
     public async Task TheFormSaysWhatIsMissingAndKeepsTheFile()
     {
@@ -418,8 +438,11 @@ public sealed class PremiereUploadTests : IAsyncLifetime
 
     private sealed class Frames : IFrameGrabber
     {
+        /// <summary>The frame at 25%, when it comes later.</summary>
+        public Task<byte[]?>? First { get; init; }
+
         public Task<byte[]?> FrameAsync(string path, double fraction, int width, CancellationToken cancellationToken = default) =>
-            Task.FromResult<byte[]?>([0xFF, 0xD8, 0xFF]);
+            fraction == .25 && First != null ? First : Task.FromResult<byte[]?>([0xFF, 0xD8, 0xFF]);
     }
 
     private sealed class Queue : IUploadService

@@ -22,6 +22,7 @@ public sealed partial class StudioLiveViewModel
     private FileCheck? _fileCheck;
     private Task _fileChecking = Task.CompletedTask;
     private int _fileGeneration;
+    private int _thumbnailAsk; // A frame can come long after it was asked for; only the last thing asked for counts
 
     [ObservableProperty] private PremiereFile? _premiereFile;
     [ObservableProperty] private UploadThumbnail? _premiereThumbnail;
@@ -177,8 +178,9 @@ public sealed partial class StudioLiveViewModel
     private async Task UsePremiereFrameAsync(int position, bool isAsked)
     {
         var generation = _fileGeneration;
+        var ask = isAsked ? ++_thumbnailAsk : _thumbnailAsk;
         var bytes = await PremiereFrameAsync(position);
-        if (generation != _fileGeneration || PremiereFile == null) return;
+        if (generation != _fileGeneration || ask != _thumbnailAsk || PremiereFile == null) return;
         if (bytes == null)
         {
             // Not asked for: the server makes one, as for any upload
@@ -193,8 +195,10 @@ public sealed partial class StudioLiveViewModel
     /// <summary>An image of the person's own, by the upload form's rules.</summary>
     public async Task UsePremiereImageAsync(string imagePath)
     {
+        if (PremiereFile is not { } file || Files is not { } files) return;
         var generation = _fileGeneration;
-        var middle = await PremiereFrameAsync(50);
+        var ask = ++_thumbnailAsk;
+        var middle = await files.Uploads.MiddleFrameOf(file.Path);
         byte[]? bytes = null;
         string? problem;
         var type = "";
@@ -216,7 +220,7 @@ public sealed partial class StudioLiveViewModel
             problem = "studio.upload.thumbnail.invalidType";
         }
 
-        if (generation != _fileGeneration || PremiereFile == null) return;
+        if (generation != _fileGeneration || ask != _thumbnailAsk || PremiereFile == null) return;
         PremiereThumbnailProblem = problem;
         if (problem == null) PremiereThumbnail = new UploadThumbnail { Kind = ThumbnailKind.Custom, FileName = Path.GetFileName(imagePath), ContentType = type, Bytes = bytes! };
     }
