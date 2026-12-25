@@ -745,6 +745,16 @@ app.OnActivate += (_, _) =>
         {
             if (scene == "accounts") window.OpenAccountMenu();
             else if (scene == "channels") window.OpenChannelPicker();
+            else if (scene == "channels-long")
+            {
+                // Acting as the channel with the longest name: on the button, and in its row beside the tick
+                shell.SelectChannel(shell.Channels.OrderByDescending(c => c.Name.Length).First());
+                GLib.Functions.TimeoutAdd(0, 1500, () =>
+                {
+                    window.OpenChannelPicker();
+                    return false;
+                });
+            }
             else if (scene == "notifications-open") window.OpenNotifications();
             else if (scene.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(scene);
             else if (scene.StartsWith("comments-", StringComparison.Ordinal)) _ = comments.RunSceneAsync(scene);
@@ -902,6 +912,7 @@ app.OnActivate += (_, _) =>
                 // Every page of the list as you scroll (0.1.7 stopped at 30 of the owner's 73), as many as its pill counts
                 && (scene != "allvideos" || videos.ListIsWhole)
                 // Re-upload: the review, and "Find file" with the video's file found by name
+                && (scene is not ("channels" or "channels-long") || window.IdentityNamesAreWhole)
                 && (scene != "notifications-badge" || window.NotificationsVisible)
                 && (scene != "notifications-open" || window.NotificationsInboxLoaded)
                 && (!scene.StartsWith("reupload-", StringComparison.Ordinal) || (scene == "reupload-review" ? videos.ReviewShown : videos.FindShown))
