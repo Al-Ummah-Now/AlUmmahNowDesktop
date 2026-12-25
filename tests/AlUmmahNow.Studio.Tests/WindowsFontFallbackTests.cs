@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Xunit;
 
@@ -20,6 +21,18 @@ public sealed class WindowsFontFallbackTests
             .FirstOrDefault(e => (string?)e.Attribute(X + "Key") == "ContentControlThemeFontFamily");
         Assert.NotNull(font);
         Assert.Equal("Segoe UI", font!.Value.Trim());
+    }
+
+    /// <summary>A box's font reaches its label, so a code font is only set through <c>Ui.CodeFont</c>, which gives the label its own.</summary>
+    [Fact]
+    public void A_box_gets_the_code_font_only_where_its_label_keeps_the_interface_font()
+    {
+        var pages = Directory.GetFiles(Path.Combine(FindRepoRoot(), "src/AlUmmahNow.Studio.Windows"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Split(Path.DirectorySeparatorChar).Contains("obj") && Path.GetFileName(f) != "Ui.cs");
+        // "box.FontFamily = …Mono" on a control that exists already; a text built with that font has no label of its own
+        var direct = pages.Where(f => File.ReadLines(f).Any(l => Regex.IsMatch(l, @"\w\.FontFamily = .*(Mono|Consolas)"))).Select(Path.GetFileName);
+        Assert.Empty(direct);
+        Assert.Contains("Ui.CodeFont(body)", File.ReadAllText(Path.Combine(FindRepoRoot(), "src/AlUmmahNow.Studio.Windows/PostsPage.cs")));
     }
 
     private static string FindRepoRoot()

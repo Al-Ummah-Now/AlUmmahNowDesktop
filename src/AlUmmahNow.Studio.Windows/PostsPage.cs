@@ -713,7 +713,7 @@ internal sealed class PostsPage
                     SlotField(PostImageSlot.ArticleCover, _l["studio.posts.cover"], _vm.ArticleCover);
                     _content.Children.Add(Ui.Text(_l["studio.posts.articleBodyHint"], dim: true));
                     var body = Area(_l["studio.posts.articleBody"] + " *", _vm.ArticleBody, v => _vm.ArticleBody = v, PostComposerViewModel.MaxArticleBody, 320);
-                    body.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas");
+                    Ui.CodeFont(body);
                     _content.Children.Add(body);
                     FindSources(PostSourceField.ArticleBody, body);
                     break;
