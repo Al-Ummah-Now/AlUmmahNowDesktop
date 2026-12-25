@@ -167,7 +167,7 @@ internal sealed class DesignView
         pickerBox.Children.Add(Ui.Text(l["studio.design.colourCustom"]));
         pickerBox.Children.Add(_picker);
         custom.Children.Add(pickerBox);
-        _hex = new TextBox { Header = l["studio.design.colourHex"], PlaceholderText = DesignViewModel.HexExample, MaxLength = 7, Width = 120, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Bottom };
+        _hex = Ui.PageLabel(new TextBox { Header = l["studio.design.colourHex"], PlaceholderText = DesignViewModel.HexExample, MaxLength = 7, Width = 120, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Bottom }, l.IsRtl);
         _hex.TextChanged += (_, _) =>
         {
             if (!_syncing && _hex.Text != _vm.HexInput) vm.TypeHex(_hex.Text);
@@ -913,6 +913,7 @@ internal sealed class BlockFields
         }
 
         if (url) box.FlowDirection = FlowDirection.LeftToRight;
+        Ui.PageLabel(box, _l.IsRtl);
         var last = value;
         box.TextChanged += (_, _) =>
         {
@@ -979,7 +980,7 @@ internal sealed class BlockFields
         };
         box.Children.Add(drop);
         var start = PageBlocks.Str(block, "ref_id");
-        var entry = new TextBox { Header = _l["studio.design.fieldRef"], Text = start, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var entry = Ui.PageLabel(new TextBox { Header = _l["studio.design.fieldRef"], Text = start, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Stretch }, _l.IsRtl);
         var error = LayoutView.Problem();
         var last = start;
         entry.TextChanged += (_, _) =>

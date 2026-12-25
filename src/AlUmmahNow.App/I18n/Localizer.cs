@@ -552,9 +552,13 @@ namespace AlUmmahNow.App.I18n
         /// <summary>Keeps left-to-right text such as Windows paths together in either language.</summary>
         public static string IsolateLtr(string text) => "\u2066" + text + "\u2069";
 
-        /// <summary>Displays a filename as LTR data, with a mixed-script stem kept apart from its extensions.</summary>
+        /// <summary>
+        /// A file name in a line. Each reads in its own direction, as in <see cref="JoinFileName"/>: an Arabic one from the right
+        /// with its extension last, a Latin one as LTR data with a mixed-script stem kept apart from its extensions.
+        /// </summary>
         public static string IsolateFileName(string name)
         {
+            if (StartsRtl(name) == true) return Isolate(name);
             var suffixStart = name.Length;
             while (suffixStart > 0)
             {

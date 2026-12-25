@@ -140,6 +140,10 @@ checkbutton check:checked, radiobutton radio:checked { background-color: @fanous
 .card-footer { border-top: 1px solid alpha(@fanous_primary_edge, 0.22); padding: 10px 18px; }
 .card-footer button { min-height: 32px; }
 
+/* The bar that ends a long page: the page's own ground under a hairline, as on Windows. A Gtk.ActionBar takes the header's
+   night colours, and its plain buttons could not be read on the light page. */
+.end-bar { background-color: @window_bg_color; border-top: 1px solid alpha(@fanous_primary_edge, 0.22); padding: 10px 20px; }
+
 /* The month the first video publishes in: the day that is picked is gold. Arabic letters need the whole line of their
    head: without it the tails of س ن ر ح خ ج were cut. */
 .schedule-weekday { line-height: 1.8; }

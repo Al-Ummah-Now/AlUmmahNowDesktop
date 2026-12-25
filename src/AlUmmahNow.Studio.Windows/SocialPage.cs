@@ -323,7 +323,7 @@ internal sealed class SocialPage
     {
         var form = Ui.Card(8);
         var label = _l[network == "bluesky" ? "studio.social.accounts.blueskyHandle" : "studio.social.accounts.mastodonInstance"];
-        var entry = new TextBox { Header = label, Text = _vm.AskedValue, FlowDirection = FlowDirection.LeftToRight, IsSpellCheckEnabled = false };
+        var entry = Ui.PageLabel(new TextBox { Header = label, Text = _vm.AskedValue, FlowDirection = FlowDirection.LeftToRight, IsSpellCheckEnabled = false }, _l.IsRtl);
         AutomationProperties.SetAutomationId(entry, "SocialConnectInput");
         form.Children.Add(entry);
         form.Children.Add(Muted(_l[network == "bluesky" ? "studio.social.accounts.blueskyHandleHint" : "studio.social.accounts.mastodonInstanceHint"]));
@@ -844,6 +844,7 @@ internal sealed class SocialPage
     {
         AutomationProperties.SetAutomationId(_webhookForm, "SocialWebhookForm");
         _webhookUrl.Header = _l["studio.social.webhooks.url"];
+        Ui.PageLabel(_webhookUrl, _l.IsRtl);
         AutomationProperties.SetAutomationId(_webhookUrl, "SocialWebhookUrl");
         _webhookUrl.TextChanged += (_, _) =>
         {

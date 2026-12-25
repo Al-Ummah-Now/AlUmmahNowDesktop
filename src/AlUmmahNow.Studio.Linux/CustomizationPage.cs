@@ -65,7 +65,7 @@ public sealed class CustomizationPage
     private readonly Gtk.CheckButton _downloads;
     private readonly TranslationCard _translation;
 
-    private readonly Gtk.ActionBar _bar = Gtk.ActionBar.New();
+    private readonly Gtk.Revealer _bar = Gtk.Revealer.New();
     private readonly Gtk.Label _barStatus = Ui.Label("");
     private readonly Gtk.Button _save;
     private readonly Gtk.Button _discard;
@@ -299,14 +299,12 @@ public sealed class CustomizationPage
         DesignAvailable();
 
         // The unsaved-changes bar
-        _barStatus.SetHexpand(true);
-        _bar.PackStart(_barStatus);
         _save = Ui.Button(l["studio.profile.saveChanges"], () => _ = vm.SaveAsync(), "suggested-action");
         _discard = Ui.Button(l["studio.profile.discard"], vm.Discard);
         _viewSaved = Ui.Button(l["studio.profile.viewChannel"], ViewChannel);
-        _bar.PackEnd(_save);
-        _bar.PackEnd(_discard);
-        _bar.PackEnd(_viewSaved);
+        var end = Ui.PageSave(_save, _barStatus, _viewSaved, _discard);
+        end.AddCssClass("end-bar");
+        _bar.SetChild(end);
 
         var top = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
         top.SetMarginStart(20);
@@ -366,7 +364,7 @@ public sealed class CustomizationPage
             _profile.SetVisible(_vm.Load == ProfileLoad.Ready && _vm.Draft != null);
             if (_vm.Draft is not { } draft)
             {
-                _bar.SetRevealed(false);
+                _bar.SetRevealChild(false);
                 return;
             }
 
@@ -445,7 +443,7 @@ public sealed class CustomizationPage
     {
         var count = _vm.Changed.Count;
         // The bar belongs to Profile: Layout and Design publish and save on their own
-        _bar.SetRevealed((_stack?.GetVisibleChildName() ?? "profile") == "profile" && (count > 0 || _vm.JustSaved || _vm.SaveErrorKey != null));
+        _bar.SetRevealChild((_stack?.GetVisibleChildName() ?? "profile") == "profile" && (count > 0 || _vm.JustSaved || _vm.SaveErrorKey != null));
         string text;
         if (_vm.SaveErrorKey is { } error) text = _l[error];
         else if (count == 0 && _vm.JustSaved) text = _l["studio.profile.saved"];

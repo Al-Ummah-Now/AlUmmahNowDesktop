@@ -340,14 +340,15 @@ internal sealed class CustomizationPage
         if (box.Text != value) box.Text = value;
     }
 
-    /// <summary>A changed field's heading in the accent colour (the web's edge mark).</summary>
-    private static void Mark(TextBlock heading, bool changed) =>
-        heading.Foreground = changed ? Ui.Brush("AccentTextFillColorPrimaryBrush") : Ui.Brush("TextFillColorPrimaryBrush");
-
-    private static object Header(string text, bool changed) => new TextBlock
+    /// <summary>
+    /// A field's label: at the page's own start and in the text colour, whichever way the field's text runs. The bar at the
+    /// end says how much is unsaved.
+    /// </summary>
+    private object Header(string text) => new TextBlock
     {
         Text = text,
-        Foreground = changed ? Ui.Brush("AccentTextFillColorPrimaryBrush") : Ui.Brush("TextFillColorPrimaryBrush"),
+        FlowDirection = _l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+        Foreground = Ui.Brush("TextFillColorPrimaryBrush"),
     };
 
     private void Render()
@@ -369,9 +370,9 @@ internal sealed class CustomizationPage
             var suffix = _vm.FieldSuffixKey is { } sk ? _l[sk] : null;
             var nameLabel = suffix == null ? _l["studio.profile.channelName"] : _l.Format("studio.profile.inLanguage", _l["studio.profile.channelName"], suffix);
             var descriptionLabel = suffix == null ? _l["studio.profile.channelDescription"] : _l.Format("studio.profile.inLanguage", _l["studio.profile.channelDescription"], suffix);
-            _name.Header = Header(nameLabel, _vm.Changed.Contains(_vm.IsArabic ? "nameAr" : "nameEn"));
+            _name.Header = Header(nameLabel);
             AutomationProperties.SetName(_name, nameLabel);
-            _description.Header = Header(descriptionLabel, _vm.Changed.Contains(_vm.IsArabic ? "descriptionAr" : "descriptionEn"));
+            _description.Header = Header(descriptionLabel);
             AutomationProperties.SetName(_description, descriptionLabel);
             var direction = _vm.IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             _name.FlowDirection = direction;
@@ -386,7 +387,7 @@ internal sealed class CustomizationPage
 
             Sync(_handle, draft.Handle);
             _handle.IsReadOnly = !edit || _vm.HandleLocked;
-            _handle.Header = Header(_l["studio.profile.handle"], _vm.Changed.Contains("handle"));
+            _handle.Header = Header(_l["studio.profile.handle"]);
             AutomationProperties.SetName(_handle, _l["studio.profile.handle"]);
             var handleText = _vm.HandleLocked ? null : _vm.HandleStatusKey is { } hk
                 ? (_vm.HandleState == HandleState.Available ? _l.Format(hk, ChannelHandles.Normalize(draft.Handle)) : _l[hk])
@@ -405,12 +406,12 @@ internal sealed class CustomizationPage
 
             Sync(_email, draft.ContactEmail);
             _email.IsReadOnly = !edit;
-            _email.Header = Header(_l["studio.profile.contactEmail"], _vm.Changed.Contains("contactEmail"));
+            _email.Header = Header(_l["studio.profile.contactEmail"]);
             AutomationProperties.SetName(_email, _l["studio.profile.contactEmail"]);
             Ui.Status(_emailProblem, _vm.EmailInvalid ? _l["studio.profile.invalidEmail"] : null);
             Sync(_location, draft.Location);
             _location.IsReadOnly = !edit;
-            _location.Header = Header(_l["studio.profile.location"], _vm.Changed.Contains("location"));
+            _location.Header = Header(_l["studio.profile.location"]);
             AutomationProperties.SetName(_location, _l["studio.profile.location"]);
 
             Shown(_downloadsHost, _vm.OfflineDownloadsOn);
@@ -538,7 +539,6 @@ internal sealed class CustomizationPage
         Shown(_noLinks, links.Count == 0);
         Shown(_addLink, edit);
         _addLink.IsEnabled = _vm.CanAddLink;
-        Mark(_linksHeading, _vm.Changed.Contains("links"));
     }
 
     private UIElement LinkRow(int index)

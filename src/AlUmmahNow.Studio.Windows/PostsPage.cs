@@ -775,6 +775,7 @@ internal sealed class PostsPage
         private TextBox Field(string header, string value, Action<string> set, int max, string? placeholder = null, bool? rtl = null)
         {
             var box = new TextBox { Header = header, Text = value, MaxLength = max, PlaceholderText = placeholder ?? "", FlowDirection = Direction(rtl) };
+            Ui.PageLabel(box, _l.IsRtl);
             AutomationProperties.SetName(box, header);
             box.TextChanged += (_, _) => set(box.Text);
             return box;

@@ -67,7 +67,7 @@ internal sealed class CaptionsPage
         _language = new ComboBox
         {
             Header = l["studio.captions.language"].Replace("_", "", StringComparison.Ordinal),
-            ItemsSource = CaptionsViewModel.Languages.Select(x => l[CaptionsViewModel.LanguageKey(x)]).ToList(),
+            ItemsSource = CaptionsViewModel.Languages.Select(x => CaptionsViewModel.LanguageName(l, x)).ToList(),
             SelectedIndex = 0,
         };
         _language.SelectionChanged += (_, _) => _vm.Language = CaptionsViewModel.Languages[Math.Max(0, _language.SelectedIndex)];
@@ -158,7 +158,7 @@ internal sealed class CaptionsPage
         foreach (var d in drafts) _drafts.Children.Add(DraftRow(d));
         foreach (var c in _vm.Drafts?.Claims ?? Array.Empty<CaptionClaim>())
         {
-            _drafts.Children.Add(Ui.Text(_l.Format(c.Status == CaptionClaimStatus.Failed ? "studio.captions.claimFailed" : "studio.captions.claimQueued", _l[CaptionsViewModel.LanguageKey(c.Language)]), dim: true));
+            _drafts.Children.Add(Ui.Text(_l.Format(c.Status == CaptionClaimStatus.Failed ? "studio.captions.claimFailed" : "studio.captions.claimQueued", CaptionsViewModel.LanguageName(_l, c.Language)), dim: true));
         }
 
         if (_vm.Minutes is { } m)
@@ -217,7 +217,7 @@ internal sealed class CaptionsPage
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var lang = _l[CaptionsViewModel.LanguageKey(j.Language)];
+            var lang = CaptionsViewModel.LanguageName(_l, j.Language);
             var text = Ui.Text(_l.Format("studio.captions.jobRow", lang, _l["studio.captions.job." + JobKey(j.Status)]));
             text.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(text);
@@ -254,7 +254,7 @@ internal sealed class CaptionsPage
         card.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var text = new StackPanel { Spacing = 2 };
-        var lang = _l[CaptionsViewModel.LanguageKey(d.Language)];
+        var lang = CaptionsViewModel.LanguageName(_l, d.Language);
         text.Children.Add(new TextBlock { Text = lang, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
         var state = d.IsOutdated ? _l["studio.captions.state.outdated"] : d.IsPublished ? _l["studio.captions.state.published"] : _l["studio.captions.state.draft"];
         text.Children.Add(Ui.Text(_l.Format("studio.captions.draftLine", _l[CaptionJson.OriginKey(d.Origin)], _l.Number(d.CueCount), state), dim: true));
@@ -376,7 +376,7 @@ internal sealed class CueEditorView
     private void Render()
     {
         var s = _vm.Summary;
-        _title.Text = _l.Format("studio.captions.editor.title", _l[CaptionsViewModel.LanguageKey(s.Language)], _l[CaptionJson.OriginKey(s.Origin)]);
+        _title.Text = _l.Format("studio.captions.editor.title", CaptionsViewModel.LanguageName(_l, s.Language), _l[CaptionJson.OriginKey(s.Origin)]);
         _undo.IsEnabled = _vm.CanUndo;
         _redo.IsEnabled = _vm.CanRedo;
         _save.IsEnabled = _vm.IsDirty && !_vm.IsSaving;

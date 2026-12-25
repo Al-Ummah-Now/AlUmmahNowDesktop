@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using AlUmmahNow.App.I18n;
 using Xunit;
 
@@ -11,6 +12,17 @@ public class LocalizerTests
         var l = new Localizer();
         Assert.Equal(l.Bundle("en").Keys.OrderBy(k => k), l.Bundle("ar").Keys.OrderBy(k => k));
         Assert.All(l.Bundle("ar").Values, v => Assert.False(string.IsNullOrWhiteSpace(v)));
+    }
+
+    /// <summary>A label takes its direction from its first letter: "OBS أو برنامج" would read left to right, with OBS
+    /// last. A right-to-left mark in front keeps the words in order.</summary>
+    [Fact]
+    public void Arabic_texts_that_start_with_a_latin_word_keep_the_arabic_order()
+    {
+        var turned = new Localizer().Bundle("ar")
+            .Where(e => Regex.IsMatch(e.Value, @"^[^\p{L}\u200F{]*[A-Za-z]") && Regex.IsMatch(e.Value, "[\u0621-\u064A]"))
+            .Select(e => e.Key + ": " + e.Value);
+        Assert.Empty(turned);
     }
 
     [Fact]
@@ -244,12 +256,25 @@ public sealed class FanousThemeTests
     }
 
     [Theory]
-    [InlineData("جولة في المسجد", ".json")]
-    [InlineData("ذكريات من الحي", ".en-US.mp4")]
+    [InlineData("lecture درس", ".json")]
+    [InlineData("clip ذكريات", ".en-US.mp4")]
     public void Upload_file_suffix_stays_in_an_ltr_run(string stem, string suffix)
     {
         Assert.Equal("\u2066\u202A\u2068" + stem + "\u2069\u200E" + suffix + "\u202C\u2069", Localizer.IsolateFileName(stem + suffix));
     }
+
+    /// <summary>In a run of its own direction the extension follows the Arabic name instead of standing before it.</summary>
+    [Theory]
+    [InlineData("خطبة الجمعة.mp4")]
+    [InlineData("ذكريات من الحي.en-US.mp4")]
+    public void An_arabic_file_name_reads_in_its_own_direction(string name) =>
+        Assert.Equal("\u2068" + name + "\u2069", Localizer.IsolateFileName(name));
+
+    /// <summary>Each code sample is whole: the address is one left-to-right run, and the sentence goes on from the right.</summary>
+    [Fact]
+    public void The_arabic_markdown_help_keeps_its_samples_whole() =>
+        Assert.Equal("\u200FMarkdown: \u200F## للعناوين، و**عريض**، و[نص الرابط](\u200Ehttps://…\u200E)\u200F. لا يُعرض HTML.\u200F",
+            new Localizer("ar")["studio.posts.articleBodyHint"]);
 
     [Fact]
     public void RegistryColoursShipInTheAppLayerForStudioAndTheViewer()

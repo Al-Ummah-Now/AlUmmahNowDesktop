@@ -756,7 +756,7 @@ internal sealed class PickerView
 
         if (vm.Kind == PickerKind.Video)
         {
-            _paste = new TextBox { Header = l["studio.sections.form.pasteVideo"], FlowDirection = FlowDirection.LeftToRight };
+            _paste = Ui.PageLabel(new TextBox { Header = l["studio.sections.form.pasteVideo"], FlowDirection = FlowDirection.LeftToRight }, l.IsRtl);
             AutomationProperties.SetName(_paste, l["studio.sections.form.pasteVideo"]);
             _paste.TextChanged += (_, _) =>
             {

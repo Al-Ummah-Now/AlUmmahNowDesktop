@@ -71,6 +71,9 @@ public sealed record FawaneesHeader(
     /// <summary>The web field grows to 640 px (<c>.ah-search{max-width:640px}</c>); narrow windows (the rail) take 480.</summary>
     public const double SearchMaxWidth = 640;
     public const double SearchNarrowWidth = 480;
+
+    /// <summary>The least the field gives way to, for the app's name and Back and Forward beside it.</summary>
+    public const double SearchMinWidth = 200;
     public const double SearchButtonWidth = 52;
     public const double SearchFontSize = 15;
     public const double SearchTextInset = 16;
