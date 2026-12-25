@@ -1229,6 +1229,7 @@ public sealed partial class App : Application
                 var cutOff = pages.Current == StudioPages.Uploads ? LanternGlass.CutOff(uploads.Root)
                     : pages.Current == StudioPages.Live ? LanternGlass.CutOff(livePage.Root)
                     : pages.Current == StudioPages.Customization ? LanternGlass.CutOff(customization.Root)
+                    : pages.Current == StudioPages.Timeline ? LanternGlass.CutOff(timeline.Root)
                     : "";
                 var (looked, strays) = SystemBrushes.Strays(window.Window.Content);
                 pass = pass && strays.Length == 0 && cutOff.Length == 0 && videos.CardsAreWhole && LanternGlass.Missing == 0 && LanternGlass.IsPainted && LanternGlass.UnreadableDialogs == 0
