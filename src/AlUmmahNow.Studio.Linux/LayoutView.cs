@@ -950,9 +950,10 @@ public sealed class PickerView
             name.SetXalign(0);
             name.SetEllipsize(Pango.EllipsizeMode.End);
             text.Append(name);
+            var line = item.Subtitle?.StartsWith('@') == true ? Localizer.Handle(item.Subtitle) : item.Subtitle;
             var subtitle = selected && _vm.Kind == PickerKind.Channel
-                ? (string.IsNullOrEmpty(item.Subtitle) ? _l["studio.sections.form.alreadyAdded"] : _l.Format("studio.sections.join", _l["studio.sections.form.alreadyAdded"], item.Subtitle))
-                : item.Subtitle;
+                ? (string.IsNullOrEmpty(line) ? _l["studio.sections.form.alreadyAdded"] : _l.Format("studio.sections.join", _l["studio.sections.form.alreadyAdded"], line))
+                : line;
             if (!string.IsNullOrEmpty(subtitle))
             {
                 var sub = Ui.Label(subtitle!, dim: true);

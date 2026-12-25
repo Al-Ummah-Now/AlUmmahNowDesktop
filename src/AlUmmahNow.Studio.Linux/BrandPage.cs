@@ -311,7 +311,7 @@ public sealed class BrandPage
             name.AddCssClass("heading");
             text.Append(name);
             var role = _l["studio.channels.role." + c.Role.ToString().ToLowerInvariant()];
-            text.Append(Ui.Label(c.Handle == null ? role : _l.Format("studio.channels.line", Localizer.IsolateLtr("@" + c.Handle), role), dim: true));
+            text.Append(Ui.Label(c.Handle == null ? role : _l.Format("studio.channels.line", Localizer.Handle(c.Handle), role), dim: true));
             row.Append(text);
             if (ReferenceEquals(c, _vm.Active) || c.Id == _vm.Active?.Id)
             {

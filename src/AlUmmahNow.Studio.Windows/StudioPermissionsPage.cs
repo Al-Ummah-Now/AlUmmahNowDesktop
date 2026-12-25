@@ -265,7 +265,7 @@ internal sealed class StudioPermissionsPage
             row.Children.Add(LanternGlass.Avatar(Initials.For(person.Name), person.AvatarUrl, 32, person: true));
             var text = new StackPanel();
             text.Children.Add(new TextBlock { Text = person.Name });
-            text.Children.Add(Muted(Localizer.IsolateLtr("@" + person.Handle)));
+            text.Children.Add(Muted(Localizer.Handle(person.Handle)));
             row.Children.Add(text);
             var button = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
             AutomationProperties.SetName(button, person.Name);
