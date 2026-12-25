@@ -31,7 +31,7 @@ internal sealed class VideoEditPage
     private readonly TextBlock _unsaved;
     private readonly TextBlock _feedback = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly StackPanel _top = new() { Spacing = 4 };
-    private readonly StackPanel _body = new() { Spacing = 20, MaxWidth = 980, HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly StackPanel _body = new() { Spacing = 20 };
     private readonly TextBlock _status = Ui.Text("", dim: true);
     private readonly List<(StackPanel Box, Action<StackPanel> Render)> _sections = new();
     private readonly Dictionary<string, TextBox> _texts = new();
@@ -78,7 +78,7 @@ internal sealed class VideoEditPage
 
         Root = new StackPanel { Spacing = 14 };
         Root.Children.Add(_top);
-        Root.Children.Add(_body);
+        Root.Children.Add(Ui.Centred(_body, 980));
         // The page's one Save ends it, always on screen, with what is unsaved and how it went beside it
         var said = new StackPanel { Spacing = 4 };
         said.Children.Add(_unsaved);

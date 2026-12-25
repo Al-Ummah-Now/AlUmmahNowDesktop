@@ -687,7 +687,7 @@ public sealed partial class App : Application
         window.AddPage(StudioPages.Captions, localizer["studio.tab.captions"], Symbol.ClosedCaption, captions.Root);
         window.AddPage(StudioPages.Encode, localizer["studio.tab.encode"], Symbol.Video, encodePage.Root);
         window.AddPage(StudioPages.Timeline, localizer["studio.tab.timeline"], Symbol.Edit, timeline.Root);
-        window.AddPage(StudioPages.Widgets, localizer["studio.tab.widgets"], Symbol.AllApps, widgetsPage.Root);
+        window.AddPage(StudioPages.Widgets, localizer["studio.tab.widgets"], Symbol.AllApps, Ui.Centred(widgetsPage.Root, 1560));
         pages.HasWidgets = true;
         window.AddPage(StudioPages.General, localizer["studio.tab.general"], Symbol.Manage, general.Root);
         window.AddPage(StudioPages.Permissions, localizer["studio.tab.permissions"], Symbol.Contact, permissions.Root);
@@ -1226,6 +1226,7 @@ public sealed partial class App : Application
                 var look = LanternGlass.Look(window.Window.Content);
                 var cutOff = pages.Current == StudioPages.Uploads ? LanternGlass.CutOff(uploads.Root)
                     : pages.Current == StudioPages.Live ? LanternGlass.CutOff(livePage.Root)
+                    : pages.Current == StudioPages.Customization ? LanternGlass.CutOff(customization.Root)
                     : "";
                 var (looked, strays) = SystemBrushes.Strays(window.Window.Content);
                 pass = pass && strays.Length == 0 && cutOff.Length == 0 && videos.CardsAreWhole && LanternGlass.Missing == 0 && LanternGlass.IsPainted && LanternGlass.UnreadableDialogs == 0
