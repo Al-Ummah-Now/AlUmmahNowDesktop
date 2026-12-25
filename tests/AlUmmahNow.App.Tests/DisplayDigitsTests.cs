@@ -177,9 +177,10 @@ public class DisplayDigitsTests
     public void MixedDirectionPartsStayIsolated()
     {
         // An Arabic channel name in an English line keeps its order and does not pull the number after it into its run.
-        Assert.Equal("\u2068الأمة الآن\u2069 · \u20681.5K views\u2069", new Localizer("en").Join("الأمة الآن", "1.5K views"));
+        // The mark in front keeps the line itself in the interface's order.
+        Assert.Equal("\u200E\u2068الأمة الآن\u2069 · \u20681.5K views\u2069", new Localizer("en").Join("الأمة الآن", "1.5K views"));
         // And an English name in an Arabic line.
-        Assert.Equal("\u2068Al Ummah Now\u2069، \u2068١٫٥ ألف مشاهدة\u2069", new Localizer("ar").Join("Al Ummah Now", "١٫٥ ألف مشاهدة"));
+        Assert.Equal("\u200F\u2068Al Ummah Now\u2069، \u2068١٫٥ ألف مشاهدة\u2069", new Localizer("ar").Join("Al Ummah Now", "١٫٥ ألف مشاهدة"));
     }
 
     [Fact]

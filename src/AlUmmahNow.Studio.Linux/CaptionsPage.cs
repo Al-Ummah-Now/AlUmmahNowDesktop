@@ -136,7 +136,7 @@ public sealed class CaptionsPage
             if (at >= 0) _video.SetSelected((uint)at);
 
             _modelIds = _vm.Models.Select(m => m.Id).ToList();
-            _model.SetModel(Gtk.StringList.New(_vm.Models.Select(m => _l.LineStart + _l.Format(m.Installed ? "studio.captions.device.installed" : "studio.captions.device.download", Localizer.Isolate(m.Id), Localizer.Isolate(Size(m.SizeBytes)))).ToArray()));
+            _model.SetModel(Gtk.StringList.New(_vm.Models.Select(m => _l.Format(m.Installed ? "studio.captions.device.installed" : "studio.captions.device.download", Localizer.Isolate(m.Id), Localizer.Isolate(Size(m.SizeBytes)))).ToArray()));
             var mi = _vm.Model == null ? -1 : _modelIds.ToList().IndexOf(_vm.Model);
             if (mi >= 0) _model.SetSelected((uint)mi);
         }

@@ -817,7 +817,7 @@ public sealed class UploadPage
         var options = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         options.SetMarginStart(28);
         var models = _vm.TranscribeModels();
-        var model = Gtk.DropDown.NewFromStrings(models.Select(m => l.LineStart + l.Format(m.Installed ? "studio.captions.device.installed" : "studio.captions.device.download",
+        var model = Gtk.DropDown.NewFromStrings(models.Select(m => l.Format(m.Installed ? "studio.captions.device.installed" : "studio.captions.device.download",
             Localizer.Isolate(m.Id), Localizer.Isolate(l.Bytes(m.SizeBytes)))).ToArray());
         void SyncModel()
         {

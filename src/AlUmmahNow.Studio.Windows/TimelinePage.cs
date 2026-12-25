@@ -533,7 +533,7 @@ internal sealed class TimelinePage
             foreach (var item in titles)
             {
                 var kind = _l[TitleTemplates.KindOf(item) == TitleKind.Title ? "studio.editor.titleKind.title" : "studio.editor.titleKind.lowerThird"];
-                _titles.Items.Add(new TextBlock { Text = _l.LineStart + _l.Format("studio.editor.titleItem", Localizer.Isolate(TitleTemplates.Label(item, _l.Language)), kind, Localizer.IsolateLtr(EditorTime.Format(item.StartMs)), Localizer.IsolateLtr(EditorTime.Format(item.EndMs))) });
+                _titles.Items.Add(new TextBlock { Text = _l.Format("studio.editor.titleItem", Localizer.Isolate(TitleTemplates.Label(item, _l.Language)), kind, Localizer.IsolateLtr(EditorTime.Format(item.StartMs)), Localizer.IsolateLtr(EditorTime.Format(item.EndMs))) });
             }
 
             _titles.SelectedIndex = title != null ? titles.ToList().FindIndex(t => t.Id == title.Id) : -1;
@@ -552,7 +552,7 @@ internal sealed class TimelinePage
             _clips.Items.Clear();
             foreach (var c in clips)
             {
-                var text = _l.LineStart + _l.Format("studio.editor.clip", Localizer.Isolate(Name(c)), Localizer.IsolateLtr(Time(c.TimelineStartMs)), Localizer.IsolateLtr(Time(EditorViewModel.End(c))));
+                var text = _l.Format("studio.editor.clip", Localizer.Isolate(Name(c)), Localizer.IsolateLtr(Time(c.TimelineStartMs)), Localizer.IsolateLtr(Time(EditorViewModel.End(c))));
                 _clips.Items.Add(new TextBlock { Text = text });
             }
 

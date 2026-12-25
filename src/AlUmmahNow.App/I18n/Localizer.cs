@@ -77,7 +77,10 @@ namespace AlUmmahNow.App.I18n
         {
             var shown = new object[args.Length];
             for (var i = 0; i < args.Length; i++) shown[i] = Shown(args[i]);
-            return string.Format(CultureInfo.InvariantCulture, this[key], shown);
+            var template = this[key];
+            var text = string.Format(CultureInfo.InvariantCulture, template, shown);
+            // A template of one word is a value ("+{0}", "{0}/{1}"), not a line
+            return template.IndexOf(' ') < 0 ? text : InLineOrder(text);
         }
 
         private object Shown(object arg) => arg switch
@@ -504,29 +507,46 @@ namespace AlUmmahNow.App.I18n
         public string Separator => _language == "ar" ? "\u060C " : " \u00B7 ";
 
         public string Join(IEnumerable<string?> parts) =>
-            string.Join(Separator, parts.Where(p => !string.IsNullOrEmpty(p)).Select(p => Isolate(p!)));
+            Joined(Separator, parts);
 
         public string Join(params string?[] parts) => Join((IEnumerable<string?>)parts);
 
         /// <summary>The same for text that may take more than one line: a line never begins with the separator.</summary>
         public string JoinWrapped(params string?[] parts) =>
-            string.Join(WrappedSeparator, parts.Where(p => !string.IsNullOrEmpty(p)).Select(p => Isolate(p!)));
+            Joined(WrappedSeparator, parts);
+
+        private string Joined(string separator, IEnumerable<string?> parts)
+        {
+            var shown = parts.Where(p => !string.IsNullOrEmpty(p)).Select(p => Isolate(p!)).ToList();
+            var line = string.Join(separator, shown);
+            // One value alone, such as a title, keeps its own direction
+            return shown.Count < 2 ? line : InLineOrder(line);
+        }
+
+        /// <summary>
+        /// Text in the interface's language that begins with a name or another value from data. The toolkits take a label's
+        /// direction from its first letter, so «X، المرئيات الجديدة» would run left to right and end with X. Such a line
+        /// gets <see cref="LineStart"/> in front; any other text is returned as it is.
+        /// </summary>
+        public string InLineOrder(string text) => StartsRtl(text) is { } rtl && rtl != IsRtl ? LineStart + text : text;
 
         private string WrappedSeparator => IsRtl ? Separator : "\u00A0\u00B7 ";
 
         /// <summary>Wraps text in Unicode first-strong isolates so embedded runs cannot reorder neighbours.</summary>
         public static string Isolate(string text) => "\u2068" + text + "\u2069";
 
-        /// <summary>True when the text's first strong letter is Arabic or Hebrew (its first-strong isolate is RTL).</summary>
-        private static bool StartsRtl(string text)
+        /// <summary>Whether the text's first letter or direction mark is right-to-left; null when it has neither.</summary>
+        private static bool? StartsRtl(string text)
         {
             foreach (var c in text)
             {
-                if ((c >= '\u0590' && c <= '\u08FF') || (c >= '\uFB1D' && c <= '\uFDFF') || (c >= '\uFE70' && c <= '\uFEFF')) return true;
-                if (char.IsLetter(c)) return false;
+                // Arabic digits and punctuation have no direction of their own to give a line
+                if ((c >= '\u0600' && c <= '\u060C') || (c >= '\u0660' && c <= '\u066C') || (c >= '\u06F0' && c <= '\u06F9')) continue;
+                if (c == '\u200F' || (c >= '\u0590' && c <= '\u08FF') || (c >= '\uFB1D' && c <= '\uFDFF') || (c >= '\uFE70' && c <= '\uFEFE')) return true;
+                if (c == '\u200E' || char.IsLetter(c)) return false;
             }
 
-            return false;
+            return null;
         }
 
         /// <summary>Keeps left-to-right text such as Windows paths together in either language.</summary>
@@ -558,7 +578,7 @@ namespace AlUmmahNow.App.I18n
 
             // Each name reads in its own direction. An Arabic one needs no marks: in its own right-to-left isolate the
             // extension and any number follow it («درس 1.mp4»).
-            if (StartsRtl(fileName))
+            if (StartsRtl(fileName) == true)
                 return direction + Isolate(fileName) + (metadata.Length == 0 ? "" : direction + WrappedSeparator + metadata);
 
             var extensionStart = fileName.LastIndexOf('.');
