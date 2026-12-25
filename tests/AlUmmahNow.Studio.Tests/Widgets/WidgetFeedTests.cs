@@ -484,8 +484,33 @@ public class WidgetFeedTests
         await rig.Later(TimeSpan.FromMinutes(5));
         Assert.Equal("", await rig.Later(TimeSpan.FromMinutes(11)));
         Assert.Equal("", await rig.Now(() => rig.Feed.RefreshAsync()));
+        // Both are asked at once now. Another plea for quiet could come before the second one is sent, and hold it back
+        rig.Answer = rig.Good;
         Assert.Equal("period top", await rig.Later(TimeSpan.FromMinutes(1)));
         Assert.Equal(WidgetProblem.None, rig.Feed.Of("c2", AnalyticsRangePreset.Days28).Top.Problem);
+    }
+
+    [Fact]
+    public async Task A_request_that_waits_for_its_turn_is_not_sent_once_the_server_asks_for_quiet()
+    {
+        using var rig = new WidgetRig();
+        var sent = 0;
+        TaskCompletionSource both = new();
+        async Task<StudioChannelAnalyticsData> Quiet()
+        {
+            if (Interlocked.Increment(ref sent) == WidgetFeed.AtATimeOfOne) both.SetResult();
+            await both.Task;
+            throw new RateLimitedException(TimeSpan.FromMinutes(12));
+        }
+
+        rig.Answer = (_, _) => Quiet();
+        rig.Want(WidgetPace.Minutes5, Enumerable.Range(0, WidgetFeed.AtATimeOfOne + 1).Select(i => Of(WidgetKind.Audience, "c1", WidgetBoard.Periods[i])).ToArray());
+        rig.Feed.Use(rig.Me());
+        await rig.Feed.TickAsync();
+        Assert.Equal(WidgetFeed.AtATimeOfOne, rig.Asked.Count);
+        rig.Answer = rig.Good;
+        Assert.Equal("", await rig.Later(TimeSpan.FromMinutes(11)));
+        Assert.Equal("period period period", await rig.Later(TimeSpan.FromMinutes(1)));
     }
 
     [Fact]
