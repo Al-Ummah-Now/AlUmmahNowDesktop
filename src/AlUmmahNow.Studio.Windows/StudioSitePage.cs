@@ -263,7 +263,8 @@ internal sealed class StudioSitePage
     {
         var block = new TextBlock
         {
-            Text = text, FlowDirection = FlowDirection.LeftToRight, TextWrapping = TextWrapping.WrapWholeWords, IsTextSelectionEnabled = true,
+            // At the start of its cell, which is the right in Arabic
+            Text = text, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left, TextWrapping = TextWrapping.WrapWholeWords, IsTextSelectionEnabled = true,
             FontFamily = new FontFamily("Cascadia Mono, Consolas"), VerticalAlignment = VerticalAlignment.Center,
         };
         if (id != null) AutomationProperties.SetAutomationId(block, id);
