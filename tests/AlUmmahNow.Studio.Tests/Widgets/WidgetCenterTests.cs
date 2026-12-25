@@ -168,6 +168,8 @@ public sealed class WidgetCenterTests : IDisposable
         _rig.Answer = (_, _) => new AlUmmahNow.CoreBridge.AuthRequiredException("no");
         await StartAsync();
         await Until(() => _shell.State == ShellState.NeedsReauth);
+        // The card follows the app's state, a moment later on a busy machine
+        await Until(() => Now is { Problem: WidgetProblem.SignedOut, Expired: true });
         Assert.Equal(ShellState.NeedsReauth, _shell.State);
         Assert.True(Now is { Problem: WidgetProblem.SignedOut, Expired: true });
     }
