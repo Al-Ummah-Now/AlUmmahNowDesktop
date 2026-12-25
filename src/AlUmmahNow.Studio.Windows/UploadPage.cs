@@ -422,6 +422,7 @@ internal sealed class UploadPage
 
         // The Arabic title, right to left whatever the interface's direction
         _titleAr.Header = _l["studio.upload.titlePatternAr"];
+        Ui.PageLabel(_titleAr, _l.IsRtl);
         _titleAr.Text = D.TitlePatternAr;
         _titleAr.Description = Hint(_l["studio.upload.titlePatternArHint"]);
         AutomationProperties.SetAutomationId(_titleAr, "TitlePatternAr");
@@ -432,6 +433,7 @@ internal sealed class UploadPage
         _description.TextChanged += (_, _) => Take(_description.Text != D.Description, () => D.Description = _description.Text);
         panel.Children.Add(_description);
         _descriptionAr.Header = _l["studio.upload.descriptionAr"];
+        Ui.PageLabel(_descriptionAr, _l.IsRtl);
         _descriptionAr.TextChanged += (_, _) => Take(_descriptionAr.Text != D.DescriptionAr, () => D.DescriptionAr = _descriptionAr.Text);
         panel.Children.Add(_descriptionAr);
 
@@ -974,7 +976,7 @@ internal sealed class UploadPage
 
             // Details: the Arabic title, both descriptions and the thumbnail
             var details = new StackPanel { Spacing = 10 };
-            TitleAr = new TextBox { Header = l["studio.upload.titlePatternAr"], Text = plan.TitleAr, FlowDirection = FlowDirection.RightToLeft };
+            TitleAr = Ui.PageLabel(new TextBox { Header = l["studio.upload.titlePatternAr"], Text = plan.TitleAr, FlowDirection = FlowDirection.RightToLeft }, l.IsRtl);
             AutomationProperties.SetName(TitleAr, l.Format("studio.upload.titleArFor", Localizer.IsolateFileName(file)));
             AutomationProperties.SetAutomationId(TitleAr, "StagedTitleAr");
             var titleArProblem = Ui.TitleProblem(l, plan.TitleAr);
@@ -1098,6 +1100,7 @@ internal sealed class UploadPage
         private TextBox Description(string header, string text, FlowDirection direction, StagedField field)
         {
             var box = new TextBox { Header = header, Text = text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 56, FlowDirection = direction };
+            Ui.PageLabel(box, _page._l.IsRtl);
             box.TextChanged += (_, _) => Edit(field, box.Text);
             return box;
         }

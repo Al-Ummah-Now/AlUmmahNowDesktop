@@ -62,7 +62,7 @@ public sealed class CaptionsPage
         page.Append(_drafts);
 
         page.Append(Ui.Heading(l["studio.captions.new"]));
-        _language = Gtk.DropDown.NewFromStrings(CaptionsViewModel.Languages.Select(x => l[CaptionsViewModel.LanguageKey(x)]).ToArray());
+        _language = Gtk.DropDown.NewFromStrings(CaptionsViewModel.Languages.Select(x => CaptionsViewModel.LanguageName(l, x)).ToArray());
         _language.OnNotify += (_, e) =>
         {
             if (e.Pspec.GetName() == "selected") _vm.Language = CaptionsViewModel.Languages[(int)_language.GetSelected()];
@@ -155,7 +155,7 @@ public sealed class CaptionsPage
         foreach (var d in drafts) _drafts.Append(DraftRow(d));
         foreach (var c in _vm.Drafts?.Claims ?? Array.Empty<CaptionClaim>())
         {
-            _drafts.Append(Ui.Label(_l.Format(c.Status == CaptionClaimStatus.Failed ? "studio.captions.claimFailed" : "studio.captions.claimQueued", _l[CaptionsViewModel.LanguageKey(c.Language)]), dim: true));
+            _drafts.Append(Ui.Label(_l.Format(c.Status == CaptionClaimStatus.Failed ? "studio.captions.claimFailed" : "studio.captions.claimQueued", CaptionsViewModel.LanguageName(_l, c.Language)), dim: true));
         }
 
         if (_vm.Minutes is { } m)
@@ -209,7 +209,7 @@ public sealed class CaptionsPage
         foreach (var j in _vm.Jobs)
         {
             var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-            var text = Ui.Label(_l.Format("studio.captions.jobRow", _l[CaptionsViewModel.LanguageKey(j.Language)], _l["studio.captions.job." + JobKey(j.Status)]));
+            var text = Ui.Label(_l.Format("studio.captions.jobRow", CaptionsViewModel.LanguageName(_l, j.Language), _l["studio.captions.job." + JobKey(j.Status)]));
             text.SetHexpand(true);
             row.Append(text);
             if (j.Fraction is { } f && j.IsActive)
@@ -220,7 +220,7 @@ public sealed class CaptionsPage
                 row.Append(bar);
             }
 
-            if (j.IsActive) row.Append(Ui.Named(Ui.Button(_l["common.cancel"], () => _ = _vm.CancelJobAsync(j.Id), "flat"), _l.Format("studio.captions.cancelJob", _l[CaptionsViewModel.LanguageKey(j.Language)])));
+            if (j.IsActive) row.Append(Ui.Named(Ui.Button(_l["common.cancel"], () => _ = _vm.CancelJobAsync(j.Id), "flat"), _l.Format("studio.captions.cancelJob", CaptionsViewModel.LanguageName(_l, j.Language))));
             _jobs.Append(row);
         }
     }
@@ -234,7 +234,7 @@ public sealed class CaptionsPage
         text.SetMarginTop(8);
         text.SetMarginBottom(8);
         text.SetHexpand(true);
-        var lang = _l[CaptionsViewModel.LanguageKey(d.Language)];
+        var lang = CaptionsViewModel.LanguageName(_l, d.Language);
         var name = Ui.Label(lang);
         name.AddCssClass("heading");
         text.Append(name);
@@ -386,7 +386,7 @@ public sealed class CueEditorView
     private void Render()
     {
         var s = _vm.Summary;
-        _title.SetText(_l.Format("studio.captions.editor.title", _l[CaptionsViewModel.LanguageKey(s.Language)], _l[CaptionJson.OriginKey(s.Origin)]));
+        _title.SetText(_l.Format("studio.captions.editor.title", CaptionsViewModel.LanguageName(_l, s.Language), _l[CaptionJson.OriginKey(s.Origin)]));
         _undo.SetSensitive(_vm.CanUndo);
         _redo.SetSensitive(_vm.CanRedo);
         _save.SetSensitive(_vm.IsDirty && !_vm.IsSaving);

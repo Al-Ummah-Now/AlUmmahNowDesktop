@@ -81,6 +81,7 @@ internal sealed class StudioWindow
     // Back and Forward beside the app's name (owner 2026-12-07); they follow StudioPages.History.
     private Button _back = null!;
     private Button _forward = null!;
+    private readonly StackPanel _app = new() { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _history = new() { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
     private readonly List<ListViewItem> _order = new();
     private StudioPages? _studioPages;
@@ -345,7 +346,7 @@ internal sealed class StudioWindow
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         // Room for the caption buttons (138 px at 100 %), on whichever side Windows draws them.
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(146) });
-        var app = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        var app = _app;
         // The videos app's icon (the owner's art, as is).
         var icon = new Image { Width = 22, Height = 22 };
         var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage { DecodePixelWidth = 44 };
@@ -366,7 +367,12 @@ internal sealed class StudioWindow
         // The search box and Back and Forward take clicks; the rest of the band drags the window.
         _search.SizeChanged += (_, _) => UpdatePassthrough();
         history.SizeChanged += (_, _) => UpdatePassthrough();
-        _titleBar.SizeChanged += (_, _) => UpdatePassthrough();
+        _titleBar.SizeChanged += (_, _) =>
+        {
+            SizeSearch();
+            UpdatePassthrough();
+        };
+        app.SizeChanged += (_, _) => SizeSearch();
         RenderHistory();
     }
 
@@ -556,8 +562,26 @@ internal sealed class StudioWindow
         _rail = rail;
         _sidebar.Width = rail ? RailWidth : SidebarWidth;
         foreach (var p in _pages.Values) p.Label.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
-        _search.Width = rail ? FawaneesHeader.SearchNarrowWidth : FawaneesHeader.SearchMaxWidth;
+        SizeSearch();
         RenderIdentity();
+    }
+
+    /// <summary>
+    /// The search box stands in the middle and gives way in a narrow window, so Back and Forward beside the app's name are
+    /// always both whole: a cut column hid one of them, or both.
+    /// </summary>
+    private void SizeSearch()
+    {
+        var width = _rail ? FawaneesHeader.SearchNarrowWidth : FawaneesHeader.SearchMaxWidth;
+        // A row of a horizontal panel measures its children at their own width, also when the panel itself is cut
+        var lead = _app.Children.Sum(c => c.DesiredSize.Width) + _app.Spacing * Math.Max(0, _app.Children.Count - 1);
+        if (_titleBar.ActualWidth > 0 && lead > 0)
+        {
+            var room = _titleBar.ActualWidth - _headerRow.Padding.Left - _headerRow.ColumnDefinitions[^1].Width.Value - 2 * (lead + 12);
+            width = Math.Clamp(room, FawaneesHeader.SearchMinWidth, width);
+        }
+
+        if (_search.Width != width) _search.Width = width;
     }
 
     public void AddPage(string name, string title, Symbol icon, FrameworkElement page)

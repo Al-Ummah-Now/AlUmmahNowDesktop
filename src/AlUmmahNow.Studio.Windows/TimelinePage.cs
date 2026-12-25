@@ -150,8 +150,8 @@ internal sealed class TimelinePage
         tools.Children.Add(Add("delete", Ui.Button(l["studio.editor.delete"], () => _vm.Delete())));
 
         // Cut range row (matches web StudioTimeline.tsx — works on both local and server timelines).
-        _cutStart = new TextBox { Header = l["studio.editor.cutStart"], PlaceholderText = "0.0", Width = 140, FlowDirection = FlowDirection.LeftToRight };
-        _cutEnd = new TextBox { Header = l["studio.editor.cutEnd"], PlaceholderText = "5.0", Width = 140, FlowDirection = FlowDirection.LeftToRight };
+        _cutStart = Ui.PageLabel(new TextBox { Header = l["studio.editor.cutStart"], PlaceholderText = "0.0", Width = 140, FlowDirection = FlowDirection.LeftToRight }, l.IsRtl);
+        _cutEnd = Ui.PageLabel(new TextBox { Header = l["studio.editor.cutEnd"], PlaceholderText = "5.0", Width = 140, FlowDirection = FlowDirection.LeftToRight }, l.IsRtl);
         _cutStart.KeyDown += OnCutKey;
         _cutEnd.KeyDown += OnCutKey;
         var cutButton = Add("cutRange", Ui.Button(l["studio.editor.cutRange"], SubmitCutRange, id: "EditorCutRange"));

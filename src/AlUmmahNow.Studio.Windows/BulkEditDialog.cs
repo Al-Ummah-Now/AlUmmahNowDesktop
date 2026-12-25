@@ -370,7 +370,7 @@ internal sealed class BulkEditDialog
 
     private TextBox TextEntry(string header, string value, string language, Action<string> set)
     {
-        var entry = new TextBox { Header = header, Text = value, FlowDirection = Direction(language) };
+        var entry = Ui.PageLabel(new TextBox { Header = header, Text = value, FlowDirection = Direction(language) }, _l.IsRtl);
         entry.TextChanged += (_, _) =>
         {
             set(entry.Text);

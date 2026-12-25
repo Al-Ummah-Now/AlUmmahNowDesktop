@@ -67,15 +67,31 @@ internal static class Ui
     }
 
     /// <summary>
+    /// A box whose text runs one way in either language (an address, a title in Arabic) hands that direction down to its
+    /// label. The label belongs to the page: it starts where the page's other labels do.
+    /// </summary>
+    public static TextBox PageLabel(TextBox box, bool rtl)
+    {
+        if (box.Header is not string label) return box;
+        box.Header = new TextBlock { Text = label, FlowDirection = rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, TextWrapping = TextWrapping.Wrap };
+        if (string.IsNullOrEmpty(AutomationProperties.GetName(box))) AutomationProperties.SetName(box, label);
+        return box;
+    }
+
+    /// <summary>
     /// The code font for what is typed in a box. A box hands its font down to its label, so the label is given the
     /// interface's own font again; the box keeps the label as its name for screen readers.
     /// </summary>
     public static void CodeFont(TextBox box)
     {
         box.FontFamily = new FontFamily("Cascadia Mono, Consolas");
-        if (box.Header is not string label) return;
-        box.Header = new TextBlock { Text = label, FontFamily = (FontFamily)Application.Current.Resources["ContentControlThemeFontFamily"] };
-        if (string.IsNullOrEmpty(AutomationProperties.GetName(box))) AutomationProperties.SetName(box, label);
+        if (box.Header is string label)
+        {
+            box.Header = new TextBlock { Text = label };
+            if (string.IsNullOrEmpty(AutomationProperties.GetName(box))) AutomationProperties.SetName(box, label);
+        }
+
+        if (box.Header is TextBlock text) text.FontFamily = (FontFamily)Application.Current.Resources["ContentControlThemeFontFamily"];
     }
 
     /// <summary>A video's title in a list or a dialog: up to <paramref name="lines"/> lines, then an ellipsis (titles have no short limit).</summary>

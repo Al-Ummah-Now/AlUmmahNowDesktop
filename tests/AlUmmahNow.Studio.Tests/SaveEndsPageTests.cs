@@ -26,7 +26,7 @@ public sealed class SaveEndsPageTests
     /// <summary>Saves in a bar of their own kind, with why it is still the end.</summary>
     private static readonly Dictionary<string, string> OwnBar = new()
     {
-        ["AlUmmahNow.Studio.Linux/CustomizationPage.cs studio.profile.saveChanges"] = "Gtk.ActionBar under the page; the first PackEnd is its end",
+        ["AlUmmahNow.Studio.Linux/CustomizationPage.cs studio.profile.saveChanges"] = "a bar under the page that shows while there is something to save",
     };
 
     /// <summary>Panels that show one of their children at a time, as a Gtk.Stack does: each child is a page of its own.</summary>

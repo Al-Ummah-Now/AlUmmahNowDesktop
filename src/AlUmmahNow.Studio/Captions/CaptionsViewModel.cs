@@ -1,8 +1,10 @@
+using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Engines;
 using AlUmmahNow.Studio.Shell;
+using AlUmmahNow.Studio.Videos;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.Captions;
@@ -411,7 +413,18 @@ public sealed partial class CaptionsViewModel : ObservableObject
         }
     }
 
-    public static string LanguageKey(string language) => "studio.captions.lang." + language;
+    /// <summary>
+    /// The name of a caption's language. The server makes captions in the languages a video can be edited in; a confirmation
+    /// about any other says "another language", and a row names its code too (<see cref="LanguageName"/>).
+    /// </summary>
+    public static string LanguageKey(string language) =>
+        EditLanguages.Known(BaseOf(language)) ? EditLanguages.NameKey(BaseOf(language)) : "studio.captions.lang.other";
+
+    public static string LanguageName(Localizer l, string language) =>
+        EditLanguages.Known(BaseOf(language)) ? l[LanguageKey(language)] : l.Format("studio.captions.lang.unknown", Localizer.IsolateLtr(language));
+
+    /// <summary>"ar" of "ar-EG".</summary>
+    private static string BaseOf(string language) => language.Split('-', '_')[0].ToLowerInvariant();
 
     private sealed class SyncProgress : IProgress<double>
     {
