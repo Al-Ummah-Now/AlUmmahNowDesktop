@@ -534,6 +534,35 @@ public sealed class UploadParityTests : IDisposable
         Assert.Equal("studio.upload.thumbnail.frameFailed", vm.ThumbnailProblemOf(path));
     }
 
+    /// <summary>Windows can hold a read of a video for a minute, or for good: nothing else may wait for it that long.</summary>
+    [Fact]
+    public async Task AStuckFrameHoldsUpNothingElse()
+    {
+        var vm = await CreateAsync();
+        vm.FrameTurn = vm.MiddleFrameWait = TimeSpan.FromMilliseconds(50);
+        vm.AddFiles(new[] { Video("a.mp4") });
+        var path = vm.Staged[0].FilePath;
+        var stuck = new TaskCompletionSource<byte[]?>();
+        foreach (var position in new[] { 10, 25, 50 }) _frames.Held[position / 100.0] = stuck.Task;
+
+        // Both turns taken by reads that don't end, and the third waiting: the next frame is read all the same
+        var held = new[] { 10, 25, 50 }.Select(p => vm.FrameOf(path, p)).ToList();
+        await vm.PickFrameAsync(path, 90).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(90, vm.Staged[0].Thumbnail?.Position);
+
+        // An own image does not wait for the middle frame
+        await vm.PickImageAsync(path, "mine.jpg", Jpeg(1280, 720)).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal("mine.jpg", vm.Staged[0].Thumbnail?.FileName);
+
+        // A frame that comes late is still shown on its tile, and does not take the place of what was chosen since
+        var late = vm.PickFrameAsync(path, 25);
+        await vm.PickFrameAsync(path, 75);
+        stuck.SetResult(Jpeg(1280, 720));
+        await late;
+        Assert.All(await Task.WhenAll(held), Assert.NotNull);
+        Assert.Equal(75, vm.Staged[0].Thumbnail?.Position);
+    }
+
     // The AI's category
 
     [Fact]
@@ -605,11 +634,12 @@ public sealed class UploadParityTests : IDisposable
     {
         public byte[]? Frame = Jpeg(1280, 720);
         public readonly List<(string Path, double Fraction)> Asked = new();
+        public readonly Dictionary<double, Task<byte[]?>> Held = new();
 
         public Task<byte[]?> FrameAsync(string path, double fraction, int width, CancellationToken cancellationToken = default)
         {
             lock (Asked) Asked.Add((path, fraction));
-            return Task.FromResult(Frame);
+            return Held.GetValueOrDefault(fraction) ?? Task.FromResult(Frame);
         }
     }
 

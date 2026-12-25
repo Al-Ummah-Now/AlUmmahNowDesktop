@@ -134,31 +134,60 @@ public sealed partial class UploadsViewModel
             ? Task.FromResult<byte[]?>(null)
             : _frames.GetOrAdd((path, position), key => ReadFrame(frames, key.Path, key.Position));
 
+    /// <summary>
+    /// The staged file's middle frame, which gives an own image the shape it must have; null when it can't be read, or not
+    /// soon. Windows can hold its first read of a video for a minute, and a picked image must not wait for that: the server
+    /// checks the shape too.
+    /// </summary>
+    public async Task<byte[]?> MiddleFrameOf(string path)
+    {
+        var reading = FrameOf(path, 50);
+        return await Task.WhenAny(reading, Task.Delay(MiddleFrameWait)) == reading ? await reading : null;
+    }
+
+    internal TimeSpan MiddleFrameWait { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long a read keeps the others waiting: one that is stuck must not stop every later frame.</summary>
+    internal TimeSpan FrameTurn { get; set; } = TimeSpan.FromSeconds(15);
+
     // Two decoders at a time: five frames of every staged file would otherwise decode at once
     private static readonly SemaphoreSlim FrameTurns = new(2);
 
-    private static async Task<byte[]?> ReadFrame(IFrameGrabber frames, string path, int position)
+    private async Task<byte[]?> ReadFrame(IFrameGrabber frames, string path, int position)
     {
         await FrameTurns.WaitAsync().ConfigureAwait(false);
+        // Never on the UI thread: a system media call can hold its caller
+        var reading = Task.Run(() => frames.FrameAsync(path, position / 100.0, ThumbnailRules.FrameWidth));
+        _ = LeaveFrameTurn(reading, FrameTurn);
         try
         {
-            return await frames.FrameAsync(path, position / 100.0, ThumbnailRules.FrameWidth).ConfigureAwait(false);
+            return await reading.ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or NotSupportedException)
         {
             Logger.Warn("a frame of a staged file could not be read", ex);
             return null;
         }
-        finally
-        {
-            FrameTurns.Release();
-        }
     }
+
+    /// <summary>The next read starts when this one ends or has had its time; a late frame is still shown when it comes.</summary>
+    private static async Task LeaveFrameTurn(Task reading, TimeSpan limit)
+    {
+        if (await Task.WhenAny(reading, Task.Delay(limit)).ConfigureAwait(false) != reading) Logger.Warn("a frame of a staged file is slow to read");
+        FrameTurns.Release();
+    }
+
+    private readonly Dictionary<string, int> _thumbnailAsks = new(StringComparer.Ordinal);
+
+    /// <summary>A frame can come long after it was asked for; only the last thing asked for counts.</summary>
+    private int AskThumbnail(string path) => _thumbnailAsks[path] = _thumbnailAsks.GetValueOrDefault(path) + 1;
 
     /// <summary>The file's thumbnail is its frame at <paramref name="position"/> percent.</summary>
     public async Task PickFrameAsync(string path, int position)
     {
+        var ask = AskThumbnail(path);
         var bytes = await FrameOf(path, position);
+        if (ask != _thumbnailAsks[path]) return;
         if (bytes == null)
         {
             SetThumbnail(path, null, "studio.upload.thumbnail.frameFailed");
@@ -181,7 +210,9 @@ public sealed partial class UploadsViewModel
     /// </summary>
     public async Task PickImageAsync(string path, string fileName, byte[] bytes)
     {
-        var middle = await FrameOf(path, 50);
+        var ask = AskThumbnail(path);
+        var middle = await MiddleFrameOf(path);
+        if (ask != _thumbnailAsks[path]) return;
         var video = middle == null ? null : ThumbnailRules.ImageSize(middle);
         if (ThumbnailRules.Problem(bytes, video, out var type) is { } problem)
         {
@@ -217,7 +248,11 @@ public sealed partial class UploadsViewModel
     }
 
     /// <summary>Back to the thumbnail the server makes.</summary>
-    public void ClearThumbnail(string path) => SetThumbnail(path, null, null);
+    public void ClearThumbnail(string path)
+    {
+        AskThumbnail(path);
+        SetThumbnail(path, null, null);
+    }
 
     private void SetThumbnail(string path, UploadThumbnail? thumbnail, string? problem)
     {
