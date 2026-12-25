@@ -86,7 +86,7 @@ internal sealed class CustomizationPage
         _pick = pick;
         vm.Confirm = ConfirmKeys.For(root, l);
 
-        var page = new StackPanel { Spacing = 16, Padding = new Thickness(16, 4, 16, 8), MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var page = new StackPanel { Spacing = 16, Padding = new Thickness(16, 4, 16, 8) };
         // The sections of Customization, as the web's tab row (Layout and Design join Profile)
         _sections = new RadioButtons { MaxColumns = 3, SelectedIndex = 0 };
         AutomationProperties.SetName(_sections, l["studio.customization.sections"]);
@@ -259,7 +259,7 @@ internal sealed class CustomizationPage
         _bar = Ui.EndBar(Ui.PageSave(_save, _barStatus, _viewSaved, _discard));
         _profile.Children.Add(_bar);
 
-        Root = page;
+        Root = Ui.Centred(page, 1100);
         vm.PropertyChanged += OnChanged;
         Render();
     }

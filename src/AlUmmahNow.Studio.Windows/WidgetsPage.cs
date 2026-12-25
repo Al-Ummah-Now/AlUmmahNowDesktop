@@ -52,7 +52,7 @@ internal sealed class WidgetsPage
     public WidgetsPage(Localizer l, WidgetCenter center, bool dark, bool isDemo, Func<DateTimeOffset> now, TimeZoneInfo? zone, Action openSettings)
     {
         (_l, _center, _dark, _isDemo, _now, _zone) = (l, center, dark, isDemo, now, zone);
-        Root = new StackPanel { Spacing = 18, Padding = new Thickness(16, 4, 16, 8), MaxWidth = 1560 };
+        Root = new StackPanel { Spacing = 18, Padding = new Thickness(16, 4, 16, 8) };
         Root.Children.Add(Muted(l["studio.widgets.page.intro"]));
         _sample = WidgetSample.Snapshot(l, AnalyticsRangePreset.Days28, now(), zone);
         Root.Children.Add(LanternGlass.Card(new StackPanel { Spacing = 12, Children = { Heading(l["studio.widgets.page.on"]), _list } }));

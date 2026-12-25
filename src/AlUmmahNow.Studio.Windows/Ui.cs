@@ -212,6 +212,21 @@ internal static class Ui
     }
 
     /// <summary>
+    /// A page's content in the middle, never wider than <paramref name="width"/>. WinUI places a stretched panel with a
+    /// MaxWidth by its content's own width and draws it at full width, so a page of short texts ran past the window's edge.
+    /// </summary>
+    public static Grid Centred(FrameworkElement content, double width)
+    {
+        var middle = new Grid();
+        middle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        middle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10000, GridUnitType.Star), MaxWidth = width });
+        middle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(content, 1);
+        middle.Children.Add(content);
+        return middle;
+    }
+
+    /// <summary>
     /// The row that ends a page or tab: how the last save went, the other buttons, then Save. Nothing goes below it, and
     /// a page has one (SaveEndsPageTests).
     /// </summary>
