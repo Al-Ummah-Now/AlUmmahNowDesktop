@@ -160,6 +160,7 @@
   "player.seekForward": "Forward 10 seconds",
   "player.quality": "Quality",
   "player.quality.auto": "Auto",
+  "player.quality.height": "{0}p",
   "player.speed": "Speed",
   "player.speed.normal": "Normal",
   "player.subtitles": "Subtitles",

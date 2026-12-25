@@ -160,6 +160,7 @@
   "player.seekForward": "تقديم ١٠ ثوانٍ",
   "player.quality": "الجودة",
   "player.quality.auto": "تلقائي",
+  "player.quality.height": "{0} بكسل",
   "player.speed": "السرعة",
   "player.speed.normal": "عادي",
   "player.subtitles": "الترجمة",
