@@ -10,8 +10,8 @@ export XDG_CONFIG_HOME=$(mktemp -d) XDG_STATE_HOME=$(mktemp -d) AUN_SIMULATE_UPL
 # channel's name). Paint every frame whole.
 export GSK_DEBUG=${GSK_DEBUG:-full-redraw}
 openbox &
-# Notification popovers use alpha corners on composited desktops.
-if [[ $AUN_SCENE == notifications-* ]] && command -v xcompmgr >/dev/null; then
+# Notification popovers and the account menu have round corners and a glow on composited desktops, as people have.
+if [[ $AUN_SCENE == notifications-* || $AUN_SCENE == channels* ]] && command -v xcompmgr >/dev/null; then
   xcompmgr -n &
 fi
 sleep 2

@@ -50,6 +50,7 @@ public sealed class StudioWindow
     private readonly Gtk.MenuButton _identityButton = Gtk.MenuButton.New();
     private readonly Gtk.Box _identityMenu = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
     private readonly Gtk.Popover _identityPopover = Gtk.Popover.New();
+    private readonly List<Gtk.Label> _identityNames = new();
     private readonly Dictionary<string, (string Title, Gtk.ListBoxRow Row, Gtk.Label Label)> _pageInfo = new();
     private readonly Dictionary<string, Gdk.Texture> _logos = new();
     private readonly HashSet<string> _logosLoading = new();
@@ -118,6 +119,8 @@ public sealed class StudioWindow
         _identityPopover.SetHasArrow(false);
         _identityButton.SetPopover(_identityPopover);
         _identityButton.AddCssClass("identity");
+        // Measured again once it is on screen, in the theme's own font.
+        _identityButton.OnMap += (_, _) => FitButtonName();
         _identityButton.SetMarginStart(10);
         _identityButton.SetMarginEnd(10);
         _identityButton.SetMarginTop(12);
@@ -501,6 +504,29 @@ public sealed class StudioWindow
     /// <summary>For CI screenshots: open the identity menu (formerly the account menu).</summary>
     public void OpenAccountMenu() => _identityButton.Popup();
 
+    /// <summary>CI: with the menu open, every name in it and on the button that opens it is shown to its end, in no more room than its lines take.</summary>
+    public bool IdentityNamesAreWhole => _identityNames.Count > 1 && _identityNames.All(n =>
+        n.GetMapped() && !n.GetLayout().IsEllipsized() && n.GetHeight() <= (n.GetLayout().GetLineCount() * MenuNameLine) + 2);
+
+    /// <summary>
+    /// A menu button asks its child for a height without saying how wide it will be, so a label that may wrap asks for two
+    /// lines even when its name fits on one. The name on the button may wrap only when it is wider than its room.
+    /// </summary>
+    private void FitButtonName()
+    {
+        if (_rail || _identityNames.FirstOrDefault() is not { } name) return;
+        name.SetWrap(false);
+        name.SetEllipsize(Pango.EllipsizeMode.None);
+        name.SetMaxWidthChars(-1);
+        name.Measure(Gtk.Orientation.Horizontal, -1, out _, out var natural, out _, out _);
+        name.SetEllipsize(Pango.EllipsizeMode.End);
+        name.SetMaxWidthChars(MenuNameChars);
+        var wraps = natural > ButtonNameRoom;
+        name.SetWrap(wraps);
+        // GTK keeps room for all the lines a cut name may have, also when it does not wrap.
+        name.SetLines(wraps ? 2 : -1);
+    }
+
     /// <summary>For CI screenshots: show the sign-out confirmation for the active account.</summary>
     public void AskSignOut()
     {
@@ -662,6 +688,7 @@ public sealed class StudioWindow
         var people = IdentityMenu.Accounts(_shell.AccountList, _shell.ActiveAccount, a => _shell.NameOf(a), T, _l.Separator);
         var current = IdentityMenu.Current(channels, people);
         _identityButton.SetVisible(current != null);
+        _identityNames.Clear();
         if (current == null) return;
 
         Ui.Named(_identityButton, _l.Format(ActingAs.ButtonNameKey, current.Name));
@@ -674,13 +701,12 @@ public sealed class StudioWindow
         else
         {
             var chevron = Gtk.Image.NewFromIconName("aun-pan-down-symbolic");
-            chevron.SetHexpand(true);
-            chevron.SetHalign(Gtk.Align.End);
             chevron.AddCssClass("dim-label");
             face.Append(chevron);
         }
 
         _identityButton.SetChild(face);
+        FitButtonName();
 
         Ui.Clear(_identityMenu);
         if (channels.Count > 0)
@@ -715,6 +741,11 @@ public sealed class StudioWindow
         }
     }
 
+    private const int MenuNameChars = 16;
+
+    /// <summary>The sidebar without the button's margins and padding (10 each side), the logo, the chevron and the gaps.</summary>
+    private const int ButtonNameRoom = SidebarWidth - 20 - 20 - 36 - 10 - 10 - 16;
+
     /// <summary>Line boxes of the account menu (glass.css .menu-*), identical for both scripts.</summary>
     private const int MenuNameLine = 20, MenuTagLine = 18, MenuActionLine = 22, MenuHeadingLine = 18;
 
@@ -731,12 +762,13 @@ public sealed class StudioWindow
     private Gtk.Button MenuRow(IdentityRow r, Action pick)
     {
         var row = Row(r, 32);
-        var check = Gtk.Image.NewFromIconName("aun-object-select-symbolic");
-        check.AddCssClass("check");
-        check.SetOpacity(r.IsActive ? 1 : 0);
-        check.SetHexpand(true);
-        check.SetHalign(Gtk.Align.End);
-        row.Append(check);
+        if (r.IsActive)
+        {
+            var check = Gtk.Image.NewFromIconName("aun-object-select-symbolic");
+            check.AddCssClass("check");
+            row.Append(check);
+        }
+
         var button = Gtk.Button.New();
         button.SetChild(row);
         button.AddCssClass("flat");
@@ -792,14 +824,20 @@ public sealed class StudioWindow
         row.Append(logo);
         var text = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
         text.SetValign(Gtk.Align.Center);
+        text.SetHexpand(true);
         var name = Gtk.Label.New(r.Name);
         name.SetXalign(0);
+        // The name has all the row leaves it. A longer one goes on to a second line, and only then is cut short.
+        name.SetWrap(true);
+        name.SetWrapMode(Pango.WrapMode.Word);
+        name.SetLines(2);
         name.SetEllipsize(Pango.EllipsizeMode.End);
-        // Natural width capped so the menu keeps the sidebar's width; a longer name ellipsizes.
-        name.SetMaxWidthChars(16);
+        // Natural width capped so a long name does not widen the menu past the sidebar.
+        name.SetMaxWidthChars(MenuNameChars);
         name.AddCssClass("heading");
         name.AddCssClass("menu-name");
         name.SetSizeRequest(-1, MenuNameLine);
+        _identityNames.Add(name);
         var tag = Gtk.Label.New(r.Tag);
         tag.SetXalign(0);
         tag.AddCssClass("identity-tag");

@@ -26,7 +26,7 @@ jobs:
       - name: Install GTK, libadwaita, GStreamer
         uses: ./.github/actions/apt-install
         with:
-          packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox xdotool libges-1.0-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-plugins-base-apps gstreamer1.0-libav libsecret-1-0 fonts-noto-core python3-pyatspi at-spi2-core dbus-x11 libgl1-mesa-dri adwaita-icon-theme
+          packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox xcompmgr xdotool libges-1.0-0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-plugins-base-apps gstreamer1.0-libav libsecret-1-0 fonts-noto-core python3-pyatspi at-spi2-core dbus-x11 libgl1-mesa-dri adwaita-icon-theme
       - run: dotnet build src/AlUmmahNow.Studio.Linux -c Release
       - uses: ./.github/actions/apt-install
         if: matrix.shard == 0
@@ -395,7 +395,7 @@ jobs:
       - name: Install GTK, libadwaita, GStreamer
         uses: ./.github/actions/apt-install
         with:
-          packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox xdotool gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good libsecret-1-0 fonts-noto-core python3-pyatspi at-spi2-core dbus-x11 libgl1-mesa-dri adwaita-icon-theme
+          packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox xcompmgr xdotool gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good libsecret-1-0 fonts-noto-core python3-pyatspi at-spi2-core dbus-x11 libgl1-mesa-dri adwaita-icon-theme
       - run: dotnet build src/AlUmmahNow.Studio.Linux -c Release
       - name: Capture
         env:
@@ -461,6 +461,8 @@ jobs:
             shot analytics "" $lang $theme 1440x900; shot analytics "" $lang $theme 1920x1080; shot analytics "" $lang $theme 1024x820
             shot timeline "" $lang $theme 1440x900; shot encode "" $lang $theme 1440x900; shot timeline "" $lang $theme 1024x700
             shot settings "" $lang $theme 1440x900; shot settings "" $lang $theme 1024x700
+            # The account menu while acting as the channel with the longest name: whole on the button and beside the tick
+            shot settings channels-long $lang $theme 1440x900
             # Signed out: the sign-in card.
             AUN_WINDOW_SIZE=1440x900 AUN_THEME=$theme dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" \
               scripts/studio-scenario.sh $lang timeline "" "linux-signin-closed-$lang-$theme-1440x900" artifacts/review "" "" 0 > "artifacts/review/linux-signin-$lang-$theme.log" 2>&1 || true
@@ -483,7 +485,7 @@ jobs:
               AUN_REUPLOAD_DIR=$PWD/reupload AUN_DEMO_CHANNEL=owner AUN_WINDOW_SIZE=1440x900 AUN_THEME=$theme dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" \
                 scripts/studio-scenario.sh $lang videos shell "$name" artifacts/review "" "$s" > "artifacts/review/$name.log" 2>&1 || true
             done
-            n=$((n+40))
+            n=$((n+41))
           done; done
           for lang in $LANG_SHOTS; do shot videos search $lang dark 1440x900; shot videos edit $lang dark 1440x900; shot videos delete $lang dark 1440x900; n=$((n+3)); done
           grep -h AUTOMATION artifacts/review/*.log
@@ -648,7 +650,7 @@ jobs:
       - name: Install GTK, libadwaita, GStreamer
         uses: ./.github/actions/apt-install
         with:
-          packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox xdotool gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good libsecret-1-0 fonts-noto-core python3-pyatspi at-spi2-core dbus-x11 libgl1-mesa-dri adwaita-icon-theme
+          packages: libgtk-4-1 libadwaita-1-0 xvfb imagemagick openbox xcompmgr xdotool gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good libsecret-1-0 fonts-noto-core python3-pyatspi at-spi2-core dbus-x11 libgl1-mesa-dri adwaita-icon-theme
       - run: dotnet build src/AlUmmahNow.Studio.Linux -c Release
       - name: Update scenes
         env:
