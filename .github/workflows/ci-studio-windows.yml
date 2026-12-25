@@ -546,6 +546,9 @@ jobs:
         run: ./scripts/fetch-core.sh
       - name: Enable Media Foundation (optional feature on Windows Server)
         run: Install-WindowsFeature Server-Media-Foundation | Format-List
+      - name: Keep the Storage Service from running during the scenes
+        shell: pwsh
+        run: ./scripts/quiet-storage-service.ps1
       - name: Install ffmpeg to make the videos the premiere scenes choose
         shell: pwsh
         run: ./scripts/install-ffmpeg.ps1
