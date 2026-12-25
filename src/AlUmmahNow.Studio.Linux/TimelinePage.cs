@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
@@ -146,10 +145,10 @@ public sealed class TimelinePage : IDisposable
         cutRow.SetValign(Gtk.Align.Center);
         _cutStart.SetDirection(Gtk.TextDirection.Ltr);
         _cutStart.SetWidthChars(8);
-        _cutStart.SetPlaceholderText("0.0");
+        _cutStart.SetPlaceholderText(l.InDigits("0.0"));
         _cutEnd.SetDirection(Gtk.TextDirection.Ltr);
         _cutEnd.SetWidthChars(8);
-        _cutEnd.SetPlaceholderText("5.0");
+        _cutEnd.SetPlaceholderText(l.InDigits("5.0"));
         _cutStart.OnActivate += (_, _) => SubmitCutRange();
         _cutEnd.OnActivate += (_, _) => SubmitCutRange();
         cutRow.Append(Ui.Labelled(l["studio.editor.cutStart"], _cutStart));
@@ -786,7 +785,7 @@ public sealed class TimelinePage : IDisposable
 
     private void SubmitCutRange()
     {
-        if (!TryParseSeconds(_cutStart.GetText(), out var startMs) || !TryParseSeconds(_cutEnd.GetText(), out var endMs))
+        if (!Localizer.TryParseSeconds(_cutStart.GetText(), out var startMs) || !Localizer.TryParseSeconds(_cutEnd.GetText(), out var endMs))
         {
             _vm.CutRange(-1, -1);
             return;
@@ -797,19 +796,6 @@ public sealed class TimelinePage : IDisposable
             _cutStart.SetText("");
             _cutEnd.SetText("");
         }
-    }
-
-    private static bool TryParseSeconds(string? text, out long ms)
-    {
-        ms = 0;
-        if (string.IsNullOrWhiteSpace(text)) return false;
-        if (!double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || !double.IsFinite(seconds))
-        {
-            return false;
-        }
-
-        ms = (long)Math.Round(seconds * 1000.0);
-        return true;
     }
 
     private async Task OpenSelectedServerVideoAsync()

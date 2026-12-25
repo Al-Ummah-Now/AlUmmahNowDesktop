@@ -120,6 +120,8 @@ public sealed partial class App : Application
             ReportCrash("theme", ex.ToString());
         }
 
+        EmptyBoxDirection.Start();
+
         var automation = DemoHooks.Automation;
         var tabName = DemoHooks.Tab;
         var scene = DemoHooks.Scene;

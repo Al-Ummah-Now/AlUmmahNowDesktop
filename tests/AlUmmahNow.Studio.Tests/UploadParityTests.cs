@@ -1,3 +1,4 @@
+using AlUmmahNow.App.I18n;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
@@ -140,7 +141,7 @@ public sealed class UploadParityTests : IDisposable
             Inputs = new Dictionary<string, string> { ["series_name"] = " Seerah ", ["episode"] = "4" },
         }, new DateTime(2026, 11, 10, 9, 5, 3));
         Assert.Equal("Seerah 4 – 11/10/2026 Tuesday", values.TitleEn);
-        Assert.Equal("Lanterns جمادى الأولى 1448", values.TitleAr);
+        Assert.Equal("Lanterns جمادى الأولى ١٤٤٨", values.TitleAr);
         Assert.Equal("Costs $1 and $$ at 9:05:03 AM", values.DescriptionEn);
         Assert.Equal(UploadVisibility.Unlisted, values.Visibility);
         Assert.Equal("ar", values.Language);
@@ -240,8 +241,23 @@ public sealed class UploadParityTests : IDisposable
             var now = DateTime.Parse($"{day}T{time}", CultureInfo.InvariantCulture);
             var values = UploadTemplateFill.Apply(new UploadTemplate { TitleEn = text, TitleAr = text }, new TemplateContext(), now);
             Assert.Equal($"{date} {year} {english} {english} {day}", values.TitleEn);
-            Assert.Equal($"{date} {year} {arabic} {arabic} {day}", values.TitleAr);
+            Assert.Equal(Localizer.EasternDigits($"{date} {year} {arabic} {arabic} {day}"), values.TitleAr);
         }
+    }
+
+    [Fact]
+    public void AnArabicFieldHasItsDatesInArabicDigits()
+    {
+        const string text = "خطبة 2 | {{hijri_date}} | {{date}} {{time}} | {{episode}} {{channel_name}}";
+        var values = UploadTemplateFill.Apply(new UploadTemplate { TitleAr = text, DescriptionAr = text, TitleEn = text }, new TemplateContext
+        {
+            ChannelName = "Studio 24",
+            Inputs = new Dictionary<string, string> { ["episode"] = "4" },
+        }, new DateTime(2026, 11, 10, 9, 5, 3));
+        // What the person wrote, typed or named keeps its digits
+        Assert.Equal("خطبة 2 | ٣٠/٥/١٤٤٨ | ١١/١٠/٢٠٢٦ ٩:٠٥:٠٣\u202FAM | 4 Studio 24", values.TitleAr);
+        Assert.Equal(values.TitleAr, values.DescriptionAr);
+        Assert.Equal("خطبة 2 | 30/5/1448 | 11/10/2026 9:05:03\u202FAM | 4 Studio 24", values.TitleEn);
     }
 
     [Theory]

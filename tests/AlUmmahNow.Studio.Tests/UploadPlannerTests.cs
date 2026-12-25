@@ -17,6 +17,16 @@ public sealed class UploadPlannerTests
         Assert.Equal(expected, TitlePatterns.Apply(pattern, file, index, count, Now));
 
     [Fact]
+    public void AnArabicTitleHasArabicDigitsAndKeepsTheFilesName()
+    {
+        var d = new UploadDefaults { TitlePattern = "Part {n} ({date}) {filename}", TitlePatternAr = "درس {n} ({date}) {filename}" };
+        var plan = UploadPlanner.Plan(new[] { "/v/lesson-03.mp4" }, d, Now)[0];
+        Assert.Equal("Part 1 (2026-11-10) lesson-03", plan.Title);
+        Assert.Equal("درس ١ (٢٠٢٦-١١-١٠) lesson-03", plan.TitleAr);
+        Assert.Equal("درس ٠٣", TitlePatterns.Apply("درس {n}", "/v/a.mp4", 2, 12, Now, arabic: true));
+    }
+
+    [Fact]
     public void LongTitlesAreNeverCut()
     {
         var title = new string('ب', 99) + "👍🏽 " + new string('ت', 60);

@@ -66,6 +66,32 @@ public class LocalizerTests
     }
 
     [Fact]
+    public void A_themes_version_has_the_interface_digits_and_keeps_its_dots()
+    {
+        Assert.Equal("١.٣.٠", new Localizer("ar").DottedVersion("1.3.0"));
+        Assert.Equal("1.3.0", new Localizer("en").DottedVersion("1.3.0"));
+    }
+
+    [Theory]
+    [InlineData("1.5", 1500)]
+    [InlineData("١٫٥", 1500)]
+    [InlineData(" ١.٥ ", 1500)]
+    [InlineData("12", 12000)]
+    [InlineData("٠٫٠", 0)]
+    public void Seconds_are_read_in_either_kind_of_digits(string typed, long expected)
+    {
+        Assert.True(Localizer.TryParseSeconds(typed, out var ms));
+        Assert.Equal(expected, ms);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    [InlineData("abc")]
+    [InlineData("NaN")]
+    public void What_is_no_number_of_seconds_is_refused(string? typed) => Assert.False(Localizer.TryParseSeconds(typed, out _));
+
+    [Fact]
     public void Arabic_is_default_and_rtl()
     {
         var l = new Localizer();

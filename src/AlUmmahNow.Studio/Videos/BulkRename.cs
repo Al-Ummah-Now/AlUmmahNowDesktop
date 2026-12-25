@@ -1,3 +1,4 @@
+using AlUmmahNow.App.I18n;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -79,18 +80,12 @@ public static class BulkRename
         public int Step { get; set; } = 1;
         public int Pad { get; set; } = 1;
         public List<string> Languages { get; set; } = new() { "en" };
-        public bool ArabicIndicDigits { get; set; }
+
+        /// <summary>Arabic titles are numbered ٠–٩ unless the person chooses 0–9 (as on the website).</summary>
+        public bool ArabicIndicDigits { get; set; } = true;
         public HashSet<string> Excluded { get; } = new();
 
         public bool IsEmpty => Languages.Count == 0 || Languages.Any(l => Rules[l].IsEmpty);
-    }
-
-    /// <summary>"7" → "٧" (Eastern Arabic numerals); other characters kept.</summary>
-    public static string ToArabicIndic(string text)
-    {
-        var sb = new StringBuilder(text.Length);
-        foreach (var c in text) sb.Append(c is >= '0' and <= '9' ? (char)('٠' + (c - '0')) : c);
-        return sb.ToString();
     }
 
     /// <summary>{n} for the row at <paramref name="index"/> among the included rows.</summary>
@@ -98,7 +93,7 @@ public static class BulkRename
     {
         var value = (long)start + (long)index * step;
         var text = (value < 0 ? "-" : "") + Math.Abs(value).ToString(CultureInfo.InvariantCulture).PadLeft(Math.Clamp(pad, 1, 9), '0');
-        return arabicIndic ? ToArabicIndic(text) : text;
+        return arabicIndic ? Localizer.EasternDigits(text) : text;
     }
 
     public static string StripExtension(string filename)
@@ -115,7 +110,7 @@ public static class BulkRename
         var culture = (CultureInfo)CultureInfo.GetCultureInfo("ar").Clone();
         culture.DateTimeFormat.Calendar = new GregorianCalendar();
         var text = LatinDigits(d.UtcDateTime.ToString("d MMMM yyyy", culture));
-        return arabicIndic ? ToArabicIndic(text) : text;
+        return arabicIndic ? Localizer.EasternDigits(text) : text;
     }
 
     private static string LatinDigits(string text)

@@ -547,7 +547,7 @@ public sealed class StudioSitePage
                 if (!_syncing && radio.GetActive()) _vm.SetTheme(reference);
             };
             tile.Append(radio);
-            var version = Muted(theme.Version);
+            var version = Muted(_l.DottedVersion(theme.Version));
             version.SetDirection(Gtk.TextDirection.Ltr);
             version.SetHexpand(false);
             tile.Append(version);
