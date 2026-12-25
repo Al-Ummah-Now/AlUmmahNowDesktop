@@ -268,6 +268,7 @@ public sealed class CommentsPage
         var kind = Ui.Pill(_l[c.Kind == StudioCommentKind.Post ? "studio.comments.kind.post" : "studio.comments.kind.video"], "quiet");
         on.Append(kind);
         var link = Gtk.LinkButton.NewWithLabel("", _l.Format("studio.comments.on", AlUmmahNow.CoreBridge.Studio.VideoTitle.Short(c.TitleIn(lang), 80)));
+        link.AddCssClass("flush");
         link.OnActivateLink += (_, _) =>
         {
             OpenTarget(c);
