@@ -332,7 +332,7 @@ public sealed class SocialPage
     {
         var panel = Ui.Card(8);
         panel.Append(Ui.CardTitle(_l["studio.social.accounts.telegram.heading"]));
-        panel.Append(Ui.Label(_l.Format("studio.social.accounts.telegram.step1", _vm.TelegramBot ?? "")));
+        panel.Append(Ui.Label(_l.Format("studio.social.accounts.telegram.step1", Localizer.IsolateLtr(_vm.TelegramBot ?? ""))));
         panel.Append(Ui.Label(_l["studio.social.accounts.telegram.step2"]));
         var codeRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         var code = Gtk.Label.New(_vm.TelegramCode);

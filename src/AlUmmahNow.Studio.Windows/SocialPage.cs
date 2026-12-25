@@ -351,7 +351,7 @@ internal sealed class SocialPage
         var panel = Ui.Card(8);
         AutomationProperties.SetAutomationId(panel, "SocialTelegramCode");
         panel.Children.Add(new TextBlock { Text = _l["studio.social.accounts.telegram.heading"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        panel.Children.Add(Ui.Text(_l.Format("studio.social.accounts.telegram.step1", _vm.TelegramBot ?? "")));
+        panel.Children.Add(Ui.Text(_l.Format("studio.social.accounts.telegram.step1", Localizer.IsolateLtr(_vm.TelegramBot ?? ""))));
         panel.Children.Add(Ui.Text(_l["studio.social.accounts.telegram.step2"]));
         var row = Ui.Row();
         var code = Ltr(_vm.TelegramCode ?? "", mono: true);
