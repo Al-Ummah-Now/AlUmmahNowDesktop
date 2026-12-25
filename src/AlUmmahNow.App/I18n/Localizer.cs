@@ -439,9 +439,9 @@ namespace AlUmmahNow.App.I18n
             ? this["player.speed.normal"]
             : Digits(rate.ToString("0.##", CultureInfo.InvariantCulture)) + "×";
 
-        /// <summary>A rendition label: "1080p" / "١٠٨٠p", or the bitrate when the height is unknown.</summary>
+        /// <summary>A rendition label: "1080p" / «١٠٨٠ بكسل», or the bitrate when the height is unknown.</summary>
         public string Quality(int height, long bandwidth) => height > 0
-            ? Digits(height.ToString(CultureInfo.InvariantCulture)) + "p"
+            ? Format("player.quality.height", Digits(height.ToString(CultureInfo.InvariantCulture)))
             : Format("unit.kbps", bandwidth / 1000);
 
         /// <summary>
