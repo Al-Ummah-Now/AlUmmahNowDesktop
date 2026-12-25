@@ -282,7 +282,7 @@ public sealed class FanousThemeTests
 
     [Fact]
     public void A_free_handle_is_whole_in_arabic() =>
-        Assert.Equal(Localizer.Handle("noor.videos") + " متاح", new Localizer("ar").Format("studio.profile.handleAvailable", "noor.videos"));
+        Assert.Equal("\u200F" + Localizer.Handle("noor.videos") + " متاح", new Localizer("ar").Format("studio.profile.handleAvailable", "noor.videos"));
 
     [Fact]
     public void RegistryColoursShipInTheAppLayerForStudioAndTheViewer()

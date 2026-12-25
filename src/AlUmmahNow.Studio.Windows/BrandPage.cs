@@ -312,7 +312,7 @@ internal sealed class BrandPage
             FrameworkElement side;
             if (c.Id == _vm.Active?.Id)
             {
-                side = new TextBlock { Text = _l["studio.channels.active"], Foreground = Ui.Brush("AccentTextFillColorPrimaryBrush"), VerticalAlignment = VerticalAlignment.Center };
+                side = new TextBlock { Text = _l["studio.channels.active"], Foreground = LanternGlass.Res("StudioLinkBrush"), VerticalAlignment = VerticalAlignment.Center };
             }
             else
             {
