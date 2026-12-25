@@ -1,4 +1,3 @@
-using System.Globalization;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -150,8 +149,8 @@ internal sealed class TimelinePage
         tools.Children.Add(Add("delete", Ui.Button(l["studio.editor.delete"], () => _vm.Delete())));
 
         // Cut range row (matches web StudioTimeline.tsx — works on both local and server timelines).
-        _cutStart = Ui.PageLabel(new TextBox { Header = l["studio.editor.cutStart"], PlaceholderText = "0.0", Width = 140, FlowDirection = FlowDirection.LeftToRight }, l.IsRtl);
-        _cutEnd = Ui.PageLabel(new TextBox { Header = l["studio.editor.cutEnd"], PlaceholderText = "5.0", Width = 140, FlowDirection = FlowDirection.LeftToRight }, l.IsRtl);
+        _cutStart = Ui.PageLabel(new TextBox { Header = l["studio.editor.cutStart"], PlaceholderText = l.InDigits("0.0"), Width = 140, FlowDirection = FlowDirection.LeftToRight }, l.IsRtl);
+        _cutEnd = Ui.PageLabel(new TextBox { Header = l["studio.editor.cutEnd"], PlaceholderText = l.InDigits("5.0"), Width = 140, FlowDirection = FlowDirection.LeftToRight }, l.IsRtl);
         _cutStart.KeyDown += OnCutKey;
         _cutEnd.KeyDown += OnCutKey;
         var cutButton = Add("cutRange", Ui.Button(l["studio.editor.cutRange"], SubmitCutRange, id: "EditorCutRange"));
@@ -714,7 +713,7 @@ internal sealed class TimelinePage
 
     private void SubmitCutRange()
     {
-        if (!TryParseSeconds(_cutStart.Text, out var startMs) || !TryParseSeconds(_cutEnd.Text, out var endMs))
+        if (!Localizer.TryParseSeconds(_cutStart.Text, out var startMs) || !Localizer.TryParseSeconds(_cutEnd.Text, out var endMs))
         {
             _vm.CutRange(-1, -1);
             return;
@@ -725,19 +724,6 @@ internal sealed class TimelinePage
             _cutStart.Text = "";
             _cutEnd.Text = "";
         }
-    }
-
-    private static bool TryParseSeconds(string? text, out long ms)
-    {
-        ms = 0;
-        if (string.IsNullOrWhiteSpace(text)) return false;
-        if (!double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || !double.IsFinite(seconds))
-        {
-            return false;
-        }
-
-        ms = (long)Math.Round(seconds * 1000.0);
-        return true;
     }
 
     private async Task OpenSelectedServerVideoAsync()

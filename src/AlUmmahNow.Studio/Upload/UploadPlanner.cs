@@ -1,3 +1,4 @@
+using AlUmmahNow.App.I18n;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -201,16 +202,20 @@ public static class TitlePatterns
 
     private static readonly Regex Token = new(@"\{(filename|n|date)\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    /// <summary>Fills the tokens for file <paramref name="index"/> (0-based) of <paramref name="count"/>.</summary>
-    public static string Apply(string pattern, string filePath, int index, int count, DateTimeOffset date)
+    /// <summary>
+    /// Fills the tokens for file <paramref name="index"/> (0-based) of <paramref name="count"/>. An Arabic title has its
+    /// number and date in ٠–٩, as on the website and in the phone apps; the file's name goes in as it is.
+    /// </summary>
+    public static string Apply(string pattern, string filePath, int index, int count, DateTimeOffset date, bool arabic = false)
     {
+        string InTitle(string value) => arabic ? Localizer.EasternDigits(value) : value;
         if (string.IsNullOrWhiteSpace(pattern)) pattern = Default;
         var digits = Math.Max(1, count.ToString(CultureInfo.InvariantCulture).Length);
         var title = Token.Replace(pattern, m => m.Groups[1].Value.ToLowerInvariant() switch
         {
             "filename" => Path.GetFileNameWithoutExtension(filePath),
-            "n" => (index + 1).ToString(CultureInfo.InvariantCulture).PadLeft(digits, '0'),
-            _ => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            "n" => InTitle((index + 1).ToString(CultureInfo.InvariantCulture).PadLeft(digits, '0')),
+            _ => InTitle(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
         });
         title = Regex.Replace(title, @"\s+", " ").Trim();
         if (title.Length == 0) title = Path.GetFileNameWithoutExtension(filePath);
@@ -276,7 +281,7 @@ public static class UploadPlanner
                 FilePath = f,
                 Size = size,
                 Title = TitlePatterns.Apply(d.TitlePattern, f, i, files.Count, now),
-                TitleAr = string.IsNullOrWhiteSpace(d.TitlePatternAr) ? "" : TitlePatterns.Apply(d.TitlePatternAr, f, i, files.Count, now),
+                TitleAr = string.IsNullOrWhiteSpace(d.TitlePatternAr) ? "" : TitlePatterns.Apply(d.TitlePatternAr, f, i, files.Count, now, arabic: true),
                 Description = d.Description,
                 DescriptionAr = d.DescriptionAr,
                 Visibility = d.Visibility,

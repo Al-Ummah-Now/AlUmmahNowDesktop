@@ -509,7 +509,7 @@ internal sealed class StudioSitePage
                 if (!_syncing) _vm.SetTheme(reference);
             };
             tile.Children.Add(radio);
-            var version = Muted(theme.Version);
+            var version = Muted(_l.DottedVersion(theme.Version));
             version.FlowDirection = FlowDirection.LeftToRight;
             Grid.SetColumn(version, 1);
             tile.Children.Add(version);

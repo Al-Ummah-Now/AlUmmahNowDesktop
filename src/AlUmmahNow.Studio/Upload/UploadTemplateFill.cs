@@ -31,8 +31,8 @@ public sealed class TemplateValues
 
 /// <summary>
 /// The web's template variables (lib/upload/template-variables.ts processTemplateVariables), filled the same way: dates and
-/// numbers in English with 0–9 (the template text is the creator's own), the Umm al-Qura date of the same day, and plain text
-/// replacement (a value with <c>$1</c> or <c>$$</c> goes in as typed). Two differences: a weekday, a month and the channel's
+/// numbers with 0–9 in an English field and ٠–٩ in an Arabic one, the Umm al-Qura date of the same day, and plain text
+/// replacement (a value with <c>$1</c> or <c>$$</c> goes in as typed). What a person typed or named keeps its digits. Two differences: a weekday, a month and the channel's
 /// name are in the language of the field they fill, and a variable with nothing to fill in (a channel without a name, an
 /// input left empty) takes one of the spaces around it with it, so no double space is left.
 /// </summary>
@@ -42,6 +42,12 @@ public static class UploadTemplateFill
     private static readonly UmAlQuraCalendar UmmAlQura = new();
     private static readonly Localizer English = new("en");
     private static readonly Localizer Arabic = new("ar");
+
+    /// <summary>The dates and times the app writes itself: their digits are the field's.</summary>
+    private static readonly HashSet<string> Computed = new(StringComparer.Ordinal)
+    {
+        "{{date}}", "{{time}}", "{{datetime}}", "{{year}}", "{{month}}", "{{day}}", "{{hijri_date}}", "{{hijri_year}}", "{{upload_date}}",
+    };
 
     /// <summary>The input variables the template uses (web requiresUserInput), in the variables' order.</summary>
     public static IReadOnlyList<TemplateVariable> InputsOf(UploadTemplate template)
@@ -93,7 +99,7 @@ public static class UploadTemplateFill
                     "{{weekday}}" => locale.Weekday(now.DayOfWeek),
                     "{{hijri_month}}" or "{{islamic_month}}" => hijri is { } day ? locale.HijriMonth(day.Month) : "",
                     "{{channel_name}}" => LocalizedTitle.Pick(context.ChannelName, context.ChannelNameLocalized, locale.Language),
-                    _ => sharedValue,
+                    _ => locale.Language == "ar" && Computed.Contains(token) ? Localizer.EasternDigits(sharedValue) : sharedValue,
                 };
                 text = value.Length > 0 ? text.Replace(token, value, StringComparison.Ordinal) : WithoutGap(text, token);
             }

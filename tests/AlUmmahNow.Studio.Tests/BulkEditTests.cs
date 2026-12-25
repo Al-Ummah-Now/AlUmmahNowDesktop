@@ -29,12 +29,14 @@ public sealed class BulkEditTests
     [Fact]
     public void ArabicDigitsOnlyInArabicTitles()
     {
-        var s = new BulkRename.Settings { ArabicIndicDigits = true, Languages = { "ar" } };
+        var s = new BulkRename.Settings { Languages = { "ar" } };
         s.Rules["en"].Pattern = "{n}. {title}";
         s.Rules["ar"].Pattern = "{n}. {title}";
         var rows = BulkRename.Preview(new[] { Subject("a", "One", "الأول") }, s);
         Assert.Equal("1. One", rows.Single(r => r.Language == "en").After);
         Assert.Equal("١. الأول", rows.Single(r => r.Language == "ar").After);
+        s.ArabicIndicDigits = false;
+        Assert.Equal("1. الأول", BulkRename.Preview(new[] { Subject("a", "One", "الأول") }, s).Single(r => r.Language == "ar").After);
         Assert.Equal("-٠٥", BulkRename.Number(0, -5, 1, 2, arabicIndic: true));
     }
 
@@ -93,7 +95,7 @@ public sealed class BulkEditTests
         var rows = BulkRename.Preview(new[] { Subject("a", "One"), Subject("b", "Two", "اثنان") }, s);
         var skipped = rows.Single(r => r.Id == "a" && r.Language == "ar");
         Assert.True(skipped.SkippedNoTitle);
-        Assert.Equal("2 اثنان", rows.Single(r => r.Id == "b" && r.Language == "ar").After);
+        Assert.Equal("٢ اثنان", rows.Single(r => r.Id == "b" && r.Language == "ar").After);
         Assert.Equal(1, BulkRename.Summary(rows).Skipped);
     }
 

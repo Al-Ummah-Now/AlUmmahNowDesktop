@@ -408,6 +408,26 @@ namespace AlUmmahNow.App.I18n
         /// <summary>A reference such as a Quran range (18:1-10) in the interface's digits.</summary>
         public string InDigits(string invariant) => _language == "ar" ? Digits(invariant) : invariant;
 
+        /// <summary>0–9 as ٠–٩ and nothing else changed: a date or a number inside an Arabic title.</summary>
+        public static string EasternDigits(string text)
+        {
+            var sb = new StringBuilder(text.Length);
+            foreach (var c in text) sb.Append(c is >= '0' and <= '9' ? (char)('\u0660' + (c - '0')) : c);
+            return sb.ToString();
+        }
+
+        /// <summary>A theme's version («١.٣.٠»): the interface's digits, and its dots stay dots.</summary>
+        public string DottedVersion(string version) => _language == "ar" ? EasternDigits(version) : version;
+
+        /// <summary>Seconds as a person types them, in either kind of digits ("1.5", «١٫٥»), in milliseconds.</summary>
+        public static bool TryParseSeconds(string? text, out long ms)
+        {
+            ms = 0;
+            if (!double.TryParse(NormalizeDigits(text).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || !double.IsFinite(seconds)) return false;
+            ms = (long)Math.Round(seconds * 1000.0);
+            return true;
+        }
+
         /// <summary>A whole number as a book writes it, never grouped: a page or a Hijri year.</summary>
         public string Plain(long value) => InDigits(value.ToString(CultureInfo.InvariantCulture));
 
