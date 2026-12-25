@@ -66,6 +66,18 @@ internal static class Ui
         return t;
     }
 
+    /// <summary>
+    /// The code font for what is typed in a box. A box hands its font down to its label, so the label is given the
+    /// interface's own font again; the box keeps the label as its name for screen readers.
+    /// </summary>
+    public static void CodeFont(TextBox box)
+    {
+        box.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+        if (box.Header is not string label) return;
+        box.Header = new TextBlock { Text = label, FontFamily = (FontFamily)Application.Current.Resources["ContentControlThemeFontFamily"] };
+        if (string.IsNullOrEmpty(AutomationProperties.GetName(box))) AutomationProperties.SetName(box, label);
+    }
+
     /// <summary>A video's title in a list or a dialog: up to <paramref name="lines"/> lines, then an ellipsis (titles have no short limit).</summary>
     public static TextBlock Clamp(TextBlock text, int lines = 2)
     {
