@@ -276,6 +276,11 @@ public sealed class FanousThemeTests
         Assert.Equal("\u200FMarkdown: \u200F## للعناوين، و**عريض**، و[نص الرابط](\u200Ehttps://…\u200E)\u200F. لا يُعرض HTML.\u200F",
             new Localizer("ar")["studio.posts.articleBodyHint"]);
 
+    /// <summary>The "@" stands before the name, not after it.</summary>
+    [Fact]
+    public void A_free_handle_is_whole_in_arabic() =>
+        Assert.Equal("\u2066@noor.videos\u2069 متاح", new Localizer("ar").Format("studio.profile.handleAvailable", "noor.videos"));
+
     [Fact]
     public void RegistryColoursShipInTheAppLayerForStudioAndTheViewer()
     {
