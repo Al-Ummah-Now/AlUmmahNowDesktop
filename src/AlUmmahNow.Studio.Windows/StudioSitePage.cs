@@ -860,8 +860,9 @@ internal sealed class StudioSitePage
             card.Children.Add(new TextBlock { Text = _l["studio.site.domains.recordsTitle"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             var grid = new Grid { ColumnSpacing = 12, RowSpacing = 6 };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            // The names are the longer ones: each holds the whole domain
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.8, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.4, GridUnitType.Star) });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var col = 0;
             foreach (var key in new[] { "type", "name", "value" })
@@ -876,6 +877,9 @@ internal sealed class StudioSitePage
                 var id = r.Name + "-" + i;
                 grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 var type = Code(r.Type);
+                // On the line of its name, which is as tall as its Copy button
+                type.VerticalAlignment = VerticalAlignment.Top;
+                type.Margin = new Thickness(0, 7, 0, 0);
                 Grid.SetRow(type, i + 1);
                 grid.Children.Add(type);
                 var name = CopyCell(r.Name, id + "-n", _l["studio.site.domains.name"] + " " + r.Name, null);
