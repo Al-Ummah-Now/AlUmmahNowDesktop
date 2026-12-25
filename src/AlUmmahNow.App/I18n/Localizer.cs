@@ -423,7 +423,7 @@ namespace AlUmmahNow.App.I18n
         public static bool TryParseSeconds(string? text, out long ms)
         {
             ms = 0;
-            if (!double.TryParse(NormalizeDigits(text).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || !double.IsFinite(seconds)) return false;
+            if (!double.TryParse(NormalizeDigits(text).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || double.IsNaN(seconds) || double.IsInfinity(seconds)) return false;
             ms = (long)Math.Round(seconds * 1000.0);
             return true;
         }
