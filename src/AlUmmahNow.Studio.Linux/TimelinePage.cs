@@ -616,7 +616,7 @@ public sealed class TimelinePage : IDisposable
             _clips.RemoveAll();
             foreach (var c in clips)
             {
-                var label = Ui.Label(_l.LineStart + _l.Format("studio.editor.clip", Localizer.Isolate(Name(c)), Localizer.IsolateLtr(Time(c.TimelineStartMs)), Localizer.IsolateLtr(Time(EditorViewModel.End(c)))));
+                var label = Ui.Label(_l.Format("studio.editor.clip", Localizer.Isolate(Name(c)), Localizer.IsolateLtr(Time(c.TimelineStartMs)), Localizer.IsolateLtr(Time(EditorViewModel.End(c)))));
                 label.AddCssClass("aun-pad");
                 _clips.Append(label);
             }
@@ -631,7 +631,7 @@ public sealed class TimelinePage : IDisposable
             foreach (var item in titles)
             {
                 var kind = _l[TitleTemplates.KindOf(item) == TitleKind.Title ? "studio.editor.titleKind.title" : "studio.editor.titleKind.lowerThird"];
-                var label = Ui.Label(_l.LineStart + _l.Format("studio.editor.titleItem", Localizer.Isolate(TitleTemplates.Label(item, _l.Language)), kind, Localizer.IsolateLtr(Time(item.StartMs)), Localizer.IsolateLtr(Time(item.EndMs))));
+                var label = Ui.Label(_l.Format("studio.editor.titleItem", Localizer.Isolate(TitleTemplates.Label(item, _l.Language)), kind, Localizer.IsolateLtr(Time(item.StartMs)), Localizer.IsolateLtr(Time(item.EndMs))));
                 label.AddCssClass("aun-pad");
                 _titles.Append(label);
             }

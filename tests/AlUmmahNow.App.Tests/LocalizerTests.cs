@@ -20,6 +20,32 @@ public class LocalizerTests
         Assert.Equal("\u200E", new Localizer("en").LineStart);
     }
 
+    /// <summary>A label takes its direction from its first letter, so a line that begins with data needs a mark.</summary>
+    [Fact]
+    public void A_line_built_from_data_keeps_the_interface_order()
+    {
+        var ar = new Localizer("ar");
+        Assert.Equal("\u200F\u2068X\u2069، \u2068المرئيات الجديدة\u2069", ar.Join("X", "المرئيات الجديدة"));
+        Assert.Equal("\u200F\u20681080p\u2069، \u2068الأصل\u2069", ar.JoinWrapped("1080p", null, "الأصل"));
+        Assert.Equal("\u200F@noor، المالك", ar.Format("studio.channels.line", "@noor", "المالك"));
+        Assert.Equal("\u200F٥ GB، \u2068Noor\u2069", ar.InLineOrder("٥ GB، \u2068Noor\u2069"));
+
+        var en = new Localizer("en");
+        Assert.Equal("\u200E\u2068قناة النور\u2069 · \u20683 views\u2069", en.Join("قناة النور", "3 views"));
+        Assert.Equal("\u200Eقناة النور is live: X", en.Format("notifications.msg.liveStarted", "قناة النور", "X"));
+    }
+
+    [Fact]
+    public void Other_text_gets_no_mark()
+    {
+        var ar = new Localizer("ar");
+        Assert.Equal("\u2068تيليجرام\u2069، \u2068X\u2069", ar.Join("تيليجرام", "X"));
+        Assert.Equal("\u2068٣\u2069، \u2068٤\u2069", ar.Join("٣", "٤"));
+        Assert.Equal("\u2068Noor Channel\u2069", ar.Join("Noor Channel", null));
+        Assert.Equal("+٣", ar.Format("studio.uploadDefaults.moreTags.few", 3));
+        Assert.Equal("\u2068X\u2069 · \u2068New videos\u2069", new Localizer("en").Join("X", "New videos"));
+    }
+
     [Fact]
     public void References_take_the_interface_digits()
     {
