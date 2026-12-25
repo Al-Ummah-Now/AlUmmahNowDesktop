@@ -36,17 +36,24 @@ public static class Ui
     }
 
     /// <summary>
-    /// An address, a path or a code, always left to right: on one line where it fits, else broken anywhere and without the
-    /// hyphen Pango adds at a break, which reads as part of the address.
+    /// An address, a path or a code, always left to right: on one line where it fits, else broken after a dot or a slash.
     /// </summary>
     public static Gtk.Label Address(string text)
     {
         var label = Label(text);
+        label.SetMarkup(AlUmmahNow.Studio.Shell.AddressText.PangoMarkup(text));
+        label.SetWrapMode(Pango.WrapMode.WordChar);
         label.AddCssClass("monospace");
         label.SetSelectable(true);
-        label.BreakWithoutHyphen();
-        SetTextDirection(label, rtl: false);
+        LeftToRightAtStart(label);
         return label;
+    }
+
+    /// <summary>Reads left to right and stands where the page's lines begin: its own start is the left in Arabic too.</summary>
+    public static void LeftToRightAtStart(Gtk.Widget widget)
+    {
+        SetTextDirection(widget, rtl: false);
+        widget.SetHalign(Gtk.Widget.GetDefaultDirection() == Gtk.TextDirection.Rtl ? Gtk.Align.End : Gtk.Align.Start);
     }
 
     /// <summary>A state in a rounded label on a card, in the theme's colours. <paramref name="tone"/>: good, bad, busy or quiet.</summary>

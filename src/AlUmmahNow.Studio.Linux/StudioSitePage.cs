@@ -960,7 +960,11 @@ public sealed class StudioSitePage
             {
                 var r = d.Records[i];
                 var id = r.Name + "-" + i;
-                grid.Attach(Ui.Address(r.Type), 0, i + 1, 1, 1);
+                var type = Ui.Address(r.Type);
+                // On the line of its name, which is as tall as its Copy button
+                type.SetValign(Gtk.Align.Start);
+                type.SetMarginTop(9);
+                grid.Attach(type, 0, i + 1, 1, 1);
                 grid.Attach(CopyCell(r.Name, _l["studio.site.domains.name"] + " " + r.Name, null), 1, i + 1, 1, 1);
                 grid.Attach(CopyCell(r.Value, _l["studio.site.domains.value"] + " " + r.Value, _l["studio.site.domains.purpose." + r.Purpose]), 2, i + 1, 1, 1);
             }

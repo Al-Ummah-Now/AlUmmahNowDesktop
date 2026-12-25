@@ -206,6 +206,7 @@ button.schedule-day:checked label { color: @fanous_on_primary; font-weight: 700;
 .status-pill.good { color: @fanous_success_text; }
 .status-pill.bad { color: @fanous_error_text; }
 .status-pill.busy { color: @fanous_link; }
+button.link.flush { padding: 0; min-height: 24px; }
 .duration { margin: 6px; padding: 1px 6px; border-radius: 4px; font-size: 0.8em; font-weight: 700; background-color: alpha(#09151e, 0.82); color: #f7f1e8; font-feature-settings: "tnum"; }
 .card-footer.quiet { border-top: none; padding: 0 10px 4px; }
 .selection-bar { padding: 8px 12px; border-radius: 12px; border: 1px solid alpha(@fanous_primary_edge, 0.45); background-image: linear-gradient(to right, alpha(@fanous_primary, 0.24), alpha(@fanous_primary, 0.07)); }

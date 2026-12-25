@@ -252,7 +252,8 @@ internal sealed class SocialPage
 
     private static TextBlock Ltr(string text, bool mono = false) => new()
     {
-        Text = text, FlowDirection = FlowDirection.LeftToRight, TextTrimming = TextTrimming.CharacterEllipsis,
+        // At the start of its cell, which is the right in Arabic
+        Text = text, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left, TextTrimming = TextTrimming.CharacterEllipsis,
         FontFamily = mono ? new FontFamily("Cascadia Mono, Consolas") : FontFamily.XamlAutoFontFamily, IsTextSelectionEnabled = true,
     };
 

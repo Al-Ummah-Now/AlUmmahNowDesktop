@@ -400,8 +400,8 @@ public sealed class SocialPage
         if (SocialViewModel.SafeHttpUrl(account.ProfileUrl) is { } profile)
         {
             var handle = Gtk.LinkButton.NewWithLabel(profile, account.Handle);
-            handle.SetHalign(Gtk.Align.Start);
-            Ui.SetTextDirection(handle, false);
+            handle.AddCssClass("flush");
+            Ui.LeftToRightAtStart(handle);
             handle.OnActivateLink += (_, _) =>
             {
                 _vm.OpenUrl(profile);
@@ -412,7 +412,7 @@ public sealed class SocialPage
         else
         {
             var handle = Muted(account.Handle);
-            Ui.SetTextDirection(handle, false);
+            Ui.LeftToRightAtStart(handle);
             who.Append(handle);
         }
         head.Append(who);
@@ -876,7 +876,7 @@ public sealed class SocialPage
             link.AddCssClass("monospace");
             link.SetEllipsize(Pango.EllipsizeMode.Middle);
             link.SetSelectable(true);
-            Ui.SetTextDirection(link, false);
+            Ui.LeftToRightAtStart(link);
             text.Append(link);
             row.Append(text);
             var copy = CopyButton("studio.social.feeds.copy", () => _vm.CopyFeed(kind));
@@ -978,7 +978,7 @@ public sealed class SocialPage
         url.AddCssClass("heading");
         url.SetEllipsize(Pango.EllipsizeMode.Middle);
         url.SetHexpand(true);
-        Ui.SetTextDirection(url, false);
+        Ui.LeftToRightAtStart(url);
         head.Append(url);
         var on = Gtk.CheckButton.NewWithLabel(_l["studio.social.webhooks.enabled"]);
         on.SetActive(hook.Enabled);
