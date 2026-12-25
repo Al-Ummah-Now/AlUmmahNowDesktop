@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using AlUmmahNow.App.Services;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Analytics;
@@ -19,6 +20,9 @@ public sealed class WidgetCenterTests : IDisposable
     private readonly StudioShellViewModel _shell;
     private readonly WidgetCenter _center;
     private bool _down, _left;
+
+    /// <summary>The app's window thread. What the feed's own threads send there must be run by the test, one after the other.</summary>
+    private Action<Action> _onUi = act => act();
 
     public WidgetCenterTests()
     {
@@ -46,7 +50,7 @@ public sealed class WidgetCenterTests : IDisposable
     private WidgetSnapshot Now => One.Snapshot;
     private WidgetPlace Of(string channel, WidgetKind kind = WidgetKind.Views) => _center.Scene.Places.Single(p => p.ChannelId == channel && p.Kind == kind);
 
-    private WidgetCenter Make() => new(_shell, new AnalyticsViewModel(_shell, new StudioApiClient(_transport)), _rig.Feed, _settings, _store, Board, "en", act => act(), _rig.Clock)
+    private WidgetCenter Make() => new(_shell, new AnalyticsViewModel(_shell, new StudioApiClient(_transport)), _rig.Feed, _settings, _store, Board, "en", act => _onUi(act), _rig.Clock)
     {
         Room = () => (_screens, false),
     };
@@ -166,10 +170,15 @@ public sealed class WidgetCenterTests : IDisposable
     {
         _center.Add(WidgetKind.Views);
         _rig.Answer = (_, _) => new AlUmmahNow.CoreBridge.AuthRequiredException("no");
+        // Both requests of the widget are refused, each on a thread of its own
+        ConcurrentQueue<Action> posted = new();
+        _onUi = posted.Enqueue;
         await StartAsync();
-        await Until(() => _shell.State == ShellState.NeedsReauth);
-        // The card follows the app's state, a moment later on a busy machine
-        await Until(() => Now is { Problem: WidgetProblem.SignedOut, Expired: true });
+        await Until(() =>
+        {
+            while (posted.TryDequeue(out var act)) act();
+            return _shell.State == ShellState.NeedsReauth;
+        });
         Assert.Equal(ShellState.NeedsReauth, _shell.State);
         Assert.True(Now is { Problem: WidgetProblem.SignedOut, Expired: true });
     }
