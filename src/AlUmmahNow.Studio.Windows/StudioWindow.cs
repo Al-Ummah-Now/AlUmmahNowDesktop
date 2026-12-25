@@ -778,6 +778,15 @@ internal sealed class StudioWindow
         Render();
     }
 
+    /// <summary>A card's footer puts its buttons at the end. A form is no row of buttons: it stands in the middle, under the title.</summary>
+    private FrameworkElement FirstChannel(ChannelActionsViewModel a)
+    {
+        var form = FirstChannelForm(a);
+        var view = Status(_l["studio.noChannel.title"], _l["studio.noChannel.body"], form);
+        form.HorizontalAlignment = HorizontalAlignment.Center;
+        return view;
+    }
+
     private FrameworkElement FirstChannelForm(ChannelActionsViewModel a)
     {
         var form = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, MinWidth = 320 };
@@ -827,7 +836,7 @@ internal sealed class StudioWindow
             ShellState.SigningIn => Status(_l["auth.signingIn"], null, new ProgressRing { IsActive = true }),
             ShellState.Loading => Status(_l["studio.shell.loading"], null, new ProgressRing { IsActive = true }),
             ShellState.NoChannel => _channelActions != null
-                ? _noChannelView ??= Status(_l["studio.noChannel.title"], _l["studio.noChannel.body"], FirstChannelForm(_channelActions))
+                ? _noChannelView ??= FirstChannel(_channelActions)
                 : Status(_l["studio.shell.noChannelTitle"], _l["studio.shell.noChannelBody"], Action(_l["studio.shell.retry"], () => Ui.Observe(_shell.RetryAsync(), "RetryAsync"))),
             ShellState.Error => Status(_l["studio.shell.errorTitle"], _shell.ErrorKey is { } e ? _l[e] : null, Action(_l["studio.shell.retry"], () => Ui.Observe(_shell.RetryAsync(), "RetryAsync"))),
             ShellState.NeedsReauth => Status(_l["studio.shell.reauthTitle"], _l.Format("studio.shell.reauthBody", Localizer.Isolate(_shell.ActiveAccountName ?? "")), SignInActions()),

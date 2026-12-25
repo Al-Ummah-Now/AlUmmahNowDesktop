@@ -575,7 +575,10 @@ public sealed class StudioWindow
     {
         _channelActions = actions;
         if (_body.GetChildByName("nochannel") is { } old) _body.Remove(old);
-        _body.AddNamed(Hero(_l["studio.noChannel.title"], Ui.Label(_l["studio.noChannel.body"], dim: true), FirstChannelForm(actions)), "nochannel");
+        var form = FirstChannelForm(actions);
+        _body.AddNamed(Hero(_l["studio.noChannel.title"], Ui.Label(_l["studio.noChannel.body"], dim: true), form), "nochannel");
+        // A card's footer puts its buttons at the end. A form is no row of buttons: it stands in the middle, under the title.
+        form.SetHalign(Gtk.Align.Center);
         Render();
     }
 
