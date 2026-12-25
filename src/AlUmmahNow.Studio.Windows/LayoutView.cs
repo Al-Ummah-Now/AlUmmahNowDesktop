@@ -459,7 +459,7 @@ internal sealed class SectionDialog
         var row = new Grid { ColumnSpacing = 12 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Children.Add(new FontIcon { Glyph = LayoutView.GlyphOf(key), FontSize = 20, VerticalAlignment = VerticalAlignment.Top, Foreground = Ui.Brush("AccentTextFillColorPrimaryBrush") });
+        row.Children.Add(new FontIcon { Glyph = LayoutView.GlyphOf(key), FontSize = 20, VerticalAlignment = VerticalAlignment.Top, Foreground = LanternGlass.Res("StudioLinkBrush") });
         var text = new StackPanel { Spacing = 2 };
         text.Children.Add(new TextBlock { Text = _l["studio.sections.type." + key], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         var desc = choice.Available ? _l["studio.sections.desc." + key] : _l["studio.sections.alreadyAdded"];
@@ -879,7 +879,7 @@ internal sealed class PickerView
             row.Children.Add(text);
             if (selected)
             {
-                var check = new FontIcon { Glyph = "", FontSize = 14, Foreground = Ui.Brush("AccentTextFillColorPrimaryBrush"), VerticalAlignment = VerticalAlignment.Center };
+                var check = new FontIcon { Glyph = "", FontSize = 14, Foreground = LanternGlass.Res("StudioLinkBrush"), VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(check, 2);
                 row.Children.Add(check);
             }
@@ -1013,7 +1013,7 @@ internal sealed class TabsList
             Foreground = tab.Visible ? Ui.Brush("TextFillColorPrimaryBrush") : Ui.Brush("TextFillColorSecondaryBrush"),
         });
         if (!tab.Visible) text.Children.Add(new TextBlock { Text = _l["studio.tabs.hidden"], FontSize = 12, Foreground = Ui.Brush("TextFillColorSecondaryBrush"), VerticalAlignment = VerticalAlignment.Center });
-        if (isDefault) text.Children.Add(new TextBlock { Text = _l["studio.tabs.defaultTab"], FontSize = 12, Foreground = Ui.Brush("AccentTextFillColorPrimaryBrush"), VerticalAlignment = VerticalAlignment.Center });
+        if (isDefault) text.Children.Add(new TextBlock { Text = _l["studio.tabs.defaultTab"], FontSize = 12, Foreground = LanternGlass.Res("StudioLinkBrush"), VerticalAlignment = VerticalAlignment.Center });
         Grid.SetColumn(text, 1);
         row.Children.Add(text);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
@@ -1024,7 +1024,7 @@ internal sealed class TabsList
         actions.Children.Add(eye);
         var star = LayoutView.IconButton(isDefault ? "" : "", _l.Format("studio.tabs.setDefaultNamed", name), () => _vm.SetDefault(tab.Id));
         star.IsEnabled = tab.Visible && !isDefault;
-        if (isDefault) ((FontIcon)star.Content).Foreground = Ui.Brush("AccentTextFillColorPrimaryBrush");
+        if (isDefault) ((FontIcon)star.Content).Foreground = LanternGlass.Res("StudioLinkBrush");
         ToolTipService.SetToolTip(star, tab.Visible ? _l.Format("studio.tabs.setDefaultNamed", name) : _l["studio.tabs.defaultMustBeVisible"]);
         actions.Children.Add(star);
         Grid.SetColumn(actions, 2);

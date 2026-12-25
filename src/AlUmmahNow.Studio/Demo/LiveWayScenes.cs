@@ -198,7 +198,12 @@ public sealed partial class StudioLiveViewModel
         {
             await ChoosePremiereFileAsync(path, language);
             DraftStart = start;
-            if (scene == "live-way-file-form") return;
+            if (scene == "live-way-file-form")
+            {
+                // The picture waits for every thumbnail choice
+                await Task.WhenAll(ThumbnailRules.FramePositions.Select(PremiereFrameAsync));
+                return;
+            }
         }
 
         var stage = scene switch

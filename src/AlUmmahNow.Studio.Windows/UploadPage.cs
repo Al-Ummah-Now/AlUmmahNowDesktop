@@ -1087,7 +1087,7 @@ internal sealed class UploadPage
                         Text = l.Format("studio.upload.sidecar.languageTaken", StagedText.Language(l, taken)),
                         TextWrapping = TextWrapping.Wrap,
                         FontSize = 12,
-                        Foreground = Ui.Brush("AccentTextFillColorPrimaryBrush"),
+                        Foreground = LanternGlass.Res("StudioLinkBrush"),
                     });
             }
         }
