@@ -139,7 +139,7 @@ internal sealed class TimelinePage
         Grid.SetColumn(projectButtons, 1);
         project.Children.Add(projectButtons);
 
-        var tools = Ui.Row();
+        var tools = new WrapRow();
         tools.Children.Add(Add("split", Ui.Button(l["studio.editor.split"], () => _vm.Split())));
         tools.Children.Add(Add("trimStart", Ui.Button(l["studio.editor.trimStart"], () => _vm.TrimStartToPlayhead())));
         tools.Children.Add(Add("trimEnd", Ui.Button(l["studio.editor.trimEnd"], () => _vm.TrimEndToPlayhead())));
@@ -205,18 +205,18 @@ internal sealed class TimelinePage
         };
         panel.Children.Add(_kind);
         // The boxes sit in the page's flow; their text runs and aligns in its own language's direction (as on the Brand page).
-        _arabic = new TextBox { Header = l["studio.editor.titleArabic"], TextReadingOrder = TextReadingOrder.DetectFromContent, TextAlignment = TextAlignment.DetectFromContent, Width = 520, HorizontalAlignment = HorizontalAlignment.Left };
-        _english = new TextBox { Header = l["studio.editor.titleEnglish"], TextReadingOrder = TextReadingOrder.DetectFromContent, TextAlignment = TextAlignment.DetectFromContent, Width = 520, HorizontalAlignment = HorizontalAlignment.Left };
+        _arabic = new TextBox { Header = l["studio.editor.titleArabic"], TextReadingOrder = TextReadingOrder.DetectFromContent, TextAlignment = TextAlignment.DetectFromContent };
+        _english = new TextBox { Header = l["studio.editor.titleEnglish"], TextReadingOrder = TextReadingOrder.DetectFromContent, TextAlignment = TextAlignment.DetectFromContent };
         _arabic.KeyDown += OnTitleKey;
         _english.KeyDown += OnTitleKey;
-        panel.Children.Add(_arabic);
-        panel.Children.Add(_english);
-        var titleRow1 = Ui.Row();
+        panel.Children.Add(UpTo(520, _arabic));
+        panel.Children.Add(UpTo(520, _english));
+        var titleRow1 = new WrapRow();
         titleRow1.Children.Add(Add("addTitle", Ui.Button(l["studio.editor.addTitle"], SubmitTitle, accent: true, id: "EditorAddTitle")));
         titleRow1.Children.Add(Add("saveTitle", Ui.Button(l["studio.editor.saveTitle"], SubmitTitle, accent: true, id: "EditorSaveTitle")));
         titleRow1.Children.Add(Add("newTitle", Ui.Button(l["studio.editor.newTitle"], () => _vm.SelectTitle(null))));
         titleRow1.Children.Add(Add("removeTitle", Ui.Button(l["studio.editor.removeTitle"], () => _vm.RemoveTitle())));
-        var titleRow2 = Ui.Row();
+        var titleRow2 = new WrapRow();
         titleRow2.Children.Add(Add("titleStart", Ui.Button(l["studio.editor.titleStart"], () => _vm.TitleStartToPlayhead())));
         titleRow2.Children.Add(Add("titleEnd", Ui.Button(l["studio.editor.titleEnd"], () => _vm.TitleEndToPlayhead())));
         titleRow2.Children.Add(Add("titleMove", Ui.Button(l["studio.editor.titleMove"], () => _vm.MoveTitleToPlayhead())));
@@ -460,6 +460,15 @@ internal sealed class TimelinePage
         if (e.Key != global::Windows.System.VirtualKey.Enter) return;
         SubmitTitle();
         e.Handled = true;
+    }
+
+    /// <summary>As wide as its place, up to a limit, from the start of it (a stretched box with a MaxWidth stands in the middle).</summary>
+    private static Grid UpTo(double width, FrameworkElement content)
+    {
+        var place = new Grid();
+        place.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = width });
+        place.Children.Add(content);
+        return place;
     }
 
     private static TextBlock CardTitle(string text)
