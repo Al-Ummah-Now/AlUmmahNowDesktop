@@ -264,7 +264,7 @@ internal sealed class StudioSitePage
         var block = new TextBlock
         {
             // At the start of its cell, which is the right in Arabic
-            Text = text, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left, TextWrapping = TextWrapping.WrapWholeWords, IsTextSelectionEnabled = true,
+            Text = text, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
             FontFamily = new FontFamily("Cascadia Mono, Consolas"), VerticalAlignment = VerticalAlignment.Center,
         };
         if (id != null) AutomationProperties.SetAutomationId(block, id);
@@ -862,7 +862,8 @@ internal sealed class StudioSitePage
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             // The names are the longer ones: each holds the whole domain
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.8, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            // In a narrow window the site's address still stands on one line beside its Copy button
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 290 });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var col = 0;
             foreach (var key in new[] { "type", "name", "value" })
