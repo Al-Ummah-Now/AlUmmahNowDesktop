@@ -255,7 +255,7 @@ public sealed class StudioPermissionsPage
             row.Append(Ui.Avatar(Initials.For(person.Name), null, 32, person: true));
             var text = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
             text.Append(Ui.Label(person.Name));
-            var handle = Muted(Localizer.IsolateLtr("@" + person.Handle));
+            var handle = Muted(Localizer.Handle(person.Handle));
             text.Append(handle);
             row.Append(text);
             var button = Gtk.Button.New();

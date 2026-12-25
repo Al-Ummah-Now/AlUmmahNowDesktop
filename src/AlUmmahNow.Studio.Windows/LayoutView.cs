@@ -864,9 +864,10 @@ internal sealed class PickerView
             row.Children.Add(Picture(item));
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = item.Label, TextTrimming = TextTrimming.CharacterEllipsis });
+            var line = item.Subtitle?.StartsWith('@') == true ? Localizer.Handle(item.Subtitle) : item.Subtitle;
             var subtitle = selected && _vm.Kind == PickerKind.Channel
-                ? (string.IsNullOrEmpty(item.Subtitle) ? _l["studio.sections.form.alreadyAdded"] : _l.Format("studio.sections.join", _l["studio.sections.form.alreadyAdded"], item.Subtitle))
-                : item.Subtitle;
+                ? (string.IsNullOrEmpty(line) ? _l["studio.sections.form.alreadyAdded"] : _l.Format("studio.sections.join", _l["studio.sections.form.alreadyAdded"], line))
+                : line;
             if (!string.IsNullOrEmpty(subtitle))
             {
                 var sub = Ui.Text(subtitle!, dim: true);

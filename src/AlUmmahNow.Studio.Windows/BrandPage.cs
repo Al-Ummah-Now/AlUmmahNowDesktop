@@ -307,7 +307,7 @@ internal sealed class BrandPage
             var text = new StackPanel { Spacing = 2 };
             text.Children.Add(new TextBlock { Text = c.Name, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
             var role = _l["studio.channels.role." + c.Role.ToString().ToLowerInvariant()];
-            text.Children.Add(Ui.Text(c.Handle == null ? role : _l.Format("studio.channels.line", Localizer.IsolateLtr("@" + c.Handle), role), dim: true));
+            text.Children.Add(Ui.Text(c.Handle == null ? role : _l.Format("studio.channels.line", Localizer.Handle(c.Handle), role), dim: true));
             row.Children.Add(text);
             FrameworkElement side;
             if (c.Id == _vm.Active?.Id)

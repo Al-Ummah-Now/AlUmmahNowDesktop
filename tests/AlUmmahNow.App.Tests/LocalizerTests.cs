@@ -278,8 +278,11 @@ public sealed class FanousThemeTests
 
     /// <summary>The "@" stands before the name, not after it.</summary>
     [Fact]
+    public void A_handle_is_whole_with_and_without_isolates() => Assert.Equal("\u2066\u200E@noor.videos\u200E\u2069", Localizer.Handle("@noor.videos"));
+
+    [Fact]
     public void A_free_handle_is_whole_in_arabic() =>
-        Assert.Equal("\u2066@noor.videos\u2069 متاح", new Localizer("ar").Format("studio.profile.handleAvailable", "noor.videos"));
+        Assert.Equal(Localizer.Handle("noor.videos") + " متاح", new Localizer("ar").Format("studio.profile.handleAvailable", "noor.videos"));
 
     [Fact]
     public void RegistryColoursShipInTheAppLayerForStudioAndTheViewer()

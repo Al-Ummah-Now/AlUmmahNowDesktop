@@ -443,7 +443,7 @@ internal sealed class StudioGeneralPage
         _move.Children.Add(Muted(_l["studio.move.keepContactEmailHelp"]));
 
         // Type the handle
-        var handle = Localizer.IsolateLtr("@" + (_vm.Handle ?? ""));
+        var handle = Localizer.Handle(_vm.Handle);
         var typed = Entry(_vm.MoveTyped, text => _vm.MoveTyped = text, direction: FlowDirection.LeftToRight, max: 200, id: "MoveConfirm");
         _move.Children.Add(Field(_l.Format("studio.move.confirm", handle), typed));
 

@@ -553,6 +553,12 @@ namespace AlUmmahNow.App.I18n
         public static string IsolateLtr(string text) => "\u2066" + text + "\u2069";
 
         /// <summary>
+        /// "@name", whole in either language. Windows' text has no isolates: without a left-to-right mark before it, the "@"
+        /// stood after the name in an Arabic line.
+        /// </summary>
+        public static string Handle(string? name) => IsolateLtr("\u200E@" + (name ?? "").TrimStart('@') + "\u200E");
+
+        /// <summary>
         /// A file name in a line. Each reads in its own direction, as in <see cref="JoinFileName"/>: an Arabic one from the right
         /// with its extension last, a Latin one as LTR data with a mixed-script stem kept apart from its extensions.
         /// </summary>

@@ -3958,7 +3958,7 @@
   "studio.profile.handle": "المعرّف",
   "studio.profile.handlePlaceholder": "yourhandle",
   "studio.profile.handleChecking": "جارٍ التحقق من التوفر…",
-  "studio.profile.handleAvailable": "⁦@{0}⁩ متاح",
+  "studio.profile.handleAvailable": "⁦‎@{0}‎⁩ متاح",
   "studio.profile.handleCurrent": "هذا هو معرّفك الحالي.",
   "studio.profile.handleTaken": "هذا المعرّف مستخدم بالفعل",
   "studio.profile.handleReserved": "هذا المعرّف محجوز",

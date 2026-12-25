@@ -402,7 +402,7 @@ public sealed class StudioGeneralPage
         _moveCard.Append(Muted(_l["studio.move.keepContactEmailHelp"]));
 
         // Type the handle
-        var handle = Localizer.IsolateLtr("@" + (_vm.Handle ?? ""));
+        var handle = Localizer.Handle(_vm.Handle);
         var typed = Entry(_vm.MoveTyped, text => _vm.MoveTyped = text, rtl: false, max: 200);
         _moveCard.Append(Field(_l.Format("studio.move.confirm", handle), typed));
 
