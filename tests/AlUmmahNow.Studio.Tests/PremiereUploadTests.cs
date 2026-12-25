@@ -260,18 +260,51 @@ public sealed class PremiereUploadTests : IAsyncLifetime
     {
         var app = await AppAsync();
         var first = new TaskCompletionSource<byte[]?>();
-        app.Uploads.Frames = new Frames { First = first.Task };
+        app.Uploads.Frames = new Frames { First = first };
         var choosing = app.Live.ChoosePremiereFileAsync(Video("talk.mp4"), "en");
         await ScreensSetup.Until(() => app.Live.PremiereFile != null);
         var image = Path.Combine(_dir, "mine.png");
-        // A 1280×720 PNG's first bytes
-        await File.WriteAllBytesAsync(image, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 5, 0, 0, 0, 2, 0xD0, 8, 2, 0, 0, 0, 0, 0, 0, 0]);
+        await File.WriteAllBytesAsync(image, Png);
         await app.Live.UsePremiereImageAsync(image);
         Assert.Null(app.Live.PremiereThumbnailProblem);
         Assert.Equal("mine.png", app.Live.PremiereThumbnail?.FileName);
         first.SetResult([0xFF, 0xD8, 0xFF]);
         await choosing;
         Assert.Equal("mine.png", app.Live.PremiereThumbnail?.FileName);
+    }
+
+    /// <summary>
+    /// The person picks an image while the file is still being checked, so the first frame is asked for after it and
+    /// comes last. It neither replaces the image nor takes away what was said about one that can't be used.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFirstFrameAskedForAfterTheChosenImageDoesNotReplaceIt(bool isImage)
+    {
+        var app = await AppAsync();
+        var frames = new Frames { First = new TaskCompletionSource<byte[]?>(), Middle = new TaskCompletionSource<byte[]?>() };
+        app.Uploads.Frames = frames;
+        using var check = new ManualResetEventSlim();
+        app.Uploads.Fingerprint = path =>
+        {
+            check.Wait(TimeSpan.FromSeconds(30));
+            return FileFingerprint.Compute(path);
+        };
+        var choosing = app.Live.ChoosePremiereFileAsync(Video("talk.mp4"), "en");
+        var image = Path.Combine(_dir, "mine.png");
+        await File.WriteAllBytesAsync(image, isImage ? Png : [1, 2, 3]);
+        var picking = app.Live.UsePremiereImageAsync(image);
+        check.Set();
+        await ScreensSetup.Until(() => frames.FirstAsked);
+        frames.Middle.SetResult(null);
+        await picking;
+        var said = app.Live.PremiereThumbnailProblem;
+        Assert.Equal(isImage, said == null);
+        frames.First.SetResult([0xFF, 0xD8, 0xFF]);
+        await choosing;
+        Assert.Equal(isImage ? "mine.png" : "frame-25.jpg", app.Live.PremiereThumbnail?.FileName);
+        Assert.Equal(said, app.Live.PremiereThumbnailProblem);
     }
 
     [Fact]
@@ -336,6 +369,9 @@ public sealed class PremiereUploadTests : IAsyncLifetime
         Assert.Single(app.Live.WaitingPremieres);
         return app;
     }
+
+    /// <summary>A 1280×720 PNG's first bytes.</summary>
+    private static byte[] Png => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 5, 0, 0, 0, 2, 0xD0, 8, 2, 0, 0, 0, 0, 0, 0, 0];
 
     private async Task<App> AppAsync()
     {
@@ -438,11 +474,19 @@ public sealed class PremiereUploadTests : IAsyncLifetime
 
     private sealed class Frames : IFrameGrabber
     {
-        /// <summary>The frame at 25%, when it comes later.</summary>
-        public Task<byte[]?>? First { get; init; }
+        private volatile bool _firstAsked;
 
-        public Task<byte[]?> FrameAsync(string path, double fraction, int width, CancellationToken cancellationToken = default) =>
-            fraction == .25 && First != null ? First : Task.FromResult<byte[]?>([0xFF, 0xD8, 0xFF]);
+        /// <summary>The frames at 25% and 50%, when they come later.</summary>
+        public TaskCompletionSource<byte[]?>? First { get; init; }
+        public TaskCompletionSource<byte[]?>? Middle { get; init; }
+        public bool FirstAsked => _firstAsked;
+
+        public Task<byte[]?> FrameAsync(string path, double fraction, int width, CancellationToken cancellationToken = default)
+        {
+            if (fraction == .25) _firstAsked = true;
+            var later = fraction == .25 ? First : fraction == .5 ? Middle : null;
+            return later?.Task ?? Task.FromResult<byte[]?>([0xFF, 0xD8, 0xFF]);
+        }
     }
 
     private sealed class Queue : IUploadService
