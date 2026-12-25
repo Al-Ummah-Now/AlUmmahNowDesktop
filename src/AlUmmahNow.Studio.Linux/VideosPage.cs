@@ -1302,7 +1302,7 @@ public sealed class VideosPage
         titleField.Append(title);
         titleField.Append(titleProblem);
         Ui.FormRow(form, _l["studio.upload.titlePattern"], titleField, top: true);
-        var description = Gtk.TextView.New();
+        var description = Ui.TextArea();
         description.SetWrapMode(Gtk.WrapMode.WordChar);
         description.SetSizeRequest(-1, 90);
         description.GetBuffer().SetText(edit.Description, -1);
@@ -1749,7 +1749,7 @@ public sealed class VideosPage
             case RowAction.Resubmit: await _vm.ResubmitAsync(v.Id); break;
             case RowAction.Appeal:
             {
-                var text = Gtk.TextView.New();
+                var text = Ui.TextArea();
                 text.SetWrapMode(Gtk.WrapMode.WordChar);
                 text.SetSizeRequest(420, 100);
                 var frame = Gtk.Frame.New(null);

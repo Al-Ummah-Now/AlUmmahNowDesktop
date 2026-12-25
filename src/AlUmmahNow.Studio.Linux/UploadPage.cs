@@ -594,8 +594,8 @@ public sealed class UploadPage
     private readonly Gtk.Box _templateInputs = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
     private readonly Gtk.Entry _title = Gtk.Entry.New();
     private readonly Gtk.Entry _titleAr = Gtk.Entry.New();
-    private readonly Gtk.TextView _description = Gtk.TextView.New();
-    private readonly Gtk.TextView _descriptionAr = Gtk.TextView.New();
+    private readonly Gtk.TextView _description = Ui.TextArea();
+    private readonly Gtk.TextView _descriptionAr = Ui.TextArea();
     private Gtk.DropDown _category = null!;
     private readonly Gtk.Box _categoryNote = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
     private Gtk.DropDown _language = null!;
@@ -1123,7 +1123,7 @@ public sealed class UploadPage
 
         private Gtk.Frame Description(string text, bool rtl, StagedField field, out Gtk.TextView view)
         {
-            var v = view = Gtk.TextView.New();
+            var v = view = Ui.TextArea();
             v.SetWrapMode(Gtk.WrapMode.WordChar);
             v.SetSizeRequest(-1, 56);
             v.GetBuffer().SetText(text, -1);
