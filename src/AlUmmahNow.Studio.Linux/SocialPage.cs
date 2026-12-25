@@ -831,6 +831,7 @@ public sealed class SocialPage
             if (d.Status == "sent" && SocialViewModel.SafeHttpUrl(d.RemoteUrl) != null)
             {
                 var open = Gtk.LinkButton.NewWithLabel(d.RemoteUrl!, _l["studio.social.deliveries.open"]);
+                open.AddCssClass("flush");
                 open.SetHalign(Gtk.Align.Start);
                 open.OnActivateLink += (_, _) =>
                 {

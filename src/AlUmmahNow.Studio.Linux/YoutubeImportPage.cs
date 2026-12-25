@@ -539,6 +539,7 @@ public sealed class YoutubeImportPage
         {
             var how = Column(8);
             how.SetSizeRequest(320, -1);
+            how.SetHexpand(false);
             how.Append(Ui.Label(_l["studio.youtube.files.howTitle"]));
             for (var i = 0; i < 4; i++)
             {
@@ -549,6 +550,10 @@ public sealed class YoutubeImportPage
                 step.Append(n);
                 var text = Ui.Label(_l["studio.youtube.files.how." + i]);
                 text.SetMaxWidthChars(34);
+                // The column's width and its first line beside the number, so a one-line step is one line high
+                text.SetHexpand(true);
+                text.SetHalign(Gtk.Align.Fill);
+                text.SetValign(Gtk.Align.Start);
                 step.Append(text);
                 how.Append(step);
             }
