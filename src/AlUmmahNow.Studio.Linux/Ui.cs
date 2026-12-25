@@ -25,6 +25,17 @@ public static class Ui
         return label;
     }
 
+    /// <summary>A field of several lines, whose text does not touch its frame.</summary>
+    public static Gtk.TextView TextArea()
+    {
+        var view = Gtk.TextView.New();
+        view.SetTopMargin(6);
+        view.SetBottomMargin(6);
+        view.SetLeftMargin(8);
+        view.SetRightMargin(8);
+        return view;
+    }
+
     /// <summary>
     /// Wraps only where the line is full. By default GTK asks for the narrowest width that fits the row's height, so a
     /// short text beside a taller label or button broke over two lines with room beside it ("3 hours / ago").

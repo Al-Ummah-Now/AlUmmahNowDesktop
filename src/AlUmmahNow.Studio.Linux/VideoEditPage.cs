@@ -433,7 +433,7 @@ public sealed class VideoEditPage
             }
             else
             {
-                var view = Gtk.TextView.New();
+                var view = Ui.TextArea();
                 view.SetWrapMode(Gtk.WrapMode.WordChar);
                 view.SetSizeRequest(-1, 120);
                 view.SetAcceptsTab(false);

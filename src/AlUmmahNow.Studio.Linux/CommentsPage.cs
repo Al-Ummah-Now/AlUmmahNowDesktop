@@ -359,7 +359,7 @@ public sealed class CommentsPage
     {
         var form = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         form.SetMarginTop(8);
-        var view = Gtk.TextView.New();
+        var view = Ui.TextArea();
         view.SetWrapMode(Gtk.WrapMode.WordChar);
         view.SetSizeRequest(-1, 72);
         var buffer = view.GetBuffer();
@@ -485,7 +485,7 @@ public sealed class CommentsPage
         var customBox = Ui.LabelledAbove(_l["studio.report.pleaseSpecify"], custom);
         customBox.SetVisible(false);
         form.Append(customBox);
-        var details = Gtk.TextView.New();
+        var details = Ui.TextArea();
         details.SetWrapMode(Gtk.WrapMode.WordChar);
         details.SetSizeRequest(-1, 72);
         var frame = Gtk.Frame.New(null);

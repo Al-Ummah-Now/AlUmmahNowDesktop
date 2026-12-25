@@ -168,7 +168,7 @@ internal sealed class BulkEditDialog
                     on.SetActive(state.Enabled);
                     var mode = Choice(BulkEditViewModel.DescriptionModes.Select(m => _l["studio.bulk.fields." + m]).ToArray(),
                         BulkEditViewModel.DescriptionModes.ToList().IndexOf(state.Mode), i => state.Mode = BulkEditViewModel.DescriptionModes[i]);
-                    var text = Gtk.TextView.New();
+                    var text = Ui.TextArea();
                     text.SetWrapMode(Gtk.WrapMode.WordChar);
                     text.SetSizeRequest(-1, 80);
                     Ui.SetTextDirection(text, language == "ar");
