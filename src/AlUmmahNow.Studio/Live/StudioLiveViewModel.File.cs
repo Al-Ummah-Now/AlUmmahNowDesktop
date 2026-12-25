@@ -181,6 +181,8 @@ public sealed partial class StudioLiveViewModel
         var ask = isAsked ? ++_thumbnailAsk : _thumbnailAsk;
         var bytes = await PremiereFrameAsync(position);
         if (generation != _fileGeneration || ask != _thumbnailAsk || PremiereFile == null) return;
+        // The file's own first frame only fills an empty place: the person may have chosen a thumbnail before it was asked for
+        if (!isAsked && PremiereThumbnail != null) return;
         if (bytes == null)
         {
             // Not asked for: the server makes one, as for any upload
@@ -188,7 +190,7 @@ public sealed partial class StudioLiveViewModel
             return;
         }
 
-        PremiereThumbnailProblem = null;
+        if (isAsked) PremiereThumbnailProblem = null;
         PremiereThumbnail = new UploadThumbnail { Kind = ThumbnailKind.Frame, Position = position, FileName = $"frame-{position}.jpg", ContentType = "image/jpeg", Bytes = bytes };
     }
 
