@@ -436,6 +436,9 @@ public sealed class SidecarScannerTests : IDisposable
         // A title somebody wrote for all of them stays, in its own language
         var written = Planned(talk, "Lesson {n}");
         Assert.Equal(("Lesson 1", ArabicTitle, ArabicTitle), (written.Title, written.TitleAr, written.PrimaryTitle));
+        // The video's own title is still the Arabic one, so the row names it until an English one is typed for this file
+        Assert.Contains(StagedText.Lines(l, written, Array.Empty<StudioPlaylist>()), line => line.Text.Contains(ArabicTitle, StringComparison.Ordinal));
+        new StagedEdit { TitleEn = "The book of Zakah" }.ApplyTo(written);
         Assert.DoesNotContain(StagedText.Lines(l, written, Array.Empty<StudioPlaylist>()), line => line.Text.Contains(ArabicTitle, StringComparison.Ordinal));
     }
 

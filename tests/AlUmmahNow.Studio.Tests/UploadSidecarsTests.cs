@@ -626,6 +626,7 @@ public sealed class UploadSidecarsTests : IDisposable
         await AlUmmahNow.Studio.Demo.UploadScenes.RunAsync(vm, AlUmmahNow.Studio.Demo.UploadScenes.Sidecars, language);
         Assert.True(AlUmmahNow.Studio.Demo.UploadScenes.Ok(vm, AlUmmahNow.Studio.Demo.UploadScenes.Sidecars));
         Assert.Contains(vm.Staged, p => p.PlaylistIds.Contains("demo-p1"));
+        Assert.Contains(vm.Staged, p => p.Title.Length == 0 && p.PrimaryTitle == "قيام الليل وفضله");
 
         _resumes.Kind = "completed";
         await AlUmmahNow.Studio.Demo.UploadScenes.RunAsync(vm, AlUmmahNow.Studio.Demo.UploadScenes.Already, language);

@@ -150,6 +150,8 @@ public static class UploadScenes
                 // The playlists first, so the CSV's playlist is found by its name
                 for (var i = 0; i < 50 && vm.Playlists.Count == 0; i++) await Task.Delay(100);
                 vm.ClearStaged();
+                // No title for all the files: beside the second one's Arabic title the English one is empty. Already keeps the template's
+                if (scene == Sidecars) vm.SelectTemplate(null);
                 var files = SidecarFolder(language);
                 if (scene == Already) vm.DemoUploadedBefore(files[0], UploadedVideoId);
                 vm.AddFiles(files);
