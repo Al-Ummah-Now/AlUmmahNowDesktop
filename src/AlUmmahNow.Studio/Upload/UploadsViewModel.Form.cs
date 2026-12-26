@@ -22,9 +22,10 @@ internal sealed class StagedEdit
 
     public void ApplyTo(PlannedUpload plan)
     {
-        if (TitleEn != null) plan.Title = TitleEn;
+        // An English text typed here is the video's own again, over the file's Arabic one
+        if (TitleEn != null) (plan.Title, plan.ArabicTitleFirst) = (TitleEn, false);
         if (TitleAr != null) plan.TitleAr = TitleAr;
-        if (DescriptionEn != null) plan.Description = DescriptionEn;
+        if (DescriptionEn != null) (plan.Description, plan.ArabicDescriptionFirst) = (DescriptionEn, false);
         if (DescriptionAr != null) plan.DescriptionAr = DescriptionAr;
         if (ThumbnailTouched) plan.Thumbnail = Thumbnail;
     }
@@ -269,7 +270,7 @@ public sealed partial class UploadsViewModel
     // Initiate and finish
 
     /// <summary>
-    /// The engine's initiate for one file: the title the server keeps (English, else Arabic) with both languages, the
+    /// The engine's initiate for one file: the title the server keeps (<see cref="PlannedUpload.PrimaryTitle"/>) with both languages, the
     /// description likewise, and the visibility. A scheduled video and a draft start private.
     /// </summary>
     public static UploadSpec SpecFor(PlannedUpload plan, string channelId)
@@ -284,7 +285,7 @@ public sealed partial class UploadsViewModel
         {
             FilePath = plan.FilePath,
             Title = plan.PrimaryTitle,
-            Description = descriptionEn.Length > 0 ? descriptionEn : descriptionAr.Length > 0 ? descriptionAr : null,
+            Description = plan.PrimaryDescription is { Length: > 0 } description ? description : null,
             TitleLocalized = Pair(titleEn, titleAr),
             DescriptionLocalized = Pair(descriptionEn, descriptionAr),
             ChannelId = channelId,

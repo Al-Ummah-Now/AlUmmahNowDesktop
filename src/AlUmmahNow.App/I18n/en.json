@@ -443,6 +443,7 @@
   "studio.upload.sidecar.thumbnail": "Thumbnail: {0}",
   "studio.upload.sidecar.metadata": "Details from {0}",
   "studio.upload.sidecar.values": "From the details: {0}",
+  "studio.upload.sidecar.titleAr": "Arabic title: {0}",
   "studio.upload.sidecar.playlist": "Playlist: {0}",
   "studio.upload.sidecar.publishes": "Publishes {0}",
   "studio.upload.sidecar.chooseLanguage": "Language of {0}",

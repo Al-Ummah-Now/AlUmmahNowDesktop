@@ -354,6 +354,121 @@ public sealed class SidecarScannerTests : IDisposable
         Assert.NotNull(plan.Sidecars);
     }
 
+    private const string ArabicTitle = "شرح كتاب الزكاة";
+    private const string ArabicDescription = "كلمة قصيرة عن أحكام الزكاة";
+
+    [Theory]
+    [InlineData(ArabicTitle, "en", "ar")]
+    [InlineData("The book of Zakah", "ar", "en")]
+    [InlineData("شرح كتاب الزكاة part 1", null, "ar")]
+    [InlineData("2026 / 12", "ar-EG", "ar")]
+    [InlineData("2026 / 12", null, "en")]
+    [InlineData("كتاب book", "ar", "ar")]
+    [InlineData("درس https://www.example.com/a/very/long/link www.example.com info@example.com", null, "ar")]
+    [InlineData("Leçon sur la prière", "fr", "en")]
+    [InlineData("Толкование Корана", "ar", "en")]
+    [InlineData("نماز کی فضیلت اور اہمیت", "ur", "en")]
+    [InlineData("آموزش نماز برای کودکان", "fa", "en")]
+    public void A_text_without_its_language_is_placed_by_its_letters(string text, string? language, string expected) =>
+        Assert.Equal(expected, CaptionLanguageDetector.FieldLanguage(text, language));
+
+    [Fact]
+    public void An_Arabic_title_goes_into_the_Arabic_field_and_a_named_one_stays_as_written()
+    {
+        var talk = Video("talk.mp4");
+        Write("talk.info.json", $$"""{"title":"{{ArabicTitle}}","description":"About Zakah"}""");
+        var info = Scan(talk).Metadata;
+        Assert.Equal((null, ArabicTitle, "About Zakah", null), (info.TitleEn, info.TitleAr, info.DescriptionEn, info.DescriptionAr));
+
+        var json = MetadataJson.Parse($$"""{"title":"{{ArabicTitle}}","description":"{{ArabicDescription}}"}""");
+        Assert.Equal((null, ArabicTitle, null, ArabicDescription), (json.TitleEn, json.TitleAr, json.DescriptionEn, json.DescriptionAr));
+        var csv = MetadataCsv.Parse($"file,title,description\na,{ArabicTitle},{ArabicDescription}\n").For("a")!;
+        Assert.Equal((null, ArabicTitle, null, ArabicDescription), (csv.TitleEn, csv.TitleAr, csv.DescriptionEn, csv.DescriptionAr));
+
+        foreach (var named in new[]
+        {
+            MetadataJson.Parse($$"""{"titleEn":"{{ArabicTitle}}","titleAr":"Zakah"}"""),
+            MetadataJson.Parse($$"""{"title":{"en":"{{ArabicTitle}}","ar":"Zakah"} }"""),
+            MetadataCsv.Parse($"file,title_en,title_ar\na,{ArabicTitle},Zakah\n").For("a")!,
+        }) Assert.Equal((ArabicTitle, "Zakah"), (named.TitleEn, named.TitleAr));
+    }
+
+    [Fact]
+    public void The_strongest_files_title_is_the_videos_and_a_placeholder_gives_way()
+    {
+        var talk = Video("talk.mp4");
+        Write("metadata.csv", "file,title,description\ntalk,Zakah,From the sheet\n");
+        Write("talk.info.json", $$"""{"title":"{{ArabicTitle}}","description":"{{ArabicDescription}}"}""");
+        var plan = Planned(talk);
+        Assert.Equal(("Zakah", ArabicTitle), (plan.Title, plan.TitleAr));
+        var spec = UploadsViewModel.SpecFor(plan, "c1");
+        Assert.Equal((ArabicTitle, ArabicDescription), (spec.Title, spec.Description));
+        Assert.Equal("Zakah", spec.TitleLocalized!["en"]);
+
+        // What the person types in English is the video's title again
+        new StagedEdit { TitleEn = "The book of Zakah" }.ApplyTo(plan);
+        Assert.Equal("The book of Zakah", plan.PrimaryTitle);
+
+        Write("metadata.csv", "file,title\ntalk,video 12\n");
+        var real = Planned(talk);
+        Assert.Equal(("", ArabicTitle), (real.Title, real.TitleAr));
+    }
+
+    private static PlannedUpload Planned(string video, string pattern = "{filename}") =>
+        Assert.Single(UploadPlanner.Plan(new[] { video }, new UploadDefaults { TitlePattern = pattern }, Now, SidecarScanner.Scan(new[] { video }), Array.Empty<StudioPlaylist>()));
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    public void The_files_name_is_no_English_title_beside_an_Arabic_one(string language)
+    {
+        var talk = Video("talk.mp4");
+        Write("talk.info.json", $$"""{"title":"{{ArabicTitle}}"}""");
+
+        var plan = Planned(talk);
+        Assert.Equal(("", ArabicTitle, ArabicTitle), (plan.Title, plan.TitleAr, plan.PrimaryTitle));
+        Assert.Equal(new[] { "ar" }, UploadsViewModel.SpecFor(plan, "c1").TitleLocalized!.Keys);
+        // Its field is under Details: the row names it
+        var l = new AlUmmahNow.App.I18n.Localizer(language);
+        Assert.Contains(StagedText.Lines(l, plan, Array.Empty<StudioPlaylist>()), line => line.Kind == StagedLineKind.Found
+            && line.Text.Contains(l.Format("studio.upload.sidecar.titleAr", AlUmmahNow.App.I18n.Localizer.Isolate(ArabicTitle)), StringComparison.Ordinal));
+
+        // A title somebody wrote for all of them stays, in its own language
+        var written = Planned(talk, "Lesson {n}");
+        Assert.Equal(("Lesson 1", ArabicTitle, ArabicTitle), (written.Title, written.TitleAr, written.PrimaryTitle));
+        Assert.DoesNotContain(StagedText.Lines(l, written, Array.Empty<StudioPlaylist>()), line => line.Text.Contains(ArabicTitle, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_description_file_is_read_only_when_no_other_file_has_one()
+    {
+        var talk = Video("talk.mp4");
+        Write("talk.description", ArabicDescription + "\n");
+        var alone = Scan(talk);
+        Assert.Equal((null, ArabicDescription), (alone.Metadata.DescriptionEn, alone.Metadata.DescriptionAr));
+        Assert.Equal(new[] { "talk.description" }, alone.MetadataFiles);
+
+        Write("talk.info.json", """{"description":"From YouTube"}""");
+        var both = Scan(talk);
+        Assert.Equal(("From YouTube", null), (both.Metadata.DescriptionEn, both.Metadata.DescriptionAr));
+        Assert.Equal(new[] { "talk.info.json" }, both.MetadataFiles);
+    }
+
+    [Fact]
+    public void A_description_file_that_cannot_be_used_is_noted()
+    {
+        var talk = Video("talk.mp4");
+        foreach (var bytes in new[] { new byte[] { 0xFF, 0xFE, 0x41, 0x00 }, Encoding.UTF8.GetBytes(new string('a', YtDlpDescription.MaxCharacters + 1)), new byte[YtDlpDescription.MaxBytes * 3] })
+        {
+            File.WriteAllBytes(Path.Combine(_dir, "talk.description"), bytes);
+            var found = Scan(talk);
+            var note = Assert.Single(found.Notes);
+            Assert.Equal(SidecarNoteCode.MetadataUnreadable, note.Code);
+            Assert.StartsWith("talk.description", note.Detail, StringComparison.Ordinal);
+            Assert.Empty(found.MetadataFiles);
+        }
+    }
+
     [Fact]
     public void The_files_visibility_and_publish_date_replace_a_schedule_for_all()
     {

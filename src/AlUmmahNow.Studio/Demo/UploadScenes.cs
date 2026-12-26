@@ -74,7 +74,7 @@ public static class UploadScenes
     /// <summary>
     /// A folder as the Tools importer reads one, in the frame's language: three videos, a metadata.csv with a row for two
     /// of them (one names a playlist the channel doesn't have), Arabic and English captions and chapters beside the first,
-    /// a caption in neither language beside the second, and a thumbnail and its own JSON beside the third.
+    /// a caption in neither language and yt-dlp's files with an Arabic title beside the second, and a thumbnail and its own JSON beside the third.
     /// </summary>
     public static IReadOnlyList<string> SidecarFolder(string language)
     {
@@ -100,6 +100,9 @@ public static class UploadScenes
         Write(names[0] + ".en.vtt", EnglishVtt);
         Write(names[0] + ".chapters.txt", ar ? "0:00 المقدمة\n2:30 معنى الصبر\n9:10 الخاتمة\n" : "0:00 Introduction\n2:30 What patience is\n9:10 Closing\n");
         Write(names[1] + ".srt", FrenchSrt);
+        // yt-dlp's files: an Arabic title goes into the Arabic field, and the description is in its own file
+        Write(names[1] + ".info.json", """{"title":"قيام الليل وفضله"}""");
+        Write(names[1] + ".description", "كلمة قصيرة عن فضل قيام الليل.\n");
         Write(names[2] + ".json", """{"description":"Answers to the questions sent this week.","description_ar":"إجابات أسئلة هذا الأسبوع.","visibility":"unlisted"}""");
         // A 1280×720 JPEG's header: enough for the thumbnail's checks
         var jpeg = new byte[64];
