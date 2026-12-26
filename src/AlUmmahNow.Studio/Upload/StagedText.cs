@@ -138,13 +138,14 @@ public static class StagedText
 
     /// <summary>
     /// The values the file's own metadata gave, apart from its titles and descriptions (shown in their fields). An Arabic
-    /// title is named when there is no English one: its field is under Details, and the one in sight is empty.
+    /// title is named when it is the video's own title: its field is under Details, and the one in sight is empty or has the
+    /// title written for all the files.
     /// </summary>
     private static string Values(Localizer l, PlannedUpload plan, IReadOnlyList<StudioPlaylist> playlists)
     {
         var m = plan.Sidecars!.Metadata;
         var parts = new List<string?>();
-        if (m.TitleAr != null && plan.Title.Trim().Length == 0 && plan.TitleAr.Trim().Length > 0)
+        if (m.TitleAr != null && (plan.ArabicTitleFirst || plan.Title.Trim().Length == 0) && plan.TitleAr.Trim().Length > 0)
             parts.Add(l.Format("studio.upload.sidecar.titleAr", Localizer.Isolate(plan.TitleAr.Trim())));
         if (m.PublishAt != null && plan.PublishAt is { } at && plan.Issues.All(i => i.Kind != MetadataIssueKind.PublishPassed))
             parts.Add(l.Format("studio.upload.sidecar.publishes", l.DateTime(at)));
