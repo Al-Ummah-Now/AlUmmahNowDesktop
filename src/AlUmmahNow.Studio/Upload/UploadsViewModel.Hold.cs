@@ -108,11 +108,11 @@ public sealed partial class UploadsViewModel
         _hold.TurnOnEverything();
         try
         {
-            // What runs first, so "Resume uploads" sends it on first, then the rest in their order
-            var list = service.List();
-            foreach (var item in list.Where(i => i.IsActive && !QueueHold.NotStarted(i) && !_hold.IsHeld(i.Id))) HoldNow(service, item.Id);
-            HoldWaiting(service, list);
-            foreach (var item in list.Where(i => i.IsActive && !_hold.IsHeld(i.Id))) HoldNow(service, item.Id);
+            var active = service.List().Where(i => i.IsActive && !_hold.IsHeld(i.Id)).ToList();
+            // What waits for a turn is paused first: an upload that stops frees its place, and the queue would begin the next file in it
+            var paused = active.OrderBy(i => i.Phase is UploadPhase.Queued or UploadPhase.Waiting ? 0 : 1).Where(i => TryPause(service, i.Id)).Select(i => i.Id).ToHashSet();
+            // Held with what was running first, so "Resume uploads" sends it on first, then the rest in their order
+            foreach (var item in active.OrderBy(i => QueueHold.NotStarted(i) ? 1 : 0).Where(i => paused.Contains(i.Id))) _hold.Hold(item.Id);
         }
         catch (StudioApiException ex)
         {
@@ -166,14 +166,20 @@ public sealed partial class UploadsViewModel
 
     private void HoldNow(IUploadService service, string id)
     {
+        if (TryPause(service, id)) _hold.Hold(id);
+    }
+
+    private static bool TryPause(IUploadService service, string id)
+    {
         try
         {
             service.Pause(id);
-            _hold.Hold(id);
+            return true;
         }
         catch (StudioApiException ex)
         {
-            Logger.Warn("a new upload was not held", ex);
+            Logger.Warn("an upload was not held", ex);
+            return false;
         }
     }
 

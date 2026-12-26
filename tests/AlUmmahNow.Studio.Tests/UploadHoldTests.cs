@@ -34,6 +34,9 @@ public sealed class UploadHoldTests : IDisposable
         public readonly Dictionary<string, UploadSnapshot> Items = new();
         public readonly List<string> Calls = new();
         public int Next;
+
+        /// <summary>As the engine: an upload that is paused while it sends frees its place, and the next queued file begins.</summary>
+        public bool FillsFreePlaces;
     }
 
     private sealed class FakeUploads : IUploadService
@@ -70,6 +73,11 @@ public sealed class UploadHoldTests : IDisposable
             _q.Calls.Add("pause " + id);
             var i = _q.Items[id];
             if (i.Phase is not (UploadPhase.Done or UploadPhase.Failed or UploadPhase.Cancelled)) Set(id, UploadPhase.Paused, i.SentBytes, i.VideoId);
+            if (_q.FillsFreePlaces && i.Phase == UploadPhase.Uploading && _q.Items.Values.FirstOrDefault(n => n.Phase == UploadPhase.Queued) is { } next)
+            {
+                _q.Calls.Add("begin " + next.Id);
+                Set(next.Id, UploadPhase.Uploading, 0, "v-" + next.Id);
+            }
         }
 
         public void Resume(string id)
@@ -420,6 +428,32 @@ public sealed class UploadHoldTests : IDisposable
         Assert.False(vm.EverythingPaused);
         Assert.Equal(HoldLevel.Off, vm.Pipeline.Level);
         Assert.Equal(new[] { "resume up1", "resume up2", "resume up3" }, _queues["u1"].Calls);
+    }
+
+    /// <summary>With an upload that was sending and waits for its turn again (it has its video already) as well.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PauseEverythingNowBeginsNoFileInThePlaceOfOneItStops(bool oneWaitsAgain)
+    {
+        var (_, vm, service) = await ThreeQueuedAsync();
+        if (oneWaitsAgain) service.Set("up2", UploadPhase.Queued, 20, "v2");
+        vm.Tick();
+        var queue = _queues["u1"];
+        queue.FillsFreePlaces = true;
+        queue.Calls.Clear();
+
+        vm.PauseEverythingNow();
+
+        Assert.DoesNotContain(queue.Calls, c => c.StartsWith("begin", StringComparison.Ordinal));
+        Assert.All(vm.Items, i => Assert.Equal(UploadPhase.Paused, i.Phase));
+        Assert.Null(vm.Items.Single(i => i.Id == "up3").VideoId);
+        Assert.Equal(3, vm.HeldCount);
+
+        // Resumed in their order all the same, what was sending first
+        queue.Calls.Clear();
+        vm.ResumeNewUploads();
+        Assert.Equal(new[] { "resume up1", "resume up2", "resume up3" }, queue.Calls);
     }
 
     [Fact]
