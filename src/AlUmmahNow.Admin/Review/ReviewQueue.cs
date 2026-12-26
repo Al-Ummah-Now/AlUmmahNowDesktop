@@ -22,6 +22,10 @@ public sealed class ReviewQueue : ObservableObject
     private ReviewException? _error;
     private string? _nextCursor;
 
+    /// <summary>The rows the server found for the tab and query on screen; null until it has answered.</summary>
+    private HashSet<string>? _found;
+    private bool _moreFailed;
+
     public ReviewQueue(IReviewService service, TimeProvider? time = null)
     {
         _service = service;
@@ -34,7 +38,8 @@ public sealed class ReviewQueue : ObservableObject
         set
         {
             if (!SetProperty(ref _tab, value)) return;
-            Items = _byTab.TryGetValue(value, out var cached) ? Filter(cached, _query) : Array.Empty<ReviewItem>();
+            ForgetAnswer();
+            Items = _byTab.TryGetValue(value, out var cached) ? Shown(cached) : Array.Empty<ReviewItem>();
             _ = RefreshAsync();
         }
     }
@@ -83,7 +88,10 @@ public sealed class ReviewQueue : ObservableObject
             .ThenBy(i => i.Id, StringComparer.Ordinal)
             .ToList();
 
-    /// <summary>Matches title, channel or id, any case, every word.</summary>
+    /// <summary>
+    /// Matches title, channel or id, any case, every word. Only a first look at the rows already loaded: the server also
+    /// finds Arabic letter forms and names in the other language, so its answer is never filtered by this.
+    /// </summary>
     public static bool Matches(ReviewItem item, string query)
     {
         if (string.IsNullOrWhiteSpace(query)) return true;
@@ -92,8 +100,19 @@ public sealed class ReviewQueue : ObservableObject
             .All(w => hay.Contains(w, StringComparison.CurrentCultureIgnoreCase));
     }
 
-    private static IReadOnlyList<ReviewItem> Filter(IReadOnlyList<ReviewItem> items, string query) =>
-        string.IsNullOrWhiteSpace(query) ? items : items.Where(i => Matches(i, query)).ToList();
+    /// <summary>The loaded rows that belong on screen: what the server found, or the local matches until it answers.</summary>
+    private IReadOnlyList<ReviewItem> Shown(IReadOnlyList<ReviewItem> items) =>
+        string.IsNullOrWhiteSpace(_query) ? items : items.Where(i => _found?.Contains(i.Id) ?? Matches(i, _query)).ToList();
+
+    /// <summary>Another tab or query: the last answer and its next page do not belong to it.</summary>
+    private void ForgetAnswer()
+    {
+        _found = null;
+        _nextCursor = null;
+        _moreFailed = false;
+        Error = null;
+        OnPropertyChanged(nameof(HasMore));
+    }
 
     /// <summary>Autocomplete for the search box: titles and channels of rows already loaded, as the reviewer types.</summary>
     public IReadOnlyList<string> Suggestions(string text, int limit = 8)
@@ -114,9 +133,11 @@ public sealed class ReviewQueue : ObservableObject
     /// <summary>Live search: filters what is loaded at once, then asks the server after a short pause.</summary>
     public Task SearchAsync(string text)
     {
+        var changed = !string.Equals(_query.Trim(), (text ?? "").Trim(), StringComparison.Ordinal);
         _query = text ?? "";
         OnPropertyChanged(nameof(Query));
-        if (_byTab.TryGetValue(_tab, out var cached)) Items = Filter(cached, _query);
+        if (changed) ForgetAnswer();
+        if (_byTab.TryGetValue(_tab, out var cached)) Items = Shown(cached);
         return RefreshAsync(SearchDelay);
     }
 
@@ -135,8 +156,10 @@ public sealed class ReviewQueue : ObservableObject
             var ordered = Order(page.Items, tab);
             if (string.IsNullOrWhiteSpace(query)) _byTab[tab] = ordered;
             else _byTab[tab] = Order(Merge(_byTab.TryGetValue(tab, out var old) ? old : Array.Empty<ReviewItem>(), ordered), tab);
+            _found = Ids(ordered);
             _nextCursor = page.NextCursor;
-            Items = Filter(ordered, query);
+            _moreFailed = false;
+            Items = ordered;
             IsOffline = false;
             Error = null;
             OnPropertyChanged(nameof(HasMore));
@@ -145,13 +168,11 @@ public sealed class ReviewQueue : ObservableObject
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
         }
-        catch (OfflineException)
-        {
-            IsOffline = true;
-        }
         catch (ReviewException ex)
         {
-            Error = ex;
+            if (cts.IsCancellationRequested) return;
+            _moreFailed = false;
+            Failed(ex);
         }
         finally
         {
@@ -161,25 +182,43 @@ public sealed class ReviewQueue : ObservableObject
 
     public async Task LoadMoreAsync()
     {
-        if (_nextCursor == null) return;
+        if (_nextCursor is not { } cursor) return;
+        var tab = _tab;
+        var query = _query;
+        // The list may have moved on while the page was on its way
+        bool Current() => tab == _tab && query == _query && cursor == _nextCursor;
         try
         {
-            var page = await _service.QueueAsync(_tab, _query, _nextCursor).ConfigureAwait(true);
+            var page = await _service.QueueAsync(tab, query, cursor).ConfigureAwait(true);
+            if (!Current()) return;
             _nextCursor = page.NextCursor;
-            var all = Order(Merge(Items, page.Items), _tab);
-            if (string.IsNullOrWhiteSpace(_query)) _byTab[_tab] = all;
-            Items = all;
+            _moreFailed = false;
+            _found = Ids(Items.Concat(page.Items));
+            _byTab[tab] = Order(Merge(_byTab.TryGetValue(tab, out var old) ? old : Items, page.Items), tab);
+            Items = Order(Merge(Items, page.Items), tab);
+            IsOffline = false;
+            Error = null;
             OnPropertyChanged(nameof(HasMore));
-        }
-        catch (OfflineException)
-        {
-            IsOffline = true;
         }
         catch (ReviewException ex)
         {
-            Error = ex;
+            if (!Current()) return;
+            _moreFailed = true;
+            Failed(ex);
         }
     }
+
+    /// <summary>Asks again for what failed: the next page, or the list.</summary>
+    public Task RetryAsync() => _moreFailed && HasMore ? LoadMoreAsync() : RefreshAsync();
+
+    /// <summary>The rows on screen stay. Being offline has its own message, so only one of the two is said.</summary>
+    private void Failed(ReviewException ex)
+    {
+        IsOffline = ex is OfflineException;
+        Error = ex is OfflineException ? null : ex;
+    }
+
+    private static HashSet<string> Ids(IEnumerable<ReviewItem> items) => new(items.Select(i => i.Id), StringComparer.Ordinal);
 
     private static IEnumerable<ReviewItem> Merge(IEnumerable<ReviewItem> a, IEnumerable<ReviewItem> b)
     {
@@ -200,7 +239,7 @@ public sealed class ReviewQueue : ObservableObject
             _byTab[tab] = Order(rows, tab);
         }
 
-        Items = Filter(_byTab[_tab], _query);
+        Items = Shown(_byTab[_tab]);
         OnPropertyChanged(nameof(OverdueCount));
     }
 

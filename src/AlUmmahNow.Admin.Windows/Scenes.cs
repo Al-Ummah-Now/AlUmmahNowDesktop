@@ -24,6 +24,10 @@ internal static class Scenes
                 await w.Queue.SearchAsync("surah");
                 await Task.Delay(ReviewQueue.SearchDelay + TimeSpan.FromMilliseconds(200));
                 return "search=" + string.Join(",", w.Queue.Items.Select(i => i.Id));
+            case "searchfailed":
+                w.DemoService!.SearchError = new ReviewApiException(503, "search_unavailable");
+                await w.Queue.SearchAsync("كهف");
+                return "searchfailed=" + (w.Queue.Error as ReviewApiException)?.Code + " rows=" + w.Queue.Items.Count;
             case "detail":
                 await w.OpenAsync("rev-001");
                 return "detail=" + w.Session.Detail?.Item.Id + " canDecide=" + w.Session.CanDecide;
@@ -86,6 +90,7 @@ internal static class Scenes
         "queue" => result == "rows=rev-002,rev-001,rev-004,rev-005,rev-003,rev-006",
         "history" => result == "history=2",
         "search" => result == "search=rev-003",
+        "searchfailed" => result == "searchfailed=search_unavailable rows=0",
         "detail" => result == "detail=rev-001 canDecide=True",
         "play" => result.StartsWith("play=127.0.0.1", StringComparison.Ordinal),
         "blurred" => result == "blurred=True",

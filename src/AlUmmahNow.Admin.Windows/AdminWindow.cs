@@ -84,6 +84,7 @@ internal sealed class AdminWindow
     private AutoSuggestBox _search = new();
     private SelectorBar _tabs = new();
     private InfoBar _offline = new();
+    private InfoBar _queueError = new();
     private InfoBar _push = new();
     private ScrollViewer _detailScroll = new();
     private StackPanel _detail = new();
@@ -172,6 +173,9 @@ internal sealed class AdminWindow
     public AdminState State => _state;
 
     public ReviewQueue Queue => _queue;
+#if DEMO_HOOKS
+    public Demo.DemoReviewService? DemoService => _c.Service as Demo.DemoReviewService;
+#endif
 
     public ReviewSession Session => _session;
 
@@ -574,6 +578,12 @@ internal sealed class AdminWindow
 
         _offline = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false, Message = L["admin.offline"] };
         AutomationProperties.SetAutomationId(_offline, "Offline");
+        var retry = new Button { Content = L["action.retry"] };
+        AutomationProperties.SetAutomationId(retry, "QueueRetry");
+        AutomationProperties.SetName(retry, L["action.retry"]);
+        retry.Click += (_, _) => CrashLog.Observe(_queue.RetryAsync(), "RetryAsync");
+        _queueError = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = false, ActionButton = retry };
+        AutomationProperties.SetAutomationId(_queueError, "QueueError");
         _push = new InfoBar { Severity = InfoBarSeverity.Informational, IsClosable = true, Message = _c.PushMessage ?? "" };
         AutomationProperties.SetAutomationId(_push, "PushStatus");
 
@@ -686,16 +696,18 @@ internal sealed class AdminWindow
         _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var queue = new Grid { Padding = new Thickness(12, 0, 12, 12), RowSpacing = 8 };
-        foreach (var _ in Enumerable.Range(0, 5)) queue.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        queue.RowDefinitions[4].Height = new GridLength(1, GridUnitType.Star);
+        foreach (var _ in Enumerable.Range(0, 6)) queue.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        queue.RowDefinitions[5].Height = new GridLength(1, GridUnitType.Star);
         queue.Children.Add(_tabs);
         Grid.SetRow(_search, 1);
         queue.Children.Add(_search);
         Grid.SetRow(_offline, 2);
         queue.Children.Add(_offline);
-        Grid.SetRow(_push, 3);
+        Grid.SetRow(_queueError, 3);
+        queue.Children.Add(_queueError);
+        Grid.SetRow(_push, 4);
         queue.Children.Add(_push);
-        Grid.SetRow(_list, 4);
+        Grid.SetRow(_list, 5);
         queue.Children.Add(_list);
         _body.Children.Add(queue);
 
@@ -737,13 +749,16 @@ internal sealed class AdminWindow
     private void RenderList()
     {
         _offline.IsOpen = _queue.IsOffline;
+        if (_queue.Error is { } error) _queueError.Message = ErrorText(error);
+        _queueError.IsOpen = _queue.Error != null;
         _renderingList = true;
         try
         {
             _list.Items.Clear();
             AutomationProperties.SetName(_list, _queue.Tab == ReviewTab.History ? L["admin.tab.history"] : L["admin.tab.action"]);
             foreach (var item in _queue.Items) _list.Items.Add(Row(item));
-            if (_queue.Items.Count == 0)
+            // After an error nobody knows whether the list is empty
+            if (_queue.Items.Count == 0 && _queue.Error == null)
             {
                 var empty = string.IsNullOrWhiteSpace(_queue.Query)
                     ? (_queue.Tab == ReviewTab.History ? L["admin.queue.empty.history"] : L["admin.queue.empty"])

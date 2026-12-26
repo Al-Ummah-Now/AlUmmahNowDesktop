@@ -85,7 +85,7 @@ jobs:
           $exe = (Resolve-Path "src/AlUmmahNow.Admin.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowAdmin.exe").Path
           $runs = @(
             @("en","","ready-en"), @("ar","","ready-ar"), @("en","queue","queue-en"), @("ar","queue","queue-ar","dark"),
-            @("en","history","history-en"), @("en","search","search-en"), @("en","detail","detail-en"), @("ar","detail","detail-ar"),
+            @("en","history","history-en"), @("en","search","search-en"), @("en","searchfailed","searchfailed-en"), @("ar","searchfailed","searchfailed-ar","dark"), @("en","detail","detail-en"), @("ar","detail","detail-ar"),
             @("en","play","play-en"), @("en","blurred","blurred-en"), @("ar","blurred","blurred-ar","dark"), @("en","revealed","revealed-en"),
             @("en","hidden","hidden-en"), @("en","approve","approve-en"), @("ar","approve","approve-ar"), @("en","undo","undo-en"),
             @("en","conflict","conflict-en"), @("ar","conflict","conflict-ar"), @("en","reason","reason-en"), @("ar","reason","reason-ar"),
@@ -113,6 +113,8 @@ jobs:
           # Narrator: named controls with their shortcuts.
           $checks = @(
             @("queue-en", "`tQueueSearch`tSearch the queue"), @("queue-ar", "`tQueueSearch`tابحث في القائمة"),
+            @("searchfailed-en", "Something went wrong. Try again."), @("searchfailed-en", "`tQueueRetry`tTry again"),
+            @("searchfailed-ar", "حدث خطأ ما. حاول مرة أخرى."), @("searchfailed-ar", "`tQueueRetry`tإعادة المحاولة"),
             @("detail-en", "`tApprove`tApprove`tA"), @("detail-en", "`tReject`tReject`tR"), @("detail-en", "`tEscalate`tEscalate`tE"),
             @("detail-en", "`tRequestChanges`tRequest changes`tC"), @("detail-ar", "`tApprove`tموافقة"),
             @("blurred-en", "`tShowMedia`tShow`tS"), @("approve-en", "`tUndo`tUndo`tU"), @("approve-en", "The creator has been told"),

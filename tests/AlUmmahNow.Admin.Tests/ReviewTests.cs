@@ -81,6 +81,121 @@ public class ReviewQueueTests
         Assert.False(queue.IsOffline);
     }
 
+    private static readonly ReviewItem[] Titled =
+    {
+        new() { Id = "ar", Title = "تفسير سورة الكهف", ChannelName = "قناة الأمة", Status = "in_review", CreatedAt = DateTimeOffset.UnixEpoch },
+        new() { Id = "en", Title = "Evening talk", ChannelName = "Community Voices", Status = "in_review", CreatedAt = DateTimeOffset.UnixEpoch.AddMinutes(1) },
+        new() { Id = "other", Title = "Charity drive", ChannelName = "Sadaqah", Status = "in_review", CreatedAt = DateTimeOffset.UnixEpoch.AddMinutes(2) },
+    };
+
+    [Theory]
+    [InlineData("سوره كهف", "ar")] // letter form and article
+    [InlineData("الامه", "ar")] // the channel, without the hamza
+    [InlineData("Cave", "ar")] // its English title, which the row does not show
+    [InlineData("حديث المساء", "en")] // its Arabic title
+    public async Task What_the_server_found_is_shown_as_it_is(string query, string found)
+    {
+        var time = new ManualTime();
+        var service = new ScriptedQueue((_, q, _) => new ReviewPage(Titled.Where(i => string.IsNullOrEmpty(q) || i.Id == found).Select(i => i.Copy()).ToList()));
+        var queue = new ReviewQueue(service, time);
+        await queue.RefreshAsync();
+        Assert.Equal(3, queue.Items.Count);
+
+        var pending = queue.SearchAsync(query);
+        Assert.Empty(queue.Items); // nothing loaded matches letter by letter
+        time.Advance(ReviewQueue.SearchDelay);
+        await pending;
+        Assert.Equal(found, Assert.Single(queue.Items).Id);
+
+        // Enter after typing asks again: the result stays meanwhile
+        pending = queue.SearchAsync(query);
+        Assert.Single(queue.Items);
+        time.Advance(ReviewQueue.SearchDelay);
+        await pending;
+
+        // A decision takes it off the list, its undo brings it back
+        var decided = queue.Items[0].Copy();
+        decided.Status = "approved";
+        queue.Apply(decided);
+        Assert.Empty(queue.Items);
+        queue.Apply(Titled.Single(i => i.Id == found).Copy());
+        Assert.Equal(found, Assert.Single(queue.Items).Id);
+    }
+
+    [Fact]
+    public async Task A_decision_keeps_every_page_of_a_search()
+    {
+        var time = new ManualTime();
+        var service = new ScriptedQueue((_, _, cursor) => cursor == null ? new ReviewPage(new[] { Titled[0].Copy() }, "c2") : new ReviewPage(new[] { Titled[1].Copy() }));
+        var queue = new ReviewQueue(service, time);
+        var pending = queue.SearchAsync("كلمة");
+        time.Advance(ReviewQueue.SearchDelay);
+        await pending;
+        await queue.LoadMoreAsync();
+        Assert.Equal(new[] { "ar", "en" }, queue.Items.Select(i => i.Id));
+        var decided = Titled[0].Copy();
+        decided.Status = "approved";
+        queue.Apply(decided);
+        Assert.Equal("en", Assert.Single(queue.Items).Id);
+    }
+
+    [Theory]
+    [InlineData("الكهف")]
+    [InlineData("talk")]
+    public async Task A_search_the_server_cannot_answer_is_an_error_until_a_retry_works(string query)
+    {
+        var time = new ManualTime();
+        var down = true;
+        var service = new ScriptedQueue((_, _, _) => down ? throw new ReviewApiException(503, "search_unavailable") : new ReviewPage(new[] { Titled[0].Copy() }));
+        var queue = new ReviewQueue(service, time);
+        var pending = queue.SearchAsync(query);
+        time.Advance(ReviewQueue.SearchDelay);
+        await pending;
+        Assert.Equal("search_unavailable", Assert.IsType<ReviewApiException>(queue.Error).Code);
+        Assert.False(queue.IsOffline);
+        Assert.False(queue.IsLoading);
+
+        down = false;
+        await queue.RetryAsync();
+        Assert.Null(queue.Error);
+        Assert.Equal("ar", Assert.Single(queue.Items).Id);
+    }
+
+    [Fact]
+    public async Task Retry_after_a_failed_next_page_asks_for_that_page()
+    {
+        var down = true;
+        var service = new ScriptedQueue((_, _, cursor) => cursor == null ? new ReviewPage(new[] { Titled[0].Copy() }, "c2")
+            : down ? throw new ReviewApiException(503, "search_unavailable") : new ReviewPage(new[] { Titled[1].Copy() }));
+        var queue = new ReviewQueue(service);
+        await queue.RefreshAsync();
+        await queue.LoadMoreAsync();
+        Assert.NotNull(queue.Error);
+        Assert.Single(queue.Items);
+        down = false;
+        await queue.RetryAsync();
+        Assert.Null(queue.Error);
+        Assert.Equal(new[] { "ar", "en" }, queue.Items.Select(i => i.Id));
+        Assert.Equal(new string?[] { null, "c2", "c2" }, service.Cursors);
+    }
+
+    [Fact]
+    public async Task An_error_goes_with_the_search_it_belongs_to()
+    {
+        var time = new ManualTime();
+        var service = new ScriptedQueue((_, q, _) => q == "الكهف" ? throw new ReviewApiException(503, "search_unavailable") : new ReviewPage(new[] { Titled[1].Copy() }));
+        var queue = new ReviewQueue(service, time);
+        var pending = queue.SearchAsync("الكهف");
+        time.Advance(ReviewQueue.SearchDelay);
+        await pending;
+        Assert.NotNull(queue.Error);
+        pending = queue.SearchAsync("");
+        Assert.Null(queue.Error);
+        time.Advance(ReviewQueue.SearchDelay);
+        await pending;
+        Assert.Single(queue.Items);
+    }
+
     [Fact]
     public async Task Juniors_never_see_minor_items()
     {
@@ -317,6 +432,31 @@ public class ReviewSessionTests
         Assert.Equal(new[] { "f90", "f60", "f0", "f30" }, frames.Select(f => f.Key));
         Assert.Equal(new[] { true, true, false, false }, frames.Select(f => f.Flagged));
     }
+}
+
+/// <summary>A queue that answers as the test says; nothing else is asked of it.</summary>
+internal sealed class ScriptedQueue : IReviewService
+{
+    private readonly Func<ReviewTab, string?, string?, ReviewPage> _answer;
+
+    public ScriptedQueue(Func<ReviewTab, string?, string?, ReviewPage> answer) => _answer = answer;
+
+    public List<string?> Cursors { get; } = new();
+
+    public async Task<ReviewPage> QueueAsync(ReviewTab tab, string? query, string? cursor, CancellationToken ct = default)
+    {
+        await Task.CompletedTask;
+        Cursors.Add(cursor);
+        return _answer(tab, query, cursor);
+    }
+
+    public Task<StaffProfile> ProfileAsync(CancellationToken ct = default) => throw new NotSupportedException();
+    public Task<ReviewDetail> DetailAsync(string id, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task ClaimAsync(string id, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task RevealAsync(string id, string target, string installId, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task<ReviewItem> DecideAsync(string id, ReviewDecision decision, string? reasonCode, string? note, int? version, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task<byte[]> MediaAsync(string id, string key, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task RecordCaptureAsync(CaptureEvent captureEvent, string? reviewId, string installId, CancellationToken ct = default) => throw new NotSupportedException();
 }
 
 /// <summary>Wraps a service to go offline, ask for step-up once, or fail the reveal audit.</summary>
