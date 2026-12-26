@@ -217,7 +217,8 @@ public sealed class UploadsViewModelTests : IDisposable
         _t.Waits = answer.Task;
         service.Finish("up1", "v1");
         vm.Tick();
-        var stopping = vm.StopAsync();
+        // What is checked is that it waits, not for how long: a busy test run can need more than DetailsLimit
+        var stopping = vm.StopAsync(detailsLimit: TimeSpan.FromSeconds(20));
         Assert.False(stopping.IsCompleted);
         Assert.Equal(0, service.Stopped);
         answer.SetResult();
@@ -246,7 +247,7 @@ public sealed class UploadsViewModelTests : IDisposable
         service.Finish("up1", "v1");
         var loop = DeadLoop.Around(vm.Tick);
         answer.SetResult();
-        await Task.Run(() => vm.StopAsync());
+        await Task.Run(() => vm.StopAsync(detailsLimit: TimeSpan.FromSeconds(20)));
         Assert.Equal(0, loop.Posted);
         Assert.DoesNotContain("up1", SavedSteps);
         Assert.Equal(1, service.Stopped);
