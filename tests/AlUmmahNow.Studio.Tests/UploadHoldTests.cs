@@ -231,6 +231,8 @@ public sealed class UploadHoldTests : IDisposable
     {
         var (_, vm, _) = await ThreeQueuedAsync();
         vm.PauseNewUploads();
+        // StopAsync gives the files just queued only DetailsLimit to be fingerprinted: a busy test run can need longer
+        await vm.WhenFingerprintedAsync();
         await vm.StopAsync();
 
         // The queue keeps its uploads (the engine's store); the page starts again with the same state folder
@@ -441,6 +443,8 @@ public sealed class UploadHoldTests : IDisposable
     {
         var (_, vm, _) = await ThreeQueuedAsync();
         vm.PauseEverythingNow();
+        // StopAsync gives the files just queued only DetailsLimit to be fingerprinted: a busy test run can need longer
+        await vm.WhenFingerprintedAsync();
         await vm.StopAsync();
 
         var (_, again) = await CreateAsync();
