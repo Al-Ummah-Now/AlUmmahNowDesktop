@@ -19,6 +19,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { deflateSync } from 'node:zlib';
+import { read } from './fetch-retry.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const at = (...p) => join(ROOT, ...p);
@@ -325,10 +326,9 @@ async function main([command, id, app]) {
 		if (problems.length) process.exit(1);
 		console.log(`brands.json is the recorded copy; ${realBrands().join(', ')} complete; Al Ummah Now's files are what brands/ says`);
 	} else if (command === 'stale') {
-		const response = await fetch(SOURCE_URL);
-		if (response.status === 404) return console.log('::notice::AlUmmahNow main has no packages/tenancy/brands.json yet: nothing to compare');
+		const response = await read(SOURCE_URL);
 		if (!response.ok) fail(`could not read AlUmmahNow's brands.json: ${response.status}`);
-		if ((await response.text()).replace(/\r\n/g, '\n') !== text('brands', 'brands.json')) fail('brands/brands.json is out of date. Run scripts/sync-brands.sh and commit');
+		if (response.body.replace(/\r\n/g, '\n') !== text('brands', 'brands.json')) fail('brands/brands.json is out of date. Run scripts/sync-brands.sh and commit');
 		console.log('brands.json is the one on main');
 	} else if (command === 'values') {
 		const { q, ...all } = shell(id, app);

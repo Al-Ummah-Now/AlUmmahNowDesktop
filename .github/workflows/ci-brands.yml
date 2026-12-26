@@ -19,6 +19,7 @@ jobs:
         run: |
           node scripts/brands.mjs check
           node scripts/brands.mjs stale
+          node --test scripts/fetch-retry.test.mjs
       - name: No brand name or domain is written into code, scripts or packaging
         run: node scripts/brand-names.mjs source
       - uses: actions/setup-dotnet@v4
