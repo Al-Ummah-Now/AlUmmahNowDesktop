@@ -118,8 +118,26 @@ public sealed class PlannedUpload
     /// <summary>A frame of the file or an image of the uploader's; null leaves the server's own.</summary>
     public UploadThumbnail? Thumbnail { get; set; }
 
-    /// <summary>The title the server keeps as the video's title (web primaryText): English, else Arabic.</summary>
-    public string PrimaryTitle => Title.Trim().Length > 0 ? Title.Trim() : TitleAr.Trim();
+    /// <summary>
+    /// The title the server keeps as the video's title (web primaryText): English, else Arabic; the Arabic one when it came
+    /// from a stronger file than the English one (<see cref="ImportMetadata.ArabicTitleFirst"/>).
+    /// </summary>
+    public string PrimaryTitle => Primary(Title, TitleAr, ArabicTitleFirst);
+
+    /// <summary>The description, chosen the same way; empty when there is none.</summary>
+    public string PrimaryDescription => Primary(Description, DescriptionAr, ArabicDescriptionFirst);
+
+    public bool ArabicTitleFirst { get; set; }
+    public bool ArabicDescriptionFirst { get; set; }
+
+    /// <summary>The English title is the file's name (<c>{filename}</c>), not one somebody wrote.</summary>
+    internal bool TitleIsFileName { get; init; }
+
+    private static string Primary(string english, string arabic, bool arabicFirst)
+    {
+        var (first, second) = arabicFirst ? (arabic.Trim(), english.Trim()) : (english.Trim(), arabic.Trim());
+        return first.Length > 0 ? first : second;
+    }
 
     /// <summary>A title is over the cap: the file's row says so, and it is not uploaded until the title is shorter.</summary>
     public bool TitleIsTooLong => VideoTitle.IsTooLong(Title) || VideoTitle.IsTooLong(TitleAr);
@@ -200,6 +218,10 @@ public static class TitlePatterns
 {
     public const string Default = "{filename}";
 
+    /// <summary>The pattern puts the file's name in the title.</summary>
+    public static bool UsesFileName(string? pattern) =>
+        string.IsNullOrWhiteSpace(pattern) || pattern.Contains(Default, StringComparison.OrdinalIgnoreCase);
+
     private static readonly Regex Token = new(@"\{(filename|n|date)\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -254,7 +276,7 @@ public static class UploadPlanner
 
     /// <summary>
     /// <see cref="Plan(IReadOnlyList{string}, UploadDefaults, DateTimeOffset, bool, bool)"/>, then each file's own metadata
-    /// (<paramref name="sidecars"/>: its CSV row, <c>name.info.json</c> and <c>name.json</c>) on top of "Set for all".
+    /// (<paramref name="sidecars"/>: its CSV row, <c>name.info.json</c>, <c>name.json</c> and <c>name.description</c>) on top of "Set for all".
     /// </summary>
     public static IReadOnlyList<PlannedUpload> Plan(IReadOnlyList<string> files, UploadDefaults d, DateTimeOffset now, IReadOnlyDictionary<string, VideoSidecars>? sidecars,
         IReadOnlyList<StudioPlaylist>? playlists, bool stepSchedule = true, bool movePast = false)
@@ -281,6 +303,7 @@ public static class UploadPlanner
                 FilePath = f,
                 Size = size,
                 Title = TitlePatterns.Apply(d.TitlePattern, f, i, files.Count, now),
+                TitleIsFileName = TitlePatterns.UsesFileName(d.TitlePattern),
                 TitleAr = string.IsNullOrWhiteSpace(d.TitlePatternAr) ? "" : TitlePatterns.Apply(d.TitlePatternAr, f, i, files.Count, now, arabic: true),
                 Description = d.Description,
                 DescriptionAr = d.DescriptionAr,
@@ -303,16 +326,20 @@ public static class UploadPlanner
 
     /// <summary>
     /// A file's own metadata over "Set for all": each value it gives replaces the batch's. A value the upload can't use is
-    /// left out and noted (<see cref="PlannedUpload.Issues"/>).
+    /// left out and noted (<see cref="PlannedUpload.Issues"/>). The file's own name is no English title beside an Arabic one
+    /// it gives.
     /// </summary>
     public static void ApplyMetadata(PlannedUpload plan, VideoSidecars sidecars, IReadOnlyList<StudioPlaylist> playlists, DateTimeOffset now)
     {
         plan.Sidecars = sidecars;
         var m = sidecars.Metadata;
         if (m.TitleEn is { } titleEn) plan.Title = titleEn;
+        else if (m.TitleAr != null && plan.TitleIsFileName) plan.Title = "";
         if (m.TitleAr is { } titleAr) plan.TitleAr = titleAr;
+        plan.ArabicTitleFirst = m.TitleEn != null ? m.ArabicTitleFirst : m.TitleAr != null;
         if (m.DescriptionEn is { } descriptionEn) plan.Description = descriptionEn;
         if (m.DescriptionAr is { } descriptionAr) plan.DescriptionAr = descriptionAr;
+        plan.ArabicDescriptionFirst = m.DescriptionEn != null ? m.ArabicDescriptionFirst : m.DescriptionAr != null;
         if (m.Tags.Count > 0) plan.Tags = ParseTags(string.Join(",", m.Tags));
         if (m.Category is { } category)
         {

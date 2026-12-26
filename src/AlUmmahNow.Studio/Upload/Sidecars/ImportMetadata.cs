@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AlUmmahNow.Studio.Videos;
 
 namespace AlUmmahNow.Studio.Upload;
 
@@ -34,23 +35,59 @@ public sealed record ImportMetadata
     /// <summary>The file name without its extension, the title when no other is given</summary>
     public string FallbackTitle { get; init; } = "";
 
-    [JsonIgnore] public string Title => FirstText(TitleEn, TitleAr) ?? FallbackTitle;
-    [JsonIgnore] public string? Description => FirstText(DescriptionEn, DescriptionAr);
+    /// <summary>The Arabic title came from a stronger file than the English one, so it is the video's <see cref="Title"/>.</summary>
+    public bool ArabicTitleFirst { get; init; }
+    /// <summary>The same for the <see cref="Description"/>.</summary>
+    public bool ArabicDescriptionFirst { get; init; }
 
-    /// <summary>The values of <paramref name="over"/> where it has one, else these.</summary>
-    public ImportMetadata Merge(ImportMetadata? over) => over is null ? this : this with
+    [JsonIgnore] public string Title => (ArabicTitleFirst ? FirstText(TitleAr, TitleEn) : FirstText(TitleEn, TitleAr)) ?? FallbackTitle;
+    [JsonIgnore] public string? Description => ArabicDescriptionFirst ? FirstText(DescriptionAr, DescriptionEn) : FirstText(DescriptionEn, DescriptionAr);
+
+    /// <summary>
+    /// The values of <paramref name="over"/> where it has one, else these. A title or description it has in one language
+    /// only joins the other language's from here, and is the one shown first.
+    /// </summary>
+    public ImportMetadata Merge(ImportMetadata? over)
     {
-        TitleEn = over.TitleEn ?? TitleEn,
-        TitleAr = over.TitleAr ?? TitleAr,
-        DescriptionEn = over.DescriptionEn ?? DescriptionEn,
-        DescriptionAr = over.DescriptionAr ?? DescriptionAr,
-        Tags = over.Tags.Count > 0 ? over.Tags : Tags,
-        Category = over.Category ?? Category,
-        Visibility = over.Visibility ?? Visibility,
-        PublishAt = over.PublishAt ?? PublishAt,
-        PlaylistId = over.PlaylistId ?? PlaylistId,
-        Language = over.Language ?? Language,
-    };
+        if (over is null) return this;
+        var title = MergeTexts((TitleEn, TitleAr, ArabicTitleFirst), (over.TitleEn, over.TitleAr, over.ArabicTitleFirst));
+        // A name such as "video 12" is no title in the other language once another file gives a real one
+        if ((over.TitleEn is null) != (over.TitleAr is null) && title is { En: { } en, Ar: { } ar } && EditMetadata.IsPlaceholderTitle(en) != EditMetadata.IsPlaceholderTitle(ar))
+            title = EditMetadata.IsPlaceholderTitle(en) ? (null, ar, false) : (en, null, false);
+        var description = MergeTexts((DescriptionEn, DescriptionAr, ArabicDescriptionFirst), (over.DescriptionEn, over.DescriptionAr, over.ArabicDescriptionFirst));
+        return this with
+        {
+            TitleEn = title.En,
+            TitleAr = title.Ar,
+            ArabicTitleFirst = title.ArabicFirst,
+            DescriptionEn = description.En,
+            DescriptionAr = description.Ar,
+            ArabicDescriptionFirst = description.ArabicFirst,
+            Tags = over.Tags.Count > 0 ? over.Tags : Tags,
+            Category = over.Category ?? Category,
+            Visibility = over.Visibility ?? Visibility,
+            PublishAt = over.PublishAt ?? PublishAt,
+            PlaylistId = over.PlaylistId ?? PlaylistId,
+            Language = over.Language ?? Language,
+        };
+    }
+
+    private static (string? En, string? Ar, bool ArabicFirst) MergeTexts(
+        (string? En, string? Ar, bool ArabicFirst) under, (string? En, string? Ar, bool ArabicFirst) over)
+    {
+        var (en, ar) = (over.En ?? under.En, over.Ar ?? under.Ar);
+        var arabicFirst = over.En is not null ? over.ArabicFirst : over.Ar is not null || under.ArabicFirst;
+        return (en, ar, arabicFirst && en is not null && ar is not null);
+    }
+
+    /// <summary>
+    /// A text given without its language, in the field its letters say (<see cref="CaptionLanguageDetector.FieldLanguage"/>).
+    /// <paramref name="en"/> and <paramref name="ar"/>, given with their language, always stay as written.
+    /// </summary>
+    internal static (string? En, string? Ar) ByLanguage(string? text, string? language, string? en = null, string? ar = null) =>
+        Text(text) is not { } plain ? (en, ar)
+        : CaptionLanguageDetector.FieldLanguage(plain, language) == "ar" ? (en, ar ?? plain)
+        : (en ?? plain, ar);
 
     private static string? FirstText(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
 
@@ -90,7 +127,10 @@ public sealed record ImportMetadata
 
 }
 
-/// <summary>Reads <c>name.json</c>: flat keys (<c>title</c>, <c>titleAr</c>, …) or per-language objects (<c>title: { en, ar }</c>).</summary>
+/// <summary>
+/// Reads <c>name.json</c>: flat keys (<c>title</c>, <c>titleAr</c>, …) or per-language objects (<c>title: { en, ar }</c>).
+/// A plain <c>title</c> or <c>description</c> goes into the language it is written in.
+/// </summary>
 public static class MetadataJson
 {
     /// <exception cref="FormatException">The file is not a JSON object.</exception>
@@ -148,26 +188,32 @@ public static class MetadataJson
             return Array.Empty<string>();
         }
 
+        var language = ImportMetadata.LanguageCode(Str("language", "lang"));
+        var title = ImportMetadata.ByLanguage(Str("title"), language,
+            PerLanguage("title", "en") ?? Str("titleEn", "title_en"), PerLanguage("title", "ar") ?? Str("titleAr", "title_ar"));
+        var description = ImportMetadata.ByLanguage(Str("description"), language,
+            PerLanguage("description", "en") ?? Str("descriptionEn", "description_en"), PerLanguage("description", "ar") ?? Str("descriptionAr", "description_ar"));
         return new ImportMetadata
         {
-            TitleEn = PerLanguage("title", "en") ?? Str("titleEn", "title_en", "title"),
-            TitleAr = PerLanguage("title", "ar") ?? Str("titleAr", "title_ar"),
-            DescriptionEn = PerLanguage("description", "en") ?? Str("descriptionEn", "description_en", "description"),
-            DescriptionAr = PerLanguage("description", "ar") ?? Str("descriptionAr", "description_ar"),
+            TitleEn = title.En,
+            TitleAr = title.Ar,
+            DescriptionEn = description.En,
+            DescriptionAr = description.Ar,
             Tags = Tags(),
             Category = Str("category"),
             Visibility = ImportMetadata.Visible(Str("visibility")),
             PublishAt = ImportMetadata.Date(Str("publishAt", "publish_at", "publishDate", "publish_date")),
             PlaylistId = Str("playlistId", "playlist_id", "playlist"),
-            Language = ImportMetadata.LanguageCode(Str("language", "lang")),
+            Language = language,
         };
     }
 }
 
 /// <summary>
 /// One CSV for a folder: a header row, then a row per video, matched on its <c>file</c> column (the file name, with
-/// or without its extension). Columns, in any order and case: file, title (or title_en), title_ar, description (or
-/// description_en), description_ar, tags, category, visibility, publish_at, playlist, language.
+/// or without its extension). Columns, in any order and case: file, title, title_en, title_ar, description,
+/// description_en, description_ar, tags, category, visibility, publish_at, playlist, language. A plain title or
+/// description goes into the language it is written in.
 /// </summary>
 public sealed class MetadataCsv
 {
@@ -190,9 +236,11 @@ public sealed class MetadataCsv
         int Col(params string[] names) => Array.FindIndex(header, h => names.Contains(h));
         var file = Col("file", "filename", "file_name");
         if (file < 0) throw new FormatException("The CSV file has no \"file\" column");
-        var titleEn = Col("title", "title_en");
+        var title = Col("title");
+        var titleEn = Col("title_en");
         var titleAr = Col("title_ar");
-        var descEn = Col("description", "description_en");
+        var desc = Col("description");
+        var descEn = Col("description_en");
         var descAr = Col("description_ar");
         var tags = Col("tags");
         var category = Col("category");
@@ -207,18 +255,21 @@ public sealed class MetadataCsv
             string? Cell(int i) => i >= 0 && i < row.Count ? ImportMetadata.Text(row[i]) : null;
             var name = Cell(file);
             if (name is null) continue;
+            var spoken = ImportMetadata.LanguageCode(Cell(language));
+            var titles = ImportMetadata.ByLanguage(Cell(title), spoken, Cell(titleEn), Cell(titleAr));
+            var descriptions = ImportMetadata.ByLanguage(Cell(desc), spoken, Cell(descEn), Cell(descAr));
             csv._rows[name] = new ImportMetadata
             {
-                TitleEn = Cell(titleEn),
-                TitleAr = Cell(titleAr),
-                DescriptionEn = Cell(descEn),
-                DescriptionAr = Cell(descAr),
+                TitleEn = titles.En,
+                TitleAr = titles.Ar,
+                DescriptionEn = descriptions.En,
+                DescriptionAr = descriptions.Ar,
                 Tags = ImportMetadata.SplitTags(Cell(tags)),
                 Category = Cell(category),
                 Visibility = ImportMetadata.Visible(Cell(visibility)),
                 PublishAt = ImportMetadata.Date(Cell(publish)),
                 PlaylistId = Cell(playlist),
-                Language = ImportMetadata.LanguageCode(Cell(language)),
+                Language = spoken,
             };
         }
         return csv;

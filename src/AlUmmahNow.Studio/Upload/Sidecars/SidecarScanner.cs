@@ -12,7 +12,7 @@ public enum SidecarNoteCode
     /// <summary>Two caption files for one language have different cues: the one named with its language (or first by name) is used.</summary>
     CaptionLanguageTwice,
 
-    /// <summary>The video's <c>name.json</c> or <c>name.info.json</c> could not be read.</summary>
+    /// <summary>The video's <c>name.json</c>, <c>name.info.json</c> or <c>name.description</c> could not be read.</summary>
     MetadataUnreadable,
 
     /// <summary>The folder's CSV could not be read.</summary>
@@ -66,7 +66,7 @@ public sealed record VideoSidecars(
     /// <summary>Chapter lines from yt-dlp's <c>name.info.json</c>, used when the video has no chapters file.</summary>
     public string? InfoChapters { get; init; }
 
-    /// <summary>The metadata files the values came from, by name: <c>metadata.csv</c>, <c>name.info.json</c>, <c>name.json</c>.</summary>
+    /// <summary>The metadata files the values came from, by name: <c>metadata.csv</c>, <c>name.info.json</c>, <c>name.json</c>, <c>name.description</c>.</summary>
     public IReadOnlyList<string> MetadataFiles { get; init; } = Array.Empty<string>();
 
     /// <summary>The metadata gave at least one value the upload uses.</summary>
@@ -91,7 +91,9 @@ public sealed record VideoSidecars(
 /// <item>a thumbnail <c>lesson-01.jpg</c> (with an optional <c>.thumbnail</c>, <c>.thumb</c> or <c>.cover</c> before the
 /// <c>.jpg</c>, <c>.jpeg</c>, <c>.png</c> or <c>.webp</c>), or the same names in the folder's <c>.thumbs</c> folder;</item>
 /// <item>metadata from the folder's CSV (<see cref="MetadataCsv"/>), then yt-dlp's <c>lesson-01.info.json</c>, then
-/// <c>lesson-01.json</c>, later ones winning for the fields they give.</item>
+/// <c>lesson-01.json</c>, later ones winning for the fields they give. A title or description without a language goes into
+/// the Arabic or English field by its letters. yt-dlp's <c>lesson-01.description</c> is read only when none of them has a
+/// description.</item>
 /// </list>
 /// </summary>
 public static class SidecarScanner
@@ -228,7 +230,8 @@ public static class SidecarScanner
             var name = Path.GetFileName(file);
             var extension = Path.GetExtension(name);
             if (!ImageTypes.ContainsKey(extension) && !extension.Equals(".json", StringComparison.OrdinalIgnoreCase)
-                && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) && !CaptionTypes.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".description", StringComparison.OrdinalIgnoreCase)
+                && !CaptionTypes.Contains(extension, StringComparer.OrdinalIgnoreCase))
                 return;
             // The longest stem first: talk.part2.ar.srt belongs to talk.part2.mp4 ahead of talk.mp4
             var dot = name.LastIndexOf('.', name.Length - 2);
@@ -278,7 +281,7 @@ public static class SidecarScanner
     private static VideoSidecars ScanVideo(string video, List<(string Path, string Remainder, bool ThumbnailOnly)>? entries, MetadataCsv? csv, string? csvPath, List<SidecarNote> csvNotes)
     {
         var own = new List<SidecarNote>(csvNotes);
-        string? chaptersPath = null, thumbnailPath = null, jsonPath = null, infoPath = null;
+        string? chaptersPath = null, thumbnailPath = null, jsonPath = null, infoPath = null, descriptionPath = null;
         ImportMetadata? fromJson = null;
         YtDlpInfo? fromInfo = null;
         var captionFiles = new List<(string Path, string? Named)>();
@@ -320,6 +323,10 @@ public static class SidecarScanner
                     own.Add(new SidecarNote(SidecarNoteCode.MetadataUnreadable, $"{Path.GetFileName(path)}: {Why(ex)}"));
                 }
             }
+            else if (rest.Equals("description", StringComparison.OrdinalIgnoreCase))
+            {
+                descriptionPath = path;
+            }
             else if (middle.Equals("chapters", StringComparison.OrdinalIgnoreCase) && ext is ".txt" or ".json")
             {
                 chaptersPath ??= path;
@@ -338,6 +345,21 @@ public static class SidecarScanner
             .Merge(fromCsv)
             .Merge(fromInfo?.Metadata)
             .Merge(fromJson);
+        string? descriptionFile = null;
+        if (descriptionPath != null && metadata.Description is null)
+        {
+            try
+            {
+                var (en, ar) = ImportMetadata.ByLanguage(YtDlpDescription.Read(descriptionPath), metadata.Language);
+                metadata = metadata with { DescriptionEn = en, DescriptionAr = ar };
+                if (metadata.Description != null) descriptionFile = Path.GetFileName(descriptionPath);
+            }
+            catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
+            {
+                own.Add(new SidecarNote(SidecarNoteCode.MetadataUnreadable, $"{Path.GetFileName(descriptionPath)}: {Why(ex)}"));
+            }
+        }
+
         // The name, then the metadata, then the text; null: unknown, the person chooses
         var resolved = captionFiles.Select(file => file.Named is { } named
                 ? new Candidate(file.Path, named, Named: true, Detected: false)
@@ -352,6 +374,7 @@ public static class SidecarScanner
         if (fromCsv != null && csvPath != null) metadataFiles.Add(Path.GetFileName(csvPath));
         if (fromInfo != null && infoPath != null) metadataFiles.Add(Path.GetFileName(infoPath));
         if (fromJson != null && jsonPath != null) metadataFiles.Add(Path.GetFileName(jsonPath));
+        if (descriptionFile != null) metadataFiles.Add(descriptionFile);
         string? fileChapters = null;
         if (chaptersPath != null)
         {

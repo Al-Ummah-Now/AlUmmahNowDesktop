@@ -443,6 +443,7 @@
   "studio.upload.sidecar.thumbnail": "الصورة المصغرة: {0}",
   "studio.upload.sidecar.metadata": "التفاصيل من {0}",
   "studio.upload.sidecar.values": "من التفاصيل: {0}",
+  "studio.upload.sidecar.titleAr": "العنوان العربي: {0}",
   "studio.upload.sidecar.playlist": "قائمة التشغيل: {0}",
   "studio.upload.sidecar.publishes": "يُنشر {0}",
   "studio.upload.sidecar.chooseLanguage": "لغة {0}",
