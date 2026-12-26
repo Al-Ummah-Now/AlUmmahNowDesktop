@@ -44,6 +44,9 @@ public sealed class DemoReviewService : IReviewService, IPushRegistry
     /// <summary>Decisions on this id answer 409 "Already approved by Yusuf Admin".</summary>
     public string? ConflictOn { get; set; }
 
+    /// <summary>A search fails with this, as when the server cannot read the names.</summary>
+    public ReviewException? SearchError { get; set; }
+
     public List<string> Calls { get; } = new();
 
     private static ReviewItem Item(string id, string title, string channel, double risk, DateTimeOffset? due, bool nsfw = false, bool minor = false,
@@ -75,6 +78,7 @@ public sealed class DemoReviewService : IReviewService, IPushRegistry
     public Task<ReviewPage> QueueAsync(ReviewTab tab, string? query, string? cursor, CancellationToken ct = default)
     {
         Record("queue " + tab.Wire() + (string.IsNullOrEmpty(query) ? "" : " q=" + query));
+        if (SearchError != null && !string.IsNullOrWhiteSpace(query)) return Task.FromException<ReviewPage>(SearchError);
         lock (_gate)
         {
             var rows = _items
