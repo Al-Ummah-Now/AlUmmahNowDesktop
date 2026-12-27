@@ -46,7 +46,7 @@ public sealed class ChannelLiveTests : IDisposable
         $$"""{"id":"{{id}}","userId":"u1","channelId":"c1","title":"Title {{id}}","description":null,"status":"{{status}}","kind":"live","eventType":null,"isPublic":true,"thumbnailUrl":"https://images.test/{{id}}.jpg","channelName":"Channel","currentViewers":0{{more}}}""";
 
     private static string List(string? cursor, params string[] rows) =>
-        $$"""{"success":true,"result":{"cursor":{{(cursor == null ? "null" : $"\"{cursor}\"")}},"limit":50,"data":[{{string.Join(",", rows)}}]}}""";
+        $$$"""{"success":true,"result":{"cursor":{{{(cursor == null ? "null" : $"\"{cursor}\"")}}},"limit":50,"data":[{{{string.Join(",", rows)}}}]}}""";
 
     private static string Streams(LiveStatus status) => "/api/live-streams?channelId=c1&status=" + status.ToString().ToLowerInvariant();
 
