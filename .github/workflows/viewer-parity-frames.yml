@@ -11,6 +11,7 @@ on:
       - feat/viewer-accounts
       - feat/picture-in-picture
       - fix/watch-channel-and-template
+      - feat/channel-live-now
   workflow_dispatch:
 
 concurrency:
@@ -70,6 +71,7 @@ jobs:
             feat/viewer-accounts) scenes="act-as-menu accounts-menu" ;;
             feat/picture-in-picture) scenes="watch-channel pip pip-portrait pip-return" ;;
             fix/watch-channel-and-template) scenes="watch-channel watch-channel-no-logo shorts-player" ;;
+            feat/channel-live-now) scenes="channel-live channel-live-tab channel-upcoming channel-no-live channel-home-live your-channels" ;;
             *) exit 1 ;;
           esac
           printf 'REVIEW_SCENES=%s\n' "$scenes" >> "$GITHUB_ENV"

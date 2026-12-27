@@ -1,5 +1,6 @@
 using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Identity;
+using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.Contrast;
@@ -43,6 +44,17 @@ public sealed partial class Shell
         menu.Children.Add(MenuHeading(_localizer[ActingAs.HeadingKey]));
         foreach (var row in _identity.Rows) menu.Children.Add(IdentityMenuRow(row, flyout, row.AccessibleName, () => _identity?.Choose(row)));
         menu.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 6, 0, 6), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] });
+        // Places to go, not who to act as: no check mark, and an arrow that says they open
+        if (_search?.Browse != null)
+        {
+            foreach (var (heading, channels) in _identity.ChannelGroups)
+            {
+                menu.Children.Add(MenuHeading(_localizer[heading]));
+                foreach (var row in channels) menu.Children.Add(IdentityMenuRow(row, flyout, row.AccessibleName, () => _navigator.Push(new Route.Channel(row.Id)), opens: true));
+                menu.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 6, 0, 6), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] });
+            }
+        }
+
         if (_identity.OtherAccounts is { Count: > 0 } others)
         {
             menu.Children.Add(MenuHeading(_localizer[IdentityMenu.AccountsHeadingKey]));
@@ -65,7 +77,7 @@ public sealed partial class Shell
         AutomationName(button, _identity.CurrentName);
         AutomationProperties.SetAutomationId(button, "IdentityMenu");
         ToolTipService.SetToolTip(button, current.AccessibleName);
-        if (DemoHooks.Automation is "act-as-menu" or "accounts-menu") button.Loaded += (_, _) => flyout.ShowAt(button);
+        if (DemoHooks.Automation is "act-as-menu" or "accounts-menu" or "your-channels") button.Loaded += (_, _) => flyout.ShowAt(button);
         return button;
     }
 
@@ -97,7 +109,7 @@ public sealed partial class Shell
         return button;
     }
 
-    private Button IdentityMenuRow(IdentityRow row, Flyout flyout, string accessibleName, Action choose)
+    private Button IdentityMenuRow(IdentityRow row, Flyout flyout, string accessibleName, Action choose, bool opens = false)
     {
         var grid = new Grid { ColumnSpacing = 10 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -106,9 +118,16 @@ public sealed partial class Shell
         grid.Children.Add(ActingAvatar(row, 32));
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = row.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        text.Children.Add(new TextBlock { Text = row.Tag, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.75));
+        if (row.Tag.Length > 0) text.Children.Add(new TextBlock { Text = row.Tag, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.75));
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
+        if (opens)
+        {
+            var arrow = new FontIcon { Glyph = "\uE76C", FontSize = 12, MirroredWhenRightToLeft = true, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(arrow, 2);
+            grid.Children.Add(arrow);
+        }
+
         if (row.IsActive)
         {
             var check = new FontIcon { Glyph = "", FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
@@ -128,7 +147,7 @@ public sealed partial class Shell
                 : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
         AutomationName(button, accessibleName);
-        AutomationProperties.SetAutomationId(button, "Identity_" + row.Id);
+        AutomationProperties.SetAutomationId(button, (opens ? "Channel_" : "Identity_") + row.Id);
         button.Click += (_, _) =>
         {
             flyout.Hide();

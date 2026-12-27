@@ -50,6 +50,18 @@ public sealed class FakeLive : ILiveClient
         return Lists.TryGetValue(status, out var list) ? list : Array.Empty<LiveStream>();
     }
 
+    /// <summary>One channel's streams, a page for each cursor ("" is the first).</summary>
+    public Dictionary<(LiveStatus Status, string Cursor), LiveStreamsPage> Channel { get; } = new();
+    public List<string> ChannelReads { get; } = new();
+    public Dictionary<LiveStatus, CatalogException> ChannelRefuses { get; } = new();
+
+    public Task<LiveStreamsPage> ChannelStreamsAsync(string channelId, LiveStatus status, string? cursor = null, CancellationToken ct = default)
+    {
+        ChannelReads.Add(status + (cursor == null ? "" : ":" + cursor));
+        if (ChannelRefuses.TryGetValue(status, out var refused)) return Task.FromException<LiveStreamsPage>(refused);
+        return Task.FromResult(Channel.TryGetValue((status, cursor ?? ""), out var page) ? page : new LiveStreamsPage(Array.Empty<LiveStream>()));
+    }
+
     public Task<LiveStream> GetStreamAsync(string id, CancellationToken ct = default) =>
         Fails ? throw new CatalogException("404") : Task.FromResult(new LiveStream { Id = id, Title = "T", Status = Current.Status });
 

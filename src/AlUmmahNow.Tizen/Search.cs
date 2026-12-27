@@ -196,13 +196,19 @@ namespace AlUmmahNow.TizenTv
             {
                 _request = new CancellationTokenSource();
                 var route = _navigator.Current is Route.Channel channel ? new Route.Channel(channel.Id, "videos") : _navigator.Current;
-                var browse = _browse = new ViewerBrowsePageViewModel(route, _navigator, _search, _navigation, _localizer, _request.Token);
+                var browse = _browse = new ViewerBrowsePageViewModel(route, _navigator, _search, _navigation, _localizer, _request.Token, _live);
                 browse.Changed += Render;
+                browse.LiveChanged += Render;
                 _page.After(() => _ = browse.LoadAsync());
             }
             var page = _browse;
             _root!.Add(Label(page.Heading, 32, Margin, 24, 1650));
             var y = 140;
+            foreach (var card in page.LiveNow)
+            {
+                AddAction(card.Label, () => page.OpenLive(card), y);
+                y += 80;
+            }
             foreach (var row in page.Rows)
             {
                 if (row.Open != null) AddAction(row.Label, row.Open, y);

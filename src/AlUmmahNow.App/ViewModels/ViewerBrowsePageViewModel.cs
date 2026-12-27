@@ -5,12 +5,13 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.App.Live;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.CoreBridge;
 
 namespace AlUmmahNow.App.ViewModels
 {
-    public sealed record ViewerBrowseRow(string Label, Action? Open, ViewerSearchItem? Item = null);
+    public sealed record ViewerBrowseRow(string Label, Action? Open, ViewerSearchItem? Item = null, LiveCardViewModel? Live = null);
 
     public sealed class ViewerBrowsePageViewModel
     {
@@ -23,9 +24,10 @@ namespace AlUmmahNow.App.ViewModels
         private string? _cursor;
         private LocalizedText? _playlistTitle;
         private readonly List<ViewerSearchItem> _playable = new();
+        private bool _follows;
 
         public ViewerBrowsePageViewModel(Route route, Navigator navigator, ViewerSearchViewModel search,
-            ViewerNavigationViewModel navigation, Localizer localizer, CancellationToken token)
+            ViewerNavigationViewModel navigation, Localizer localizer, CancellationToken token, ILiveClient? live = null)
         {
             _route = route;
             _navigator = navigator;
@@ -33,7 +35,43 @@ namespace AlUmmahNow.App.ViewModels
             _navigation = navigation;
             _localizer = localizer;
             _token = token;
+            if (route is not Route.Channel channel || live == null) return;
+            Live = new ChannelLiveViewModel(channel.Id, live, localizer, token);
+            Live.Changed += () => _ = OnLiveChangedAsync();
         }
+
+        /// <summary>What is live on the channel; null on the other pages.</summary>
+        public ChannelLiveViewModel? Live { get; }
+
+        /// <summary>
+        /// The cards at the top of the channel's page: what is on air, on every tab but Live, which has it already. A stream
+        /// that the channel's own Home sections show is not there twice.
+        /// </summary>
+        public IReadOnlyList<LiveCardViewModel> LiveNow
+        {
+            get
+            {
+                if (Live == null || Section is null or LiveTab) return Array.Empty<LiveCardViewModel>();
+                // Home says first what its own sections have
+                if (Section == "home" && Loading && Rows.Count == 0) return Array.Empty<LiveCardViewModel>();
+                return Live.OnAir.Where(card => Rows.All(row => row.Live?.Id != card.Id)).ToList();
+            }
+        }
+
+        /// <summary>The channel's tabs; Live is one only while there is something in it, or while it is open.</summary>
+        public IReadOnlyList<ViewerChannelTab> Tabs =>
+            Channel?.Tabs.Where(tab => tab.Id != LiveTab || (Live != null && (!Live.IsEmpty || Section == LiveTab))).ToList()
+            ?? (IReadOnlyList<ViewerChannelTab>)Array.Empty<ViewerChannelTab>();
+
+        /// <summary>The groups of the Live tab, each with the words above it.</summary>
+        public IReadOnlyList<(string TitleKey, IReadOnlyList<LiveCardViewModel> Cards)> LiveGroups =>
+            Live == null || Section != LiveTab
+                ? Array.Empty<(string, IReadOnlyList<LiveCardViewModel>)>()
+                : new[] { ("live.onAir", Live.OnAir), ("live.coming", Live.Coming), ("live.past", Live.Past) }.Where(g => g.Item2.Count > 0).ToArray();
+
+        public void OpenLive(LiveCardViewModel card) => _navigator.Push(new Route.Live(card.Id));
+
+        private const string LiveTab = "live";
 
         public ViewerChannel? Channel { get; private set; }
         public string Heading => _route switch
@@ -54,6 +92,9 @@ namespace AlUmmahNow.App.ViewModels
         public bool HasMore => _cursor != null;
         public event Action? Changed;
 
+        /// <summary>What is live is other than before; the page's rows are the same.</summary>
+        public event Action? LiveChanged;
+
         public string? Section { get; private set; }
 
         public string TabLabel(ViewerChannelTab tab)
@@ -66,7 +107,7 @@ namespace AlUmmahNow.App.ViewModels
                 "playlists" => "viewer.search.kind.playlist",
                 "home" => "viewer.nav.home",
                 "about" => "viewer.nav.about",
-                "live" => "viewer.explore.live",
+                "live" => "live.title",
                 "community" => "viewer.search.kind.post",
                 "channels" => "viewer.search.kind.channel",
                 _ => "viewer.search.kind.video"
@@ -102,8 +143,18 @@ namespace AlUmmahNow.App.ViewModels
                     {
                         Channel ??= await browse.ChannelAsync(channel.Id, _token);
                         var requested = channel.Section ?? Channel.DefaultTab;
-                        Section = Channel.Tabs.FirstOrDefault(tab => tab.Id == requested)?.Id ?? Channel.Tabs.FirstOrDefault()?.Id;
-                        if (Section is not { } section) return;
+                        if (Live != null && !_follows)
+                        {
+                            _follows = true;
+                            var live = FollowLiveAsync(Live);
+                            // The channel's page starts on Live only while there is something there
+                            if (channel.Section == null && requested == LiveTab) await live;
+                            if (_token.IsCancellationRequested) return;
+                        }
+
+                        Section = (Tabs.FirstOrDefault(tab => tab.Id == requested) ?? (channel.Section == LiveTab && Live != null ? Channel.Tabs.FirstOrDefault(tab => tab.Id == LiveTab) : null)
+                            ?? Tabs.FirstOrDefault())?.Id;
+                        if (Section is not { } section || section == LiveTab) return;
                         if (section == "about")
                         {
                             var details = await _search.Collections!.ChannelAboutAsync(channel.Id, _token);
@@ -123,12 +174,7 @@ namespace AlUmmahNow.App.ViewModels
                         {
                             var groups = await layout.ChannelHomeAsync(channel.Id, _token);
                             if (_token.IsCancellationRequested) return;
-                            foreach (var group in groups)
-                            {
-                                var label = group.Title.For(_localizer.Language);
-                                if (!string.IsNullOrWhiteSpace(label)) Rows.Add(new ViewerBrowseRow(label, null));
-                                foreach (var item in group.Items) Rows.Add(new ViewerBrowseRow(_search.Display(item), () => OpenChannelItem(item), item));
-                            }
+                            Rows.AddRange(HomeRows(groups));
                             return;
                         }
                         result = await browse.ChannelItemsAsync(channel.Id, section, _cursor, _token);
@@ -156,7 +202,7 @@ namespace AlUmmahNow.App.ViewModels
                                 _navigator.Push(new Route.PlaybackQueue(new LocalizedText(Heading), _playable.ToArray(),
                                     index, _route is Route.Shorts || Section == "shorts", (_route as Route.Playlist)?.Id, _cursor)), item));
                         }
-                        else Rows.Add(new ViewerBrowseRow(_search.Display(item), () => OpenChannelItem(item), item));
+                        else Rows.Add(Row(item));
                     }
                     _cursor = !string.IsNullOrEmpty(result.NextCursor) && result.NextCursor != _cursor ? result.NextCursor : null;
                 }
@@ -171,13 +217,86 @@ namespace AlUmmahNow.App.ViewModels
                 if (!_token.IsCancellationRequested) Changed?.Invoke();
             }
         }
+
+        /// <summary>Everything again, in place: what is shown stays until the answer is there.</summary>
+        public async Task RefreshAsync()
+        {
+            if (Loading || _token.IsCancellationRequested) return;
+            if (Failed || Channel == null)
+            {
+                await LoadAsync();
+                return;
+            }
+
+            await Task.WhenAll(Live?.LoadAsync() ?? Task.CompletedTask, ReloadHomeAsync());
+        }
+
+        private async Task FollowLiveAsync(ChannelLiveViewModel live)
+        {
+            await live.LoadAsync();
+            _ = live.FollowAsync();
+        }
+
+        private async Task OnLiveChangedAsync()
+        {
+            if (_token.IsCancellationRequested) return;
+            LiveChanged?.Invoke();
+            // The channel's own live sections are of the page's first read: what ended or began since is not in them
+            var shown = Rows.Where(row => row.Live is { IsOnAir: true }).Select(row => row.Live!.Id).ToList();
+            var onAir = Live!.OnAir.Select(card => card.Id).ToList();
+            if (shown.Any(id => !onAir.Contains(id)) || Rows.Any(row => row.Live is { IsOnAir: false } card && onAir.Contains(card.Id)))
+                await ReloadHomeAsync();
+        }
+
+        private async Task ReloadHomeAsync()
+        {
+            if (Loading || Section != "home" || _route is not Route.Channel channel || _search.Collections is not { } layout) return;
+            try
+            {
+                var rows = HomeRows(await layout.ChannelHomeAsync(channel.Id, _token));
+                if (_token.IsCancellationRequested || Loading) return;
+                Rows.Clear();
+                Rows.AddRange(rows);
+                Changed?.Invoke();
+            }
+            catch (Exception e) when (e is CatalogException or AuthRequiredException or OperationCanceledException)
+            {
+                // What is shown stays, as after a failed refresh
+            }
+        }
+
+        private List<ViewerBrowseRow> HomeRows(IReadOnlyList<ViewerChannelSection> groups)
+        {
+            var rows = new List<ViewerBrowseRow>();
+            foreach (var group in groups)
+            {
+                var label = group.Title.For(_localizer.Language);
+                if (string.IsNullOrWhiteSpace(label) && group.Kind is { } kind && SectionKinds.Contains(kind)) label = _localizer["viewer.channel.section." + kind];
+                if (!string.IsNullOrWhiteSpace(label)) rows.Add(new ViewerBrowseRow(label, null));
+                rows.AddRange(group.Items.Select(Row));
+            }
+
+            return rows;
+        }
+
+        /// <summary>The sections that have words of their own; a newer server's unknown one is shown without.</summary>
+        private static readonly HashSet<string> SectionKinds = new()
+        {
+            "channel_spotlight", "featured_videos", "recent_uploads", "popular_uploads", "shorts", "shorts_popular", "live_streams", "live_streams_past",
+            "liked_videos", "single_playlist", "multiple_playlists", "created_playlists", "featured_channels", "subscribed_channels", "community_posts",
+        };
+
+        private ViewerBrowseRow Row(ViewerSearchItem item)
+        {
+            if (item.Live is not { } stream) return new ViewerBrowseRow(_search.Display(item), () => OpenChannelItem(item), item);
+            var card = new LiveCardViewModel(stream, _localizer);
+            return new ViewerBrowseRow(card.Label, () => OpenLive(card), item, card);
+        }
+
         private void OpenChannelItem(ViewerSearchItem item)
         {
             if (item.Type == "post" && _route is Route.Channel)
-            {
-                if (!string.IsNullOrWhiteSpace(item.Title.For(_localizer.Language)))
-                    _navigator.Push(new Route.ChannelPost(item.Title));
-            }
+                _navigator.Push(new Route.ChannelPost(item.Title, item.ThumbnailUrl, item.PublishedAt));
             else _search.Open(item);
         }
 

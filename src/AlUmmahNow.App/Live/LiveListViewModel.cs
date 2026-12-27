@@ -56,11 +56,25 @@ namespace AlUmmahNow.App.Live
 
         public LiveCardViewModel(LiveStream stream, Localizer localizer)
         {
-            Stream = stream;
+            _stream = stream;
             _localizer = localizer;
         }
 
-        public LiveStream Stream { get; }
+        private LiveStream _stream;
+
+        /// <summary>A later read of the same stream takes its place, so its card stays where it is.</summary>
+        public LiveStream Stream
+        {
+            get => _stream;
+            internal set
+            {
+                var before = Stats;
+                _stream = value;
+                if (Stats != before) StatsChanged?.Invoke();
+            }
+        }
+
+        public event Action? StatsChanged;
         public string Id => Stream.Id;
         public string Title => Stream.Title;
         public string Channel => Stream.ChannelName;
@@ -68,11 +82,15 @@ namespace AlUmmahNow.App.Live
         public bool IsOnAir => Stream.Status == LiveStatus.Live;
         public IReadOnlyList<LiveBadge> Badges => LiveText.Badges(_localizer, IsOnAir, Stream.Kind, Stream.EventType);
 
-        /// <summary>How many are watching, or when it starts; empty when neither is known.</summary>
+        /// <summary>How many are watching, when it starts, or how long ago it was; empty when that is not known.</summary>
         public string Stats =>
-            IsOnAir ? (Stream.Viewers is { } v ? LiveText.Watching(_localizer, v) : "")
+            IsOnAir ? (Stream.Viewers is { } v && v > 0 ? LiveText.Watching(_localizer, v) : "")
+            : Stream.Status == LiveStatus.Ended ? ((Stream.EndedAt ?? Stream.StartedAt ?? Stream.ScheduledStart) is { } over ? _localizer.RelativeTime(over, Demo.DemoClock.Now) : "")
             : Stream.ScheduledStart is { } at ? _localizer.DateTime(at)
             : "";
+
+        /// <summary>The card in one line, for screen readers and for a list without pictures.</summary>
+        public string Label => _localizer.JoinWrapped(new[] { Title }.Concat(Badges.Select(b => b.Text)).Concat(new[] { Stats }).ToArray());
     }
 
     /// <summary>What is on air and what is coming: home's Live row, and the list with the event filter.</summary>

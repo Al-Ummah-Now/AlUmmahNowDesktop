@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -73,6 +74,26 @@ namespace AlUmmahNow.App.ViewModels
                 var shown = Channels.Select(Localized).ToList();
                 var active = ActiveChannel == null ? null : shown.FirstOrDefault(c => c.Id == ActiveChannel.Id);
                 return new[] { person }.Concat(IdentityMenu.Channels(shown, active, Text, _localizer.Separator)).ToList();
+            }
+        }
+
+        /// <summary>
+        /// The channels as places to go, as the website's account menu groups them: the ones the person owns, the main one
+        /// first, then the ones they have a role on. Nothing to do with who they act as. A group without channels is left out.
+        /// </summary>
+        public IReadOnlyList<(string HeadingKey, IReadOnlyList<IdentityRow> Rows)> ChannelGroups
+        {
+            get
+            {
+                if (!_auth.IsSignedIn || _auth.Subject != _subject) return Array.Empty<(string, IReadOnlyList<IdentityRow>)>();
+                var names = StringComparer.Create(CultureInfo.GetCultureInfo(_localizer.Language), ignoreCase: true);
+                var shown = Channels.Select(Localized).OrderBy(c => c.Role == ChannelRole.Owner ? (c.IsMain ? 0 : 1) : 2 + (int)c.Role).ThenBy(c => c.Name, names).ToList();
+                IReadOnlyList<IdentityRow> Rows(bool owned) => shown.Where(c => (c.Role == ChannelRole.Owner) == owned).Select(c =>
+                {
+                    var tag = owned ? "" : _localizer[ActingAs.RoleKey(c.Role)];
+                    return new IdentityRow(IdentityKind.Channel, c.Id, c.Name, tag, Initials.For(c.Name), c.AvatarUrl, false, false, _localizer.Join(c.Name, tag));
+                }).ToList();
+                return new[] { ("viewer.account.yourChannels", Rows(true)), ("viewer.account.managedChannels", Rows(false)) }.Where(g => g.Item2.Count > 0).ToList();
             }
         }
 

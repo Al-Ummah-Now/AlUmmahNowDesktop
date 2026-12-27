@@ -27,7 +27,26 @@ namespace AlUmmahNow.CoreBridge
         public string ChannelName { get; set; } = "";
         public string? ThumbnailUrl { get; set; }
         public DateTimeOffset? ScheduledStart { get; set; }
+        public DateTimeOffset? StartedAt { get; set; }
+        public DateTimeOffset? EndedAt { get; set; }
         public long? Viewers { get; set; }
+
+        /// <summary>It is over and can still be watched: a recording, or the video a premiere showed.</summary>
+        public bool HasRecording { get; set; }
+    }
+
+    public sealed class LiveStreamsPage
+    {
+        public LiveStreamsPage(IReadOnlyList<LiveStream> streams, string? next = null)
+        {
+            Streams = streams;
+            Next = next;
+        }
+
+        public IReadOnlyList<LiveStream> Streams { get; }
+
+        /// <summary>Asks for the page after this one; null on the last.</summary>
+        public string? Next { get; }
     }
 
     /// <summary><c>GET /api/live-streams/:id/state</c>. What an older server leaves out is off.</summary>
@@ -111,6 +130,9 @@ namespace AlUmmahNow.CoreBridge
     {
         Task<LiveFeatures> GetFeaturesAsync(CancellationToken cancellationToken = default);
         Task<IReadOnlyList<LiveStream>> ListAsync(LiveStatus status, LiveEventType? eventType = null, CancellationToken cancellationToken = default);
+
+        /// <summary>One channel's streams, as the signed-in person may see them: a private channel's are for its team.</summary>
+        Task<LiveStreamsPage> ChannelStreamsAsync(string channelId, LiveStatus status, string? cursor = null, CancellationToken cancellationToken = default);
         Task<LiveStream> GetStreamAsync(string id, CancellationToken cancellationToken = default);
         Task<LiveState> GetStateAsync(string id, CancellationToken cancellationToken = default);
 

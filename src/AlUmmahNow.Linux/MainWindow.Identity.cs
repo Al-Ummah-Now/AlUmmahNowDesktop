@@ -1,5 +1,6 @@
 using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Identity;
+using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.Updates.Views;
@@ -39,6 +40,20 @@ public sealed partial class MainWindow
         separator.SetMarginTop(6);
         separator.SetMarginBottom(6);
         menu.Append(separator);
+        // Places to go, not who to act as: no check mark, and an arrow that says they open
+        if (_search?.Browse != null)
+        {
+            foreach (var (heading, channels) in _identity.ChannelGroups)
+            {
+                menu.Append(MenuHeading(_localizer[heading]));
+                foreach (var row in channels) menu.Append(IdentityMenuRow(row, popover, row.AccessibleName, () => _navigator.Push(new Route.Channel(row.Id)), opens: true));
+                var line = Gtk.Separator.New(Gtk.Orientation.Horizontal);
+                line.SetMarginTop(6);
+                line.SetMarginBottom(6);
+                menu.Append(line);
+            }
+        }
+
         if (_identity.OtherAccounts is { Count: > 0 } others)
         {
             menu.Append(MenuHeading(_localizer[IdentityMenu.AccountsHeadingKey]));
@@ -47,7 +62,13 @@ public sealed partial class MainWindow
 
         if (_auth.CanAddAccount) menu.Append(MenuAction(_localizer["studio.shell.addAccount"], popover, () => _ = _auth.AddAccountAsync()));
         menu.Append(MenuAction(_identity.SignOutText, popover, _auth.SignOut));
-        popover.SetChild(menu);
+        // Many channels scroll inside the menu rather than run off the window
+        var list = Gtk.ScrolledWindow.New();
+        list.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
+        list.SetPropagateNaturalHeight(true);
+        list.SetMaxContentHeight(600);
+        list.SetChild(menu);
+        popover.SetChild(list);
 
         var button = Gtk.MenuButton.New();
         button.SetChild(ViewerAvatar(current.Initials ?? current.Name, current.AvatarUrl, 28));
@@ -56,7 +77,7 @@ public sealed partial class MainWindow
         button.SetPopover(popover);
         button.SetTooltipText(current.AccessibleName);
         AccessibleName.Set(button, _identity.CurrentName);
-        if (DemoHooks.Automation is "act-as-menu" or "accounts-menu") button.OnMap += (_, _) => button.Popup();
+        if (DemoHooks.Automation is "act-as-menu" or "accounts-menu" or "your-channels") button.OnMap += (_, _) => button.Popup();
         return button;
     }
 
@@ -91,7 +112,7 @@ public sealed partial class MainWindow
         return button;
     }
 
-    private Gtk.Widget IdentityMenuRow(IdentityRow row, Gtk.Popover popover, string accessibleName, Action choose)
+    private Gtk.Widget IdentityMenuRow(IdentityRow row, Gtk.Popover popover, string accessibleName, Action choose, bool opens = false)
     {
         var line = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
         line.Append(ViewerAvatar(row.Initials ?? row.Name, row.AvatarUrl, 32));
@@ -108,8 +129,9 @@ public sealed partial class MainWindow
         tag.AddCssClass("dim-label");
         tag.SetEllipsize(Pango.EllipsizeMode.End);
         tag.SetXalign(0);
-        text.Append(tag);
+        if (row.Tag.Length > 0) text.Append(tag);
         line.Append(text);
+        if (opens) line.Append(Gtk.Image.NewFromIconName("aun-pan-end-symbolic"));
         if (row.IsActive) line.Append(Gtk.Image.NewFromIconName("aun-object-select-symbolic"));
 
         var button = Gtk.Button.New();

@@ -31,6 +31,7 @@ public sealed partial class Shell
     public void SetHidden(bool hidden)
     {
         _isHidden = hidden;
+        if (_browsePage?.Live is { } live) live.IsHidden = hidden;
         if (LiveWatch != null) LiveWatch.IsHidden = hidden;
     }
 
@@ -125,14 +126,14 @@ public sealed partial class Shell
     private TextBlock SectionTitle(string key) =>
         new() { Text = _localizer[key], FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
 
-    private Grid LiveGrid(IReadOnlyList<LiveCardViewModel> cards)
+    private Grid LiveGrid(IReadOnlyList<LiveCardViewModel> cards, bool showsChannel = true)
     {
         var grid = new Grid { ColumnSpacing = 14 };
         for (var i = 0; i < RailColumns; i++)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             if (i >= cards.Count) continue;
-            var card = BuildLiveCard(cards[i]);
+            var card = BuildLiveCard(cards[i], showsChannel);
             Grid.SetColumn(card, i);
             grid.Children.Add(card);
         }
@@ -140,7 +141,8 @@ public sealed partial class Shell
         return grid;
     }
 
-    private FrameworkElement BuildLiveCard(LiveCardViewModel card)
+    /// <param name="showsChannel">Not on the channel's own page.</param>
+    private Button BuildLiveCard(LiveCardViewModel card, bool showsChannel = true)
     {
         var panel = new StackPanel { Spacing = 4 };
         var thumb = new Grid { Background = CardFill, CornerRadius = new CornerRadius(8), BorderBrush = SystemBrushes.Brush(Colors.Transparent, HighContrastRole.Text), BorderThickness = new Thickness(SystemBrushes.IsHighContrast ? 1 : 0) };
@@ -151,15 +153,22 @@ public sealed partial class Shell
         panel.Children.Add(thumb);
         panel.Children.Add(LiveTitle(card.Title));
         panel.Children.Add(Badges(card.Badges));
-        foreach (var text in new[] { card.Channel, card.Stats })
-        {
-            if (!string.IsNullOrEmpty(text)) panel.Children.Add(new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.7));
-        }
+        if (showsChannel && !string.IsNullOrEmpty(card.Channel)) panel.Children.Add(new TextBlock { Text = card.Channel, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.7));
+        var stats = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        panel.Children.Add(stats.Dim(0.7));
 
         var button = new Button { Content = panel, Padding = new Thickness(6), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
-        AutomationName(button, card.Title);
+        ShowStats();
+        card.StatsChanged += ShowStats;
         button.Click += (_, _) => LiveList.Open(card);
         return button;
+
+        void ShowStats()
+        {
+            stats.Text = card.Stats;
+            stats.Visibility = card.Stats.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AutomationName(button, card.Label);
+        }
     }
 
     /// <summary>

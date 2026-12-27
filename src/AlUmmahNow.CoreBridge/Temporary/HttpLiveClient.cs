@@ -75,6 +75,17 @@ namespace AlUmmahNow.CoreBridge.Temporary
             return data.EnumerateArray().Select(ParseStream).Where(s => s != null).Select(s => s!).ToList();
         }
 
+        public async Task<LiveStreamsPage> ChannelStreamsAsync(string channelId, LiveStatus status, string? cursor = null, CancellationToken cancellationToken = default)
+        {
+            var path = "/api/live-streams?channelId=" + Uri.EscapeDataString(channelId) + "&status=" + Wire(status) + "&limit=" + ListLimit.ToString(CultureInfo.InvariantCulture);
+            if (!string.IsNullOrEmpty(cursor)) path += "&cursor=" + Uri.EscapeDataString(cursor);
+            using var doc = await SendAsync(HttpMethod.Get, path, null, true, cancellationToken).ConfigureAwait(false);
+            var result = Result(doc);
+            if (!result.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array) throw new CatalogException("Unreadable live streams");
+            var next = Str(result, "cursor");
+            return new LiveStreamsPage(data.EnumerateArray().Select(ParseStream).Where(s => s != null).Select(s => s!).ToList(), string.IsNullOrEmpty(next) ? null : next);
+        }
+
         public async Task<LiveStream> GetStreamAsync(string id, CancellationToken cancellationToken = default)
         {
             using var doc = await SendAsync(HttpMethod.Get, Path(id), null, true, cancellationToken).ConfigureAwait(false);
@@ -164,7 +175,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
             {
                 using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 if (response.StatusCode == HttpStatusCode.Unauthorized && token != null) throw new AuthRequiredException("Unauthorized");
-                if (!response.IsSuccessStatusCode) throw new CatalogException("HTTP " + (int)response.StatusCode + " for " + request.RequestUri!.AbsolutePath, retryAfter: RetryAfter(response));
+                if (!response.IsSuccessStatusCode) throw new CatalogException("HTTP " + (int)response.StatusCode + " for " + request.RequestUri!.AbsolutePath, retryAfter: RetryAfter(response), isNotFound: response.StatusCode == HttpStatusCode.NotFound);
                 var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                 return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
             }
@@ -208,7 +219,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 ? r
                 : throw new CatalogException("Unreadable answer");
 
-        private static LiveStream? ParseStream(JsonElement e)
+        /// <summary>A stream as every list of them has it (a channel's sections too); null when this app does not know its status.</summary>
+        internal static LiveStream? ParseStream(JsonElement e)
         {
             if (Str(e, "id") is not { } id || Parse<LiveStatus>(Str(e, "status")) is not { } status) return null;
             var thumbnail = Str(e, "thumbnailUrl");
@@ -223,7 +235,10 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 ChannelName = Str(e, "channelName") ?? "",
                 ThumbnailUrl = string.IsNullOrWhiteSpace(thumbnail) ? null : thumbnail,
                 ScheduledStart = Date(e, "scheduledStartTime"),
+                StartedAt = Date(e, "actualStartTime"),
+                EndedAt = Date(e, "actualEndTime"),
                 Viewers = (long?)Num(e, "currentViewers"),
+                HasRecording = !string.IsNullOrWhiteSpace(Str(e, "vodUrl")) || !string.IsNullOrWhiteSpace(Str(e, "premiereVideoId")),
             };
         }
 

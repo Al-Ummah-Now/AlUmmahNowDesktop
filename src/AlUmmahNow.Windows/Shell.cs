@@ -254,8 +254,7 @@ public sealed partial class Shell
                 content = BuildSettings();
                 break;
             case Route.ChannelPost post:
-                content = new ScrollViewer { Content = new TextBlock { Text = post.Content.For(_localizer.Language),
-                    Margin = new Thickness(24), TextWrapping = TextWrapping.Wrap } };
+                content = BuildChannelPost(post);
                 break;
             case Route.Collection when _auth.IsSignedIn && _search?.Collections != null && _browseNavigation != null:
             case Route.Playlist or Route.Shorts when _search?.Collections != null && _browseNavigation != null:

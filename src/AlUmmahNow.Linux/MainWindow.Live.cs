@@ -112,20 +112,21 @@ public sealed partial class MainWindow
         return title;
     }
 
-    private Gtk.Widget LiveGrid(IReadOnlyList<LiveCardViewModel> cards)
+    private Gtk.Widget LiveGrid(IReadOnlyList<LiveCardViewModel> cards, bool showsChannel = true)
     {
         var grid = Gtk.Grid.New();
         grid.SetColumnHomogeneous(true);
         grid.SetColumnSpacing(14);
         for (var i = 0; i < RailColumns; i++)
         {
-            grid.Attach(i < cards.Count ? BuildLiveCard(cards[i]) : Gtk.Box.New(Gtk.Orientation.Vertical, 0), i, 0, 1, 1);
+            grid.Attach(i < cards.Count ? BuildLiveCard(cards[i], showsChannel) : Gtk.Box.New(Gtk.Orientation.Vertical, 0), i, 0, 1, 1);
         }
 
         return grid;
     }
 
-    private Gtk.Widget BuildLiveCard(LiveCardViewModel card)
+    /// <param name="showsChannel">Not on the channel's own page.</param>
+    private Gtk.Widget BuildLiveCard(LiveCardViewModel card, bool showsChannel = true)
     {
         var box = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         box.SetSizeRequest(200, -1);
@@ -154,10 +155,12 @@ public sealed partial class MainWindow
 
         box.Append(LiveTitle(card.Title, thumb));
         box.Append(Badges(card.Badges));
-        foreach (var text in new[] { card.Channel, card.Stats })
+        Gtk.Label? stats = null;
+        foreach (var text in new[] { showsChannel ? card.Channel : "", null })
         {
-            if (string.IsNullOrEmpty(text)) continue;
-            var meta = Gtk.Label.New(text);
+            if (text?.Length == 0) continue;
+            var meta = Gtk.Label.New(text ?? card.Stats);
+            if (text == null) stats = meta;
             meta.SetHalign(Gtk.Align.Start);
             meta.SetEllipsize(Pango.EllipsizeMode.End);
             meta.SetMaxWidthChars(36);
@@ -170,7 +173,16 @@ public sealed partial class MainWindow
         button.AddCssClass("flat");
         button.SetChild(box);
         button.OnClicked += (_, _) => _liveList.Open(card);
+        ShowStats();
+        card.StatsChanged += ShowStats;
         return button;
+
+        void ShowStats()
+        {
+            stats!.SetText(card.Stats);
+            stats.SetVisible(card.Stats.Length > 0);
+            AccessibleName.Set(button, card.Label);
+        }
     }
 
     /// <summary>

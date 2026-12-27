@@ -23,8 +23,28 @@ namespace AlUmmahNow.App.Demo
         private readonly string? _avatar;
         private readonly List<string> _comments;
 
-        public DemoViewerSearchClient(string? folder, string? language)
+        private readonly IReadOnlyList<ViewerChannelSection> _live;
+
+        /// <param name="liveSections">The channel's Home has live streams, past ones and posts of its own.</param>
+        public DemoViewerSearchClient(string? folder, string? language, bool liveSections = false)
         {
+            var streams = new DemoLiveClient(null, language ?? "en", off: true, thumbnails: folder);
+            ViewerSearchItem Live(string id)
+            {
+                var stream = streams.ChannelStream(id);
+                return new ViewerSearchItem("live", id, new LocalizedText(stream.Title), stream.ChannelName, ThumbnailUrl: stream.ThumbnailUrl, Live: stream);
+            }
+
+            ViewerChannelSection Section(string kind, params ViewerSearchItem[] items) => new(new LocalizedText(""), items, kind);
+            _live = !liveSections ? Array.Empty<ViewerChannelSection>() : new[]
+            {
+                Section("live_streams", Live(DemoLiveClient.LiveId), Live(DemoLiveClient.PremiereId), Live(DemoLiveClient.SoonId)),
+                Section("community_posts",
+                    Item("post", "demo-post", "Part two starts after Isha on Friday. Which surah should we read next?", "يبدأ الجزء الثاني بعد العشاء يوم الجمعة. أي سورة نقرأ بعدها؟") with
+                        { ThumbnailUrl = new DemoCatalogClient(folder, language ?? "en").ReviewVideos[9].ThumbnailUrl, PublishedAt = DemoClock.Now.AddDays(-1) },
+                    Item("post", "demo-post-2", "Thank you to everyone who joined us this week.", "شكرًا لكل من انضم إلينا هذا الأسبوع.") with { PublishedAt = DemoClock.Now.AddDays(-4) }),
+                Section("live_streams_past", Live(DemoLiveClient.RecordingId), Live(DemoLiveClient.PremiereEndedId)),
+            };
             _comments = language == "ar"
                 ? new List<string> { "جزاكم الله خيرًا على هذا التذكير.", "صوت جميل وتدبّر عميق.", "متى الجزء الثاني؟" }
                 : new List<string> { "JazakAllahu khayran for this reminder.", "Beautiful voice and deep reflection.", "When is part two coming out?" };
@@ -86,7 +106,7 @@ namespace AlUmmahNow.App.Demo
             Task.FromResult(new ViewerChannel(_channels.FirstOrDefault(channel => channel.Id == id) ?? _channels[0],
                 Item("description", "", "Quran recitation, reflections, and conversations with the community.",
                     "تلاوات قرآنية وتأملات وحوارات مع المجتمع.").Title,
-                new[] { "home", "videos", "shorts", "playlists", "about" }
+                new[] { "home", "videos", "shorts", "live", "playlists", "about" }
                     .Select(key => new ViewerChannelTab(key, new LocalizedText(""))).ToArray(),
                 "home", _banner));
 
@@ -111,10 +131,7 @@ namespace AlUmmahNow.App.Demo
             Task.FromResult(new ViewerChannelAbout(_channels[0].Title, null, null, 1200, Array.Empty<(string, Uri)>()));
 
         public Task<IReadOnlyList<ViewerChannelSection>> ChannelHomeAsync(string id, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ViewerChannelSection>>(new[]
-            {
-                new ViewerChannelSection(_playlist.Title, _videos.Take(8).ToArray())
-            });
+            Task.FromResult<IReadOnlyList<ViewerChannelSection>>(_live.Append(new ViewerChannelSection(_playlist.Title, _videos.Take(8).ToArray())).ToArray());
 
         /// <summary>The channel the review account is subscribed to from the start.</summary>
         public const string SubscribedChannelId = "demo-channel-1";

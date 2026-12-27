@@ -10,7 +10,7 @@ namespace AlUmmahNow.CoreBridge
 
     public sealed record ViewerSearchItem(string Type, string? Id, LocalizedText Title, string? Subtitle,
         bool IsShort = false, long? Views = null, string? ThumbnailUrl = null, double ResumeSeconds = 0, double? Duration = null,
-        DateTimeOffset? PublishedAt = null, string? AvatarUrl = null, long? Count = null, LocalizedText? Attribution = null);
+        DateTimeOffset? PublishedAt = null, string? AvatarUrl = null, long? Count = null, LocalizedText? Attribution = null, LiveStream? Live = null);
 
     public sealed record ViewerSearchPage(IReadOnlyList<ViewerSearchItem> Items, string? NextCursor);
 
@@ -32,7 +32,8 @@ namespace AlUmmahNow.CoreBridge
 
     public enum ViewerCollection { History, Liked, WatchLater }
     public sealed record ViewerPlaylistPage(LocalizedText Title, ViewerSearchPage Page);
-    public sealed record ViewerChannelSection(LocalizedText Title, IReadOnlyList<ViewerSearchItem> Items);
+    /// <param name="Kind">What the section is, for the words above it when the channel gave it no title of its own.</param>
+    public sealed record ViewerChannelSection(LocalizedText Title, IReadOnlyList<ViewerSearchItem> Items, string? Kind = null);
 
     public sealed record ViewerChannelAbout(LocalizedText Description, string? Location, string? Joined,
         long? Views, IReadOnlyList<(string Title, Uri Url)> Links);
