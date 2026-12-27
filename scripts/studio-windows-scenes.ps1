@@ -118,6 +118,11 @@ foreach ($area in "1093x576","911x480","1152x682","960x568","") { foreach ($lang
 } }
 $env:AUN_WORK_AREA = ""
 $env:AUN_DEMO_FEATURES_DELAY = ""
+# The header at every width from the smallest window (a 1280 px display at 200%: 640) up: the search box covered the end of
+# the app's name (#265). The app measures where each part is; none may lie over another or be cut.
+$env:AUN_WORK_AREA = "640x480"
+foreach ($lang in "en","ar") { Invoke-StudioScene $exe $lang dashboard shell "header-$lang" $out "" header-sweep }
+$env:AUN_WORK_AREA = ""
 # Studio screens (E19): live control room, captions, reports, comments, playlists, Social, Site, brand kit and pre-encode in both languages, dark and light.
 foreach ($theme in "dark","light") {
   $env:AUN_THEME = $theme

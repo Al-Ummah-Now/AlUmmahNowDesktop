@@ -49,7 +49,11 @@ internal sealed class StudioWindow
         Grid.SetColumn(button, 2);
         _headerRow.Children.Add(button);
         button.SizeChanged += (_, _) => UpdatePassthrough();
-        notifications.Changed += UpdatePassthrough;
+        notifications.Changed += () =>
+        {
+            SizeSearch();
+            UpdatePassthrough();
+        };
     }
 
     private NotificationsView? _notifications;
@@ -81,6 +85,7 @@ internal sealed class StudioWindow
     // Back and Forward beside the app's name (owner 2026-12-07); they follow StudioPages.History.
     private Button _back = null!;
     private Button _forward = null!;
+    private TextBlock _name = null!;
     private readonly StackPanel _app = new() { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _history = new() { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
     private readonly List<ListViewItem> _order = new();
@@ -341,9 +346,10 @@ internal sealed class StudioWindow
     {
         _titleBar.Children.Add(LanternGlass.NightBand(_header));
         var row = _headerRow;
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // The app's name with Back and Forward and the bell take their own width; the search has the room between them
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         // Room for the caption buttons (138 px at 100 %), on whichever side Windows draws them.
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(146) });
         var app = _app;
@@ -353,7 +359,7 @@ internal sealed class StudioWindow
         Ui.LoadBitmap(bitmap, StudioTheme.AppIcon, "load title bar icon");
         icon.Source = bitmap;
         app.Children.Add(icon);
-        app.Children.Add(new TextBlock { Text = _l["studio.name"], Foreground = LanternGlass.Brush(LanternGlass.C(_header.Text), HighContrastRole.Text), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
+        app.Children.Add(_name = new TextBlock { Text = _l["studio.name"], Foreground = LanternGlass.Brush(LanternGlass.C(_header.Text), HighContrastRole.Text), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
         var history = _history;
         _back = HistoryButton("\uE72B", _l["studio.nav.back"], _l["studio.nav.back.tip"], "NavBackButton", "Alt+Left", () => GoBack());
         _forward = HistoryButton("\uE72A", _l["studio.nav.forward"], _l["studio.nav.forward.tip"], "NavForwardButton", "Alt+Right", () => GoForward());
@@ -513,6 +519,8 @@ internal sealed class StudioWindow
         {
             Height = FawaneesHeader.SearchHeight,
             Width = FawaneesHeader.SearchMaxWidth,
+            // SizeSearch places it
+            HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             // --r-pill (999px) on a 40 px field: half the height rounds the ends fully.
             CornerRadius = new CornerRadius(Math.Min(h.SearchRadius, FawaneesHeader.SearchHeight / 2)),
@@ -536,8 +544,15 @@ internal sealed class StudioWindow
 
     private void UpdatePassthrough()
     {
-        if (_titleBar.XamlRoot is not { } root) return;
+        if (_titleBar.XamlRoot == null) return;
+        InputNonClientPointerSource.GetForWindowId(Window.AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, PassthroughRects().ToArray());
+    }
+
+    /// <summary>Where the header's controls are, in client pixels: these take clicks, the rest of the band drags the window.</summary>
+    private List<global::Windows.Graphics.RectInt32> PassthroughRects()
+    {
         var rects = new List<global::Windows.Graphics.RectInt32>();
+        if (_titleBar.XamlRoot is not { } root) return rects;
         // Only what is shown takes clicks: on the sign-in screen the search, Back and Forward are hidden and the band drags.
         var shown = _search.Visibility == Visibility.Visible ? new FrameworkElement[] { _search, _back, _forward } : Array.Empty<FrameworkElement>();
         if (_notifications?.Button is { Visibility: Visibility.Visible } bell) shown = shown.Append(bell).ToArray();
@@ -554,7 +569,7 @@ internal sealed class StudioWindow
             rects.Add(new global::Windows.Graphics.RectInt32((int)Math.Round(x * s), (int)Math.Round(bounds.Y * s), (int)Math.Round(bounds.Width * s), (int)Math.Round(bounds.Height * s)));
         }
 
-        InputNonClientPointerSource.GetForWindowId(Window.AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
+        return rects;
     }
 
     private void SetRail(bool rail)
@@ -567,21 +582,44 @@ internal sealed class StudioWindow
     }
 
     /// <summary>
-    /// The search box stands in the middle and gives way in a narrow window, so Back and Forward beside the app's name are
-    /// always both whole: a cut column hid one of them, or both.
+    /// Gives the header's parts their room (<see cref="HeaderFit"/>). The search's column begins where the name and Back and
+    /// Forward end, so it can't lie over them whatever its width.
     /// </summary>
     private void SizeSearch()
     {
-        var width = _rail ? FawaneesHeader.SearchNarrowWidth : FawaneesHeader.SearchMaxWidth;
-        // A row of a horizontal panel measures its children at their own width, also when the panel itself is cut
-        var lead = _app.Children.Sum(c => c.DesiredSize.Width) + _app.Spacing * Math.Max(0, _app.Children.Count - 1);
-        if (_titleBar.ActualWidth > 0 && lead > 0)
+        if (_titleBar.ActualWidth <= 0) return;
+        // The name's whole width, also while it is away
+        if (_name.Visibility == Visibility.Collapsed)
         {
-            var room = _titleBar.ActualWidth - _headerRow.Padding.Left - _headerRow.ColumnDefinitions[^1].Width.Value - 2 * (lead + 12);
-            width = Math.Clamp(room, FawaneesHeader.SearchMinWidth, width);
+            _name.Visibility = Visibility.Visible;
+            _name.Measure(new global::Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         }
 
-        if (_search.Width != width) _search.Width = width;
+        // Signed out there is no search to make room for
+        if (_search.Visibility == Visibility.Collapsed) return;
+        // A row of a horizontal panel measures its children at their own width, also when the panel itself is cut
+        var lead = _app.Children.Where(c => c != _name && c.Visibility == Visibility.Visible).Select(c => c.DesiredSize.Width).ToList();
+        if (lead.Sum() <= 0) return;
+        var fit = HeaderFit.For(
+            _titleBar.ActualWidth - _headerRow.Padding.Left - _headerRow.ColumnDefinitions[^1].Width.Value,
+            lead.Sum() + (_app.Spacing * (lead.Count - 1)),
+            _name.DesiredSize.Width + _app.Spacing,
+            _notifications?.Button is { Visibility: Visibility.Visible } bell ? bell.Width + bell.Margin.Left + bell.Margin.Right : 0,
+            _rail ? FawaneesHeader.SearchNarrowWidth : FawaneesHeader.SearchMaxWidth);
+        _name.Visibility = fit.ShowName ? Visibility.Visible : Visibility.Collapsed;
+        var margin = new Thickness(fit.SearchOffset, 0, 0, 0);
+        if (_search.Width == fit.SearchWidth && _search.Margin == margin) return;
+        _search.Width = fit.SearchWidth;
+        _search.Margin = margin;
+        // A search that only moved has no SizeChanged, and its click region must follow it once it is laid out
+        _titleBar.LayoutUpdated -= PassthroughOnceLaidOut;
+        _titleBar.LayoutUpdated += PassthroughOnceLaidOut;
+    }
+
+    private void PassthroughOnceLaidOut(object? sender, object e)
+    {
+        _titleBar.LayoutUpdated -= PassthroughOnceLaidOut;
+        UpdatePassthrough();
     }
 
     public void AddPage(string name, string title, Symbol icon, FrameworkElement page)
@@ -697,6 +735,101 @@ internal sealed class StudioWindow
         }
 
         SidebarProblem = string.Join("; ", problems);
+    }
+
+    /// <summary>CI: what <see cref="CheckHeaderAsync"/> found wrong with the header, "" when nothing, null before it ran.</summary>
+    public string? HeaderProblem { get; private set; }
+
+    /// <summary>CI: where the header's parts were at each width <see cref="CheckHeaderAsync"/> looked at.</summary>
+    public string HeaderBounds { get; private set; } = "";
+
+    /// <summary>The window widths the header is checked at: a 1280 px display at 200 % (640) up to a wide window, and back up after the narrowest.</summary>
+    private static readonly int[] HeaderWidths = { 1600, 1440, 1280, 1200, 1199, 1100, 1024, 960, 911, 853, 800, 768, 720, 683, 640, 768, 911, 1024, 1440 };
+
+    /// <summary>
+    /// CI: the header's parts, as laid out, never lie over one another or under the caption buttons, the texts are whole,
+    /// and each control takes clicks where it is drawn (#265: the search box covered the end of the app's name). At the
+    /// window's own width, or with <paramref name="sweep"/> at every width of <see cref="HeaderWidths"/>.
+    /// </summary>
+    public async Task CheckHeaderAsync(bool sweep)
+    {
+        for (var i = 0; i < 50 && (_studioPages?.IsVisible(StudioPages.Uploads) != true || !NotificationsVisible); i++) await Task.Delay(100);
+        await Task.Delay(300);
+        var problems = new List<string>();
+        var bounds = new List<string>();
+        var size = Window.AppWindow.Size;
+        var scale = _titleBar.XamlRoot.RasterizationScale;
+        foreach (var width in sweep ? HeaderWidths : new[] { (int)Math.Round(size.Width / scale) })
+        {
+            if (sweep)
+            {
+                Window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32((int)Math.Round(width * scale), size.Height));
+                await Task.Delay(150);
+                // Windows holds a window to its minimum size: that width was not looked at
+                if (Math.Abs(Window.AppWindow.Size.Width - width * scale) > 1) problems.Add($"{width}: the window is {Px(Window.AppWindow.Size.Width / scale)}");
+            }
+
+            var (wrong, where) = LookAtHeader();
+            problems.AddRange(wrong.Select(w => $"{width}: {w}"));
+            bounds.Add($"{width}[{where}]");
+        }
+
+        if (sweep)
+        {
+            Window.AppWindow.Resize(size);
+            await Task.Delay(150);
+        }
+
+        HeaderBounds = string.Join(" ", bounds);
+        HeaderProblem = string.Join("; ", problems);
+    }
+
+    private static int Px(double x) => (int)Math.Round(x);
+
+    private (List<string> Wrong, string Where) LookAtHeader()
+    {
+        var wrong = new List<string>();
+        var parts = new List<(string Name, FrameworkElement Element)> { ("name", _name), ("back", _back), ("forward", _forward), ("search", _search) };
+        if (_notifications?.Button is { } bell) parts.Add(("bell", bell));
+        // From the reading direction's start, in both languages
+        var laid = parts.Where(p => p.Element is { Visibility: Visibility.Visible, ActualWidth: > 0 })
+            .Select(p => (p.Name, Rect: p.Element.TransformToVisual(_titleBar).TransformBounds(new global::Windows.Foundation.Rect(0, 0, p.Element.ActualWidth, p.Element.ActualHeight))))
+            .OrderBy(p => p.Rect.Left).ToList();
+        var bar = Window.AppWindow.TitleBar;
+        var captions = _titleBar.ActualWidth - Math.Max(bar.LeftInset, bar.RightInset) / _titleBar.XamlRoot.RasterizationScale;
+        foreach (var needed in new[] { "back", "forward", "search", "bell" })
+        {
+            if (!laid.Any(p => p.Name == needed)) wrong.Add(needed + " is not there");
+        }
+
+        for (var i = 0; i < laid.Count; i++)
+        {
+            if (laid[i].Rect.Left < -0.5) wrong.Add($"{laid[i].Name} starts outside the window");
+            if (laid[i].Rect.Right > captions + 0.5) wrong.Add($"{laid[i].Name} is under the caption buttons ({Px(laid[i].Rect.Right)} > {Px(captions)})");
+            for (var j = i + 1; j < laid.Count; j++)
+            {
+                if (laid[j].Rect.Left < laid[i].Rect.Right - 0.5) wrong.Add($"{laid[j].Name} covers {laid[i].Name} ({Px(laid[j].Rect.Left)} < {Px(laid[i].Rect.Right)})");
+            }
+        }
+
+        // Whole texts: the app's name when it is shown, and the search's own words
+        static double Width(string text, double fontSize)
+        {
+            var whole = new TextBlock { Text = text, FontSize = fontSize };
+            whole.Measure(new global::Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            return whole.DesiredSize.Width;
+        }
+
+        if (_name.Visibility == Visibility.Visible && _name.ActualWidth < Width(_name.Text, _name.FontSize) - 1) wrong.Add("name is cut");
+        if (_searchText is { } text && text.ActualWidth - text.Padding.Left - text.Padding.Right < Width(text.PlaceholderText, text.FontSize) - 1) wrong.Add("the search's words are cut");
+        // Windows sends clicks to the controls only in these regions: they follow the controls, also when one only moves
+        var regions = InputNonClientPointerSource.GetForWindowId(Window.AppWindow.Id).GetRegionRects(NonClientRegionKind.Passthrough);
+        foreach (var r in PassthroughRects())
+        {
+            if (!regions.Any(g => Math.Abs(g.X - r.X) <= 1 && Math.Abs(g.Width - r.Width) <= 1)) wrong.Add($"no clicks at {r.X}-{r.X + r.Width}");
+        }
+
+        return (wrong, string.Join(",", laid.Select(p => $"{p.Name}={Px(p.Rect.Left)}-{Px(p.Rect.Right)}")) + $",captions={Px(captions)}");
     }
 
     /// <summary>Signs an account out after the in-app confirmation (Settings).</summary>
