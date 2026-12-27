@@ -222,6 +222,21 @@ public class NotificationsSharingEventsTests
         Assert.True(qh.ContainsMinute(745));
     }
 
+    /// <summary>The rows exactly as api-videos sends them: a read one stays read, and times are ISO text.</summary>
+    [Fact]
+    public async Task Notification_list_reads_the_servers_rows()
+    {
+        using var http = new HttpClient(new StatusStubHandler(_ => (HttpStatusCode.OK,
+            """{"success":true,"result":{"items":[{"id":"n1","category":"uploads","notificationType":"upload","notificationKey":"uploadReady","params":{"videoTitle":"Tafsir"},"actionUrl":"/studio/video/v1/edit","entityId":"v1","isRead":false,"createdAt":"2026-12-27T06:30:00.250Z"},{"id":"n2","category":"account","notificationType":"system","notificationKey":"tierRequestApproved","params":{},"actionUrl":null,"entityId":null,"isRead":true,"createdAt":"2026-12-26T06:30:00.000Z"}],"nextCursor":null,"unreadCount":1,"unseenCount":1,"menuOpen":"seen"}}""")));
+        var client = new HttpNotificationsClient(http, new Uri("https://api.test"), _ => Task.FromResult<string?>("tok"));
+
+        var page = await client.ListAsync();
+
+        Assert.Equal(new[] { true, false }, page.Items.Select(i => i.IsUnread));
+        Assert.Equal(new[] { 1798353000250L, 1798266600000L }, page.Items.Select(i => i.CreatedAtMs));
+        Assert.Equal("Tafsir", page.Items[0].Title);
+    }
+
     [Fact]
     public async Task Notifications_and_events_view_models_and_http_clients_work_end_to_end()
     {
@@ -229,11 +244,11 @@ public class NotificationsSharingEventsTests
         {
             // 1) OpenInboxAsync when quietHours switch is OFF -> skips GetQuietHoursAsync
             """{"version":1,"features":{"quietHours":false}}""",
-            """{"result":{"items":[{"id":"n1","category":"subscribers","notificationType":"subscription","notificationKey":"newSubscriber","params":{},"readAt":null,"createdAt":1795450000000},{"id":"n2","category":"account","notificationType":"system","notificationKey":"tierRequestApproved","params":{"tier_en":"Creator","tier_ar":"صانع محتوى"},"readAt":null,"createdAt":1795450001000}],"unreadCount":2,"unseenCount":2,"menuOpen":"seen"}}""",
+            """{"result":{"items":[{"id":"n1","category":"subscribers","notificationType":"subscription","notificationKey":"newSubscriber","params":{},"isRead":false,"createdAt":"2026-11-23T16:06:40.000Z"},{"id":"n2","category":"account","notificationType":"system","notificationKey":"tierRequestApproved","params":{"tier_en":"Creator","tier_ar":"صانع محتوى"},"isRead":false,"createdAt":"2026-11-23T16:06:41.000Z"}],"unreadCount":2,"unseenCount":2,"menuOpen":"seen"}}""",
             """{"result":{"unreadCount":2,"unseenCount":0,"menuOpen":"seen"}}""",
             // 2) OpenInboxAsync when quietHours switch is ON -> fetches quietHours; prayerWindows starts empty so IsPrayerQuietVisible is false
             """{"version":1,"features":{"quietHours":true}}""",
-            """{"result":{"items":[{"id":"n3","category":"live","notificationType":"stream","notificationKey":"liveStarted","params":{"channelName":"المنار","videoTitle":"الحلقة الأسبوعية"},"readAt":null,"createdAt":1795450002000}],"unreadCount":1,"unseenCount":1,"menuOpen":"seen"}}""",
+            """{"result":{"items":[{"id":"n3","category":"live","notificationType":"stream","notificationKey":"liveStarted","params":{"channelName":"المنار","videoTitle":"الحلقة الأسبوعية"},"isRead":false,"createdAt":"2026-11-23T16:06:42.000Z"}],"unreadCount":1,"unseenCount":1,"menuOpen":"seen"}}""",
             """{"result":{"unreadCount":1,"unseenCount":0,"menuOpen":"seen"}}""",
             """{"result":{"quietHours":{"enabled":true,"timezone":"Asia/Riyadh","startMinute":1320,"endMinute":360,"prayerQuietEnabled":false,"prayerWindows":[]}}}""",
             // 3) SyncPrayerWindowsAsync -> supplies local windows so IsPrayerQuietVisible turns true, then SetPrayerQuietAsync(true)
@@ -320,7 +335,7 @@ public class NotificationsSharingEventsTests
             {
                 // 1) OpenInboxAsync: features call fails with 503, but inbox list + markSeen still succeed
                 1 => (HttpStatusCode.ServiceUnavailable, """{"error":{"code":"service_unavailable"}}"""),
-                2 => (HttpStatusCode.OK, """{"result":{"items":[{"id":"n1","category":"subscribers","notificationType":"subscription","notificationKey":"newSubscriber","params":{},"readAt":null,"createdAt":1795450000000}],"unreadCount":1,"unseenCount":1,"menuOpen":"seen"}}"""),
+                2 => (HttpStatusCode.OK, """{"result":{"items":[{"id":"n1","category":"subscribers","notificationType":"subscription","notificationKey":"newSubscriber","params":{},"isRead":false,"createdAt":"2026-11-23T16:06:40.000Z"}],"unreadCount":1,"unseenCount":1,"menuOpen":"seen"}}"""),
                 3 => (HttpStatusCode.OK, """{"result":{"unreadCount":1,"unseenCount":0,"menuOpen":"seen"}}"""),
                 // 2) OpenInboxAsync with quietHours ON, followed by failed SetDailyQuietAsync(false) -> rolls back to true
                 4 => (HttpStatusCode.OK, """{"version":1,"features":{"quietHours":true}}"""),
