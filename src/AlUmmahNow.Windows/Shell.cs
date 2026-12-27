@@ -297,7 +297,7 @@ public sealed partial class Shell
         _watchRoute = route;
         _watchSubject = _auth.Subject;
         _historyRecorder = _auth.Subject is { } subject && _search?.Collections is { } collections ? new ViewerHistoryRecorder(collections, subject) : null;
-        var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer);
+        var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer) { AddsVowelMarks = _settings.CaptionVowelMarks };
         vm.Pip.StaysAtEnd = route is Route.PlaybackQueue queue && (queue.IsShorts || _search?.CanAdvance(queue) == true);
         if (staysSmall) vm.Pip.Continue();
         _page.After(() =>
@@ -733,7 +733,7 @@ public sealed partial class Shell
 
         void SyncSurface(object? s, PropertyChangedEventArgs e)
         {
-            caption.Text = vm.Caption;
+            if (e.PropertyName is null or nameof(WatchViewModel.CaptionParts)) ShowCaption(caption, vm.Caption, vm.CaptionParts);
             if (e.PropertyName is null or nameof(WatchViewModel.CaptionCredit))
             {
                 var attribution = vm.CaptionCredit;
@@ -875,6 +875,7 @@ public sealed partial class Shell
         var tracks = vm.SubtitleTracks.ToList();
         options.Children.Add(Selector("player.subtitles", new[] { _localizer["player.subtitles.off"] }.Concat(tracks.Select(t => t.Label)).ToList(),
             vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1, i => CrashLog.Observe(vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1]), "select subtitles")));
+        if (vm.HasArabicSubtitles) options.Children.Add(CaptionFontButton(vm));
         options.Children.Add(PipButton(vm));
         var pageDirection = _localizer.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         foreach (var menu in options.Children.OfType<ComboBox>()) menu.FlowDirection = pageDirection;

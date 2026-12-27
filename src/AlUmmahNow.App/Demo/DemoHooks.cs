@@ -22,6 +22,12 @@ namespace AlUmmahNow.App.Demo
 
         public static bool Demo => V("AUN_DEMO") == "1";
         public static string Automation => V("AUN_AUTOMATION") ?? "";
+
+        /// <summary>
+        /// The subtitle font's scenes (<c>caption-…</c>): an Arabic line on two rows in either font, a verse, and English,
+        /// with the vowel marks font chosen in all but <c>caption-usual</c> and <c>caption-font-menu</c>.
+        /// </summary>
+        public static bool IsCaptionScene => Automation.StartsWith("caption-", StringComparison.Ordinal);
         public static string Tab => V("AUN_TAB") ?? "dashboard";
         public static string Scene => V("AUN_SCENE") ?? "";
         public static int ExitAfter => int.TryParse(V("AUN_EXIT_AFTER"), out var s) ? s : 0;
@@ -153,6 +159,7 @@ namespace AlUmmahNow.App.Demo
 #else
         public static bool Demo => false;
         public static string Automation => "";
+        public static bool IsCaptionScene => false;
         public static string Tab => "dashboard";
         public static string Scene => "";
         public static int ExitAfter => 0;

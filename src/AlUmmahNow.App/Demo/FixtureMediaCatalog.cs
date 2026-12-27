@@ -25,6 +25,13 @@ namespace AlUmmahNow.App.Demo
         /// <summary><see cref="VideoId"/> as the next part, after the Short in the picture-in-picture trial's queue.</summary>
         public const string NextId = "fixture-next";
 
+        private static string CaptionText(string scene) => scene switch
+        {
+            "caption-verse" => "قال الله تعالى:\n﴿إِنَّ مَعَ ٱلْعُسْرِ يُسْرًۭا﴾ (الشرح ٦)",
+            "caption-english" => "Welcome to this video.\nWe start together from the beginning of the chapter.",
+            _ => "أهلا بكم في هذا المرئي، ونبدأ معا من أول سورة الكهف\nإن شاء الله تعالى",
+        };
+
         private readonly ICatalogClient _inner;
         private readonly string _video;
         private readonly string _short;
@@ -70,12 +77,19 @@ namespace AlUmmahNow.App.Demo
                 : _inner.GetVideoAsync(id, cancellationToken);
 
         public Task<IReadOnlyList<SubtitleTrack>> GetSubtitleTracksAsync(string videoId, CancellationToken cancellationToken = default) =>
-            videoId is VideoId or ShortId or NoLogoId or NextId
+            DemoHooks.IsCaptionScene
+                ? Task.FromResult<IReadOnlyList<SubtitleTrack>>(new[]
+                {
+                    DemoHooks.Automation == "caption-english" ? new SubtitleTrack("en", "English", _captions, true) : new SubtitleTrack("ar", "العربية", _arabicCaptions, true),
+                })
+                : videoId is VideoId or ShortId or NoLogoId or NextId
                 ? Task.FromResult<IReadOnlyList<SubtitleTrack>>(new[] { new SubtitleTrack("en", "English", _captions, true), new SubtitleTrack("ar", "العربية", _arabicCaptions, false) })
                 : _inner.GetSubtitleTracksAsync(videoId, cancellationToken);
 
         public Task<string> GetTextAsync(string url, CancellationToken cancellationToken = default)
         {
+            if (DemoHooks.IsCaptionScene && (url == _captions || url == _arabicCaptions))
+                return Task.FromResult("WEBVTT\n\n00:00:00.000 --> 00:00:40.000\n" + CaptionText(DemoHooks.Automation));
             if (url == _captions || url == _arabicCaptions) return Task.FromResult(File.ReadAllText(new Uri(url).LocalPath));
             // The fixture is a plain MP4, not an HLS master: no renditions to list (Auto only).
             if (url == _video || url == _short) return Task.FromException<string>(new CatalogException("fixture video has no renditions"));

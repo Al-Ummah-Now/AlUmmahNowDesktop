@@ -8,16 +8,20 @@ namespace AlUmmahNow.App.Media
 {
     public sealed class Cue
     {
-        public Cue(double start, double end, string text)
+        public Cue(double start, double end, string text, IReadOnlyList<TextRun>? vowelMarkRuns = null)
         {
             Start = start;
             End = end;
             Text = text;
+            VowelMarkRuns = vowelMarkRuns ?? Array.Empty<TextRun>();
         }
 
         public double Start { get; }
         public double End { get; }
         public string Text { get; }
+
+        /// <summary>The parts the vowel marks font may draw (<see cref="CaptionVowelMarks"/>); none until they are looked for.</summary>
+        public IReadOnlyList<TextRun> VowelMarkRuns { get; }
     }
 
     public static class WebVtt
