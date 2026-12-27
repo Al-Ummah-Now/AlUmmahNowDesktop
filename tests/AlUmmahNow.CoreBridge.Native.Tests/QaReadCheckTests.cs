@@ -51,10 +51,21 @@ public sealed partial class QaReadCheckTests
         using var viewer = await QaAccount.SignInAsync(AppBrand.Current.Qa.ViewerClient, "qa-viewer", password);
         var studio = new StudioApiClient(creator.Transport);
         var channels = await List("StudioApiClient.ListMyChannelsAsync", () => studio.ListMyChannelsAsync(), seeded: true);
-        // The seed's main channel has the videos with chapters and subtitles
-        if ((channels?.FirstOrDefault(c => c.IsMain) ?? channels?.FirstOrDefault())?.Id is { } channel)
+        string? channel = null, video = null;
+        foreach (var own in channels ?? Array.Empty<StudioChannel>())
         {
-            var video = await StudioLibraryReads(studio, channel);
+            // One of the seed's channels has the video with chapters and subtitles
+            var found = await List("StudioApiClient.ListContentAsync",
+                async () => (await studio.ListContentAsync(new StudioContentQuery { ChannelId = own.Id, Text = Lesson })).Items);
+            video = found?.FirstOrDefault(v => v.Title.StartsWith(Lesson, StringComparison.Ordinal))?.Id;
+            channel = own.Id;
+            if (video != null) break;
+        }
+
+        if (video == null) _mistakes.Add("no channel of the seeded creator has the video " + Lesson);
+        if (channel != null)
+        {
+            await StudioLibraryReads(studio, channel, video);
             using var http = new StudioHttpClient(Qa.VideosApi, creator.TokenAsync, QaAccount.UserAgent);
             await StudioNumberReads(http, channel, video);
             await StudioChannelReads(http, channel);
@@ -76,7 +87,7 @@ public sealed partial class QaReadCheckTests
 
     // ---- Studio ----
 
-    private async Task<string?> StudioLibraryReads(StudioApiClient studio, string channel)
+    private async Task StudioLibraryReads(StudioApiClient studio, string channel, string? video)
     {
         foreach (var status in Enum.GetValues<StudioContentStatus>())
         {
@@ -85,9 +96,6 @@ public sealed partial class QaReadCheckTests
                 seeded: status is StudioContentStatus.All or StudioContentStatus.Published);
         }
 
-        var found = await List("StudioApiClient.ListContentAsync",
-            async () => (await studio.ListContentAsync(new StudioContentQuery { ChannelId = channel, Text = Lesson })).Items, seeded: true);
-        var lesson = found?.FirstOrDefault(v => v.Title.StartsWith(Lesson, StringComparison.Ordinal));
         await List("StudioApiClient.ListVideosAsync", async () => (await studio.ListVideosAsync(new StudioVideoQuery { ChannelId = channel })).Items, seeded: true);
         await Read("StudioApiClient.ContentCountsAsync", () => studio.ContentCountsAsync(channel));
         await List("StudioApiClient.ListPlaylistsAsync", () => studio.ListPlaylistsAsync(channel), seeded: true);
@@ -95,10 +103,9 @@ public sealed partial class QaReadCheckTests
         var (from, to) = Period();
         await Read("StudioApiClient.ChannelAnalyticsAsync", () => studio.ChannelAnalyticsAsync(channel, from, to));
         await List("StudioApiClient.ListDeletedAsync", () => studio.ListDeletedAsync(channel));
-        if (lesson == null) return null;
-        await Read("StudioApiClient.GetVideoAsync", () => studio.GetVideoAsync(channel, lesson.Id));
-        await Read("StudioApiClient.VideoAnalyticsAsync", () => studio.VideoAnalyticsAsync(lesson.Id, from, to));
-        return lesson.Id;
+        if (video == null) return;
+        await Read("StudioApiClient.GetVideoAsync", () => studio.GetVideoAsync(channel, video));
+        await Read("StudioApiClient.VideoAnalyticsAsync", () => studio.VideoAnalyticsAsync(video, from, to));
     }
 
     private async Task StudioNumberReads(StudioHttpClient http, string channel, string? video)
@@ -306,8 +313,8 @@ public sealed partial class QaReadCheckTests
         }
 
         if (playlist != null) await List("HttpViewerSearchClient.PlaylistAsync", async () => (await viewer.PlaylistAsync(playlist, null, default)).Page.Items, seeded: true);
-        var subscription = await Read("HttpViewerSearchClient.SubscriptionAsync", () => viewer.SubscriptionAsync(channel, default));
-        if (subscription is { IsSubscribed: false }) _mistakes.Add("HttpViewerSearchClient.SubscriptionAsync: the seeded subscription is not shown");
+        // The seed subscribes with the viewer's channel, and this asks for the person: only that it can be read
+        await Read("HttpViewerSearchClient.SubscriptionAsync", () => viewer.SubscriptionAsync(channel, default));
         var check = await Read("HttpVideosProfileClient.CheckCurrentAsync", () => new HttpVideosProfileClient(http, Qa.VideosApi, account.Session).CheckCurrentAsync());
         if (check != null && check.Status != VideosProfileStatus.Exists) _mistakes.Add("HttpVideosProfileClient.CheckCurrentAsync: the seeded profile is not seen");
         await NotificationAndLiveReads(http, Token, creator);
@@ -330,8 +337,10 @@ public sealed partial class QaReadCheckTests
         await List("HttpNotificationsClient.ListAsync", async () => (await creators.ListAsync(50)).Items);
         await Read("HttpNotificationsClient.GetQuietHoursAsync", () => inbox.GetQuietHoursAsync());
         var events = new HttpEventsClient(http, Qa.VideosApi, token);
-        await Read("HttpEventsClient.GetViewerFeaturesAsync", () => events.GetViewerFeaturesAsync());
-        await List("HttpEventsClient.ListUpcomingAsync", () => events.ListUpcomingAsync());
+        var on = await Read("HttpEventsClient.GetViewerFeaturesAsync", () => events.GetViewerFeaturesAsync());
+        // The apps show the calendar only where it is on: a switched off one answers 404
+        if (on?.IsOn(UserFeatures.EventCalendar) == true) await List("HttpEventsClient.ListUpcomingAsync", () => events.ListUpcomingAsync());
+        else LeaveOut("HttpEventsClient.ListUpcomingAsync");
         var live = new HttpLiveClient(http, Qa.VideosApi, token);
         await Read("HttpLiveClient.GetFeaturesAsync", () => live.GetFeaturesAsync());
         string? stream = null;
@@ -409,7 +418,7 @@ public sealed partial class QaReadCheckTests
         return answer;
     }
 
-    private static bool IsOff(Exception ex) => ex is StudioApiException { HidesFeature: true };
+    private static bool IsOff(Exception ex) => ex is StudioApiException { HidesFeature: true } or DuplicateApiException { IsFeatureOff: true };
 
     /// <summary>The kind of failure and where, without the server's own words.</summary>
     private static string Words(Exception ex)
@@ -418,6 +427,7 @@ public sealed partial class QaReadCheckTests
         {
             StudioApiException { IsNetwork: true } => "network error",
             StudioApiException { Status: { } status } => "HTTP " + status,
+            DuplicateApiException { Status: { } refused } duplicate => $"HTTP {refused} {duplicate.Code}",
             JsonException json => "could not be read at " + Regex.Replace(json.Path ?? "?", @"\['.*?'\]", "[…]"),
             _ => ex.GetType().Name,
         };
