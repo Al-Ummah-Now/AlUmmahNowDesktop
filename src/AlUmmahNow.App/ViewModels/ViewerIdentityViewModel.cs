@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -86,7 +85,7 @@ namespace AlUmmahNow.App.ViewModels
             get
             {
                 if (!_auth.IsSignedIn || _auth.Subject != _subject) return Array.Empty<(string, IReadOnlyList<IdentityRow>)>();
-                var names = StringComparer.Create(CultureInfo.GetCultureInfo(_localizer.Language), ignoreCase: true);
+                var names = StringComparer.InvariantCultureIgnoreCase;
                 var shown = Channels.Select(Localized).OrderBy(c => c.Role == ChannelRole.Owner ? (c.IsMain ? 0 : 1) : 2 + (int)c.Role).ThenBy(c => c.Name, names).ToList();
                 IReadOnlyList<IdentityRow> Rows(bool owned) => shown.Where(c => (c.Role == ChannelRole.Owner) == owned).Select(c =>
                 {
