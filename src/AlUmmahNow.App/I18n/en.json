@@ -898,7 +898,7 @@
   "events.filter.halqa": "Halqas",
   "live.title": "Live",
   "live.seeAll": "See all",
-  "live.onAir": "On air",
+  "live.onAir": "Live now",
   "live.coming": "Upcoming",
   "live.past": "Past live streams",
   "live.channel.error": "We couldn’t load this channel’s live streams.",
