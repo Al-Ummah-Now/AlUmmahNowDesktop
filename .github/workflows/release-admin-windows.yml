@@ -62,9 +62,17 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
-  msix:
+  qa-reads:
+    # Admin is not published while it cannot read what the server sends. Dry runs do not ask QA.
     needs: gate
-    if: needs.gate.outputs.ready == 'true'
+    if: github.event_name == 'push' && needs.gate.outputs.ready == 'true'
+    uses: ./.github/workflows/qa-reads.yml
+    secrets:
+      QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+
+  msix:
+    needs: [gate, qa-reads]
+    if: ${{ !cancelled() && needs.gate.outputs.ready == 'true' && (needs.qa-reads.result == 'success' || github.event_name != 'push') }}
     runs-on: windows-latest
     timeout-minutes: 50
     steps:

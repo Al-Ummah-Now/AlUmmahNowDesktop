@@ -2,13 +2,25 @@ name: CI
 on:
   push:
   workflow_dispatch:
+    inputs:
+      qa_reads:
+        description: Only the QA read check (qa-reads.yml), which a release waits for
+        type: boolean
+        default: false
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ inputs.qa_reads && '-qa-reads' || '' }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
+  qa-reads:
+    if: ${{ inputs.qa_reads }}
+    uses: ./.github/workflows/qa-reads.yml
+    secrets:
+      QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+
   shared:
+    if: ${{ !inputs.qa_reads }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
