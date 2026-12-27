@@ -417,6 +417,14 @@ jobs:
           } } }
           $env:AUN_WORK_AREA = ""
           $env:AUN_DEMO_FEATURES_DELAY = ""
+          # The header at the smallest window (a 1280 px display at 200%), a 1366x768 laptop at 150%, and a normal one (#265)
+          foreach ($lang in $langs) { foreach ($size in "640x480","911x480","1440x900") {
+            $env:AUN_WORK_AREA = if ($size -eq "1440x900") { "" } else { $size }
+            $name = "windows-dashboard-header-$lang-dark-$size"
+            ./scripts/windows-studio-shot.ps1 $exe $lang dark 1440x900 header $name $out dashboard
+            if (-not (Select-String -Quiet "header='' .*RESULT PASS" "$out/$name.txt")) { $failed += $name }
+          } }
+          $env:AUN_WORK_AREA = ""
           # The owner's channel (73 videos): status pills with counts, a status's own list (web Studio's names)
           $env:AUN_DEMO_CHANNEL = "owner"
           foreach ($lang in $langs) { foreach ($theme in "dark","light") { foreach ($shot in @(@("","1440x900"), @("failed","1440x900"), @("drafts","1440x900"), @("","1024x700"))) {

@@ -966,7 +966,7 @@ public sealed partial class App : Application
                 "notifications-badge" => window.NotificationsVisible,
                 "pageswitch" => pages.IsVisible(StudioPages.Uploads) && window.PageOnScreen == StudioPages.Uploads,
                 // Once the account's features are in (CI sends them late, as production does: the sidebar is rebuilt then)
-                "sidebar" => shell.State == ShellState.Ready && pages.IsVisible(StudioPages.Uploads) && window.Window.Content is FrameworkElement { IsLoaded: true, ActualHeight: > 0 },
+                "sidebar" or "header" or "header-sweep" => shell.State == ShellState.Ready && pages.IsVisible(StudioPages.Uploads) && window.Window.Content is FrameworkElement { IsLoaded: true, ActualHeight: > 0 },
                 _ when act.StartsWith("profile-", StringComparison.Ordinal) => profileVm.Load == ProfileLoad.Ready && customization.Root.IsLoaded,
                 _ when act.StartsWith("layout-", StringComparison.Ordinal) => customization.Root.IsLoaded,
                 _ when act == "design" || act.StartsWith("design-", StringComparison.Ordinal) => customization.Root.IsLoaded,
@@ -982,6 +982,7 @@ public sealed partial class App : Application
                 else if (act == "searchfocus") window.FocusSearch();
                 else if (act == "widgets-settings") settingsPage.BringWidgetsIntoView();
                 else if (act == "sidebar") await window.CheckSidebarAsync();
+                else if (act is "header" or "header-sweep") await window.CheckHeaderAsync(sweep: act == "header-sweep");
                 else if (act == "addpasskey") Ui.Observe(window.AddPasskeyAsync(), "AddPasskeyAsync");
                 else if (act is "schedulepick" or "schedulesoon" or "schedulesoonpick" || (act == "scheduled" && pages.Current == StudioPages.Uploads)) uploads.RunScene(act);
                 else if (act == "active")
@@ -1241,6 +1242,8 @@ public sealed partial class App : Application
                     && (!scene.StartsWith("deleted", StringComparison.Ordinal) || videos.DeletedIsShown)
                     // Settings pinned at the bottom of the sidebar, every page above it and reachable (0.1.7: pages under Settings)
                     && (act != "sidebar" || window.SidebarProblem == "")
+                    // The app's name, Back and Forward, the search and the bell each have their own place at every width (#265)
+                    && (act is not ("header" or "header-sweep") || window.HeaderProblem == "")
                     // Every page of the list as you scroll (0.1.7 stopped at 30 of the owner's 73), as many as its pill counts
                     && (act != "allvideos" || videos.ListIsWhole)
                     // The filter bar: three chips set
@@ -1289,6 +1292,7 @@ public sealed partial class App : Application
                         && (act is not ("title-edit-over" or "title-editor-over") || videos.TitleProblemShown)
                         && (act != "filters-status" || window.PopupCount >= 2)
                         && (act != "sidebar" || window.SidebarProblem != null)
+                        && (act is not ("header" or "header-sweep") || window.HeaderProblem != null)
                         && (!demo || pages.Current switch
                         {
                             StudioPages.Dashboard => sceneOk,
@@ -1357,7 +1361,7 @@ public sealed partial class App : Application
                 var notificationLine = act.StartsWith("notifications-", StringComparison.Ordinal) ? $" notifications={window.NotificationsCaptureState}" : "";
                 var shotLine = captureShot ? $" settled={settled} switches={switches.Switches} movingSwitches={switches.Moving} popups={window.PopupCount} timedOut={timedOut} readyMs={Environment.TickCount64 - (placedAt ?? launchedAt)}" : "";
                 var captureLine = captureUpdate ? $" pid={Environment.ProcessId} hwnd={hwnd.ToInt64()} lang={localizer.Language} updatesScrolled={triedUpdateScroll}" : "";
-                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk} pageEndOk={pageEndOk}{notificationLine} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} chips={videos.ChipCount} barOneLine={videos.BarIsOneLine} sidebar='{window.SidebarProblem}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
+                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk} pageEndOk={pageEndOk}{notificationLine} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} chips={videos.ChipCount} barOneLine={videos.BarIsOneLine} sidebar='{window.SidebarProblem}' header='{window.HeaderProblem}' headerBounds='{window.HeaderBounds}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
                 if (captureHold)
                 {
                     // Publish the completed validation before letting the capture script release the window.

@@ -72,8 +72,11 @@ public sealed record FawaneesHeader(
     public const double SearchMaxWidth = 640;
     public const double SearchNarrowWidth = 480;
 
-    /// <summary>The least the field gives way to, for the app's name and Back and Forward beside it.</summary>
-    public const double SearchMinWidth = 200;
+    /// <summary>The narrowest the field stays in the middle of the window; narrower, it takes the free room beside the middle (<see cref="HeaderFit"/>).</summary>
+    public const double SearchCentredMinWidth = 320;
+
+    /// <summary>The least the field gives way to, its words ("Search your videos") still whole; the app's name goes before it gets narrower.</summary>
+    public const double SearchMinWidth = 220;
     public const double SearchButtonWidth = 52;
     public const double SearchFontSize = 15;
     public const double SearchTextInset = 16;
