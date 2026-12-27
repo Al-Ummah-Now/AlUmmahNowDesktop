@@ -5,6 +5,7 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using AlUmmahNow.Admin.Auth;
 using AlUmmahNow.Admin.Brands;
 using AlUmmahNow.Admin.Media;
+using AlUmmahNow.Admin.Push;
 using AlUmmahNow.Admin.Review;
 using AlUmmahNow.Admin.Security;
 using AlUmmahNow.App.I18n;
@@ -73,6 +74,7 @@ internal sealed class AdminWindow
     private readonly ReviewSession _session;
     private StreamPlayer? _player;
     private AdminState _state = AdminState.Locked;
+    private readonly PendingReview _pending = new();
     private StaffProfile? _profile;
     private bool _hidden;
     private bool _minimised;
@@ -197,6 +199,7 @@ internal sealed class AdminWindow
     {
         _state = state;
         Render();
+        CrashLog.Observe(OpenPendingAsync(), "OpenPendingAsync");
     }
 
     public async Task UnlockAsync()
@@ -362,6 +365,7 @@ internal sealed class AdminWindow
         _player?.Stop();
         if (_c.BeforeSignOut != null) await _c.BeforeSignOut();
         await _c.Auth.SignOutAsync();
+        _pending.Forget();
         _profile = null;
         SetState(AdminState.SignedOut);
     }
@@ -395,6 +399,7 @@ internal sealed class AdminWindow
         else
         {
             Render();
+            CrashLog.Observe(OpenPendingAsync(), "OpenPendingAsync");
         }
     }
 
@@ -1271,11 +1276,28 @@ internal sealed class AdminWindow
         _push.IsOpen = !string.IsNullOrEmpty(message);
     }
 
-    /// <summary>Toast "Open" / "Claim": bring the item up (claiming happens on open).</summary>
-    public async Task ActivateReviewAsync(string reviewId)
+    /// <summary>
+    /// Toast "Open" / "Claim": bring the item up (claiming happens on open). Before the app is ready (a tap that starts
+    /// it, the lock, the sign-in) the review waits for <see cref="OpenPendingAsync"/>.
+    /// </summary>
+    public Task ActivateReviewAsync(string reviewId)
     {
-        if (_state != AdminState.Ready) return;
+        _pending.Ask(reviewId);
+        return OpenPendingAsync();
+    }
+
+    private async Task OpenPendingAsync()
+    {
+        if (_pending.Take(_state == AdminState.Ready && !_hidden) is not { } reviewId) return;
         _queue.Tab = ReviewTab.ActionNeeded;
         await OpenAsync(reviewId);
+    }
+
+    /// <summary>Opens or restores the window and puts it in front of the others.</summary>
+    public void BringForward()
+    {
+        if (Window.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
+        Window.Activate();
+        Window.AppWindow.MoveInZOrderAtTop();
     }
 }

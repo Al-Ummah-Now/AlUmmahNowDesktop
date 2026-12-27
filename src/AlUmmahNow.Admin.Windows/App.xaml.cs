@@ -20,6 +20,7 @@ using AlUmmahNow.Platform.Windows;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
+using Microsoft.Windows.AppNotifications;
 using Windows.ApplicationModel.Activation;
 using Path = System.IO.Path;
 
@@ -35,6 +36,7 @@ public sealed partial class App : Application
     private AdminWindow? _window;
     private IAdminAuth? _auth;
     private WindowsPush? _push;
+    private Uri? _adminSite;
 #if DEMO_HOOKS
     private string _sceneResult = "";
 #endif
@@ -60,6 +62,7 @@ public sealed partial class App : Application
         var brands = Program.OpenBrands();
         var brand = brands.Current;
         var environment = AppEnvironment.Of(brand, AppEnvironment.Resolve(Environment.GetEnvironmentVariable("AUN_ENV"), AppEnvironment.BuildDefault).Name == "prod");
+        _adminSite = demo ? null : environment.AdminSite;
         // CI keeps each scenario's log next to its result (artifact); demo data is canned text only.
         var dataRoot = demo
             ? Path.Combine(ResultPath is { } r ? Path.GetDirectoryName(Path.GetFullPath(r))! : Path.GetTempPath(), "admin-data-" + Path.GetFileNameWithoutExtension(ResultPath ?? Guid.NewGuid().ToString("N")))
@@ -158,7 +161,7 @@ public sealed partial class App : Application
         };
         context.PushMessage = pushConfig.CanRegister ? null : localizer["admin.push.off"];
         _window = new AdminWindow(context);
-        _push = new WindowsPush(pushConfig, registry, () => settings.InstallId, localizer, a => _window.ActivateReviewAsync(a.ReviewId));
+        _push = new WindowsPush(pushConfig, registry, () => settings.InstallId, localizer, a => _window.Window.DispatcherQueue.TryEnqueue(() => OpenAlert(a)));
         _push.ListenForToasts();
         SessionWatch.Start(_window);
 
@@ -180,10 +183,29 @@ public sealed partial class App : Application
             _auth?.HandleRedirect(p.Uri.AbsoluteUri);
             _window?.Window.Activate();
         }
-        else if (e.Kind == ExtendedActivationKind.Launch && e.Data is ILaunchActivatedEventArgs l && PushActivation.Parse(l.Arguments) is { } a)
+        else if (e.Kind == ExtendedActivationKind.Launch && e.Data is ILaunchActivatedEventArgs l)
         {
-            CrashLog.Observe(_window?.ActivateReviewAsync(a.ReviewId), "ActivateReviewAsync");
+            OpenAlert(PushActivation.Parse(l.Arguments));
         }
+        else if (e.Kind == ExtendedActivationKind.AppNotification && e.Data is AppNotificationActivatedEventArgs n)
+        {
+            // The tap that started the app
+            OpenAlert(PushActivation.Parse(n.Argument));
+        }
+    }
+
+    /// <summary>What an alert is about: its review here, or a page of the admin site this app does not have.</summary>
+    private void OpenAlert(PushActivation? alert)
+    {
+        if (alert == null || _window == null) return;
+        if (alert.Action == PushAction.Page)
+        {
+            if (_adminSite != null) new ShellBrowserLauncher().Open(alert.PageOn(_adminSite));
+            return;
+        }
+
+        _window.BringForward();
+        if (alert.Action != PushAction.Queue) CrashLog.Observe(_window.ActivateReviewAsync(alert.ReviewId), "ActivateReviewAsync");
     }
 
 #if DEMO_HOOKS

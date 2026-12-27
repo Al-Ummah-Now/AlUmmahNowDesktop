@@ -1,42 +1,148 @@
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Studio;
 
 namespace AlUmmahNow.Studio.Shell;
 
+/// <summary>What the windows do for <see cref="NotificationNavigation"/>.</summary>
+public sealed class NotificationScreens
+{
+    public required Action<string> ShowPage { get; init; }
+
+    /// <summary>Opens the editor of a video of the active channel.</summary>
+    public required Action<string> EditVideo { get; init; }
+
+    /// <summary>Opens one stream on the Live page, which is shown already.</summary>
+    public required Func<StudioLiveStream, Task> OpenStream { get; init; }
+    public required Action<Uri> OpenBrowser { get; init; }
+}
+
+/// <summary>
+/// Opens what a notification is about: the screen Studio has for it, in the channel it is about, else its page on the
+/// website (no such screen, a channel this account does not have, a role or a feature that hides the page).
+/// </summary>
 public static class NotificationNavigation
 {
     public static async Task OpenAsync(NotificationEntry item, string webHost, string language, StudioShellViewModel shell,
-        Action<string> showPage, Action<string> editVideo, Func<string, Task> selectLive, Action<Uri> openBrowser)
+        StudioPages pages, IStudioApi api, IStudioLiveApi live, NotificationScreens screens)
     {
         var uri = NotificationLinks.Link(item.ActionUrl, new Uri(webHost), language);
         if (uri == null) return;
-        var parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString).ToArray();
-        if (parts is [_, "studio", "video", var video, "edit"] && shell.ActiveChannel != null)
+        if (!await OpenInStudioAsync(item, uri, shell, pages, api, live, screens)) screens.OpenBrowser(uri);
+    }
+
+    /// <summary>False when only the website can show it. A person who stays on the stream they send stays there: that is true.</summary>
+    private static async Task<bool> OpenInStudioAsync(NotificationEntry item, Uri uri, StudioShellViewModel shell, StudioPages pages, IStudioApi api,
+        IStudioLiveApi live, NotificationScreens screens)
+    {
+        var parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(Uri.UnescapeDataString).ToArray();
+        switch (parts)
         {
-            editVideo(video);
-            return;
+            // An upload's own notifications lead to its watch page: here, to its editor.
+            case ["video", var id] when IsUpload(item):
+                return await EditAsync(id);
+            case ["video", var id, "edit"] when IsUpload(item):
+                return await EditAsync(id);
+            case ["studio", "video", var id, "edit"]:
+                return await EditAsync(id);
+            case ["studio", _, "content", "videos", var id, "edit"]:
+                return await EditAsync(id);
+            case ["studio"]:
+                return Show(StudioPages.Dashboard);
+            case ["studio", var channel]:
+                return await ShowInAsync(channel, StudioPages.Dashboard);
+            case ["studio", var channel, "content", "youtube"]:
+                return await ShowInAsync(channel, StudioPages.YoutubeImport);
+            case ["studio", var channel, "content", "posts"]:
+                return await ShowInAsync(channel, StudioPages.Posts);
+            case ["studio", var channel, "content", "live"]:
+                return await ShowInAsync(channel, StudioPages.Live);
+            case ["studio", var channel, "content", "live", var stream]:
+                return await OpenStreamAsync(channel, stream);
+            case ["studio", var channel, "customisation", ..]:
+                return await ShowInAsync(channel, StudioPages.Customization);
+            case ["settings", "channel", var channel, "team"]:
+                return await ShowInAsync(channel, StudioPages.Permissions);
+            case ["studio", var channel, "settings", "permissions"]:
+                return await ShowInAsync(channel, StudioPages.Permissions);
+            default:
+                return false;
         }
-        if (parts is [_, "studio"])
+
+        bool Show(string page)
         {
-            showPage(StudioPages.Dashboard);
-            return;
+            if (!pages.IsVisible(page)) return false;
+            screens.ShowPage(page);
+            return true;
         }
-        if (parts is [_, "studio", var channelId, "content", var section, ..] &&
-            shell.Channels.FirstOrDefault(c => c.Id == channelId) is { } channel)
-        {
-            switch (section)
+
+        async Task<bool> ShowInAsync(string channelId, string page) =>
+            await EnterAsync(channelId) switch
             {
-                case "youtube":
-                    shell.SelectChannel(channel);
-                    showPage(StudioPages.YoutubeImport);
-                    return;
-                case "live":
-                    shell.SelectChannel(channel);
-                    showPage(StudioPages.Live);
-                    if (parts.Length == 6) await selectLive(parts[5]);
-                    return;
-            }
+                Entered.Yes => Show(page),
+                Entered.Stayed => true,
+                _ => false,
+            };
+
+        // The page's own features are read before it is said to be hidden.
+        async Task<Entered> EnterAsync(string channelId)
+        {
+            if (shell.Channels.FirstOrDefault(c => c.Id == channelId) is not { } channel) return Entered.No;
+            var changes = shell.ActiveChannel?.Id != channelId;
+            if (!await shell.SelectChannelAsync(channel)) return Entered.Stayed;
+            await shell.RefreshFeaturesAsync(force: changes);
+            return shell.ActiveChannel?.Id == channelId ? Entered.Yes : Entered.Stayed;
         }
-        openBrowser(uri);
+
+        async Task<bool> EditAsync(string videoId)
+        {
+            if (shell.ActiveChannel is not { } active) return false;
+            var video = await ReadAsync(() => api.GetVideoAsync(active.Id, videoId));
+            if (video == null) return false;
+            // The video's own channel: an account can have several.
+            switch (await EnterAsync(video.ChannelId.Length > 0 ? video.ChannelId : active.Id))
+            {
+                case Entered.No: return false;
+                case Entered.Stayed: return true;
+            }
+
+            if (!pages.IsVisible(StudioPages.Videos) || shell.ActiveChannel?.Can("video.edit") != true) return false;
+            screens.EditVideo(videoId);
+            return true;
+        }
+
+        async Task<bool> OpenStreamAsync(string channelId, string streamId)
+        {
+            switch (await EnterAsync(channelId))
+            {
+                case Entered.No: return false;
+                case Entered.Stayed: return true;
+            }
+
+            if (!pages.IsVisible(StudioPages.Live)) return false;
+            var stream = (await ReadAsync(() => live.ListLiveStreamsAsync(channelId)))?.Items.FirstOrDefault(s => s.Id == streamId);
+            if (stream == null) return false;
+            if (shell.ActiveChannel?.Id != channelId) return true;
+            screens.ShowPage(StudioPages.Live);
+            await screens.OpenStream(stream);
+            return true;
+        }
+    }
+
+    /// <summary>Yes, no such channel here, or the person stayed with the stream they are sending.</summary>
+    private enum Entered { Yes, No, Stayed }
+
+    private static bool IsUpload(NotificationEntry item) => item.NotificationKey is "uploadReady" or "uploadFailed";
+
+    private static async Task<T?> ReadAsync<T>(Func<Task<T>> read) where T : class
+    {
+        try
+        {
+            return await read();
+        }
+        catch (Exception ex) when (ex is StudioApiException or RateLimitedException or AuthRequiredException)
+        {
+            return null;
+        }
     }
 }

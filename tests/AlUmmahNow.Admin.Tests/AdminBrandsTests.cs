@@ -18,7 +18,7 @@ public sealed class AdminBrandsTests : IDisposable
 
     private static BrandInfo Brand(string id) => new(id, id, id, true, id + ".test", Hosts(id + ".test"), Hosts("qa." + id + ".test"));
 
-    private static BrandHosts Hosts(string d) => new("api." + d, "auth." + d, "admin-api." + d, d, "go." + d, d, "https://" + d, "v", "s", "a");
+    private static BrandHosts Hosts(string d) => new("api." + d, "auth." + d, "admin-api." + d, "admin." + d, d, "go." + d, d, "https://" + d, "v", "s", "a");
 
     private AdminBrands Open(params string[] ids) => new(_root, ids.Select(Brand).ToList());
 

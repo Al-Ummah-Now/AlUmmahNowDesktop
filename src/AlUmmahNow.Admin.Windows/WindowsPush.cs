@@ -24,10 +24,10 @@ internal sealed class WindowsPush
     private readonly IPushRegistry _registry;
     private readonly Func<string> _installId;
     private readonly Localizer _l;
-    private readonly Func<PushActivation, Task> _activate;
+    private readonly Action<PushActivation> _activate;
     private PushNotificationChannel? _channel;
 
-    public WindowsPush(PushConfig config, IPushRegistry registry, Func<string> installId, Localizer l, Func<PushActivation, Task> activate)
+    public WindowsPush(PushConfig config, IPushRegistry registry, Func<string> installId, Localizer l, Action<PushActivation> activate)
     {
         _config = config;
         _registry = registry;
@@ -58,7 +58,7 @@ internal sealed class WindowsPush
         }
     }
 
-    /// <summary>Toast buttons reach the app through AppNotificationManager (packaged builds only).</summary>
+    /// <summary>Toasts and their buttons reach the running app through AppNotificationManager (packaged builds only), off the UI thread.</summary>
     public void ListenForToasts()
     {
         if (!_config.Packaged) return;
@@ -66,7 +66,7 @@ internal sealed class WindowsPush
         {
             AppNotificationManager.Default.NotificationInvoked += (sender, args) =>
             {
-                if (PushActivation.Parse(args.Argument) is { } a) CrashLog.Observe(_activate(a), "_activate");
+                if (PushActivation.Parse(args.Argument) is { } a) _activate(a);
             };
             AppNotificationManager.Default.Register();
         }
