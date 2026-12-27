@@ -1,6 +1,6 @@
 using AlUmmahNow.App.Media;
+using AlUmmahNow.App.Theme;
 using AlUmmahNow.App.ViewModels;
-using AlUmmahNow.Contrast;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
