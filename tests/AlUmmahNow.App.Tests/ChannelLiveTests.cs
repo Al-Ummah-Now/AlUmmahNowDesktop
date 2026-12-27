@@ -51,14 +51,14 @@ public sealed class ChannelLiveTests : IDisposable
     private static string Streams(LiveStatus status) => "/api/live-streams?channelId=c1&status=" + status.ToString().ToLowerInvariant();
 
     private const string Tabs = """
-        {"success":true,"data":{"defaultTab":"DEFAULT","tabs":[{"id":"home","visible":true,"position":0},{"id":"videos","visible":true,"position":1},{"id":"shorts","visible":true,"position":2},{"id":"live","visible":true,"position":3}],"counts":{"videos":1,"shorts":0,"live":0}}}
+        {"defaultTab":"DEFAULT","tabs":[{"id":"home","visible":true,"position":0},{"id":"videos","visible":true,"position":1},{"id":"shorts","visible":true,"position":2},{"id":"live","visible":true,"position":3}],"counts":{"videos":1,"shorts":0,"live":0}}
         """;
 
     private Server Channel(string defaultTab = "videos") => new()
     {
         Answers =
         {
-            ["/api/channels/c1"] = """{"success":true,"data":{"id":"c1","name":"Channel"}}""",
+            ["/api/channels/c1"] = """{"id":"c1","name":"Channel"}""",
             ["/api/channels/c1/tabs"] = Tabs.Replace("DEFAULT", defaultTab),
             ["/api/channels/c1/videos"] = """{"data":[{"id":"v1","title":"Video"}],"cursor":null}""",
             [Streams(LiveStatus.Live)] = List(null),
@@ -77,7 +77,7 @@ public sealed class ChannelLiveTests : IDisposable
         var search = new ViewerSearchViewModel(client, new AppSettings(), new SettingsStore(Path.Combine(_folder, "settings.json")), navigator, localizer, new Uri("https://site.test/"), new NoBrowser());
         var live = new HttpLiveClient(http, api, auth == null ? _ => Task.FromResult<string?>(null) : HttpLiveClient.TokenOf(auth));
         return (new ViewerBrowsePageViewModel(new Route.Channel("c1", section), navigator, search,
-            new ViewerNavigationViewModel(navigator, search, new DemoViewerEventsClient(false)), localizer, _page.Token, live), navigator, localizer);
+            new ViewerNavigationViewModel(navigator, search, new HttpEventsClient(http, api)), localizer, _page.Token, live), navigator, localizer);
     }
 
     private sealed class NoBrowser : IBrowserLauncher
@@ -139,7 +139,7 @@ public sealed class ChannelLiveTests : IDisposable
         var server = Channel(defaultTab);
         // Live is switched off for this site
         foreach (var status in new[] { LiveStatus.Live, LiveStatus.Scheduled, LiveStatus.Ended }) server.Answers.Remove(Streams(status));
-        server.Answers["/api/channels/c1/sections/populated"] = """{"success":true,"data":{"sections":[]}}""";
+        server.Answers["/api/channels/c1/sections/populated"] = """{"success":true,"result":{"sections":[]}}""";
         var (page, _, _) = Open(server);
         await page.LoadAsync();
         Assert.Equal(new[] { "home", "videos" }, page.Tabs.Select(t => t.Id));
@@ -170,7 +170,7 @@ public sealed class ChannelLiveTests : IDisposable
     }
 
     private const string Home = """
-        {"success":true,"data":{"sections":[
+        {"success":true,"result":{"sections":[
           {"id":"s1","type":"live_streams","title":null,"liveFilter":"live_and_upcoming","isEmpty":false,"populatedContent":{"streams":[{"id":"on","title":"On","status":"live","currentViewers":4,"thumbnailUrl":"https://images.test/on.jpg"},{"id":"soon","title":"Soon","status":"scheduled","scheduledStartTime":"2999-01-01T10:00:00Z"}]}},
           {"id":"s2","type":"live_streams","title":null,"liveFilter":"past","isEmpty":false,"populatedContent":{"streams":[{"id":"was","title":"Was","status":"ended","actualEndTime":"2026-01-01T10:00:00Z"}]}},
           {"id":"s3","type":"community_posts","title":null,"isEmpty":false,"populatedContent":{"posts":[{"id":"p1","content":"Words","image":{"url":"https://images.test/p.jpg"},"createdAt":"2026-01-01T10:00:00Z"},{"id":"p2","content":"","poll":{"question":"Which day?"}},{"id":"p3","content":"","image":{"url":"https://images.test/q.jpg"}}]}},
@@ -219,7 +219,7 @@ public sealed class ChannelLiveTests : IDisposable
         Assert.Empty(page.LiveNow);
 
         server.Answers[Streams(LiveStatus.Live)] = List(null);
-        server.Answers["/api/channels/c1/sections/populated"] = """{"success":true,"data":{"sections":[]}}""";
+        server.Answers["/api/channels/c1/sections/populated"] = """{"success":true,"result":{"sections":[]}}""";
         await page.Live!.RefreshAsync();
         Assert.Empty(page.Rows);
         Assert.Empty(page.LiveNow);
