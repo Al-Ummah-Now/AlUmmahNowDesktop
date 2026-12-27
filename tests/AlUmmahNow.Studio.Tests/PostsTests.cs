@@ -91,6 +91,23 @@ public sealed class PostsClientTests : IDisposable
     }
 
     [Fact]
+    public async Task AnOlderMembersPostKeepsItsAudienceUntilTheCreatorPicksOne()
+    {
+        var post = new StudioPost { Id = "p1", Audience = PostAudience.Members };
+        Assert.Equal(new[] { PostAudience.Members, PostAudience.Public, PostAudience.Subscribers }, StudioPosts.Audiences(post));
+        Assert.Equal(new[] { PostAudience.Public, PostAudience.Subscribers }, StudioPosts.Audiences(null));
+        Assert.Equal("studio.postForm.teamOnly", StudioPosts.LabelKey(PostAudience.Members));
+
+        _server.On("PUT /v1/api/community/channels/c1/posts/p1", 200, """{"success":true}""");
+        await _api.UpdateAsync("c1", "p1", new PostDraft { Audience = PostAudience.Members, Content = "Changed" });
+        await _api.UpdateAsync("c1", "p1", new PostDraft { Audience = PostAudience.Subscribers });
+        using var kept = JsonDocument.Parse(_server.Requests.First().Text);
+        using var chosen = JsonDocument.Parse(_server.Requests.Last().Text);
+        Assert.False(kept.RootElement.TryGetProperty("visibility", out _));
+        Assert.Equal("subscribers", chosen.RootElement.GetProperty("visibility").GetString());
+    }
+
+    [Fact]
     public async Task DeleteAndRestore()
     {
         _server.On("DELETE /v1/api/community/channels/c1/posts/p1", 200, """{"success":true}""");
@@ -237,14 +254,15 @@ public sealed class PostsViewModelTests
         c.Text = new string('x', StudioPosts.MaxText + 1);
         Assert.Equal("studio.postForm.contentTooLong", (await Fails(c)).Key);
         c.Text = "Salam";
-        c.Audience = PostAudience.Members;
+        Assert.Equal(new[] { PostAudience.Public, PostAudience.Subscribers }, c.Audiences);
+        c.Audience = PostAudience.Subscribers;
         c.CommentsEnabled = false;
         c.Locale = "ar";
         Assert.True(await c.PublishAsync());
         Assert.Null(vm.Composer);
         var created = demo.Posts.First();
         Assert.Equal("Salam", created.Content);
-        Assert.Equal(PostAudience.Members, created.Audience);
+        Assert.Equal(PostAudience.Subscribers, created.Audience);
         Assert.False(created.CommentsEnabled);
         Assert.Equal("ar", created.Locale);
         Assert.Equal(PostState.Published, created.State);

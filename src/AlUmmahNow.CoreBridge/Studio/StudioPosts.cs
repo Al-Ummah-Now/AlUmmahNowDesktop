@@ -16,7 +16,7 @@ namespace AlUmmahNow.CoreBridge.Studio
 
     public enum PostState { Published, Scheduled }
 
-    /// <summary>Who sees a post: everyone, subscribers, or members.</summary>
+    /// <summary>Who sees a post: everyone or subscribers. Members is no longer offered: an older post stored with it is seen by the channel's team only.</summary>
     public enum PostAudience { Public, Subscribers, Members }
 
     /// <summary>An image, cover or preview stored by the API (post-schema PostMedia).</summary>
@@ -365,6 +365,14 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public static string Key(PostAudience audience) => audience.ToString().ToLowerInvariant();
 
+        /// <summary>The audiences to choose from: everyone and subscribers, and for an older members post its own state too.</summary>
+        public static IReadOnlyList<PostAudience> Audiences(StudioPost? editing) => editing?.Audience == PostAudience.Members
+            ? new[] { PostAudience.Members, PostAudience.Public, PostAudience.Subscribers }
+            : new[] { PostAudience.Public, PostAudience.Subscribers };
+
+        /// <summary>The audience's text key (web PostForm).</summary>
+        public static string LabelKey(PostAudience audience) => "studio.postForm." + (audience == PostAudience.Members ? "teamOnly" : Key(audience));
+
         internal static T Parse<T>(string? value, T fallback) where T : struct =>
             value != null && Enum.TryParse<T>(value, true, out var parsed) ? parsed : fallback;
 
@@ -376,7 +384,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             {
                 w.WriteStartObject();
                 if (create) w.WriteString("type", Key(d.Kind));
-                w.WriteString("visibility", Key(d.Audience));
+                if (d.Audience != PostAudience.Members) w.WriteString("visibility", Key(d.Audience));
                 w.WriteBoolean("commentsEnabled", d.CommentsEnabled);
                 if (d.Locale != null) w.WriteString("locale", d.Locale);
                 if (d.ScheduledAt is DateTimeOffset at) w.WriteString("scheduledAt", at.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture));

@@ -3072,7 +3072,7 @@
   "studio.postForm.visibility": "Visibility",
   "studio.postForm.public": "Public",
   "studio.postForm.subscribers": "Subscribers only",
-  "studio.postForm.members": "Members only",
+  "studio.postForm.teamOnly": "Your channel team only",
   "studio.postForm.allowComments": "Allow comments",
   "studio.posts.editHeading": "Edit post",
   "studio.posts.save": "Save changes",

@@ -635,11 +635,11 @@ internal sealed class PostsPage
                 _settings.Children.Add(Ui.Text(_l["studio.posts.postLanguageHint"], dim: true));
             }
 
-            var audiences = new[] { PostAudience.Public, PostAudience.Subscribers, PostAudience.Members };
+            var audiences = _vm.Audiences;
             var visibility = new ComboBox
             {
-                Header = _l["studio.postForm.visibility"], ItemsSource = audiences.Select(a => _l["studio.postForm." + StudioPosts.Key(a)]).ToList(),
-                SelectedIndex = Array.IndexOf(audiences, _vm.Audience), HorizontalAlignment = HorizontalAlignment.Stretch,
+                Header = _l["studio.postForm.visibility"], ItemsSource = audiences.Select(a => _l[StudioPosts.LabelKey(a)]).ToList(),
+                SelectedIndex = audiences.ToList().IndexOf(_vm.Audience), HorizontalAlignment = HorizontalAlignment.Stretch,
             };
             AutomationProperties.SetName(visibility, _l["studio.postForm.visibility"]);
             visibility.SelectionChanged += (_, _) => { if (visibility.SelectedIndex >= 0) _vm.Audience = audiences[visibility.SelectedIndex]; };

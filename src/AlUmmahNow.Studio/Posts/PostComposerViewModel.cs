@@ -225,6 +225,9 @@ public sealed partial class PostComposerViewModel : ObservableObject
 
     public bool IsEditing => Post != null;
 
+    /// <summary>Who the post can be for (StudioPosts.Audiences).</summary>
+    public IReadOnlyList<PostAudience> Audiences => StudioPosts.Audiences(Post);
+
     /// <summary>Editing a scheduled post: its time can change, or it can go out now.</summary>
     public bool IsScheduledPost => Post?.State == PostState.Scheduled;
 
