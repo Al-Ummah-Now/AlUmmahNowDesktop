@@ -1,0 +1,36 @@
+name: QA read check
+# Every read of the viewer, Studio and Admin apps, asked of the QA sites through the apps' own clients
+# (tests/AlUmmahNow.CoreBridge.Native.Tests/QaReadCheckTests.cs). A release waits for it (docs/RELEASE.md).
+# By hand, also from a branch: Actions > CI > Run workflow, with "qa_reads" on.
+on:
+  workflow_call:
+    secrets:
+      QA_SEED_PASSWORD:
+        required: true
+permissions:
+  contents: read
+jobs:
+  reads:
+    name: every read against QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Fetch AlUmmahNow.Core
+        run: ./scripts/fetch-core.sh
+      - name: Build
+        run: dotnet build tests/AlUmmahNow.CoreBridge.Native.Tests -c Release
+      - name: Ask QA
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+          AUN_QA_REPORT: ${{ runner.temp }}/qa-reads.txt
+        run: |
+          [ -n "$QA_SEED_PASSWORD" ] || { echo "::error::QA_SEED_PASSWORD is not set"; exit 1; }
+          result=0
+          dotnet test tests/AlUmmahNow.CoreBridge.Native.Tests -c Release --no-build --filter "FullyQualifiedName~QaReadCheckTests" || result=$?
+          cat "$AUN_QA_REPORT" || { echo "::error::The read check did not run"; exit 1; }
+          cat "$AUN_QA_REPORT" >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"

@@ -126,6 +126,14 @@ jobs:
           dotnet test tests/AlUmmahNow.App.Tests -c Release
           dotnet test tests/AlUmmahNow.Studio.Tests -c Release
 
+  qa-reads:
+    # Nothing is signed or published while an app cannot read what the server sends. Dry runs do not ask QA.
+    if: github.event_name == 'push'
+    needs: verify
+    uses: ./.github/workflows/qa-reads.yml
+    secrets:
+      QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+
   windows:
     needs: verify
     runs-on: windows-latest
@@ -529,7 +537,8 @@ jobs:
   msstore:
     # Puts each Windows app's MSIX and its listing (store/microsoft/) into a Partner Center draft
     # submission. Full releases only; dry runs check the listing files and stop.
-    needs: [verify, windows]
+    needs: [verify, windows, qa-reads]
+    if: ${{ !cancelled() && needs.windows.result == 'success' && (needs.qa-reads.result == 'success' || github.event_name != 'push') }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -686,7 +695,7 @@ jobs:
     # commit, refuses one that isn't on main, signs app-release.json and passes the signature on. It installs and
     # builds nothing, and its token can only read.
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [verify, manifest]
+    needs: [verify, manifest, qa-reads]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: update-signing
@@ -730,7 +739,7 @@ jobs:
   release:
     # Dry runs stop after the builds above.
     if: github.event_name == 'push'
-    needs: [verify, windows, linux, tizen, sign]
+    needs: [verify, windows, linux, tizen, sign, qa-reads]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
