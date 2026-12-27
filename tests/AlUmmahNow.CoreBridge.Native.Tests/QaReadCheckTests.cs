@@ -307,11 +307,15 @@ public sealed partial class QaReadCheckTests
         await Read("HttpViewerSearchClient.ChannelAboutAsync", () => viewer.ChannelAboutAsync(channel, default));
         await List("HttpViewerSearchClient.ChannelHomeAsync", () => viewer.ChannelHomeAsync(channel, default));
         string? playlist = null;
-        foreach (var section in new[] { "videos", "shorts", "live", "playlists" })
+        foreach (var section in new[] { "videos", "shorts", "community", "playlists" })
         {
             var items = await List("HttpViewerSearchClient.ChannelItemsAsync", async () => (await viewer.ChannelItemsAsync(channel, section, null, default)).Items, seeded: section is "videos" or "playlists");
             if (section == "playlists") playlist = items?.FirstOrDefault()?.Id;
         }
+
+        var channelLive = new HttpLiveClient(http, Qa.VideosApi, Token);
+        foreach (var status in new[] { LiveStatus.Live, LiveStatus.Scheduled, LiveStatus.Ended })
+            await List("HttpLiveClient.ChannelStreamsAsync", async () => (await channelLive.ChannelStreamsAsync(channel, status)).Streams);
 
         if (playlist != null) await List("HttpViewerSearchClient.PlaylistAsync", async () => (await viewer.PlaylistAsync(playlist, null, default)).Page.Items, seeded: true);
         // The seed subscribes with the viewer's channel, and this asks for the person: only that it can be read

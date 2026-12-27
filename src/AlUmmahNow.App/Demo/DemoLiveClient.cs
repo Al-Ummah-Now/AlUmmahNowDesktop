@@ -26,12 +26,17 @@ namespace AlUmmahNow.App.Demo
         private readonly string? _media;
         private readonly IReadOnlyList<Video> _reviewStreams;
         private readonly string? _livePoster;
+        private readonly string _channelScene;
+        private readonly IReadOnlyList<string?> _posters;
         private readonly DateTimeOffset _start = DateTimeOffset.UtcNow;
 
         /// <param name="off">Every switch off, and nothing on air.</param>
         /// <param name="remindFails">A reminder cannot be set.</param>
-        public DemoLiveClient(string? mediaFolder, string language, bool off = false, bool remindFails = false, string? exploreThumbnails = null)
+        /// <param name="channelScene">What the channel of the review frames has: <c>channel-live</c>, <c>channel-upcoming</c>, ...</param>
+        public DemoLiveClient(string? mediaFolder, string language, bool off = false, bool remindFails = false, string? exploreThumbnails = null, string? thumbnails = null, string channelScene = "")
         {
+            _channelScene = channelScene;
+            _posters = new DemoCatalogClient(thumbnails, language).ReviewVideos.Select(video => video.ThumbnailUrl).ToArray();
             _off = off;
             _remindFails = remindFails;
             _arabic = language == "ar";
@@ -88,6 +93,30 @@ namespace AlUmmahNow.App.Demo
         public Task<IReadOnlyList<LiveStream>> ListAsync(LiveStatus status, LiveEventType? eventType = null, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<LiveStream>>((_off ? Array.Empty<string>() : new[] { LiveId, PremiereId, SoonId }.Concat(_reviewStreams.Select(item => item.Id))).Select(Stream)
                 .Where(s => s.Status == status && (eventType == null || s.EventType == eventType)).ToList());
+
+        /// <summary>The channel of the review frames: on air, coming and past, or as its scene has it.</summary>
+        public Task<LiveStreamsPage> ChannelStreamsAsync(string channelId, LiveStatus status, string? cursor = null, CancellationToken cancellationToken = default)
+        {
+            var ids = _channelScene switch
+            {
+                "channel-live" or "channel-live-tab" or "channel-home-live" => new[] { LiveId, PremiereId, SoonId, RecordingId, PremiereEndedId },
+                "channel-upcoming" => new[] { PremiereId, SoonId },
+                _ => Array.Empty<string>(),
+            };
+            return Task.FromResult(new LiveStreamsPage(ids.Select(ChannelStream).Where(s => s.Status == status).ToList()));
+        }
+
+        /// <summary>One of the channel's streams, with a picture and its times.</summary>
+        internal LiveStream ChannelStream(string id)
+        {
+            var stream = Stream(id);
+            var at = Array.IndexOf(new[] { LiveId, PremiereId, SoonId, RecordingId, PremiereEndedId }, id);
+            stream.ThumbnailUrl = at >= 0 && at + 2 < _posters.Count ? _posters[at + 2] : null;
+            if (stream.Status != LiveStatus.Ended) return stream;
+            stream.HasRecording = true;
+            stream.EndedAt = DemoClock.Now.AddDays(id == RecordingId ? -2 : -9);
+            return stream;
+        }
 
         public Task<LiveStream> GetStreamAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(Stream(id));
 

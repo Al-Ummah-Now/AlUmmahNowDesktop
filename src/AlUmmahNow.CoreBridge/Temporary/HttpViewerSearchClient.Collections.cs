@@ -80,7 +80,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
         public async Task<ViewerChannelAbout> ChannelAboutAsync(string id, CancellationToken cancellationToken)
         {
             var path = "/api/channels/" + SharedHttpHelper.SafePathSegment(id, nameof(id)) + "/about";
-            using var doc = await GetAsync(path, cancellationToken).ConfigureAwait(false);
+            using var doc = await GetAsViewerAsync(path, cancellationToken).ConfigureAwait(false);
             var row = Unwrap(doc.RootElement);
             var links = new List<(string, Uri)>();
             foreach (var entry in Rows(row, "links"))
@@ -94,7 +94,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
         public async Task<IReadOnlyList<ViewerChannelSection>> ChannelHomeAsync(string id, CancellationToken cancellationToken)
         {
             var path = "/api/channels/" + SharedHttpHelper.SafePathSegment(id, nameof(id)) + "/sections/populated";
-            using var doc = await GetAsync(path, cancellationToken).ConfigureAwait(false);
+            using var doc = await GetAsViewerAsync(path, cancellationToken).ConfigureAwait(false);
             var sections = new List<ViewerChannelSection>();
             foreach (var row in Rows(Unwrap(doc.RootElement), "sections"))
             {
@@ -104,20 +104,37 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 var items = ReadItems(content, "videos", "video")
                     .Concat(ReadItems(content, "playlists", "playlist"))
                     .Concat(ReadItems(content, "channels", "channel"))
-                    .Concat(ReadItems(content, "streams", "live"))
+                    .Concat(ReadStreams(content))
                     .Concat(ReadItems(content, "posts", "post")).ToList();
 
                 if (content.TryGetProperty("playlist", out var playlist) && String(playlist, "id") is { } playlistId)
                     items.Insert(0, ParseItem("playlist", playlistId, playlist));
 
                 if (content.TryGetProperty("spotlight", out var spotlight) && spotlight.ValueKind == JsonValueKind.Object)
-                    foreach (var part in spotlight.EnumerateObject())
-                        if (String(part.Value, "id") is { } videoId) items.Insert(0, ParseItem("video", videoId, part.Value));
+                    // One video: the trailer, or the one for those who come back
+                    foreach (var part in new[] { "trailer", "returning" })
+                        if (spotlight.TryGetProperty(part, out var video) && String(video, "id") is { } videoId)
+                        {
+                            items.Insert(0, ParseItem("video", videoId, video));
+                            break;
+                        }
 
-                if (items.Count > 0) sections.Add(new ViewerChannelSection(Title(row, "title", "titleLocalized"), items));
+                if (items.Count > 0) sections.Add(new ViewerChannelSection(Title(row, "title", "titleLocalized"), items, SectionKind(row)));
             }
             return sections;
         }
+
+        private static IEnumerable<ViewerSearchItem> ReadStreams(JsonElement content) =>
+            Rows(content, "streams").Select(row => (Row: row, Stream: HttpLiveClient.ParseStream(row))).Where(s => s.Stream != null)
+                .Select(s => ParseItem("live", s.Stream!.Id, s.Row) with { Live = s.Stream });
+
+        /// <summary>The section's type, and which half of it: past streams, or the Shorts most watched.</summary>
+        private static string? SectionKind(JsonElement row) => String(row, "type") switch
+        {
+            "live_streams" when String(row, "liveFilter") == "past" => "live_streams_past",
+            "shorts" when String(row, "sort") == "popular" => "shorts_popular",
+            var kind => kind,
+        };
 
         private async Task<ViewerSearchPage> PublicChannelItemsAsync(string id, string section, string? cursor, CancellationToken cancellationToken)
         {
@@ -127,13 +144,11 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 return new ViewerSearchPage(home.SelectMany(s => s.Items).Where(item => item.Type == "channel").ToArray(), null);
             }
             var segment = SharedHttpHelper.SafePathSegment(id, nameof(id));
-            var path = section == "live" ? "/api/channels/" + segment + "/live" : "/api/community/channels/" + segment + "/posts";
-            using var doc = await GetAsync(path, cancellationToken, ("limit", "24"), ("cursor", cursor)).ConfigureAwait(false);
+            using var doc = await GetAsViewerAsync("/api/community/channels/" + segment + "/posts", cancellationToken, ("limit", "24"), ("cursor", cursor)).ConfigureAwait(false);
             var data = Unwrap(doc.RootElement);
-            var type = section == "live" ? "live" : "post";
-            var items = ReadItems(data, "data", type);
-            if (items.Length == 0) items = ReadItems(data, "items", type);
-            if (items.Length == 0) items = ReadItems(data, "posts", type);
+            var items = ReadItems(data, "data", "post");
+            if (items.Length == 0) items = ReadItems(data, "items", "post");
+            if (items.Length == 0) items = ReadItems(data, "posts", "post");
             return new ViewerSearchPage(items, String(data, "nextCursor") ?? String(data, "cursor"));
         }
 

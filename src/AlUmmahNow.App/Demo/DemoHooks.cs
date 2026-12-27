@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using AlUmmahNow.App.Live;
 using AlUmmahNow.App.Navigation;
@@ -92,7 +93,7 @@ namespace AlUmmahNow.App.Demo
         public static IDiscoveryHomeClient? RankedHome(ICatalogClient catalog) =>
             Demo && Automation == "ranked-home" ? new DemoDiscoveryHomeClient(catalog) : null;
 
-        public static IViewerSearchClient? ViewerSearch() => Demo ? new DemoViewerSearchClient(Thumbs, Language) : null;
+        public static IViewerSearchClient? ViewerSearch() => Demo ? new DemoViewerSearchClient(Thumbs, Language, Automation == "channel-home-live") : null;
         public static IEventsClient? ViewerEvents(bool arabic) => Demo ? new DemoViewerEventsClient(arabic) : null;
 
         /// <summary>CI's watch scenario plays a local fixture, never a remote stream.</summary>
@@ -104,7 +105,28 @@ namespace AlUmmahNow.App.Demo
 
         /// <summary>The fixture live streams of review frames, or null in a normal launch.</summary>
         public static ILiveClient? Live(string language) =>
-            V("AUN_DEMO_LIVE") is "1" or "off" ? new DemoLiveClient(FixtureMedia, language, V("AUN_DEMO_LIVE") == "off", V("AUN_DEMO_REMIND") == "fail", Automation == "explore" ? Thumbs : null) : null;
+            V("AUN_DEMO_LIVE") is "1" or "off" ? new DemoLiveClient(FixtureMedia, language, V("AUN_DEMO_LIVE") == "off", V("AUN_DEMO_REMIND") == "fail", Automation == "explore" ? Thumbs : null, Thumbs, Automation) : null;
+
+        /// <summary>The page of a channel's scene (<c>channel-live</c>, <c>channel-home-live</c>, ...); null when it is none of these.</summary>
+        public static Route? ChannelRoute(string automation) => !Demo ? null : automation switch
+        {
+            "channel-live" => new Route.Channel("demo-channel", "videos"),
+            "channel-live-tab" or "channel-upcoming" => new Route.Channel("demo-channel", "live"),
+            "channel-no-live" => new Route.Channel("demo-channel", "videos"),
+            "channel-home-live" => new Route.Channel("demo-channel", "home"),
+            _ => null,
+        };
+
+        /// <summary>Whether a channel's scene shows what it is for; null when it is none of these.</summary>
+        public static bool? ChannelPassed(string automation, ViewerBrowsePageViewModel? page) => ChannelRoute(automation) == null ? null
+            : page is { Live: { IsReady: true, HasFailed: false } live } && page.Rows.Count + page.LiveGroups.Count > 0 && automation switch
+            {
+                "channel-live" => page.LiveNow.Count == 1 && page.Tabs.Any(tab => tab.Id == "live"),
+                "channel-live-tab" => page.LiveNow.Count == 0 && page.LiveGroups.Count == 3,
+                "channel-upcoming" => page.LiveGroups.Count == 1 && live.Coming.Count == 2,
+                "channel-no-live" => page.LiveNow.Count == 0 && page.Tabs.All(tab => tab.Id != "live"),
+                _ => page.LiveNow.Count == 0 && live.OnAir.Count == 1 && page.Rows.Any(row => row.Live is { IsOnAir: true }) && page.Rows.Any(row => row.Item?.Type == "post"),
+            };
 
         /// <summary>The demo viewer library (Watch later + personal playlists) for review frames, or null in a normal launch.</summary>
         public static DemoViewerLibraryApi? ViewerLibrary(string language)
@@ -178,6 +200,8 @@ namespace AlUmmahNow.App.Demo
         public static ILiveClient? Live(string language) => null;
         public static FailClosedViewerLibraryApi? ViewerLibrary(string language) => null;
         public static Func<bool> EndWaits() => () => false;
+        public static Route? ChannelRoute(string automation) => null;
+        public static bool? ChannelPassed(string automation, ViewerBrowsePageViewModel? page) => null;
         public static Route? LiveRoute(string automation) => null;
         public static Task LiveActAsync(string automation, Func<LiveWatchViewModel?> page, AuthViewModel auth) => Task.CompletedTask;
         public static bool? LivePassed(string automation, LiveListViewModel list, LiveWatchViewModel? page, AuthViewModel auth, double furthest) => null;

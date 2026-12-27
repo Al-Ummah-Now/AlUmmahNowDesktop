@@ -56,8 +56,16 @@ namespace AlUmmahNow.App.Navigation
 
         public sealed class ChannelPost : Route
         {
-            public ChannelPost(CoreBridge.LocalizedText content) => Content = content;
+            public ChannelPost(CoreBridge.LocalizedText content, string? pictureUrl = null, DateTimeOffset? publishedAt = null)
+            {
+                Content = content;
+                PictureUrl = pictureUrl;
+                PublishedAt = publishedAt;
+            }
+
             public CoreBridge.LocalizedText Content { get; }
+            public string? PictureUrl { get; }
+            public DateTimeOffset? PublishedAt { get; }
         }
 
         /// <summary>Everything on air and coming.</summary>

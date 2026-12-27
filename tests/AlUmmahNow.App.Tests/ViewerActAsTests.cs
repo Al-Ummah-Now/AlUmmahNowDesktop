@@ -214,6 +214,38 @@ public class ViewerActAsTests : IDisposable
     }
 
     [Fact]
+    public async Task Your_channels_are_grouped_as_on_the_website_and_do_not_change_who_the_person_acts_as()
+    {
+        var (vm, session, _, _) = Make();
+        Assert.Empty(vm.ChannelGroups);
+        var client = (FakeIdentityClient)vm.Client!;
+        StudioChannel Channel(string id, string name, ChannelRole role, bool isMain = false, bool isSuspended = false) =>
+            new(id, name, null, null, isMain, role, Array.Empty<string>(), isSuspended);
+        client.Channels = new[]
+        {
+            Channel("m2", "Zad", ChannelRole.Moderator), Channel("m1", "Beta", ChannelRole.Editor), Channel("m0", "alpha", ChannelRole.Editor),
+            Channel("m3", "Yusr", ChannelRole.Admin), Channel("o2", "Beta", ChannelRole.Owner), Channel("o3", "alpha", ChannelRole.Owner),
+            Channel("o1", "Zad", ChannelRole.Owner, isMain: true), Channel("o4", "Gone", ChannelRole.Owner, isSuspended: true),
+        };
+        await session.SignInAsync();
+        await vm.RefreshAsync();
+        Assert.Equal(new[] { "viewer.account.yourChannels", "viewer.account.managedChannels" }, vm.ChannelGroups.Select(g => g.HeadingKey));
+        Assert.Equal(new[] { "o1", "o3", "o2" }, vm.ChannelGroups[0].Rows.Select(r => r.Id));
+        Assert.Equal(new[] { "m3", "m0", "m1", "m2" }, vm.ChannelGroups[1].Rows.Select(r => r.Id));
+        Assert.Equal(new[] { "", "", "" }, vm.ChannelGroups[0].Rows.Select(r => r.Tag));
+        Assert.Equal(new[] { "Admin", "Editor", "Editor", "Moderator" }, vm.ChannelGroups[1].Rows.Select(r => r.Tag));
+        Assert.All(vm.ChannelGroups.SelectMany(g => g.Rows), r => Assert.False(r.IsActive));
+        Assert.Null(vm.ChannelId);
+
+        client.Channels = new[] { Channel("m1", "Beta", ChannelRole.Editor) };
+        await vm.RefreshAsync();
+        Assert.Equal("viewer.account.managedChannels", Assert.Single(vm.ChannelGroups).HeadingKey);
+        client.Channels = Array.Empty<StudioChannel>();
+        await vm.RefreshAsync();
+        Assert.Empty(vm.ChannelGroups);
+    }
+
+    [Fact]
     public async Task The_person_profile_and_channel_list_are_never_asked_as_a_channel()
     {
         var api = new Uri("https://api.test");

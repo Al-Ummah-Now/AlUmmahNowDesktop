@@ -230,6 +230,10 @@ public sealed partial class App : Application
             stop => Task.WhenAny(leaving, Task.Delay(TimeSpan.FromSeconds(2), stop)), allowRestart: updateScene == null,
             handleClose: shell.CloseCompact);
         _window.VisibilityChanged += (_, e) => shell.SetHidden(!e.Visible);
+        _window.Activated += (_, e) =>
+        {
+            if (e.WindowActivationState != WindowActivationState.Deactivated) shell.Returned();
+        };
         _window.Activate();
 
 #if DEMO_HOOKS
@@ -277,6 +281,7 @@ public sealed partial class App : Application
                 var pass = isWatch || isQueuePlayer
                     ? PlaybackHasAdvanced()
                     : automation is "library" or "library-duplicates" ? shell.Library.Collections.Count > 0 && (automation != "library-duplicates" || shell.Library.ActiveCleanup?.Groups.Count > 0)
+                    : DemoHooks.ChannelPassed(automation, shell.BrowsePage) is { } channelShown ? channelShown
                     : DemoHooks.LivePassed(automation, shell.LiveList, shell.LiveWatch, auth, furthest) is { } asAsked ? asAsked
                     : shell.Home.Rails.Count > 0;
                 var updateWrong = updateScene?.Wrong(shell.Updates);
@@ -297,6 +302,7 @@ public sealed partial class App : Application
                 var mediaPlayerCreated = player.CreatedPlayer != null;
                 if (automation == "home") pass = pass && !mediaPlayerCreated;
                 if (automation == "accounts-menu") pass = pass && identity.OtherAccounts.Count == 2;
+                if (automation == "your-channels") pass = pass && identity.ChannelGroups.Count == 2;
                 if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
                 if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && shell.Watch != null;
                 // The channel row under the video: its count has come, and Subscribe says what the review account is
@@ -345,6 +351,7 @@ public sealed partial class App : Application
         else if (DemoHooks.Demo && automation == "search")
             navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
         else if (DemoHooks.Demo && automation == "explore") navigator.Push(new Route.Explore());
+        else if (DemoHooks.ChannelRoute(automation) is { } channelScene) navigator.Push(channelScene);
         else if (DemoHooks.Demo && automation == "channel") navigator.Push(new Route.Channel("demo-channel"));
         else if (DemoHooks.Demo && automation == "events")
         {
@@ -378,7 +385,7 @@ public sealed partial class App : Application
             navigator.Push(new Route.Watch("fixture-no-logo"));
         }
         else if (DemoHooks.Demo && automation == "sidebar") await auth.SignInAsync();
-        else if (DemoHooks.Demo && automation is "act-as-menu" or "act-as-comment" or "accounts-menu")
+        else if (DemoHooks.Demo && automation is "act-as-menu" or "act-as-comment" or "accounts-menu" or "your-channels")
         {
             await auth.SignInAsync();
             await identity.RefreshAsync();

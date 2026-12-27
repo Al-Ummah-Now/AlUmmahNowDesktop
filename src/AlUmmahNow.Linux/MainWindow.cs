@@ -95,7 +95,10 @@ public sealed partial class MainWindow
         // Hidden or behind another workspace: nothing is asked for
         _window.OnNotify += (_, e) =>
         {
-            if (e.Pspec.GetName() == "suspended" && LiveWatch != null) LiveWatch.IsHidden = _window.IsSuspended() && _compactWindow == null;
+            var name = e.Pspec.GetName();
+            if (name == "suspended" && LiveWatch != null) LiveWatch.IsHidden = _window.IsSuspended() && _compactWindow == null;
+            if (name == "suspended" && BrowsePage?.Live is { } live) live.IsHidden = _window.IsSuspended();
+            if (name == "is-active" && _window.IsActive) Returned();
         };
 
         navigator.Changed += (_, _) =>
@@ -229,9 +232,7 @@ public sealed partial class MainWindow
                 content = BuildSettings();
                 break;
             case Route.ChannelPost post:
-                var postBody = Gtk.ScrolledWindow.New();
-                postBody.SetChild(ExploreHeading(post.Content.For(_localizer.Language), "body"));
-                content = postBody;
+                content = BuildChannelPost(post);
                 break;
             case Route.Collection when _auth.IsSignedIn && _search?.Collections != null && _browseNavigation != null:
             case Route.Playlist or Route.Shorts when _search?.Collections != null && _browseNavigation != null:

@@ -181,6 +181,13 @@ namespace AlUmmahNow.CoreBridge.Temporary
             var thumbnail = String(payload, type == "channel" ? "avatarUrl" : "thumbnailUrl") ?? String(payload, "poster");
             if (string.IsNullOrWhiteSpace(thumbnail) && payload.TryGetProperty("cover", out var cover))
                 thumbnail = String(cover, "thumbnailUrl");
+            if (type == "post")
+            {
+                // A post without words still says what it is: its question, or its picture
+                if (string.IsNullOrWhiteSpace(title.Fallback) && payload.TryGetProperty("poll", out var poll)) title = Title(poll, "question", "questionLocalized");
+                var picture = payload.TryGetProperty("image", out var image) ? image.ValueKind == JsonValueKind.String ? image.GetString() : String(image, "url") : null;
+                thumbnail = picture ?? String(payload, "gifUrl") ?? thumbnail;
+            }
             var published = Published(payload);
             return new ViewerSearchItem(type, id, title, subtitle, isShort, views, SafeImage(thumbnail),
                 Duration: ReadCount(payload, "durationSeconds") ?? ReadCount(payload, "duration"), PublishedAt: published,
@@ -262,7 +269,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
         public async Task<ViewerChannel> ChannelAsync(string id, CancellationToken cancellationToken)
         {
             var path = "/api/channels/" + SharedHttpHelper.SafePathSegment(id, nameof(id));
-            using var doc = await GetAsync(path, cancellationToken).ConfigureAwait(false);
+            using var doc = await GetAsViewerAsync(path, cancellationToken).ConfigureAwait(false);
             var row = doc.RootElement;
             if (row.TryGetProperty("data", out var data) || row.TryGetProperty("result", out data)) row = data;
             if (String(row, "id") is not { Length: > 0 } channelId) throw new CatalogException("Invalid channel response");
@@ -270,7 +277,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
             var description = Title(row, "description", "descriptionLocalized");
             try
             {
-                using var tabsDoc = await GetAsync(path + "/tabs", cancellationToken).ConfigureAwait(false);
+                using var tabsDoc = await GetAsViewerAsync(path + "/tabs", cancellationToken).ConfigureAwait(false);
                 var config = tabsDoc.RootElement;
                 if (config.TryGetProperty("data", out var nested) || config.TryGetProperty("result", out nested)) config = nested;
                 config.TryGetProperty("counts", out var counts);
@@ -278,24 +285,26 @@ namespace AlUmmahNow.CoreBridge.Temporary
                     .Where(tab => tab.TryGetProperty("visible", out var visible) && visible.ValueKind == JsonValueKind.True)
                     .OrderBy(tab => ReadCount(tab, "position"))
                     .Select(tab => new ViewerChannelTab(String(tab, "id") ?? "", Title(tab, "name", "nameLocalized")))
-                    .Where(tab => tab.Id is "videos" or "home" or "about" || tab.Id is "shorts" or "playlists" or "live" or "community" or "channels" && ReadCount(counts, tab.Id) != 0)
+                    // What is live is asked for apart from this, and the page leaves its tab out while there is nothing in it
+                    .Where(tab => tab.Id is "videos" or "home" or "about" or "live"
+                        || (tab.Id is "shorts" or "playlists" or "community" or "channels" && ReadCount(counts, tab.Id) != 0))
                     .ToArray();
                 return new ViewerChannel(channel, description, tabs, String(config, "defaultTab"), SafeImage(String(row, "coverUrl")));
             }
             catch (CatalogException)
             {
-                return new ViewerChannel(channel, description, new[] { new ViewerChannelTab("videos", new LocalizedText("")) },
+                return new ViewerChannel(channel, description, new[] { new ViewerChannelTab("videos", new LocalizedText("")), new ViewerChannelTab("live", new LocalizedText("")) },
                     CoverUrl: SafeImage(String(row, "coverUrl")));
             }
         }
 
         public async Task<ViewerSearchPage> ChannelItemsAsync(string id, string section, string? cursor, CancellationToken cancellationToken)
         {
-            if (section is "live" or "community" or "channels")
+            if (section is "community" or "channels")
                 return await PublicChannelItemsAsync(id, section, cursor, cancellationToken).ConfigureAwait(false);
             if (section is not ("videos" or "shorts" or "playlists")) throw new ArgumentException("Unknown channel section", nameof(section));
             var path = "/api/channels/" + SharedHttpHelper.SafePathSegment(id, nameof(id)) + "/" + section;
-            using var doc = await GetAsync(path, cancellationToken, ("limit", "20"), ("cursor", cursor)).ConfigureAwait(false);
+            using var doc = await GetAsViewerAsync(path, cancellationToken, ("limit", "20"), ("cursor", cursor)).ConfigureAwait(false);
             return BrowsePage(doc.RootElement, section == "playlists" ? "playlist" : "video");
         }
 
@@ -337,12 +346,36 @@ namespace AlUmmahNow.CoreBridge.Temporary
             return items;
         }
 
+        /// <summary>
+        /// A channel's page as the signed-in person: a private channel opens for its own team. Whoever cannot be signed in
+        /// now sees what everyone does.
+        /// </summary>
+        private async Task<JsonDocument> GetAsViewerAsync(string path, CancellationToken cancellationToken,
+            params (string Name, string? Value)[] parameters)
+        {
+            if (_http != null && _auth?.Account != null)
+            {
+                try
+                {
+                    var query = Query(parameters);
+                    return await AuthenticatedGetAsync(query.Length == 0 ? path : path + "?" + query, required: false, cancellationToken).ConfigureAwait(false);
+                }
+                catch (AuthRequiredException)
+                {
+                    // Asked again without the account, below
+                }
+            }
+
+            return await GetAsync(path, cancellationToken, parameters).ConfigureAwait(false);
+        }
+
+        private static string Query((string Name, string? Value)[] parameters) =>
+            string.Join("&", parameters.Where(p => !string.IsNullOrEmpty(p.Value)).Select(p => p.Name + "=" + Uri.EscapeDataString(p.Value!)));
+
         private async Task<JsonDocument> GetAsync(string path, CancellationToken cancellationToken,
             params (string Name, string? Value)[] parameters)
         {
-            var query = string.Join("&", parameters.Where(p => !string.IsNullOrEmpty(p.Value))
-                .Select(p => p.Name + "=" + Uri.EscapeDataString(p.Value!)));
-            var url = new Uri(_api, path + "?" + query);
+            var url = new Uri(_api, path + "?" + Query(parameters));
             return SharedHttpHelper.ParseJson(await _catalog.GetTextAsync(url.AbsoluteUri, cancellationToken).ConfigureAwait(false));
         }
 

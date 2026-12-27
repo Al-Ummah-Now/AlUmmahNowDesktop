@@ -239,6 +239,7 @@ app.OnActivate += async (_, _) =>
                 ? (pipScene?.Ready ?? true) && furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && window.Watch?.PlaybackFailed == false
                 : automation is "library" or "library-duplicates"
                 ? window.Library.Collections.Count > 0 && (automation != "library-duplicates" || window.Library.ActiveCleanup?.Groups.Count > 0)
+                : DemoHooks.ChannelPassed(automation, window.BrowsePage) is { } channelShown ? channelShown
                 : DemoHooks.LivePassed(automation, window.LiveList, window.LiveWatch, auth, furthest) is { } asAsked
                 ? asAsked
                 : window.Home.Rails.Count > 0;
@@ -249,6 +250,7 @@ app.OnActivate += async (_, _) =>
             var cardHeights = window.CardTextHeights;
             if (automation == "home" && DemoHooks.Demo) pass = pass && cardHeights.Count <= 1;
             if (automation == "accounts-menu") pass = pass && identity.OtherAccounts.Count == 2;
+            if (automation == "your-channels") pass = pass && identity.ChannelGroups.Count == 2;
             if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
             if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && window.Watch != null;
             // The channel row under the video: its count has come, and Subscribe says what the review account is
@@ -296,6 +298,7 @@ app.OnActivate += async (_, _) =>
     else if (isDemo && automation == "search")
         navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
     else if (isDemo && automation == "explore") navigator.Push(new Route.Explore());
+    else if (DemoHooks.ChannelRoute(automation) is { } channelScene) navigator.Push(channelScene);
     else if (isDemo && automation == "channel") navigator.Push(new Route.Channel("demo-channel"));
     else if (isDemo && automation == "events")
     {
@@ -329,7 +332,7 @@ app.OnActivate += async (_, _) =>
         navigator.Push(new Route.Watch("fixture-no-logo"));
     }
     else if (isDemo && automation == "sidebar") await auth.SignInAsync();
-    else if (isDemo && automation is "act-as-menu" or "act-as-comment" or "accounts-menu")
+    else if (isDemo && automation is "act-as-menu" or "act-as-comment" or "accounts-menu" or "your-channels")
     {
         await auth.SignInAsync();
         await identity.RefreshAsync();
