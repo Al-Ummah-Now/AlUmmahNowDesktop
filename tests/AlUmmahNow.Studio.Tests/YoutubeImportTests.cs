@@ -513,7 +513,8 @@ public sealed class YoutubeImportTests : IDisposable
         var asked = 0;
         var uploader = new ImportUploader(api, "c1", "imp1", set, (id, s) => states[id] = s!, onTermsRequired: () => Interlocked.Increment(ref asked)) { ChunkSize = 10 };
         uploader.Enqueue(items);
-        await Until(() => uploader.IsPausedForTerms && states.Values.Count(s => s.Phase == LivePhase.Paused) >= 1);
+        // The item shows as paused a moment before the creator is asked
+        await Until(() => uploader.IsPausedForTerms && states.Values.Any(s => s.Phase == LivePhase.Paused) && Volatile.Read(ref asked) > 0);
         Assert.Equal(1, asked);
         refuse = false;
         uploader.Resume();
