@@ -1,5 +1,6 @@
 using AlUmmahNow.App.Media;
 using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.Contrast;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
@@ -52,7 +53,7 @@ public sealed partial class Shell
         };
         var rows = new StackPanel { Spacing = 8, MaxWidth = 300, FlowDirection = _localizer.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
         rows.Children.Add(choice);
-        rows.Children.Add(new TextBlock { Text = _localizer["player.subtitles.font.vowelMarks.note"], FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.7 });
+        rows.Children.Add(new TextBlock { Text = _localizer["player.subtitles.font.vowelMarks.note"], FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = ViewerTheme.Brush("TextSecondary", IsDark, HighContrastRole.Text) });
         var button = Icon("\uE8D2", "player.subtitles.font", () => { });
         ((FontIcon)button.Content).MirroredWhenRightToLeft = false;  // a letter
         button.Flyout = new Flyout { Content = rows };
