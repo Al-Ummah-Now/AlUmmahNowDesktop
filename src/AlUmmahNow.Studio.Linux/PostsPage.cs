@@ -292,7 +292,7 @@ public sealed class PostsPage
             };
             menu.Append(b);
         }
-        if (ShortLinks.Post(post.Id, _shortLinkHost, _l.Language) is { } link) Item(_l["studio.posts.viewPost"], () => _open(link));
+        if (StudioShareLinks.ViewPost(post, _shortLinkHost, _l.Language) is { } link) Item(_l["studio.posts.viewPost"], () => _open(link));
         if (StudioShareLinks.Post(post, _shortLinkHost, _l.Language) is { } share)
         {
             Item(_l["studio.share"], () => _vm.LinkCopied(Ui.Copy(share)));
