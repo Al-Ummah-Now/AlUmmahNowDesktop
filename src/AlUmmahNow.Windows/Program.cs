@@ -99,6 +99,7 @@ public sealed partial class App : Application
         var settings = store.Load();
         if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = DemoHooks.Automation == "language" ? AppLanguage.Device : lang;
         if (Enum.TryParse<ThemePreference>(DemoHooks.Theme, true, out var theme)) settings.Theme = theme;
+        if (DemoHooks.IsCaptionScene) settings.CaptionVowelMarks = DemoHooks.Automation is not ("caption-usual" or "caption-font-menu");
         var automation = DemoHooks.Automation;
         if (DemoHooks.Demo && automation == "diagnostics")
             settings.TelemetryEnabled = DemoHooks.DiagnosticsOn;
@@ -244,7 +245,7 @@ public sealed partial class App : Application
         {
             var capture = AutomationEnd.FromEnvironment();
             var waitsForLive = updateScene?.Name == "waiting";
-            var isQueuePlayer = pipScene != null || automation is "playlist-player" or "shorts-player" or "watch-channel" or "watch-channel-no-logo";
+            var isQueuePlayer = pipScene != null || DemoHooks.IsCaptionScene || automation is "playlist-player" or "shorts-player" or "watch-channel" or "watch-channel-no-logo";
             bool PlaybackHasAdvanced() => (pipScene?.Ready ?? true) && furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && shell.Watch?.PlaybackFailed == false;
             bool WaitingDuringPlayback() => furthest > 2 && IsBusy() && updates.View.Stage == UpdateStage.Waiting;
             var sample = _sampleTimer = ui.CreateTimer();
@@ -312,7 +313,7 @@ public sealed partial class App : Application
                 var resultPath = DemoHooks.Result ?? "aun-result.txt";
                 if (player.StartupTrace is { Length: > 0 } trace) File.WriteAllText(resultPath + ".media.txt", trace);
                 File.WriteAllText(resultPath,
-                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole} cardTextHeights={string.Join('/', cardHeights)}{notificationLine}{(DemoHooks.SlowOpenMs > 0 ? $" startingGapMs={startingGap}" : "")} RESULT {(pass ? "PASS" : "FAIL")}");
+                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole} cardTextHeights={string.Join('/', cardHeights)}{notificationLine}{(DemoHooks.SlowOpenMs > 0 ? $" startingGapMs={startingGap}" : "")}{(automation == "caption-vowel-marks" ? " " + Shell.MeasureCaptionFont() : "")} RESULT {(pass ? "PASS" : "FAIL")}");
                 shell.EndPresentation();
                 player.Stop();
                 Exit();
@@ -407,6 +408,7 @@ public sealed partial class App : Application
             await auth.SignInAsync();
             navigator.Push(new Route.Library(automation == "library-duplicates" ? "me" : null));
         }
+        else if (DemoHooks.IsCaptionScene) navigator.Push(new Route.Watch("fixture"));
         else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
         if (DemoHooks.LiveRoute(automation) is { } route)
         {

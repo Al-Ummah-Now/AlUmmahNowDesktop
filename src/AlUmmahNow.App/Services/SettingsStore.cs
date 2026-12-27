@@ -19,6 +19,9 @@ namespace AlUmmahNow.App.Services
         public ThemePreference Theme { get; set; } = ThemePreference.Dark;
         public string? WatchFolder { get; set; }
 
+        /// <summary>Viewer: Arabic subtitles in the font that adds vowel marks. Off until the person chooses it.</summary>
+        public bool CaptionVowelMarks { get; set; }
+
         /// <summary>The camera and microphone the person last chose for going live (Studio).</summary>
         public string? LiveCamera { get; set; }
         public string? LiveMicrophone { get; set; }

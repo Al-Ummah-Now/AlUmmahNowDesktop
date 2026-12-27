@@ -1,0 +1,25 @@
+{
+  "about": "Cues of Arabic tracks, with ⟦ ⟧ around each part that the vowel marks font draws. Everything outside keeps the normal caption font. Keep this file the same in web, Apple, Android and desktop.",
+  "tracks": [
+    { "name": "a plain line", "cues": [{ "marked": "⟦السلام عليكم ورحمة الله وبركاته⟧" }] },
+    { "name": "two lines and punctuation", "cues": [{ "marked": "⟦أهلا بكم، وشكرا لكم.\nنبدأ الآن!⟧" }] },
+    { "name": "spaces at the ends", "cues": [{ "marked": "  ⟦نبدأ الآن⟧ \n" }] },
+    { "name": "English words and digits keep their font", "cues": [{ "marked": "⟦افتح تطبيق⟧ GitHub ⟦ثم الإصدار⟧ 2.0 ⟦الآن⟧" }] },
+    { "name": "an English line", "cues": [{ "marked": "Welcome, everyone." }] },
+    { "name": "nothing but signs", "cues": [{ "marked": "... ♪ ٣" }] },
+    { "name": "an empty cue", "cues": [{ "marked": "" }] },
+    { "name": "a recognized verse with its reference", "cues": [{ "marked": "⟦قال الله تعالى:⟧ ﴿إِنَّ مَعَ ٱلْعُسْرِ يُسْرًۭا﴾ (الشرح ٦) ⟦فأبشروا⟧", "credited": true }] },
+    { "name": "a verse alone", "cues": [{ "marked": "﴿قُلْ هُوَ ٱللَّهُ أَحَدٌ﴾ (الإخلاص ١)", "credited": true }] },
+    { "name": "two verses in one cue", "cues": [{ "marked": "﴿والضحى﴾ [الضحى: 1] ⟦ثم قال⟧ ﴿والليل إذا سجى﴾ ⟦صدق الله العظيم⟧" }] },
+    { "name": "a verse over three cues", "cues": [{ "marked": "⟦قال تعالى⟧ ﴿الله لا إله إلا هو" }, { "marked": "الحي القيوم" }, { "marked": "لا تأخذه سنة ولا نوم﴾ ⟦هذه آية الكرسي⟧" }, { "marked": "⟦وهي أعظم آية⟧" }] },
+    { "name": "an open bracket that never closes", "cues": [{ "marked": "⟦قال تعالى⟧ ﴿الله لا إله إلا هو" }, { "marked": "⟦ثم نكمل الشرح⟧" }] },
+    { "name": "a closing bracket with no opening one", "cues": [{ "marked": "لا تأخذه سنة ولا نوم﴾ هذه آية الكرسي" }, { "marked": "⟦ثم نكمل الشرح⟧" }] },
+    { "name": "brackets typed the wrong way round", "cues": [{ "marked": "قال تعالى ﴾قل هو الله أحد﴿" }, { "marked": "⟦ثم نكمل الشرح⟧" }] },
+    { "name": "an opening bracket inside a verse", "cues": [{ "marked": "﴿قل هو ﴿الله أحد﴾ ⟦ثم نكمل⟧" }] },
+    { "name": "a credited cue with no brackets", "cues": [{ "marked": "قل هو الله أحد", "credited": true }] },
+    { "name": "Quran spelling with no brackets", "cues": [{ "marked": "قل هو ٱلله أحد" }, { "marked": "ذلك الكتاب لا ريب ۛ فيه" }] },
+    { "name": "Quran spelling outside the brackets", "cues": [{ "marked": "ٱلله أحد ﴿الله الصمد﴾ ثم نكمل" }] },
+    { "name": "marks already typed", "cues": [{ "marked": "⟦هذا كِتابٌ نافع⟧" }] },
+    { "name": "letters of Persian and Urdu", "cues": [{ "marked": "⟦پاکستان⟧" }] }
+  ]
+}

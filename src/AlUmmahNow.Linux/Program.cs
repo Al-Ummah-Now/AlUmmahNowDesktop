@@ -89,6 +89,7 @@ var store = new SettingsStore(Path.Combine(dataRoot, "settings.json"));
 var settings = store.Load();
 if (DemoHooks.Language is { Length: > 0 } lang) settings.Language = DemoHooks.Automation == "language" ? AppLanguage.Device : lang;
 if (Enum.TryParse<ThemePreference>(DemoHooks.Theme, true, out var theme)) settings.Theme = theme;
+if (DemoHooks.IsCaptionScene) settings.CaptionVowelMarks = DemoHooks.Automation is not ("caption-usual" or "caption-font-menu");
 
 var automation = DemoHooks.Automation;
 var exitAfter = DemoHooks.ExitAfter;
@@ -233,7 +234,7 @@ app.OnActivate += async (_, _) =>
         });
         GLib.Functions.TimeoutAdd(0, (uint)exitAfter * 1000, () =>
         {
-            var isPlayback = automation.StartsWith("watch:", StringComparison.Ordinal)
+            var isPlayback = DemoHooks.IsCaptionScene || automation.StartsWith("watch:", StringComparison.Ordinal)
                 || pipScene != null || automation is "playlist-player" or "shorts-player" or "watch-channel" or "watch-channel-no-logo";
             var pass = isPlayback
                 ? (pipScene?.Ready ?? true) && furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && window.Watch?.PlaybackFailed == false
@@ -261,6 +262,7 @@ app.OnActivate += async (_, _) =>
             if (window.CompactWindow is { } compact) missingIcons += AlUmmahNow.Updates.Views.Icons.Missing(compact);
             if (pipScene != null) pass = pass && (window.CompactWindow?.GetMapped() == true) == (automation is "pip" or "pip-portrait");
             pass = pass && missingIcons.Length == 0;
+            if (automation == "caption-vowel-marks") Log.For("automation").Info(CaptionFont.Measure(Gtk.Label.New("")));
             var updateWrong = updateScene?.Wrong(window.Updates);
             pass = pass && updateWrong == null;
             if (updateScene != null) Log.For("automation").Info($"UPDATE {updateScene.Name} {updateWrong ?? "ok"}");
@@ -354,6 +356,7 @@ app.OnActivate += async (_, _) =>
         await auth.SignInAsync();
         navigator.Push(new Route.Library(automation == "library-duplicates" ? "me" : null));
     }
+    else if (DemoHooks.IsCaptionScene) navigator.Push(new Route.Watch("fixture"));
     else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
     if (DemoHooks.LiveRoute(automation) is { } route)
     {

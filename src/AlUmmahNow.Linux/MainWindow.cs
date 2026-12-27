@@ -269,7 +269,9 @@ public sealed partial class MainWindow
         _watchRoute = route;
         _watchSubject = _auth.Subject;
         _historyRecorder = _auth.Subject is { } subject && _search?.Collections is { } collections ? new ViewerHistoryRecorder(collections, subject) : null;
-        var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer);
+        var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer) { AddsVowelMarks = _settings.CaptionVowelMarks };
+        // While the video opens, not at its first subtitle
+        if (_settings.CaptionVowelMarks) CaptionFont.Load();
         vm.Pip.StaysAtEnd = route is Route.PlaybackQueue queue && (queue.IsShorts || _search?.CanAdvance(queue) == true);
         if (staysSmall) vm.Pip.Continue();
         _page.After(() =>
@@ -794,7 +796,7 @@ public sealed partial class MainWindow
 
         void SyncSurface(object? s, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            caption.SetText(vm.Caption);
+            if (e.PropertyName is null or nameof(WatchViewModel.CaptionParts)) CaptionFont.Show(caption, vm.Caption, vm.CaptionParts);
             caption.SetVisible(vm.Caption.Length > 0);
             if (e.PropertyName is null or nameof(WatchViewModel.CaptionCredit))
             {
@@ -939,6 +941,7 @@ public sealed partial class MainWindow
         var tracks = vm.SubtitleTracks.ToList();
         var subtitleLabels = new[] { _localizer["player.subtitles.off"] }.Concat(tracks.Select(t => t.Label)).ToArray();
         controls.Append(BuildSelector("player.subtitles", subtitleLabels, vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1, i => _ = vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1])));
+        if (vm.HasArabicSubtitles) controls.Append(CaptionFontButton(vm));
         controls.Append(PipButton(vm));
         var pageDirection = _localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
         for (var child = controls.GetFirstChild(); child != null; child = child.GetNextSibling())

@@ -66,6 +66,8 @@ namespace AlUmmahNow.App.ViewModels
         [ObservableProperty] private SubtitleTrack? _subtitle;
         [ObservableProperty] private string _caption = "";
         [ObservableProperty] private QuranCaptionCredit? _captionCredit;
+        /// <summary>Arabic subtitles in the font that adds vowel marks: the viewer's choice, never on by itself.</summary>
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(CaptionParts))] private bool _addsVowelMarks;
         [ObservableProperty] private Chapter? _currentChapter;
         [ObservableProperty] private double _position;
         [ObservableProperty] private double _duration;
@@ -90,6 +92,13 @@ namespace AlUmmahNow.App.ViewModels
         public ObservableCollection<SubtitleTrack> SubtitleTracks { get; } = new();
 
         public string PlainCaption => _activeCue?.Text ?? "";
+
+        /// <summary><see cref="Caption"/> in the pieces to draw: with the vowel marks font chosen, its own are marked.</summary>
+        public IReadOnlyList<CaptionPart> CaptionParts =>
+            CaptionVowelMarks.Parts(Caption, AddsVowelMarks && _activeCue != null ? _activeCue.VowelMarkRuns : Array.Empty<TextRun>());
+
+        /// <summary>The video has Arabic subtitles, the only ones the vowel marks font draws.</summary>
+        public bool HasArabicSubtitles => SubtitleTracks.Any(t => CaptionVowelMarks.IsArabic(t.Language));
         public string? CaptionCreditAccessibleName => CaptionCredit?.Language is { } language
             ? _localizer.Bundle(language)["player.caption.quranCredit.browser"]
             : null;
@@ -228,7 +237,7 @@ namespace AlUmmahNow.App.ViewModels
             {
                 var text = await _catalog.GetTextAsync(track.Url, cancellationToken);
                 if (request != _subtitleRequest) return;
-                _cues = WebVtt.Parse(text);
+                _cues = CaptionVowelMarks.Mark(WebVtt.Parse(text), track.Language);
                 UpdateTimedText(_player.Position);
             }
             catch (CatalogException)
@@ -361,6 +370,7 @@ namespace AlUmmahNow.App.ViewModels
             Caption = result.Text;
             CaptionCredit = result.Credited ? result : null;
             OnPropertyChanged(nameof(PlainCaption));
+            OnPropertyChanged(nameof(CaptionParts));
         }
 
         private void OnSessionCommand(object? sender, MediaCommand command)
