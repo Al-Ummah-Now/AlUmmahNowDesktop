@@ -70,8 +70,9 @@ namespace AlUmmahNow.CoreBridge.Temporary
                         title = Str(p, "videoTitle") ?? Str(p, "streamTitle") ?? Str(p, "channelName");
                     }
 
-                    var isUnread = !item.TryGetProperty("readAt", out var r) || r.ValueKind == JsonValueKind.Null;
-                    var createdAt = item.TryGetProperty("createdAt", out var c) && c.ValueKind == JsonValueKind.Number ? (long)c.GetDouble() : 0L;
+                    // `isRead` and an ISO 8601 `createdAt`, as NotificationItem in shared-types
+                    var isUnread = !item.TryGetProperty("isRead", out var r) || r.ValueKind != JsonValueKind.True;
+                    var createdAt = DateTimeOffset.TryParse(Str(item, "createdAt"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var c) ? c.ToUnixTimeMilliseconds() : 0L;
                     items.Add(new NotificationEntry(
                         Str(item, "id") ?? "",
                         Str(item, "category") ?? "",
