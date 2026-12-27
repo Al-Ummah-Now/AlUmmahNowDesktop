@@ -30,7 +30,7 @@ namespace AlUmmahNow.CoreBridge.Native.Tests;
 public sealed partial class QaReadCheckTests
 {
     private const string Probe = "QA"; // In the titles of the seed's videos
-    private const string Lesson = "QA Video 1"; // The seed's video with chapters, subtitles and comments
+    private const string Lesson = "Introduction to Tafsir"; // The seed's video with chapters, subtitles and comments
     private const int MinReads = 90;
 
     private static readonly BrandTenant Qa = new(AppBrand.Current, AppBrand.Current.Qa);
@@ -51,15 +51,16 @@ public sealed partial class QaReadCheckTests
         using var viewer = await QaAccount.SignInAsync(AppBrand.Current.Qa.ViewerClient, "qa-viewer", password);
         var studio = new StudioApiClient(creator.Transport);
         var channels = await List("StudioApiClient.ListMyChannelsAsync", () => studio.ListMyChannelsAsync(), seeded: true);
-        string? channel = null, video = null;
+        string? channel = channels?.FirstOrDefault()?.Id, video = null;
         foreach (var own in channels ?? Array.Empty<StudioChannel>())
         {
             // One of the seed's channels has the video with chapters and subtitles
             var found = await List("StudioApiClient.ListContentAsync",
                 async () => (await studio.ListContentAsync(new StudioContentQuery { ChannelId = own.Id, Text = Lesson })).Items);
-            video = found?.FirstOrDefault(v => v.Title.StartsWith(Lesson, StringComparison.Ordinal))?.Id;
+            video = found?.FirstOrDefault(v => v.Title.Contains(Lesson, StringComparison.Ordinal))?.Id;
+            if (video == null) continue;
             channel = own.Id;
-            if (video != null) break;
+            break;
         }
 
         if (video == null) _mistakes.Add("no channel of the seeded creator has the video " + Lesson);
