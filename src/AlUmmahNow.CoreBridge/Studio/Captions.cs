@@ -141,12 +141,13 @@ namespace AlUmmahNow.CoreBridge.Studio
     /// <summary>One caption line with its time on the video.</summary>
     public sealed class CaptionCue : IEquatable<CaptionCue>
     {
-        public CaptionCue(string id, int startMs, int endMs, IReadOnlyList<CaptionSegment> segments)
+        public CaptionCue(string id, int startMs, int endMs, IReadOnlyList<CaptionSegment> segments, bool translationNeedsReview = false)
         {
             Id = id;
             StartMs = startMs;
             EndMs = endMs;
             Segments = segments;
+            TranslationNeedsReview = translationNeedsReview;
         }
 
         public string Id { get; }
@@ -154,16 +155,20 @@ namespace AlUmmahNow.CoreBridge.Studio
         public int EndMs { get; }
         public IReadOnlyList<CaptionSegment> Segments { get; }
 
+        /// <summary>The server's mark on a machine-translated line a person has not checked. Changing the line clears it.</summary>
+        public bool TranslationNeedsReview { get; }
+
         /// <summary>The cue's speech, for search and accessible names. Quran references are not text.</summary>
         public string SpeechText => string.Join(" ", Segments.Where(s => s.Speech != null).Select(s => s.Speech));
 
         public bool HasQuran => Segments.Any(s => s.IsQuran);
 
         public CaptionCue With(int? startMs = null, int? endMs = null, IReadOnlyList<CaptionSegment>? segments = null, string? id = null) =>
-            new CaptionCue(id ?? Id, startMs ?? StartMs, endMs ?? EndMs, segments ?? Segments);
+            new CaptionCue(id ?? Id, startMs ?? StartMs, endMs ?? EndMs, segments ?? Segments,
+                TranslationNeedsReview && (segments == null || segments.SequenceEqual(Segments)));
 
         public bool Equals(CaptionCue? other) =>
-            other != null && Id == other.Id && StartMs == other.StartMs && EndMs == other.EndMs && Segments.SequenceEqual(other.Segments);
+            other != null && Id == other.Id && StartMs == other.StartMs && EndMs == other.EndMs && TranslationNeedsReview == other.TranslationNeedsReview && Segments.SequenceEqual(other.Segments);
 
         public override bool Equals(object? obj) => Equals(obj as CaptionCue);
 
@@ -348,7 +353,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                 else if (type == "speech") segments.Add(CaptionSegment.Text(J.Str(s, "text") ?? ""));
             }
 
-            return new CaptionCue(J.Str(c, "id") ?? "", (int)J.Num(c, "startMs"), (int)J.Num(c, "endMs"), segments);
+            return new CaptionCue(J.Str(c, "id") ?? "", (int)J.Num(c, "startMs"), (int)J.Num(c, "endMs"), segments, J.Bool(c, "translationNeedsReview"));
         }
 
         public static void WriteCue(Utf8JsonWriter w, CaptionCue cue)
@@ -374,6 +379,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             }
 
             w.WriteEndArray();
+            if (cue.TranslationNeedsReview) w.WriteBoolean("translationNeedsReview", true);
             w.WriteEndObject();
         }
 

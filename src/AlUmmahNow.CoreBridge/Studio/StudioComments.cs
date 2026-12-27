@@ -411,11 +411,12 @@ namespace AlUmmahNow.CoreBridge.Studio
             if (comment == null) throw new ArgumentNullException(nameof(comment));
             var json = StudioComments.Body(w =>
             {
-                w.WriteString("contentType", "comment");
-                w.WriteString("contentId", comment.Id);
+                w.WriteString("entityType", "comment");
+                w.WriteString("entityId", comment.Id);
                 w.WriteString("reason", reason);
-                if (!string.IsNullOrWhiteSpace(customReason)) w.WriteString("customReason", customReason!.Trim());
-                if (!string.IsNullOrWhiteSpace(description)) w.WriteString("description", description!.Trim());
+                // The server has one free text: the person's own reason comes first in it
+                var details = string.Join("\n", new[] { customReason, description }.Select(x => (x ?? "").Trim()).Where(x => x.Length > 0));
+                if (details.Length > 0) w.WriteString("description", details);
             });
             (await _http.SendJsonAsync(HttpMethod.Post, "/api/moderation/reports", channelId, json, null, cancellationToken).ConfigureAwait(false)).Dispose();
         }

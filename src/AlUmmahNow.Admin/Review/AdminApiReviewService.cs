@@ -189,6 +189,29 @@ public sealed class AdminApiReviewService : IReviewService, IPushRegistry
         }
     }
 
+    /// <summary>
+    /// One row this version cannot read is left out and logged, never the whole list. Several rows with none readable is
+    /// still an error, so an empty queue cannot hide a mismatch.
+    /// </summary>
+    internal static List<T> Rows<T>(IReadOnlyList<JsonElement>? sent)
+    {
+        var rows = new List<T>();
+        foreach (var row in sent ?? Array.Empty<JsonElement>())
+        {
+            try
+            {
+                if (row.Deserialize<T>(Json) is { } item) rows.Add(item);
+            }
+            catch (JsonException ex)
+            {
+                Logger.Warn("left out an unreadable " + typeof(T).Name + " (" + ex.Path + ")");
+            }
+        }
+
+        if (rows.Count == 0 && sent?.Count > 1) throw new ReviewApiException(200, "invalid_json");
+        return rows;
+    }
+
     private static string Id(string id)
     {
         if (string.IsNullOrEmpty(id) || id == "." || id == ".." || id.All(c => c == '.'))
@@ -231,7 +254,7 @@ public sealed class AdminApiReviewService : IReviewService, IPushRegistry
 
     private sealed class QueueResult
     {
-        [JsonPropertyName("items")] public List<ReviewItem>? Items { get; set; }
+        [JsonPropertyName("items")] public List<JsonElement>? Items { get; set; }
         [JsonPropertyName("nextCursor")] public string? NextCursor { get; set; }
     }
 
@@ -241,7 +264,7 @@ public sealed class AdminApiReviewService : IReviewService, IPushRegistry
         try
         {
             var page = await ResultAsync<QueueResult>(HttpMethod.Get, "/api/review/queue", q, null, ct).ConfigureAwait(false);
-            return new ReviewPage(page.Items ?? new List<ReviewItem>(), page.NextCursor);
+            return new ReviewPage(Rows<ReviewItem>(page.Items), page.NextCursor);
         }
         catch (ReviewApiException ex) when (ex.Status == 403)
         {

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AlUmmahNow.Core;
 using AlUmmahNow.CoreBridge.Duplicates;
+using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using CoreApi = AlUmmahNow.Core;
 
@@ -79,6 +80,8 @@ public sealed class CoreViewerDuplicatesHost
 /// </summary>
 public sealed class CoreViewerLibraryApi : IViewerLibraryApi
 {
+    private static readonly Logger Logger = Log.For("library");
+
     private readonly Func<ApiClient> _getClient;
     private readonly IAuthSession _auth;
 
@@ -164,41 +167,34 @@ public sealed class CoreViewerLibraryApi : IViewerLibraryApi
         return items;
     }
 
+    /// <summary>The one number needed is in every page, so the smallest page is asked for (the server allows 1 to 50).</summary>
+    internal static ApiCall WatchLaterCall()
+    {
+        var empty = new Dictionary<string, string>();
+        return new ApiCall("get_WatchLaterList", empty, new Dictionary<string, string> { ["limit"] = "1" }, empty, null, null);
+    }
+
+    /// <summary><c>{ success, result: { items, total, nextCursor } }</c> (api-videos watchLater.ts); null when there is no total.</summary>
+    internal static int? WatchLaterCount(string? body)
+    {
+        using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+        return doc.RootElement.ValueKind == JsonValueKind.Object
+            && doc.RootElement.TryGetProperty("result", out var result) && result.ValueKind == JsonValueKind.Object
+            && result.TryGetProperty("total", out var total) && total.ValueKind == JsonValueKind.Number && total.TryGetInt32(out var count)
+            ? count : null;
+    }
+
     private static async Task<int> FetchWatchLaterCountAsync(ApiClient client, CancellationToken cancellationToken)
     {
         try
         {
-            var empty = new Dictionary<string, string>();
-            var response = await client
-                .Request(new ApiCall("get_WatchLaterList", empty, new Dictionary<string, string> { ["limit"] = "100" }, empty, null, null))
-                .WaitAsync(cancellationToken)
-                .ConfigureAwait(false);
-            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(response.Body) ? "{}" : response.Body);
-            var root = doc.RootElement;
-            if (root.ValueKind == JsonValueKind.Object)
-            {
-                if (root.TryGetProperty("total", out var total) && total.ValueKind == JsonValueKind.Number)
-                    return total.GetInt32();
-                if (root.TryGetProperty("data", out var data))
-                {
-                    if (data.ValueKind == JsonValueKind.Array) return data.GetArrayLength();
-                    if (data.ValueKind == JsonValueKind.Object)
-                    {
-                        if (data.TryGetProperty("total", out var dt) && dt.ValueKind == JsonValueKind.Number) return dt.GetInt32();
-                        if (data.TryGetProperty("items", out var di) && di.ValueKind == JsonValueKind.Array) return di.GetArrayLength();
-                        if (data.TryGetProperty("videos", out var dv) && dv.ValueKind == JsonValueKind.Array) return dv.GetArrayLength();
-                    }
-                }
-
-                if (root.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
-                    return items.GetArrayLength();
-            }
+            var response = await client.Request(WatchLaterCall()).WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (WatchLaterCount(response.Body) is { } count) return count;
+            Logger.Warn("the Watch later list has no total");
         }
-        catch (AunException)
+        catch (Exception ex) when (ex is AunException or JsonException)
         {
-        }
-        catch (JsonException)
-        {
+            Logger.Warn("the Watch later list could not be read: " + ex.GetType().Name);
         }
 
         return 0;

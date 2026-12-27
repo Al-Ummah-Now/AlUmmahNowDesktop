@@ -78,4 +78,16 @@ public sealed class CoreDuplicatesApiTests
         Assert.Equal(404, ex.Status);
         Assert.Equal("feature_off", ex.Code);
     }
+
+    [Fact]
+    public void WatchLater_count_is_read_from_the_server_answer()
+    {
+        // api-videos watchLater.ts: the list is inside "result", and a limit above 50 is refused
+        var limit = int.Parse(CoreViewerLibraryApi.WatchLaterCall().Query["limit"], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(limit, 1, 50);
+        Assert.Equal(61, CoreViewerLibraryApi.WatchLaterCount(
+            """{"success":true,"result":{"playlistId":"watch-later-u1","total":61,"videoIds":["v1"],"items":[{"id":"v1","title":"Tafsir"}],"nextCursor":"1"}}"""));
+        Assert.Equal(0, CoreViewerLibraryApi.WatchLaterCount("""{"success":true,"result":{"total":0,"items":[],"nextCursor":null}}"""));
+        Assert.Null(CoreViewerLibraryApi.WatchLaterCount("""{"success":true}"""));
+    }
 }
