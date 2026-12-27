@@ -3072,7 +3072,7 @@
   "studio.postForm.visibility": "الرؤية",
   "studio.postForm.public": "عام",
   "studio.postForm.subscribers": "المشتركون فقط",
-  "studio.postForm.members": "الأعضاء فقط",
+  "studio.postForm.teamOnly": "فريق قناتك فقط",
   "studio.postForm.allowComments": "السماح بالتعليقات",
   "studio.posts.editHeading": "تعديل المنشور",
   "studio.posts.save": "حفظ التغييرات",

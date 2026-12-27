@@ -605,9 +605,9 @@ public sealed class PostsPage
                 _settings.Append(Ui.Label(_l["studio.posts.postLanguageHint"], dim: true));
             }
 
-            var audiences = new[] { PostAudience.Public, PostAudience.Subscribers, PostAudience.Members };
-            var visibility = Gtk.DropDown.NewFromStrings(audiences.Select(a => _l["studio.postForm." + StudioPosts.Key(a)]).ToArray());
-            visibility.SetSelected((uint)Array.IndexOf(audiences, _vm.Audience));
+            var audiences = _vm.Audiences;
+            var visibility = Gtk.DropDown.NewFromStrings(audiences.Select(a => _l[StudioPosts.LabelKey(a)]).ToArray());
+            visibility.SetSelected((uint)audiences.ToList().IndexOf(_vm.Audience));
             visibility.OnNotify += (_, e) =>
             {
                 if (e.Pspec.GetName() == "selected") _vm.Audience = audiences[(int)visibility.GetSelected()];
