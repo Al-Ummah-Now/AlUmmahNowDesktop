@@ -4,6 +4,7 @@ using AlUmmahNow.CoreBridge;
 using AlUmmahNow.App.Live;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.Contrast;
 using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;

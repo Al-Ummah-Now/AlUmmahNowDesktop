@@ -174,7 +174,7 @@ public sealed partial class MainWindow
         {
             var keys = Gtk.EventControllerKey.New();
             keys.SetPropagationPhase(Gtk.PropagationPhase.Capture);
-            keys.OnKeyPressed += (_, a) =>
+            keys.OnKeyPressed += (sender, a) =>
             {
                 if (a.Keyval != KeyF5) return false;
                 _ = vm.RefreshAsync();
