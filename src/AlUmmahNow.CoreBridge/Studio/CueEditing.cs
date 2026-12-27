@@ -140,7 +140,8 @@ namespace AlUmmahNow.CoreBridge.Studio
                     else if (s.Speech.Trim().Length > 0) segs.Add(CaptionSegment.Text(s.Speech.Trim()));
                 }
 
-                if (segs.Count > 0) list.Add(cue.With(segments: segs));
+                // Trimming is not an edit: the line keeps its review mark
+                if (segs.Count > 0) list.Add(new CaptionCue(cue.Id, cue.StartMs, cue.EndMs, segs, cue.TranslationNeedsReview));
             }
 
             return list;

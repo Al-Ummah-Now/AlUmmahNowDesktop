@@ -437,11 +437,12 @@ public sealed class StudioCommentReportTests : IDisposable
         await new StudioCommentsClient(_http).ReportAsync("c1", new StudioComment { Id = "k9" }, "other", " ad links ", " seen twice ");
         var seen = Assert.Single(_server.Requests);
         using var body = System.Text.Json.JsonDocument.Parse(seen.Text);
-        Assert.Equal("comment", body.RootElement.GetProperty("contentType").GetString());
-        Assert.Equal("k9", body.RootElement.GetProperty("contentId").GetString());
+        // api-videos ReportInput: anything else is refused
+        Assert.Equal(new[] { "description", "entityId", "entityType", "reason" }, body.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal("comment", body.RootElement.GetProperty("entityType").GetString());
+        Assert.Equal("k9", body.RootElement.GetProperty("entityId").GetString());
         Assert.Equal("other", body.RootElement.GetProperty("reason").GetString());
-        Assert.Equal("ad links", body.RootElement.GetProperty("customReason").GetString());
-        Assert.Equal("seen twice", body.RootElement.GetProperty("description").GetString());
+        Assert.Equal("ad links\nseen twice", body.RootElement.GetProperty("description").GetString());
     }
 
     [Fact]

@@ -53,6 +53,19 @@ public class AdminApiReviewServiceTests
     }
 
     [Fact]
+    public async Task One_unreadable_row_leaves_the_rest_of_the_queue()
+    {
+        const string good = """{"id":"r1","subject_id":"v1","status":"in_review","title":null,"risk":0.7,"nsfw":0}""";
+        const string bad = """{"id":"r2","subject_id":"v2","status":"in_review","created_at":"soon"}""";
+        Task<ReviewPage> Read(string rows) => Make(new StubHandler((_, _) => StubHandler.Json(HttpStatusCode.OK,
+            """{"success":true,"result":{"items":[""" + rows + """],"nextCursor":null}}"""))).QueueAsync(ReviewTab.ActionNeeded, null, null);
+
+        Assert.Equal("r1", Assert.Single((await Read(bad + "," + good)).Items).Id);
+        // Nothing readable is a mismatch, not an empty queue
+        await Assert.ThrowsAsync<ReviewApiException>(() => Read(bad + "," + bad));
+    }
+
+    [Fact]
     public async Task Decision_sends_reason_note_and_version()
     {
         var handler = new StubHandler((_, _) => StubHandler.Json(HttpStatusCode.OK, """{"result":{"review":{"id":"r1","status":"rejected","undo_until":"2026-11-13T15:00:10Z"}}}"""));

@@ -1,5 +1,6 @@
 using System.Text;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Studio.Videos;
@@ -19,6 +20,23 @@ public class CaptionTextTests
         var content = $"WEBVTT\r\n\r\n00:00.000 --> 00:01.000\r\n{speech}\r\n";
         var encoding = CodePagesEncodingProvider.Instance.GetEncoding(page) ?? Encoding.GetEncoding(page);
         Assert.Equal(content, CaptionText.Decode(encoding.GetBytes(content)));
+    }
+
+    [Fact]
+    public void AnUncheckedTranslatedLineKeepsItsMarkUntilItIsChanged()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse("""
+            {"language":"en","version":2,"origin":"translation","edited":false,"cueCount":2,"cues":[
+              {"id":"c1","startMs":0,"endMs":2000,"segments":[{"type":"speech","text":" Peace "}],"translationNeedsReview":true},
+              {"id":"c2","startMs":2000,"endMs":4000,"segments":[{"type":"speech","text":"Welcome"}],"translationNeedsReview":true}]}
+            """);
+        var cues = CueEditing.SetText(CaptionJson.Draft(doc.RootElement).Cues, 1, 0, "Welcome all");
+        cues = CueEditing.Nudge(cues, 0, CueEditing.Edge.End, -CueEditing.NudgeMs)!;
+        using var body = System.Text.Json.JsonDocument.Parse(CaptionJson.SaveBody(2, CueEditing.ForSaving(cues)));
+        var sent = body.RootElement.GetProperty("cues").EnumerateArray().ToList();
+        Assert.True(sent[0].GetProperty("translationNeedsReview").GetBoolean());
+        // The server takes "true" or nothing
+        Assert.False(sent[1].TryGetProperty("translationNeedsReview", out _));
     }
 
     [Fact]
