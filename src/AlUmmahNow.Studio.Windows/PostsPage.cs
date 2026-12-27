@@ -289,7 +289,7 @@ internal sealed class PostsPage
         {
             Placement = _l.IsRtl ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.BottomEdgeAlignedRight,
         };
-        if (ShortLinks.Post(post.Id, _shortLinkHost, _l.Language) is { } link)
+        if (StudioShareLinks.ViewPost(post, _shortLinkHost, _l.Language) is { } link)
         {
             var view = new MenuFlyoutItem { Text = _l["studio.posts.viewPost"], Icon = new FontIcon { Glyph = "" } };
             view.Click += (_, _) => _open(link);

@@ -60,10 +60,10 @@ public sealed partial class CommentsViewModel : ObservableObject
     /// <summary>Asks before Remove and Block by i18n key ("&lt;key&gt;.heading", "&lt;key&gt;", "&lt;key&gt;.ok"). Defaults to no.</summary>
     public Func<string, object[], Task<bool>> Confirm { get; set; } = (_, _) => Task.FromResult(false);
 
-    /// <summary>The comment's video or post on the site (the web's "On {title}" link), as a short link.</summary>
+    /// <summary>The comment's video or post on the site (the web's "On {title}" link): a video's short link; a post's page, as the row does not say who the post is for.</summary>
     public static string? SiteLink(StudioComment comment, string shortLinkHost, string language) =>
         comment.Kind == StudioCommentKind.Post
-            ? ShortLinks.Post(comment.TargetId, shortLinkHost, language)
+            ? StudioShareLinks.PostPage(comment.TargetId, shortLinkHost, language)
             : ShortLinks.Video(comment.TargetId, shortLinkHost, lang: language);
 
     /// <summary>The page language, for titles and names that have one per language.</summary>

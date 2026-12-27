@@ -1,5 +1,7 @@
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Comments;
 using AlUmmahNow.Studio.Shell;
+using AlUmmahNow.Studio.Videos;
 using Xunit;
 
 namespace AlUmmahNow.Studio.Tests;
@@ -43,5 +45,28 @@ public class StudioShareLinksTests
         Assert.Equal("https://qa.alummahnow.link/p/po1?lang=ar", StudioShareLinks.Post(new StudioPost { Id = "po1", State = PostState.Published }, Host, "ar"));
         Assert.Null(StudioShareLinks.Post(new StudioPost { Id = "po1", State = PostState.Scheduled }, Host, "en"));
         Assert.Null(StudioShareLinks.Post(new StudioPost { Id = "bad/id", State = PostState.Published }, Host, "en"));
+    }
+
+    [Theory]
+    [InlineData(PostAudience.Subscribers)]
+    [InlineData(PostAudience.Members)]
+    public void APostNotForEveryoneSharesItsOwnPage(PostAudience audience)
+    {
+        var site = VideoLinks.SiteHost(Host);
+        var post = new StudioPost { Id = "po1", State = PostState.Published, Audience = audience };
+        Assert.Equal($"https://{site}/en/post/po1", StudioShareLinks.Post(post, Host, "en"));
+        Assert.Equal($"https://{site}/ar/post/po1", StudioShareLinks.Post(post, Host, "ar"));
+        Assert.Equal($"https://{site}/ar/post/po1", StudioShareLinks.ViewPost(post, Host, "ar"));
+        Assert.Null(StudioShareLinks.Post(new StudioPost { Id = "bad/id", State = PostState.Published, Audience = audience }, Host, "en"));
+    }
+
+    [Fact]
+    public void ViewOpensAScheduledPostAndACommentsPostOnTheirPage()
+    {
+        var site = VideoLinks.SiteHost(Host);
+        Assert.Equal("https://qa.alummahnow.link/p/po1", StudioShareLinks.ViewPost(new StudioPost { Id = "po1", State = PostState.Published }, Host, "en"));
+        Assert.Equal($"https://{site}/en/post/po1", StudioShareLinks.ViewPost(new StudioPost { Id = "po1", State = PostState.Scheduled }, Host, "en"));
+        Assert.Equal($"https://{site}/ar/post/po1", CommentsViewModel.SiteLink(new StudioComment { Kind = StudioCommentKind.Post, TargetId = "po1" }, Host, "ar"));
+        Assert.Equal("https://qa.alummahnow.link/v/v1", CommentsViewModel.SiteLink(new StudioComment { Kind = StudioCommentKind.Video, TargetId = "v1" }, Host, "en"));
     }
 }
