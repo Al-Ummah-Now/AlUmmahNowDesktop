@@ -407,6 +407,12 @@ public sealed partial class QaReadCheckTests
             _notes.Add(name + ": switched off on QA");
             return default;
         }
+        catch (StudioApiException ex) when (ex.Status == 409 && ex.Code == "title_changed")
+        {
+            // A title suggestion is only for a video whose title is still a placeholder; Studio hides it for the others
+            _notes.Add(name + ": not for a video that has its own title");
+            return default;
+        }
 #pragma warning disable CA1031 // Every failure becomes a line of the report
         catch (Exception ex)
 #pragma warning restore CA1031
