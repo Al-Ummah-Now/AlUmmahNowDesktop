@@ -40,11 +40,12 @@ namespace AlUmmahNow.CoreBridge
     /// <summary>A brand's servers in one environment, and the sign-in clients of its apps (public, no secret).</summary>
     public sealed class BrandHosts
     {
-        public BrandHosts(string videosApi, string auth, string adminApi, string web, string shortLinks, string site, string studioPages, string viewerClient, string studioClient, string adminClient)
+        public BrandHosts(string videosApi, string auth, string adminApi, string admin, string web, string shortLinks, string site, string studioPages, string viewerClient, string studioClient, string adminClient)
         {
             VideosApi = new Uri("https://" + videosApi);
             Auth = new Uri("https://" + auth);
             AdminApi = new Uri("https://" + adminApi);
+            Admin = new Uri("https://" + admin + "/");
             Web = new Uri("https://" + web + "/");
             ShortLinks = shortLinks;
             Site = site;
@@ -57,6 +58,9 @@ namespace AlUmmahNow.CoreBridge
         public Uri VideosApi { get; }
         public Uri Auth { get; }
         public Uri AdminApi { get; }
+
+        /// <summary>The staff's admin site.</summary>
+        public Uri Admin { get; }
 
         /// <summary>The videos site.</summary>
         public Uri Web { get; }

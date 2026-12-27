@@ -75,7 +75,7 @@ public class BrandTests
     private static BrandInfo Made(string en, string ar, bool feminine) => new("made", en, ar, feminine, "sites.made.test",
         Hosts("made.test"), Hosts("qa.made.test"));
 
-    private static BrandHosts Hosts(string d) => new("api." + d, "auth." + d, "admin-api." + d, d, "go." + d, d, "https://" + d, "v", "s", "a");
+    private static BrandHosts Hosts(string d) => new("api." + d, "auth." + d, "admin-api." + d, "admin." + d, d, "go." + d, d, "https://" + d, "v", "s", "a");
 
     [Theory]
     [InlineData("ar")]

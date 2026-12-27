@@ -5,6 +5,7 @@ using AlUmmahNow.Admin.Push;
 using AlUmmahNow.Admin.Review;
 using AlUmmahNow.Admin.Security;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.App.Services;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.Tests.Shared;
 using Xunit;
@@ -202,7 +203,42 @@ public class PolicyTests
     [InlineData("claim:")]
     [InlineData("delete:rev-1")]
     [InlineData("https://evil.example")]
+    [InlineData("//evil.example/costs")]
+    [InlineData("/costs/../moderation")]
+    [InlineData("/upgrade")]
     public void Other_toast_arguments_are_ignored(string args) => Assert.Null(PushActivation.Parse(args));
+
+    /// <summary>The pages the server's staff alerts launch (AlUmmahNow apps/processor staffToastXml).</summary>
+    [Theory]
+    [InlineData("/moderation")]
+    [InlineData("/status")]
+    [InlineData("/costs")]
+    [InlineData("/approvals")]
+    public void A_staff_alert_opens_its_page_of_the_admin_site(string launch)
+    {
+        var a = PushActivation.Parse(launch)!;
+        Assert.Equal(PushAction.Page, a.Action);
+        Assert.Equal("https://admin.example.test" + launch, a.PageOn(new Uri("https://admin.example.test/")).AbsoluteUri);
+        Assert.Equal("https://admin.qa.alummahnow.net/", AppEnvironment.Qa.AdminSite.AbsoluteUri);
+    }
+
+    [Fact]
+    public void The_header_of_the_review_alerts_opens_the_queue() => Assert.Equal(PushAction.Queue, PushActivation.Parse("review-queue")!.Action);
+
+    [Fact]
+    public void A_review_asked_for_before_the_app_is_ready_opens_once_it_is()
+    {
+        var pending = new PendingReview();
+        Assert.Null(pending.Take(ready: true));
+        pending.Ask("rev-1");
+        Assert.Null(pending.Take(ready: false));
+        pending.Ask("rev-2");
+        Assert.Equal("rev-2", pending.Take(ready: true));
+        Assert.Null(pending.Take(ready: true));
+        pending.Ask("rev-3");
+        pending.Forget();
+        Assert.Null(pending.Take(ready: true));
+    }
 
     [Fact]
     public void Clear_raw_notification_names_the_toast_to_remove()

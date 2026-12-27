@@ -244,6 +244,19 @@ public sealed partial class StudioShellViewModel : ObservableObject
         ApplyChannel(channel);
     }
 
+    /// <summary><see cref="SelectChannel"/>, once it is done. False when the person stayed (a stream is on) or the channel is gone.</summary>
+    public async Task<bool> SelectChannelAsync(StudioChannel channel)
+    {
+        if (!Channels.Contains(channel)) return false;
+        if (!ReferenceEquals(channel, ActiveChannel))
+        {
+            if (BeforeIdentityChange != null) await ChangeChannelAsync(channel);
+            else ApplyChannel(channel);
+        }
+
+        return ReferenceEquals(channel, ActiveChannel);
+    }
+
     private async Task ChangeChannelAsync(StudioChannel? channel)
     {
         if (await BeforeIdentityChange!() && (channel == null || Channels.Contains(channel))) ApplyChannel(channel);

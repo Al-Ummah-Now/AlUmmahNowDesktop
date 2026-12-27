@@ -586,12 +586,17 @@ public sealed partial class App : Application
             },
             d => LanternGlass.Dialog(d, destructive: false));
         window.AttachNotifications(notifications, item => Ui.Observe(NotificationNavigation.OpenAsync(
-            item, webHost, localizer.Language, shell, window.ShowPage, liveVm.OpenVideo!, async id =>
+            item, webHost, localizer.Language, shell, pages, api, liveApi, new NotificationScreens
             {
-                await liveVm.LoadAsync();
-                if (liveVm.Streams.FirstOrDefault(stream => stream.Id == id) is { } stream)
-                    await liveVm.SelectStreamAsync(stream);
-            }, openBrowser), "notification navigation"));
+                ShowPage = window.ShowPage,
+                EditVideo = liveVm.OpenVideo!,
+                OpenStream = async stream =>
+                {
+                    await liveVm.LoadAsync();
+                    await liveVm.SelectStreamAsync(liveVm.Streams.FirstOrDefault(s => s.Id == stream.Id) ?? stream);
+                },
+                OpenBrowser = openBrowser,
+            }), "notification navigation"));
         window.Window.Closed += (_, _) =>
         {
             WindowsEnd.Trail("window closed");

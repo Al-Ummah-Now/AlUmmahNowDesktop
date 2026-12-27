@@ -53,6 +53,9 @@ namespace AlUmmahNow.App.Services
         /// <summary>admin-api, where the review queue lives.</summary>
         public Uri AdminApi => Hosts.AdminApi;
 
+        /// <summary>The admin site: the pages the Admin app does not have.</summary>
+        public Uri AdminSite => Hosts.Admin;
+
         /// <summary>Picks the environment from AUN_ENV; unset means the build default.</summary>
         public static AppEnvironment Resolve(string? value, AppEnvironment buildDefault) =>
             string.Equals(value, "prod", StringComparison.OrdinalIgnoreCase) ? Production

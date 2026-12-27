@@ -484,12 +484,17 @@ app.OnActivate += (_, _) =>
             if (shell.ActiveAccount is { } active) _ = shell.SignOutAsync(active.UserId);
         });
     window.AttachNotifications(notifications, item => _ = NotificationNavigation.OpenAsync(
-        item, webHost, localizer.Language, shell, window.ShowPage, liveVm.OpenVideo!, async id =>
+        item, webHost, localizer.Language, shell, pages, api, liveApi, new NotificationScreens
         {
-            await liveVm.LoadAsync();
-            if (liveVm.Streams.FirstOrDefault(stream => stream.Id == id) is { } stream)
-                await liveVm.SelectStreamAsync(stream);
-        }, openBrowser));
+            ShowPage = window.ShowPage,
+            EditVideo = liveVm.OpenVideo!,
+            OpenStream = async stream =>
+            {
+                await liveVm.LoadAsync();
+                await liveVm.SelectStreamAsync(liveVm.Streams.FirstOrDefault(s => s.Id == stream.Id) ?? stream);
+            },
+            OpenBrowser = openBrowser,
+        }));
     app.OnShutdown += (_, _) =>
     {
         videosProfileView.Dispose();
