@@ -88,6 +88,8 @@ jobs:
           for scene in "${scenes[@]}"; do
             name="$scene-$REVIEW_LANG-$REVIEW_THEME-$REVIEW_WIDTH"
             if [[ "$scene" == explore ]]; then export AUN_DEMO_LIVE=1; else export AUN_DEMO_LIVE=off; fi
+            # A subtitle shows once the video plays
+            if [[ "$scene" == caption-* ]]; then export AUN_SHOT_AFTER=11 AUN_EXIT_AFTER=15; fi
             log="artifacts/parity/$name.log"
             frame="artifacts/parity/$name.png"
             # A compositor lets menus and popovers draw their rounded, see-through corners;

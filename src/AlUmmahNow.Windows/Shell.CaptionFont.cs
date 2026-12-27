@@ -52,8 +52,9 @@ public sealed partial class Shell
         };
         var rows = new StackPanel { Spacing = 8, MaxWidth = 300, FlowDirection = _localizer.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
         rows.Children.Add(choice);
-        rows.Children.Add(new TextBlock { Text = _localizer["player.subtitles.font.vowelMarks.note"], FontSize = 12, TextWrapping = TextWrapping.Wrap }.Dim(0.7));
+        rows.Children.Add(new TextBlock { Text = _localizer["player.subtitles.font.vowelMarks.note"], FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.7 });
         var button = Icon("\uE8D2", "player.subtitles.font", () => { });
+        ((FontIcon)button.Content).MirroredWhenRightToLeft = false;  // a letter
         button.Flyout = new Flyout { Content = rows };
         if (AlUmmahNow.App.Demo.DemoHooks.Automation == "caption-font-menu") button.Loaded += (_, _) => button.Flyout.ShowAt(button);
         return button;

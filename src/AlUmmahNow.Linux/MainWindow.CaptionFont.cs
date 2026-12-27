@@ -29,6 +29,10 @@ public sealed partial class MainWindow
         title.AddCssClass("heading");
         title.SetXalign(0);
         var rows = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        rows.SetMarginStart(6);
+        rows.SetMarginEnd(6);
+        rows.SetMarginTop(4);
+        rows.SetMarginBottom(4);
         rows.SetDirection(_localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr);
         foreach (var row in new Gtk.Widget[] { title, usual, marks, note })
         {
