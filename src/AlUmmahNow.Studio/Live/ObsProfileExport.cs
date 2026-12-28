@@ -156,7 +156,7 @@ public static class ObsProfileExport
 
     /// <summary>
     /// Builds OBS <c>basic.ini</c> for <paramref name="ingest"/>. RTMP/SRT uses Advanced stream output;
-    /// HTTPS-HLS uses Advanced Custom Output (FFmpeg) pushing fMP4 HLS segments over HTTP PUT.
+    /// HTTPS-HLS uses Advanced Custom Output (FFmpeg) pushing MPEG-TS HLS segments over HTTP PUT.
     /// </summary>
     public static string BasicIni(StudioLiveIngest ingest, string? profileName = null)
     {
@@ -171,8 +171,10 @@ public static class ObsProfileExport
             // What a real OBS on Windows streamed with, checked by .github/workflows/obs-live.yml: ffmpeg writes the master
             // list, the picture size's own list and the pieces where the server looks for them (%v becomes "720").
             // Without ignore_io_errors OBS stops for good at the first connection that is refused, as when the network is gone.
-            // The master list and the init file are sent again and again: ffmpeg sends them once and does not see a refusal, and
-            // without them nobody can watch.
+            // The master list is sent again and again: ffmpeg sends it once and does not see a refusal, and without it nobody can watch.
+            // MPEG-TS pieces, as fMP4 needs an init file: sent once it can be lost, and sent again (hls_fmp4_init_resend) it is the
+            // one request whose failure ends the output even with ignore_io_errors. OBS then stopped for good when the network
+            // went just after a piece. ffmpeg's fifo recovers from that, but OBS makes no picture or sound for it.
             var target = ingest.Url.TrimEnd('/') + "/" + ingest.StreamKey;
             sb.Append($"""
                 [Output]
@@ -186,7 +188,7 @@ public static class ObsProfileExport
                 FFFormat=hls
                 FFFormatMimeType=
                 FFExtension=m3u8
-                FFMCustom=hls_time=2 hls_list_size=6 hls_segment_type=fmp4 hls_flags=independent_segments+program_date_time hls_start_number_source=epoch method=PUT http_persistent=0 ignore_io_errors=1 master_pl_publish_rate=3 hls_fmp4_init_resend=1 master_pl_name=master.m3u8 var_stream_map=v:0,a:0,name:720 hls_fmp4_init_filename=init.mp4 hls_segment_filename={target}/%v/seg_%d.m4s
+                FFMCustom=hls_time=2 hls_list_size=6 hls_segment_type=mpegts hls_flags=independent_segments+program_date_time hls_start_number_source=epoch method=PUT http_persistent=0 ignore_io_errors=1 master_pl_publish_rate=3 master_pl_name=master.m3u8 var_stream_map=v:0,a:0,name:720 hls_segment_filename={target}/%v/seg_%d.ts
                 FFVBitrate=2800
                 FFVGOPSize=60
                 FFVCustom=preset=veryfast tune=zerolatency profile=main sc_threshold=0
