@@ -76,14 +76,14 @@ public sealed partial class MainWindow
             if (row.HasMore && !row.MoreFailed && After() < RowItemWidth * 3) _ = row.LoadMoreAsync();
         }
 
-        // A sideways scroll asks for the height at an endless width, where every name is one line
+        // A sideways scroll asks for the height at an endless width, where every name is one line, and gives each its least
         void Fit()
         {
             var height = 0;
             foreach (var part in new[] { items, end, strip })
             for (var item = part.GetFirstChild(); item != null; item = item.GetNextSibling())
             {
-                item.Measure(Gtk.Orientation.Horizontal, -1, out _, out var width, out _, out _);
+                item.Measure(Gtk.Orientation.Horizontal, -1, out var width, out _, out _, out _);
                 item.Measure(Gtk.Orientation.Vertical, width, out _, out var wanted, out _, out _);
                 height = Math.Max(height, wanted);
             }
@@ -570,6 +570,8 @@ public sealed partial class MainWindow
         flow.SetMaxChildrenPerLine(8);
         flow.SetColumnSpacing(12);
         flow.SetRowSpacing(12);
+        // The cards fill their line; the lines do not fill the page
+        flow.SetVexpand(false);
         return flow;
     }
 
@@ -678,7 +680,7 @@ public sealed partial class MainWindow
         var done = new TaskCompletionSource<bool>();
         var name = channel.DisplayName(_localizer.Language);
         var dialog = Adw.AlertDialog.New(_localizer.Format("viewer.subscriptions.unsubscribeTitle", Localizer.Isolate(name)), _localizer["viewer.subscriptions.unsubscribeMessage"]);
-        dialog.AddResponse("cancel", _localizer["common.cancel"]);
+        dialog.AddResponse("cancel", _localizer["viewer.subscriptions.keep"]);
         dialog.AddResponse("confirm", _localizer["viewer.subscriptions.unsubscribe"]);
         dialog.SetResponseAppearance("confirm", Adw.ResponseAppearance.Destructive);
         dialog.SetDefaultResponse("cancel");

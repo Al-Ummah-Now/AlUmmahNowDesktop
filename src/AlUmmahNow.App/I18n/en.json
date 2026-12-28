@@ -38,6 +38,7 @@
   "viewer.subscriptions.loading": "Loading your channels",
   "viewer.subscriptions.unsubscribeFrom": "Subscribed to {0}. Unsubscribe",
   "viewer.subscriptions.unsubscribe": "Unsubscribe",
+  "viewer.subscriptions.keep": "Stay subscribed",
   "viewer.subscriptions.unsubscribeTitle": "Unsubscribe from {0}?",
   "viewer.subscriptions.unsubscribeMessage": "This channel’s new videos will no longer appear in your subscriptions.",
   "viewer.subscriptions.unsubscribeFailed": "Could not unsubscribe. Please try again.",
