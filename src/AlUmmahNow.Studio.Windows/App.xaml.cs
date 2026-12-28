@@ -939,6 +939,9 @@ public sealed partial class App : Application
         var sceneActed = isPassiveScene;
         // "pageswitch": away from Upload to every other page and back, twice, as the owner clicked (0.1.7 closed on Upload)
         var pageSwitchesWanted = 0;
+        // The page that held the window longest while it opened. Widgets stood still for up to 7 s, and with it all of Studio
+        const long mostHeldMs = 2000;
+        var (slowestPage, heldMs) = ("", 0L);
         if (scene.Length > 0 && !(captureShot && isPassiveScene))
         {
             bool ReadyToRunScene() => (!demo || shell.State == ShellState.Ready) && act switch
@@ -1056,19 +1059,20 @@ public sealed partial class App : Application
                 else if (act == "pageswitch")
                 {
                     var order = StudioPages.All.Where(pages.IsVisible).Where(p => p != StudioPages.Uploads).ToList();
-                    var before = window.PageSwitches;
+                    pageSwitchesWanted = window.PageSwitches + order.Count * 4;
                     for (var round = 0; round < 2; round++)
                     {
                         foreach (var name in order)
                         {
-                            window.ShowPage(name);
-                            await Task.Delay(120);
-                            window.ShowPage(StudioPages.Uploads);
-                            await Task.Delay(120);
+                            foreach (var page in new[] { name, StudioPages.Uploads })
+                            {
+                                var opening = System.Diagnostics.Stopwatch.StartNew();
+                                window.ShowPage(page);
+                                await Task.Delay(120);
+                                if (opening.ElapsedMilliseconds - 120 > heldMs) (slowestPage, heldMs) = (page, opening.ElapsedMilliseconds - 120);
+                            }
                         }
                     }
-
-                    pageSwitchesWanted = before + order.Count * 4;
                 }
                 else if (act.StartsWith("profile-", StringComparison.Ordinal) || act.StartsWith("layout-", StringComparison.Ordinal) || act == "design" || act.StartsWith("design-", StringComparison.Ordinal)) profileScene = await customization.RunSceneAsync(act, DemoHooks.Thumbs, demoDesign);
                 else if (UploadPage.IsUploadScene(act)) await uploads.RunUploadSceneAsync(act);
@@ -1262,7 +1266,7 @@ public sealed partial class App : Application
                     && (act != "filters-three" || (videos.ChipCount == 3 && videos.BarIsOneLine))
                     && (pages.Current != StudioPages.Videos || act is not ("processing" or "failed" or "scheduled" or "drafts") || (videosVm.Status == StudioContent.Parse(act) && videosVm.Items.Count == videosVm.CountOf(videosVm.Status) && videosVm.Items.All(v => v.StudioStatus == videosVm.Status)))
                     && (scene != "searchfocus" || window.SearchHasFocus)
-                    && (act != "pageswitch" || (pageSwitchesWanted > 0 && window.PageSwitches >= pageSwitchesWanted && window.PageOnScreen == StudioPages.Uploads))
+                    && (act != "pageswitch" || (pageSwitchesWanted > 0 && window.PageSwitches >= pageSwitchesWanted && window.PageOnScreen == StudioPages.Uploads && heldMs < mostHeldMs))
                     && (scene != "searchhover" || window.SearchIsHovered)
                     && (pages.Current != StudioPages.Analytics || !demo || analyticsVm.IsViewingVideo || (analytics.PickedIsReadable == true && analytics.ChartIsSeen))
                     && (scene != "cardhover" || analytics.PickedIsHovered)
@@ -1331,6 +1335,7 @@ public sealed partial class App : Application
                                 && (!act.StartsWith("layout-", StringComparison.Ordinal) || (!layoutVm.Sections.IsPublishing && !layoutVm.Tabs.IsSaving))
                                 && (!act.StartsWith("design", StringComparison.Ordinal) || (!designVm.IsPublishing && !designVm.PendingSave)),
                             StudioPages.Timeline => timeline.IsSceneSettled,
+                            StudioPages.Widgets => widgetsPage.IsSettled,
                             StudioPages.Encode => encodePage.IsSettled
                                 && (act != "active" || (encode.Jobs.Count >= 2
                                     && encode.Jobs.Any(j => j.Status == EncodeStatus.Completed)
@@ -1373,7 +1378,7 @@ public sealed partial class App : Application
                 var notificationLine = act.StartsWith("notifications-", StringComparison.Ordinal) ? $" notifications={window.NotificationsCaptureState}" : "";
                 var shotLine = captureShot ? $" settled={settled} switches={switches.Switches} movingSwitches={switches.Moving} popups={window.PopupCount} timedOut={timedOut} readyMs={Environment.TickCount64 - (placedAt ?? launchedAt)}" : "";
                 var captureLine = captureUpdate ? $" pid={Environment.ProcessId} hwnd={hwnd.ToInt64()} lang={localizer.Language} updatesScrolled={triedUpdateScroll}" : "";
-                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk} pageEndOk={pageEndOk}{notificationLine} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} chips={videos.ChipCount} barOneLine={videos.BarIsOneLine} sidebar='{window.SidebarProblem}' header='{window.HeaderProblem}' headerBounds='{window.HeaderBounds}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
+                var result = $"AUTOMATION {tabName} page={pages.Current} upload={pages.IsVisible(StudioPages.Uploads)} analytics={pages.IsVisible(StudioPages.Analytics)} bulkSchedule={uploadsVm.BulkScheduleOn} live={pages.IsVisible(StudioPages.Live)} youtube={pages.IsVisible(StudioPages.YoutubeImport)} duplicates={pages.IsVisible(StudioPages.Duplicates)} ytStep={youtubeVm.Step} pageSwitches={window.PageSwitches}/{pageSwitchesWanted} slowestPage={slowestPage}:{heldMs}ms pageOnScreen={window.PageOnScreen} scene={scene} sceneOk={sceneOk} pageEndOk={pageEndOk}{notificationLine} titles={editorVm.Titles.Count} titleInExport={titleInExport}{updateLine} shell={shell.State} channel={shell.ActiveChannel?.Id} accounts={shell.AccountList.Count} uploads={snapshot.Count} uploadsDone={uploadsDone} encode={job?.Status} encoder={job?.UsedEncoder?.Name} error={job?.Error} searchFocused={window.SearchHasFocus} fieldFocused={window.FieldHasFocus} cardsWhole={videos.CardsAreWhole} searchHovered={window.SearchIsHovered} pickedReadable={analytics.PickedIsReadable} pickedHovered={analytics.PickedIsHovered} chartSeen={analytics.ChartIsSeen} schedule={uploads.ScheduleIs(act)} cutOff='{cutOff}' pictures={look.Pictures} mirrored={look.Mirrored} avatars={look.Avatars} avatarPictures={look.AvatarPictures} unreadableInitials={look.Unreadable} looked={looked} strays='{strays}' highContrast={LanternGlass.IsHighContrast} painted={LanternGlass.IsPainted} missing={LanternGlass.Missing} unreadableDialogs={LanternGlass.UnreadableDialogs} checkedDialogs={LanternGlass.CheckedDialogs} deletedShown={videos.DeletedIsShown} videoStatus={StudioContent.Wire(videosVm.Status)} videos={videosVm.Items.Count}/{videosVm.CountOf(videosVm.Status)} hasMore={videosVm.HasMore} chips={videos.ChipCount} barOneLine={videos.BarIsOneLine} sidebar='{window.SidebarProblem}' header='{window.HeaderProblem}' headerBounds='{window.HeaderBounds}'{shotLine}{captureLine} RESULT {(pass ? "PASS" : "FAIL")}";
                 if (captureHold)
                 {
                     // Publish the completed validation before letting the capture script release the window.

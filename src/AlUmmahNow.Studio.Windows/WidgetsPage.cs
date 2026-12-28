@@ -45,6 +45,9 @@ internal sealed class WidgetsPage
     /// <summary>What the list was made of: figures come often, and change nothing in it</summary>
     private string? _listed;
 
+    /// <summary>The first picture of this run is drawn: the ones after it take a few milliseconds each.</summary>
+    private Task? _ready;
+
     /// <summary>What is set here is what is chosen already.</summary>
     private bool _showing = true;
 
@@ -94,6 +97,24 @@ internal sealed class WidgetsPage
     }
 
     public StackPanel Root { get; }
+
+    /// <summary>CI: the examples are on the page.</summary>
+    public bool IsSettled => _sets.All(s => s.IsDrawn) && _cards.All(c => c.IsDrawn);
+
+    /// <summary>
+    /// The first drawing loads the drawing library. On a PC that had just started, that took up to 7 seconds in which the
+    /// whole window stood still, so it happens away from the window's thread.
+    /// </summary>
+    private Task ReadyAsync()
+    {
+        if (_ready is not null) return _ready;
+        var face = WidgetFaces.Of(Enum.GetValues<WidgetKind>()[0], WidgetSize.Medium, _sample, _l, _now(), _zone);
+        return _ready = Task.Run(() =>
+        {
+            Preview.Wall(_dark);
+            WidgetPainter.Render(face, new WidgetLook(_dark, 1), 1).Dispose();
+        });
+    }
 
     // ---- The parts ----
 
@@ -409,6 +430,7 @@ internal sealed class WidgetsPage
         private (string Of, int Opacity, double Width, double Scale)? _drawn;
         private IReadOnlyList<(WidgetKind Kind, WidgetSize Size)> _what = [];
         private int _opacity = WidgetBoard.DefaultOpacity;
+        private bool _waits;
 
         public Preview(WidgetsPage page)
         {
@@ -419,15 +441,33 @@ internal sealed class WidgetsPage
 
         public Border Root { get; }
 
+        public bool IsDrawn => _drawn is not null;
+
+        public static SKImage Wall(bool dark) => _wall ??= WidgetWallpaper.Draw(1280, 720, dark);
+
         public void Show(IReadOnlyList<(WidgetKind Kind, WidgetSize Size)> what, int opacity)
         {
             (_what, _opacity) = (what, opacity);
             Draw();
         }
 
+        private async Task DrawAfterAsync(Task ready)
+        {
+            _waits = true;
+            try { await ready; }
+            finally { _waits = false; }
+            Draw();
+        }
+
         private void Draw()
         {
             if (_what.Count == 0 || Root.ActualWidth < 1) return;
+            if (_page.ReadyAsync() is { IsCompletedSuccessfully: false } ready)
+            {
+                if (!_waits) Ui.Observe(DrawAfterAsync(ready), "draw the first widget");
+                return;
+            }
+
             var scale = Root.XamlRoot?.RasterizationScale ?? 1;
             var next = (string.Join(',', _what), _opacity, Root.ActualWidth, scale);
             // Many things change the board; only some of them change this picture
@@ -436,7 +476,7 @@ internal sealed class WidgetsPage
             var (width, height) = ((int)Math.Round(Root.ActualWidth * scale), (int)Math.Round(Height * scale));
             var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
             using var surface = SKSurface.Create(info);
-            var wall = _wall ??= WidgetWallpaper.Draw(1280, 720, _page._dark);
+            var wall = Wall(_page._dark);
             // The part of the picture over the dunes; as much of it as the frame's shape takes
             surface.Canvas.DrawImage(wall, SKRect.Create(300, 250, 920, Math.Min(470, 920f * height / width)), info.Rect, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
 
@@ -514,6 +554,8 @@ internal sealed class WidgetsPage
 
         public FrameworkElement Root { get; }
 
+        public bool IsDrawn => _preview.IsDrawn;
+
         private bool Can(WidgetChannel? channel) => _page._center.Missing(_set, channel?.Id).Count > 0;
 
         public void Show(WidgetScene scene)
@@ -560,6 +602,8 @@ internal sealed class WidgetsPage
         }
 
         public FrameworkElement Root { get; }
+
+        public bool IsDrawn => _preview.IsDrawn;
 
         public void Show(WidgetScene scene)
         {
