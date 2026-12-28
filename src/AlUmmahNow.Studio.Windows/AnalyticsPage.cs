@@ -37,7 +37,7 @@ internal sealed class AnalyticsPage
     private readonly TextBlock _summary = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.8);
     private readonly TextBlock _watchNote = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap }.Dim(0.8);
     private readonly StackPanel _table = new();
-    private readonly StackPanel _topSortBar = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    private readonly WrapRow _topSortBar = new();
     private readonly StackPanel _top = new() { Spacing = 4 };
     private readonly StackPanel _trafficHost = new() { Spacing = 18 };
 
@@ -388,6 +388,7 @@ internal sealed class AnalyticsPage
             {
                 Text = meta,
                 FontSize = 12,
+                TextWrapping = TextWrapping.WrapWholeWords,
                 Foreground = LanternGlass.Res("StudioMutedBrush"),
                 TextReadingOrder = TextReadingOrder.UseFlowDirection,
             });
