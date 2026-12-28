@@ -325,10 +325,10 @@ public class TagFieldTests
     }
 
     [Theory]
-    [InlineData("en", "صيام", "ar", "\u200F· Arabic")]
+    [InlineData("en", "صيام", "ar", "· Arabic")]
     [InlineData("en", "Fasting", "en", "· English")]
     [InlineData("ar", "صيام", "ar", "العربية")]
-    public void AnOffersLanguageRunsAsItsWordDoes(string app, string word, string language, string expected) =>
+    public void AnOfferNamesItsLanguage(string app, string word, string language, string expected) =>
         Assert.Equal(expected, TagFieldText.OfferLanguage(new Localizer(app), new TagCounterpart("x", word, language)));
 
     [Fact]
@@ -400,6 +400,44 @@ public class TagFieldTests
     }
 
     // From this video
+
+    [Fact]
+    public void LaterFindsGoAfterTheOnesThatAreShown()
+    {
+        var api = new FakeTags();
+        api.OfVideo.Enqueue(Of(true, ("fiqh", "title"), ("wudu", "title")));
+        api.OfVideo.Enqueue(Of(false, ("salah", "transcript"), ("Wudu", "transcript"), ("hajj", "translation")));
+        var pauses = new Pauses();
+        var field = Field(api, pauses);
+        field.SetVideo(new VideoTagText { VideoId = "v1", TitleEn = "Fiqh" });
+        field.Show();
+        pauses.End(TagFieldViewModel.VideoPoll);
+        Assert.Equal(new[] { "fiqh", "wudu", "salah", "hajj" }, field.FromVideo.Select(s => s.Tag));
+    }
+
+    [Fact]
+    public void AStoredVideosEmptiedTextIsSentAsEmpty()
+    {
+        Assert.Equal("""{"videoId":"v1","title":{},"description":{}}""", VideoTagText.Of("v1", " ", "").Body(Array.Empty<string>()));
+        Assert.Equal("""{"videoId":"v1","title":{"ar":"الصيام"},"description":{}}""", VideoTagText.Of("v1", "الصيام", "").Body(Array.Empty<string>()));
+        Assert.Equal("""{"title":{"en":"Fasting"}}""", VideoTagText.Of(null, "Fasting", "").Body(Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void NothingOfTheOldTextStaysAfterItIsRewritten()
+    {
+        var api = new FakeTags();
+        api.OfVideo.Enqueue(Of(false, ("fiqh", "title"), ("wudu", "title")));
+        api.OfVideo.Enqueue(Of(false, ("صيام", "title")));
+        var pauses = new Pauses();
+        var field = Field(api, pauses);
+        field.SetVideo(VideoTagText.Of("v1", "Fiqh of wudu", ""));
+        field.Show();
+        Assert.Equal(new[] { "fiqh", "wudu" }, field.FromVideo.Select(s => s.Tag));
+        field.SetVideo(VideoTagText.Of("v1", "الصيام", ""));
+        pauses.End(TagFieldViewModel.VideoAfter);
+        Assert.Equal(new[] { "صيام" }, field.FromVideo.Select(s => s.Tag));
+    }
 
     [Fact]
     public void TenTagsOfTheVideoAreShownAndTheNextFollow()

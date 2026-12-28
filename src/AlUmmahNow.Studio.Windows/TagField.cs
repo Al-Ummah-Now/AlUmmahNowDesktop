@@ -241,13 +241,12 @@ internal sealed partial class TagField : StackPanel
         else if (added.Count > 0) LiveSay.Say(_box, TagFieldText.Added(_l, added));
     }
 
-    /// <summary>A tag on the item, with its remove button at its own end.</summary>
+    /// <summary>A tag on the item, with its remove button at the end of the app's direction, whatever the tag's is.</summary>
     private Border Tag(string tag)
     {
-        var chip = Row(tag, "", out var text);
-        text.Margin = new Thickness(12, 0, 0, 0);
+        var chip = Row(tag, "", new Thickness(12, 0, 0, 0));
         chip.Children.Add(End(Close(TagFieldText.RemoveName(_l, tag), () => After(() => _vm.Remove(tag))), 2));
-        var border = Frame(chip, tag);
+        var border = Frame(chip);
         border.Background = LanternGlass.Res("StudioSelectedBrush");
         ToolTipService.SetToolTip(border, tag);
         return border;
@@ -256,8 +255,7 @@ internal sealed partial class TagField : StackPanel
     /// <summary>A tag that can be added: a plus, the tag, and × where it can be dismissed.</summary>
     private Border Offered(string tag, string language, string tip, string name, Action add, bool canDismiss)
     {
-        var words = Row(tag, language, out var text);
-        text.Margin = new Thickness(6, 0, 0, 0);
+        var words = Row(tag, language, new Thickness(6, 0, 0, 0));
         words.ColumnDefinitions.Insert(0, new ColumnDefinition { Width = GridLength.Auto });
         foreach (var child in words.Children.Cast<FrameworkElement>()) Grid.SetColumn(child, Grid.GetColumn(child) + 1);
         words.Children.Add(new FontIcon { Glyph = "\uE710", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Foreground = LanternGlass.Res("StudioLinkBrush") });
@@ -280,16 +278,15 @@ internal sealed partial class TagField : StackPanel
         chip.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         chip.Children.Add(button);
         if (canDismiss) chip.Children.Add(End(Close(TagFieldText.DismissName(_l, tag), () => After(() => _vm.Dismiss(tag))), 1));
-        return Frame(chip, tag);
+        return Frame(chip);
     }
 
     // Half the height of a chip
     private const double Radius = 16;
 
-    private static Border Frame(Grid chip, string tag) => new()
+    private static Border Frame(Grid chip) => new()
     {
         Child = chip,
-        FlowDirection = TagRules.IsRightToLeft(tag) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
         CornerRadius = new CornerRadius(Radius),
         BorderThickness = new Thickness(1),
         BorderBrush = LanternGlass.Res("StudioEdgeBrush"),
@@ -297,15 +294,17 @@ internal sealed partial class TagField : StackPanel
         MinHeight = 32,
     };
 
-    /// <summary>The tag, cut with "…" where the row ends, then its language.</summary>
-    private static Grid Row(string tag, string language, out TextBlock text)
+    /// <summary>The tag, cut with "…" where the row ends, then its language. Only the tag has its own direction.</summary>
+    private static Grid Row(string tag, string language, Thickness margin)
     {
         var row = new Grid { ColumnSpacing = 0 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        text = new TextBlock { Text = tag, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center };
-        row.Children.Add(text);
+        var text = new TextBlock { Text = tag, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center };
+        // The space around it is the row's: a margin on what runs the other way would change sides
+        var own = new Border { Child = text, FlowDirection = TagRules.IsRightToLeft(tag) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
+        row.Children.Add(new Border { Child = own, Margin = margin });
         if (language.Length > 0)
         {
             var named = new TextBlock { Text = language, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Brush("TextFillColorSecondaryBrush") };
