@@ -11,8 +11,11 @@ public static class YoutubeImportScenes
 {
     public static readonly IReadOnlyList<string> All = new[]
     {
-        "youtube", "youtube-browser", "youtube-listing", "youtube-pick", "youtube-files", "youtube-review", "youtube-import", "youtube-terms", "youtube-done", "youtube-cancel",
+        "youtube", "youtube-browser", "youtube-listing", "youtube-pick", "youtube-files", "youtube-review", "youtube-import", "youtube-terms", "youtube-done", "youtube-csv-failed", "youtube-cancel",
     };
+
+    /// <summary>A save scene's choice: a drive or folder that is no longer there, so the file really cannot be written.</summary>
+    public static Task<string?> GoneFolder() => Task.FromResult<string?>(OperatingSystem.IsWindows() ? @"Q:\Backup\links.csv" : "/media/backup/links.csv");
 
     public static bool Is(string scene) => All.Contains(scene);
 
@@ -46,6 +49,9 @@ public static class YoutubeImportScenes
                 // After a restart: the same files picked again, and the uploads continue
                 await vm.AddFilesAsync(demo.WriteTakeout(folder));
                 break;
+            case "youtube-csv-failed":
+                await vm.SaveLinkBackCsvAsync(GoneFolder);
+                break;
         }
     }
 
@@ -62,6 +68,7 @@ public static class YoutubeImportScenes
             && vm.Live.Values.Any(l => l.Phase == LivePhase.Uploading && l.Percent == 40) && vm.Live.Values.Any(l => l.Phase == LivePhase.Preparing),
         "youtube-terms" => vm.Step == ImportStep.Import && vm.TermsPaused,
         "youtube-done" => vm.IsDone && vm.LinkBackItems.Count > 0,
+        "youtube-csv-failed" => vm.IsDone && vm.CsvMessage is { IsError: true, Args.Count: 1 },
         _ => false,
     };
 }

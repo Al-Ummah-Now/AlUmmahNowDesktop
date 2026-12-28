@@ -103,14 +103,14 @@ public sealed class DemoYoutubeImport : IYoutubeImportApi, IImportUploadApi
                 return NewImport("listing");
             case "youtube-pick" or "youtube-files" or "youtube-review":
                 return NewImport("ready");
-            case not ("youtube-import" or "youtube-terms" or "youtube-cancel" or "youtube-done"):
+            case not ("youtube-import" or "youtube-terms" or "youtube-cancel" or "youtube-done" or "youtube-csv-failed"):
                 // Connect: no import yet (and any other demo scene)
                 return null;
         }
 
         // Importing (or finished): eight videos chosen, in every state of the Import step
-        var imp = NewImport(_scene == "youtube-done" ? "finished" : "importing");
-        var states = _scene == "youtube-done"
+        var imp = NewImport(_scene is "youtube-done" or "youtube-csv-failed" ? "finished" : "importing");
+        var states = _scene is "youtube-done" or "youtube-csv-failed"
             ? new[] { "ready", "ready", "ready", "ready", "ready", "ready", "failed", "ready" }
             : new[] { "ready", "ready", "processing", "selected", "selected", "selected", "failed", "ready" };
         for (var i = 0; i < states.Length; i++)
@@ -122,7 +122,7 @@ public sealed class DemoYoutubeImport : IYoutubeImportApi, IImportUploadApi
             item.Match = new YtFileMatch { ZipName = ZipName(1), EntryName = EntryOf(file), FileName = file, Size = FileSize, By = i == 3 ? "title" : "id" };
             if (states[i] is "ready" or "processing") item.VideoId = "demo-yt-v" + (i + 1);
             item.Thumbnail = states[i] == "ready" ? "done" : "pending";
-            item.Captions = states[i] == "ready" ? (i == 1 && _scene != "youtube-done" ? "waiting_quota" : "done") : "pending";
+            item.Captions = states[i] == "ready" ? (i == 1 && _scene is not ("youtube-done" or "youtube-csv-failed") ? "waiting_quota" : "done") : "pending";
             if (states[i] == "failed") item.Error = "upload_failed";
         }
 

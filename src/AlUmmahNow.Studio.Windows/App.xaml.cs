@@ -949,7 +949,7 @@ public sealed partial class App : Application
                 "scheduled" when pages.Current == StudioPages.Videos => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
                 "captions" or "captions-editor" => captionsVm.Drafts != null,
                 "analytics-video" => !analyticsVm.IsLoading && analyticsVm.TopContent.Count > 0,
-                "reports-video" => insightsVm.Summary != null && insightsVm.VideoStats.Count > 0,
+                "reports-video" or "reports-save-failed" => insightsVm.Summary != null && insightsVm.VideoStats.Count > 0,
                 _ when act.StartsWith("comments-", StringComparison.Ordinal) => !commentsVm.IsLoading && commentsVm.Items.Count > 0 && comments.Root.IsLoaded,
                 _ when AlUmmahNow.Studio.Demo.SocialScenes.Is(act) => !socialVm.IsLoading && socialVm.Accounts.Count > 0 && social.Root.IsLoaded,
                 // The site, its pages and (Domains) its own domains are read first
@@ -1030,6 +1030,7 @@ public sealed partial class App : Application
                     await Task.Delay(400);
                     social.ScrollTo(AlUmmahNow.Studio.Demo.SocialScenes.Section(act));
                 }
+                else if (act == "reports-save-failed") reports.RunSaveFailedScene();
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
                 else if (act == "channel-create") Ui.Observe(brand.CreateAsync(), "CreateAsync");

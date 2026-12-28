@@ -161,7 +161,7 @@ $env:AUN_DEMO_THUMBS = ""
 # import, from the demo import API and a real demo Takeout (two zip parts, one broken).
 $env:AUN_THEME = "dark"
 foreach ($lang in "ar","en") {
-  foreach ($scene in "youtube","youtube-browser","youtube-listing","youtube-pick","youtube-files","youtube-review","youtube-import","youtube-terms","youtube-done","youtube-cancel") {
+  foreach ($scene in "youtube","youtube-browser","youtube-listing","youtube-pick","youtube-files","youtube-review","youtube-import","youtube-terms","youtube-done","youtube-csv-failed","youtube-cancel") {
     $n = "$scene-$lang"
     Invoke-StudioScene $exe $lang youtube shell $n $out "" $(if ($scene -eq "youtube") { "" } else { $scene })
   }

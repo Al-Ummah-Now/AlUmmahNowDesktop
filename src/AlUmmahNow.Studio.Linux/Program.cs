@@ -780,6 +780,7 @@ app.OnActivate += (_, _) =>
                     social.ScrollTo(SocialScenes.Section(scene));
                 }
             }
+            else if (scene == "reports-save-failed") reports.RunSaveFailedScene();
             else if (scene == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
             else if (tabName == StudioPages.Customization) _ = RunProfileSceneAsync();
             else if (scene == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);

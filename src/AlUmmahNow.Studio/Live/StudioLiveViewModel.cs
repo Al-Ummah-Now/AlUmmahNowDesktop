@@ -1244,11 +1244,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
 
     /// <summary>Which folder could not be written, and what to do.</summary>
     private static LiveMessage WriteProblem(Exception ex, string folder) =>
-        ex is ArgumentException ? new("studio.live.obs.failed", true, []) :
-        // ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL, ENOSPC
-        (ex.HResult & 0xFFFF) is 112 or 39 && OperatingSystem.IsWindows() || ex.HResult == 28 && !OperatingSystem.IsWindows()
-            ? new("studio.live.obs.failedFull", true, [folder])
-            : new("studio.live.obs.failedFolder", true, [folder]);
+        ex is ArgumentException ? new("studio.live.obs.failed", true, []) : FileSave.Problem(ex, folder);
 
     /// <summary>Saves OBS's stream settings as a file, for a server they can reach. The picker asked before it chose a file that exists.</summary>
     public async Task SaveObsServiceFileAsync()

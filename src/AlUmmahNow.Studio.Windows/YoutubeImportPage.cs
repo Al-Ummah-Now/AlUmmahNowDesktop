@@ -34,6 +34,7 @@ internal sealed class YoutubeImportPage
     private readonly TextBox _search = new();
     private readonly Dictionary<string, BitmapImage> _thumbs = new(StringComparer.Ordinal);
     private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
+    private readonly LiveLine _csvSaid;
     private string _pickTab = "videos";
     private bool _pending;
     private bool _syncing;
@@ -44,6 +45,7 @@ internal sealed class YoutubeImportPage
         _l = l;
         _vm = vm;
         _root = root;
+        _csvSaid = new LiveLine(() => Root!.IsLoaded);
         _pickFiles = pickFiles;
         _pickSave = pickSave;
         _links = links;
@@ -104,7 +106,9 @@ internal sealed class YoutubeImportPage
     {
         _drawn = (_vm.Load, _vm.Step);
         RenderStepper();
+        // Kept from page to page: taken out while the old page is there, as afterwards it no longer says who holds them
         if (_search.Parent is Panel holder) holder.Children.Remove(_search);
+        if (_csvSaid.Text.Parent is Panel said) said.Children.Remove(_csvSaid.Text);
         _body.Children.Clear();
         switch (_vm.Load)
         {
@@ -736,12 +740,14 @@ internal sealed class YoutubeImportPage
                 linkBack.Children.Add(row);
             }
 
-            linkBack.Children.Add(Ui.Button(_l["studio.youtube.done.downloadCsv"], () => SaveCsvAsync(), id: "YtDownloadCsv"));
+            linkBack.Children.Add(Ui.Button(_l["studio.youtube.done.downloadCsv"], () => _vm.SaveLinkBackCsvAsync(() => _pickSave(_l["studio.youtube.done.csvFile"])), id: "YtDownloadCsv"));
+            linkBack.Children.Add(_csvSaid.Text);
             panel.Children.Add(LanternGlass.Card(linkBack));
         }
 
         if (!done && _vm.Current?.Status == "importing") panel.Children.Add(Footer(Ui.Button(_l["studio.youtube.progress.cancel"], () => CancelAsync(), id: "YtCancel")));
         _body.Children.Add(LanternGlass.Card(panel));
+        _csvSaid.Show(_vm.CsvMessage?.Text(_l), _vm.CsvMessage?.IsError == true, _vm.CsvMessage);
     }
 
     private FrameworkElement ProgressRow(YtImportItem item)
@@ -838,22 +844,5 @@ internal sealed class YoutubeImportPage
             _l["studio.youtube.progress.cancelConfirm"], _l["studio.youtube.progress.cancelKeep"]);
         CancelAsked = false;
         if (yes) await _vm.CancelImportAsync();
-    }
-
-    private async Task SaveCsvAsync()
-    {
-        var bytes = await _vm.LinkBackCsvAsync();
-        if (bytes == null) return;
-        if (await _pickSave(_l["studio.youtube.done.csvFile"]) is not { } path) return;
-        try
-        {
-            await File.WriteAllBytesAsync(path, bytes);
-            _vm.NoticeKey = "studio.youtube.done.csvSaved";
-            Render();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // The folder can't be written: nothing saved
-        }
     }
 }

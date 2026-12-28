@@ -1,6 +1,7 @@
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -271,6 +272,7 @@ public sealed partial class YoutubeImportViewModel : ObservableObject
         TermsPaused = false;
         _termsPrompted = false;
         StepErrorKey = null;
+        CsvMessage = null;
         NothingSelectedHint = false;
         Step = ImportStep.Connect;
     }
@@ -831,8 +833,23 @@ public sealed partial class YoutubeImportViewModel : ObservableObject
         Raise();
     }
 
+    /// <summary>How saving the link file went, for the line beside its button.</summary>
+    public LiveMessage? CsvMessage { get; private set; }
+
+    /// <summary>Saves all link-back lines as a CSV file where <paramref name="pick"/> says.</summary>
+    public async Task SaveLinkBackCsvAsync(Func<Task<string?>> pick)
+    {
+        var import = Current?.Id;
+        if (await LinkBackCsvAsync() is not { } bytes) return;
+        var said = await FileSave.RunAsync(pick, bytes, _ => new("studio.youtube.done.csvSaved", false, []));
+        // Another channel's or a new import's page is there by now
+        if (said == null || Current?.Id != import) return;
+        CsvMessage = said;
+        Raise();
+    }
+
     /// <summary>All link-back lines as CSV (youtube_video_id,youtube_url,al_ummah_now_url,title), or null when it failed.</summary>
-    public async Task<byte[]?> LinkBackCsvAsync()
+    private async Task<byte[]?> LinkBackCsvAsync()
     {
         if (Current == null || _channelId == null) return null;
         try
@@ -841,7 +858,7 @@ public sealed partial class YoutubeImportViewModel : ObservableObject
         }
         catch (Exception e) when (e is StudioApiException or RateLimitedException or AuthRequiredException)
         {
-            if (!await HandleHiddenAsync(e)) NoticeKey = "studio.youtube.errors.load";
+            if (!await HandleHiddenAsync(e)) CsvMessage = new("studio.insights.saveFailed", true, []);
             Logger.Warn("link-back CSV failed", e);
             Raise();
             return null;
