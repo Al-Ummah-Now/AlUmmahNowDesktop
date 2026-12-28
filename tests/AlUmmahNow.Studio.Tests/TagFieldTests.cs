@@ -324,6 +324,13 @@ public class TagFieldTests
         Assert.NotEqual(field.AddAllFromVideoKey, new Localizer("en")[field.AddAllFromVideoKey]);
     }
 
+    [Theory]
+    [InlineData("en", "صيام", "ar", "\u200F· Arabic")]
+    [InlineData("en", "Fasting", "en", "· English")]
+    [InlineData("ar", "صيام", "ar", "العربية")]
+    public void AnOffersLanguageRunsAsItsWordDoes(string app, string word, string language, string expected) =>
+        Assert.Equal(expected, TagFieldText.OfferLanguage(new Localizer(app), new TagCounterpart("x", word, language)));
+
     [Fact]
     public void PickingOneLeavesTheTagThatWaitsInTheBox()
     {

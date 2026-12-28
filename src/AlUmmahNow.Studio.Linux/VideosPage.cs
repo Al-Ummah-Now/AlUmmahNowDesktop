@@ -819,6 +819,7 @@ public sealed class VideosPage
                 break;
             case AlUmmahNow.Studio.Demo.TagScenes.Editor when _vm.Items.Count > 0:
             case AlUmmahNow.Studio.Demo.TagScenes.TooLong when _vm.Items.Count > 0:
+            case AlUmmahNow.Studio.Demo.TagScenes.Typing when _vm.Items.Count > 0:
                 _ = EditAsync(AlUmmahNow.Studio.Demo.TagScenes.Video(_vm.Items, _l.Language));
                 Editor?.RunTagScene(scene);
                 break;

@@ -651,6 +651,8 @@ internal static class LanternGlass
         var cut = new List<string>();
         foreach (var part in Descendants(page).OfType<FrameworkElement>().Where(e => e is TextBlock or Button && e.ActualWidth > 0))
         {
+            // Nothing to read in it: a box's hint that is hidden keeps the width it had
+            if (part is TextBlock { Text: "" }) continue;
             var at = part.TransformToVisual(page).TransformBounds(new Windows.Foundation.Rect(0, 0, part.ActualWidth, part.ActualHeight));
             if (at.Left >= -0.5 && at.Right <= page.ActualWidth + 0.5) continue;
             cut.Add(FormattableString.Invariant($"{(part as TextBlock)?.Text ?? part.GetType().Name} {Math.Round(at.Left)}..{Math.Round(at.Right)} of {Math.Round(page.ActualWidth)}"));
