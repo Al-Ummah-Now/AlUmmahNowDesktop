@@ -91,10 +91,18 @@ public sealed class ScriptedServices : ICaptionsApi, IInstitutionApi, IInsightsA
         return _demo.VersionAsync(videoId, versionId, channelId, cancellationToken);
     }
 
-    public Task<CaptionVersion> SaveVersionAsync(string videoId, string versionId, int baseRevision, IReadOnlyList<CaptionCue> cues, string? channelId, CancellationToken cancellationToken = default)
+    /// <summary>What each save sent: the revision it built on and its first line.</summary>
+    public List<(int BaseRevision, string? Text)> Saves { get; } = new();
+
+    /// <summary>Awaited by each save before it is answered, by its number from 0; null answers at once.</summary>
+    public Func<int, Task>? HoldSave { get; set; }
+
+    public async Task<CaptionVersion> SaveVersionAsync(string videoId, string versionId, int baseRevision, IReadOnlyList<CaptionCue> cues, string? channelId, CancellationToken cancellationToken = default)
     {
         Hit("save", channelId);
-        return _demo.SaveVersionAsync(videoId, versionId, baseRevision, cues, channelId, cancellationToken);
+        Saves.Add((baseRevision, cues[0].Segments[0].Speech));
+        if (HoldSave is { } hold) await hold(Saves.Count - 1);
+        return await _demo.SaveVersionAsync(videoId, versionId, baseRevision, cues, channelId, cancellationToken);
     }
 
     public Task DeleteVersionAsync(string videoId, string versionId, string? channelId, CancellationToken cancellationToken = default)
@@ -1040,6 +1048,68 @@ public sealed class CueEditorViewModelTests
         Assert.True(vm.Version.Published);
         Assert.False(vm.Version.EditedSincePublishing);
         Assert.Equal("studio.captions.editor.published", vm.NoticeKey);
+    }
+
+    private static TaskCompletionSource[] HoldSaves(ScriptedServices s)
+    {
+        var gates = new[] { new TaskCompletionSource(), new TaskCompletionSource() };
+        s.HoldSave = n => gates[n].Task;
+        return gates;
+    }
+
+    [Fact]
+    public async Task AnEditDuringASaveStaysUnsavedAndIsSavedNext()
+    {
+        var (vm, s) = await CreateAsync();
+        var gates = HoldSaves(s);
+        var original = vm.Cues[0].Segments[0].Speech;
+        vm.SetText(0, 0, "one");
+        var first = vm.SaveAsync();
+        vm.SetText(0, 0, "two");
+        // Ctrl+S again while the first save is on its way waits its turn, and builds on the revision the first one made.
+        var second = vm.SaveAsync();
+        Assert.Equal((5, "one"), Assert.Single(s.Saves));
+        gates[0].SetResult();
+        Assert.True(await first);
+        Assert.True(vm.IsDirty);
+        Assert.Equal("two", vm.Cues[0].Segments[0].Speech);
+        gates[1].SetResult();
+        Assert.True(await second);
+        Assert.Equal(new (int, string?)[] { (5, "one"), (6, "two") }, s.Saves);
+        Assert.False(vm.IsDirty);
+        Assert.Null(vm.ErrorKey);
+        while (vm.CanUndo) vm.Undo();
+        Assert.Equal(original, vm.Cues[0].Segments[0].Speech);
+    }
+
+    [Fact]
+    public async Task PublishIncludesAnEditMadeDuringItsSave()
+    {
+        var (vm, s) = await CreateAsync();
+        var gates = HoldSaves(s);
+        vm.SetText(0, 0, "one");
+        var publish = vm.PublishAsync();
+        vm.SetText(0, 0, "two");
+        gates[0].SetResult();
+        Assert.Empty(s.Publishes);
+        gates[1].SetResult();
+        Assert.True(await publish);
+        Assert.Equal(new (int, string?)[] { (5, "one"), (6, "two") }, s.Saves);
+        Assert.Equal((vm.Version.Id, 7), Assert.Single(s.Publishes));
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task AFailedSaveIsNotPublishedAndDoesNotStopTheNext()
+    {
+        var (vm, s) = await CreateAsync();
+        vm.SetText(0, 0, "one");
+        s.Fail("save", StudioApiException.FromServer("server_error", 500, "server_error"));
+        Assert.False(await vm.PublishAsync());
+        Assert.Empty(s.Publishes);
+        Assert.True(vm.IsDirty);
+        Assert.True(await vm.PublishAsync());
+        Assert.Single(s.Publishes);
     }
 
     /// <summary>Only a server without versions refuses this: nothing is replaced, and nothing is asked.</summary>

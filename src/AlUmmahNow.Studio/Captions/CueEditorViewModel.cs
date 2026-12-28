@@ -166,7 +166,26 @@ public sealed partial class CueEditorViewModel : ObservableObject
         return true;
     }
 
-    public async Task<bool> SaveAsync()
+    public Task<bool> SaveAsync() => InTurn(SendAsync);
+
+    /// <summary>The save or publish on its way. Each names the revision it builds on, so they go one at a time.</summary>
+    private Task _underWay = Task.CompletedTask;
+
+    private Task<bool> InTurn(Func<Task<bool>> work)
+    {
+        var turn = After(_underWay);
+        _underWay = turn;
+        return turn;
+
+        async Task<bool> After(Task before)
+        {
+            await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+            return await work();
+        }
+    }
+
+    /// <summary>Sends the cues as they are now. An edit made while they are on their way stays unsaved.</summary>
+    private async Task<bool> SendAsync()
     {
         if (!IsDirty) return true;
         IsSaving = true;
@@ -195,10 +214,16 @@ public sealed partial class CueEditorViewModel : ObservableObject
         }
     }
 
-    /// <summary>Saves, then publishes this version as what viewers see in its language.</summary>
-    public async Task<bool> PublishAsync()
+    /// <summary>Saves everything, edits made during the save included, then publishes this version as what viewers see in its language.</summary>
+    public Task<bool> PublishAsync() => InTurn(PublishSavedAsync);
+
+    private async Task<bool> PublishSavedAsync()
     {
-        if (!await SaveAsync()) return false;
+        while (IsDirty)
+        {
+            if (!await SendAsync()) return false;
+        }
+
         IsSaving = true;
         try
         {
