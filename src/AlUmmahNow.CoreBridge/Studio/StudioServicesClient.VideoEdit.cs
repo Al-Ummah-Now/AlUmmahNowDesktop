@@ -141,22 +141,6 @@ namespace AlUmmahNow.CoreBridge.Studio
                 ? Send(HttpMethod.Post, SubtitlesPath(videoId) + "/" + Seg(language) + "/pending/accept", channelId, null, cancellationToken)
                 : Send(HttpMethod.Delete, SubtitlesPath(videoId) + "/" + Seg(language) + "/pending", channelId, null, cancellationToken);
 
-        public Task<IReadOnlyList<CaptionJob>> TranslateCaptionsAsync(string channelId, string videoId, string sourceLanguage, IReadOnlyList<string> languages, bool replace, CancellationToken cancellationToken = default)
-        {
-            var body = CaptionJson.Write(w =>
-            {
-                w.WriteStartObject();
-                w.WriteString("sourceLanguage", sourceLanguage);
-                w.WriteStartArray("languages");
-                foreach (var l in languages) w.WriteStringValue(l);
-                w.WriteEndArray();
-                if (replace) w.WriteBoolean("replace", true);
-                w.WriteEndObject();
-            });
-            return Json<IReadOnlyList<CaptionJob>>(HttpMethod.Post, Captions(videoId) + "/translations", channelId, body,
-                r => J.Array(J.Data(r), "jobs").Select(CaptionJson.Job).ToList(), null, cancellationToken);
-        }
-
         public Task<AudioTracksView> AudioTracksAsync(string videoId, CancellationToken cancellationToken = default) =>
             Json(HttpMethod.Get, AudioPath(videoId), null, null, VideoEditJson.Audio, null, cancellationToken);
 

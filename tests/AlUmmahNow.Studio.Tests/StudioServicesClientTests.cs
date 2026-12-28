@@ -25,26 +25,77 @@ public sealed class StudioServicesClientTests : IDisposable
     }
 
     [Fact]
-    public async Task ListsDraftsWithClaimsAndSendsTokenAndChannel()
+    public async Task AServerWithoutVersionsAnswersWithItsDrafts()
     {
+        _server.On("GET /v1/api/videos/v1/captions/versions", 404, "Not Found");
         _server.On("GET /v1/api/videos/v1/captions/drafts", 200, """
             {"success":true,"data":{"drafts":[{"language":"ar","version":3,"origin":"on_device","edited":true,"cues":12,"pendingQuran":2,"updatedAt":"2026-11-14T10:00:00Z","publishedVersion":2,"track":"machine"}],
              "claims":[{"language":"en","status":"failed","error":"no_speech"}],"transcriptAvailable":true}}
             """);
-        var list = await _api.DraftsAsync("v1", "c1");
-        var d = Assert.Single(list.Drafts);
-        Assert.Equal(CaptionOrigin.OnDevice, d.Origin);
+        var list = await _api.VersionsAsync("v1", "c1");
+        var d = Assert.Single(list.Versions);
+        Assert.True(d.IsDraft);
+        Assert.Equal(CaptionKind.Device, d.Kind);
         Assert.Equal(12, d.CueCount);
-        Assert.True(d.IsOutdated);
-        Assert.Equal(CaptionTrack.Machine, d.Track);
-        Assert.Equal("studio.captions.origin.on_device", CaptionJson.OriginKey(d.Origin));
+        Assert.Equal(2, d.PendingQuran);
+        Assert.True(d.EditedSincePublishing);
         var claim = Assert.Single(list.Claims);
         Assert.Equal(CaptionClaimStatus.Failed, claim.Status);
-        Assert.True(list.TranscriptAvailable);
-        var seen = Assert.Single(_server.Requests);
-        Assert.Equal("Bearer tok1", seen.Headers["Authorization"]);
+        var seen = _server.Requests.Last();
+        Assert.Equal("Bearer tok2", seen.Headers["Authorization"]);
         Assert.Equal("c1", seen.Headers["channelId"]);
         Assert.Equal("ar", seen.Headers["Accept-Language"]);
+    }
+
+    private const string VersionJson = """
+        {"id":"cv_01KA3","number":3,"videoId":"v1","language":"en","kind":"translate","version":4,"state":"ready","edited":true,"cues":12,"pendingQuran":1,"linesNeedingReview":2,
+         "createdAt":"2026-11-14T10:00:00Z","updatedAt":"2026-11-14T11:00:00Z","createdBy":{"id":"u1","name":"Yusuf"},"jobId":"j1","sourceVersionId":"cv_01KA1","sourceLanguage":"ar","sourceNumber":2,
+         "published":true,"publishedAt":"2026-11-14T10:30:00Z","publishedVersion":3}
+        """;
+
+    [Fact]
+    public async Task ReadsVersionsNewestFirstWithTheRunsAndFailures()
+    {
+        _server.On("GET /v1/api/videos/v1/captions/versions", 200, """{"success":true,"data":{"versions":[""" + VersionJson + """
+            ,{"id":"cv_01KA2","number":2,"videoId":"v1","language":"en","kind":"transcribe","version":0,"state":"failed","error":"no_speech","edited":false,"cues":0,"published":false},
+             {"id":"cv_01KA1","number":1,"videoId":"v1","language":"en","kind":"dream","version":0,"state":"in_progress","edited":false,"cues":0,"published":false,"jobId":"j0"}]}}
+            """);
+        var list = await _api.VersionsAsync("v1", "c1");
+        Assert.Equal(new[] { 3, 2, 1 }, list.Versions.Select(v => v.Number));
+        var v = list.Versions[0];
+        Assert.Equal((CaptionKind.Translate, 4, 12, 1, 2, "Yusuf"), (v.Kind, v.Revision, v.CueCount, v.PendingQuran, v.LinesNeedingReview, v.CreatedBy));
+        Assert.Equal(("cv_01KA1", "ar", 2), (v.SourceVersionId, v.SourceLanguage, v.SourceNumber));
+        Assert.True(v.Published && v.Edited && v.EditedSincePublishing && !v.IsDraft);
+        Assert.Equal((CaptionVersionState.Failed, "no_speech"), (list.Versions[1].State, list.Versions[1].Error));
+        // A kind made after this app was built is shown without its name
+        Assert.Equal((CaptionVersionState.InProgress, CaptionKind.Unknown), (list.Versions[2].State, list.Versions[2].Kind));
+        Assert.Empty(list.Claims);
+        Assert.Single(_server.Requests);
+    }
+
+    [Fact]
+    public async Task AVersionIsReadSavedPublishedDownloadedAndDeletedById()
+    {
+        const string Path = "/v1/api/videos/v1/captions/versions/cv_01KA3";
+        var one = VersionJson.TrimEnd().TrimEnd('}').Replace("\"cues\":12", "\"cueCount\":1") + ""","cues":[{"id":"c1","startMs":0,"endMs":2000,"segments":[{"type":"speech","text":"Peace"}]}]}""";
+        _server.On("GET " + Path, 200, """{"success":true,"data":""" + one + "}");
+        _server.On("PUT " + Path, 200, """{"success":true,"data":""" + VersionJson + "}");
+        _server.On("POST " + Path + "/publish", 200, """{"success":true,"data":{"version":""" + VersionJson + "}}");
+        _server.On("POST " + Path + "/unpublish", 200, """{"success":true,"data":{"version":""" + VersionJson.Replace("\"published\":true", "\"published\":false") + "}}");
+        _server.On("GET " + Path + "/download", 200, "WEBVTT");
+        _server.On("DELETE " + Path, 409, """{"success":false,"error":"version_published"}""");
+        var text = await _api.VersionAsync("v1", "cv_01KA3", "c1");
+        Assert.Equal("Peace", Assert.Single(text.Cues).Segments[0].Speech);
+        Assert.Equal(1, text.Version.CueCount);
+        await _api.SaveVersionAsync("v1", "cv_01KA3", 4, text.Cues, null);
+        Assert.Equal(4, JsonDocument.Parse(_server.Calls("PUT " + Path)[0].Text).RootElement.GetProperty("baseVersion").GetInt32());
+        Assert.True((await _api.PublishVersionAsync("v1", "cv_01KA3", 4, null)).Published);
+        Assert.Equal("""{"baseVersion":4}""", _server.Calls("POST " + Path + "/publish")[0].Text);
+        Assert.False((await _api.UnpublishVersionAsync("v1", "cv_01KA3", null)).Published);
+        Assert.Equal("WEBVTT", System.Text.Encoding.UTF8.GetString(await _api.DownloadVersionAsync("v1", "cv_01KA3", CaptionFormat.Srt, null)));
+        Assert.Equal("?format=srt", _server.Calls("GET " + Path + "/download")[0].Query);
+        var ex = await Assert.ThrowsAsync<StudioApiException>(() => _api.DeleteVersionAsync("v1", "cv_01KA3", null));
+        Assert.Equal("version_published", ex.Code);
     }
 
     [Fact]
@@ -72,14 +123,14 @@ public sealed class StudioServicesClientTests : IDisposable
               {"type":"speech","text":"قال الله"},{"type":"quran","range":"2:255","status":"suggested","alternatives":["2:256"],"heard":"الله لا"}]}]}}
             """);
         _server.On("PUT /v1/api/videos/v1/captions/drafts/ar", 200, """{"success":true,"data":{"language":"ar","version":5,"cues":1}}""");
-        var draft = await _api.DraftAsync("v1", "ar", null);
-        Assert.Equal(4, draft.Summary.Version);
+        var draft = await _api.VersionAsync("v1", "draft:ar", null);
+        Assert.Equal(4, draft.Version.Revision);
         var cue = Assert.Single(draft.Cues);
         Assert.True(cue.HasQuran);
         Assert.Equal("2:255", cue.Segments[1].QuranRange);
         var edited = CueEditing.SetText(draft.Cues, 0, 0, "  قال تعالى ");
-        var saved = await _api.SaveDraftAsync("v1", "ar", 4, edited, null);
-        Assert.Equal(5, saved.Version);
+        var saved = await _api.SaveVersionAsync("v1", "draft:ar", 4, edited, null);
+        Assert.Equal(5, saved.Revision);
         using var body = JsonDocument.Parse(_server.Calls("PUT /v1/api/videos/v1/captions/drafts/ar")[0].Text);
         Assert.Equal(4, body.RootElement.GetProperty("baseVersion").GetInt32());
         var segs = body.RootElement.GetProperty("cues")[0].GetProperty("segments");
@@ -90,33 +141,27 @@ public sealed class StudioServicesClientTests : IDisposable
     }
 
     [Fact]
-    public async Task OnDeviceTranscriptBodyAndConflicts()
+    public async Task OnDeviceTranscriptBodyAndItsVersion()
     {
-        var calls = 0;
-        _server.Routes["POST /v1/api/videos/v1/captions/drafts/ar/transcript"] = s => ++calls == 1
-            ? FakeHttpServer.Answer.Json(409, """{"success":false,"error":"draft_exists"}""")
-            : FakeHttpServer.Answer.Json(202, """{"success":true,"data":{"status":"queued","segments":2}}""");
+        _server.On("POST /v1/api/videos/v1/captions/drafts/ar/transcript", 202, """{"success":true,"data":{"status":"queued","segments":2,"versionId":"cv_01KA1","number":4}}""");
         var segments = new[] { new TranscriptSegment(0, 1500, "بسم الله"), new TranscriptSegment(1500, 3000, "الحمد لله") };
-        var ex = await Assert.ThrowsAsync<StudioApiException>(() => _api.SubmitTranscriptAsync("v1", "ar", new OnDeviceTranscript(segments, "base-q5_1"), "c1"));
-        Assert.Equal(409, ex.Status);
-        Assert.Equal("draft_exists", ex.Code);
-        var count = await _api.SubmitTranscriptAsync("v1", "ar", new OnDeviceTranscript(segments, "base-q5_1", replace: true), "c1");
-        Assert.Equal(2, count);
+        var press = Guid.NewGuid();
+        var receipt = await _api.SubmitTranscriptAsync("v1", "ar", new OnDeviceTranscript(segments, "base-q5_1", press), "c1");
+        Assert.Equal((2, "cv_01KA1", 4), (receipt.Segments, receipt.VersionId, receipt.Number));
         var sent = _server.Calls("POST /v1/api/videos/v1/captions/drafts/ar/transcript");
         using var first = JsonDocument.Parse(sent[0].Text);
         Assert.False(first.RootElement.TryGetProperty("replace", out _));
+        Assert.Equal(press.ToString("D"), first.RootElement.GetProperty("requestId").GetString());
         Assert.Equal("whisper.cpp", first.RootElement.GetProperty("engine").GetProperty("provider").GetString());
         Assert.Equal("base-q5_1", first.RootElement.GetProperty("engine").GetProperty("model").GetString());
         Assert.Equal("الحمد لله", first.RootElement.GetProperty("segments")[1].GetProperty("text").GetString());
-        using var second = JsonDocument.Parse(sent[1].Text);
-        Assert.True(second.RootElement.GetProperty("replace").GetBoolean());
     }
 
     [Fact]
     public async Task InvalidTranscriptCarriesReasonAndSegment()
     {
         _server.On("POST /v1/api/videos/v1/captions/drafts/en/transcript", 400, """{"success":false,"error":"invalid_transcript","reason":"overlap","segment":3}""");
-        var ex = await Assert.ThrowsAsync<StudioApiException>(() => _api.SubmitTranscriptAsync("v1", "en", new OnDeviceTranscript(new[] { new TranscriptSegment(0, 1, "x") }, null), null));
+        var ex = await Assert.ThrowsAsync<StudioApiException>(() => _api.SubmitTranscriptAsync("v1", "en", new OnDeviceTranscript(new[] { new TranscriptSegment(0, 1, "x") }, null, Guid.NewGuid()), null));
         Assert.Equal("invalid_transcript", ex.Code);
         Assert.Equal("overlap", ex.Reason);
         Assert.Equal(3, ex.Segment);
@@ -126,29 +171,32 @@ public sealed class StudioServicesClientTests : IDisposable
     [Fact]
     public async Task JobsMinutesPublishAndDelete()
     {
-        _server.On("POST /v1/api/videos/v1/captions/jobs", 202, """{"success":true,"data":{"job":{"id":"j1","language":"ar","status":"transcribing","progress":{"done":3,"total":6},"minutesReserved":4}}}""");
+        _server.On("POST /v1/api/videos/v1/captions/jobs", 202, """{"success":true,"data":{"job":{"id":"j1","language":"ar","status":"transcribing","progress":{"done":3,"total":6},"minutesReserved":4,"versionId":"cv_01KA2"}}}""");
         _server.On("GET /v1/api/videos/v1/captions/minutes", 200, """{"success":true,"data":{"usage":{"unlimited":false,"via":"tier","monthLimit":60,"monthUsed":20,"remaining":40},"minutesNeeded":4}}""");
         _server.On("POST /v1/api/videos/v1/captions/drafts/ar/publish", 200, """{"success":true,"data":{"draft":{"language":"ar","version":5,"publishedVersion":5,"cues":3},"track":{}}}""");
         _server.On("DELETE /v1/api/videos/v1/captions/drafts/ar", 200, """{"success":true}""");
-        var job = await _api.StartJobAsync("v1", "ar", false, null);
+        var press = Guid.NewGuid();
+        var job = await _api.StartJobAsync("v1", "ar", press, null);
+        Assert.Equal("cv_01KA2", job.VersionId);
+        Assert.Equal(press.ToString("D"), JsonDocument.Parse(_server.Calls("POST /v1/api/videos/v1/captions/jobs")[0].Text).RootElement.GetProperty("requestId").GetString());
         Assert.Equal(CaptionJobStatus.Transcribing, job.Status);
         Assert.Equal(0.5, job.Fraction);
         Assert.True(job.IsActive);
         var minutes = await _api.MinutesAsync("v1", null);
         Assert.True(minutes.CanStart);
         Assert.Equal(4, minutes.MinutesNeeded);
-        var published = await _api.PublishDraftAsync("v1", "ar", 5, false, null);
-        Assert.True(published.IsPublished);
-        Assert.False(published.IsOutdated);
-        await _api.DeleteDraftAsync("v1", "ar", null);
+        var published = await _api.PublishVersionAsync("v1", "draft:ar", 5, null);
+        Assert.True(published.Published);
+        Assert.False(published.EditedSincePublishing);
+        await _api.DeleteVersionAsync("v1", "draft:ar", null);
         Assert.Single(_server.Calls("DELETE /v1/api/videos/v1/captions/drafts/ar"));
     }
 
     [Fact]
     public async Task PathSegmentsCannotEscapeTheRoute()
     {
-        await Assert.ThrowsAsync<StudioApiException>(() => _api.DraftsAsync("../../admin", null));
-        Assert.Equal("/v1/api/videos/_invalid_/captions/drafts", Assert.Single(_server.Requests).Path);
+        await Assert.ThrowsAsync<StudioApiException>(() => _api.VersionsAsync("../../admin", null));
+        Assert.Equal(new[] { "/v1/api/videos/_invalid_/captions/versions", "/v1/api/videos/_invalid_/captions/drafts" }, _server.Requests.Select(r => r.Path));
         Assert.Equal("_invalid_", StudioHttpClient.Segment("a/b"));
         Assert.Equal("_invalid_", StudioHttpClient.Segment(".."));
         Assert.Equal("_invalid_", StudioHttpClient.Segment("مرئي"));

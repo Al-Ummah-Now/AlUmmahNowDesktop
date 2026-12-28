@@ -105,7 +105,10 @@ for theme in dark light; do
     AUN_THEME=$theme run $lang live shell live-onair-$lang-$theme artifacts/studio "" live-onair
     AUN_THEME=$theme run $lang live shell live-team-$lang-$theme artifacts/studio "" live-team
     AUN_THEME=$theme run $lang captions shell captions-$lang-$theme artifacts/studio
-    AUN_THEME=$theme run $lang captions shell captions-editor-$lang-$theme artifacts/studio "" captions-editor
+    # A list, the editor, every version, a version's menu, the translation form, publishing, deleting, runs and failures, and an older server.
+    for scene in editor all menu translate publish delete runs old; do
+      AUN_THEME=$theme run $lang captions shell captions-$scene-$lang-$theme artifacts/studio "" captions-$scene
+    done
     AUN_THEME=$theme run $lang reports shell reports-$lang-$theme artifacts/studio
     AUN_THEME=$theme run $lang reports shell reports-video-$lang-$theme artifacts/studio "" reports-video
     AUN_THEME=$theme run $lang comments shell comments-$lang-$theme artifacts/studio

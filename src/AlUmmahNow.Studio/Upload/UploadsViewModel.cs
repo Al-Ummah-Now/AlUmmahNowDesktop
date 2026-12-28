@@ -56,11 +56,20 @@ public sealed class FinishStep
     /// <summary>The file transcribed: the one uploaded.</summary>
     public string? TranscribeFile { get; set; }
 
+    /// <summary>This transcript's own id: sent again after a lost answer or a restart, it still makes one version.</summary>
+    public Guid? TranscriptRequest { get; set; }
+
     /// <summary>The languages the server is asked to translate the captions into; empty when done or not asked.</summary>
     public List<string> TranslateTo { get; set; } = new();
 
     /// <summary>The captions' language the translation is made from, once they are on the server.</summary>
     public string? TranslateFrom { get; set; }
+
+    /// <summary>The version the transcript became, translated from even if another one is published meanwhile.</summary>
+    public string? TranslateVersion { get; set; }
+
+    /// <summary>This translation's own id, as <see cref="TranscriptRequest"/>.</summary>
+    public Guid? TranslateRequest { get; set; }
 
     /// <summary>Since when the translation waits for its source.</summary>
     public DateTimeOffset? TranslateSince { get; set; }

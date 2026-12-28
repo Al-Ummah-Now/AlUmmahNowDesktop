@@ -11,7 +11,6 @@ namespace AlUmmahNow.Studio.Demo;
 public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsightsApi, IRenditionsApi, IStudioLiveApi
 {
     private readonly object _gate = new();
-    private readonly Dictionary<string, Dictionary<string, CaptionDraft>> _drafts = new();
     private readonly List<StudioAsset> _assets;
     private readonly List<StudioLiveStream> _liveStreams;
     private readonly Dictionary<string, StudioLiveIngest> _liveIngests = new();
@@ -49,26 +48,6 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
             new StudioAsset { Id = "asset-intro", Kind = StudioAssetKind.Video, Name = ar ? "مقدمة ٢٠٢٦" : "Intro 2026", ContentType = "video/mp4", Bytes = 6_480_000, CreatedAt = new DateTimeOffset(2026, 11, 9, 9, 0, 0, TimeSpan.Zero) },
             new StudioAsset { Id = "asset-outro", Kind = StudioAssetKind.Video, Name = ar ? "الخاتمة" : "Outro", ContentType = "video/mp4", Bytes = 3_120_000, CreatedAt = new DateTimeOffset(2026, 11, 8, 9, 0, 0, TimeSpan.Zero) },
             new StudioAsset { Id = "asset-bg", Kind = StudioAssetKind.Audio, Name = ar ? "نغمة الافتتاح" : "Opening chime", ContentType = "audio/mpeg", Bytes = 912_000, CreatedAt = new DateTimeOffset(2026, 11, 7, 9, 0, 0, TimeSpan.Zero) },
-        };
-        var q = CaptionSegment.Quran("{\"type\":\"quran\",\"range\":\"18:1\",\"status\":\"accepted\"}");
-        var arCues = new[]
-        {
-            new CaptionCue("c1", 0, 2600, new[] { CaptionSegment.Text("السلام عليكم ورحمة الله وبركاته") }),
-            new CaptionCue("c2", 2600, 6100, new[] { CaptionSegment.Text("نبدأ اليوم مع أول آية من سورة الكهف") }),
-            new CaptionCue("c3", 6100, 9800, new[] { q }),
-            new CaptionCue("c4", 9800, 13400, new[] { CaptionSegment.Text("وفيها حمد الله على إنزال الكتاب") }),
-            new CaptionCue("c5", 13400, 17000, new[] { CaptionSegment.Text("ثم نتأمل معنى الآية") }),
-            new CaptionCue("c6", 17000, 20500, new[] { CaptionSegment.Text("شاركونا أسئلتكم في التعليقات") }),
-        };
-        var en = new[]
-        {
-            new CaptionCue("e1", 0, 2600, new[] { CaptionSegment.Text("Peace be upon you all.") }),
-            new CaptionCue("e2", 2600, 6100, new[] { CaptionSegment.Text("Today we start with the first verse of Surat al-Kahf.") }),
-        };
-        _drafts["demo-v1"] = new Dictionary<string, CaptionDraft>
-        {
-            ["ar"] = new(new CaptionDraftSummary { Language = "ar", Version = 3, Origin = CaptionOrigin.OnDevice, Edited = true, CueCount = arCues.Length, PublishedVersion = 2, UpdatedAt = new DateTimeOffset(2026, 11, 13, 18, 0, 0, TimeSpan.Zero), Track = CaptionTrack.Machine }, arCues),
-            ["en"] = new(new CaptionDraftSummary { Language = "en", Version = 1, Origin = CaptionOrigin.Transcription, CueCount = en.Length, UpdatedAt = new DateTimeOffset(2026, 11, 12, 18, 0, 0, TimeSpan.Zero) }, en),
         };
         _liveStreams = new List<StudioLiveStream>
         {
@@ -206,79 +185,46 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
 
     // Captions
 
-    public Task<CaptionDraftList> DraftsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default)
+    internal DemoCaptions Captions { get; } = new();
+
+    public Task<CaptionVersionList> VersionsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default) => Task.FromResult(Captions.List(videoId));
+
+    public Task<CaptionVersionText> VersionAsync(string videoId, string versionId, string? channelId, CancellationToken cancellationToken = default) => Task.FromResult(Captions.One(videoId, versionId));
+
+    public Task<CaptionVersion> SaveVersionAsync(string videoId, string versionId, int baseRevision, IReadOnlyList<CaptionCue> cues, string? channelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Captions.Save(videoId, versionId, baseRevision, cues));
+
+    public Task DeleteVersionAsync(string videoId, string versionId, string? channelId, CancellationToken cancellationToken = default)
     {
-        lock (_gate)
-        {
-            var drafts = _drafts.TryGetValue(videoId, out var d) ? d.Values.Select(x => x.Summary).ToList() : new List<CaptionDraftSummary>();
-            return Task.FromResult(new CaptionDraftList { Drafts = drafts, TranscriptAvailable = false });
-        }
+        Captions.Delete(videoId, versionId);
+        return Task.CompletedTask;
     }
 
-    public Task<CaptionDraft> DraftAsync(string videoId, string language, string? channelId, CancellationToken cancellationToken = default)
-    {
-        lock (_gate)
-        {
-            return _drafts.TryGetValue(videoId, out var d) && d.TryGetValue(language, out var draft)
-                ? Task.FromResult(draft)
-                : throw StudioApiException.FromServer("draft_not_found", 404, "draft_not_found");
-        }
-    }
+    public Task<CaptionVersion> PublishVersionAsync(string videoId, string versionId, int baseRevision, string? channelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Captions.Publish(videoId, versionId, publish: true));
 
-    public Task<CaptionDraftSummary> SaveDraftAsync(string videoId, string language, int baseVersion, IReadOnlyList<CaptionCue> cues, string? channelId, CancellationToken cancellationToken = default)
-    {
-        lock (_gate)
-        {
-            var old = _drafts[videoId][language].Summary;
-            var summary = new CaptionDraftSummary { Language = language, Version = old.Version + 1, Origin = old.Origin, Edited = true, CueCount = cues.Count, PublishedVersion = old.PublishedVersion, UpdatedAt = DateTimeOffset.UtcNow, Track = old.Track };
-            _drafts[videoId][language] = new CaptionDraft(summary, CueEditing.ForSaving(cues));
-            return Task.FromResult(summary);
-        }
-    }
+    public Task<CaptionVersion> UnpublishVersionAsync(string videoId, string versionId, string? channelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Captions.Publish(videoId, versionId, publish: false));
 
-    public Task DeleteDraftAsync(string videoId, string language, string? channelId, CancellationToken cancellationToken = default)
-    {
-        lock (_gate)
-        {
-            if (_drafts.TryGetValue(videoId, out var d)) d.Remove(language);
-            return Task.CompletedTask;
-        }
-    }
+    public Task<byte[]> DownloadVersionAsync(string videoId, string versionId, CaptionFormat format, string? channelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(System.Text.Encoding.UTF8.GetBytes(format == CaptionFormat.Vtt ? "WEBVTT\n" : "1\n"));
 
-    public Task<CaptionDraftSummary> PublishDraftAsync(string videoId, string language, int baseVersion, bool replaceUpload, string? channelId, CancellationToken cancellationToken = default)
-    {
-        lock (_gate)
-        {
-            var d = _drafts[videoId][language];
-            d.Summary.PublishedVersion = d.Summary.Version;
-            d.Summary.PublishedAt = DateTimeOffset.UtcNow;
-            return Task.FromResult(d.Summary);
-        }
-    }
+    public Task<IReadOnlyList<CaptionJob>> JobsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default) => Task.FromResult(Captions.Jobs(videoId));
 
-    public Task<IReadOnlyList<CaptionJob>> JobsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default)
-    {
-        IReadOnlyList<CaptionJob> jobs = videoId == "demo-v1"
-            ? new[]
-            {
-                // Waiting for the site's caption budget: Studio only says "Waiting to start"
-                new CaptionJob { Id = "job-2", Language = "ur", Status = CaptionJobStatus.WaitingBudget, MinutesReserved = 11, CreatedAt = new DateTimeOffset(2026, 11, 12, 18, 5, 0, TimeSpan.Zero) },
-                new CaptionJob { Id = "job-1", Language = "en", Status = CaptionJobStatus.Ready, MinutesReserved = 11, MinutesCharged = 11, CreatedAt = new DateTimeOffset(2026, 11, 12, 17, 40, 0, TimeSpan.Zero) },
-            }
-            : Array.Empty<CaptionJob>();
-        return Task.FromResult(jobs);
-    }
+    public Task<CaptionJob> StartJobAsync(string videoId, string language, Guid requestId, string? channelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Captions.Start(videoId, new[] { language }, requestId)[0]);
 
-    public Task<CaptionJob> StartJobAsync(string videoId, string language, bool replace, string? channelId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new CaptionJob { Id = "job-" + Guid.NewGuid().ToString("N").Substring(0, 6), Language = language, Status = CaptionJobStatus.Queued, MinutesReserved = 11, CreatedAt = DateTimeOffset.UtcNow });
+    public Task<IReadOnlyList<CaptionJob>> TranslateCaptionsAsync(string channelId, string videoId, string sourceLanguage, string? sourceVersionId, IReadOnlyList<string> languages, Guid requestId, CancellationToken cancellationToken = default) =>
+        Captions.Source(videoId, sourceVersionId, sourceLanguage) is { } source
+            ? Task.FromResult(Captions.Start(videoId, languages, requestId, source))
+            : throw StudioApiException.FromServer("source_missing", 409, "source_missing");
 
-    public Task<CaptionJob> CancelJobAsync(string videoId, string jobId, string? channelId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new CaptionJob { Id = jobId, Status = CaptionJobStatus.Cancelled });
+    public Task<CaptionJob> CancelJobAsync(string videoId, string jobId, string? channelId, CancellationToken cancellationToken = default) => Task.FromResult(Captions.Cancel(videoId, jobId));
 
     public Task<CaptionMinutes> MinutesAsync(string videoId, string? channelId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new CaptionMinutes { Via = "tier", MonthLimit = 120, MonthUsed = 34, Remaining = 86, MinutesNeeded = 11, ResetsAt = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero) });
+        Task.FromResult(new CaptionMinutes { Via = "tier", MonthLimit = 120, MonthUsed = 34, Remaining = 86, MinutesNeeded = 11, TranslationLanguages = new[] { "en", "ar", "ur", "tr", "id", "fr", "ms", "bn" }, MaxTranslationLanguages = 5, ExistingTranslations = new[] { "en", "ur" }, ResetsAt = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero) });
 
-    /// <summary>Al-Kahf 18:1, the demo draft's Quran line: Uthmani text verbatim from Quran Foundation (api.quran.com, text_uthmani).</summary>
+    /// <summary>Al-Kahf 18:1, the demo captions' Quran line: Uthmani text verbatim from Quran Foundation (api.quran.com, text_uthmani).</summary>
     public Task<QuranPassage?> QuranPassageAsync(string range, CancellationToken cancellationToken = default) =>
         Task.FromResult<QuranPassage?>(range == "18:1"
             ? new QuranPassage
@@ -292,17 +238,8 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
             }
             : null);
 
-    public Task<int> SubmitTranscriptAsync(string videoId, string language, OnDeviceTranscript transcript, string? channelId, CancellationToken cancellationToken = default)
-    {
-        lock (_gate)
-        {
-            if (!_drafts.TryGetValue(videoId, out var d)) _drafts[videoId] = d = new Dictionary<string, CaptionDraft>();
-            if (d.ContainsKey(language) && !transcript.Replace) throw StudioApiException.FromServer("draft_exists", 409, "draft_exists");
-            var cues = transcript.Segments.Select((s, i) => new CaptionCue("d" + (i + 1), s.StartMs, s.EndMs, new[] { CaptionSegment.Text(s.Text) })).ToList();
-            d[language] = new CaptionDraft(new CaptionDraftSummary { Language = language, Version = 1, Origin = CaptionOrigin.OnDevice, CueCount = cues.Count, UpdatedAt = DateTimeOffset.UtcNow.AddSeconds(1) }, cues);
-            return Task.FromResult(cues.Count);
-        }
-    }
+    public Task<TranscriptReceipt> SubmitTranscriptAsync(string videoId, string language, OnDeviceTranscript transcript, string? channelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Captions.Transcript(videoId, language, transcript));
 
     // Institution
 

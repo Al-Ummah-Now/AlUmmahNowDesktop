@@ -307,17 +307,21 @@ public sealed class VideoEditApiTests : IDisposable
     }
 
     [Fact]
-    public async Task CaptionTranslationsSendReplaceOnlyWhenAsked()
+    public async Task CaptionTranslationsNameTheirPressAndVersion()
     {
         _server.On("POST /v1/api/videos/v1/captions/translations", 200, """{"success":true,"data":{"jobs":[]}}""");
-        await _api.TranslateCaptionsAsync("c1", "v1", "ar", new[] { "en", "fr" }, replace: false);
-        await _api.TranslateCaptionsAsync("c1", "v1", "ar", new[] { "en" }, replace: true);
+        var press = Guid.NewGuid();
+        await _api.TranslateCaptionsAsync("c1", "v1", "ar", "cv_01KA3", new[] { "en", "fr" }, press);
+        await _api.TranslateCaptionsAsync("c1", "v1", "ar", "draft:ar", new[] { "en" }, press);
         var calls = _server.Calls("POST /v1/api/videos/v1/captions/translations");
         var first = Body(calls[0]);
         Assert.Equal("ar", first.GetProperty("sourceLanguage").GetString());
         Assert.Equal(2, first.GetProperty("languages").GetArrayLength());
         Assert.False(first.TryGetProperty("replace", out _));
-        Assert.True(Body(calls[1]).GetProperty("replace").GetBoolean());
+        Assert.Equal("cv_01KA3", first.GetProperty("sourceVersionId").GetString());
+        Assert.Equal(press.ToString("D"), first.GetProperty("requestId").GetString());
+        // A server without versions takes the language's draft
+        Assert.False(Body(calls[1]).TryGetProperty("sourceVersionId", out _));
     }
 
     [Fact]

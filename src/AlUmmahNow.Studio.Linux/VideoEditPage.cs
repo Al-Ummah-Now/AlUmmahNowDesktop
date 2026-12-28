@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Studio.Videos;
 
@@ -871,7 +872,7 @@ public sealed class VideoEditPage
             Ui.Say(delete, _l.Join(_l["studio.edit.subtitles.delete"], which));
             row.Append(delete);
             // Translate once a language, on its first track
-            if (s.Translate.On && track.Status == SubtitleStatus.Active && s.Translate.Sources.Any(d => d.Language == track.Language)
+            if (s.Translate.On && track.Status == SubtitleStatus.Active && s.Translate.SourceLanguages.Contains(track.Language)
                 && s.Tracks.First(t => t.Language == track.Language) == track)
             {
                 var translate = Ui.Button(_l["studio.edit.translateCaptions.action"], () => s.Translate.Open(track.Language), "flat");
@@ -884,14 +885,14 @@ public sealed class VideoEditPage
 
         if (s.Translate.On)
         {
-            // Drafts without a file yet can be translated too (web's drafts panel).
-            foreach (var draft in s.Translate.Sources.Where(d => s.Tracks.All(t => t.Language != d.Language)))
+            // Versions viewers don't see yet can be translated too.
+            foreach (var language in s.Translate.SourceLanguages.Where(c => s.Tracks.All(t => t.Language != c)))
             {
                 var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-                var label = Ui.Label(LanguageName(draft.Language));
+                var label = Ui.Label(CaptionsViewModel.LanguageName(_l, language));
                 label.SetHexpand(true);
                 row.Append(label);
-                row.Append(Ui.Button(_l["studio.edit.translateCaptions.action"], () => s.Translate.Open(draft.Language), "flat"));
+                row.Append(Ui.Button(_l["studio.edit.translateCaptions.action"], () => s.Translate.Open(language), "flat"));
                 box.Append(row);
             }
 
@@ -977,71 +978,33 @@ public sealed class VideoEditPage
 
     private void TranslateCaptions(Gtk.Box box, CaptionTranslateViewModel t)
     {
-        foreach (var source in t.Sources.Select(d => d.Language).Distinct())
+        foreach (var job in t.VisibleJobs())
         {
-            foreach (var job in t.VisibleJobs(source))
+            var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+            var name = CaptionsViewModel.LanguageName(_l, job.Language);
+            if (job.Status == CaptionJobStatus.Failed)
             {
-                var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-                var name = LanguageName(job.Language);
-                if (job.Status == CaptionJobStatus.Failed)
-                {
-                    var failed = Ui.Label(_l.Format("studio.edit.translateCaptions.chip", name, _l[CaptionTranslateViewModel.FailedKey(job)]));
-                    failed.AddCssClass("error");
-                    row.Append(failed);
-                    box.Append(row);
-                    if (job.MinutesReserved > 0 && !job.Waived) box.Append(Ui.Label(_l.Plural("studio.edit.translateCaptions.refunded", (long)job.MinutesReserved), dim: true));
-                    continue;
-                }
-
-                var chip = Ui.Label(_l.Format("studio.edit.translateCaptions.chip", name, CaptionTranslateViewModel.StepText(job).Show(_l)));
-                chip.SetHexpand(true);
-                row.Append(chip);
-                var cancel = Ui.Button(_l["studio.edit.translateCaptions.cancelJob"], () => _ = t.CancelJobAsync(job), "flat");
-                cancel.SetSensitive(!t.Busy && job.Status != CaptionJobStatus.Postprocessing);
-                row.Append(cancel);
+                var failed = Ui.Label(_l.Format("studio.edit.translateCaptions.chip", name, _l[CaptionTranslateViewModel.FailedKey(job)]));
+                failed.AddCssClass("error");
+                row.Append(failed);
                 box.Append(row);
+                if (job.MinutesReserved > 0 && !job.Waived) box.Append(Ui.Label(_l.Plural("studio.edit.translateCaptions.refunded", (long)job.MinutesReserved), dim: true));
+                continue;
             }
+
+            var chip = Ui.Label(_l.Format("studio.edit.translateCaptions.chip", name, CaptionTranslateViewModel.StepText(job).Show(_l)));
+            chip.SetHexpand(true);
+            row.Append(chip);
+            var cancel = Ui.Button(_l["studio.edit.translateCaptions.cancelJob"], () => _ = t.CancelJobAsync(job), "flat");
+            Ui.Say(cancel, _l.Format("studio.captions.cancelRunOf", name));
+            cancel.SetSensitive(!t.Busy && CaptionsViewModel.CanCancel(job));
+            row.Append(cancel);
+            box.Append(row);
         }
 
-        if (t.SourceLanguage is not { } from)
-        {
-            box.Append(Note(t.Note));
-            return;
-        }
-
-        var card = Ui.Card();
-        card.Append(Title(_l["studio.edit.translateCaptions.title"]));
-        card.Append(Ui.Label(_l.Format("studio.edit.translateCaptions.body", LanguageName(from)), dim: true));
-        card.Append(Ui.Label(_l["studio.edit.translateCaptions.quranNote"], dim: true));
-        card.Append(Ui.Label(_l["studio.edit.translateCaptions.languagesLabel"]));
-        card.Append(Ui.Label(_l.Format("studio.edit.translateCaptions.limit", t.Max), dim: true));
-        var flow = Flow();
-        foreach (var code in t.Targets)
-        {
-            var check = Gtk.CheckButton.NewWithLabel(LanguageName(code));
-            check.SetActive(t.Chosen.Contains(code));
-            check.SetSensitive(!t.Busy && t.CanChoose(code));
-            check.OnToggled += (_, _) => t.Toggle(code, check.GetActive());
-            flow.Append(check);
-        }
-
-        card.Append(flow);
-        card.Append(Text(t.CostText));
-        card.Append(Note(t.Note));
-        var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var go = Ui.Button(_l["studio.edit.translateCaptions.confirm"], () => _ = t.StartAsync(), "suggested-action");
-        go.SetSensitive(t.CanTranslate);
-        actions.Append(go);
-        actions.Append(Ui.Button(_l["studio.edit.translateCaptions.cancel"], t.Close, "flat"));
-        card.Append(actions);
-        if (!t.CanStart && t.Minutes != null)
-        {
-            var out_ = Ui.Label(_l["studio.edit.translateCaptions.noMinutes"]);
-            out_.AddCssClass("error");
-            card.Append(out_);
-        }
-
-        box.Append(card);
+        box.Append(Note(t.Note));
+        if (t.Form.IsOpen) box.Append(CaptionTranslateView.Build(_l, t.Form));
+        else box.Append(Note(t.Form.Note));
     }
 
     // ---- Audio tracks --------------------------------------------------------------------------------------------------

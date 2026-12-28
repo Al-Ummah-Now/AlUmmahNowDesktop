@@ -220,7 +220,7 @@ public sealed partial class App : Application
             channelsApi = new DemoStudioChannels();
             postsApi = new DemoStudioPosts(localizer.Language, () => AlUmmahNow.App.Demo.DemoClock.Now);
             sourcesApi = new DemoStudioSources();
-            editServices = new VideoEditServices(new DemoVideoEdit(canned), demoServices, demoServices);
+            editServices = new VideoEditServices(new DemoVideoEdit(canned) { Captions = demoServices }, demoServices, demoServices);
             profileApi = new DemoStudioProfile(localizer.Language, DemoHooks.Thumbs);
             layoutApi = new DemoStudioLayout(localizer.Language, DemoHooks.Thumbs);
             designApi = demoDesign = new DemoStudioDesign(localizer.Language);
@@ -502,7 +502,7 @@ public sealed partial class App : Application
         };
         var timeline = new TimelinePage(localizer, editorVm, uploadsVm, PickFilesAsync, () => PickFileAsync(new[] { EditorTime.ProjectExtension, ".json" }), PickSaveAsAsync, titlePainter, serverProjectVm, () => window.Window.Content?.XamlRoot);
         var captionsVm = new CaptionsViewModel(shell, api, captionsApi, transcriber);
-        var captions = new CaptionsPage(localizer, captionsVm, () => window.Window.Content?.XamlRoot, () => PickFileAsync(UploadPlanner.VideoExtensions));
+        var captions = new CaptionsPage(localizer, captionsVm, () => window.Window.Content?.XamlRoot, () => PickFileAsync(UploadPlanner.VideoExtensions), PickSaveAsAsync);
         var insightsVm = new InsightsViewModel(shell, api, insightsApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         var reports = new InsightsPage(localizer, insightsVm, PickSaveAsync);
         var commentsVm = new CommentsViewModel(shell, commentsApi);
@@ -745,7 +745,7 @@ public sealed partial class App : Application
             },
             StudioPages.Posts => scene.Length == 0 ? postsVm.Items.Count > 0 : postsScene == true,
             StudioPages.Duplicates => DuplicatesScenes.Ok(duplicatesVm, scene.Length == 0 ? "duplicates" : scene),
-            StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
+            StudioPages.Captions => CaptionScenes.Ok(captionsVm, scene) && (scene != "captions-menu" || captions.MenuShown) && (scene != "captions-delete" || captions.DeleteAsked),
             StudioPages.Analytics => scene == "analytics-video" ? analyticsVm.IsViewingVideo && analyticsVm.VideoAnalytics != null && analyticsVm.VideoRetention != null : !analyticsVm.IsLoading,
             StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
             StudioPages.Comments => commentsVm.Items.Count > 0 && (scene switch
@@ -955,7 +955,7 @@ public sealed partial class App : Application
                 // The owner's channel (73 videos): the status pills and their counts are in
                 "allvideos" or "processing" or "failed" or "drafts" or "reupload-find" or "reupload-review" or "reupload-review-find" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
                 "scheduled" when pages.Current == StudioPages.Videos => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
-                "captions" or "captions-editor" => captionsVm.Drafts != null,
+                _ when act.StartsWith("captions", StringComparison.Ordinal) => captionsVm.List != null && captionsVm.Minutes != null && captions.Root.IsLoaded,
                 "analytics-video" => !analyticsVm.IsLoading && analyticsVm.TopContent.Count > 0,
                 "reports-video" or "reports-save-failed" => insightsVm.Summary != null && insightsVm.VideoStats.Count > 0,
                 _ when act.StartsWith("comments-", StringComparison.Ordinal) => !commentsVm.IsLoading && commentsVm.Items.Count > 0 && comments.Root.IsLoaded,
@@ -1335,6 +1335,7 @@ public sealed partial class App : Application
                                 && (act != "private" || videosVm.Items.All(v => !v.IsPublic)),
                             StudioPages.Live => !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                             StudioPages.Comments => comments.IsSettled && (act is not ("comments-blocks" or "comments-menu-own" or "comments-menu-other") || window.HasPopup),
+                            StudioPages.Captions => act != "captions-delete" || window.HasPopup,
                             StudioPages.Duplicates => duplicatesPage.IsSettled,
                             StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, act.Length == 0 ? "youtube" : act) && youtubePage.IsSettled && (act != "youtube-cancel" || window.HasPopup),
                             StudioPages.Social => social.IsSettled,

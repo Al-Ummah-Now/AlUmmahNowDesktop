@@ -74,11 +74,13 @@ namespace AlUmmahNow.CoreBridge.Studio
         Task DecidePendingSubtitleAsync(string channelId, string videoId, string language, bool use, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Machine-translates a caption draft (<c>POST …/captions/translations</c>). 409 <c>draft_exists</c>,
+        /// Machine-translates one version (<c>POST …/captions/translations</c>) into a new version per language; without
+        /// <paramref name="sourceVersionId"/> the published one, else the newest. The same <paramref name="requestId"/> sent
+        /// again answers with the runs it started. 409 <c>source_is_translation</c>,
         /// <c>language_cap</c> (<see cref="StudioApiException.Max"/>), <c>language_not_offered</c>
         /// (<see cref="StudioApiException.Language"/>), <c>video_not_ready</c>; 402 out of minutes.
         /// </summary>
-        Task<IReadOnlyList<CaptionJob>> TranslateCaptionsAsync(string channelId, string videoId, string sourceLanguage, IReadOnlyList<string> languages, bool replace, CancellationToken cancellationToken = default);
+        Task<IReadOnlyList<CaptionJob>> TranslateCaptionsAsync(string channelId, string videoId, string sourceLanguage, string? sourceVersionId, IReadOnlyList<string> languages, Guid requestId, CancellationToken cancellationToken = default);
 
         Task<AudioTracksView> AudioTracksAsync(string videoId, CancellationToken cancellationToken = default);
 

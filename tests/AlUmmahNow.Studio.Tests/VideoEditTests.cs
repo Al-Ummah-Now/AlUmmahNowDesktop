@@ -598,14 +598,17 @@ public sealed class VideoEditTests : IDisposable
     [Fact]
     public void CaptionTranslationCountsLanguagesAndMinutes()
     {
-        var t = new CaptionTranslateViewModel(Context());
-        t.Open("ar");
+        var t = new CaptionTranslateViewModel(Context()).Form;
+        t.Sources = new[] { new CaptionVersion { Id = "cv_1", Number = 1, Language = "ar", CueCount = 4 } };
+        t.Open(t.DefaultSource("ar"));
         t.Minutes = new CaptionMinutes { Remaining = 5, MinutesNeeded = 3, MaxTranslationLanguages = 2, ExistingTranslations = new[] { "fr" }, TranslationLanguages = new[] { "ar", "en", "fr", "de", "xx" } };
         Assert.Equal(new[] { "en", "fr", "de" }, t.Targets);
         Assert.Equal(1, t.Room);
         t.Toggle("en", true);
         Assert.True(t.IsFull("de"));
         Assert.False(t.IsFull("fr"));
+        // Said without a number: people are never told about limits
+        Assert.True(t.ShowsFull);
         t.Toggle("de", true);
         Assert.Equal(new[] { "en" }, t.Chosen);
         t.Toggle("fr", true);
@@ -618,7 +621,7 @@ public sealed class VideoEditTests : IDisposable
         t.Toggle("fr", false);
         Assert.Equal("studio.edit.translateCaptions.cost", t.CostText!.Key);
         t.Minutes = new CaptionMinutes { Remaining = 0 };
-        Assert.False(t.CanStart);
+        Assert.False(t.HasMinutes);
         Assert.Equal("studio.edit.translateCaptions.notReady", t.CostText!.Key);
     }
 
@@ -632,33 +635,59 @@ public sealed class VideoEditTests : IDisposable
         {
             var l = new Localizer(lang);
             Assert.Equal(words, waiting.Show(l));
-            Assert.Equal(words, l["studio.captions.job.queued"]);
+            Assert.Equal(words, l["studio.edit.translateCaptions.step.queued"]);
             foreach (var key in new[] { "studio.edit.translate.budget", "studio.edit.suggestion.budget" })
                 Assert.DoesNotMatch("(?i)used|today|tomorrow|budget|limit|اليوم|غدًا|ميزانية|نفدت", l[key]);
         }
     }
 
     [Fact]
-    public async Task CaptionTranslationAsksBeforeReplacingADraft()
+    public async Task CaptionTranslationMakesNewVersionsWithoutAsking()
     {
+        _server.On("GET /v1/api/videos/v1/captions/versions", 200, """
+            {"success":true,"data":{"versions":[
+             {"id":"cv_3","number":3,"language":"ar","kind":"transcribe","version":1,"state":"ready","cues":9,"published":false},
+             {"id":"cv_e","number":1,"language":"en","kind":"translate","version":1,"state":"ready","cues":9,"published":true,"publishedVersion":1},
+             {"id":"cv_2","number":2,"language":"ar","kind":"upload","version":1,"state":"ready","cues":9,"published":true,"publishedVersion":1}]}}
+            """);
+        _server.On("GET /v1/api/videos/v1/captions/jobs", 200, """{"success":true,"data":{"jobs":[]}}""");
+        _server.On("GET /v1/api/videos/v1/captions/minutes", 200, """{"success":true,"data":{"usage":{"unlimited":true},"minutesNeeded":2}}""");
         var t = new CaptionTranslateViewModel(Context());
+        await t.LoadAsync();
+        Assert.Equal(new[] { "ar" }, t.SourceLanguages);
         t.Open("ar");
-        t.DraftLanguages = new[] { "en" };
-        t.Minutes = new CaptionMinutes { Unlimited = true, MinutesNeeded = 2 };
-        t.Toggle("en", true);
-        _answer = false;
-        await t.StartAsync();
-        var asked = Assert.Single(_asked);
-        Assert.Equal("studio.edit.translateCaptions.replaceTitle", asked.Title.Key);
-        Assert.Empty(_server.Requests);
-        var l = new Localizer("en");
-        Assert.Contains(l["studio.edit.lang.en"], asked.Title.Show(l));
-
-        _answer = true;
+        // What viewers see, not the newest
+        Assert.Equal("cv_2", t.Form.SourceId);
+        t.Form.Toggle("en", true);
         _server.On("POST /v1/api/videos/v1/captions/translations", 402, """{"success":false,"error":"insufficient_minutes"}""");
-        await t.StartAsync();
-        Assert.True(t.OutOfMinutes);
-        Assert.True(JsonDocument.Parse(_server.Calls("POST /v1/api/videos/v1/captions/translations").Single().Text).RootElement.GetProperty("replace").GetBoolean());
+        await t.Form.StartAsync();
+        Assert.Equal("studio.edit.translateCaptions.noMinutes", t.Form.Note!.Text.Key);
+        Assert.True(t.Form.IsOpen);
+
+        _server.On("POST /v1/api/videos/v1/captions/translations", 202, """{"success":true,"data":{"jobs":[]}}""");
+        await t.Form.StartAsync();
+        Assert.Empty(_asked);
+        Assert.False(t.Form.IsOpen);
+        Assert.Equal("studio.edit.translateCaptions.started", t.Form.Note!.Text.Key);
+        var sent = _server.Calls("POST /v1/api/videos/v1/captions/translations").Select(c => JsonDocument.Parse(c.Text).RootElement).ToList();
+        Assert.Equal(2, sent.Select(b => b.GetProperty("requestId").GetString()).Distinct().Count());
+        Assert.All(sent, b => Assert.Equal("cv_2", b.GetProperty("sourceVersionId").GetString()));
+        Assert.All(sent, b => Assert.False(b.TryGetProperty("replace", out _)));
+    }
+
+    [Fact]
+    public void EveryRunningTranslationShowsAndAFailureNothingCameAfter()
+    {
+        CaptionJob J(string id, string language, CaptionJobStatus status, string kind = "translate") => new() { Id = id, Language = language, Status = status, Kind = kind };
+        var t = new CaptionTranslateViewModel(Context())
+        {
+            Jobs = new[]
+            {
+                J("1", "en", CaptionJobStatus.Translating), J("2", "en", CaptionJobStatus.Queued), J("3", "en", CaptionJobStatus.Failed), J("4", "fr", CaptionJobStatus.Ready),
+                J("5", "fr", CaptionJobStatus.Failed), J("6", "tr", CaptionJobStatus.Failed), J("7", "ar", CaptionJobStatus.Transcribing, "transcribe"),
+            },
+        };
+        Assert.Equal(new[] { "1", "2", "6" }, t.VisibleJobs().Select(j => j.Id));
     }
 
     // ---- Audio tracks ------------------------------------------------------------------------------------------------

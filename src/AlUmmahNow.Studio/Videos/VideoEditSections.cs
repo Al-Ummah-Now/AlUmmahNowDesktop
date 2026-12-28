@@ -1,5 +1,7 @@
 using System.Text;
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Upload;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -508,8 +510,8 @@ public sealed partial class SubtitlesViewModel : ObservableObject
 }
 
 /// <summary>
-/// Machine translation of a caption draft (web CaptionTranslate): the languages, the caption-minutes cost before
-/// confirming, each language's running translation with Cancel, and why one failed.
+/// Machine translation of a caption version (web CaptionTranslate): the languages, the caption-minutes cost before it
+/// starts, each running translation with Cancel, and why the last one failed.
 /// </summary>
 public sealed partial class CaptionTranslateViewModel : ObservableObject
 {
@@ -517,71 +519,100 @@ public sealed partial class CaptionTranslateViewModel : ObservableObject
 
     private readonly VideoEditContext _ctx;
 
-    [ObservableProperty] private IReadOnlyList<CaptionDraftSummary> _sources = Array.Empty<CaptionDraftSummary>();
-    [ObservableProperty] private IReadOnlyList<string> _draftLanguages = Array.Empty<string>();
     [ObservableProperty] private IReadOnlyList<CaptionJob> _jobs = Array.Empty<CaptionJob>();
-    [ObservableProperty] private CaptionMinutes? _minutes;
-
-    /// <summary>The draft the Translate form is open for.</summary>
-    [ObservableProperty] private string? _sourceLanguage;
-    [ObservableProperty] private IReadOnlyList<string> _chosen = Array.Empty<string>();
     [ObservableProperty] private bool _busy;
+
+    /// <summary>How a cancel went; the form says how a start went.</summary>
     [ObservableProperty] private EditNote? _note;
-    [ObservableProperty] private bool _outOfMinutes;
     private bool _polling;
 
-    public CaptionTranslateViewModel(VideoEditContext context) => _ctx = context;
+    public CaptionTranslateViewModel(VideoEditContext context)
+    {
+        _ctx = context;
+        Form = new CaptionTranslateForm(
+            (source, languages, id) => _ctx.Api.TranslateCaptionsAsync(_ctx.ChannelId, _ctx.VideoId, source.Language, source.Id, languages, id), context.AuthRequired)
+        {
+            Started = StartedAsync,
+            Pause = (delay, ct) => _ctx.Delay(delay, ct),
+        };
+        Form.PropertyChanged += (_, _) => OnPropertyChanged(nameof(Form));
+    }
+
+    /// <summary>The version, the languages and the cost, shared with the Captions page.</summary>
+    public CaptionTranslateForm Form { get; }
 
     public bool On => _ctx.FeatureOn(UserFeatures.CaptionsTranslate) && _ctx.Services.Captions != null;
+
+    /// <summary>The languages with a version to translate from.</summary>
+    public IReadOnlyList<string> SourceLanguages => Form.Sources.Select(v => v.Language).Distinct().ToList();
+
+    /// <summary>Opens the form on what viewers see in this language, else on its newest version.</summary>
+    public void Open(string language)
+    {
+        Note = null;
+        Form.Open(Form.DefaultSource(language));
+    }
 
     public async Task LoadAsync()
     {
         if (!On || _ctx.Services.Captions is not { } captions) return;
-        var drafts = await captions.DraftsAsync(_ctx.VideoId, _ctx.ChannelId, _ctx.Closing.Token);
-        DraftLanguages = drafts.Drafts.Select(d => d.Language).ToList();
-        Sources = drafts.Drafts.Where(d => d.Origin != CaptionOrigin.Translation).ToList();
-        Jobs = await captions.JobsAsync(_ctx.VideoId, _ctx.ChannelId, _ctx.Closing.Token);
-        Minutes = await captions.MinutesAsync(_ctx.VideoId, _ctx.ChannelId, _ctx.Closing.Token);
+        await ReloadAsync();
+        Form.Minutes = await captions.MinutesAsync(_ctx.VideoId, _ctx.ChannelId, _ctx.Closing.Token);
         Poll();
     }
 
+    private static bool Runs(CaptionJob job) => job.Kind == "translate" && job.IsActive;
+
     private void Poll()
     {
-        if (_polling || !Jobs.Any(j => j.Kind == "translate" && j.IsActive)) return;
+        if (_polling || !Jobs.Any(Runs)) return;
         _polling = true;
         _ = PollJobsAsync();
     }
 
     private async Task PollJobsAsync()
     {
-        await _ctx.PollAsync(JobsPoll, () => Jobs.Any(j => j.Kind == "translate" && j.IsActive), ReloadAsync);
+        await _ctx.PollAsync(JobsPoll, () => Jobs.Any(Runs), ReloadAsync);
         _polling = false;
     }
 
     private async Task ReloadAsync()
     {
         if (_ctx.Services.Captions is not { } captions) return;
-        var drafts = await captions.DraftsAsync(_ctx.VideoId, _ctx.ChannelId, _ctx.Closing.Token);
-        DraftLanguages = drafts.Drafts.Select(d => d.Language).ToList();
-        Sources = drafts.Drafts.Where(d => d.Origin != CaptionOrigin.Translation).ToList();
+        var list = await captions.VersionsAsync(_ctx.VideoId, _ctx.ChannelId, _ctx.Closing.Token);
+        Form.Sources = list.Versions.Where(CaptionTranslateForm.CanBeSource).ToList();
         Jobs = await captions.JobsAsync(_ctx.VideoId, _ctx.ChannelId, _ctx.Closing.Token);
     }
 
-    /// <summary>Running and failed translations, the newest per language (web's visibleJobs), of one source draft.</summary>
-    public IReadOnlyList<CaptionJob> VisibleJobs(string sourceLanguage)
+    private async Task StartedAsync(IReadOnlyList<CaptionJob> started)
     {
-        var seen = new HashSet<string>();
-        var shown = new List<CaptionJob>();
-        foreach (var job in Jobs.Where(j => j.Kind == "translate" && (j.SourceLanguage == null || j.SourceLanguage == sourceLanguage)))
+        try
         {
-            if (!seen.Add(job.Language)) continue;
-            if (job.IsActive || job.Status == CaptionJobStatus.Failed) shown.Add(job);
+            await ReloadAsync();
+            if (_ctx.Services.Captions is { } captions) Form.Minutes = await captions.MinutesAsync(_ctx.VideoId, _ctx.ChannelId, _ctx.Closing.Token);
+        }
+        catch (Exception ex) when (_ctx.Expired(ex))
+        {
+            return;
+        }
+        catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
+        {
+            // Started all the same: shown from its own answer until the next check
+            VideoEditContext.Logger.Warn("captions were not read again", ex);
+            Jobs = started.Concat(Jobs.Where(j => started.All(s => s.Id != j.Id))).ToList();
         }
 
-        return shown;
+        Poll();
     }
 
-    /// <summary>"Translating 3/10", "Waiting to start"…</summary>
+    /// <summary>Every running translation, and a language's failed one when nothing came after it (web's visibleJobs).</summary>
+    public IReadOnlyList<CaptionJob> VisibleJobs()
+    {
+        var seen = new HashSet<string>();
+        return Jobs.Where(j => j.Kind == "translate").Where(j => (seen.Add(j.Language) && j.Status == CaptionJobStatus.Failed) || j.IsActive).ToList();
+    }
+
+    /// <summary>"Translating: 3 of 10", "Waiting to start"…</summary>
     public static EditText StepText(CaptionJob job) => job.Status switch
     {
         CaptionJobStatus.Translating => job.ProgressTotal is int total && total > 0
@@ -597,198 +628,33 @@ public sealed partial class CaptionTranslateViewModel : ObservableObject
         _ => EditText.Of("studio.edit.translateCaptions.step.queued"),
     };
 
-    public static string FailedKey(CaptionJob job) => "studio.edit.translateCaptions.failed." + (job.Error is
-        "audio_unavailable" or "transcription_failed" or "no_speech" or "draft_exists" or "video_gone" or "source_missing" or "source_changed" or "translation_failed"
-        ? job.Error : "failed");
-
-    public void Open(string sourceLanguage)
-    {
-        SourceLanguage = sourceLanguage;
-        Chosen = Array.Empty<string>();
-        Note = null;
-        OutOfMinutes = false;
-        Changed();
-    }
-
-    public void Close()
-    {
-        SourceLanguage = null;
-        Chosen = Array.Empty<string>();
-    }
-
-    /// <summary>The languages offered (the admin's list, else every supported one), without the source.</summary>
-    public IReadOnlyList<string> Targets =>
-        (Minutes?.TranslationLanguages ?? EditLanguages.Codes).Where(c => c != SourceLanguage && EditLanguages.Known(c)).ToList();
-
-    private ISet<string> Existing => new HashSet<string>(Minutes?.ExistingTranslations ?? Array.Empty<string>());
-
-    public int Max => Minutes?.MaxTranslationLanguages ?? Targets.Count;
-
-    /// <summary>How many more languages this video may take; a language it already has never counts again.</summary>
-    public int Room => Math.Max(0, Max - Existing.Count);
-
-    private int NewCount(IEnumerable<string> list) => list.Count(c => !Existing.Contains(c));
-
-    public bool IsFull(string code) => !Existing.Contains(code) && NewCount(Chosen) >= Room;
-
-    public bool IsRunning(string code) => Jobs.Any(j => j.Kind == "translate" && j.IsActive && j.Language == code);
-
-    public bool CanChoose(string code) => Chosen.Contains(code) || (!IsRunning(code) && !IsFull(code));
-
-    public void Toggle(string code, bool on)
-    {
-        if (on && !Chosen.Contains(code) && !IsFull(code)) Chosen = Chosen.Append(code).ToList();
-        else if (!on) Chosen = Chosen.Where(c => c != code).ToList();
-        Changed();
-    }
-
-    /// <summary>Minutes for the chosen languages: one video length each.</summary>
-    public double? Total => Minutes?.MinutesNeeded is double needed ? needed * Math.Max(1, Chosen.Count) : null;
-
-    public bool CanStart => Minutes is { } m && (m.Unlimited || (m.Remaining ?? 0) > 0);
-
-    public bool CanTranslate => !Busy && Chosen.Count > 0 && Minutes?.MinutesNeeded != null && CanStart;
-
-    public EditText? CostText => Minutes?.MinutesNeeded == null ? EditText.Of("studio.edit.translateCaptions.notReady")
-        : Chosen.Count > 0 ? Cost(Total ?? 0) : null;
-
-    private EditText Cost(double needed)
-    {
-        var usage = Minutes!;
-        if (usage.Unlimited) return EditText.Of("studio.edit.translateCaptions.costUnlimited", Uses(needed));
-        var remaining = usage.Remaining ?? 0;
-        return needed > remaining
-            ? EditText.Of("studio.edit.translateCaptions.costOver", Uses(needed), Left(remaining), Left(needed - remaining))
-            : EditText.Of("studio.edit.translateCaptions.cost", Uses(needed), Left(remaining));
-    }
-
-    /// <summary>"11 caption minutes", «١١ دقيقة تفريغ»: the object of the sentence.</summary>
-    private static EditText Uses(double minutes) => EditText.Plural("studio.edit.translateCaptions.uses", (long)Math.Ceiling(minutes));
-
-    /// <summary>«دقيقتان», «١١ دقيقة»; in English the number alone, as its noun is already in the sentence.</summary>
-    private static EditText Left(double minutes) => EditText.Plural("studio.edit.translateCaptions.minutes", (long)Math.Round(minutes));
-
-    partial void OnChosenChanged(IReadOnlyList<string> value) => Changed();
-
-    partial void OnBusyChanged(bool value) => Changed();
-
-    partial void OnMinutesChanged(CaptionMinutes? value) => Changed();
-
-    partial void OnJobsChanged(IReadOnlyList<CaptionJob> value) => Changed();
-
-    private void Changed()
-    {
-        OnPropertyChanged(nameof(Targets));
-        OnPropertyChanged(nameof(CanTranslate));
-        OnPropertyChanged(nameof(CostText));
-    }
-
-    public async Task StartAsync(bool replace = false)
-    {
-        if (SourceLanguage is not { } source || _ctx.Services.Captions == null || Chosen.Count == 0 || Total is not double total) return;
-        Note = null;
-        var existing = Chosen.Where(DraftLanguages.Contains).ToList();
-        if (!replace && existing.Count > 0)
-        {
-            var names = new LabelList(existing.Select(EditLanguages.NameKey).ToList());
-            var yes = await _ctx.AskAsync(new ConfirmRequest(EditText.Of("studio.edit.translateCaptions.replaceTitle", names),
-                EditText.Of("studio.edit.translateCaptions.pair", EditText.Of("studio.edit.translateCaptions.replaceBody", names), Cost(total)),
-                "studio.edit.translateCaptions.replace", "studio.edit.translateCaptions.cancel", true));
-            if (!yes) return;
-            replace = true;
-        }
-        else if (!replace)
-        {
-            var yes = await _ctx.AskAsync(new ConfirmRequest("studio.edit.translateCaptions.title",
-                EditText.Of("studio.edit.translateCaptions.pair", Cost(total), new LabelArg("studio.edit.translateCaptions.quranNote")),
-                "studio.edit.translateCaptions.confirm", "studio.edit.translateCaptions.cancel", false));
-            if (!yes) return;
-        }
-
-        Busy = true;
-        try
-        {
-            await _ctx.Api.TranslateCaptionsAsync(_ctx.ChannelId, _ctx.VideoId, source, Chosen, replace);
-        }
-        catch (Exception ex) when (_ctx.Expired(ex))
-        {
-            return;
-        }
-        catch (StudioApiException ex) when (ex.IsFeatureOff)
-        {
-            Close();
-            return;
-        }
-        catch (StudioApiException ex) when (ex.Status == 402)
-        {
-            OutOfMinutes = true;
-            Note = EditNote.Fail("studio.edit.translateCaptions.noMinutes");
-            return;
-        }
-        catch (StudioApiException ex) when (ex.Code == "draft_exists" && !replace)
-        {
-            Busy = false;
-            var language = new LabelArg(EditLanguages.NameKey(ex.Language ?? ""));
-            var yes = await _ctx.AskAsync(new ConfirmRequest(EditText.Of("studio.edit.translateCaptions.replaceTitle", language), EditText.Of("studio.edit.translateCaptions.replaceBody", language),
-                "studio.edit.translateCaptions.replace", "studio.edit.translateCaptions.cancel", true));
-            if (yes) await StartAsync(true);
-            return;
-        }
-        catch (StudioApiException ex)
-        {
-            VideoEditContext.Logger.Warn("caption translation refused", ex);
-            Note = ex.Code switch
-            {
-                "language_cap" => EditNote.Fail("studio.edit.translateCaptions.languageCap", ex.Max ?? Max),
-                "language_not_offered" => EditNote.Fail("studio.edit.translateCaptions.languageNotOffered", new LabelArg(EditLanguages.NameKey(ex.Language ?? ""))),
-                "video_not_ready" => EditNote.Fail("studio.edit.translateCaptions.notReady"),
-                _ => EditNote.Fail("studio.edit.translateCaptions.requestFailed"),
-            };
-            return;
-        }
-        catch (RateLimitedException)
-        {
-            Note = EditNote.Fail("studio.edit.translateCaptions.requestFailed");
-            return;
-        }
-        finally
-        {
-            Busy = false;
-        }
-
-        Note = EditNote.Ok("studio.edit.translateCaptions.started");
-        Chosen = Array.Empty<string>();
-        await ReloadAsync();
-        Minutes = await _ctx.Services.Captions.MinutesAsync(_ctx.VideoId, _ctx.ChannelId);
-        Poll();
-    }
+    public static string FailedKey(CaptionJob job) => CaptionWords.FailedKey(job.Error, translation: true);
 
     public async Task CancelJobAsync(CaptionJob job)
     {
         if (_ctx.Services.Captions is not { } captions || Busy) return;
-        var yes = await _ctx.AskAsync(new ConfirmRequest("studio.edit.translateCaptions.cancelTitle", EditText.Of("studio.edit.translateCaptions.cancelBody"),
-            "studio.edit.translateCaptions.cancelConfirm", "studio.edit.translateCaptions.keep", true));
+        var yes = await _ctx.AskAsync(new ConfirmRequest("studio.captions.cancelTranslation.heading", EditText.Of("studio.captions.cancelTranslation"),
+            "studio.captions.cancelTranslation.ok", "studio.edit.translateCaptions.keep", true));
         if (!yes) return;
+        Form.Note = null;
         Busy = true;
         try
         {
             await captions.CancelJobAsync(_ctx.VideoId, job.Id, _ctx.ChannelId);
-            Note = EditNote.Ok("studio.edit.translateCaptions.jobCancelled");
+            Note = EditNote.Ok("studio.captions.jobCancelled");
+            await ReloadAsync();
         }
         catch (Exception ex) when (_ctx.Expired(ex))
         {
-            return;
         }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
-            Note = EditNote.Fail(ex is StudioApiException { Code: "job_finishing" } ? "studio.edit.translateCaptions.finishing" : "studio.edit.translateCaptions.cancelFailed");
+            Note = EditNote.Fail(CaptionsViewModel.RefusalKey(ex as StudioApiException, "studio.captions.cancelFailed"));
         }
         finally
         {
             Busy = false;
         }
-
-        await ReloadAsync();
     }
 }
 

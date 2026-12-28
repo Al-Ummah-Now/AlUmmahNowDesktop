@@ -239,9 +239,18 @@ public sealed partial class QaReadCheckTests
         await Read("StudioServicesClient.ShareKitAsync", () => services.ShareKitAsync(channel, video));
         await List("StudioServicesClient.JobsAsync", () => services.JobsAsync(video, channel));
         await Read("StudioServicesClient.MinutesAsync", () => services.MinutesAsync(video, channel));
-        var drafts = await List("StudioServicesClient.DraftsAsync", async () => (await services.DraftsAsync(video, channel)).Drafts);
-        if (drafts?.FirstOrDefault() is { } draft) await Read("StudioServicesClient.DraftAsync", () => services.DraftAsync(video, draft.Language, channel));
-        else LeaveOut("StudioServicesClient.DraftAsync");
+        var versions = await List("StudioServicesClient.VersionsAsync", async () => (await services.VersionsAsync(video, channel)).Versions);
+        if (versions?.FirstOrDefault(v => v.State == CaptionVersionState.Ready) is { } version)
+        {
+            await Read("StudioServicesClient.VersionAsync", () => services.VersionAsync(video, version.Id, channel));
+            await Read("StudioServicesClient.DownloadVersionAsync", () => services.DownloadVersionAsync(video, version.Id, CaptionFormat.Vtt, channel));
+        }
+        else
+        {
+            LeaveOut("StudioServicesClient.VersionAsync");
+            LeaveOut("StudioServicesClient.DownloadVersionAsync");
+        }
+
         var projects = new StudioProjectsClient(http);
         await Read("StudioProjectsClient.GetProjectAsync", () => projects.GetProjectAsync(channel, video));
         await Read("StudioProjectsClient.GetTimelineSourceAsync", () => projects.GetTimelineSourceAsync(channel, video, video));

@@ -1,4 +1,5 @@
 using Xunit;
+using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Analytics;
@@ -19,15 +20,46 @@ public sealed class ScriptedServices : ICaptionsApi, IInstitutionApi, IInsightsA
     private readonly Dictionary<string, Queue<Exception>> _fail = new();
     public readonly List<string> Calls = new();
     public readonly List<OnDeviceTranscript> Transcripts = new();
-    public readonly List<(bool Replace, string? Channel)> Publishes = new();
+    public readonly List<(string Version, int Revision)> Publishes = new();
+    public readonly List<Guid> Requests = new();
+    public readonly List<(CaptionVersion? Source, IReadOnlyList<string> Languages)> Translations = new();
     public readonly List<string?> Channels = new();
-    public Func<int, CaptionDraftList>? DraftsOverride;
-    private int _draftCalls;
+    public Func<int, CaptionVersionList>? VersionsOverride;
+    public Func<IReadOnlyList<CaptionJob>>? JobsOverride;
+    private int _versionCalls;
+
+    internal DemoCaptions Captions => _demo.Captions;
 
     public void Fail(string method, Exception ex)
     {
         if (!_fail.TryGetValue(method, out var q)) _fail[method] = q = new Queue<Exception>();
         q.Enqueue(ex);
+    }
+
+    /// <summary>
+    /// The page's waits: a press sent again waits 1 s and goes on; a check of what runs (2 s and more) waits until the test
+    /// lets it (<see cref="Tick"/>).
+    /// </summary>
+    public Task Pause(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        if (delay < TimeSpan.FromSeconds(2)) return Task.CompletedTask;
+        lock (_checks)
+        {
+            var check = new TaskCompletionSource();
+            _checks.Enqueue(check);
+            Waits.Add(delay);
+            return check.Task;
+        }
+    }
+
+    public readonly List<TimeSpan> Waits = new();
+    private readonly Queue<TaskCompletionSource> _checks = new();
+
+    public void Tick()
+    {
+        TaskCompletionSource check;
+        lock (_checks) check = _checks.Dequeue();
+        check.SetResult();
     }
 
     private void Hit(string method, string? channel = null)
@@ -46,48 +78,69 @@ public sealed class ScriptedServices : ICaptionsApi, IInstitutionApi, IInsightsA
         lock (Calls) return Calls.Count(c => c == method);
     }
 
-    public Task<CaptionDraftList> DraftsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default)
+    public Task<CaptionVersionList> VersionsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default)
     {
-        Hit("drafts", channelId);
-        var n = Interlocked.Increment(ref _draftCalls);
-        return DraftsOverride != null ? Task.FromResult(DraftsOverride(n)) : _demo.DraftsAsync(videoId, channelId, cancellationToken);
+        Hit("versions", channelId);
+        var n = Interlocked.Increment(ref _versionCalls);
+        return VersionsOverride != null ? Task.FromResult(VersionsOverride(n)) : _demo.VersionsAsync(videoId, channelId, cancellationToken);
     }
 
-    public Task<CaptionDraft> DraftAsync(string videoId, string language, string? channelId, CancellationToken cancellationToken = default)
+    public Task<CaptionVersionText> VersionAsync(string videoId, string versionId, string? channelId, CancellationToken cancellationToken = default)
     {
-        Hit("draft", channelId);
-        return _demo.DraftAsync(videoId, language, channelId, cancellationToken);
+        Hit("version", channelId);
+        return _demo.VersionAsync(videoId, versionId, channelId, cancellationToken);
     }
 
-    public Task<CaptionDraftSummary> SaveDraftAsync(string videoId, string language, int baseVersion, IReadOnlyList<CaptionCue> cues, string? channelId, CancellationToken cancellationToken = default)
+    public Task<CaptionVersion> SaveVersionAsync(string videoId, string versionId, int baseRevision, IReadOnlyList<CaptionCue> cues, string? channelId, CancellationToken cancellationToken = default)
     {
         Hit("save", channelId);
-        return _demo.SaveDraftAsync(videoId, language, baseVersion, cues, channelId, cancellationToken);
+        return _demo.SaveVersionAsync(videoId, versionId, baseRevision, cues, channelId, cancellationToken);
     }
 
-    public Task DeleteDraftAsync(string videoId, string language, string? channelId, CancellationToken cancellationToken = default)
+    public Task DeleteVersionAsync(string videoId, string versionId, string? channelId, CancellationToken cancellationToken = default)
     {
-        Hit("deleteDraft", channelId);
-        return _demo.DeleteDraftAsync(videoId, language, channelId, cancellationToken);
+        Hit("delete", channelId);
+        return _demo.DeleteVersionAsync(videoId, versionId, channelId, cancellationToken);
     }
 
-    public Task<CaptionDraftSummary> PublishDraftAsync(string videoId, string language, int baseVersion, bool replaceUpload, string? channelId, CancellationToken cancellationToken = default)
+    public Task<CaptionVersion> PublishVersionAsync(string videoId, string versionId, int baseRevision, string? channelId, CancellationToken cancellationToken = default)
     {
-        Publishes.Add((replaceUpload, channelId));
+        Publishes.Add((versionId, baseRevision));
         Hit("publish", channelId);
-        return _demo.PublishDraftAsync(videoId, language, baseVersion, replaceUpload, channelId, cancellationToken);
+        return _demo.PublishVersionAsync(videoId, versionId, baseRevision, channelId, cancellationToken);
+    }
+
+    public Task<CaptionVersion> UnpublishVersionAsync(string videoId, string versionId, string? channelId, CancellationToken cancellationToken = default)
+    {
+        Hit("unpublish", channelId);
+        return _demo.UnpublishVersionAsync(videoId, versionId, channelId, cancellationToken);
+    }
+
+    public Task<byte[]> DownloadVersionAsync(string videoId, string versionId, CaptionFormat format, string? channelId, CancellationToken cancellationToken = default)
+    {
+        Hit("download", channelId);
+        return _demo.DownloadVersionAsync(videoId, versionId, format, channelId, cancellationToken);
     }
 
     public Task<IReadOnlyList<CaptionJob>> JobsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default)
     {
         Hit("jobs", channelId);
-        return _demo.JobsAsync(videoId, channelId, cancellationToken);
+        return JobsOverride != null ? Task.FromResult(JobsOverride()) : _demo.JobsAsync(videoId, channelId, cancellationToken);
     }
 
-    public Task<CaptionJob> StartJobAsync(string videoId, string language, bool replace, string? channelId, CancellationToken cancellationToken = default)
+    public Task<CaptionJob> StartJobAsync(string videoId, string language, Guid requestId, string? channelId, CancellationToken cancellationToken = default)
     {
-        Hit(replace ? "startJob:replace" : "startJob", channelId);
-        return _demo.StartJobAsync(videoId, language, replace, channelId, cancellationToken);
+        Requests.Add(requestId);
+        Hit("startJob", channelId);
+        return _demo.StartJobAsync(videoId, language, requestId, channelId, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<CaptionJob>> TranslateCaptionsAsync(string channelId, string videoId, string sourceLanguage, string? sourceVersionId, IReadOnlyList<string> languages, Guid requestId, CancellationToken cancellationToken = default)
+    {
+        Requests.Add(requestId);
+        Translations.Add((_demo.Captions.Source(videoId, sourceVersionId, sourceLanguage), languages.ToList()));
+        Hit("translate", channelId);
+        return _demo.TranslateCaptionsAsync(channelId, videoId, sourceLanguage, sourceVersionId, languages, requestId, cancellationToken);
     }
 
     public Task<CaptionJob> CancelJobAsync(string videoId, string jobId, string? channelId, CancellationToken cancellationToken = default)
@@ -104,7 +157,7 @@ public sealed class ScriptedServices : ICaptionsApi, IInstitutionApi, IInsightsA
 
     public Task<QuranPassage?> QuranPassageAsync(string range, CancellationToken cancellationToken = default) => _demo.QuranPassageAsync(range, cancellationToken);
 
-    public Task<int> SubmitTranscriptAsync(string videoId, string language, OnDeviceTranscript transcript, string? channelId, CancellationToken cancellationToken = default)
+    public Task<TranscriptReceipt> SubmitTranscriptAsync(string videoId, string language, OnDeviceTranscript transcript, string? channelId, CancellationToken cancellationToken = default)
     {
         Transcripts.Add(transcript);
         Hit("transcript", channelId);
@@ -200,91 +253,383 @@ public sealed class CaptionsViewModelTests
 {
     private static async Task<(CaptionsViewModel Vm, ScriptedServices S)> CreateAsync(IOnDeviceTranscriber? transcriber = null)
     {
-        var (shell, api, _) = await ScreensSetup.ShellAsync();
+        var (shell, api, t) = await ScreensSetup.ShellAsync();
+        // The demo's videos: versions of every kind, runs and failures, and a server from before versions
+        t.Responses["get_VideosList"] = _ => FakeTransport.Json(new
+        {
+            data = new[] { DemoCaptions.Versions, "demo-v2", DemoCaptions.Runs, DemoCaptions.OldServer }.Select(id => new { id, title = id, channelId = "c1", isPublic = true }),
+        });
         var s = new ScriptedServices();
-        var vm = new CaptionsViewModel(shell, api, s, transcriber) { Pause = (_, _) => Task.CompletedTask };
+        var vm = new CaptionsViewModel(shell, api, s, transcriber) { Pause = s.Pause };
         await vm.LoadVideosAsync();
-        await ScreensSetup.Until(() => vm.Drafts != null && !vm.IsLoading);
+        await ScreensSetup.Until(() => vm.List != null && !vm.IsLoading);
         return (vm, s);
     }
 
+    private static CaptionVersion Version(CaptionsViewModel vm, string language, int number) => vm.Versions.Single(v => v.Language == language && v.Number == number);
+
+    private static async Task ShowAsync(CaptionsViewModel vm, string videoId)
+    {
+        vm.Video = vm.Videos.Single(v => v.Id == videoId);
+        await ScreensSetup.Until(() => vm.List != null && !vm.IsLoading);
+    }
+
     [Fact]
-    public async Task LoadsDraftsJobsAndMinutesOfTheFirstVideo()
+    public async Task LoadsVersionsRunsAndMinutesOfTheFirstVideo()
     {
         var (vm, s) = await CreateAsync();
         Assert.Equal("demo-v1", vm.Video!.Id);
-        Assert.Equal(new[] { "ar", "en" }, vm.Drafts!.Drafts.Select(d => d.Language).OrderBy(x => x));
-        Assert.Equal(CaptionOrigin.OnDevice, vm.Drafts.Drafts.Single(d => d.Language == "ar").Origin);
-        Assert.Equal(new[] { CaptionJobStatus.WaitingBudget, CaptionJobStatus.Ready }, vm.Jobs.Select(j => j.Status));
+        // A run the list does not have yet is a row too
+        Assert.Equal(new[] { "ar", "en", "ur" }, vm.Groups.Select(g => g.Language).OrderBy(x => x));
+        var ar = vm.Groups.Single(g => g.Language == "ar");
+        Assert.Equal(new[] { 4, 3, 2, 1 }, ar.Versions.Select(v => v.Number));
+        Assert.Equal(3, ar.Published!.Number);
+        Assert.Equal(CaptionVersionState.InProgress, vm.Groups.Single(g => g.Language == "ur").Versions.Single().State);
         Assert.Equal(86, vm.Minutes!.Remaining);
         Assert.All(s.Channels.Where(c => c != null), c => Assert.Equal("c1", c));
     }
 
     [Fact]
-    public async Task ServerJobAsksBeforeReplacingAnExistingDraft()
+    public async Task TheNewestThreeShowUntilAllAreAskedFor()
     {
-        var (vm, s) = await CreateAsync();
-        var asked = new List<string>();
-        vm.Confirm = (key, _) =>
-        {
-            asked.Add(key);
-            return Task.FromResult(false);
-        };
-        vm.Language = "ar";
-        await vm.StartServerJobAsync();
-        Assert.Equal(new[] { "studio.captions.replaceDraft" }, asked);
-        Assert.Equal(0, s.Count("startJob") + s.Count("startJob:replace"));
-
-        vm.Confirm = (_, _) => Task.FromResult(true);
-        await vm.StartServerJobAsync();
-        Assert.Equal(1, s.Count("startJob:replace"));
-        Assert.Equal("studio.captions.jobStarted", vm.NoticeKey);
-        Assert.Equal(3, vm.Jobs.Count);
+        var (vm, _) = await CreateAsync();
+        var ar = vm.Groups.Single(g => g.Language == "ar");
+        Assert.Equal(new[] { 4, 3, 2 }, ar.Shortlist.Select(v => v.Number));
+        Assert.True(ar.HasMore);
+        Assert.False(vm.Groups.Single(g => g.Language == "en").HasMore);
+        Assert.False(vm.IsExpanded("ar"));
+        vm.ToggleExpanded("ar");
+        Assert.True(vm.IsExpanded("ar"));
+        vm.ToggleExpanded("ar");
+        Assert.False(vm.IsExpanded("ar"));
     }
 
     [Fact]
-    public async Task OutOfMinutesShowsTheMinutesMessage()
+    public void AFailedRunNeverHidesAGoodVersion()
+    {
+        CaptionVersion V(int number, CaptionVersionState state) => new() { Id = "cv_" + number, Number = number, Language = "ar", State = state };
+        var group = new CaptionLanguageGroup("ar", new[]
+        {
+            V(9, CaptionVersionState.Failed), V(8, CaptionVersionState.InProgress), V(7, CaptionVersionState.Ready), V(6, CaptionVersionState.Failed),
+            V(5, CaptionVersionState.Ready), V(4, CaptionVersionState.Ready), V(3, CaptionVersionState.InProgress), V(2, CaptionVersionState.Ready),
+        });
+        // Version 6 failed and 7 came after it: only "Show all" lists it
+        Assert.Equal(new[] { 9, 8, 7, 5, 4, 3 }, group.Shortlist.Select(v => v.Number));
+        Assert.True(group.HasMore);
+    }
+
+    [Fact]
+    public async Task TranscribingAsksNothingAndEachPressMakesAVersion()
     {
         var (vm, s) = await CreateAsync();
-        await vm.DeleteDraftForTest(s, "ar");
-        s.Fail("startJob", StudioApiException.FromServer("upgrade_required", 402, "upgrade_required"));
+        vm.Confirm = (key, _) => throw new InvalidOperationException("asked " + key);
         vm.Language = "ar";
         await vm.StartServerJobAsync();
-        Assert.Equal("studio.captions.noMinutes", vm.ErrorKey);
+        Assert.Null(vm.ErrorKey);
+        Assert.Equal("studio.captions.jobStarted", vm.NoticeKey);
+        // Again while the first is under way
+        await vm.StartServerJobAsync();
+        Assert.Equal(2, s.Requests.Distinct().Count());
+        Assert.Equal(new[] { 6, 5, 4, 3, 2, 1 }, vm.Groups.Single(g => g.Language == "ar").Versions.Select(v => v.Number));
+        Assert.Equal(3, vm.Groups.Single(g => g.Language == "ar").Published!.Number);
+    }
+
+    [Fact]
+    public async Task APressWhoseAnswerWasLostIsSentOnceMoreWithItsOwnId()
+    {
+        var (vm, s) = await CreateAsync();
+        s.Fail("startJob", StudioApiException.Network("the connection dropped", new System.Net.Http.HttpRequestException()));
+        await vm.StartServerJobAsync();
+        Assert.Equal(2, s.Requests.Count);
+        Assert.Single(s.Requests.Distinct());
+        Assert.Equal("studio.captions.jobStarted", vm.NoticeKey);
+        Assert.Equal(5, vm.Groups.Single(g => g.Language == "ar").Versions.Count);
+    }
+
+    [Theory]
+    [InlineData("upgrade_required", 402, "studio.captions.noMinutes")]
+    [InlineData("video_not_ready", 409, "studio.captions.notReady")]
+    // A server without versions still refuses a second draft: said plainly, never a question
+    [InlineData("draft_exists", 409, "studio.captions.draftKept")]
+    [InlineData("server_error", 500, "studio.captions.jobFailed")]
+    public async Task ARefusedTranscriptionSaysWhy(string code, int status, string key)
+    {
+        var (vm, s) = await CreateAsync();
+        s.Fail("startJob", StudioApiException.FromServer(code, status, code));
+        await vm.StartServerJobAsync();
+        Assert.Equal(key, vm.ErrorKey);
+        Assert.Null(vm.NoticeKey);
+        Assert.False(vm.Busy);
     }
 
     [Fact]
     public async Task ForbiddenLoadSaysTheRoleCannotChangeCaptions()
     {
         var (vm, s) = await CreateAsync();
-        s.Fail("drafts", StudioApiException.FromServer("forbidden", 403, "forbidden"));
+        s.Fail("versions", StudioApiException.FromServer("forbidden", 403, "forbidden"));
         await vm.LoadAsync();
         Assert.Equal("studio.captions.notAllowed", vm.ErrorKey);
     }
 
     [Fact]
-    public async Task OnDeviceDownloadsTheModelTranscribesSendsAndWaitsForTheDraft()
+    public async Task PublishingSwapsWhatViewersSeeAndUnpublishingKeepsTheVersion()
+    {
+        var (vm, s) = await CreateAsync();
+        await vm.PublishAsync(Version(vm, "ar", 4));
+        Assert.Equal("studio.captions.editor.published", vm.NoticeKey);
+        Assert.Equal(1, s.Publishes.Single().Revision);
+        Assert.Equal(4, Assert.Single(vm.Versions, v => v is { Language: "ar", Published: true }).Number);
+        await vm.UnpublishAsync(Version(vm, "ar", 4));
+        Assert.Equal("studio.captions.unpublished", vm.NoticeKey);
+        Assert.Equal(4, vm.Groups.Single(g => g.Language == "ar").Versions.Count);
+        Assert.Null(vm.Groups.Single(g => g.Language == "ar").Published);
+    }
+
+    [Fact]
+    public async Task DeletingAsksAndTakesOneVersion()
+    {
+        var (vm, s) = await CreateAsync();
+        var l = new Localizer("en");
+        var asked = new List<string>();
+        vm.Confirm = (key, args) =>
+        {
+            asked.Add(ConfirmText.Of(l, key, args).Heading);
+            return Task.FromResult(asked.Count > 1);
+        };
+        await vm.DeleteAsync(Version(vm, "ar", 2), l);
+        Assert.Equal(0, s.Count("delete"));
+        await vm.DeleteAsync(Version(vm, "ar", 2), l);
+        Assert.Equal("studio.captions.deleted", vm.NoticeKey);
+        Assert.Equal(new[] { 4, 3, 1 }, vm.Groups.Single(g => g.Language == "ar").Versions.Select(v => v.Number));
+        Assert.All(asked, a => Assert.Equal("Delete Arabic · Version 2?", a.Replace("\u2068", "").Replace("\u2069", "")));
+        // The one viewers see can't be deleted from here
+        await vm.DeleteAsync(Version(vm, "ar", 3), l);
+        Assert.Equal(2, asked.Count);
+        Assert.Equal(1, s.Count("delete"));
+    }
+
+    [Fact]
+    public async Task AVersionPublishedElsewhereMeanwhileIsKeptAndSaid()
+    {
+        var (vm, s) = await CreateAsync();
+        vm.Confirm = (_, _) => Task.FromResult(true);
+        s.Fail("delete", StudioApiException.FromServer("version_published", 409, "version_published"));
+        var loads = s.Count("versions");
+        await vm.DeleteAsync(Version(vm, "ar", 2), new Localizer("en"));
+        Assert.Equal("studio.captions.deletePublished", vm.ErrorKey);
+        Assert.True(s.Count("versions") > loads);
+    }
+
+    [Theory]
+    [InlineData("version_in_progress", 409, "studio.captions.versionNotReady")]
+    [InlineData("version_not_ready", 409, "studio.captions.versionNotReady")]
+    [InlineData("draft_empty", 400, "studio.captions.empty")]
+    public async Task WhyAVersionWasRefusedIsSaid(string code, int status, string said)
+    {
+        var (vm, s) = await CreateAsync();
+        vm.Confirm = (_, _) => Task.FromResult(true);
+        s.Fail("delete", StudioApiException.FromServer(code, status, code));
+        await vm.DeleteAsync(Version(vm, "ar", 2), new Localizer("en"));
+        Assert.Equal(said, vm.ErrorKey);
+    }
+
+    [Fact]
+    public async Task AVersionGoneElsewhereIsSaidAndLeavesTheList()
+    {
+        var (vm, s) = await CreateAsync();
+        var gone = Version(vm, "ar", 2);
+        s.Captions.Delete("demo-v1", gone.Id);
+        await vm.PublishAsync(gone);
+        Assert.Equal("studio.captions.gone", vm.ErrorKey);
+        Assert.DoesNotContain(vm.Versions, v => v.Id == gone.Id);
+        await vm.OpenAsync(gone);
+        Assert.Null(vm.Editor);
+        Assert.Equal("studio.captions.gone", vm.ErrorKey);
+    }
+
+    [Fact]
+    public async Task DownloadsAVersionAsAFile()
+    {
+        var (vm, _) = await CreateAsync();
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".vtt");
+        try
+        {
+            await vm.DownloadAsync(Version(vm, "ar", 2), CaptionFormat.Vtt, () => Task.FromResult<string?>(path));
+            Assert.StartsWith("WEBVTT", await File.ReadAllTextAsync(path));
+            Assert.Equal("studio.captions.downloaded", vm.NoticeKey);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        // A folder that refuses the file is named
+        await vm.DownloadAsync(Version(vm, "ar", 2), CaptionFormat.Srt, () => Task.FromResult<string?>(Path.Combine(path, "no", "folder.srt")));
+        Assert.Equal("studio.live.obs.failedFolder", vm.ErrorKey);
+        Assert.Contains(Path.Combine(path, "no"), vm.ErrorText(new Localizer("ar")), StringComparison.Ordinal);
+        Assert.Null(vm.NoticeKey);
+        // So is a chosen place without a path on this computer
+        await vm.DownloadAsync(Version(vm, "ar", 2), CaptionFormat.Vtt, () => throw new IOException());
+        Assert.Equal("studio.insights.noFolder", vm.ErrorKey);
+        // Closing the question says nothing
+        vm.ErrorKey = null;
+        await vm.DownloadAsync(Version(vm, "ar", 2), CaptionFormat.Vtt, () => Task.FromResult<string?>(null));
+        Assert.Null(vm.ErrorKey);
+        Assert.Null(vm.ErrorText(new Localizer("en")));
+        Assert.Null(vm.NoticeKey);
+    }
+
+    [Fact]
+    public async Task ARunIsCheckedWithBackoffUntilItIsDone()
+    {
+        var (vm, s) = await CreateAsync();
+        var running = new CaptionVersion { Id = "cv_new", Number = 1, Language = "ar", State = CaptionVersionState.InProgress, JobId = "j1" };
+        var status = CaptionJobStatus.Transcribing;
+        s.JobsOverride = () => new[] { new CaptionJob { Id = "j1", Language = "ar", Status = status, VersionId = "cv_new" } };
+        s.VersionsOverride = _ => new CaptionVersionList(new[] { status == CaptionJobStatus.Ready ? running with { State = CaptionVersionState.Ready, CueCount = 12 } : running });
+        await vm.LoadAsync();
+        s.Tick();
+        await ScreensSetup.Until(() => s.Waits.Count == 2);
+        var drawn = 0;
+        vm.PropertyChanged += (_, _) => drawn++;
+        s.Tick();
+        await ScreensSetup.Until(() => s.Waits.Count == 3);
+        s.Tick();
+        await ScreensSetup.Until(() => s.Waits.Count == 4);
+        // Nothing new to show: an open menu stays open
+        Assert.Equal(0, drawn);
+        Assert.Equal(new[] { 2, 4, 8, 16, 30, 30 }, Enumerable.Range(0, 6).Select(i => (int)CaptionsViewModel.PollDelay(i).TotalSeconds));
+        status = CaptionJobStatus.Ready;
+        s.Tick();
+        await ScreensSetup.Until(() => !vm.IsWorking);
+        Assert.Equal(12, Assert.Single(vm.Versions).CueCount);
+        await Task.Delay(20);
+        Assert.Equal(4, s.Waits.Count);
+    }
+
+    [Fact]
+    public async Task ACancelledRunLeavesNoVersion()
+    {
+        var (vm, s) = await CreateAsync();
+        await ShowAsync(vm, "demo-v3");
+        var asked = new List<string>();
+        vm.Confirm = (key, _) =>
+        {
+            asked.Add(key);
+            return Task.FromResult(true);
+        };
+        var run = Version(vm, "ar", 3);
+        await vm.CancelJobAsync(vm.JobOf(run)!);
+        await vm.CancelJobAsync(vm.JobOf(Version(vm, "en", 1))!);
+        Assert.Equal(new[] { "studio.captions.cancelTranscription", "studio.captions.cancelTranslation" }, asked);
+        Assert.Equal("studio.captions.jobCancelled", vm.NoticeKey);
+        Assert.DoesNotContain(vm.Versions, v => v.State == CaptionVersionState.InProgress);
+        // Its last step writes the version: too late to stop
+        Assert.False(CaptionsViewModel.CanCancel(new CaptionJob { Status = CaptionJobStatus.Postprocessing }));
+        Assert.Equal(2, s.Count("cancelJob"));
+    }
+
+    [Fact]
+    public async Task AFailedRunSaysWhyAndIsTriedAgainAsANewVersion()
+    {
+        var (vm, s) = await CreateAsync();
+        await ShowAsync(vm, "demo-v3");
+        var transcription = Version(vm, "ar", 2);
+        var translation = Version(vm, "tr", 1);
+        Assert.Equal("studio.captions.failed.audio_unavailable", CaptionWords.FailedKey(transcription, null));
+        Assert.Equal("studio.captions.failed.source_changed", CaptionWords.FailedKey(translation, null));
+        Assert.Equal("studio.captions.failed.failed", CaptionWords.FailedKey("some_new_code", translation: false));
+        Assert.True(vm.CanRetry(transcription) && vm.CanRetry(translation));
+        await vm.RetryAsync(transcription);
+        Assert.Equal(CaptionVersionState.InProgress, Version(vm, "ar", 4).State);
+        await vm.RetryAsync(translation);
+        Assert.Equal(CaptionVersionState.InProgress, Version(vm, "tr", 2).State);
+        Assert.Equal(1, Assert.Single(s.Translations).Source!.Number);
+        Assert.Equal(CaptionVersionState.Failed, Version(vm, "tr", 1).State);
+        // Nothing on the server to start these from
+        Assert.False(vm.CanRetry(transcription with { Kind = CaptionKind.Upload }));
+        Assert.False(vm.CanRetry(translation with { SourceVersionId = "cv_gone", SourceLanguage = "fr" }));
+    }
+
+    [Fact]
+    public async Task TranslatesTheChosenVersionIntoNewOnes()
+    {
+        var (vm, s) = await CreateAsync();
+        Assert.True(vm.CanTranslate);
+        // Never from a translation, nor from a run without text
+        Assert.All(vm.Translate.Sources, v => Assert.Equal("ar", v.Language));
+        Assert.Equal(3, vm.Translate.DefaultSource("ar")!.Number);
+        vm.Translate.Open(Version(vm, "ar", 2));
+        Assert.DoesNotContain("ar", vm.Translate.Targets);
+        vm.Translate.Toggle("en", true);
+        vm.Translate.Toggle("tr", true);
+        Assert.Equal(22, vm.Translate.Total);
+        await vm.Translate.StartAsync();
+        var sent = Assert.Single(s.Translations);
+        Assert.Equal(2, sent.Source!.Number);
+        Assert.Equal(new[] { "en", "tr" }, sent.Languages);
+        Assert.Equal("studio.captions.translate.started", vm.NoticeKey);
+        Assert.False(vm.Translate.IsOpen);
+        // English had two versions already: this is its third
+        Assert.Equal(CaptionVersionState.InProgress, Version(vm, "en", 3).State);
+        Assert.Equal(CaptionVersionState.InProgress, Version(vm, "tr", 1).State);
+    }
+
+    [Fact]
+    public async Task OnDeviceDownloadsTheModelTranscribesAndMakesAVersion()
     {
         var transcriber = new FakeTranscriber();
         var (vm, s) = await CreateAsync(transcriber);
         vm.RefreshModels();
         vm.Model = "large";
         vm.Language = "en";
-        vm.Confirm = (_, _) => Task.FromResult(true);
+        vm.Confirm = (key, _) => throw new InvalidOperationException("asked " + key);
         var stages = new List<OnDeviceStage>();
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(vm.Stage)) stages.Add(vm.Stage);
         };
         await vm.TranscribeOnDeviceAsync("/videos/one.mp4");
-        Assert.Equal(new[] { OnDeviceStage.Downloading, OnDeviceStage.Transcribing, OnDeviceStage.Sending, OnDeviceStage.Waiting, OnDeviceStage.Done }, stages);
+        Assert.Equal(new[] { OnDeviceStage.Downloading, OnDeviceStage.Transcribing, OnDeviceStage.Sending, OnDeviceStage.Done }, stages);
         Assert.Equal("large", transcriber.Downloaded.Single());
         var sent = s.Transcripts.Single();
-        Assert.True(sent.Replace);
+        Assert.NotEqual(Guid.Empty, sent.RequestId);
         Assert.Equal("whisper.cpp", OnDeviceTranscript.Provider);
         Assert.Equal("large", sent.Model);
-        Assert.Equal("studio.captions.device.ready", vm.NoticeKey);
-        Assert.Equal(CaptionOrigin.OnDevice, vm.Drafts!.Drafts.Single(d => d.Language == "en").Origin);
+        Assert.Equal("studio.captions.device.sent", vm.NoticeKey);
+        Assert.Equal(CaptionKind.Device, Version(vm, "en", 3).Kind);
+        Assert.False(vm.CanSendAgain);
+    }
+
+    [Fact]
+    public async Task ATranscriptThatCouldNotBeSentIsKeptAndSentAgainWithItsOwnId()
+    {
+        var (vm, s) = await CreateAsync(new FakeTranscriber());
+        vm.RefreshModels();
+        vm.Language = "en";
+        s.Fail("transcript", StudioApiException.Network("offline", new System.Net.Http.HttpRequestException()));
+        s.Fail("transcript", StudioApiException.Network("offline", new System.Net.Http.HttpRequestException()));
+        await vm.TranscribeOnDeviceAsync("/videos/one.mp4");
+        Assert.Equal(OnDeviceStage.Failed, vm.Stage);
+        Assert.Equal("studio.captions.device.sendFailed", vm.ErrorKey);
+        Assert.True(vm.CanSendAgain);
+        await vm.SendAgainAsync();
+        Assert.Equal(OnDeviceStage.Done, vm.Stage);
+        Assert.Null(vm.ErrorKey);
+        Assert.Equal(3, s.Transcripts.Count);
+        Assert.Single(s.Transcripts.Select(t => t.RequestId).Distinct());
+        Assert.Equal(3, vm.Versions.Count(v => v.Language == "en"));
+    }
+
+    [Fact]
+    public async Task ATranscriptTheServerCannotUseIsNotSentAgain()
+    {
+        var (vm, s) = await CreateAsync(new FakeTranscriber());
+        vm.RefreshModels();
+        s.Fail("transcript", StudioApiException.FromServer("invalid_transcript", 400, "invalid_transcript"));
+        await vm.TranscribeOnDeviceAsync("/videos/one.mp4");
+        Assert.Equal("studio.captions.device.invalid", vm.ErrorKey);
+        Assert.False(vm.CanSendAgain);
     }
 
     [Fact]
@@ -294,7 +639,6 @@ public sealed class CaptionsViewModelTests
         var (vm, s) = await CreateAsync(transcriber);
         vm.RefreshModels();
         vm.Language = "en";
-        vm.Confirm = (_, _) => Task.FromResult(true);
         await vm.TranscribeOnDeviceAsync("/videos/one.mp4");
         Assert.Equal(OnDeviceStage.Failed, vm.Stage);
         Assert.Equal("studio.captions.device.noSpeech", vm.ErrorKey);
@@ -302,30 +646,87 @@ public sealed class CaptionsViewModelTests
     }
 
     [Fact]
-    public async Task FailedClaimIsReported()
+    public async Task AServerWithoutVersionsShowsItsDrafts()
     {
-        var transcriber = new FakeTranscriber();
-        var (vm, s) = await CreateAsync(transcriber);
-        vm.RefreshModels();
-        vm.Language = "en";
-        vm.Confirm = (_, _) => Task.FromResult(true);
-        s.DraftsOverride = _ => new CaptionDraftList { Claims = new[] { new CaptionClaim("en", CaptionClaimStatus.Failed, "bad") } };
-        await vm.TranscribeOnDeviceAsync("/videos/one.mp4");
-        Assert.Equal(OnDeviceStage.Failed, vm.Stage);
-        Assert.Equal("studio.captions.device.claimFailed", vm.ErrorKey);
+        var (vm, _) = await CreateAsync();
+        await ShowAsync(vm, "demo-v5");
+        Assert.All(vm.Versions, v => Assert.True(v.IsDraft));
+        var l = new Localizer("en");
+        var ar = vm.Versions.Single(v => v.Language == "ar");
+        Assert.Equal("Draft", CaptionWords.Title(l, ar));
+        Assert.Equal("captions-ar", CaptionWords.FileName(ar));
+        Assert.Equal("Viewers see captions in this language", CaptionWords.ViewersSee(l, vm.Groups.First(g => g.Published != null)));
+        Assert.True(ar.EditedSincePublishing);
+        // Deleting the draft leaves what viewers see
+        Assert.True(CaptionsViewModel.CanDelete(ar));
+    }
+
+    /// <summary>In words: "٩/٢" can be read either way round.</summary>
+    [Theory]
+    [InlineData("en", CaptionJobStatus.Transcribing, "Transcribing: 2 of 9")]
+    [InlineData("en", CaptionJobStatus.Translating, "Translating: 2 of 9")]
+    [InlineData("ar", CaptionJobStatus.Transcribing, "جارٍ التفريغ: ٢ من ٩")]
+    [InlineData("ar", CaptionJobStatus.Translating, "جارٍ الترجمة: ٢ من ٩")]
+    public void HowFarARunIsIsSaidInWords(string language, CaptionJobStatus status, string words)
+    {
+        var said = CaptionWords.Step(new Localizer(language), new CaptionJob { Status = status, ProgressDone = 2, ProgressTotal = 9 });
+        Assert.Equal(words, new string(said.Where(c => c is not ('\u2066' or '\u2067' or '\u2068' or '\u2069' or '\u200E' or '\u200F')).ToArray()));
+    }
+
+    [Theory]
+    [InlineData("en", 1, "1 Quran suggestion to check")]
+    [InlineData("en", 2, "2 Quran suggestions to check")]
+    [InlineData("ar", 1, "اقتراح واحد من القرآن بحاجة إلى مراجعة")]
+    [InlineData("ar", 3, "٣ اقتراحات من القرآن بحاجة إلى مراجعة")]
+    public void QuranSuggestionsAgreeWithTheirNumber(string language, int count, string words)
+    {
+        var version = new CaptionVersion { Id = "cv_1", Language = "ar", Number = 1, CueCount = 4, PendingQuran = count };
+        Assert.EndsWith(words, new string(CaptionWords.Contents(new Localizer(language), version).Where(c => c is not ('\u2066' or '\u2067' or '\u2068' or '\u2069' or '\u200E' or '\u200F')).ToArray()));
+    }
+
+    [Theory]
+    [InlineData("en", "Version 1", "Automatic translation · ", "From Version 2 · Arabic", "Edited since publishing", "Viewers see Version 1")]
+    [InlineData("ar", "النسخة ١", "ترجمة تلقائية، ", "من النسخة ٢، العربية", "عُدّلت بعد النشر", "يرى المشاهدون: النسخة ١")]
+    public async Task AVersionIsDescribedInBothLanguages(string language, string title, string made, string source, string badge, string viewers)
+    {
+        var (vm, _) = await CreateAsync();
+        var l = new Localizer(language);
+        var version = Version(vm, "en", 1);
+        static string Plain(string text) => new(text.Where(c => c is not ('\u2066' or '\u2067' or '\u2068' or '\u2069' or '\u200E' or '\u200F')).ToArray());
+        Assert.Equal(title, Plain(CaptionWords.Title(l, version)));
+        Assert.StartsWith(made, Plain(CaptionWords.Made(l, version)));
+        Assert.Equal(source, Plain(CaptionWords.Source(l, version)!));
+        Assert.Equal(badge, l[CaptionWords.Badge(version)!.Value.Key]);
+        Assert.Equal(viewers, Plain(CaptionWords.ViewersSee(l, vm.Groups.Single(g => g.Language == "en"))));
+        Assert.Equal("captions-en-v1", CaptionWords.FileName(version));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("captions-editor")]
+    [InlineData("captions-all")]
+    [InlineData("captions-translate")]
+    [InlineData("captions-publish")]
+    [InlineData("captions-runs")]
+    [InlineData("captions-old")]
+    public async Task TheFramesShowWhatTheyAreOf(string scene)
+    {
+        var (vm, _) = await CreateAsync();
+        await CaptionScenes.RunAsync(vm, scene);
+        await ScreensSetup.Until(() => CaptionScenes.Ok(vm, scene));
     }
 
     [Fact]
     public async Task OpensTheEditorAndClosingReloads()
     {
         var (vm, s) = await CreateAsync();
-        await vm.OpenDraftAsync("ar");
+        await vm.OpenAsync(Version(vm, "ar", 3));
         Assert.NotNull(vm.Editor);
         Assert.True(vm.Editor!.IsRtl);
-        var before = s.Count("drafts");
+        var before = s.Count("versions");
         await vm.Editor.CloseAsync();
         Assert.Null(vm.Editor);
-        await ScreensSetup.Until(() => s.Count("drafts") > before);
+        await ScreensSetup.Until(() => s.Count("versions") > before);
     }
 
     [Fact]
@@ -515,22 +916,13 @@ public sealed class CaptionsViewModelTests
     }
 }
 
-internal static class CaptionsTestExtensions
-{
-    public static async Task DeleteDraftForTest(this CaptionsViewModel vm, ScriptedServices s, string language)
-    {
-        await s.DeleteDraftAsync(vm.Video!.Id, language, null);
-        await vm.LoadAsync();
-    }
-}
-
 public sealed class CueEditorViewModelTests
 {
     private static async Task<(CueEditorViewModel Vm, ScriptedServices S)> CreateAsync(string language = "ar")
     {
         var s = new ScriptedServices();
-        var draft = await s.DraftAsync("demo-v1", language, "c1");
-        return (new CueEditorViewModel(s, "demo-v1", "c1", draft), s);
+        var version = s.Captions.Source("demo-v1", null, language)!;
+        return (new CueEditorViewModel(s, "demo-v1", "c1", await s.VersionAsync("demo-v1", version.Id, "c1")), s);
     }
 
     [Fact]
@@ -622,7 +1014,7 @@ public sealed class CueEditorViewModelTests
         vm.SetText(0, 0, "مرحبًا");
         Assert.True(await vm.SaveAsync());
         Assert.False(vm.IsDirty);
-        Assert.Equal(4, vm.Summary.Version);
+        Assert.Equal(6, vm.Version.Revision);
         Assert.Equal("c1", s.Channels[s.Calls.LastIndexOf("save")]);
         Assert.Equal("studio.captions.editor.saved", vm.NoticeKey);
     }
@@ -639,29 +1031,41 @@ public sealed class CueEditorViewModelTests
     }
 
     [Fact]
-    public async Task PublishAsksBeforeReplacingAnUploadedTrack()
+    public async Task PublishSavesFirstAndPublishesThatRevision()
     {
         var (vm, s) = await CreateAsync();
-        s.Fail("publish", StudioApiException.FromServer("replaces_upload", 409, "replaces_upload"));
-        vm.Confirm = (key, _) => Task.FromResult(key == "studio.captions.editor.replacesUpload");
+        vm.SetText(0, 0, "مرحبًا");
         Assert.True(await vm.PublishAsync());
-        Assert.Equal(new[] { false, true }, s.Publishes.Select(p => p.Replace));
+        Assert.Equal((vm.Version.Id, 6), Assert.Single(s.Publishes));
+        Assert.True(vm.Version.Published);
+        Assert.False(vm.Version.EditedSincePublishing);
         Assert.Equal("studio.captions.editor.published", vm.NoticeKey);
     }
 
+    /// <summary>Only a server without versions refuses this: nothing is replaced, and nothing is asked.</summary>
     [Fact]
-    public async Task ClosingWithChangesAsksAndDeletingClosesAfterConfirm()
+    public async Task AnUploadedTrackIsNeverReplacedOnAnOldServer()
     {
         var (vm, s) = await CreateAsync();
+        s.Fail("publish", StudioApiException.FromServer("replaces_upload", 409, "replaces_upload"));
+        vm.Confirm = (key, _) => throw new InvalidOperationException("asked " + key);
+        Assert.False(await vm.PublishAsync());
+        Assert.Single(s.Publishes);
+        Assert.Equal("studio.captions.uploadKept", vm.ErrorKey);
+    }
+
+    [Fact]
+    public async Task ClosingWithChangesAsks()
+    {
+        var (vm, _) = await CreateAsync();
         var closed = 0;
         vm.Closed += (_, _) => closed++;
         vm.SetText(0, 0, "x");
         await vm.CloseAsync();
         Assert.Equal(0, closed);
         vm.Confirm = (_, _) => Task.FromResult(true);
-        await vm.DeleteDraftAsync();
+        await vm.CloseAsync();
         Assert.Equal(1, closed);
-        Assert.Equal(1, s.Count("deleteDraft"));
     }
 
     [Fact]

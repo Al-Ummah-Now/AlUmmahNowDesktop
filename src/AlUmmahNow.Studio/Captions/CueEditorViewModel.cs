@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.Captions;
 
-/// <summary>Edits one caption draft: cue text, start and end, split and merge, delete; undo, save, publish, delete.</summary>
+/// <summary>Edits one caption version and no other: cue text, start and end, split and merge, delete; undo, save, publish.</summary>
 public sealed partial class CueEditorViewModel : ObservableObject
 {
     private static readonly Logger Logger = Log.For("captions");
@@ -18,20 +18,20 @@ public sealed partial class CueEditorViewModel : ObservableObject
     private IReadOnlyList<CaptionCue> _saved;
     private (int Cue, int Segment)? _typing;
 
-    [ObservableProperty] private CaptionDraftSummary _summary;
+    [ObservableProperty] private CaptionVersion _version;
     [ObservableProperty] private int _selected = -1;
     [ObservableProperty] private bool _isSaving;
     [ObservableProperty] private string? _errorKey;
     [ObservableProperty] private string? _noticeKey;
 
-    public CueEditorViewModel(ICaptionsApi captions, string videoId, string? channelId, CaptionDraft draft)
+    public CueEditorViewModel(ICaptionsApi captions, string videoId, string? channelId, CaptionVersionText text)
     {
         _captions = captions;
         _videoId = videoId;
         _channelId = channelId;
-        _summary = draft.Summary;
-        _saved = draft.Cues;
-        _history = new SnapshotHistory<IReadOnlyList<CaptionCue>>(draft.Cues, 200, new CueListComparer());
+        _version = text.Version;
+        _saved = text.Cues;
+        _history = new SnapshotHistory<IReadOnlyList<CaptionCue>>(text.Cues, 200, new CueListComparer());
         _history.Changed += (_, _) =>
         {
             OnPropertyChanged(nameof(Cues));
@@ -39,21 +39,21 @@ public sealed partial class CueEditorViewModel : ObservableObject
             OnPropertyChanged(nameof(CanUndo));
             OnPropertyChanged(nameof(CanRedo));
         };
-        if (draft.Cues.Count > 0) _selected = 0;
+        if (text.Cues.Count > 0) _selected = 0;
     }
 
     public event EventHandler? Closed;
 
     public Func<string, object[], Task<bool>> Confirm { get; set; } = (_, _) => Task.FromResult(false);
 
-    public string Language => Summary.Language;
+    public string Language => Version.Language;
 
-    /// <summary>Arabic drafts are edited right to left.</summary>
+    /// <summary>Arabic captions are edited right to left.</summary>
     public bool IsRtl => Language == "ar";
 
     /// <summary>
     /// The direction of one line's text, from its first strong letter: Arabic reads right to left and English left to
-    /// right whatever the interface language. An empty line follows the draft's language.
+    /// right whatever the interface language. An empty line follows the version's language.
     /// </summary>
     public bool IsRtlText(string? text) => FirstStrongIsRtl(text) ?? IsRtl;
 
@@ -174,7 +174,7 @@ public sealed partial class CueEditorViewModel : ObservableObject
         try
         {
             var cues = Cues;
-            Summary = await _captions.SaveDraftAsync(_videoId, Language, Summary.Version, cues, _channelId);
+            Version = await _captions.SaveVersionAsync(_videoId, Version.Id, Version.Revision, cues, _channelId);
             _saved = cues;
             _typing = null;
             OnPropertyChanged(nameof(IsDirty));
@@ -183,7 +183,7 @@ public sealed partial class CueEditorViewModel : ObservableObject
         }
         catch (StudioApiException ex)
         {
-            Logger.Warn("draft not saved", ex);
+            Logger.Warn("captions not saved", ex);
             ErrorKey = ex.Code == "draft_conflict" || ex.Status == 409 ? "studio.captions.editor.conflict"
                 : ex.Status == 400 ? "studio.captions.editor.invalid"
                 : "studio.captions.editor.saveFailed";
@@ -195,52 +195,26 @@ public sealed partial class CueEditorViewModel : ObservableObject
         }
     }
 
-    /// <summary>Saves, then publishes the draft as the video's captions. Asks before replacing an uploaded track.</summary>
+    /// <summary>Saves, then publishes this version as what viewers see in its language.</summary>
     public async Task<bool> PublishAsync()
     {
         if (!await SaveAsync()) return false;
         IsSaving = true;
         try
         {
-            try
-            {
-                Summary = await _captions.PublishDraftAsync(_videoId, Language, Summary.Version, false, _channelId);
-            }
-            catch (StudioApiException ex) when (ex.Code == "replaces_upload")
-            {
-                IsSaving = false;
-                if (!await Confirm("studio.captions.editor.replacesUpload", Array.Empty<object>())) return false;
-                IsSaving = true;
-                Summary = await _captions.PublishDraftAsync(_videoId, Language, Summary.Version, true, _channelId);
-            }
-
+            Version = await _captions.PublishVersionAsync(_videoId, Version.Id, Version.Revision, _channelId);
             NoticeKey = "studio.captions.editor.published";
             return true;
         }
         catch (StudioApiException ex)
         {
-            Logger.Warn("draft not published", ex);
-            ErrorKey = ex.Code == "draft_conflict" ? "studio.captions.editor.conflict" : "studio.captions.editor.publishFailed";
+            Logger.Warn("captions not published", ex);
+            ErrorKey = ex.Code == "draft_conflict" ? "studio.captions.editor.conflict" : CaptionsViewModel.RefusalKey(ex, "studio.captions.editor.publishFailed");
             return false;
         }
         finally
         {
             IsSaving = false;
-        }
-    }
-
-    public async Task DeleteDraftAsync()
-    {
-        if (!await Confirm("studio.captions.editor.deleteConfirm", new object[] { CaptionsViewModel.LanguageKey(Language) })) return;
-        try
-        {
-            await _captions.DeleteDraftAsync(_videoId, Language, _channelId);
-            Closed?.Invoke(this, EventArgs.Empty);
-        }
-        catch (StudioApiException ex)
-        {
-            Logger.Warn("draft not deleted", ex);
-            ErrorKey = "studio.captions.editor.deleteFailed";
         }
     }
 

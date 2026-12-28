@@ -121,7 +121,7 @@ public sealed class UploadTranscribeTests : IDisposable
         var (video, language, transcript) = Assert.Single(_captions.Transcripts);
         Assert.Equal(("v1", "en", "base"), (video, language, transcript.Model));
         Assert.Equal(_whisper.Segments, transcript.Segments);
-        Assert.False(transcript.Replace);
+        Assert.NotEqual(Guid.Empty, transcript.RequestId);
         Assert.Equal(TranscribeStage.Sent, vm.TranscribeStatusOf("up1")!.Stage);
         Assert.True(vm.TranscribeVersion > version);
         Assert.Null(vm.FinishStepFor("up1"));
@@ -151,7 +151,7 @@ public sealed class UploadTranscribeTests : IDisposable
     {
         var vm = await CreateAsync();
         vm.TranscribeOnDevice = true;
-        var response = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var response = new TaskCompletionSource<TranscriptReceipt>(TaskCreationOptions.RunContinuationsAsynchronously);
         _captions.Response = response.Task;
         await UploadedAsync(vm, Write("talk.mp4", "talk"));
         vm.Tick();
@@ -163,7 +163,7 @@ public sealed class UploadTranscribeTests : IDisposable
         Assert.Null(vm.TranscribeStatusOf("up1"));
         Assert.False(vm.HasCachedTranscript("up1"));
         if (rateLimited) response.SetException(new RateLimitedException(TimeSpan.FromSeconds(1)));
-        else response.SetResult(1);
+        else response.SetResult(new TranscriptReceipt { Segments = 1, VersionId = "cv_1", Number = 1 });
         await worker.WaitAsync(TimeSpan.FromSeconds(5));
         await vm.WhenDetailsSentAsync();
         vm.Tick();
@@ -233,18 +233,21 @@ public sealed class UploadTranscribeTests : IDisposable
         vm.TranscribeOnDevice = true;
         vm.TranscribeLanguage = "ar";
         vm.TranslateCaptions = true;
+        _captions.VersionId = "cv_01KA3";
         await UploadedAsync(vm, talk);
 
         await SettledAsync(vm);
 
         Assert.Equal("ar", Assert.Single(_captions.Transcripts).Language);
+        // From that very version, whatever is published meanwhile
+        Assert.Equal("cv_01KA3", Assert.Single(_edit.TranslationSources));
         var (_, source, languages) = Assert.Single(_edit.Translations);
         Assert.Equal("ar", source);
         Assert.Equal(new[] { "en" }, languages);
     }
 
     [Fact]
-    public async Task A_draft_already_there_is_kept_and_still_translated()
+    public async Task On_a_server_without_versions_a_draft_already_there_is_kept_and_still_translated()
     {
         var talk = Write("talk.mp4", "talk");
         var vm = await CreateAsync();
@@ -367,14 +370,17 @@ public sealed class UploadTranscribeTests : IDisposable
         Assert.Null(vm.FinishStepFor("up1"));
     }
 
-    [Fact]
-    public async Task A_translation_waits_while_its_source_is_being_made()
+    /// <summary>A version is no source until it has its text: the server says it isn't there (404), or that there is none (409).</summary>
+    [Theory]
+    [InlineData(409, "source_missing")]
+    [InlineData(404, "version_not_found")]
+    public async Task A_translation_waits_while_its_source_is_being_made(int status, string code)
     {
         var talk = Write("talk.mp4", "talk");
         Write("talk.ar.srt", CaptionLanguageTests.ArabicSrt);
         var vm = await CreateAsync();
         vm.TranslateCaptions = true;
-        _edit.RefuseTranslation = StudioApiException.FromServer("not yet", 409, "source_missing");
+        _edit.RefuseTranslation = StudioApiException.FromServer("not yet", status, code);
         await UploadedAsync(vm, talk);
 
         await SettledAsync(vm, ticks: 20);
@@ -483,16 +489,17 @@ public sealed class UploadTranscribeTests : IDisposable
         public readonly List<(string Video, string Language, OnDeviceTranscript Transcript)> Transcripts = new();
         public Exception? Refuse;
         public TaskCompletionSource Submitting = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task<int>? Response;
+        public Task<TranscriptReceipt>? Response;
+        public string? VersionId;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             if (targetMethod?.Name != nameof(ICaptionsApi.SubmitTranscriptAsync)) throw new NotSupportedException(targetMethod?.Name);
             Submitting.TrySetResult();
             if (Response != null) return Response;
-            if (Refuse != null) return Task.FromException<int>(Refuse);
+            if (Refuse != null) return Task.FromException<TranscriptReceipt>(Refuse);
             lock (Transcripts) Transcripts.Add(((string)args![0]!, (string)args[1]!, (OnDeviceTranscript)args[2]!));
-            return Task.FromResult(1);
+            return Task.FromResult(new TranscriptReceipt { Segments = 1, VersionId = VersionId });
         }
     }
 }

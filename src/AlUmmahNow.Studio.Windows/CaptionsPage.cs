@@ -9,7 +9,7 @@ using Windows.System;
 
 namespace AlUmmahNow.Studio.WindowsApp;
 
-/// <summary>Captions of a video: drafts with their origin, server or on-device transcription, and the cue editor.</summary>
+/// <summary>Captions of a video: its versions, what makes new ones (transcription, translation), and the editor of one version.</summary>
 internal sealed class CaptionsPage
 {
     private readonly Localizer _l;
@@ -21,8 +21,8 @@ internal sealed class CaptionsPage
     private readonly TextBlock _status = Ui.Text("", dim: true);
     private readonly InfoBar _error = Ui.Bar(InfoBarSeverity.Error);
     private readonly InfoBar _notice = Ui.Bar(InfoBarSeverity.Success);
-    private readonly StackPanel _drafts = new() { Spacing = 8 };
-    private readonly StackPanel _jobs = new() { Spacing = 6 };
+    private readonly CaptionVersionsView _versions;
+    private readonly StackPanel _translate = new();
     private readonly TextBlock _minutes = Ui.Text("", dim: true);
     private readonly ComboBox _language;
     private readonly Button _server;
@@ -30,6 +30,7 @@ internal sealed class CaptionsPage
     private readonly ComboBox _model;
     private readonly Button _transcribe;
     private readonly Button _cancelDevice;
+    private readonly Button _sendAgain;
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1 };
     private readonly TextBlock _progressText = Ui.Text("", dim: true);
     private readonly StackPanel _installedSection = new() { Spacing = 6 };
@@ -37,13 +38,16 @@ internal sealed class CaptionsPage
     private IReadOnlyList<string> _videoIds = Array.Empty<string>();
     private IReadOnlyList<string> _modelIds = Array.Empty<string>();
     private bool _syncing;
+    private bool _translating;
+    private bool _bringForm; // Until a form that is on the page has been scrolled to
 
-    public CaptionsPage(Localizer l, CaptionsViewModel vm, Func<XamlRoot?> root, Func<Task<string?>> pickMedia)
+    public CaptionsPage(Localizer l, CaptionsViewModel vm, Func<XamlRoot?> root, Func<Task<string?>> pickMedia, Func<string, string, string, Task<string?>> pickSave)
     {
         _l = l;
         _vm = vm;
         _pickMedia = pickMedia;
         _vm.Confirm = ConfirmKeys.For(root, l);
+        _versions = new CaptionVersionsView(l, vm, pickSave);
         Root = _host;
         _host.Children.Add(_list);
 
@@ -60,10 +64,12 @@ internal sealed class CaptionsPage
         _list.Children.Add(_error);
         _list.Children.Add(_notice);
 
-        _list.Children.Add(Ui.Heading(l["studio.captions.drafts"]));
-        _list.Children.Add(_drafts);
+        _list.Children.Add(Ui.Heading(l["studio.captions.versions"]));
+        _list.Children.Add(Ui.Text(l["studio.captions.versionsHint"], dim: true));
+        _list.Children.Add(_versions.Root);
 
         _list.Children.Add(Ui.Heading(l["studio.captions.new"]));
+        _list.Children.Add(Ui.Text(l["studio.captions.newHint"], dim: true));
         _language = new ComboBox
         {
             Header = l["studio.captions.language"].Replace("_", "", StringComparison.Ordinal),
@@ -100,6 +106,8 @@ internal sealed class CaptionsPage
         _cancelDevice = Ui.Button(l["common.cancel"], () => _vm.CancelOnDevice());
         deviceActions.Children.Add(_transcribe);
         deviceActions.Children.Add(_cancelDevice);
+        _sendAgain = Ui.Button(l["studio.captions.device.sendAgain"], () => _vm.SendAgainAsync(), accent: true, id: "CaptionsSendAgain");
+        deviceActions.Children.Add(_sendAgain);
         _device.Children.Add(deviceActions);
         AutomationProperties.SetName(_progress, l["studio.captions.device.title"]);
         _device.Children.Add(_progress);
@@ -111,27 +119,76 @@ internal sealed class CaptionsPage
         cards.Children.Add(_device);
         _list.Children.Add(cards);
 
-        _list.Children.Add(Ui.Heading(l["studio.captions.jobs"]));
-        _list.Children.Add(_jobs);
+        _list.Children.Add(_translate);
 
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CaptionsViewModel.Editor)) ShowEditor();
-            else Render();
+            else Render(e.PropertyName);
         };
         _vm.RefreshModels();
-        Render();
+        Render(null);
     }
 
     public FrameworkElement Root { get; }
 
-    /// <summary>CI screenshots: open the first draft in the editor.</summary>
+#if DEMO_HOOKS
+    /// <summary>A version's menu is open (CI scene captions-menu).</summary>
+    public bool MenuShown { get; private set; }
+
+    /// <summary>The question before a version goes is open (CI scene captions-delete).</summary>
+    public bool DeleteAsked { get; private set; }
+
+    /// <summary>CI screenshots (<see cref="AlUmmahNow.Studio.Demo.CaptionScenes"/>).</summary>
     public void RunScene(string scene)
     {
-        if (scene == "captions-editor" && _vm.Drafts?.Drafts.FirstOrDefault() is { } d) Ui.Observe(_vm.OpenDraftAsync(d.Language), "OpenDraftAsync");
+        Ui.Observe(AlUmmahNow.Studio.Demo.CaptionScenes.RunAsync(_vm, scene), "CaptionScenes");
+        if (scene == "captions-menu" && AlUmmahNow.Studio.Demo.CaptionScenes.Subject(_vm) is { } version) MenuShown = _versions.OpenMenu(version);
+        if (scene == "captions-delete" && AlUmmahNow.Studio.Demo.CaptionScenes.Newest(_vm) is { } newest) Ui.Observe(AskDeleteAsync(newest), "AskDeleteAsync");
     }
 
-    private void Render()
+    private async Task AskDeleteAsync(CaptionVersion version)
+    {
+        DeleteAsked = true;
+        await _vm.DeleteAsync(version, _l);
+        DeleteAsked = false;
+    }
+#endif
+
+    /// <summary>What is said about versions, runs and minutes; the rest (a transcription here moving on) leaves their rows alone.</summary>
+    private static bool ChangesVersions(string? property) => property is null or nameof(CaptionsViewModel.List) or nameof(CaptionsViewModel.Jobs)
+        or nameof(CaptionsViewModel.Expanded) or nameof(CaptionsViewModel.Busy) or nameof(CaptionsViewModel.Minutes) or nameof(CaptionsViewModel.Video);
+
+    private void RenderTranslate()
+    {
+        _translate.Children.Clear();
+        var opened = _vm.Translate.IsOpen && !_translating;
+        _translating = _vm.Translate.IsOpen;
+        _bringForm = _translating && (opened || _bringForm);
+        if (!_vm.CanTranslate && !_translating) return;
+        if (_translating)
+        {
+            var form = CaptionTranslateView.Build(_l, _vm.Translate);
+            _translate.Children.Add(form);
+            // "Translate from this" is far above: the form comes to the person. A form redrawn before it was on the page never loads, so the next one does it.
+            form.Loaded += (_, _) =>
+            {
+                if (!_bringForm) return;
+                _bringForm = false;
+                form.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+            };
+            return;
+        }
+
+        var card = Ui.Card();
+        card.Children.Add(CaptionTranslateView.Title(_l["studio.captions.translate.title"]));
+        card.Children.Add(Ui.Text(_l["studio.captions.translate.body"], dim: true));
+        card.Children.Add(Ui.Button(_l["studio.captions.translate.choose"], () => _vm.Translate.Open(_vm.Translate.DefaultSource(_vm.Video?.Language)), id: "CaptionsTranslateChoose"));
+        if (CaptionTranslateView.Note(_l, _vm.Translate.Note) is { } note) card.Children.Add(note);
+        _translate.Children.Add(card);
+    }
+
+    private void Render(string? property)
     {
         _syncing = true;
         try
@@ -149,17 +206,11 @@ internal sealed class CaptionsPage
         }
 
         Ui.Status(_status, _vm.IsLoading ? _l["studio.shell.loading"] : _vm.Videos.Count == 0 ? _l["studio.captions.noVideos"] : null);
-        Ui.Show(_error, _vm.ErrorKey is { } e ? _l[e] : null);
+        Ui.Show(_error, _vm.ErrorText(_l));
         Ui.Show(_notice, _vm.NoticeKey is { } n ? _l[n] : null);
 
-        _drafts.Children.Clear();
-        var drafts = _vm.Drafts?.Drafts ?? Array.Empty<CaptionDraftSummary>();
-        if (drafts.Count == 0) _drafts.Children.Add(Ui.Text(_l["studio.captions.noDrafts"], dim: true));
-        foreach (var d in drafts) _drafts.Children.Add(DraftRow(d));
-        foreach (var c in _vm.Drafts?.Claims ?? Array.Empty<CaptionClaim>())
-        {
-            _drafts.Children.Add(Ui.Text(_l.Format(c.Status == CaptionClaimStatus.Failed ? "studio.captions.claimFailed" : "studio.captions.claimQueued", CaptionsViewModel.LanguageName(_l, c.Language)), dim: true));
-        }
+        if (ChangesVersions(property)) _versions.Render();
+        if (ChangesVersions(property) || property == nameof(CaptionsViewModel.Translate)) RenderTranslate();
 
         if (_vm.Minutes is { } m)
         {
@@ -169,13 +220,14 @@ internal sealed class CaptionsPage
                 : _l.Plural("studio.captions.minutes.left", (long)Math.Floor(m.Remaining ?? 0));
         }
 
-        _server.IsEnabled = _vm.Video != null && _vm.Minutes?.CanStart == true && !_vm.Jobs.Any(j => j.IsActive);
+        _server.IsEnabled = _vm.Video != null && _vm.Minutes?.CanStart == true && !_vm.Busy;
 
         _device.Visibility = _vm.OnDeviceAvailable ? Visibility.Visible : Visibility.Collapsed;
         var busy = _vm.IsBusyOnDevice;
         _transcribe.IsEnabled = !busy && _vm.Video != null && _vm.Model != null;
         _model.IsEnabled = !busy;
         _cancelDevice.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        _sendAgain.Visibility = _vm.CanSendAgain ? Visibility.Visible : Visibility.Collapsed;
         _progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         _progress.Value = _vm.Progress;
         _progressText.Text = _vm.Stage switch
@@ -183,7 +235,6 @@ internal sealed class CaptionsPage
             OnDeviceStage.Downloading => _l.Format("studio.captions.device.downloading", _l.Number((long)Math.Round(_vm.Progress * 100))),
             OnDeviceStage.Transcribing => _l.Format("studio.captions.device.transcribing", _l.Number((long)Math.Round(_vm.Progress * 100))),
             OnDeviceStage.Sending => _l["studio.captions.device.sending"],
-            OnDeviceStage.Waiting => _l["studio.captions.device.waiting"],
             _ => "",
         };
 
@@ -208,76 +259,7 @@ internal sealed class CaptionsPage
             row.Children.Add(remove);
             _installedModels.Children.Add(row);
         }
-
-        _jobs.Children.Clear();
-        if (_vm.Jobs.Count == 0) _jobs.Children.Add(Ui.Text(_l["studio.captions.noJobs"], dim: true));
-        foreach (var j in _vm.Jobs)
-        {
-            var row = new Grid { ColumnSpacing = 12 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var lang = CaptionsViewModel.LanguageName(_l, j.Language);
-            var text = Ui.Text(_l.Format("studio.captions.jobRow", lang, _l["studio.captions.job." + JobKey(j.Status)]));
-            text.VerticalAlignment = VerticalAlignment.Center;
-            row.Children.Add(text);
-            if (j.Fraction is { } f && j.IsActive)
-            {
-                var bar = new ProgressBar { Minimum = 0, Maximum = 1, Value = f, Width = 160, VerticalAlignment = VerticalAlignment.Center };
-                AutomationProperties.SetName(bar, text.Text);
-                Grid.SetColumn(bar, 1);
-                row.Children.Add(bar);
-            }
-
-            if (j.IsActive)
-            {
-                var cancel = Ui.Button(_l["common.cancel"], () => _vm.CancelJobAsync(j.Id), name: _l.Format("studio.captions.cancelJob", lang));
-                Grid.SetColumn(cancel, 2);
-                row.Children.Add(cancel);
-            }
-
-            _jobs.Children.Add(row);
-        }
     }
-
-    private FrameworkElement DraftRow(CaptionDraftSummary d)
-    {
-        var card = new Grid
-        {
-            ColumnSpacing = 12,
-            Padding = new Thickness(16, 12, 16, 12),
-            Background = Ui.Brush("CardBackgroundFillColorDefaultBrush"),
-            BorderBrush = Ui.Brush("CardStrokeColorDefaultBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-        };
-        card.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var text = new StackPanel { Spacing = 2 };
-        var lang = CaptionsViewModel.LanguageName(_l, d.Language);
-        text.Children.Add(new TextBlock { Text = lang, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
-        var state = d.IsOutdated ? _l["studio.captions.state.outdated"] : d.IsPublished ? _l["studio.captions.state.published"] : _l["studio.captions.state.draft"];
-        text.Children.Add(Ui.Text(_l.Format("studio.captions.draftLine", _l[CaptionJson.OriginKey(d.Origin)], _l.Number(d.CueCount), state), dim: true));
-        if (d.PendingQuran > 0) text.Children.Add(Ui.Text(_l.Format("studio.captions.pendingQuran", _l.Number(d.PendingQuran)), dim: true));
-        card.Children.Add(text);
-        var edit = Ui.Button(_l["studio.captions.edit"], () => _vm.OpenDraftAsync(d.Language), name: _l.Format("studio.captions.editLang", lang));
-        edit.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(edit, 1);
-        card.Children.Add(edit);
-        return card;
-    }
-
-    private static string JobKey(CaptionJobStatus s) => s switch
-    {
-        CaptionJobStatus.Queued => "queued",
-        CaptionJobStatus.WaitingBudget => "queued", // Never why: people are not told about the site's caption budget
-        CaptionJobStatus.Extracting => "extracting",
-        CaptionJobStatus.Transcribing => "transcribing",
-        CaptionJobStatus.Postprocessing => "postprocessing",
-        CaptionJobStatus.Ready => "ready",
-        CaptionJobStatus.Cancelled => "cancelled",
-        _ => "failed",
-    };
 
     private string Size(long bytes) => _l.Bytes(bytes);
 
@@ -301,6 +283,7 @@ internal sealed class CueEditorView
     private readonly CueEditorViewModel _vm;
     private readonly StackPanel _cues = new() { Spacing = 8 };
     private readonly TextBlock _title = new() { Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"], VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _seen = Ui.Text("");
     private readonly InfoBar _error = Ui.Bar(InfoBarSeverity.Error);
     private readonly InfoBar _notice = Ui.Bar(InfoBarSeverity.Success);
     private readonly Button _undo;
@@ -330,13 +313,12 @@ internal sealed class CueEditorView
         _redo = Ui.Button(l["studio.captions.editor.redo"], () => _vm.Redo());
         _save = Ui.Button(l["studio.captions.editor.save"], () => _vm.SaveAsync(), id: "CaptionsEditorSave");
         _publish = Ui.Button(l["studio.captions.editor.publish"], () => _vm.PublishAsync(), accent: true);
-        var delete = Ui.Button(l["studio.captions.editor.delete"], () => _vm.DeleteDraftAsync());
-        delete.Foreground = Ui.Brush("SystemFillColorCriticalBrush");
         buttons.Children.Add(_undo);
         buttons.Children.Add(_redo);
         Grid.SetColumn(buttons, 2);
         bar.Children.Add(buttons);
         outer.Children.Add(bar);
+        outer.Children.Add(_seen);
         outer.Children.Add(Ui.Text(l["studio.captions.editor.hint"], dim: true));
         outer.Children.Add(_cues);
 
@@ -344,7 +326,7 @@ internal sealed class CueEditorView
         var said = new StackPanel { Spacing = 4 };
         said.Children.Add(_error);
         said.Children.Add(_notice);
-        outer.Children.Add(Ui.EndBar(Ui.PageSave(_save, said, delete, _publish)));
+        outer.Children.Add(Ui.EndBar(Ui.PageSave(_save, said, _publish)));
 
         Accelerator(outer, VirtualKey.Z, VirtualKeyModifiers.Control, () => _vm.Undo());
         Accelerator(outer, VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _vm.Redo());
@@ -375,8 +357,9 @@ internal sealed class CueEditorView
 
     private void Render()
     {
-        var s = _vm.Summary;
-        _title.Text = _l.Format("studio.captions.editor.title", CaptionsViewModel.LanguageName(_l, s.Language), _l[CaptionJson.OriginKey(s.Origin)]);
+        var v = _vm.Version;
+        _title.Text = _l.Format("studio.captions.editor.title", CaptionsViewModel.LanguageName(_l, v.Language), CaptionWords.Title(_l, v));
+        _seen.Text = _l[v.Published ? "studio.captions.editor.bannerPublished" : "studio.captions.editor.banner"];
         _undo.IsEnabled = _vm.CanUndo;
         _redo.IsEnabled = _vm.CanRedo;
         _save.IsEnabled = _vm.IsDirty && !_vm.IsSaving;

@@ -8,10 +8,8 @@ using System.Text.Json;
 
 namespace AlUmmahNow.CoreBridge.Studio
 {
-    /// <summary>Where a caption draft came from (<c>origin</c> in the drafts API).</summary>
+    /// <summary>Where a draft of a server without versions came from (<c>origin</c> in the drafts API).</summary>
     public enum CaptionOrigin { Unknown, ReviewTranscript, Transcription, Translation, OnDevice }
-
-    public enum CaptionTrack { None, Machine, Upload }
 
     /// <summary>A draft in the list (<c>GET /api/videos/:id/captions/drafts</c>) or the head of one draft.</summary>
     public sealed class CaptionDraftSummary
@@ -28,12 +26,8 @@ namespace AlUmmahNow.CoreBridge.Studio
         public DateTimeOffset? UpdatedAt { get; set; }
         public int? PublishedVersion { get; set; }
         public DateTimeOffset? PublishedAt { get; set; }
-        public CaptionTrack Track { get; set; }
 
         public bool IsPublished => PublishedVersion != null;
-
-        /// <summary>Published, then edited since.</summary>
-        public bool IsOutdated => PublishedVersion != null && PublishedVersion != Version;
     }
 
     public enum CaptionClaimStatus { Queued, Failed }
@@ -57,7 +51,6 @@ namespace AlUmmahNow.CoreBridge.Studio
     {
         public IReadOnlyList<CaptionDraftSummary> Drafts { get; set; } = Array.Empty<CaptionDraftSummary>();
         public IReadOnlyList<CaptionClaim> Claims { get; set; } = Array.Empty<CaptionClaim>();
-        public bool TranscriptAvailable { get; set; }
     }
 
     /// <summary>
@@ -191,7 +184,7 @@ namespace AlUmmahNow.CoreBridge.Studio
     public enum CaptionJobStatus { Queued, WaitingBudget, Extracting, Transcribing, Postprocessing, Ready, Failed, Cancelled, Translating }
 
     /// <summary>A server transcription (<c>POST|GET …/captions/jobs</c>).</summary>
-    public sealed class CaptionJob
+    public sealed record CaptionJob
     {
         public string Id { get; set; } = "";
         public string Language { get; set; } = "";
@@ -206,7 +199,13 @@ namespace AlUmmahNow.CoreBridge.Studio
         /// <summary><c>transcribe</c> or <c>translate</c>.</summary>
         public string Kind { get; set; } = "transcribe";
 
-        /// <summary>A translation's source draft language.</summary>
+        /// <summary>The version this run makes; null from a server without versions.</summary>
+        public string? VersionId { get; set; }
+
+        /// <summary>The version a translation is made from.</summary>
+        public string? SourceVersionId { get; set; }
+
+        /// <summary>A translation's source language.</summary>
         public string? SourceLanguage { get; set; }
 
         /// <summary>The minutes were not charged (so none come back).</summary>
@@ -276,11 +275,11 @@ namespace AlUmmahNow.CoreBridge.Studio
     /// <summary>The body of <c>POST …/drafts/:language/transcript</c>.</summary>
     public sealed class OnDeviceTranscript
     {
-        public OnDeviceTranscript(IReadOnlyList<TranscriptSegment> segments, string? model, bool replace = false)
+        public OnDeviceTranscript(IReadOnlyList<TranscriptSegment> segments, string? model, Guid requestId)
         {
             Segments = segments;
             Model = model;
-            Replace = replace;
+            RequestId = requestId;
         }
 
         public IReadOnlyList<TranscriptSegment> Segments { get; }
@@ -288,8 +287,8 @@ namespace AlUmmahNow.CoreBridge.Studio
         /// <summary>The whisper model id; the provider is always whisper.cpp.</summary>
         public string? Model { get; }
 
-        /// <summary>Replaces an existing draft of the language; send it only after asking.</summary>
-        public bool Replace { get; }
+        /// <summary>One transcript, one id: sending it again after a lost answer never makes a second version.</summary>
+        public Guid RequestId { get; }
 
         public const string Provider = "whisper.cpp";
     }
@@ -306,16 +305,6 @@ namespace AlUmmahNow.CoreBridge.Studio
             _ => CaptionOrigin.Unknown,
         };
 
-        /// <summary>The i18n key for an origin: <c>studio.captions.origin.on_device</c> …</summary>
-        public static string OriginKey(CaptionOrigin origin) => "studio.captions.origin." + origin switch
-        {
-            CaptionOrigin.ReviewTranscript => "review_transcript",
-            CaptionOrigin.Transcription => "transcription",
-            CaptionOrigin.Translation => "translation",
-            CaptionOrigin.OnDevice => "on_device",
-            _ => "unknown",
-        };
-
         public static CaptionDraftSummary Summary(JsonElement e) => new CaptionDraftSummary
         {
             Language = J.Str(e, "language") ?? "",
@@ -328,7 +317,6 @@ namespace AlUmmahNow.CoreBridge.Studio
             UpdatedAt = J.Date(e, "updatedAt"),
             PublishedVersion = J.NumOrNull(e, "publishedVersion") is double p ? (int)p : (int?)null,
             PublishedAt = J.Date(e, "publishedAt"),
-            Track = J.Str(e, "track") switch { "machine" => CaptionTrack.Machine, "upload" => CaptionTrack.Upload, _ => CaptionTrack.None },
         };
 
         public static CaptionDraftList DraftList(JsonElement data) => new CaptionDraftList
@@ -338,7 +326,6 @@ namespace AlUmmahNow.CoreBridge.Studio
                 .Select(c => new CaptionClaim(J.Str(c, "language") ?? "", J.Str(c, "status") == "failed" ? CaptionClaimStatus.Failed : CaptionClaimStatus.Queued, J.Str(c, "error")))
                 .Where(c => c.Language.Length > 0)
                 .ToList(),
-            TranscriptAvailable = J.Bool(data, "transcriptAvailable"),
         };
 
         public static CaptionDraft Draft(JsonElement data) => new CaptionDraft(Summary(data), J.Array(data, "cues").Select(Cue).ToList());
@@ -426,7 +413,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             w.WriteString("provider", OnDeviceTranscript.Provider);
             if (t.Model != null) w.WriteString("model", t.Model);
             w.WriteEndObject();
-            if (t.Replace) w.WriteBoolean("replace", true);
+            w.WriteString("requestId", t.RequestId);
             w.WriteEndObject();
         });
 
@@ -465,6 +452,8 @@ namespace AlUmmahNow.CoreBridge.Studio
                 Error = J.Str(j, "error"),
                 CreatedAt = J.Date(j, "createdAt"),
                 Kind = J.Str(j, "kind") ?? "transcribe",
+                VersionId = J.Str(j, "versionId"),
+                SourceVersionId = J.Str(j, "sourceVersionId"),
                 SourceLanguage = J.Str(j, "sourceLanguage"),
                 Waived = J.Bool(j, "waived"),
             };

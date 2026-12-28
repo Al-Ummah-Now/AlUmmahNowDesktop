@@ -346,59 +346,6 @@ public sealed class SyncProgress<T> : IProgress<T>
     public void Report(T value) => _report(value);
 }
 
-public sealed class ClaimPollerTests
-{
-    private sealed class FakeCaptions : ICaptionsApi
-    {
-        public Queue<Func<CaptionDraftList>> Lists { get; } = new();
-
-        public Task<CaptionDraftList> DraftsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default) => Task.FromResult(Lists.Dequeue()());
-
-        public Task<CaptionDraft> DraftAsync(string videoId, string language, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<CaptionDraftSummary> SaveDraftAsync(string videoId, string language, int baseVersion, IReadOnlyList<CaptionCue> cues, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task DeleteDraftAsync(string videoId, string language, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<CaptionDraftSummary> PublishDraftAsync(string videoId, string language, int baseVersion, bool replaceUpload, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<CaptionJob>> JobsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<CaptionJob> StartJobAsync(string videoId, string language, bool replace, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<CaptionJob> CancelJobAsync(string videoId, string jobId, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<CaptionMinutes> MinutesAsync(string videoId, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<int> SubmitTranscriptAsync(string videoId, string language, OnDeviceTranscript transcript, string? channelId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public Task<QuranPassage?> QuranPassageAsync(string range, CancellationToken cancellationToken = default) => Task.FromResult<QuranPassage?>(null);
-    }
-
-    [Fact]
-    public void BacksOffTwoFourEightUpToThirty()
-    {
-        Assert.Equal(new[] { 2, 4, 8, 16, 30, 30 }, Enumerable.Range(0, 6).Select(i => (int)ClaimPoller.Delay(i).TotalSeconds));
-    }
-
-    [Fact]
-    public async Task WaitsUntilTheClaimClearsAndTheDraftAppears()
-    {
-        var api = new FakeCaptions();
-        api.Lists.Enqueue(() => new CaptionDraftList { Claims = new[] { new CaptionClaim("ar", CaptionClaimStatus.Queued) } });
-        api.Lists.Enqueue(() => throw StudioApiException.Network("off", new IOException()));
-        api.Lists.Enqueue(() => new CaptionDraftList { Drafts = new[] { new CaptionDraftSummary { Language = "ar", Origin = CaptionOrigin.OnDevice } } });
-        var pauses = new List<TimeSpan>();
-        var poller = new ClaimPoller(api) { Pause = (d, _) => { pauses.Add(d); return Task.CompletedTask; } };
-        var (result, list, _) = await poller.WaitAsync("v1", "ar", null, null);
-        Assert.Equal(ClaimResult.Ready, result);
-        Assert.Equal(CaptionOrigin.OnDevice, list!.Drafts[0].Origin);
-        Assert.Equal(3, pauses.Count);
-    }
-
-    [Fact]
-    public async Task FailedClaimEndsWithItsError()
-    {
-        var api = new FakeCaptions();
-        api.Lists.Enqueue(() => new CaptionDraftList { Claims = new[] { new CaptionClaim("ar", CaptionClaimStatus.Failed, "no_speech") } });
-        var (result, _, error) = await new ClaimPoller(api) { Pause = (_, _) => Task.CompletedTask }.WaitAsync("v1", "ar", null, null);
-        Assert.Equal(ClaimResult.Failed, result);
-        Assert.Equal("no_speech", error);
-    }
-}
-
 public sealed class RenditionEncodingTests
 {
     private static readonly HlsRung R720 = new() { Name = "720p", Width = 1280, Height = 720, Maxrate = 3_000_000, Bufsize = 6_000_000, AudioBitrate = 128_000, Profile = "high", GopSeconds = 2 };

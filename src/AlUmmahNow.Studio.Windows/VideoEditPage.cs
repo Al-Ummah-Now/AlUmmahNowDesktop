@@ -2,6 +2,7 @@ using AlUmmahNow.Updates.Views;
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Captions;
 using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Studio.Videos;
 using Microsoft.UI.Xaml;
@@ -848,7 +849,7 @@ internal sealed class VideoEditPage
             delete.IsEnabled = s.Busy == null;
             row.Children.Add(delete);
             // Translate once a language, on its first track
-            if (s.Translate.On && track.Status == SubtitleStatus.Active && s.Translate.Sources.Any(d => d.Language == track.Language)
+            if (s.Translate.On && track.Status == SubtitleStatus.Active && s.Translate.SourceLanguages.Contains(track.Language)
                 && s.Tracks.First(t => t.Language == track.Language) == track)
                 row.Children.Add(Flat(_l["studio.edit.translateCaptions.action"], () => s.Translate.Open(track.Language)));
             box.Children.Add(row);
@@ -857,13 +858,13 @@ internal sealed class VideoEditPage
 
         if (s.Translate.On)
         {
-            foreach (var draft in s.Translate.Sources.Where(d => s.Tracks.All(t => t.Language != d.Language)))
+            foreach (var language in s.Translate.SourceLanguages.Where(c => s.Tracks.All(t => t.Language != c)))
             {
                 var row = Ui.Row();
-                var label = Line(LanguageName(draft.Language));
+                var label = Line(CaptionsViewModel.LanguageName(_l, language));
                 label.VerticalAlignment = VerticalAlignment.Center;
                 row.Children.Add(label);
-                row.Children.Add(Flat(_l["studio.edit.translateCaptions.action"], () => s.Translate.Open(draft.Language)));
+                row.Children.Add(Flat(_l["studio.edit.translateCaptions.action"], () => s.Translate.Open(language)));
                 box.Children.Add(row);
             }
 
@@ -944,60 +945,29 @@ internal sealed class VideoEditPage
 
     private void TranslateCaptions(StackPanel box, CaptionTranslateViewModel t)
     {
-        foreach (var source in t.Sources.Select(d => d.Language).Distinct())
+        foreach (var job in t.VisibleJobs())
         {
-            foreach (var job in t.VisibleJobs(source))
+            var name = CaptionsViewModel.LanguageName(_l, job.Language);
+            if (job.Status == CaptionJobStatus.Failed)
             {
-                var name = LanguageName(job.Language);
-                if (job.Status == CaptionJobStatus.Failed)
-                {
-                    box.Children.Add(Danger(_l.Format("studio.edit.translateCaptions.chip", name, _l[CaptionTranslateViewModel.FailedKey(job)])));
-                    if (job.MinutesReserved > 0 && !job.Waived) box.Children.Add(Muted(_l.Plural("studio.edit.translateCaptions.refunded", (long)job.MinutesReserved)));
-                    continue;
-                }
-
-                var row = Ui.Row();
-                var chip = Line(_l.Format("studio.edit.translateCaptions.chip", name, CaptionTranslateViewModel.StepText(job).Show(_l)));
-                chip.VerticalAlignment = VerticalAlignment.Center;
-                row.Children.Add(chip);
-                var cancel = Flat(_l["studio.edit.translateCaptions.cancelJob"], () => Ui.Observe(t.CancelJobAsync(job), "CancelJobAsync"));
-                cancel.IsEnabled = !t.Busy && job.Status != CaptionJobStatus.Postprocessing;
-                row.Children.Add(cancel);
-                box.Children.Add(row);
+                box.Children.Add(Danger(_l.Format("studio.edit.translateCaptions.chip", name, _l[CaptionTranslateViewModel.FailedKey(job)])));
+                if (job.MinutesReserved > 0 && !job.Waived) box.Children.Add(Muted(_l.Plural("studio.edit.translateCaptions.refunded", (long)job.MinutesReserved)));
+                continue;
             }
+
+            var row = Ui.Row();
+            var chip = Line(_l.Format("studio.edit.translateCaptions.chip", name, CaptionTranslateViewModel.StepText(job).Show(_l)));
+            chip.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(chip);
+            var cancel = Flat(_l["studio.edit.translateCaptions.cancelJob"], () => Ui.Observe(t.CancelJobAsync(job), "CancelJobAsync"), _l.Format("studio.captions.cancelRunOf", name));
+            cancel.IsEnabled = !t.Busy && CaptionsViewModel.CanCancel(job);
+            row.Children.Add(cancel);
+            box.Children.Add(row);
         }
 
-        if (t.SourceLanguage is not { } from)
-        {
-            box.Children.Add(Note(t.Note));
-            return;
-        }
-
-        var card = Stack();
-        card.Children.Add(Title(_l["studio.edit.translateCaptions.title"]));
-        card.Children.Add(Muted(_l.Format("studio.edit.translateCaptions.body", LanguageName(from))));
-        card.Children.Add(Muted(_l["studio.edit.translateCaptions.quranNote"]));
-        card.Children.Add(Line(_l["studio.edit.translateCaptions.languagesLabel"]));
-        card.Children.Add(Muted(_l.Format("studio.edit.translateCaptions.limit", t.Max)));
-        var wrap = Wrap();
-        foreach (var code in t.Targets)
-        {
-            var check = new CheckBox { Content = LanguageName(code), IsChecked = t.Chosen.Contains(code), IsEnabled = !t.Busy && t.CanChoose(code), Margin = new Thickness(0, 0, 12, 0) };
-            check.Click += (_, _) => t.Toggle(code, check.IsChecked == true);
-            wrap.Children.Add(check);
-        }
-
-        card.Children.Add(wrap);
-        card.Children.Add(Text(t.CostText));
-        card.Children.Add(Note(t.Note));
-        var actions = Ui.Row();
-        var go = Ui.Button(_l["studio.edit.translateCaptions.confirm"], () => t.StartAsync(), accent: true);
-        go.IsEnabled = t.CanTranslate;
-        actions.Children.Add(go);
-        actions.Children.Add(Flat(_l["studio.edit.translateCaptions.cancel"], t.Close));
-        card.Children.Add(actions);
-        if (!t.CanStart && t.Minutes != null) card.Children.Add(Danger(_l["studio.edit.translateCaptions.noMinutes"]));
-        box.Children.Add(Card(card));
+        box.Children.Add(Note(t.Note));
+        if (t.Form.IsOpen) box.Children.Add(CaptionTranslateView.Build(_l, t.Form));
+        else box.Children.Add(Note(t.Form.Note));
     }
 
     // ---- Audio tracks --------------------------------------------------------------------------------------------------
