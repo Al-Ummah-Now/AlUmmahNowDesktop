@@ -110,6 +110,7 @@ for theme in dark light; do
     AUN_THEME=$theme run $lang reports shell reports-video-$lang-$theme artifacts/studio "" reports-video
     AUN_THEME=$theme run $lang comments shell comments-$lang-$theme artifacts/studio
     AUN_THEME=$theme run $lang comments shell comments-held-$lang-$theme artifacts/studio "" comments-held
+    AUN_THEME=$theme run $lang comments shell comments-changed-$lang-$theme artifacts/studio "" comments-changed
     AUN_THEME=$theme run $lang comments shell comments-blocks-$lang-$theme artifacts/studio "" comments-blocks
     AUN_THEME=$theme run $lang comments shell comments-menu-own-$lang-$theme artifacts/studio "" comments-menu-own
     AUN_THEME=$theme run $lang comments shell comments-menu-other-$lang-$theme artifacts/studio "" comments-menu-other

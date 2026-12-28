@@ -63,6 +63,7 @@ public sealed class NotificationNavigationTests : IDisposable
             {
                 ShowPage = page => _opened.Add(page),
                 EditVideo = id => _opened.Add("edit " + id),
+                ShowHeldComments = () => _opened.Add("held"),
                 OpenStream = stream =>
                 {
                     _opened.Add("stream " + stream.Id);
@@ -87,6 +88,9 @@ public sealed class NotificationNavigationTests : IDisposable
     [InlineData("channelInviteAccepted", "/settings/channel/c2/team", "c2", "permissions")]
     [InlineData("channelMemberLeft", "/settings/channel/c2/team", "c2", "permissions")]
     [InlineData("channelDesignResetByTeam", "/studio/c2/customisation/design", "c2", "customization")]
+    [InlineData("videoCommentHeld", "/studio/c2/comments?tab=held", "c2", "comments|held")]
+    [InlineData("postCommentHeld", "/studio/c2/comments?tab=held", "c2", "comments|held")]
+    [InlineData("commentEditHeld", "/studio/c3/comments?tab=held", "c3", "comments|held")]
     public async Task What_Studio_has_a_screen_for_opens_in_its_channel(string key, string path, string channel, string opened)
     {
         foreach (var language in new[] { "en", "ar" })

@@ -14,6 +14,9 @@ public sealed class NotificationScreens
 
     /// <summary>Opens one stream on the Live page, which is shown already.</summary>
     public required Func<StudioLiveStream, Task> OpenStream { get; init; }
+
+    /// <summary>Turns the Comments page, which is shown already, to the comments held for review.</summary>
+    public required Action ShowHeldComments { get; init; }
     public required Action<Uri> OpenBrowser { get; init; }
 }
 
@@ -61,6 +64,11 @@ public static class NotificationNavigation
                 return await OpenStreamAsync(channel, stream);
             case ["studio", var channel, "customisation", ..]:
                 return await ShowInAsync(channel, StudioPages.Customization);
+            // Comments that wait for a decision
+            case ["studio", var channel, "comments"]:
+                if (!await ShowInAsync(channel, StudioPages.Comments)) return false;
+                if (shell.ActiveChannel?.Id == channel && uri.Query.Contains("tab=held", StringComparison.Ordinal)) screens.ShowHeldComments();
+                return true;
             case ["settings", "channel", var channel, "team"]:
                 return await ShowInAsync(channel, StudioPages.Permissions);
             case ["studio", var channel, "settings", "permissions"]:

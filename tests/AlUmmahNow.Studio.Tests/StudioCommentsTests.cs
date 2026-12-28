@@ -102,6 +102,65 @@ public sealed class StudioCommentsTests : IDisposable
     }
 
     [Fact]
+    public async Task EveryDecisionNamesTheTextItWasMadeOn()
+    {
+        _server.Routes["GET /v1/api/channels/c1/comments"] = _ => FakeHttpServer.Answer.Json(200, """
+            {"success":true,"total":1,"items":[{"id":"k1","kind":"post","targetId":"p1","text":"New","publicText":"Old","textVersion":"3f2a","status":"held","author":{"userId":"u7"}}]}
+            """);
+        _server.Routes["POST /v1/api/channels/c1/comments/bulk"] = _ => FakeHttpServer.Answer.Json(200, """
+            {"success":true,"results":[{"commentId":"k1","ok":false,"error":"text_changed","current":{"text":"Newer","publicText":"Old","textVersion":"77c1"}}]}
+            """);
+        var comment = Assert.Single((await _api.ListCommentsAsync("c1", new StudioCommentQuery { Tab = StudioCommentTab.Held })).Items);
+        Assert.Equal("Old", comment.PublicText);
+
+        foreach (var (action, key) in new[] { (StudioCommentAction.Approve, "approve"), (StudioCommentAction.Remove, "remove"), (StudioCommentAction.DiscardEdit, "discard_edit") })
+        {
+            var result = Assert.Single(await _api.ActOnCommentsAsync("c1", action, new[] { comment }));
+            Assert.Equal(("Newer", "Old", "77c1"), (result.Current!.Text, result.Current.PublicText, result.Current.TextVersion));
+            using var body = JsonDocument.Parse(_server.Requests.Last().Text);
+            Assert.Equal(key, body.RootElement.GetProperty("action").GetString());
+            Assert.Equal("3f2a", body.RootElement.GetProperty("items")[0].GetProperty("textVersion").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task ATextChangedMeanwhileIsShownToDecideOnAgain()
+    {
+        var (_, vm, _) = await CreateAsync();
+        vm.Tab = StudioCommentTab.Held;
+        await vm.LoadAsync();
+        var read = vm.Items.Single(vm.CanKeepText);
+        vm.Toggle(read);
+        await vm.BulkApproveAsync();
+        var now = vm.Items.Single(c => c.Id == read.Id);
+        Assert.NotEqual(read.Text, now.Text);
+        Assert.Equal(read.PublicText, now.PublicText);
+        Assert.True(vm.HasChanged(now));
+        Assert.Empty(vm.Selected);
+        Assert.Equal("studio.comments.textChanged", vm.NoticeKey);
+
+        await vm.ApproveAsync(now);
+        Assert.Equal("studio.comments.done.approve", vm.NoticeKey);
+        Assert.DoesNotContain(vm.Items, c => c.Id == read.Id);
+    }
+
+    [Fact]
+    public async Task KeepingTheCurrentTextLeavesTheCommentUpWithIt()
+    {
+        var (_, vm, _) = await CreateAsync();
+        vm.Tab = StudioCommentTab.Held;
+        await vm.LoadAsync();
+        var edited = vm.Items.Single(vm.CanKeepText);
+        await vm.KeepTextAsync(edited);
+        Assert.Equal("studio.comments.done.discard_edit", vm.NoticeKey);
+        Assert.DoesNotContain(vm.Items, c => c.Id == edited.Id);
+
+        vm.Tab = StudioCommentTab.Inbox;
+        await vm.LoadAsync();
+        Assert.Equal(edited.PublicText, vm.Items.Single(c => c.Id == edited.Id).Text);
+    }
+
+    [Fact]
     public async Task BulkRefusesMoreThanFifty()
     {
         var many = Enumerable.Range(0, 51).Select(i => new StudioComment { Id = "k" + i, TargetId = "v" }).ToList();
@@ -208,13 +267,13 @@ public sealed class StudioCommentsTests : IDisposable
         var (_, vm, _) = await CreateAsync();
         vm.Tab = StudioCommentTab.Held;
         await vm.LoadAsync();
-        Assert.Equal(3, vm.Items.Count);
+        Assert.Equal(4, vm.Items.Count);
         var mod = vm.Items.Single(c => c.HeldByModeration);
         Assert.False(vm.CanApprove(mod));
         Assert.False(vm.CanRemove(mod));
         Assert.False(vm.CanReply(mod));
         vm.ToggleAll();
-        Assert.Equal(2, vm.Selected.Count);
+        Assert.Equal(3, vm.Selected.Count);
         Assert.DoesNotContain(mod.Id, vm.Selected);
         Assert.True(vm.CanBulkApprove);
         Assert.True(vm.CanBulkRemove);
@@ -227,7 +286,7 @@ public sealed class StudioCommentsTests : IDisposable
         var (_, vm, _) = await CreateAsync();
         vm.Tab = StudioCommentTab.Held;
         await vm.LoadAsync();
-        var held = vm.Items.First(c => !c.HeldByModeration);
+        var held = vm.Items.Single(c => c.Id == "cm-h1");
         await vm.ApproveAsync(held);
         Assert.DoesNotContain(vm.Items, c => c.Id == held.Id);
         Assert.Equal("studio.comments.done.approve", vm.NoticeKey);

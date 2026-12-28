@@ -257,9 +257,23 @@ internal sealed class CommentsPage
         on.Children.Add(link);
         main.Children.Add(on);
 
+        if (_vm.HasChanged(c))
+        {
+            var changed = new TextBlock { Text = _l["studio.comments.textChangedRow"], TextWrapping = TextWrapping.Wrap, Foreground = LanternGlass.Res("StudioDangerBrush") };
+            AutomationProperties.SetAutomationId(changed, "CommentTextChanged");
+            main.Children.Add(changed);
+        }
+        if (c.PublicText != null) main.Children.Add(Muted(_l["studio.comments.editWaiting"]));
         var text = new TextBlock { Text = c.Text, TextWrapping = TextWrapping.Wrap, TextReadingOrder = TextReadingOrder.DetectFromContent, IsTextSelectionEnabled = true };
         AutomationProperties.SetAutomationId(text, "CommentText");
         main.Children.Add(text);
+        if (c.PublicText != null)
+        {
+            main.Children.Add(Muted(_l["studio.comments.publicText"]));
+            var shown = new TextBlock { Text = c.PublicText, TextWrapping = TextWrapping.Wrap, TextReadingOrder = TextReadingOrder.DetectFromContent, Foreground = LanternGlass.Res("StudioMutedBrush") };
+            AutomationProperties.SetAutomationId(shown, "CommentPublicText");
+            main.Children.Add(shown);
+        }
         if (c.IsTopLevel && c.RepliesCount > 0)
         {
             main.Children.Add(Muted(c.RepliesCount == 1 ? _l["studio.comments.oneReply"] : _l.Format("studio.comments.replies", c.RepliesCount)));
@@ -274,6 +288,7 @@ internal sealed class CommentsPage
 
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (_vm.CanApprove(c)) footer.Children.Add(Action("studio.comments.actions.approve", () => _vm.ApproveAsync(c), accent: true, id: "CommentApprove"));
+        if (_vm.CanKeepText(c)) footer.Children.Add(Action("studio.comments.actions.keepText", () => _vm.KeepTextAsync(c), id: "CommentKeepText"));
         if (_vm.CanRemove(c)) footer.Children.Add(Action("studio.comments.actions.remove", () => _vm.RemoveAsync(c), id: "CommentRemove"));
         if (_vm.CanRestore(c)) footer.Children.Add(Action("studio.comments.actions.restore", () => _vm.RestoreAsync(c), id: "CommentRestore"));
         if (_vm.CanReply(c)) footer.Children.Add(Ui.Button(_l["studio.comments.actions.reply"], () => _vm.StartReply(c), id: "CommentReply"));
@@ -452,7 +467,7 @@ internal sealed class CommentsPage
         await _vm.ReportAsync(c, StudioComments.ReportReasons[reasons.SelectedIndex], custom.Text, details.Text);
     }
 
-    /// <summary>CI scenes: comments-held, comments-removed, comments-reply, comments-bulk, comments-filtered, comments-blocks, comments-menu-own, comments-menu-other.</summary>
+    /// <summary>CI scenes: comments-held, comments-changed, comments-removed, comments-reply, comments-bulk, comments-filtered, comments-blocks, comments-menu-own, comments-menu-other.</summary>
     public async Task RunSceneAsync(string scene)
     {
         switch (scene.StartsWith("comments-", StringComparison.Ordinal) ? scene["comments-".Length..] : scene)
@@ -460,6 +475,12 @@ internal sealed class CommentsPage
             case "held":
                 _vm.Tab = StudioCommentTab.Held;
                 await _vm.LoadAsync();
+                break;
+            case "changed":
+                // The writer changes this one while Noor is deciding: her approval publishes nothing
+                _vm.Tab = StudioCommentTab.Held;
+                await _vm.LoadAsync();
+                if (_vm.Items.FirstOrDefault(_vm.CanKeepText) is { } edited) await _vm.ApproveAsync(edited);
                 break;
             case "removed":
                 _vm.Tab = StudioCommentTab.Removed;

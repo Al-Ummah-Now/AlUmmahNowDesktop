@@ -237,6 +237,26 @@ public class NotificationsSharingEventsTests
         Assert.Equal("Tafsir", page.Items[0].Title);
     }
 
+    [Theory]
+    [InlineData("en", "A comment on a post by Noor is waiting for your approval", "A comment on your video “Kahf” is waiting for your approval", "A comment on Noor was changed. The new text is waiting for your approval", "Comment waiting for approval")]
+    [InlineData("ar", "تعليق على منشور من نور بانتظار موافقتك", "تعليق على مرئيك «Kahf» بانتظار موافقتك", "عُدّل تعليق في قناة نور، والنص الجديد بانتظار موافقتك", "تعليق بانتظار موافقتك")]
+    public async Task Comments_that_wait_have_their_own_text(string language, string post, string video, string edit, string bare)
+    {
+        const string Channel = "\"params\":{\"channel\":\"Noor\",\"channel_ar\":\"نور\"}";
+        using var http = new HttpClient(new StubHandler(req => req.RequestUri!.AbsolutePath switch
+        {
+            "/api/me/features" => """{"features":{"quietHours":false}}""",
+            "/api/notifications" => "{\"result\":{\"items\":[{\"id\":\"n1\",\"notificationKey\":\"postCommentHeld\"," + Channel + "},"
+                + "{\"id\":\"n2\",\"notificationKey\":\"videoCommentHeld\",\"params\":{\"videoTitle\":\"Kahf\"}},"
+                + "{\"id\":\"n3\",\"notificationKey\":\"commentEditHeld\"," + Channel + "},"
+                + "{\"id\":\"n4\",\"notificationKey\":\"videoCommentHeld\",\"params\":{}}]}}",
+            _ => """{"result":{"unreadCount":0,"unseenCount":0}}""",
+        }));
+        using var vm = new NotificationsViewModel(new HttpNotificationsClient(http, new Uri("https://example.test"), _ => Task.FromResult<string?>("tok")), new Localizer(language));
+        await vm.OpenInboxAsync();
+        Assert.Equal(new[] { post, video, edit, bare }, vm.Items.Select(vm.TitleFor));
+    }
+
     [Fact]
     public async Task Notifications_and_events_view_models_and_http_clients_work_end_to_end()
     {
