@@ -32,7 +32,7 @@ namespace AlUmmahNow.App.Demo
             ViewerSearchItem Live(string id)
             {
                 var stream = streams.ChannelStream(id);
-                return new ViewerSearchItem("live", id, new LocalizedText(stream.Title), stream.ChannelName, ThumbnailUrl: stream.ThumbnailUrl, Live: stream);
+                return new ViewerSearchItem("live", id, new LocalizedText(stream.Title), stream.ChannelName.Fallback, ThumbnailUrl: stream.ThumbnailUrl, Attribution: stream.ChannelName, Live: stream);
             }
 
             ViewerChannelSection Section(string kind, params ViewerSearchItem[] items) => new(new LocalizedText(""), items, kind);

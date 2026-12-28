@@ -77,7 +77,7 @@ namespace AlUmmahNow.App.Live
         public event Action? StatsChanged;
         public string Id => Stream.Id;
         public string Title => Stream.Title;
-        public string Channel => Stream.ChannelName;
+        public string Channel => Stream.ChannelName.For(_localizer.Language);
         public string? ThumbnailUrl => Stream.ThumbnailUrl;
         public bool IsOnAir => Stream.Status == LiveStatus.Live;
         public IReadOnlyList<LiveBadge> Badges => LiveText.Badges(_localizer, IsOnAir, Stream.Kind, Stream.EventType);

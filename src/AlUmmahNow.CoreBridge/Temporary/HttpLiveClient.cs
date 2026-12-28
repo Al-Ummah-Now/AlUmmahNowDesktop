@@ -232,7 +232,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 Status = status,
                 Kind = Parse<LiveKind>(Str(e, "kind")) ?? LiveKind.Live,
                 EventType = Parse<LiveEventType>(Str(e, "eventType")),
-                ChannelName = Str(e, "channelName") ?? "",
+                ChannelName = HttpCatalogClient.ChannelNameOf(e),
                 ThumbnailUrl = string.IsNullOrWhiteSpace(thumbnail) ? null : thumbnail,
                 ScheduledStart = Date(e, "scheduledStartTime"),
                 StartedAt = Date(e, "actualStartTime"),

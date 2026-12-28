@@ -30,7 +30,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 Views: ReadCount(row, "videoViews") ?? ReadCount(row, "views"), PublishedAt: Published(row, history: true),
                 ThumbnailUrl: SafeImage(String(row, "videoThumbnail")),
                 ResumeSeconds: row.TryGetProperty("completed", out var completed) && completed.ValueKind == JsonValueKind.True
-                    ? 0 : Math.Max(0, Numeric(row, "progress") ?? 0))).ToArray();
+                    ? 0 : Math.Max(0, Numeric(row, "progress") ?? 0),
+                Attribution: HttpCatalogClient.ChannelNameOf(row))).ToArray();
             return new ViewerSearchPage(items, String(data, "cursor"));
         }
 

@@ -1,6 +1,7 @@
 using System.Net;
 using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.App.Live;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.Services;
 using AlUmmahNow.App.ViewModels;
@@ -94,6 +95,39 @@ public class WatchChannelTests
     {
         var video = await Read("""{"id":"v1","channelId":"ch1","userId":"u1","channelAvatarUrl":"https://images.test/logo.jpg"}""");
         Assert.Equal(("ch1", "u1", "https://images.test/logo.jpg"), (video.ChannelId, video.OwnerId, video.ChannelAvatarUrl));
+    }
+
+    [Theory]
+    [InlineData("en", "Ahmad Al-Sayed")]
+    [InlineData("ar", "أحمد السيد")]
+    public async Task A_live_stream_and_the_history_name_the_channel_in_the_language(string language, string channel)
+    {
+        const string names = "\"channelName\":\"Ahmad Al-Sayed\",\"channelNameLocalized\":{\"ar\":\"أحمد السيد\"}";
+        var handler = new Handler
+        {
+            Answer = r => (HttpStatusCode.OK, r.RequestUri!.AbsolutePath == "/api/watch-history"
+                ? "{\"entries\":[{\"videoId\":\"v1\",\"videoTitle\":\"Reflections\"," + names + "}]}"
+                : "{\"result\":{\"data\":[{\"id\":\"s1\",\"status\":\"live\",\"title\":\"Reflections\"," + names + "}]}}"),
+        };
+        using var http = new HttpClient(handler);
+        var localizer = new Localizer(language);
+        var streams = await new HttpLiveClient(http, Api, _ => Task.FromResult<string?>(null)).ListAsync(LiveStatus.Live);
+        Assert.Equal(channel, new LiveCardViewModel(Assert.Single(streams), localizer).Channel);
+
+        var session = new FakeAuth();
+        await session.SignInAsync();
+        var client = new HttpViewerSearchClient(new HttpCatalogClient(http, Api), Api, http, session);
+        var row = Assert.Single((await client.CollectionAsync(ViewerCollection.History, null, default)).Items);
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var vm = new ViewerSearchViewModel(client, new AppSettings(), new SettingsStore(Path.Combine(folder.FullName, "s.json")), new Navigator(), localizer, new Uri("https://site.test"), new NoBrowser());
+            Assert.Equal(channel, vm.CardSubtitle(row));
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
     }
 
     [Theory]
