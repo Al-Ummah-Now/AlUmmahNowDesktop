@@ -85,8 +85,8 @@ public sealed partial class MainWindow
         // Review frames ask for a size ("WIDTHxHEIGHT", AUN_WINDOW_SIZE), such as a full-page capture; else 1280x800.
         var size = (DemoHooks.WindowSize ?? "").Split('x');
         _window.SetDefaultSize(
-            size.Length == 2 && int.TryParse(size[0], out var w) && w >= 1024 ? w : 1280,
-            size.Length == 2 && int.TryParse(size[1], out var h) && h >= 700 ? h : 800);
+            size.Length == 2 && int.TryParse(size[0], out var w) && w > 0 ? w : 1280,
+            size.Length == 2 && int.TryParse(size[1], out var h) && h > 0 ? h : 800);
 
         var keys = Gtk.EventControllerKey.New();
         keys.OnKeyPressed += (_, a) => OnKey(a.Keyval, a.State);
@@ -181,6 +181,8 @@ public sealed partial class MainWindow
 
     private void Render() => _page.Render();
 
+    private Adw.HeaderBar? _header;
+
     private void Build()
     {
         ResetSearchView();
@@ -196,7 +198,9 @@ public sealed partial class MainWindow
         Updates.ForcedChanged += Render;
 
         var root = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
-        root.Append(BuildHeader());
+        _header = BuildHeader();
+        root.Append(_header);
+        root.Append(_searchRow);
         _unbindWatch?.Invoke();
         _unbindWatch = null;
         if (Updates.IsForced)
@@ -258,6 +262,7 @@ public sealed partial class MainWindow
         if (Watch?.Pip.Active != true) DestroyCompactWindow();
         root.Append(_browseNavigation != null ? AddSidebar(content) : content);
         _window.SetContent(root);
+        KeepHeaderFitted();
     }
 
     private void EnsureWatch(Route.Watch route)
@@ -304,10 +309,53 @@ public sealed partial class MainWindow
         _watchSubject = null;
     }
 
-    private Gtk.Widget BuildHeader()
+#if DEMO_HOOKS
+    /// <summary>CI: where the header's search and buttons are, the least width of the header and the page, and what is wrong.</summary>
+    public (string Places, string Wrong) HeaderPlaces()
+    {
+        var places = new List<string>();
+        var wrong = new List<string>();
+        var (buttons, entries) = (0, 0);
+        void Look(Gtk.Widget widget)
+        {
+            if (widget is Gtk.Popover || !widget.GetVisible()) return;
+            if (widget is Gtk.Button or Gtk.MenuButton or Gtk.Entry)
+            {
+                if (widget is Gtk.Entry) entries++; else buttons++;
+                widget.ComputeBounds(_window, out var at);
+                var name = widget.GetTooltipText() ?? (widget as Gtk.Button)?.GetLabel() ?? widget.GetName();
+                places.Add($"{name}:{at.GetX():F0}-{at.GetX() + at.GetWidth():F0}");
+                if (at.GetWidth() < (widget is Gtk.Entry ? 100 : 24) || at.GetX() < 0 || at.GetX() + at.GetWidth() > _window.GetWidth()) wrong.Add(name);
+                return;
+            }
+
+            for (var child = widget.GetFirstChild(); child != null; child = child.GetNextSibling()) Look(child);
+        }
+
+        var parts = new List<int>();
+        for (var part = _window.GetContent()?.GetFirstChild(); part != null; part = part.GetNextSibling())
+        {
+            part.Measure(Gtk.Orientation.Horizontal, -1, out var least, out _, out _, out _);
+            parts.Add(least);
+        }
+
+        if (_header != null) Look(_header);
+        Look(_searchRow);
+        if (entries != 1) wrong.Add("no search");
+        // Search and Suggestions; Back, menu, account, settings, theme and language; signed in, the bell; the window's own three
+        if (buttons != (_auth.IsSignedIn ? 12 : 11)) wrong.Add($"{buttons} buttons");
+        return ($"{_window.GetWidth()}x{_window.GetHeight()} least={string.Join("/", parts)} {string.Join(" ", places)}", string.Join(",", wrong));
+    }
+#endif
+
+    private Adw.HeaderBar BuildHeader()
     {
         var header = Adw.HeaderBar.New();
-        if (!Updates.IsForced && _search != null) header.SetTitleWidget(BuildSearchBox());
+        _searchBox = null;
+        _searchRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        _searchRow.AddCssClass("header-search");
+        _searchRow.SetVisible(false);
+        if (!Updates.IsForced && _search != null) header.SetTitleWidget(_searchBox = BuildSearchBox());
         if (_navigator.CanGoBack && !Updates.IsForced)
         {
             var back = Gtk.Button.NewFromIconName(_localizer.IsRtl ? "aun-go-next-symbolic" : "aun-go-previous-symbolic");

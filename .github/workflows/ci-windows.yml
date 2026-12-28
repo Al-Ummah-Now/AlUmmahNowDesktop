@@ -135,6 +135,14 @@ jobs:
           } }
           $env:AUN_DEMO_LIVE = ""
           $env:AUN_DEMO_AUTH = "in"; $env:AUN_DEMO_LIVE = "off"
+          # The smallest window the viewer allows still has its search and every header button
+          $env:AUN_WINDOW_SIZE = "1x700"
+          foreach ($lang in "ar","en") {
+            $name = "header-smallest-$lang-dark"
+            ./scripts/windows-scenario.ps1 $exe $lang dark header-1 $name $out 5 8 "" -CropWindow
+            if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { throw "review $name failed" }
+          }
+          $env:AUN_WINDOW_SIZE = ""
           foreach ($scene in "channel","events","subscriptions","ranked-home") { foreach ($lang in "ar","en") { foreach ($theme in "light","dark") {
             $name = "$scene-$lang-$theme"
             ./scripts/windows-scenario.ps1 $exe $lang $theme $scene $name $out 5 8 "" -CropWindow

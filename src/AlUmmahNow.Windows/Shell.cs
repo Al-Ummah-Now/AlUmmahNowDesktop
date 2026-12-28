@@ -336,6 +336,8 @@ public sealed partial class Shell
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        bar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var start = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         if (_navigator.CanGoBack && !Updates.IsForced)
@@ -348,11 +350,13 @@ public sealed partial class Shell
         }
 
         if (!Updates.IsForced && _browseNavigation != null) start.Children.Add(BuildNavigationMenu());
-        start.Children.Add(new TextBlock { Text = _localizer["app.name"], FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        var name = new TextBlock { Text = _localizer["app.name"], FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        start.Children.Add(name);
         bar.Children.Add(start);
+        AutoSuggestBox? search = null;
         if (!Updates.IsForced && _search != null)
         {
-            var search = BuildSearchBox();
+            search = BuildSearchBox();
             Grid.SetColumn(search, 1);
             bar.Children.Add(search);
         }
@@ -381,6 +385,7 @@ public sealed partial class Shell
 
         var theme = new Button { Content = _localizer[IsDark ? "settings.theme.light" : "settings.theme.dark"] };
         AutomationName(theme, _localizer["settings.theme"]);
+        ToolTipService.SetToolTip(theme, _localizer["settings.theme"] + ": " + _localizer[IsDark ? "settings.theme.light" : "settings.theme.dark"]);
         theme.Click += (_, _) =>
         {
             _settings.Theme = IsDark ? ThemePreference.Light : ThemePreference.Dark;
@@ -397,6 +402,7 @@ public sealed partial class Shell
         actions.Children.Add(language);
         Grid.SetColumn(actions, 2);
         bar.Children.Add(actions);
+        FitHeader(bar, start, name, search, actions, theme);
         return bar;
     }
 
