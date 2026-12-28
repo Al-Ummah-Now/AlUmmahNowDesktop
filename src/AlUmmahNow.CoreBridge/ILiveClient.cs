@@ -24,7 +24,7 @@ namespace AlUmmahNow.CoreBridge
 
         /// <summary>null while event tags are off.</summary>
         public LiveEventType? EventType { get; set; }
-        public string ChannelName { get; set; } = "";
+        public LocalizedText ChannelName { get; set; } = new LocalizedText("");
         public string? ThumbnailUrl { get; set; }
         public DateTimeOffset? ScheduledStart { get; set; }
         public DateTimeOffset? StartedAt { get; set; }

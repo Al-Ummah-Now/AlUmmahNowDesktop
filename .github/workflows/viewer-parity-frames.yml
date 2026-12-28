@@ -11,6 +11,7 @@ on:
       - feat/viewer-accounts
       - feat/picture-in-picture
       - fix/watch-channel-and-template
+      - fix/channel-name-live-history
       - feat/channel-live-now
       - feat/subtitle-tashkeel-font
   workflow_dispatch:
@@ -72,6 +73,7 @@ jobs:
             feat/viewer-accounts) scenes="act-as-menu accounts-menu" ;;
             feat/picture-in-picture) scenes="watch-channel pip pip-portrait pip-return" ;;
             fix/watch-channel-and-template) scenes="watch-channel watch-channel-no-logo shorts-player" ;;
+            fix/channel-name-live-history) scenes="watch-channel watch-channel-no-logo history live" ;;
             feat/channel-live-now) scenes="channel-live channel-live-tab channel-upcoming channel-no-live channel-home-live your-channels" ;;
             feat/subtitle-tashkeel-font) scenes="caption-font-menu caption-usual caption-vowel-marks caption-verse caption-english" ;;
             *) exit 1 ;;
@@ -87,7 +89,7 @@ jobs:
           read -ra scenes <<< "$REVIEW_SCENES"
           for scene in "${scenes[@]}"; do
             name="$scene-$REVIEW_LANG-$REVIEW_THEME-$REVIEW_WIDTH"
-            if [[ "$scene" == explore ]]; then export AUN_DEMO_LIVE=1; else export AUN_DEMO_LIVE=off; fi
+            if [[ "$scene" == explore || "$scene" == live ]]; then export AUN_DEMO_LIVE=1; else export AUN_DEMO_LIVE=off; fi
             # A subtitle shows once the video plays
             if [[ "$scene" == caption-* ]]; then export AUN_SHOT_AFTER=11 AUN_EXIT_AFTER=15; fi
             log="artifacts/parity/$name.log"
@@ -125,7 +127,7 @@ jobs:
           $env:AUN_FIXTURE_MEDIA = (Resolve-Path tests/fixtures/watch).Path
           foreach ($scene in $env:REVIEW_SCENES.Split(" ")) {
             $name = "$scene-$env:REVIEW_LANG-$env:REVIEW_THEME-$env:REVIEW_WIDTH"
-            $env:AUN_DEMO_LIVE = if ($scene -eq "explore") { "1" } else { "off" }
+            $env:AUN_DEMO_LIVE = if ($scene -in @("explore", "live")) { "1" } else { "off" }
             $waitForProgress = $scene -like "caption-*" -or $scene -in @("pip", "pip-portrait", "pip-return", "playlist-player", "shorts-player", "watch-channel", "watch-channel-no-logo")
             ./scripts/windows-scenario.ps1 $exe $env:REVIEW_LANG $env:REVIEW_THEME $scene $name $out 6 9 "" -CropWindow -WaitForViewerProgress:$waitForProgress
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt") -or -not (Test-Path "$out/$name.png")) {

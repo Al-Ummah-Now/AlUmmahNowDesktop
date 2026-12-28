@@ -118,7 +118,7 @@ namespace AlUmmahNow.App.Live
 
         public bool IsPremiere => Live?.Kind == LiveKind.Premiere;
         public string Title => Stream?.Title ?? "";
-        public string Channel => Stream?.ChannelName ?? "";
+        public string Channel => Stream?.ChannelName.For(_localizer.Language) ?? "";
         public string Description => Stream?.Description ?? "";
         public IReadOnlyList<LiveBadge> Badges => LiveText.Badges(_localizer, Mode == LiveMode.Live, Mode == LiveMode.Recording ? LiveKind.Live : Live?.Kind ?? LiveKind.Live, Live?.EventType);
         public string Watching => Mode == LiveMode.Live && Viewers is { } v ? LiveText.Watching(_localizer, v) : "";
