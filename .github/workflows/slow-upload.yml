@@ -1,0 +1,95 @@
+name: Upload over a slow line
+
+# By hand, before a release: a real file to QA in real time with Studio's own upload queue, on Linux and Windows
+# (scripts/slow-upload.sh). "broken": a slow line that breaks, the process ends in the middle, two minutes without
+# internet; 30 MB takes about 40 minutes. "fast": the same file on a good line with this version and with main's, by turns.
+
+on:
+  workflow_dispatch:
+    inputs:
+      line:
+        description: The line (AlUmmahNow scripts/slow-line)
+        type: choice
+        options: [slow-broken, very-slow, comes-and-goes]
+        default: slow-broken
+      cut_mode:
+        description: How a connection breaks (silent = nobody is told)
+        type: choice
+        options: [reset, silent]
+        default: reset
+      file_mb:
+        description: File size (MB) on the slow line
+        default: "30"
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    name: ${{ matrix.kind }}, ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: broken, os: ubuntu-latest }
+          - { kind: broken, os: windows-latest }
+          - { kind: fast, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      SLOW_LINE: slow-line/scripts/slow-line/slow-line.mjs
+      QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+      LINE: ${{ inputs.line || 'slow-broken' }}
+      CUT_MODE: ${{ inputs.cut_mode || 'reset' }}
+      FILE_MB: ${{ matrix.kind == 'fast' && '250' || inputs.file_mb || '30' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Al-Ummah-Now/AlUmmahNow
+          ref: 701aff698e53ba7063c2213dde1f9d7c7c89d542
+          path: slow-line
+          sparse-checkout: scripts/slow-line
+      - if: matrix.kind == 'fast'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: before
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: ffmpeg
+        run: command -v ffmpeg || if [ "$RUNNER_OS" = Windows ]; then choco install ffmpeg -y --no-progress; else sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+      - name: Build
+        run: |
+          ./scripts/fetch-core.sh
+          dotnet build tests/AlUmmahNow.CoreBridge.Native.Tests -c Release
+      - name: Build main's
+        if: matrix.kind == 'fast'
+        run: |
+          cp tests/AlUmmahNow.CoreBridge.Native.Tests/{SlowUploadTests,QaAccount}.cs before/tests/AlUmmahNow.CoreBridge.Native.Tests/
+          cd before
+          ./scripts/fetch-core.sh
+          dotnet build tests/AlUmmahNow.CoreBridge.Native.Tests -c Release
+      - name: Upload over the slow line
+        if: matrix.kind == 'broken'
+        run: scripts/slow-upload.sh broken . "broken-$RUNNER_OS"
+      - name: Upload over the good line, before and after by turns
+        if: matrix.kind == 'fast'
+        run: |
+          for n in 1 2 3; do
+            scripts/slow-upload.sh fast before "before-$n"
+            scripts/slow-upload.sh fast . "after-$n"
+          done
+      - if: always()
+        run: cat slow-upload/*.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slow-upload-${{ matrix.kind }}-${{ runner.os }}
+          retention-days: 7
+          path: slow-upload/
+          if-no-files-found: ignore

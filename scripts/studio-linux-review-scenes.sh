@@ -160,6 +160,11 @@ for theme in dark light; do
   for scene in upload-queue-running upload-paused-new upload-paused-all; do
     shot uploads $scene $lang $theme 1440x900; shot uploads $scene $lang $theme 1024x820
   done
+  # Slow and broken internet: what each upload's row says and its buttons; wide and narrow.
+  for scene in upload-line-good upload-line-slow upload-line-offline upload-line-needs-you upload-line-ends; do
+    shot uploads $scene $lang $theme 1440x900
+  done
+  shot uploads upload-line-needs-you $lang $theme 1024x820
   shot uploads preencode $lang $theme 1440x900
   # Upload parity (§15): a file's details and thumbnail, a template's inputs and its values, and the options.
   shot uploads upload-tags $lang $theme 1440x900

@@ -20,6 +20,9 @@ namespace AlUmmahNow.Studio.Demo;
 /// <c>upload-paused-new</c> (the same queue after Pause new uploads: the three queued and the two pre-encodes wait for
 /// Resume uploads, and the note says what still runs and will finish) and <c>upload-paused-all</c> (after Pause
 /// everything now: the uploads stopped where they were, and the pre-encode stopped to begin again).
+/// Slow and broken internet, the rows of the approved design: <c>upload-line-good</c>, <c>upload-line-slow</c>,
+/// <c>upload-line-offline</c>, <c>upload-line-needs-you</c> (each reason a person has to act) and <c>upload-line-ends</c>
+/// (going on after a break, paused, uploaded).
 /// </summary>
 public static class UploadScenes
 {
@@ -39,9 +42,16 @@ public static class UploadScenes
     public const string PausedNew = "upload-paused-new";
     public const string QueueRunning = "upload-queue-running";
     public const string PausedAll = "upload-paused-all";
+    public const string LineGood = "upload-line-good";
+    public const string LineSlow = "upload-line-slow";
+    public const string LineOffline = "upload-line-offline";
+    public const string LineNeedsYou = "upload-line-needs-you";
+    public const string LineEnds = "upload-line-ends";
 
-    /// <summary>The scenes of the queue that "Pause new uploads" works on.</summary>
-    public static bool IsQueue(string? scene) => scene is PausedNew or PausedAll or QueueRunning;
+    /// <summary>The scenes of the queue alone, from its title.</summary>
+    public static bool IsQueue(string? scene) => scene is PausedNew or PausedAll or QueueRunning || IsLine(scene);
+
+    private static bool IsLine(string? scene) => scene is LineGood or LineSlow or LineOffline or LineNeedsYou or LineEnds;
 
     /// <summary>The scene has the page's "Transcribe on this computer" and the server's translation on.</summary>
     public static bool TranscribesOnDevice(string? scene) => scene is Transcribe or Transcribing;
@@ -126,6 +136,9 @@ public static class UploadScenes
         {
             case DubsProgress or DubsFailure or DubsNotes or DubsExisting:
                 await RunDubsAsync(vm, scene, language);
+                break;
+            case LineGood or LineSlow or LineOffline or LineNeedsYou or LineEnds:
+                await RunLineAsync(vm, scene, language);
                 break;
             case PausedNew or PausedAll or QueueRunning:
                 await RunQueueAsync(vm, scene, language);
@@ -217,31 +230,10 @@ public static class UploadScenes
             pre.MaxRunning = 1;
         }
 
-        vm.ClearStaged();
-        var dir = Path.Combine(Path.GetTempPath(), "aun-demo-paused-" + language);
-        if (Directory.Exists(dir)) Directory.Delete(dir, true);
-        Directory.CreateDirectory(dir);
-        string[] names = language == "ar"
+        await StageAsync(vm, "paused-" + language, language == "ar"
             ? new[] { "خطبة الجمعة كاملة", "السيرة، الجزء الرابع", "أسئلة المجتمع وأجوبتها", "تذكير رمضان، اليوم الأول", "تذكير رمضان، اليوم الثاني", "يوم مفتوح في المسجد" }
-            : new[] { "Friday khutbah, full", "Seerah, part four", "Community questions and answers", "Ramadan reminder, day one", "Ramadan reminder, day two", "Masjid open day" };
-        long[] sizes = { 184_000_000, 262_000_000, 321_000_000, 148_000_000, 96_000_000, 212_000_000 };
-        var files = new List<string>();
-        for (var i = 0; i < names.Length; i++)
-        {
-            var path = Path.Combine(dir, names[i] + ".mp4");
-            using (var file = File.Create(path)) file.SetLength(sizes[i]);
-            files.Add(path);
-        }
-
-        vm.AddFiles(files);
-        for (var i = 0; i < 100 && vm.IsChecking; i++)
-        {
-            await Task.Delay(20);
-            vm.Tick();
-        }
-
-        // Each row its own title, in the frame's language (not the channel's upload default)
-        for (var i = 0; i < names.Length; i++) vm.RenameStaged(files[i], names[i]);
+            : new[] { "Friday khutbah, full", "Seerah, part four", "Community questions and answers", "Ramadan reminder, day one", "Ramadan reminder, day two", "Masjid open day" },
+            new long[] { 184_000_000, 262_000_000, 321_000_000, 148_000_000, 96_000_000, 212_000_000 });
         vm.Start();
         for (var i = 0; i < 200 && vm.Items.Count(row => row is { Phase: UploadPhase.Uploading, SentBytes: > 0 }) < 3; i++)
         {
@@ -262,6 +254,121 @@ public static class UploadScenes
         if (scene == PausedAll) vm.PauseEverythingNow();
         for (var i = 0; i < 100 && scene == PausedAll && vm.RunningEncodeCount > 0; i++) await Task.Delay(50);
         vm.Tick();
+    }
+
+    /// <summary>Files of these sizes, checked and ready to start, each with its own title in the frame's language.</summary>
+    private static async Task StageAsync(UploadsViewModel vm, string folder, IReadOnlyList<string> titles, IReadOnlyList<long> sizes)
+    {
+        vm.ClearStaged();
+        var dir = Path.Combine(Path.GetTempPath(), "aun-demo-" + folder);
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        Directory.CreateDirectory(dir);
+        var files = new List<string>();
+        for (var i = 0; i < titles.Count; i++)
+        {
+            // A title may have signs a file name can't
+            var path = Path.Combine(dir, $"{i + 1}.mp4");
+            using (var file = File.Create(path)) file.SetLength(sizes[i]);
+            files.Add(path);
+        }
+
+        vm.AddFiles(files);
+        for (var i = 0; i < 100 && vm.IsChecking; i++)
+        {
+            await Task.Delay(20);
+            vm.Tick();
+        }
+
+        for (var i = 0; i < titles.Count; i++) vm.RenameStaged(files[i], titles[i]);
+    }
+
+    /// <summary>One row of the slow-internet frames.</summary>
+    private sealed record LineRow(string Title, UploadPhase Phase, int Percent, Action<UploadSnapshot>? More = null)
+    {
+        public UploadSnapshot On(UploadSnapshot u)
+        {
+            var row = new UploadSnapshot(u.Id, u.FilePath, u.Title, Phase, u.TotalBytes * Percent / 100, u.TotalBytes, "sim-" + u.Id[..8], null);
+            More?.Invoke(row);
+            return row;
+        }
+    }
+
+    private static IReadOnlyList<LineRow> LineRows(string scene, bool ar)
+    {
+        var patience = ar ? "خطبة الجمعة: الصبر" : "Friday khutbah: patience";
+        var tafsir = ar ? "تفسير سورة الكهف، الجزء الثاني" : "Tafsir of Surah Al-Kahf, part 2";
+        var ramadan = ar ? "تذكيرات رمضان" : "Ramadan reminders";
+        var recording = ar
+            ? "كلمة_عن_حقوق_الجار_التسجيل_الكامل_النسخة_النهائية_للنشر_على_القناة"
+            : "VID_20261227_193015_Talk_on_the_rights_of_neighbours_full_recording_final";
+        var turn = new LineRow(tafsir, UploadPhase.Queued, 8);
+        var last = new LineRow(recording, UploadPhase.Queued, 0);
+        var now = AlUmmahNow.App.Demo.DemoClock.Now;
+        return scene switch
+        {
+            LineGood => new[]
+            {
+                new LineRow(patience, UploadPhase.Uploading, 42, u => u.SecondsLeft = 240),
+                new LineRow(tafsir, UploadPhase.Uploading, 18, u => u.SecondsLeft = 720),
+                new LineRow(recording, UploadPhase.Uploading, 3),
+            },
+            LineSlow => new[]
+            {
+                new LineRow(patience, UploadPhase.Uploading, 42, u => { u.SecondsLeft = 10_800; u.IsSlow = true; }),
+                turn,
+                last,
+            },
+            LineOffline => new[] { new LineRow(patience, UploadPhase.Waiting, 42, u => u.Waiting = UploadWaiting.Internet), turn, last },
+            LineEnds => new[]
+            {
+                new LineRow(patience, UploadPhase.Uploading, 42),
+                new LineRow(tafsir, UploadPhase.Paused, 68),
+                new LineRow(ramadan, UploadPhase.Done, 100),
+            },
+            _ => new[]
+            {
+                new LineRow(tafsir, UploadPhase.Waiting, 68, u => u.Waiting = UploadWaiting.SignIn),
+                new LineRow(patience, UploadPhase.Paused, 42, u => u.FinishBy = now.Date.AddDays(1)),
+                new LineRow(ar ? "قيام الليل" : "The night prayer", UploadPhase.Failed, 0, u => u.Stop = UploadStop.FileGone),
+                new LineRow(ar ? "السيرة: الهجرة" : "Seerah: the Hijrah", UploadPhase.Waiting, 0, u => { u.Waiting = UploadWaiting.Later; u.RetryAt = now.AddHours(5); }),
+                new LineRow(ramadan, UploadPhase.Failed, 0, u => u.Stop = UploadStop.Deleted),
+                new LineRow(recording, UploadPhase.Failed, 0, u => u.Stop = UploadStop.Terms),
+            },
+        };
+    }
+
+    private static async Task RunLineAsync(UploadsViewModel vm, string scene, string language)
+    {
+        vm.Watch(null);
+        var rows = LineRows(scene, language == "ar");
+        await StageAsync(vm, scene + "-" + language, rows.Select(r => r.Title).ToList(), rows.Select(_ => 200_000_000L).ToList());
+        vm.Start();
+        for (var i = 0; i < 200 && vm.Items.Count < rows.Count; i++)
+        {
+            await Task.Delay(20);
+            vm.Tick();
+        }
+
+        void Pin(LineRow row)
+        {
+            if (vm.Items.FirstOrDefault(u => u.Title == row.Title) is { } u) vm.DemoQueue?.Pin(u.Id, row.On);
+        }
+
+        // "Going on from": it was offline at the same place
+        if (scene == LineEnds)
+        {
+            Pin(rows[0] with { Phase = UploadPhase.Waiting });
+            vm.Tick();
+        }
+
+        foreach (var row in rows) Pin(row);
+        vm.Tick();
+    }
+
+    private static bool LineOk(UploadsViewModel vm, string scene)
+    {
+        var rows = LineRows(scene, vm.Items.Any(u => u.Title.Contains('ا', StringComparison.Ordinal)));
+        return vm.Items.Count == rows.Count && rows.All(r => vm.Items.Any(u => u.Title == r.Title && u.Phase == r.Phase && u.SentBytes == u.TotalBytes * r.Percent / 100));
     }
 
     /// <summary>The first file's pre-encode runs and shows its progress; the other two wait for a turn.</summary>
@@ -386,6 +493,7 @@ public static class UploadScenes
         PausedAll => vm.EverythingPaused && vm.HeldCount == 6 && vm.Items.All(row => row.Phase == UploadPhase.Paused)
             && vm.Items.Count(row => SentInFrame.Contains(row.SentBytes)) == 3
             && (vm.PreEncoder == null || (vm.RunningEncodeCount == 0 && HeldEncodes(vm) == 3)),
+        LineGood or LineSlow or LineOffline or LineNeedsYou or LineEnds => LineOk(vm, scene),
         DubsNotes => Enum.GetValues<SidecarNoteCode>().Where(code => code is SidecarNoteCode.DubOriginalLanguage or SidecarNoteCode.DubWithoutVideo or SidecarNoteCode.DubDuplicate)
             .All(code => vm.Staged.Any(row => row.Sidecars?.Notes.Any(note => note.Code == code) == true)),
         Details => vm.Staged.FirstOrDefault() is { Thumbnail: { Kind: ThumbnailKind.Frame, Position: 25 } },

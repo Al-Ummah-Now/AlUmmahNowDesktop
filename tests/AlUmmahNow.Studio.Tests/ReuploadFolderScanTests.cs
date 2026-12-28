@@ -362,6 +362,11 @@ public sealed class ReuploadFolderScanTests : IDisposable
         public void Resume(string id) { }
         public void Retry(string id) { }
         public Task CancelAsync(string id) => Task.CompletedTask;
+        public void GoOn()
+        {
+        }
+
+        public Task<bool> ChooseFileAsync(string id, string filePath) => Task.FromResult(true);
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Remove(string id) => Items.Remove(id);
         public void Dispose() { }

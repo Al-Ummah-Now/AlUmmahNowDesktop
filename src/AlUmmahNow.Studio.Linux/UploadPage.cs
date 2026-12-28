@@ -329,7 +329,7 @@ public sealed class UploadPage
                 // The options are low in the form: bring them into view
                 _comments?.GrabFocus();
                 break;
-            case UploadScenes.DubsProgress or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning:
+            case UploadScenes.DubsProgress or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning or UploadScenes.LineGood or UploadScenes.LineSlow or UploadScenes.LineOffline or UploadScenes.LineNeedsYou or UploadScenes.LineEnds:
                 GLib.Functions.TimeoutAdd(0, 200, () =>
                 {
                     // The queue scenes start at the card's title: the pause controls and the note sit under it
@@ -1365,34 +1365,44 @@ public sealed class UploadPage
         private readonly string _id;
         private readonly Gtk.Label _title = Ui.Label("");
         private readonly Gtk.ProgressBar _bar = Gtk.ProgressBar.New();
-        private readonly Gtk.Label _status = Ui.Label("", dim: true);
+        private readonly Gtk.Label _status = Ui.Label("");
+        private readonly Gtk.Label _second = Ui.Label("", dim: true);
+        private readonly Gtk.Image _icon = Gtk.Image.New();
+        private UploadRowTone _tone;
         private readonly Gtk.Box _dubs = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         private string? _dubSignature;
         private readonly Gtk.Box _invites = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         private string _inviteSignature = "";
         // A FlowBox: in a narrow window the actions go under each other instead of widening the window past the screen.
         private readonly Gtk.FlowBox _buttons = Gtk.FlowBox.New();
-        private UploadPhase? _phase;
         private Gtk.Widget _tile = Ui.FileTile(80, 45);
         private bool _posted;
-        private bool _preRunning;
-        private bool _held;
+        private string? _shownButtons;
 
         public QueueRow(UploadPage page, string id)
         {
             _page = page;
             _id = id;
             Root = Gtk.Grid.New();
+            Root.AddCssClass("upload-row");
             Root.SetColumnSpacing(12);
             Root.SetRowSpacing(4);
             var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
             text.SetHexpand(true);
             text.SetValign(Gtk.Align.Center);
-            _title.SetEllipsize(Pango.EllipsizeMode.End);
+            Ui.Clamp(_title);
             _title.AddCssClass("heading");
             text.Append(_title);
             text.Append(_bar);
-            text.Append(_status);
+            _icon.SetValign(Gtk.Align.Start);
+            _icon.SetMarginTop(2);
+            _status.SetHexpand(true);
+            var says = Gtk.Grid.New();
+            says.SetColumnSpacing(8);
+            says.Attach(_icon, 0, 0, 1, 1);
+            says.Attach(_status, 1, 0, 1, 1);
+            says.Attach(_second, 1, 1, 1, 1);
+            text.Append(says);
             _buttons.SetValign(Gtk.Align.Center);
             _buttons.SetSelectionMode(Gtk.SelectionMode.None);
             _buttons.SetColumnSpacing(4);
@@ -1443,45 +1453,32 @@ public sealed class UploadPage
                 }
             }
             UpdateInvitations();
-            _bar.SetVisible(!_page._vm.IsExistingDubRow(_id));
-            _bar.SetFraction(item.Fraction);
-            var held = _page._vm.IsHeld(_id) && item.Phase == UploadPhase.Paused;
-            var phase = _page._vm.IsExistingDubRow(_id) ? l["studio.upload.dub.existingVideo"] : l["studio.phase." + (held ? "held" : item.Phase.ToString().ToLowerInvariant())];
-            var amount = l.Format("studio.upload.progress", l.BytesUpTo(item.SentBytes, 2), l.BytesUpTo(item.TotalBytes, 2));
+            var existing = _page._vm.IsExistingDubRow(_id);
+            var says = _page._vm.RowText(l, item);
+            var main = existing ? l["studio.upload.dub.existingVideo"] : says.Main;
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : PreEncodeText(l, pre);
             var transcribe = _page._vm.TranscribeStatusOf(_id) is { } t ? l.Format(t.LabelKey, l.Number(t.Percent)) : null;
-            _status.SetText(item.Phase == UploadPhase.Failed && item.Error?.Contains(VideoTitle.TooLongCode, StringComparison.Ordinal) == true ? l.Join(phase, VideoTitleText.TooLong(l)) : l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText, transcribe));
-            Ui.Named(_bar, l.Join(Localizer.Isolate(item.Title), phase));
+            var second = l.Join(existing ? null : says.Second, preText, transcribe);
+            _bar.SetVisible(!existing && says.HasBar);
+            _bar.SetFraction(item.Fraction);
+            // Gold while it sends; quiet while it waits
+            if (says.IsMoving) _bar.RemoveCssClass("quiet");
+            else _bar.AddCssClass("quiet");
+            _status.SetText(main);
+            _second.SetText(second);
+            _second.SetVisible(second.Length > 0);
+            ShowIcon(existing ? UploadRowIcon.None : says.Icon);
+            ShowTone(says.Tone);
+            Ui.Named(_bar, l.Join(Localizer.Isolate(item.Title), main));
             var preRunning = pre is { IsRunning: true };
-            if (_phase == item.Phase && _preRunning == preRunning && _held == held) return;
-            _phase = item.Phase;
-            _preRunning = preRunning;
-            _held = held;
+            // Drawn again only when they change, so the focus stays on them
+            var buttons = string.Join(",", says.Buttons) + (preRunning ? ",stop" : "");
+            if (_shownButtons == buttons) return;
+            _shownButtons = buttons;
             while (_buttons.GetFirstChild() is { } old) _buttons.Remove(old);
-            var vm = _page._vm;
-            switch (item.Phase)
-            {
-                case UploadPhase.Paused:
-                    // Held by "Pause new uploads": it can still be started on its own
-                    _buttons.Append(Ui.Button(l[held ? "studio.upload.startNow" : "studio.upload.resume"], () => vm.Resume(_id)));
-                    _buttons.Append(Cancel(item));
-                    break;
-                case UploadPhase.Failed:
-                    _buttons.Append(Ui.Button(l["studio.upload.retry"], () => vm.Retry(_id)));
-                    _buttons.Append(Ui.Button(l["studio.upload.remove"], () => vm.Remove(_id), "flat"));
-                    break;
-                case UploadPhase.Done:
-                case UploadPhase.Cancelled:
-                    _buttons.Append(Ui.Button(l["studio.upload.remove"], () => vm.Remove(_id), "flat"));
-                    break;
-                default:
-                    _buttons.Append(Ui.Button(l["studio.upload.pause"], () => vm.Pause(_id)));
-                    _buttons.Append(Cancel(item));
-                    break;
-            }
-
-            if (preRunning) _buttons.Append(Ui.Named(Ui.Button(l["studio.upload.preEncodeStop"], () => vm.PreEncoder?.Cancel(_id), "flat"), l.Format("studio.upload.preEncodeStopFor", item.Title)));
+            foreach (var button in says.Buttons) _buttons.Append(Draw(button, item, says.IsFirstMain && button == says.Buttons[0]));
+            if (preRunning) _buttons.Append(Ui.Named(Ui.Button(l["studio.upload.preEncodeStop"], () => _page._vm.PreEncoder?.Cancel(_id), "flat"), l.Format("studio.upload.preEncodeStopFor", item.Title)));
             // Tab goes to the buttons, not to the FlowBox's own cell around each one.
             for (var cell = _buttons.GetFirstChild(); cell != null; cell = cell.GetNextSibling()) cell.SetFocusable(false);
             // The buttons change width: redraw the whole row so no part of the old ones is left on screen.
@@ -1510,6 +1507,80 @@ public sealed class UploadPage
             Ui.Say(again, l.Join(l["studio.upload.retry"], l["studio.collab.field"]));
             row.Append(again);
             _invites.Append(row);
+        }
+
+        private void ShowIcon(UploadRowIcon icon)
+        {
+            var name = icon switch
+            {
+                UploadRowIcon.Turn => "aun-hourglass-symbolic",
+                UploadRowIcon.Offline => "aun-network-wireless-offline-symbolic",
+                UploadRowIcon.Paused => "aun-media-playback-pause-symbolic",
+                UploadRowIcon.Person => "aun-avatar-default-symbolic",
+                UploadRowIcon.Clock => "aun-document-open-recent-symbolic",
+                UploadRowIcon.FileGone => "aun-file-gone-symbolic",
+                UploadRowIcon.Deleted => "aun-user-trash-symbolic",
+                UploadRowIcon.Info => "aun-help-about-symbolic",
+                UploadRowIcon.Problem => "aun-dialog-error-symbolic",
+                UploadRowIcon.Done => "aun-emblem-ok-symbolic",
+                _ => null,
+            };
+            _icon.SetVisible(name != null);
+            if (name != null) _icon.SetFromIconName(name);
+        }
+
+        private void ShowTone(UploadRowTone tone)
+        {
+            if (_tone == tone) return;
+            static string? Css(UploadRowTone of) => of switch
+            {
+                UploadRowTone.NeedsYou => "row-needs-you",
+                UploadRowTone.Stopped => "row-stopped",
+                UploadRowTone.Done => "row-done",
+                _ => null,
+            };
+            foreach (var widget in new Gtk.Widget[] { _icon, _status })
+            {
+                if (Css(_tone) is { } old) widget.RemoveCssClass(old);
+                if (Css(tone) is { } css) widget.AddCssClass(css);
+            }
+
+            _tone = tone;
+        }
+
+        private Gtk.Button Draw(UploadRowButton button, UploadSnapshot item, bool isMain)
+        {
+            var l = _page._l;
+            var vm = _page._vm;
+            var css = isMain ? "suggested-action" : null;
+            return button switch
+            {
+                UploadRowButton.Pause => Ui.Button(l["studio.upload.pause"], () => vm.Pause(_id)),
+                UploadRowButton.Resume => Ui.Button(l["studio.upload.resume"], () => vm.Resume(_id)),
+                // Held by "Pause new uploads": it can still be started on its own
+                UploadRowButton.StartNow => Ui.Button(l["studio.upload.startNow"], () => vm.Resume(_id)),
+                UploadRowButton.SignIn => Ui.Button(l["studio.upload.signInButton"], () => _ = vm.SignInAsync(), css),
+                UploadRowButton.Choose => Ui.Button(l["studio.upload.chooseVideo"], () => _ = ChooseAsync(), css),
+                UploadRowButton.Again => Ui.Button(l["studio.upload.retry"], () => vm.TryAgain(_id), css),
+                UploadRowButton.Terms => Ui.Button(l["studio.upload.readTerms"], vm.ReadTerms, css),
+                UploadRowButton.Remove => Ui.Button(l["studio.upload.remove"], () => _ = vm.RemoveFromListAsync(_id), "flat"),
+                _ => Cancel(item),
+            };
+        }
+
+        private async Task ChooseAsync()
+        {
+            try
+            {
+                var dialog = Gtk.FileDialog.New();
+                dialog.SetTitle(_page._l["studio.upload.chooseVideo"]);
+                var file = await dialog.OpenAsync(_page._window);
+                if (file?.GetPath() is { } path) await _page._vm.ChooseFileAsync(_id, path);
+            }
+            catch (GLib.GException)
+            {
+                // dismissed
+            }
         }
 
         internal static string PreEncodeText(Localizer l, PreEncodeStatus s) => l.Format(s.LabelKey, l.Number(s.Percent));

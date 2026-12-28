@@ -521,6 +521,8 @@ public sealed class PremiereUploadTests : IAsyncLifetime
             return Task.CompletedTask;
         }
 
+        public void GoOn() { }
+        public Task<bool> ChooseFileAsync(string id, string filePath) => Task.FromResult(true);
         public void Remove(string id) => _t._queue.Remove(id);
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Dispose() { }

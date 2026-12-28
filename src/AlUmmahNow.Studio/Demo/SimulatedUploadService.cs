@@ -52,6 +52,19 @@ public sealed class SimulatedUploadService : IUploadService
         i.Pinned = true;
     });
 
+    /// <summary>Review frames: the upload stands as <paramref name="as"/> makes it, and moves no further.</summary>
+    public void Pin(string id, Func<UploadSnapshot, UploadSnapshot> @as) => Set(id, i =>
+    {
+        i.Frame = @as(i.Snapshot());
+        i.Pinned = true;
+    });
+
+    public void GoOn()
+    {
+    }
+
+    public Task<bool> ChooseFileAsync(string id, string filePath) => Task.FromResult(true);
+
     public Task CancelAsync(string id)
     {
         Set(id, i => i.Phase = UploadPhase.Cancelled);
@@ -110,8 +123,9 @@ public sealed class SimulatedUploadService : IUploadService
         public UploadPhase Phase = UploadPhase.Queued;
         public string? VideoId;
         public bool Pinned;
+        public UploadSnapshot? Frame;
 
-        public UploadSnapshot Snapshot() => new(Id, Path, Title, Phase, Sent, Total, VideoId, null);
+        public UploadSnapshot Snapshot() => Frame ?? new(Id, Path, Title, Phase, Sent, Total, VideoId, null);
     }
 }
 #endif

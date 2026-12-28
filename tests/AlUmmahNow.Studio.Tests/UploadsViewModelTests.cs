@@ -52,8 +52,29 @@ public sealed class UploadsViewModelTests : IDisposable
 
         public void Pause(string id) { }
         public void Resume(string id) { }
-        public void Retry(string id) { }
+        public void Retry(string id) => Retried.Add(id);
         public Task CancelAsync(string id) => Task.CompletedTask;
+        public int WentOn;
+        public readonly List<string> Chosen = new();
+        public readonly List<string> Retried = new();
+
+        public void GoOn() => WentOn++;
+
+        /// <summary>Another file than the upload's is one with "other" in its name.</summary>
+        public Task<bool> ChooseFileAsync(string id, string filePath)
+        {
+            Chosen.Add(filePath);
+            return Task.FromResult(!filePath.Contains("other", StringComparison.Ordinal));
+        }
+
+        public void Stands(string id, UploadPhase phase, long sent, Action<UploadSnapshot>? more = null)
+        {
+            var i = Items[id];
+            Items[id] = new UploadSnapshot(id, i.FilePath, i.Title, phase, sent, 100, "v", null);
+            more?.Invoke(Items[id]);
+            Changed?.Invoke(this, id);
+        }
+
         public void Remove(string id) => Items.Remove(id);
         public Task? Stops;
         public int Stopped;
@@ -103,6 +124,84 @@ public sealed class UploadsViewModelTests : IDisposable
         var playlist = Assert.Single(vm.Playlists);
         Assert.Same(created, playlist);
         Assert.Equal(expected, playlist.TitleFor(language));
+    }
+
+    private async Task<(UploadsViewModel Vm, FakeUploads Uploads)> OneUploadAsync()
+    {
+        var (_, vm) = await CreateAsync();
+        vm.AddFiles(new[] { Video("a.mp4") });
+        vm.ApplyDefaults();
+        Assert.Equal(1, vm.Start());
+        return (vm, _services.Single());
+    }
+
+    private static string RowOf(UploadsViewModel vm)
+    {
+        vm.Tick();
+        var text = vm.RowText(new App.I18n.Localizer("en"), Assert.Single(vm.Items));
+        return string.Concat((text.Main + "|" + text.Second).Where(c => !"\u2066\u2067\u2068\u2069".Contains(c)));
+    }
+
+    [Fact]
+    public async Task ARowSaysThatItGoesOnUntilMoreIsSaved()
+    {
+        var (vm, uploads) = await OneUploadAsync();
+        Assert.Equal("Waiting its turn|", RowOf(vm));
+        // The first bytes of a new upload are no "going on"
+        uploads.Stands("up1", UploadPhase.Uploading, 5);
+        Assert.Equal("5% uploaded|", RowOf(vm));
+        uploads.Stands("up1", UploadPhase.Waiting, 42, u => u.Waiting = UploadWaiting.Internet);
+        Assert.Equal("Waiting for internet. Your upload goes on by itself.|42% is saved.", RowOf(vm));
+        uploads.Stands("up1", UploadPhase.Uploading, 42);
+        Assert.Equal("Going on from 42%|", RowOf(vm));
+        Assert.Equal("Going on from 42%|", RowOf(vm));
+        uploads.Stands("up1", UploadPhase.Uploading, 43);
+        Assert.Equal("43% uploaded|", RowOf(vm));
+    }
+
+    [Fact]
+    public async Task AnotherFileThanTheUploadsIsRefusedInWords()
+    {
+        var (vm, uploads) = await OneUploadAsync();
+        uploads.Stands("up1", UploadPhase.Failed, 0, u => u.Stop = UploadStop.FileGone);
+        Assert.Equal("The video file is no longer on this device.|Choose it again to finish the upload.", RowOf(vm));
+        await vm.ChooseFileAsync("up1", "/other.mp4");
+        Assert.NotEqual("The video file is no longer on this device.|Choose it again to finish the upload.", RowOf(vm));
+        await vm.ChooseFileAsync("up1", "/a.mp4");
+        Assert.Equal("The video file is no longer on this device.|Choose it again to finish the upload.", RowOf(vm));
+        Assert.Equal(new[] { "/other.mp4", "/a.mp4" }, uploads.Chosen);
+    }
+
+    [Fact]
+    public async Task UploadsRefusedForTheTermsAreTriedAgainOnceAfterReadingThem()
+    {
+        var (vm, uploads) = await OneUploadAsync();
+        var opened = 0;
+        vm.OpenTerms = () => opened++;
+        uploads.Stands("up1", UploadPhase.Failed, 0, u => u.Stop = UploadStop.Terms);
+        vm.Tick();
+        vm.CameBack();
+        Assert.Empty(uploads.Retried);
+        vm.ReadTerms();
+        vm.CameBack();
+        vm.CameBack();
+        Assert.Equal(1, opened);
+        Assert.Equal(new[] { "up1" }, uploads.Retried);
+    }
+
+    [Fact]
+    public async Task TryAgainAsksNowForAnUploadThatWaits()
+    {
+        var (vm, uploads) = await OneUploadAsync();
+        uploads.Stands("up1", UploadPhase.Waiting, 0, u => u.Waiting = UploadWaiting.Later);
+        vm.Tick();
+        var before = uploads.WentOn;
+        vm.TryAgain("up1");
+        Assert.Equal((before + 1, 0), (uploads.WentOn, uploads.Retried.Count));
+        uploads.Stands("up1", UploadPhase.Failed, 0);
+        vm.Tick();
+        vm.TryAgain("up1");
+        Assert.Equal(new[] { "up1" }, uploads.Retried);
     }
 
     [Fact]

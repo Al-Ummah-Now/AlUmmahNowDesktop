@@ -726,6 +726,11 @@ public sealed class UploadSidecarsTests : IDisposable
         public void Resume(string id) { }
         public void Retry(string id) { }
         public Task CancelAsync(string id) => Task.CompletedTask;
+        public void GoOn()
+        {
+        }
+
+        public Task<bool> ChooseFileAsync(string id, string filePath) => Task.FromResult(true);
         public void Remove(string id) => Items.Remove(id);
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Dispose() { }

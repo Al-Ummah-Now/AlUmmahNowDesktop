@@ -353,6 +353,11 @@ namespace AlUmmahNow.App.I18n
         /// <summary>A day of a calendar: "7" / «٧».</summary>
         public string DayOfMonth(DateTime day) => Digits(day.Day.ToString(CultureInfo.InvariantCulture));
 
+        /// <summary>A day of this year: "December 30" / «٣٠ ديسمبر».</summary>
+        public string MonthDay(DateTime day) => _language == "ar"
+            ? DayOfMonth(day) + " " + day.ToString("MMMM", Arabic)
+            : day.ToString("MMMM", CultureInfo.InvariantCulture) + " " + DayOfMonth(day);
+
         /// <summary>A day for screen readers: "Saturday, November 7, 2026" / «السبت، ٧ نوفمبر ٢٠٢٦».</summary>
         public string LongDay(DateTime day) => _language == "ar"
             ? Weekday(day.DayOfWeek) + "، " + DayOfMonth(day) + " " + MonthYear(day)
