@@ -884,7 +884,7 @@
   "notifications.msg.newComment": "تعليق جديد على «{0}»",
   "notifications.msg.postCommentHeld": "تعليق على منشور من {0} بانتظار موافقتك",
   "notifications.msg.videoCommentHeld": "تعليق على مرئيك «{0}» بانتظار موافقتك",
-  "notifications.msg.commentEditHeld": "عُدّل تعليق في قناة {0}، والنص الجديد بانتظار موافقتك",
+  "notifications.msg.commentEditHeld": "عُدّل تعليق لدى {0}، والنص الجديد بانتظار موافقتك",
   "notifications.msg.newSubscriber": "لدى {0} مشترك جديد",
   "notifications.msg.uploadReady": "اكتملت معالجة مرئيك «{0}»",
   "notifications.msg.uploadFailed": "تعذرت معالجة مرئيك «{0}»",

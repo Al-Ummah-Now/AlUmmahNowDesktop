@@ -239,7 +239,7 @@ public class NotificationsSharingEventsTests
 
     [Theory]
     [InlineData("en", "A comment on a post by Noor is waiting for your approval", "A comment on your video “Kahf” is waiting for your approval", "A comment on Noor was changed. The new text is waiting for your approval", "Comment waiting for approval")]
-    [InlineData("ar", "تعليق على منشور من نور بانتظار موافقتك", "تعليق على مرئيك «Kahf» بانتظار موافقتك", "عُدّل تعليق في قناة نور، والنص الجديد بانتظار موافقتك", "تعليق بانتظار موافقتك")]
+    [InlineData("ar", "تعليق على منشور من نور بانتظار موافقتك", "تعليق على مرئيك «Kahf» بانتظار موافقتك", "عُدّل تعليق لدى نور، والنص الجديد بانتظار موافقتك", "تعليق بانتظار موافقتك")]
     public async Task Comments_that_wait_have_their_own_text(string language, string post, string video, string edit, string bare)
     {
         const string Channel = "\"params\":{\"channel\":\"Noor\",\"channel_ar\":\"نور\"}";
