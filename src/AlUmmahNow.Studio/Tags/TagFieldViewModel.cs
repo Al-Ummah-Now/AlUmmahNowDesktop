@@ -90,7 +90,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
     /// <summary>Tags or text differ from what <see cref="Set"/> gave.</summary>
     public bool IsChanged => _text != _setText || !_tags.SequenceEqual(_setTags);
 
-    /// <summary>The channel's own tags, most used first, then Islamic terms; the ones like the typed text while typing.</summary>
+    /// <summary>Nothing typed: the channel's own tags, most used first. While typing: the ones like the text, then Islamic terms.</summary>
     public IReadOnlyList<TagSuggestion> Suggestions
     {
         get
@@ -105,7 +105,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
             }
 
             var above = FromVideo.Select(s => s.Tag).Concat(Offers.Select(o => o.Counterpart)).Select(TagRules.Key).ToHashSet(StringComparer.Ordinal);
-            return Offered(found, s => s.Tag).Where(s => !above.Contains(TagRules.Key(s.Tag))).Take(MaxShown).ToList();
+            return Offered(found, s => s.Tag).Where(s => (IsTyping || s.Source == "channel") && !above.Contains(TagRules.Key(s.Tag))).Take(MaxShown).ToList();
         }
     }
 
@@ -115,12 +115,24 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
     /// <summary>More tags of this video are being looked for.</summary>
     public bool IsFinding => _finding && !IsFull;
 
-    /// <summary>The other language's word for the tags just added.</summary>
+    /// <summary>The other language's word for the tags just added, where this video does not have it already.</summary>
     public IReadOnlyList<TagCounterpart> Offers => IsFull
         ? Array.Empty<TagCounterpart>()
-        : Offered(_counterparts, c => c.Counterpart).Where(c => TagRules.Has(_tags, c.Tag)).ToList();
+        : Offered(_counterparts, c => c.Counterpart).Where(c => TagRules.Has(_tags, c.Tag) && !TagRules.Has(_ofVideo.Select(s => s.Tag), c.Counterpart)).ToList();
 
     private bool IsFull => _tags.Count >= TagRules.MaxCount;
+
+    /// <summary>A tag is being typed: the suggestions are the ones like it.</summary>
+    public bool IsTyping => Query.Length > 0;
+
+    public string SuggestionsKey => IsTyping ? "studio.tags.suggestions" : "studio.tags.channel";
+
+    /// <summary>The form of a live stream: there is no video yet, only what is written about it.</summary>
+    public bool IsLive { get; init; }
+
+    public string FromVideoKey => IsLive ? "studio.tags.fromText" : "studio.tags.fromVideo";
+
+    public string AddAllFromVideoKey => IsLive ? "studio.tags.addAllFromText" : "studio.tags.addAllFromVideo";
 
     /// <summary>The tag being typed, without its hash.</summary>
     private string Query => TagRules.Split(_text.Substring(TagRules.UnfinishedFrom(_text))).FirstOrDefault() is { Length: <= TagRules.MaxLength } typed ? typed : "";

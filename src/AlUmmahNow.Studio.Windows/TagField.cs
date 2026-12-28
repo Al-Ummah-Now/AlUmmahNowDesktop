@@ -28,7 +28,8 @@ internal sealed partial class TagField : StackPanel
     private readonly Localizer _l;
     private readonly TagFieldViewModel _vm;
     private readonly TextBox _box;
-    private readonly WrapRow _tags = new();
+    private readonly WrapRow _tags;
+    private readonly Border _frame;
     private readonly TextBlock _problem = new() { TextWrapping = TextWrapping.Wrap, Foreground = LanternGlass.Res("StudioDangerBrush"), Visibility = Visibility.Collapsed };
     private readonly Group _offers;
     private readonly Group _fromVideo;
@@ -43,14 +44,26 @@ internal sealed partial class TagField : StackPanel
         _vm = vm;
         Spacing = 8;
         AutomationProperties.SetAutomationId(this, "TagField");
-        _box = new TextBox { PlaceholderText = l["studio.tags.placeholder"], Text = vm.Text };
+        _box = new TextBox { Text = vm.Text };
         AutomationProperties.SetName(_box, name ?? l["studio.tags.label"]);
         AutomationProperties.SetAutomationId(_box, "TagBox");
         AutomationProperties.SetAutomationId(_problem, "TagProblem");
         _offers = new Group(l["studio.tags.offers"], l["studio.tags.addAll"], l["studio.tags.addAllOffers"], () => After(vm.AddAllOffers));
-        _fromVideo = new Group(l["studio.tags.fromVideo"], l["studio.tags.addAll"], l["studio.tags.addAllFromVideo"], () => After(vm.AddAllFromVideo));
-        _suggestions = new Group(l["studio.tags.suggestions"], null, null, null);
-        foreach (var part in new FrameworkElement[] { _tags, _box, _problem, _offers.Box, _fromVideo.Box, _suggestions.Box }) Children.Add(part);
+        _fromVideo = new Group(l[vm.FromVideoKey], l["studio.tags.addAll"], l[vm.AddAllFromVideoKey], () => After(vm.AddAllFromVideo));
+        _suggestions = new Group(l[vm.SuggestionsKey], null, null, null);
+        Bare(_box);
+        _tags = new WrapRow { Rest = _box };
+        _tags.Children.Add(_box);
+        _frame = new Border { Child = _tags, CornerRadius = new CornerRadius(8), Background = Ui.Brush("TextControlBackground") };
+        ShowFocus(false);
+        _box.GotFocus += (_, _) => ShowFocus(true);
+        _box.LostFocus += (_, _) => ShowFocus(false);
+        // Anywhere in the frame is the box, as in any text field
+        _frame.Tapped += (_, e) =>
+        {
+            if (e.OriginalSource == _frame || e.OriginalSource == _tags) _box.Focus(FocusState.Pointer);
+        };
+        foreach (var part in new FrameworkElement[] { _frame, _problem, _fromVideo.Box, _offers.Box, _suggestions.Box }) Children.Add(part);
 
         _box.TextChanged += (_, _) =>
         {
@@ -74,6 +87,17 @@ internal sealed partial class TagField : StackPanel
             _vm.PropertyChanged += OnChanged;
             _vm.Show();
             Draw(quiet: true);
+#if DEMO_HOOKS
+            // CI's dialogs with tags: down to what is offered, once it is there
+            if (AlUmmahNow.Studio.Demo.TagScenes.IsDialog(AlUmmahNow.App.Demo.DemoHooks.Scene))
+            {
+                var down = DispatcherQueue.CreateTimer();
+                down.Interval = TimeSpan.FromMilliseconds(1200);
+                down.IsRepeating = false;
+                down.Tick += (_, _) => StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false });
+                down.Start();
+            }
+#endif
         };
         Unloaded += (_, _) =>
         {
@@ -87,6 +111,35 @@ internal sealed partial class TagField : StackPanel
     }
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e) => Draw(quiet: false);
+
+    /// <summary>No look of its own: the frame around the chips is the field.</summary>
+    private static void Bare(TextBox box)
+    {
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var state in new[] { "", "PointerOver", "Focused" })
+        {
+            box.Resources["TextControlBackground" + state] = clear;
+            box.Resources["TextControlBorderBrush" + state] = clear;
+        }
+
+        box.Resources["TextControlBorderThemeThickness"] = new Thickness(0);
+        box.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
+        box.Background = clear;
+        box.BorderThickness = new Thickness(0);
+        box.MinWidth = 0;
+        box.MinHeight = 32;
+        box.Padding = new Thickness(6, 6, 4, 4);
+        // It starts beside the last chip in the page's direction, whatever language is typed
+        box.TextReadingOrder = TextReadingOrder.UseFlowDirection;
+        box.TextAlignment = TextAlignment.Start;
+    }
+
+    private void ShowFocus(bool isFocused)
+    {
+        _frame.BorderBrush = LanternGlass.Res(isFocused ? "StudioLinkBrush" : "StudioEdgeBrush");
+        _frame.BorderThickness = new Thickness(isFocused ? 2 : 1);
+        _frame.Padding = new Thickness(isFocused ? 5 : 6);
+    }
 
     /// <summary>The box takes one line and would drop what is after a line break, so the clipboard is read here.</summary>
     private void OnPaste(object sender, TextControlPasteEventArgs e)
@@ -150,13 +203,16 @@ internal sealed partial class TagField : StackPanel
         var isNewProblem = problem != null && problem != _problem.Text;
         Ui.Status(_problem, problem);
         var added = _vm.Tags.Except(_drawn).ToList();
-        if (_tags.Children.Count == 0 || !_vm.Tags.SequenceEqual(_drawn))
+        if (!_vm.Tags.SequenceEqual(_drawn))
         {
             _drawn = _vm.Tags;
-            _tags.Children.Clear();
-            foreach (var tag in _drawn) _tags.Children.Add(Tag(tag));
-            _tags.Visibility = _drawn.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // The box stays where it is, last: it keeps the keyboard and what is typed in it
+            while (_tags.Children.Count > 1) _tags.Children.RemoveAt(0);
+            for (var i = 0; i < _drawn.Count; i++) _tags.Children.Insert(i, Tag(_drawn[i]));
         }
+
+        _box.PlaceholderText = _drawn.Count > 0 ? "" : _l["studio.tags.placeholder"];
+        _suggestions.Name(_l[_vm.SuggestionsKey]);
 
         _offers.Draw(_vm.Offers.Select(o => o.Counterpart).ToList(), false, null, () => _vm.Offers.Select(o => Offered(o.Counterpart, TagFieldText.OfferLanguage(_l, o),
             TagFieldText.About(_l, o), TagFieldText.AddName(_l, o), () => _vm.Add(o), canDismiss: true)));
@@ -273,6 +329,7 @@ internal sealed partial class TagField : StackPanel
     {
         private readonly WrapRow _chips = new();
         private readonly TextBlock _finding = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Brush("TextFillColorSecondaryBrush") };
+        private readonly TextBlock _title;
         private readonly HyperlinkButton? _all;
         private IReadOnlyList<string>? _drawn;
 
@@ -280,7 +337,8 @@ internal sealed partial class TagField : StackPanel
         {
             var head = Ui.Row(10);
             head.MinHeight = 28;
-            head.Children.Add(new TextBlock { Text = title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Brush("TextFillColorSecondaryBrush") });
+            _title = new TextBlock { Text = title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Brush("TextFillColorSecondaryBrush") };
+            head.Children.Add(_title);
             if (all != null)
             {
                 _all = new HyperlinkButton { Content = all, Padding = new Thickness(6, 2, 6, 2), FontSize = 12 };
@@ -293,6 +351,8 @@ internal sealed partial class TagField : StackPanel
             Box.Children.Add(head);
             Box.Children.Add(_chips);
         }
+
+        public void Name(string title) => _title.Text = title;
 
         public StackPanel Box { get; } = new() { Spacing = 4 };
 

@@ -10,6 +10,16 @@ public sealed partial class LivePage
     /// <summary>CI: nothing on the camera page is past the window's edge, also in the smallest window.</summary>
     public bool DeviceFits => Root.GetHadjustment() is { } across && across.GetPageSize() > 0 && across.GetUpper() <= across.GetPageSize();
 
+#if DEMO_HOOKS
+    /// <summary>CI's "live-tags" scene: the new stream's form scrolled to its description and tags.</summary>
+    public void ShowTags() => GLib.Functions.TimeoutAdd(0, 200, () =>
+    {
+        if (Root.GetVadjustment() is not { } v || Root.GetChild() is not { } page || !_draftTags.TranslateCoordinates(page, 0, 0, out _, out var y)) return true;
+        v.SetValue(Math.Min(y - 160, v.GetUpper() - v.GetPageSize()));
+        return false;
+    });
+#endif
+
     private void BuildDevice(Gtk.Box page, GstLiveSource? source)
     {
         var vm = _vm;

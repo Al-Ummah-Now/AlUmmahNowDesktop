@@ -1501,13 +1501,13 @@ public sealed class VideoEditPage
             if (!typed)
             {
                 typed = true;
-                AlUmmahNow.Studio.Demo.TagScenes.Type(_vm.TagField, scene);
+                AlUmmahNow.Studio.Demo.TagScenes.Type(_vm.TagField, scene, _l.Language);
             }
 
             if (_vm.TagField.IsFinding || _vm.TagField.FromVideo.Count == 0) return true;
             if (!_tagsSection.TranslateCoordinates(_body, 0, 0, out _, out var y) || y <= 0 || v.GetUpper() <= v.GetPageSize()) return true;
             v.SetValue(Math.Min(y - 12, v.GetUpper() - v.GetPageSize()));
-            TagsShown = scene != AlUmmahNow.Studio.Demo.TagScenes.TooLong || _vm.TagField.ProblemKey != null;
+            TagsShown = AlUmmahNow.Studio.Demo.TagScenes.Ok(_vm.TagField, scene);
             return !TagsShown;
         });
     }

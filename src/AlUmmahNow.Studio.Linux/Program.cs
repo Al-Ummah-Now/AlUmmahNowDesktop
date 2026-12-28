@@ -594,6 +594,12 @@ app.OnActivate += (_, _) =>
 
 #if DEMO_HOOKS
     bool? titleInExport = null;
+    async Task RunLivePlanAsync()
+    {
+        await LivePlanScenes.RunAsync(liveVm, scene, localizer.Language, liveVm.Now);
+        if (scene == LivePlanScenes.Tags) livePage.ShowTags();
+    }
+
     bool? playlistsScene = null;
     async Task RunPlaylistsSceneAsync() => playlistsScene = await playlists.RunSceneAsync(scene, demoPlaylists);
     bool? postsScene = null;
@@ -797,7 +803,7 @@ app.OnActivate += (_, _) =>
             else if (scene == "nochannel") { }
             else if (StudioLiveViewModel.IsDeviceScene(scene)) liveVm.ShowDeviceScene(scene, localizer);
             else if (StudioLiveViewModel.IsWayScene(scene)) _ = livePage.RunWaySceneAsync(scene, id => demoLiveServices?.SimulateEncoderOnAir(id));
-            else if (LivePlanScenes.Is(scene)) _ = LivePlanScenes.RunAsync(liveVm, scene, localizer.Language, liveVm.Now);
+            else if (LivePlanScenes.Is(scene)) _ = RunLivePlanAsync();
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
             else if (scene == "live-onair")
             {
@@ -939,7 +945,7 @@ app.OnActivate += (_, _) =>
                 // The editor's captions: both tracks of a language and an import waiting, scrolled into view
                 && (scene != "subtitle-tracks" || videos.Editor?.SubtitleTracksShown == true)
                 // The editor's tags: what was found in the video, scrolled into view
-                && (scene is not ("tags-editor" or "tags-long") || videos.Editor?.TagsShown == true)
+                && (!AlUmmahNow.Studio.Demo.TagScenes.IsEditor(scene) || videos.Editor?.TagsShown == true)
                 // A title over the cap says so beside its field
                 && (scene is not ("title-edit-over" or "title-editor-over") || videos.TitleProblemShown);
             // Settings pinned at the bottom of the sidebar, every page above it and reachable (0.1.7: pages under Settings)
