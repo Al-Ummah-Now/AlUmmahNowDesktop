@@ -622,7 +622,18 @@ public sealed partial class StudioLiveTests : IDisposable
         _server.On("GET /v1/api/live-streams/s-new/ingest", 200, """{"success":true,"result":{"ingest":{"protocol":"rtmp","url":"rtmps://live.example.net/app","streamKey":"k1","ffmpegExample":"ffmpeg k1"}}}""");
         _server.On("DELETE /v1/api/live-streams/s-new", 200, """{"success":true,"result":{"deleted":true}}""");
 
+        // A tag that can't be added stops it and stays in its box
+        var before = _server.Calls("POST /v1/api/live-streams").Count;
+        vm.TagField.Type("fiqh, " + new string('x', 60));
         await vm.CreateStreamAsync();
+        Assert.Equal(("studio.tags.tooLong", true), Said(vm, LiveSpot.Tags));
+        Assert.Equal(before, _server.Calls("POST /v1/api/live-streams").Count);
+        vm.TagField.Type("#Friday_sermon");
+        Assert.Null(vm.Message(LiveSpot.Tags));
+
+        await vm.CreateStreamAsync();
+        Assert.Contains("\"tags\":[\"fiqh\",\"Friday sermon\"]", _server.Calls("POST /v1/api/live-streams").Last().Text);
+        Assert.Empty(vm.TagField.Tags);
         Assert.Equal("", vm.DraftTitle);
         Assert.Equal("s-new", vm.SelectedStream?.Id);
         Assert.Equal("k1", vm.Ingest?.StreamKey);

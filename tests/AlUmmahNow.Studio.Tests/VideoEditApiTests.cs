@@ -88,6 +88,77 @@ public sealed class VideoEditApiTests : IDisposable
         Assert.Equal("auto", held.GetProperty("format").GetString());
     }
 
+    // The tag field's questions
+
+    [Fact]
+    public async Task TagSuggestionsReadTheChannelsOwnAndTheGlossarys()
+    {
+        _server.On("GET /v1/api/channels/c1/tag-suggestions", 200, """
+            {"success":true,"result":{"suggestions":[{"tag":" fiqh ","language":"en","source":"channel"},{"tag":"صلاة","language":"ar","source":"glossary"},{"tag":""},{"tag":"LONG"}]}}
+            """.Replace("LONG", new string('x', 60)));
+        var found = await _api.TagSuggestionsAsync("c1", "صَلا", 20);
+        Assert.Equal(new[] { ("fiqh", "en", "channel"), ("صلاة", "ar", "glossary") }, found.Select(s => (s.Tag, s.Language, s.Source)));
+        var seen = Assert.Single(_server.Requests);
+        Assert.Contains("limit=20", seen.Query);
+        Assert.Contains("q=" + Uri.EscapeDataString("صَلا"), seen.Query);
+        Assert.Equal("c1", seen.Headers["channelId"]);
+
+        await _api.TagSuggestionsAsync("c1", "", 20);
+        Assert.DoesNotContain("q=", _server.Requests.Last().Query);
+    }
+
+    [Fact]
+    public async Task VideoTagsSendWhatTheVideoSaysAndWhatItHas()
+    {
+        _server.On("POST /v1/api/channels/c1/tag-suggestions", 200, """
+            {"success":true,"result":{"status":"pending","suggestions":[{"tag":"Friday sermon","language":"en","source":"title"},{"tag":"وضوء","language":"ar","source":"transcript"}]}}
+            """);
+        var found = await _api.VideoTagsAsync("c1", new VideoTagText { VideoId = "v1", TitleEn = " Friday ", TitleAr = "الجمعة", DescriptionAr = "عن" }, new[] { "a" });
+        Assert.True(found.IsPending);
+        Assert.Equal(new[] { "title", "transcript" }, found.Suggestions.Select(s => s.Source));
+        Assert.Equal("""{"videoId":"v1","title":{"ar":"الجمعة","en":"Friday"},"description":{"ar":"عن"},"tags":["a"]}""",
+            JsonSerializer.Serialize(Body(Assert.Single(_server.Requests)), new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+
+        _server.On("POST /v1/api/channels/c1/tag-suggestions", 200, """{"success":true,"result":{"status":"done","suggestions":[]}}""");
+        Assert.False((await _api.VideoTagsAsync("c1", VideoTagText.Of(null, "خطبة", "About it"), Array.Empty<string>())).IsPending);
+        var form = Body(_server.Requests.Last());
+        Assert.False(form.TryGetProperty("videoId", out _));
+        Assert.False(form.TryGetProperty("tags", out _));
+        Assert.Equal("خطبة", form.GetProperty("title").GetProperty("ar").GetString());
+        Assert.Equal("About it", form.GetProperty("description").GetProperty("en").GetString());
+    }
+
+    [Fact]
+    public async Task CounterpartsLeaveOutTagsWithoutOne()
+    {
+        _server.On("POST /v1/api/channels/c1/tag-counterparts", 200, """
+            {"success":true,"result":{"counterparts":[{"tag":"Prayer","language":"en","counterpart":"صلاة","counterpartLanguage":"ar","source":"glossary"},
+             {"tag":"xyz","language":"en","counterpart":null,"counterpartLanguage":null,"source":null}]}}
+            """);
+        var found = Assert.Single(await _api.TagCounterpartsAsync("c1", new[] { "Prayer", "xyz" }));
+        Assert.Equal(("Prayer", "صلاة", "ar"), (found.Tag, found.Counterpart, found.Language));
+        Assert.Equal(2, Body(Assert.Single(_server.Requests)).GetProperty("tags").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task AServerWithoutTagSuggestionsAnswers404()
+    {
+        var ex = await Assert.ThrowsAsync<StudioApiException>(() => _api.TagSuggestionsAsync("c1", "", 20));
+        Assert.Equal(404, ex.Status);
+    }
+
+    [Fact]
+    public void EveryWriteSendsTrimmedTags()
+    {
+        var tags = new[] { "  fiqh  ", "Friday   sermon ", "FIQH", " " };
+        var clean = new[] { "fiqh", "Friday sermon" };
+        static string[] Sent(string json) => JsonDocument.Parse(json).RootElement.GetProperty("tags").EnumerateArray().Select(t => t.GetString()!).ToArray();
+        Assert.Equal(clean, Sent(new VideoEditUpdate { Tags = tags }.ToJson()));
+        Assert.Equal(clean, Sent(new StudioLiveCreateRequest { Title = "t", Tags = tags }.ToJson()));
+        Assert.False(JsonDocument.Parse(new VideoEditUpdate().ToJson()).RootElement.TryGetProperty("tags", out _));
+        Assert.False(JsonDocument.Parse(new StudioLiveCreateRequest { Title = "t" }.ToJson()).RootElement.TryGetProperty("tags", out _));
+    }
+
     [Fact]
     public async Task ChannelDefaultDownloadsAndCategorySuggestion()
     {

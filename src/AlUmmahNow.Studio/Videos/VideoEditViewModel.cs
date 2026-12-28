@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Tags;
 using AlUmmahNow.Studio.Upload;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -29,7 +30,6 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     private readonly VideoEditContext _ctx;
     private readonly IStudioApi _studio;
     private readonly IStudioBulkApi? _bulk;
-    private readonly IReadOnlyList<string> _knownTags;
     private VideoEditData? _data;
     private string _initialTitleEn = "";
     private string _initialTitleAr = "";
@@ -39,7 +39,6 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     private string _initialComments = "on";
     private string _initialFormat = "auto";
     private string _initialCategory = "";
-    private IReadOnlyList<string> _initialTags = Array.Empty<string>();
     private bool? _channelDefaultDownloads;
     private bool _allowDownloadsDirty;
     private bool _acceptedSuggestion;
@@ -58,8 +57,6 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _commentSettings = "on";
     [ObservableProperty] private bool _allowDownloads = true;
     [ObservableProperty] private string _format = "auto";
-    [ObservableProperty] private IReadOnlyList<string> _tags = Array.Empty<string>();
-    [ObservableProperty] private string _tagInput = "";
 
     /// <summary>"" when none.</summary>
     [ObservableProperty] private string _category = "";
@@ -108,14 +105,14 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     [ObservableProperty] private IReadOnlyList<EditText> _processingNotice = Array.Empty<EditText>();
 
     /// <param name="listed">The video as the list shows it, until its stored settings are read.</param>
-    /// <param name="knownTags">The channel's tags (the loaded videos'), suggested while typing one.</param>
-    public VideoEditViewModel(VideoEditContext context, IStudioApi studio, StudioVideo listed, IReadOnlyList<string> knownTags)
+    public VideoEditViewModel(VideoEditContext context, IStudioApi studio, StudioVideo listed)
     {
         _ctx = context;
         _studio = studio;
         _bulk = studio as IStudioBulkApi;
-        _knownTags = knownTags;
         Listed = listed;
+        TagField = new TagFieldViewModel(context.Api as ITagsApi, () => context.ChannelId, context.Delay);
+        TagField.Edited += (_, _) => Edited();
         Schedule = new VideoScheduleViewModel(context, () => Visibility == EditVisibility.Public);
         Subtitles = new SubtitlesViewModel(context);
         Audio = new AudioTracksViewModel(context);
@@ -128,6 +125,9 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     public StudioVideo Listed { get; }
     public string VideoId => _ctx.VideoId;
     public VideoEditData? Data => _data;
+    /// <summary>The tags, what is typed of the next one, and what is suggested.</summary>
+    public TagFieldViewModel TagField { get; }
+
     public VideoScheduleViewModel Schedule { get; }
     public SubtitlesViewModel Subtitles { get; }
     public AudioTracksViewModel Audio { get; }
@@ -229,7 +229,6 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         _initialComments = EditMetadata.CommentChoice(data.CommentSettings);
         _initialFormat = EditMetadata.FormatChoice(data.Format);
         _initialCategory = EditMetadata.ParseCategory(data.Category);
-        _initialTags = EditMetadata.ParseTags(data.Tags);
         _selectedThumbnail = data.ThumbnailUrl;
 
         TitleEn = _initialTitleEn;
@@ -241,7 +240,7 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         CommentSettings = _initialComments;
         AllowDownloads = EffectiveInitialAllowDownloads;
         Format = _initialFormat;
-        Tags = _initialTags;
+        TagField.Set(data.Tags);
         Category = _initialCategory;
         CategoryAiApplied = _initialCategory.Length > 0 && data.CategorySource == "ai";
         CategoryTouched = _initialCategory.Length > 0 && data.CategorySource != "ai";
@@ -254,6 +253,7 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Data));
         OnPropertyChanged(nameof(Held));
         _applying = false;
+        TellTagField();
         Recompute();
     }
 
@@ -292,7 +292,14 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
             || Category != _initialCategory
             || Format != _initialFormat
             || ConfirmsAiCategory
-            || EditMetadata.TagsChanged(_initialTags, Tags));
+            || TagField.IsChanged);
+
+    /// <summary>"From this video" follows the titles and descriptions as they are written.</summary>
+    private void TellTagField()
+    {
+        if (_applying || _data == null) return;
+        TagField.SetVideo(new VideoTagText { VideoId = VideoId, TitleEn = TitleEn, TitleAr = TitleAr, DescriptionEn = DescriptionEn, DescriptionAr = DescriptionAr });
+    }
 
     private void Edited()
     {
@@ -308,6 +315,7 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     private void TitlesChanged()
     {
         Edited();
+        TellTagField();
         OnPropertyChanged(nameof(TitleIsTooLong));
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(SuggestionEligible));
@@ -315,9 +323,15 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         StartTitleSuggestion();
     }
 
-    partial void OnDescriptionEnChanged(string value) => Edited();
+    partial void OnDescriptionEnChanged(string value) => DescriptionsChanged();
 
-    partial void OnDescriptionArChanged(string value) => Edited();
+    partial void OnDescriptionArChanged(string value) => DescriptionsChanged();
+
+    private void DescriptionsChanged()
+    {
+        Edited();
+        TellTagField();
+    }
 
     partial void OnThumbnailUrlChanged(string value) => Edited();
 
@@ -330,8 +344,6 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     partial void OnCommentSettingsChanged(string value) => Recompute();
 
     partial void OnFormatChanged(string value) => Recompute();
-
-    partial void OnTagsChanged(IReadOnlyList<string> value) => Edited();
 
     partial void OnCategoryChanged(string value) => Edited();
 
@@ -360,7 +372,7 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
             EditVisibility.Unlisted => "unlisted",
             _ => "private",
         },
-        Tags = Tags,
+        Tags = TagField.IsChanged ? TagField.Tags : null,
         Category = Category.Length > 0 ? Category : null,
         CommentSettings = CommentSettings,
         AllowDownloads = AllowDownloadsChanged ? AllowDownloads : null,
@@ -396,6 +408,12 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         if (TitleIsTooLong)
         {
             Feedback = EditNote.Fail(VideoTitleText.TooLongKey);
+            return false;
+        }
+
+        if (!onlyChapters && !TagField.CommitForSave())
+        {
+            Feedback = EditNote.Fail(TagField.ProblemKey!);
             return false;
         }
 
@@ -695,26 +713,6 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         if (!string.IsNullOrWhiteSpace(pair.Ar)) TitleAr = pair.Ar!.Trim();
         if (!string.IsNullOrWhiteSpace(pair.En)) TitleEn = pair.En!.Trim();
         Feedback = null;
-    }
-
-    // Tags
-
-    public void AddTag(string? raw = null)
-    {
-        var tag = EditMetadata.NormalizeTag(raw ?? TagInput);
-        if (tag.Length > 0 && !Tags.Contains(tag)) Tags = Tags.Append(tag).ToList();
-        TagInput = "";
-    }
-
-    public void RemoveTag(string tag) => Tags = Tags.Where(t => t != tag).ToList();
-
-    /// <summary>The channel's tags that contain the typed text and are not on the video yet.</summary>
-    public IReadOnlyList<string> TagSuggestions(string text)
-    {
-        var typed = EditMetadata.NormalizeTag(text);
-        if (typed.Length == 0) return Array.Empty<string>();
-        return _knownTags.Where(t => !Tags.Contains(t) && t.Contains(typed, StringComparison.CurrentCultureIgnoreCase))
-            .OrderBy(t => t.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase) ? 0 : 1).Take(8).ToList();
     }
 
     // Category
@@ -1047,6 +1045,7 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        TagField.Dispose();
         // Not disposed: a refresh still on its way reads the token and stops
         _ctx.Closing.Cancel();
     }

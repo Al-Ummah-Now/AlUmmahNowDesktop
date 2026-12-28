@@ -155,6 +155,7 @@ public sealed partial class LivePage
         createBody.Append(_titleProblem);
         createBody.Append(_lines.At(LiveSpot.Title));
         createBody.Append(Ui.LabelledAbove(l["studio.live.description"], _descEntry));
+        createBody.Append(Ui.LabelledAbove(l["studio.tags.label"], new TagField(l, _vm.TagField).Box));
 
         var privateRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
         _privateCheck = Gtk.CheckButton.NewWithLabel(l["studio.live.private"]);

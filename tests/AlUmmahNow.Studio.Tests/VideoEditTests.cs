@@ -55,7 +55,7 @@ public sealed class VideoEditTests : IDisposable
     private async Task<VideoEditViewModel> EditorAsync(string video = Video, Func<string, bool>? featureOn = null)
     {
         _server.On("GET /v1/api/videos/v1", 200, video);
-        var vm = new VideoEditViewModel(Context(featureOn), new StudioApiClient(new DemoTransport(language: "en")), new StudioVideo { Id = "v1", Title = "Old" }, new[] { "fiqh notes", "seerah", "a" });
+        var vm = new VideoEditViewModel(Context(featureOn), new StudioApiClient(new DemoTransport(language: "en")), new StudioVideo { Id = "v1", Title = "Old" });
         vm.Confirm = r =>
         {
             _asked.Add(r);
@@ -66,17 +66,6 @@ public sealed class VideoEditTests : IDisposable
     }
 
     // ---- Tags and metadata -------------------------------------------------------------------------------------------
-
-    [Fact]
-    public void TagsAreTrimmedCollapsedCutAndUnique()
-    {
-        Assert.Equal("two words", EditMetadata.NormalizeTag("  two \t  words "));
-        Assert.Equal(EditMetadata.MaxTagLength, EditMetadata.NormalizeTag(new string('x', 80)).Length);
-        Assert.Equal("", EditMetadata.NormalizeTag(null));
-        Assert.Equal(new[] { "a", "b", "A" }, EditMetadata.ParseTags(new[] { " a", "b", "", "a ", "A" }));
-        Assert.True(EditMetadata.TagsChanged(new[] { "a", "b" }, new[] { "b", "a" }));
-        Assert.False(EditMetadata.TagsChanged(new[] { "a" }, new[] { "a" }));
-    }
 
     [Fact]
     public void ChoicesAndPlaceholders()
@@ -146,9 +135,9 @@ public sealed class VideoEditTests : IDisposable
         Assert.False(vm.HasChanges);
         Assert.False(vm.CanSave);
 
-        vm.Tags = new[] { "b", "a" };
+        vm.TagField.Type("c");
         Assert.True(vm.HasChanges);
-        vm.Tags = new[] { "a", "b" };
+        vm.TagField.Type("");
         Assert.False(vm.HasChanges);
 
         vm.Format = "auto";
@@ -289,17 +278,40 @@ public sealed class VideoEditTests : IDisposable
     }
 
     [Fact]
-    public async Task TagsAddWithSuggestions()
+    public async Task TagsAreSentOnlyWhenTheyChanged()
     {
         using var vm = await EditorAsync();
-        vm.AddTag("  new   tag ");
-        vm.AddTag("a");
-        vm.AddTag("");
-        Assert.Equal(new[] { "a", "b", "new tag" }, vm.Tags);
-        Assert.Equal(new[] { "fiqh notes" }, vm.TagSuggestions("FIQ"));
-        Assert.DoesNotContain("a", vm.TagSuggestions("a"));
-        vm.RemoveTag("b");
-        Assert.Equal(new[] { "a", "new tag" }, vm.Tags);
+        Assert.Null(vm.BuildUpdate().Tags);
+        vm.TagField.Type("  new   tag ");
+        Assert.True(vm.HasChanges);
+        Assert.True(vm.TagField.Commit());
+        Assert.Equal(new[] { "a", "b", "new tag" }, vm.BuildUpdate().Tags);
+        vm.TagField.Remove("b");
+        Assert.Equal(new[] { "a", "new tag" }, vm.BuildUpdate().Tags);
+    }
+
+    [Fact]
+    public async Task SaveTakesTheTagStillInTheBox()
+    {
+        using var vm = await EditorAsync();
+        _server.On("PUT /v1/api/videos/v1", 200, Video);
+        vm.TagField.Type("#صلاة_الفجر");
+        Assert.True(await vm.SaveAsync());
+        using var sent = System.Text.Json.JsonDocument.Parse(Assert.Single(_server.Calls("PUT /v1/api/videos/v1")).Text);
+        Assert.Equal(new[] { "a", "b", "صلاة الفجر" }, sent.RootElement.GetProperty("tags").EnumerateArray().Select(t => t.GetString()));
+    }
+
+    [Fact]
+    public async Task SaveShowsWhyATagCantBeAddedAndKeepsIt()
+    {
+        using var vm = await EditorAsync();
+        var tooLong = new string('x', 60);
+        vm.TagField.Type("fiqh, " + tooLong);
+        Assert.False(await vm.SaveAsync());
+        Assert.Equal("studio.tags.tooLong", vm.Feedback!.Text.Key);
+        Assert.Equal(tooLong, vm.TagField.Text);
+        Assert.Equal(new[] { "a", "b", "fiqh" }, vm.TagField.Tags);
+        Assert.Empty(_server.Calls("PUT /v1/api/videos/v1"));
     }
 
     [Fact]
@@ -328,7 +340,7 @@ public sealed class VideoEditTests : IDisposable
     public async Task ALoadFailureSaysWhy()
     {
         _server.On("GET /v1/api/videos/v1", 403, """{"success":false,"error":"forbidden"}""");
-        using var vm = new VideoEditViewModel(Context(), new StudioApiClient(new DemoTransport(language: "en")), new StudioVideo { Id = "v1" }, Array.Empty<string>());
+        using var vm = new VideoEditViewModel(Context(), new StudioApiClient(new DemoTransport(language: "en")), new StudioVideo { Id = "v1" });
         await vm.LoadAsync();
         Assert.Equal("studio.videos.notAllowed", vm.LoadErrorKey);
         Assert.False(vm.IsLoading);

@@ -71,7 +71,7 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         private static string Clean(string? value) => (value ?? "").Trim();
 
-        private List<string> CleanTags() => Tags.Select(t => (t ?? "").Trim()).Where(t => t.Length > 0).ToList();
+        private IReadOnlyList<string> CleanTags() => TagRules.Clean(Tags);
 
         /// <summary>A form's key (web newDraftKey): 8–80 of A–Z a–z 0–9 _ -.</summary>
         public static string NewDraftKey() => "upload-" + Guid.NewGuid().ToString("N");

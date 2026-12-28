@@ -144,6 +144,35 @@ public sealed class BulkEditTests
         Assert.Null(c.AddTags);
     }
 
+    [Theory]
+    [InlineData("add")]
+    [InlineData("remove")]
+    [InlineData("replace")]
+    public void TagsFollowTheSharedRulesAndNoneIsLostOnReview(string mode)
+    {
+        var vm = new BulkEditViewModel(new FakeBulk(), "c1", Videos(2)) { TagsMode = mode };
+        vm.Tick(BulkField.Tags, true);
+        vm.TagField.Type("#fiqh #salah, C#");
+        vm.TagField.Type("Friday   sermon ");
+        Assert.True(vm.CanReview);
+        vm.ReviewChanges();
+        var c = vm.BuildChanges();
+        Assert.Equal(new[] { "fiqh", "salah", "C#", "Friday sermon" }, mode == "add" ? c.AddTags : mode == "remove" ? c.RemoveTags : c.ReplaceTags);
+    }
+
+    [Fact]
+    public void ReviewStopsAtATagThatCantBeAdded()
+    {
+        var vm = new BulkEditViewModel(new FakeBulk(), "c1", Videos(2)) { Category = "fiqh" };
+        vm.Tick(BulkField.Category, true);
+        vm.Tick(BulkField.Tags, true);
+        vm.TagField.Type("salah, " + new string('x', 60));
+        Assert.Equal("studio.tags.tooLong", vm.ProblemOf(BulkField.Tags));
+        vm.ReviewChanges();
+        Assert.Equal(BulkStep.Form, vm.Step);
+        Assert.Equal("studio.tags.tooLong", vm.ErrorKey);
+    }
+
     [Fact]
     public async Task TheEditIsSentWithWebsNames()
     {

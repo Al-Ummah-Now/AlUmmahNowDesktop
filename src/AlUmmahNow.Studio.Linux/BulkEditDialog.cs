@@ -219,14 +219,7 @@ internal sealed class BulkEditDialog
             {
                 box.Append(Ui.LabelledAbove(_l["studio.bulk.fields.tagsMode"], Choice(new[] { _l["studio.bulk.fields.tagsAdd"], _l["studio.bulk.fields.tagsRemove"], _l["studio.bulk.fields.tagsReplace"] }, 0,
                     i => _vm.TagsMode = BulkEditViewModel.TagModes[i])));
-                var tags = Gtk.Entry.New();
-                tags.SetPlaceholderText(_l["studio.upload.tags"]);
-                tags.OnChanged += (_, _) =>
-                {
-                    _vm.Tags = tags.GetText();
-                    _vm.Changed();
-                };
-                box.Append(tags);
+                box.Append(new TagField(_l, _vm.TagField).Box);
                 break;
             }
 

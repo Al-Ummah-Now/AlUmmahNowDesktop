@@ -492,7 +492,7 @@ namespace AlUmmahNow.CoreBridge.Studio
         }
 
         private static List<string> Tags(IEnumerable<string> tags) =>
-            tags.Select(t => t.Trim()).Where(t => t.Length > 0).Select(t => t.Length > 50 ? t.Substring(0, 50) : t).Distinct(StringComparer.OrdinalIgnoreCase).Take(30).ToList();
+            TagRules.Clean(tags).ToList();
 
         private static JsonElement Unwrap(JsonElement root) =>
             root.TryGetProperty("result", out var r) && r.ValueKind == JsonValueKind.Object ? r

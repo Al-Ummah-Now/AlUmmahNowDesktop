@@ -570,13 +570,7 @@ public sealed class UploadPage
         playlistBox.Append(createRow);
         Add(_l["studio.upload.playlists"], playlistBox);
 
-        _tags.OnChanged += (_, _) =>
-        {
-            if (_syncing) return;
-            D.Tags = UploadPlanner.ParseTags(_tags.GetText());
-            _vm.ApplyDefaults();
-        };
-        Add(_l["studio.upload.tags"], _tags);
+        Add(_l["studio.tags.label"], new TagField(_l, _vm.TagField).Box);
         return grid;
     }
 
@@ -602,7 +596,6 @@ public sealed class UploadPage
     private Gtk.DropDown? _format;
     private Gtk.DropDown? _comments;
     private readonly Gtk.Label _visibilityHint = Ui.Label("", dim: true);
-    private readonly Gtk.Entry _tags = Gtk.Entry.New();
 
     /// <summary>A framed text box whose text goes to <paramref name="set"/>; <paramref name="rtl"/> fixes its direction.</summary>
     private Gtk.Frame TextField(Gtk.TextView view, bool? rtl, Action<string> set)
@@ -698,8 +691,6 @@ public sealed class UploadPage
             _visibility?.SetSelected((uint)Math.Max(0, Array.IndexOf(Visibilities, D.Visibility)));
             _format?.SetSelected((uint)Math.Max(0, Array.IndexOf(Formats_, D.Format)));
             _comments?.SetSelected((uint)Math.Max(0, Array.IndexOf(CommentChoices, D.Comments)));
-            var tags = string.Join(_l.IsRtl ? "، " : ", ", D.Tags);
-            if (UploadPlanner.ParseTags(_tags.GetText()).SequenceEqual(D.Tags) == false) _tags.SetText(tags);
         }
         finally
         {

@@ -279,6 +279,7 @@ app.OnActivate += (_, _) =>
         Frames = new GstFrameGrabber(),
         TemplatesApi = channelSettingsApi,
         FormApi = editServices.Edit as IUploadFormApi,
+        TagsApi = editServices.Edit as ITagsApi,
         // Whether a file was uploaded before: the resume endpoint, as the web asks it
         UploadCheck = youtubeUploads,
         DubUpload = youtubeUploads as IDubUploadApi,
@@ -450,7 +451,7 @@ app.OnActivate += (_, _) =>
     pages.Watch(siteVm);
     var institutionVm = new InstitutionViewModel(shell, institutionApi);
     var brand = new BrandPage(localizer, institutionVm, window.Window);
-    var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null) { TagsApi = editServices.Edit as ITagsApi };
     liveVm.Files = new PremiereUploads(shell, uploadsVm, liveApi, api, Path.Combine(stateDir, demo ? "demo" : "studio"),
         demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     liveVm.FindVideos = async (channelId, text) =>
@@ -536,7 +537,7 @@ app.OnActivate += (_, _) =>
     var channelActions = new ChannelActionsViewModel(shell, channelsApi);
     window.UseChannelActions(channelActions);
     brand.UseChannelActions(channelActions, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
-    var uploadDefaultsVm = new UploadDefaultsViewModel(shell, channelSettingsApi);
+    var uploadDefaultsVm = new UploadDefaultsViewModel(shell, channelSettingsApi) { TagsApi = editServices.Edit as ITagsApi };
     var generalVm = new GeneralViewModel(shell, channelSettingsApi, uploadDefaultsVm);
     var teamVm = new TeamViewModel(shell, channelSettingsApi);
     var general = new StudioGeneralPage(localizer, generalVm, window.Window, () => window.ShowPage(StudioPages.Permissions));

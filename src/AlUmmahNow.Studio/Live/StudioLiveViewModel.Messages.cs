@@ -14,6 +14,8 @@ public enum LiveSpot
     Row,
     Title,
     Start,
+    /// <summary>A tag can't be added: the tag field says why.</summary>
+    Tags,
     /// <summary>The button that creates a stream or takes it on air from this device.</summary>
     Create,
     PremiereVideo,
@@ -62,7 +64,7 @@ public enum ClipboardClear
 public sealed partial class StudioLiveViewModel
 {
     private static readonly LiveSpot[] FormSpots =
-        [LiveSpot.Title, LiveSpot.Start, LiveSpot.Create, LiveSpot.PremiereVideo, LiveSpot.PremiereTitle, LiveSpot.PremiereStart, LiveSpot.Premiere];
+        [LiveSpot.Title, LiveSpot.Start, LiveSpot.Tags, LiveSpot.Create, LiveSpot.PremiereVideo, LiveSpot.PremiereTitle, LiveSpot.PremiereStart, LiveSpot.Premiere];
 
     private static readonly LiveSpot[] StreamSpots =
         [LiveSpot.Control, LiveSpot.SettingsStart, LiveSpot.StreamKey, LiveSpot.Ffmpeg, LiveSpot.ObsExport, LiveSpot.ObsService];
@@ -91,7 +93,13 @@ public sealed partial class StudioLiveViewModel
 
     private static LiveSpot SpotOf(string key, LiveSpot title, LiveSpot otherwise) => key == VideoTitleText.TooLongKey ? title : otherwise;
 
-    partial void OnDraftTitleChanged(string value) => Forget(LiveSpot.Title);
+    partial void OnDraftTitleChanged(string value)
+    {
+        Forget(LiveSpot.Title);
+        TellTagField();
+    }
+
+    partial void OnDraftDescriptionChanged(string value) => TellTagField();
 
     partial void OnDraftStartChanged(DateTimeOffset? value)
     {

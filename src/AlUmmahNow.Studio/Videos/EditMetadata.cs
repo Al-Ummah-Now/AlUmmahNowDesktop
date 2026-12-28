@@ -6,40 +6,13 @@ namespace AlUmmahNow.Studio.Videos;
 
 /// <summary>
 /// The video editor's rules, as web Studio's (components/videoEdit/edit-metadata.ts, shared-types
-/// title-suggestion.ts, ThumbnailSelector's unsignedFrameUrl): tags, the stored category, placeholder titles and
+/// title-suggestion.ts, ThumbnailSelector's unsignedFrameUrl): the stored category, placeholder titles and
 /// a picked frame's address.
 /// </summary>
 public static partial class EditMetadata
 {
-    public const int MaxTagLength = 50;
-
     /// <summary>The longest Short, in seconds (shared-types SHORT_MAX_SECONDS).</summary>
     public const int ShortMaxSeconds = 180;
-
-    /// <summary>Trim, collapse whitespace, at most 50 characters; "" for blank input.</summary>
-    public static string NormalizeTag(string? input)
-    {
-        var tag = Whitespace().Replace((input ?? "").Trim(), " ");
-        return tag.Length > MaxTagLength ? tag.Substring(0, MaxTagLength) : tag;
-    }
-
-    /// <summary>Tags as stored: each normalized, blanks dropped, the first of exact repeats kept.</summary>
-    public static List<string> ParseTags(IEnumerable<string> raw)
-    {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var tags = new List<string>();
-        foreach (var item in raw)
-        {
-            var tag = NormalizeTag(item);
-            if (tag.Length > 0 && seen.Add(tag)) tags.Add(tag);
-        }
-
-        return tags;
-    }
-
-    /// <summary>Tags are an ordered list: any difference in order or content is a change.</summary>
-    public static bool TagsChanged(IReadOnlyList<string> original, IReadOnlyList<string> current) =>
-        original.Count != current.Count || original.Where((tag, i) => tag != current[i]).Any();
 
     /// <summary>A stored category is kept when it is category-shaped (admins add categories); "" otherwise.</summary>
     public static string ParseCategory(string? raw) => raw != null && CategorySlug().IsMatch(raw) ? raw : "";

@@ -1,6 +1,7 @@
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Tags;
 using AlUmmahNow.Studio.Videos;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -161,8 +162,22 @@ public sealed partial class StudioLiveViewModel
     private (string? EventType, StudioLiveChatSettings? Chat) DraftOptions() =>
         (Offers.Events ? StudioLiveEvents.Parse(DraftEventType) : null, Offers.Chat ? DraftChat.Clone() : null);
 
+    /// <summary>The new stream's tags.</summary>
+    public TagFieldViewModel TagField { get; }
+
+    /// <summary>The server's tag suggestions; without them the field has none.</summary>
+    public ITagsApi? TagsApi
+    {
+        get => TagField.Api;
+        set => TagField.Api = value;
+    }
+
+    /// <summary>"From this video" follows the new stream's title and description.</summary>
+    private void TellTagField() => TagField.SetVideo(VideoTagText.Of(null, DraftTitle, DraftDescription));
+
     private void ClearPlanDrafts()
     {
+        TagField.Reset();
         DraftStart = null;
         DraftEventType = null;
         DraftChat = new StudioLiveChatSettings();

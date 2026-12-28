@@ -209,6 +209,8 @@ internal sealed partial class LivePage
         var description = Field(l["studio.live.description"], s => vm.DraftDescription = s);
         description.MaxLength = StudioLiveStream.MaxDescriptionChars;
         extras.Children.Add(description);
+        extras.Children.Add(Ui.Text(l["studio.tags.label"]));
+        extras.Children.Add(new TagField(l, vm.TagField));
         var start = new LiveStartField(l, () => vm.Now, true, "LiveDeviceStart", () => vm.DraftStart, v => vm.DraftStart = v);
         extras.Children.Add(start.Root);
         var startLine = Beside(extras);
@@ -303,7 +305,7 @@ internal sealed partial class LivePage
             notice.Show(vm.FailedAtStart ? null : trouble, wrong, follow: !onAir);
             goLine.Show(vm.FailedAtStart ? trouble : vm.MessageText(l, LiveSpot.Create), true, vm.FailedAtStart ? null : vm.Message(LiveSpot.Create));
             titleLine.Show(VideoTitleText.Problem(l, vm.DeviceTitle) == null ? vm.MessageText(l, LiveSpot.Title) : null, true, vm.Message(LiveSpot.Title));
-            if (vm.Message(LiveSpot.Start) != null) more.IsExpanded = true;
+            if (vm.Message(LiveSpot.Start) != null || vm.Message(LiveSpot.Tags) != null) more.IsExpanded = true;
             startLine.Show(vm.MessageText(l, LiveSpot.Start), true, vm.Message(LiveSpot.Start));
             Ui.Status(needs, vm.DeviceNeedsKey is { } need ? l[need] : null);
             settings.Visibility = Shown(vm.DeviceFailure?.Reason == LiveFailure.AccessDenied);

@@ -602,8 +602,7 @@ internal sealed class StudioGeneralPage
         card.Children.Add(Columns(
             Field(_l["studio.uploadDefaults.descriptionEn"], TextArea(draft.DescriptionEn, FlowDirection.LeftToRight, 90, t => draft.DescriptionEn = t, "TemplateDescriptionEn")),
             Field(_l["studio.uploadDefaults.descriptionAr"], TextArea(draft.DescriptionAr, FlowDirection.RightToLeft, 90, t => draft.DescriptionAr = t, "TemplateDescriptionAr"))));
-        card.Children.Add(Field(_l["studio.uploadDefaults.tags"], Entry(string.Join(", ", draft.Tags), t => draft.Tags = UploadTemplate.SplitTags(t), _l["studio.uploadDefaults.tagsPlaceholder"], id: "TemplateTags")));
-        card.Children.Add(Muted(_l["studio.uploadDefaults.tagsHint"]));
+        card.Children.Add(Field(_l["studio.tags.label"], new TagField(_l, _uploads.TagField)));
 
         var categories = new[] { (string?)null }.Concat(StudioCatalog.Categories).ToList();
         if (draft.Category is { } current && !categories.Contains(current)) categories.Add(current);

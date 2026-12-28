@@ -1,0 +1,355 @@
+using System.ComponentModel;
+using AlUmmahNow.App.I18n;
+using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Tags;
+using AlUmmahNow.Updates.Views;
+
+namespace AlUmmahNow.Studio.Linux;
+
+/// <summary>
+/// Every form's tag field: the tags as chips, the box the next one is typed in, and what is offered under it. The box is made
+/// once and kept, and a group is drawn again only when it changed, so typing and the keyboard's place are never lost.
+/// </summary>
+public sealed class TagField
+{
+    /// <summary>
+    /// Leaving the field adds what is typed a moment later: a new row of chips must not move the button being pressed from
+    /// under the pointer.
+    /// </summary>
+    private const uint CommitAfterLeaving = 300;
+
+    private readonly Localizer _l;
+    private readonly TagFieldViewModel _vm;
+    private readonly string _name;
+    private readonly Gtk.Entry _entry = Gtk.Entry.New();
+    private readonly ChipRows _tags = new();
+    private readonly Gtk.Label _problem = Ui.Label("");
+    private readonly Group _offers;
+    private readonly Group _fromVideo;
+    private readonly Group _suggestions;
+    private IReadOnlyList<string>? _drawn;
+    private uint _left;
+    private bool _shown;
+
+    public TagField(Localizer l, TagFieldViewModel vm, string? name = null)
+    {
+        _l = l;
+        _vm = vm;
+        _name = name ?? l["studio.tags.label"];
+        _entry.SetPlaceholderText(l["studio.tags.placeholder"]);
+        _entry.SetHexpand(true);
+        _problem.AddCssClass("error");
+        _problem.SetHalign(Gtk.Align.Fill);
+        _offers = new Group(l["studio.tags.offers"], l["studio.tags.addAll"], l["studio.tags.addAllOffers"], () => After(vm.AddAllOffers));
+        _fromVideo = new Group(l["studio.tags.fromVideo"], l["studio.tags.addAll"], l["studio.tags.addAllFromVideo"], () => After(vm.AddAllFromVideo));
+        _suggestions = new Group(l["studio.tags.suggestions"], null, null, null);
+        foreach (var part in new Gtk.Widget[] { _tags.Box, _entry, _problem, _offers.Box, _fromVideo.Box, _suggestions.Box }) Box.Append(part);
+
+        _entry.OnChanged += (_, _) =>
+        {
+            if (_entry.GetText() != _vm.Text) _vm.Type(_entry.GetText());
+        };
+        _entry.OnActivate += (_, _) => _vm.Commit();
+        var keys = Gtk.EventControllerKey.New();
+        // Before the entry's own keys: it takes Backspace even when it is empty
+        keys.SetPropagationPhase(Gtk.PropagationPhase.Capture);
+        var held = false;
+        keys.OnKeyPressed += (_, a) =>
+        {
+            if (a.Keyval != Gdk.Constants.KEY_BackSpace || _entry.GetText().Length > 0)
+            {
+                held = a.Keyval == Gdk.Constants.KEY_BackSpace;
+                return false;
+            }
+
+            // Held down to empty the box, it stops there
+            if (!held) _vm.RemoveLast();
+            held = true;
+            return true;
+        };
+        keys.OnKeyReleased += (_, _) => held = false;
+        _entry.AddController(keys);
+        var focus = Gtk.EventControllerFocus.New();
+        focus.OnEnter += (_, _) => Stay();
+        focus.OnLeave += (_, _) =>
+        {
+            Stay();
+            _left = GLib.Functions.TimeoutAdd(0, CommitAfterLeaving, () =>
+            {
+                _left = 0;
+                _vm.Commit();
+                return false;
+            });
+        };
+        Box.AddController(focus);
+        Box.OnMap += (_, _) =>
+        {
+            if (_shown) return;
+            _shown = true;
+            _vm.PropertyChanged += OnChanged;
+            _vm.Show();
+            Draw(quiet: true);
+        };
+        Box.OnUnmap += (_, _) =>
+        {
+            if (!_shown) return;
+            _shown = false;
+            Stay();
+            _vm.PropertyChanged -= OnChanged;
+            _vm.Hide();
+        };
+        Draw(quiet: true);
+    }
+
+    public Gtk.Box Box { get; } = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+
+    private void Stay()
+    {
+        if (_left != 0) GLib.Functions.SourceRemove(_left);
+        _left = 0;
+    }
+
+    private void OnChanged(object? sender, PropertyChangedEventArgs e) => Draw(quiet: false);
+
+    /// <summary>A pressed chip goes away: the keyboard goes back to the box.</summary>
+    private void After(Action act)
+    {
+        act();
+        _entry.GrabFocusWithoutSelecting();
+    }
+
+    private void Draw(bool quiet)
+    {
+        if (_entry.GetText() != _vm.Text)
+        {
+            // Not inside the entry's own change: it places the caret after that
+            GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_DEFAULT, () =>
+            {
+                if (_entry.GetText() == _vm.Text) return false;
+                _entry.SetText(_vm.Text);
+                _entry.SetPosition(-1);
+                return false;
+            });
+        }
+
+        var problem = _vm.ProblemKey is { } key ? _l[key] : null;
+        var isNewProblem = problem != null && problem != _problem.GetText();
+        Ui.Status(_problem, problem);
+        Ui.Say(_entry, problem == null ? _name : _name + ". " + problem);
+        var added = _vm.Tags.Except(_drawn ?? Array.Empty<string>()).ToList();
+        if (_drawn == null || !_vm.Tags.SequenceEqual(_drawn))
+        {
+            _drawn = _vm.Tags;
+            _tags.Fill(_drawn.Select(Tag));
+        }
+
+        _offers.Draw(_vm.Offers.Select(o => o.Counterpart).ToList(), null, () => _vm.Offers.Select(o => Offered(o.Counterpart, TagFieldText.OfferLanguage(_l, o),
+            TagFieldText.About(_l, o), TagFieldText.AddName(_l, o), () => _vm.Add(o), canDismiss: true)));
+        _fromVideo.Draw(_vm.FromVideo.Select(s => s.Tag + s.Source).ToList(), _vm.IsFinding ? _l["studio.tags.finding"] : null, () => _vm.FromVideo.Select(s => Offered(s.Tag, "",
+            TagFieldText.About(_l, s), TagFieldText.AddName(_l, s), () => _vm.Add(s), canDismiss: true)));
+        _suggestions.Draw(_vm.Suggestions.Select(s => s.Tag).ToList(), null, () => _vm.Suggestions.Select(s => Offered(s.Tag, "",
+            TagFieldText.About(_l, s), TagFieldText.AddName(_l, s), () => _vm.Add(s), canDismiss: false)));
+        if (quiet || Box.GetRoot() is not Gtk.Window window) return;
+        if (isNewProblem) Announcer.Say(window, problem!, important: true);
+        else if (added.Count > 0) Announcer.Say(window, TagFieldText.Added(_l, added));
+    }
+
+    /// <summary>A tag on the item, with its remove button at its own end.</summary>
+    private Gtk.Widget Tag(string tag)
+    {
+        var chip = Chip("tag-chip");
+        var name = Name(tag);
+        name.SetMarginStart(12);
+        name.SetTooltipText(tag);
+        chip.Append(name);
+        chip.Append(Close(TagFieldText.RemoveName(_l, tag), () => After(() => _vm.Remove(tag))));
+        Ui.SetTextDirection(chip, TagRules.IsRightToLeft(tag));
+        return chip;
+    }
+
+    /// <summary>A tag that can be added: a plus, the tag, and × where it can be dismissed.</summary>
+    private Gtk.Widget Offered(string tag, string language, string tip, string name, Action add, bool canDismiss)
+    {
+        var chip = Chip("tag-offer");
+        var words = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+        var plus = Gtk.Label.New("+");
+        plus.AddCssClass("tag-plus");
+        words.Append(plus);
+        words.Append(Name(tag));
+        if (language.Length > 0)
+        {
+            var named = Gtk.Label.New(language);
+            named.AddCssClass("dim-label");
+            words.Append(named);
+        }
+
+        var button = Gtk.Button.New();
+        button.SetChild(words);
+        button.AddCssClass("flat");
+        button.SetHexpand(true);
+        Ui.Named(button, tip);
+        Ui.Say(button, name);
+        button.OnClicked += (_, _) => After(add);
+        chip.Append(button);
+        if (canDismiss) chip.Append(Close(TagFieldText.DismissName(_l, tag), () => After(() => _vm.Dismiss(tag))));
+        Ui.SetTextDirection(chip, TagRules.IsRightToLeft(tag));
+        return chip;
+    }
+
+    private static Gtk.Box Chip(string css)
+    {
+        var chip = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        chip.AddCssClass(css);
+        return chip;
+    }
+
+    /// <summary>The tag, cut with "…" where the row ends.</summary>
+    private static Gtk.Label Name(string tag)
+    {
+        var name = Gtk.Label.New(tag);
+        name.SetEllipsize(Pango.EllipsizeMode.End);
+        name.SetSingleLineMode(true);
+        name.SetXalign(0);
+        return name;
+    }
+
+    private static Gtk.Button Close(string name, Action click)
+    {
+        var button = Gtk.Button.NewFromIconName("aun-window-close-symbolic");
+        button.AddCssClass("flat");
+        button.AddCssClass("circular");
+        button.SetValign(Gtk.Align.Center);
+        Ui.Named(button, name);
+        Ui.Say(button, name);
+        button.OnClicked += (_, _) => click();
+        return button;
+    }
+
+    /// <summary>Offered tags under one heading, with "Add all" for two or more. Nothing to offer: nothing is shown.</summary>
+    private sealed class Group
+    {
+        private readonly ChipRows _chips = new();
+        private readonly Gtk.Label _finding = Ui.Label("", dim: true);
+        private readonly Gtk.Button? _all;
+        private IReadOnlyList<string>? _drawn;
+
+        public Group(string title, string? all, string? allName, Action? addAll)
+        {
+            var head = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+            head.SetSizeRequest(-1, 30);
+            var label = Ui.Label(title, dim: true);
+            label.AddCssClass("caption-heading");
+            label.SetWrap(false);
+            head.Append(label);
+            if (all != null)
+            {
+                _all = Ui.QuietButton(all, addAll!);
+                _all.AddCssClass("tag-all");
+                _all.SetValign(Gtk.Align.Center);
+                Ui.Say(_all, allName!);
+                head.Append(_all);
+            }
+
+            _finding.AddCssClass("caption");
+            _finding.SetValign(Gtk.Align.Center);
+            head.Append(_finding);
+            Box.Append(head);
+            Box.Append(_chips.Box);
+        }
+
+        public Gtk.Box Box { get; } = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+
+        public void Draw(IReadOnlyList<string> keys, string? finding, Func<IEnumerable<Gtk.Widget>> chips)
+        {
+            if (_drawn == null || !keys.SequenceEqual(_drawn))
+            {
+                _drawn = keys;
+                _chips.Fill(chips());
+            }
+
+            Ui.Status(_finding, finding);
+            _all?.SetVisible(keys.Count > 1);
+            Box.SetVisible(keys.Count > 0 || finding != null);
+        }
+    }
+}
+
+/// <summary>
+/// Widgets in a row, and in the next one when they do not fit, each as wide as it needs and never wider than the row (a
+/// GtkFlowBox sets them in columns, so one long tag would spread every row).
+/// </summary>
+internal sealed class ChipRows
+{
+    private const int Spacing = 8;
+
+    public ChipRows()
+    {
+        Box.SetLayoutManager(Gtk.CustomLayout.New(_ => Gtk.SizeRequestMode.HeightForWidth, Measure, Allocate));
+        Box.SetVisible(false);
+    }
+
+    public Gtk.Box Box { get; } = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+
+    public void Fill(IEnumerable<Gtk.Widget> chips)
+    {
+        Ui.Clear(Box);
+        foreach (var chip in chips) Box.Append(chip);
+        Box.SetVisible(Box.GetFirstChild() != null);
+    }
+
+    private static IEnumerable<Gtk.Widget> Children(Gtk.Widget box)
+    {
+        for (var child = box.GetFirstChild(); child != null; child = child.GetNextSibling())
+            if (child.ShouldLayout()) yield return child;
+    }
+
+    private static void Measure(Gtk.Widget box, Gtk.Orientation orientation, int forSize, out int minimum, out int natural, out int minimumBaseline, out int naturalBaseline)
+    {
+        minimum = natural = 0;
+        minimumBaseline = naturalBaseline = -1;
+        if (orientation == Gtk.Orientation.Horizontal)
+        {
+            foreach (var child in Children(box))
+            {
+                child.Measure(Gtk.Orientation.Horizontal, -1, out var least, out var wanted, out _, out _);
+                minimum = Math.Max(minimum, least);
+                natural += (natural > 0 ? Spacing : 0) + wanted;
+            }
+
+            return;
+        }
+
+        minimum = natural = Place(box, forSize < 0 ? int.MaxValue : forSize, null);
+    }
+
+    private static void Allocate(Gtk.Widget box, int width, int height, int baseline) =>
+        Place(box, width, (child, x, y, w, h) =>
+        {
+            var at = new Gdk.Rectangle { X = box.GetDirection() == Gtk.TextDirection.Rtl ? width - x - w : x, Y = y, Width = w, Height = h };
+            child.SizeAllocate(at, -1);
+        });
+
+    /// <summary>The height the rows take.</summary>
+    private static int Place(Gtk.Widget box, int room, Action<Gtk.Widget, int, int, int, int>? place)
+    {
+        int x = 0, y = 0, row = 0;
+        foreach (var child in Children(box))
+        {
+            child.Measure(Gtk.Orientation.Horizontal, -1, out var least, out var wanted, out _, out _);
+            var width = Math.Max(least, Math.Min(wanted, room));
+            child.Measure(Gtk.Orientation.Vertical, width, out _, out var height, out _, out _);
+            if (x > 0 && x + width > room)
+            {
+                x = 0;
+                y += row + Spacing;
+                row = 0;
+            }
+
+            place?.Invoke(child, x, y, width, height);
+            x += width + Spacing;
+            row = Math.Max(row, height);
+        }
+
+        return y + row;
+    }
+}

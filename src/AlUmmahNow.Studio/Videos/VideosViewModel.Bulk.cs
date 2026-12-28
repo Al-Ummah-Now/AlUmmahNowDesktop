@@ -166,7 +166,7 @@ public sealed partial class VideosViewModel
     {
         if (Bulk is not { } bulk || _shell.ActiveChannel is not { } channel || _selected.Count == 0) return null;
         var name = new Dictionary<string, string> { ["en"] = channel.Name, ["ar"] = channel.Name };
-        return new BulkEditViewModel(bulk, channel.Id, SelectedVideos, uiLanguage, channelName: name);
+        return new BulkEditViewModel(bulk, channel.Id, SelectedVideos, uiLanguage, channelName: name, tags: TagsApi);
     }
 
     /// <summary>"Replace titles with suggestions" for the selection.</summary>

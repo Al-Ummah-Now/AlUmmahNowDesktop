@@ -1,3 +1,4 @@
+using AlUmmahNow.CoreBridge.Studio;
 using System.Text;
 using System.Text.Json;
 
@@ -36,7 +37,7 @@ internal sealed record YtDlpInfo(ImportMetadata Metadata, string? Chapters)
             TitleAr = title.Ar,
             DescriptionEn = description.En,
             DescriptionAr = description.Ar,
-            Tags = (info.Tags ?? []).Select(ImportMetadata.Text).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+            Tags = TagRules.Split(info.Tags ?? []),
             Language = language,
             // Not upload_date, unlike Tools: its admin import backdates a video, while an upload here can only be scheduled
             // ahead, so a date that always passed would only be noted as passed.

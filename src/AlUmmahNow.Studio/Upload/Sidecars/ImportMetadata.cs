@@ -1,3 +1,4 @@
+using AlUmmahNow.CoreBridge.Studio;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -93,10 +94,6 @@ public sealed record ImportMetadata
 
     internal static string? Text(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 
-    internal static IReadOnlyList<string> SplitTags(string? v) => string.IsNullOrWhiteSpace(v)
-        ? Array.Empty<string>()
-        : v.Split(new[] { ',', '،', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-
     internal static string? Visible(string? v)
     {
         var t = Text(v)?.ToLowerInvariant();
@@ -179,10 +176,10 @@ public static class MetadataJson
             foreach (var p in root.EnumerateObject())
             {
                 if (!string.Equals(p.Name, "tags", StringComparison.OrdinalIgnoreCase)) continue;
-                if (p.Value.ValueKind == JsonValueKind.String) return ImportMetadata.SplitTags(p.Value.GetString());
+                if (p.Value.ValueKind == JsonValueKind.String) return TagRules.Split(p.Value.GetString());
                 if (p.Value.ValueKind == JsonValueKind.Array)
                 {
-                    return p.Value.EnumerateArray().Where(t => t.ValueKind == JsonValueKind.String).Select(t => t.GetString()!.Trim()).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                    return TagRules.Split(p.Value.EnumerateArray().Where(t => t.ValueKind == JsonValueKind.String).Select(t => t.GetString()));
                 }
             }
             return Array.Empty<string>();
@@ -264,7 +261,7 @@ public sealed class MetadataCsv
                 TitleAr = titles.Ar,
                 DescriptionEn = descriptions.En,
                 DescriptionAr = descriptions.Ar,
-                Tags = ImportMetadata.SplitTags(Cell(tags)),
+                Tags = TagRules.Split(Cell(tags)),
                 Category = Cell(category),
                 Visibility = ImportMetadata.Visible(Cell(visibility)),
                 PublishAt = ImportMetadata.Date(Cell(publish)),

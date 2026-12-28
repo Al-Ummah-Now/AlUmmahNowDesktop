@@ -154,7 +154,7 @@ internal sealed class VideoEditPage
         nameof(VideoEditViewModel.SuggestionReady), nameof(VideoEditViewModel.SuggestionPair), nameof(VideoEditViewModel.SuggestionHidden),
         nameof(VideoEditViewModel.SuggestionBusy), nameof(VideoEditViewModel.SuggestionNote), nameof(VideoEditViewModel.ShowSuggestion),
         nameof(VideoEditViewModel.ThumbnailUrl), nameof(VideoEditViewModel.CustomThumbnail), nameof(VideoEditViewModel.ThumbnailUploading),
-        nameof(VideoEditViewModel.ThumbnailErrorKey), nameof(VideoEditViewModel.Tags), nameof(VideoEditViewModel.Category),
+        nameof(VideoEditViewModel.ThumbnailErrorKey), nameof(VideoEditViewModel.Category),
         nameof(VideoEditViewModel.CategoryAiApplied), nameof(VideoEditViewModel.CategorySuggestion), nameof(VideoEditViewModel.Playlists),
         nameof(VideoEditViewModel.PlaylistBusy), nameof(VideoEditViewModel.PlaylistNote), nameof(VideoEditViewModel.PlaylistsLoaded),
         nameof(VideoEditViewModel.Visibility), nameof(VideoEditViewModel.PremiereAt), nameof(VideoEditViewModel.CommentSettings),
@@ -621,74 +621,12 @@ internal sealed class VideoEditPage
 
     // ---- Tags ----------------------------------------------------------------------------------------------------------
 
-    /// <summary>
-    /// The tag field is made once and kept: a redraw (a suggestion arriving, a save) only redraws the chips, so the field
-    /// never loses its focus or what is being typed.
-    /// </summary>
     private StackPanel TagsSection()
     {
         var box = new StackPanel { Spacing = 8 };
-        box.Children.Add(Title(_l["studio.edit.tags.label"]));
-        var row = new Grid { ColumnSpacing = 8 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var tagBox = new AutoSuggestBox { PlaceholderText = _l["studio.edit.tags.enter"] };
-        AutomationProperties.SetName(tagBox, _l["studio.edit.tags.enter"]);
-        tagBox.TextChanged += (s, e) =>
-        {
-            if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) s.ItemsSource = _vm.TagSuggestions(s.Text);
-        };
-        tagBox.SuggestionChosen += (s, e) =>
-        {
-            if (e.SelectedItem is string tag)
-            {
-                _vm.AddTag(tag);
-                s.Text = "";
-            }
-        };
-        tagBox.QuerySubmitted += (s, e) =>
-        {
-            if (e.ChosenSuggestion != null) return;
-            _vm.AddTag(e.QueryText);
-            s.Text = "";
-        };
-        var add = Ui.Button(_l["studio.edit.tags.add"], () =>
-        {
-            _vm.AddTag(tagBox.Text);
-            tagBox.Text = "";
-        });
-        Grid.SetColumn(add, 1);
-        row.Children.Add(tagBox);
-        row.Children.Add(add);
-        box.Children.Add(row);
-        box.Children.Add(Main(TagChips));
+        box.Children.Add(Title(_l["studio.tags.label"]));
+        box.Children.Add(new TagField(_l, _vm.TagField));
         return box;
-    }
-
-    private void TagChips(StackPanel box)
-    {
-        if (_vm.Tags.Count == 0) return;
-        var chips = Wrap();
-        foreach (var tag in _vm.Tags)
-        {
-            var chip = Ui.Row(4);
-            chip.Children.Add(new TextBlock { Text = tag, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) });
-            var remove = new Button { Content = new FontIcon { Glyph = "", FontSize = 10 }, Padding = new Thickness(6), Background = LanternGlass.Res("StudioCardBrush") };
-            AutomationProperties.SetName(remove, _l["studio.edit.tags.remove"] + " " + tag);
-            remove.Click += (_, _) => _vm.RemoveTag(tag);
-            chip.Children.Add(remove);
-            chips.Children.Add(new Border
-            {
-                Child = chip,
-                CornerRadius = new CornerRadius(14),
-                BorderThickness = new Thickness(1),
-                BorderBrush = LanternGlass.Res("StudioEdgeBrush"),
-                Background = LanternGlass.Res("StudioCardBrush"),
-                Margin = new Thickness(0, 0, 6, 6),
-            });
-        }
-
-        box.Children.Add(chips);
     }
 
     // ---- Category ------------------------------------------------------------------------------------------------------

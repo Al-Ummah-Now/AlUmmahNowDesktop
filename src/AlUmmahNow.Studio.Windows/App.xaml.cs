@@ -313,6 +313,7 @@ public sealed partial class App : Application
             Frames = new MediaFrameGrabber(),
             TemplatesApi = channelSettingsApi,
             FormApi = editServices.Edit as IUploadFormApi,
+            TagsApi = editServices.Edit as ITagsApi,
             // Whether a file was uploaded before: the resume endpoint, as the web asks it
             UploadCheck = youtubeUploads,
             DubUpload = youtubeUploads as IDubUploadApi,
@@ -552,7 +553,7 @@ public sealed partial class App : Application
             () => PickFileAsync(new[] { ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mp3", ".m4a", ".wav" }),
             asset => PickSaveAsAsync(Path.GetFileNameWithoutExtension(asset.FileName), localizer["studio.assets.kind." + asset.Kind.ToString().ToLowerInvariant()],
                 asset.Extension.Length > 0 ? asset.Extension : ".bin"));
-        var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+        var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null) { TagsApi = editServices.Edit as ITagsApi };
         liveVm.Files = new PremiereUploads(shell, uploadsVm, liveApi, api, Path.Combine(dataRoot, demo ? "demo" : "studio"), demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         liveVm.FindVideos = async (channelId, text) =>
             (await api.ListVideosAsync(new StudioVideoQuery { ChannelId = channelId, Text = text, Visibility = StudioVisibilityFilter.Private, Limit = 30 })).Items;
@@ -637,7 +638,7 @@ public sealed partial class App : Application
         window.UseChannelActions(channelActions);
         brand.UseChannelActions(channelActions, () => window.Window.Content?.XamlRoot, environment.ShortLinkHost, url => new ShellBrowserLauncher().Open(new Uri(url)));
         // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, Customization, Social, Site, desktop tools, General, Permissions, Brand, Settings.
-        var uploadDefaultsVm = new UploadDefaultsViewModel(shell, channelSettingsApi);
+        var uploadDefaultsVm = new UploadDefaultsViewModel(shell, channelSettingsApi) { TagsApi = editServices.Edit as ITagsApi };
         var generalVm = new GeneralViewModel(shell, channelSettingsApi, uploadDefaultsVm);
         var teamVm = new TeamViewModel(shell, channelSettingsApi);
         var general = new StudioGeneralPage(localizer, generalVm, () => window.Window.Content?.XamlRoot, () => window.ShowPage(StudioPages.Permissions));

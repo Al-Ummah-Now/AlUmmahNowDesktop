@@ -87,5 +87,5 @@ public sealed class UploadPlannerTests
 
     [Fact]
     public void ParsesLatinAndArabicCommaTags() =>
-        Assert.Equal(new[] { "فقه", "seerah", "X" }, UploadPlanner.ParseTags("فقه، #seerah, , X,x"));
+        Assert.Equal(new[] { "فقه", "seerah", "X" }, TagRules.Split("فقه، #seerah, , X,x"));
 }

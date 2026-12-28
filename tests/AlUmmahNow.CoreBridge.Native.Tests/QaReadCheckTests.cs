@@ -163,6 +163,18 @@ public sealed partial class QaReadCheckTests
         if (assets?.FirstOrDefault() is { } asset) await Read("StudioServicesClient.AssetDataAsync", () => services.AssetDataAsync(asset.Id, channel));
         else LeaveOut("StudioServicesClient.AssetDataAsync");
         await Read("StudioServicesClient.ChannelDefaultAllowDownloadsAsync", () => services.ChannelDefaultAllowDownloadsAsync(channel));
+        await List("StudioServicesClient.TagSuggestionsAsync", async () =>
+        {
+            try
+            {
+                return await services.TagSuggestionsAsync(channel, "", 20);
+            }
+            catch (StudioApiException ex) when (ex.Status == 404)
+            {
+                // A server without them: the tag field has no suggestions
+                return Array.Empty<TagSuggestion>();
+            }
+        });
         await Read("StudioServicesClient.QuranPassageAsync", () => services.QuranPassageAsync("1:1-7"));
         await Read("StudioSocialClient.OverviewAsync", () => new StudioSocialClient(http).OverviewAsync(channel));
         var import = await Read("YoutubeImportClient.StatusAsync", () => new YoutubeImportClient(http).StatusAsync(channel));

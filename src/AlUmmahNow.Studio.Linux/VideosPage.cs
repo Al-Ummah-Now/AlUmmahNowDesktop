@@ -1293,7 +1293,7 @@ public sealed class VideosPage
     /// <param name="typed">CI: a title typed into the open dialog.</param>
     private async Task QuickEditAsync(StudioVideo v, string? typed = null)
     {
-        var edit = new VideoEdit(v);
+        var edit = _vm.CreateQuickEdit(v);
         var form = Ui.Form();
         var title = Gtk.Entry.New();
         title.SetText(edit.Title);
@@ -1320,9 +1320,7 @@ public sealed class VideosPage
         var visibility = Gtk.DropDown.NewFromStrings(new[] { _l["studio.upload.visibility.private"], _l["studio.upload.visibility.public"] });
         visibility.SetSelected(edit.IsPublic ? 1u : 0u);
         Ui.FormRow(form, _l["studio.upload.visibility"], visibility);
-        var tags = Gtk.Entry.New();
-        tags.SetText(edit.Tags);
-        Ui.FormRow(form, _l["studio.upload.tags"], tags);
+        Ui.FormRow(form, _l["studio.tags.label"], new TagField(_l, edit.TagField).Box, top: true);
 
         // Over the cap the dialog says so as it is typed, and can't be saved: nothing typed is lost
         if (!await Ask(_l["studio.videos.editTitle"], form, _l["studio.videos.save"], dialog =>
@@ -1331,8 +1329,14 @@ public sealed class VideosPage
                 {
                     edit.Title = title.GetText();
                     Ui.Status(titleProblem, edit.TitleIsTooLong ? VideoTitleText.TooLong(_l) : null);
-                    dialog.SetResponseEnabled("ok", !edit.TitleIsTooLong);
+                    dialog.SetResponseEnabled("ok", edit.CanSave);
                 };
+                description.GetBuffer().OnChanged += (written, _) =>
+                {
+                    written.GetBounds(out var from, out var to);
+                    edit.Description = written.GetText(from, to, false);
+                };
+                edit.TagField.Edited += (_, _) => dialog.SetResponseEnabled("ok", edit.CanSave);
                 if (typed != null) title.SetText(typed);
             })) return;
         edit.Title = title.GetText();
@@ -1342,7 +1346,6 @@ public sealed class VideosPage
         edit.Category = categories[(int)category.GetSelected()];
         edit.Language = languages[(int)language.GetSelected()];
         edit.IsPublic = visibility.GetSelected() == 1;
-        edit.Tags = tags.GetText();
         if (edit.Problem is { } p)
         {
             _toasts.AddToast(Adw.Toast.New(VideoTitleText.Show(_l, p)));

@@ -107,7 +107,7 @@ public sealed partial class UploadsViewModel
             ChannelId = channelId,
             IsPublic = visibility == "public",
             Visibility = visibility,
-            Tags = video.Tags.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).ToList(),
+            Tags = TagRules.Clean(video.Tags).ToList(),
             Category = string.IsNullOrWhiteSpace(video.Category) ? null : video.Category,
             ReuploadVideoId = video.Id,
         };

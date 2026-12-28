@@ -3,6 +3,7 @@ using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
+using AlUmmahNow.Studio.Tags;
 using AlUmmahNow.Studio.Videos;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -81,7 +82,13 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         _api = api;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         Chat = new StudioLiveChatViewModel(shell, api, _now);
-        _shell.ChannelChanged += (_, _) => OnShellScopeChanged();
+        TagField = new TagFieldViewModel(null, () => _shell.ActiveChannel?.Id);
+        TagField.Edited += (_, _) => Forget(LiveSpot.Tags);
+        _shell.ChannelChanged += (_, _) =>
+        {
+            OnShellScopeChanged();
+            TagField.ChannelChanged();
+        };
         _shell.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(StudioShellViewModel.Features)) OnFeaturesChanged();
@@ -1022,6 +1029,12 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             return;
         }
 
+        if (!TagField.Commit())
+        {
+            Tell(LiveSpot.Tags, TagField.ProblemKey!);
+            return;
+        }
+
         var scopeKey = CurrentScopeKey;
         var createGen = Interlocked.Increment(ref _createGeneration);
         IsCreating = true;
@@ -1033,6 +1046,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
                 Title = title,
                 Description = (DraftDescription ?? "").Trim(),
                 IsPrivate = DraftIsPrivate,
+                Tags = TagField.Tags,
                 ScheduledStartTime = start,
                 EventType = eventType,
                 Chat = chat,
