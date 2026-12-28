@@ -38,6 +38,7 @@
   "viewer.subscriptions.loading": "جارٍ تحميل قنواتك",
   "viewer.subscriptions.unsubscribeFrom": "مشترك في {0}. إلغاء الاشتراك",
   "viewer.subscriptions.unsubscribe": "إلغاء الاشتراك",
+  "viewer.subscriptions.keep": "إبقاء الاشتراك",
   "viewer.subscriptions.unsubscribeTitle": "إلغاء الاشتراك في {0}؟",
   "viewer.subscriptions.unsubscribeMessage": "لن تظهر المرئيات الجديدة لهذه القناة في اشتراكاتك بعد الآن.",
   "viewer.subscriptions.unsubscribeFailed": "تعذر إلغاء الاشتراك. يرجى المحاولة مرة أخرى.",

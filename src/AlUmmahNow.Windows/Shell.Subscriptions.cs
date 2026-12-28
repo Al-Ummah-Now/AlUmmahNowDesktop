@@ -253,7 +253,7 @@ public sealed partial class Shell
         var count = MutedText("");
         page.Children.Add(count);
 
-        var tools = new Grid { ColumnSpacing = 12 };
+        var tools = new Grid();
         tools.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         tools.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         tools.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -267,6 +267,7 @@ public sealed partial class Shell
         tools.Children.Add(search);
         var clear = IconButton("viewer.subscriptions.clearSearch", "\uE711");
         clear.MinWidth = clear.MinHeight = ControlHeight;
+        clear.Margin = new Thickness(4, 0, 0, 0);
         clear.Click += (_, _) =>
         {
             search.Text = "";
@@ -284,6 +285,7 @@ public sealed partial class Shell
             ToolTipService.SetToolTip(button, _localizer[key]);
         }
 
+        views.Margin = new Thickness(12, 0, 0, 0);
         Grid.SetColumn(views, 2);
         tools.Children.Add(views);
         page.Children.Add(tools);
@@ -683,7 +685,7 @@ public sealed partial class Shell
             Title = _localizer.Format("viewer.subscriptions.unsubscribeTitle", Localizer.Isolate(channel.DisplayName(_localizer.Language))),
             Content = new TextBlock { Text = _localizer["viewer.subscriptions.unsubscribeMessage"], TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = _localizer["viewer.subscriptions.unsubscribe"],
-            CloseButtonText = _localizer["common.cancel"],
+            CloseButtonText = _localizer["viewer.subscriptions.keep"],
             DefaultButton = ContentDialogButton.Close,
         };
         if (await DialogAvailability.ShowAsync(dialog, root) == ContentDialogResult.Primary) await vm.UnsubscribeAsync(channel);
