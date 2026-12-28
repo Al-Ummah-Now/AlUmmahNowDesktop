@@ -31,9 +31,17 @@ namespace AlUmmahNow.App.ViewModels
             _localizer = localizer;
             _site = site;
             _browser = browser;
+            var changes = new SubscriptionChanges();
+            CardActions = client is IViewerCardActions actions ? new ToldCardActions(actions, changes) : null;
+            Subscriptions = client is IViewerSubscriptionsClient subscriptions
+                ? new ViewerSubscriptionsViewModel(subscriptions, changes, navigator, localizer, settings, store) : null;
         }
 
-        public IViewerCardActions? CardActions => _client as IViewerCardActions;
+        /// <summary>Subscribe, like and comment; the lists of channels follow every subscribe made with it.</summary>
+        public IViewerCardActions? CardActions { get; }
+
+        /// <summary>The channels the person is subscribed to; null when the client has none.</summary>
+        public ViewerSubscriptionsViewModel? Subscriptions { get; }
 
         public IViewerCollectionsClient? Collections => _client as IViewerCollectionsClient;
 

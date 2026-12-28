@@ -186,6 +186,7 @@ public sealed partial class MainWindow
     private void Build()
     {
         ResetSearchView();
+        _search?.Subscriptions?.Use(_auth.Subject);
         var direction = _localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
         Gtk.Widget.SetDefaultDirection(direction);
         _window.SetDirection(direction);
@@ -244,6 +245,9 @@ public sealed partial class MainWindow
             case Route.Subscriptions when _auth.IsSignedIn && _search?.Browse != null && _browseNavigation != null:
             case Route.Events when _browseNavigation?.HasEvents == true:
                 content = BuildBrowsePage(_navigator.Current);
+                break;
+            case Route.AllSubscriptions allRoute when _auth.IsSignedIn && _search?.Subscriptions is { } subscriptions:
+                content = BuildAllSubscriptions(subscriptions, subscriptions.PageOf(allRoute));
                 break;
             case Route.Explore exploreRoute when _search?.Explore != null:
                 content = BuildExplore(exploreRoute);

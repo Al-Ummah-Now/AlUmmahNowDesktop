@@ -22,6 +22,9 @@ namespace AlUmmahNow.App.Services
         /// <summary>Viewer: Arabic subtitles in the font that adds vowel marks. Off until the person chooses it.</summary>
         public bool CaptionVowelMarks { get; set; }
 
+        /// <summary>Viewer: All subscriptions as a list instead of a grid.</summary>
+        public bool SubscriptionsAsList { get; set; }
+
         /// <summary>The camera and microphone the person last chose for going live (Studio).</summary>
         public string? LiveCamera { get; set; }
         public string? LiveMicrophone { get; set; }

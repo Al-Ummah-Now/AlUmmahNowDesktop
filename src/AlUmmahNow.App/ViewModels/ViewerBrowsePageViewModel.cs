@@ -141,7 +141,13 @@ namespace AlUmmahNow.App.ViewModels
                     ViewerSearchPage result;
                     if (_route is Route.Channel channel)
                     {
-                        Channel ??= await browse.ChannelAsync(channel.Id, _token);
+                        if (Channel == null)
+                        {
+                            Channel = await browse.ChannelAsync(channel.Id, _token);
+                            if (!_token.IsCancellationRequested && _search.Subscriptions is { } subscriptions && Channel.Channel.Id is { } visited)
+                                _ = subscriptions.VisitedAsync(visited);
+                        }
+
                         var requested = channel.Section ?? Channel.DefaultTab;
                         if (Live != null && !_follows)
                         {
@@ -218,10 +224,19 @@ namespace AlUmmahNow.App.ViewModels
             }
         }
 
+        /// <summary>The words for a page without anything: on Subscriptions what is known about the channels, null while it is not.</summary>
+        public string? EmptyKey => _route is Route.Subscriptions && _search.Subscriptions is { } subscriptions ? subscriptions.EmptyFeedKey : "viewer.nav.empty";
+
         /// <summary>Everything again, in place: what is shown stays until the answer is there.</summary>
         public async Task RefreshAsync()
         {
             if (Loading || _token.IsCancellationRequested) return;
+            if (_route is Route.Subscriptions && !Failed)
+            {
+                await Task.WhenAll(_search.Subscriptions?.Row.LoadAsync() ?? Task.CompletedTask, ReloadFeedAsync());
+                return;
+            }
+
             if (Failed || Channel == null)
             {
                 await LoadAsync();
@@ -229,6 +244,23 @@ namespace AlUmmahNow.App.ViewModels
             }
 
             await Task.WhenAll(Live?.LoadAsync() ?? Task.CompletedTask, ReloadHomeAsync());
+        }
+
+        private async Task ReloadFeedAsync()
+        {
+            try
+            {
+                var page = await _search.Browse!.SubscriptionsAsync(null, _token);
+                if (_token.IsCancellationRequested || Loading) return;
+                Rows.Clear();
+                Rows.AddRange(page.Items.Select(Row));
+                _cursor = string.IsNullOrEmpty(page.NextCursor) ? null : page.NextCursor;
+                Changed?.Invoke();
+            }
+            catch (Exception e) when (e is CatalogException or AuthRequiredException or OperationCanceledException)
+            {
+                // What is shown stays, as after a failed refresh
+            }
         }
 
         private async Task FollowLiveAsync(ChannelLiveViewModel live)

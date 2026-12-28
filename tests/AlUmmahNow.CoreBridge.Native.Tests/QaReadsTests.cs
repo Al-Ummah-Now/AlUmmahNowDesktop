@@ -35,7 +35,9 @@ public sealed class QaReadsTests
         (Writes, "HttpLiveClient", "BeatAsync SetReminderAsync"),
         (Writes, "HttpNotificationsClient", "MarkAllReadAsync MarkReadAsync MarkSeenAsync UpdateQuietHoursAsync"),
         (Writes, "HttpVideosProfileClient", "CreateAsync"),
-        (Writes, "HttpViewerSearchClient", "PostCommentAsync RecordProgressAsync SetLikedAsync SetSubscribedAsync ToggleSubscriptionAsync"),
+        (Writes, "HttpViewerSearchClient",
+            "MarkVisitedAsync PostCommentAsync RecordProgressAsync ResubscribeAsync SetLikedAsync SetSubscribedAsync "
+            + "ToggleSubscriptionAsync UnsubscribeAsync"),
         (Writes, "ImportUploadClient",
             "CompleteAsync CompleteDubAsync CreateAsync CreateDubAsync InitiateAsync PatchAsync ReportFailedAsync ResumeAsync "
             + "RetryDubAsync WriteDubAsync"),

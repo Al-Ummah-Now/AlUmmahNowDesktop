@@ -63,6 +63,13 @@ public sealed partial class MainWindow
             return scroll;
         }
 
+        if (_search?.Subscriptions is { } subscriptions)
+        {
+            var channels = SearchButton(_localizer["viewer.subscriptions.all"], subscriptions.OpenAll);
+            channels.SetHalign(Gtk.Align.Start);
+            column.Append(channels);
+        }
+
         if (_library.IsLoading)
         {
             var loading = Gtk.Label.New(_localizer["duplicates.loading"]);

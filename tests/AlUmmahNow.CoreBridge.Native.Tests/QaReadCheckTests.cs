@@ -300,6 +300,8 @@ public sealed partial class QaReadCheckTests
         foreach (var type in new[] { "video", "channel", "playlist" })
             await List("HttpViewerSearchClient.SearchAsync", async () => (await viewer.SearchAsync(new ViewerSearchQuery(Probe, type), default)).Items, seeded: type == "video");
         await List("HttpViewerSearchClient.SubscriptionsAsync", async () => (await viewer.SubscriptionsAsync(null, default)).Items, seeded: true);
+        await List("HttpViewerSearchClient.SubscribedRowAsync", async () => (await viewer.SubscribedRowAsync(1, default)).Channels, seeded: true);
+        await List("HttpViewerSearchClient.SubscribedChannelsAsync", async () => (await viewer.SubscribedChannelsAsync(new SubscribedChannelsQuery(), 1, default)).Channels, seeded: true);
         await List("HttpViewerSearchClient.ShortsAsync", async () => (await viewer.ShortsAsync(null, default)).Items);
         foreach (var collection in Enum.GetValues<ViewerCollection>())
             await List("HttpViewerSearchClient.CollectionAsync", async () => (await viewer.CollectionAsync(collection, null, default)).Items, seeded: collection == ViewerCollection.Liked);

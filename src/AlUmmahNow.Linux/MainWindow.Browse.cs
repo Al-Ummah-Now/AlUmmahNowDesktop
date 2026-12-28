@@ -75,7 +75,11 @@ public sealed partial class MainWindow
     public ViewerBrowsePageViewModel? BrowsePage => _searchView is { IsCancellationRequested: false } ? _browsePage : null;
 
     /// <summary>The person is back at the window: what is live may be other than when they left.</summary>
-    private void Returned() => _ = BrowsePage?.Live?.ReturnAsync();
+    private void Returned()
+    {
+        _ = BrowsePage?.Live?.ReturnAsync();
+        if (_navigator.Current is Route.Subscriptions && _auth.IsSignedIn) _ = _search?.Subscriptions?.Row.RefreshIfStaleAsync();
+    }
 
     private void AddLiveCards(Gtk.Box parent, string title, IReadOnlyList<LiveCardViewModel> cards)
     {
@@ -122,8 +126,16 @@ public sealed partial class MainWindow
         page.Append(live);
         var rows = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         page.Append(rows);
+        if (route is Route.Subscriptions && _search!.Subscriptions is { } subscriptions)
+        {
+            page.InsertChildAfter(BuildChannelsRow(subscriptions, token), description);
+            // Whether there is not one subscription is known from the channels, and may come after the videos
+            WhileOpen(token, Show, handler => subscriptions.Row.Changed += handler, handler => subscriptions.Row.Changed -= handler);
+        }
+
         vm.LiveChanged += ShowLive;
-        vm.Changed += () =>
+        vm.Changed += Show;
+        void Show()
         {
             heading.SetText(vm.Heading);
             if (!cover.GetVisible() && vm.Channel?.CoverUrl is { Length: > 0 } image)
@@ -162,15 +174,18 @@ public sealed partial class MainWindow
             AddViewerGrid(rows, cards);
             if (vm.Loading || vm.Failed || (vm.Rows.Count == 0 && vm.Section != "live"))
                 rows.Append(ExploreHeading(_localizer[vm.Loading ? "viewer.explore.loading" :
-                    vm.Failed ? "viewer.explore.error" : "viewer.nav.empty"]));
+                    vm.Failed ? "viewer.explore.error" : vm.EmptyKey ?? "viewer.explore.loading"]));
             if (vm.Failed || vm.HasMore && !vm.Loading)
                 rows.Append(SearchButton(_localizer[vm.Failed ? "viewer.search.retry" : "viewer.search.more"], () => _ = vm.LoadAsync()));
-        };
+            if (!vm.Loading && !vm.Failed && vm.Rows.Count == 0 && route is Route.Subscriptions && _search!.Subscriptions is { Row.HasNone: true } none)
+                rows.Append(FindChannelsButton(none));
+        }
+
         _page.After(() => _ = vm.LoadAsync());
         var scroll = Gtk.ScrolledWindow.New();
         scroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         scroll.SetChild(page);
-        if (route is Route.Channel)
+        if (route is Route.Channel or Route.Subscriptions)
         {
             var keys = Gtk.EventControllerKey.New();
             keys.SetPropagationPhase(Gtk.PropagationPhase.Capture);

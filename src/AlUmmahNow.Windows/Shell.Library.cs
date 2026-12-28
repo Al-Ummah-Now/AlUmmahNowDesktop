@@ -59,6 +59,9 @@ public sealed partial class Shell
             return new ScrollViewer { Content = column };
         }
 
+        if (_search?.Subscriptions is { } subscriptions)
+            column.Children.Add(SearchButton(_localizer["viewer.subscriptions.all"], subscriptions.OpenAll));
+
         if (_library.IsLoading)
         {
             column.Children.Add(new TextBlock
