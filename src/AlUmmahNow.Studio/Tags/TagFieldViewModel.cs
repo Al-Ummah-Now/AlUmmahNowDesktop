@@ -26,6 +26,9 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
     /// <summary>Suggestions shown at once.</summary>
     public const int MaxShown = 8;
 
+    /// <summary>The tags of the video at once; the next follow as these are added or dismissed, as on the website.</summary>
+    public const int MaxFromVideo = 10;
+
     private const int AskedFor = 20;
 
     private ITagsApi? _api;
@@ -110,7 +113,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>"From this video": found in its title, description, captions and their translations, best first.</summary>
-    public IReadOnlyList<TagSuggestion> FromVideo => IsFull ? Array.Empty<TagSuggestion>() : Offered(_ofVideo, s => s.Tag);
+    public IReadOnlyList<TagSuggestion> FromVideo => IsFull ? Array.Empty<TagSuggestion>() : Offered(_ofVideo, s => s.Tag).Take(MaxFromVideo).ToList();
 
     /// <summary>More tags of this video are being looked for.</summary>
     public bool IsFinding => _finding && !IsFull;
@@ -118,7 +121,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
     /// <summary>The other language's word for the tags just added, where this video does not have it already.</summary>
     public IReadOnlyList<TagCounterpart> Offers => IsFull
         ? Array.Empty<TagCounterpart>()
-        : Offered(_counterparts, c => c.Counterpart).Where(c => TagRules.Has(_tags, c.Tag) && !TagRules.Has(_ofVideo.Select(s => s.Tag), c.Counterpart)).ToList();
+        : Offered(_counterparts, c => c.Counterpart).Where(c => TagRules.Has(_tags, c.Tag) && !TagRules.Has(FromVideo.Select(s => s.Tag), c.Counterpart)).ToList();
 
     private bool IsFull => _tags.Count >= TagRules.MaxCount;
 
@@ -295,7 +298,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
     /// <summary>One tap on the other language's word. Its own counterpart is on the item already, so none is asked for.</summary>
     public void Add(TagCounterpart offer) => AddRoom(new[] { offer.Counterpart }, ask: false);
 
-    /// <summary>Every tag found in this video, up to the limit.</summary>
+    /// <summary>Every tag of this video that is shown, up to the limit.</summary>
     public void AddAllFromVideo() => AddRoom(FromVideo.Select(s => s.Tag), ask: true);
 
     /// <summary>Every word offered in the other language, up to the limit.</summary>
