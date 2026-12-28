@@ -89,9 +89,14 @@ internal sealed partial class TagField : StackPanel
     private void OnChanged(object? sender, PropertyChangedEventArgs e) => Draw(quiet: false);
 
     /// <summary>The box takes one line and would drop what is after a line break, so the clipboard is read here.</summary>
-    private async void OnPaste(object sender, TextControlPasteEventArgs e)
+    private void OnPaste(object sender, TextControlPasteEventArgs e)
     {
         e.Handled = true;
+        Ui.Observe(PasteAsync(), "paste tags");
+    }
+
+    private async Task PasteAsync()
+    {
         try
         {
             var content = Clipboard.GetContent();
