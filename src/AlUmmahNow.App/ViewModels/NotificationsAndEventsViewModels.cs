@@ -61,6 +61,7 @@ namespace AlUmmahNow.App.ViewModels
             var video = Param("videoTitle");
             var stream = Param("streamTitle");
             var channel = Param("channelName");
+            if (string.IsNullOrEmpty(channel) && isAr) channel = Param("channel_ar");
             if (string.IsNullOrEmpty(channel)) channel = Param("channel");
             var tier = isAr ? Param("tier_ar") : Param("tier_en");
             if (string.IsNullOrEmpty(tier)) tier = Param("tier");
@@ -79,6 +80,12 @@ namespace AlUmmahNow.App.ViewModels
                     return _localizer.Format("notifications.msg.commentReply", Param("actorName"));
                 case "newComment" when !string.IsNullOrEmpty(video):
                     return _localizer.Format("notifications.msg.newComment", video);
+                case "videoCommentHeld" when !string.IsNullOrEmpty(video):
+                    return _localizer.Format("notifications.msg.videoCommentHeld", video);
+                case "postCommentHeld" when !string.IsNullOrEmpty(channel):
+                    return _localizer.Format("notifications.msg.postCommentHeld", channel);
+                case "commentEditHeld" when !string.IsNullOrEmpty(channel):
+                    return _localizer.Format("notifications.msg.commentEditHeld", channel);
                 case "newSubscriber" when !string.IsNullOrEmpty(channel):
                     return _localizer.Format("notifications.msg.newSubscriber", channel);
                 case "uploadReady" when !string.IsNullOrEmpty(video):

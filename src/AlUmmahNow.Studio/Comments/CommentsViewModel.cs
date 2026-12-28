@@ -25,6 +25,7 @@ public sealed partial class CommentsViewModel : ObservableObject
     private int _loadGeneration;
     private CancellationTokenSource? _searchPause;
     private string _query = "";
+    private readonly HashSet<string> _changed = new(StringComparer.Ordinal);
 
     [ObservableProperty] private StudioCommentTab _tab = StudioCommentTab.Inbox;
     [ObservableProperty] private string _search = "";
@@ -104,6 +105,12 @@ public sealed partial class CommentsViewModel : ObservableObject
 
     /// <summary>The row's footer buttons and More menu, as on the web.</summary>
     public bool CanApprove(StudioComment c) => Tab == StudioCommentTab.Held && !c.HeldByModeration;
+
+    /// <summary>Only the new text of a public comment waits: it can be refused and the comment stays up.</summary>
+    public bool CanKeepText(StudioComment c) => CanApprove(c) && c.PublicText != null;
+
+    /// <summary>Its writer changed it while the creator was deciding: the new text is shown, to decide on again.</summary>
+    public bool HasChanged(StudioComment c) => _changed.Contains(c.Id);
     public bool CanRemove(StudioComment c) => Tab != StudioCommentTab.Removed && !c.HeldByModeration;
     public bool CanRestore(StudioComment c) => Tab == StudioCommentTab.Removed;
     public bool CanReply(StudioComment c) => CanSpeak && Tab != StudioCommentTab.Removed && !c.HeldByModeration;
@@ -217,6 +224,7 @@ public sealed partial class CommentsViewModel : ObservableObject
         if (more) IsLoadingMore = true;
         else
         {
+            _changed.Clear();
             Items = Array.Empty<StudioComment>();
             Selected = Array.Empty<string>();
             NextCursor = null;
@@ -306,11 +314,17 @@ public sealed partial class CommentsViewModel : ObservableObject
         {
             var results = await _api.ActOnCommentsAsync(channel.Id, action, comments.Take(StudioComment.BulkMax).ToList());
             foreach (var r in results.Where(r => r.Ok)) ok.Add(r.CommentId);
+            ShowChanged(results);
             var failed = results.Where(r => !r.Ok).ToList();
             if (comments.Count == 1)
             {
                 if (failed.Count == 0) SetNotice("studio.comments.done." + StudioComments.ActionKey(action));
-                else SetNotice(failed[0].Error == "held_by_moderation" ? "studio.comments.errors.heldByModeration" : "studio.comments.failed");
+                else SetNotice(failed[0].Error switch
+                {
+                    "held_by_moderation" => "studio.comments.errors.heldByModeration",
+                    "text_changed" when failed[0].Current != null => "studio.comments.textChanged",
+                    _ => "studio.comments.failed",
+                });
             }
             else
             {
@@ -333,7 +347,26 @@ public sealed partial class CommentsViewModel : ObservableObject
         return ok;
     }
 
-    /// <summary>Approve, remove, restore and hold move a comment to another list.</summary>
+    /// <summary>
+    /// Puts the new text in the place of each one its writer changed meanwhile, and takes it out of the selection:
+    /// the next bulk action must not decide on a text nobody chose.
+    /// </summary>
+    private void ShowChanged(IReadOnlyList<StudioCommentResult> results)
+    {
+        var now = results.Where(r => r.Current != null).ToDictionary(r => r.CommentId, r => r.Current!);
+        if (now.Count == 0) return;
+        _changed.UnionWith(now.Keys);
+        Items = Items.Select(c => !now.TryGetValue(c.Id, out var text) ? c : c.With(x =>
+        {
+            x.Text = text.Text;
+            x.PublicText = text.PublicText;
+            x.TextVersion = text.TextVersion;
+        })).ToList();
+        Selected = Selected.Where(id => !now.ContainsKey(id)).ToList();
+        Refresh();
+    }
+
+    /// <summary>Approve, remove, restore, hold and keeping the current text move a comment to another list.</summary>
     private async Task MoveOutAsync(StudioCommentAction action, IReadOnlyList<StudioComment> comments)
     {
         var ok = await RunAsync(action, comments);
@@ -344,6 +377,8 @@ public sealed partial class CommentsViewModel : ObservableObject
     }
 
     public Task ApproveAsync(StudioComment comment) => MoveOutAsync(StudioCommentAction.Approve, new[] { comment });
+
+    public Task KeepTextAsync(StudioComment comment) => MoveOutAsync(StudioCommentAction.DiscardEdit, new[] { comment });
 
     public Task RestoreAsync(StudioComment comment) => MoveOutAsync(StudioCommentAction.Restore, new[] { comment });
 

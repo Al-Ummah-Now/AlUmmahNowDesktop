@@ -26,6 +26,8 @@ public sealed class DemoNotifications(string language, string scene, string? fea
         Task.FromResult(new NotificationsPage(new NotificationEntry[] {
             Item("1", "reviewApproved", "videoTitle", "Kindness in one minute", "الرفق في دقيقة", "/studio/video/demo/edit"),
             Item("2", "newComment", "videoTitle", "Highlights from Friday’s khutbah", "مقتطفات من خطبة الجمعة", "/watch/demo"),
+            Item("4", "videoCommentHeld", "videoTitle", "Reflections on Surat al-Kahf", "تأملات في سورة الكهف", "/studio/demo-c1/comments?tab=held"),
+            Item("5", "commentEditHeld", "channelName", "Noor Channel", "قناة النور", "/studio/demo-c1/comments?tab=held"),
             Item("3", "newSubscriber", "channelName", "Noor Channel", "قناة النور", "/channel/demo"),
         }, _badge));
 

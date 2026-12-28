@@ -115,7 +115,7 @@ for theme in dark light; do
   shot analytics analytics-video $lang $theme 1440x900
   shot brand "" $lang $theme 1440x900; shot brand brand-team $lang $theme 1440x900; shot brand brand-save-failed $lang $theme 1440x900
   # Comments: Inbox, Held for review, Removed, a reply, two selected, one video's comments, Blocked people.
-  shot comments "" $lang $theme 1440x900; shot comments comments-held $lang $theme 1440x900; shot comments comments-removed $lang $theme 1440x900
+  shot comments "" $lang $theme 1440x900; shot comments comments-held $lang $theme 1440x900; shot comments comments-changed $lang $theme 1440x900; shot comments comments-removed $lang $theme 1440x900
   shot comments comments-reply $lang $theme 1440x900; shot comments comments-bulk $lang $theme 1440x900; shot comments comments-filtered $lang $theme 1440x900
   shot comments comments-blocks $lang $theme 1440x900; shot comments "" $lang $theme 1024x820
   # A comment's menu: the channel's own comment (no Report or Block) and someone else's (Report and Block).

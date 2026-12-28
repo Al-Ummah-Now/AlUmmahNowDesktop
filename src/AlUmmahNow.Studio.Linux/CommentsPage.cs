@@ -278,9 +278,21 @@ public sealed class CommentsPage
         on.Append(link);
         main.Append(on);
 
+        if (_vm.HasChanged(c))
+        {
+            var changed = Ui.Label(_l["studio.comments.textChangedRow"]);
+            changed.AddCssClass("error");
+            main.Append(changed);
+        }
+        if (c.PublicText != null) main.Append(Muted(_l["studio.comments.editWaiting"]));
         var text = Ui.Label(c.Text);
         text.SetSelectable(true);
         main.Append(text);
+        if (c.PublicText != null)
+        {
+            main.Append(Muted(_l["studio.comments.publicText"]));
+            main.Append(Ui.Label(c.PublicText, dim: true));
+        }
         if (c.IsTopLevel && c.RepliesCount > 0)
         {
             main.Append(Muted(c.RepliesCount == 1 ? _l["studio.comments.oneReply"] : _l.Format("studio.comments.replies", c.RepliesCount)));
@@ -295,6 +307,7 @@ public sealed class CommentsPage
 
         var footer = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         if (_vm.CanApprove(c)) footer.Append(Action("studio.comments.actions.approve", () => _vm.ApproveAsync(c), "suggested-action"));
+        if (_vm.CanKeepText(c)) footer.Append(Action("studio.comments.actions.keepText", () => _vm.KeepTextAsync(c)));
         if (_vm.CanRemove(c)) footer.Append(Action("studio.comments.actions.remove", () => _vm.RemoveAsync(c)));
         if (_vm.CanRestore(c)) footer.Append(Action("studio.comments.actions.restore", () => _vm.RestoreAsync(c)));
         if (_vm.CanReply(c)) footer.Append(Ui.Button(_l["studio.comments.actions.reply"], () => _vm.StartReply(c)));
@@ -537,7 +550,7 @@ public sealed class CommentsPage
         return done.Task;
     }
 
-    /// <summary>CI scenes: comments-held, comments-removed, comments-reply, comments-bulk, comments-filtered, comments-blocks, comments-menu-own, comments-menu-other.</summary>
+    /// <summary>CI scenes: comments-held, comments-changed, comments-removed, comments-reply, comments-bulk, comments-filtered, comments-blocks, comments-menu-own, comments-menu-other.</summary>
     public async Task RunSceneAsync(string scene)
     {
         switch (scene.StartsWith("comments-", StringComparison.Ordinal) ? scene["comments-".Length..] : scene)
@@ -545,6 +558,12 @@ public sealed class CommentsPage
             case "held":
                 _vm.Tab = StudioCommentTab.Held;
                 await _vm.LoadAsync();
+                break;
+            case "changed":
+                // The writer changes this one while Noor is deciding: her approval publishes nothing
+                _vm.Tab = StudioCommentTab.Held;
+                await _vm.LoadAsync();
+                if (_vm.Items.FirstOrDefault(_vm.CanKeepText) is { } edited) await _vm.ApproveAsync(edited);
                 break;
             case "removed":
                 _vm.Tab = StudioCommentTab.Removed;

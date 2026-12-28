@@ -591,6 +591,7 @@ public sealed partial class App : Application
             {
                 ShowPage = window.ShowPage,
                 EditVideo = liveVm.OpenVideo!,
+                ShowHeldComments = () => commentsVm.Tab = StudioCommentTab.Held,
                 OpenStream = async stream =>
                 {
                     await liveVm.LoadAsync();
@@ -750,6 +751,7 @@ public sealed partial class App : Application
             StudioPages.Comments => commentsVm.Items.Count > 0 && (scene switch
             {
                 "comments-held" => commentsVm.Tab == StudioCommentTab.Held,
+                "comments-changed" => commentsVm.NoticeKey == "studio.comments.textChanged",
                 "comments-removed" => commentsVm.Tab == StudioCommentTab.Removed,
                 "comments-reply" => commentsVm.ReplyingTo != null && commentsVm.ReplyText.Length > 0,
                 "comments-bulk" => commentsVm.Selected.Count == 2,

@@ -14,12 +14,13 @@ public sealed class DemoStudioComments : IStudioCommentsApi
     private readonly List<StudioComment> _all;
     private readonly List<StudioChannelBlock> _blocks;
     private readonly Func<DateTimeOffset> _now;
+    private readonly bool _ar;
     private int _replies;
 
     public DemoStudioComments(string language = "en", Func<DateTimeOffset>? now = null)
     {
         _now = now ?? (() => AlUmmahNow.App.Demo.DemoClock.Now);
-        var ar = language == "ar";
+        var ar = _ar = language == "ar";
         var at = _now();
         StudioComment C(string id, StudioCommentKind kind, string target, string title, string author, string text, double hoursAgo, string status = "published",
             string? heldBy = null, bool pinned = false, bool hearted = false, int replies = 0, bool channelReply = false, string? parent = null,
@@ -66,6 +67,10 @@ public sealed class DemoStudioComments : IStudioCommentsApi
                 ar ? "متى ينزل مرئي الجدول اليومي لرمضان؟" : "When does the daily Ramadan schedule video come out?", 26),
             C("cm-5", StudioCommentKind.Video, "v-kahf", kahf, ar ? "يوسف الحسن" : "Yusuf Al-Hassan",
                 ar ? "استفدت كثيرًا من الربط بين القصص الأربع." : "I learned a lot from how the four stories connect.", 30),
+            // Public, with a new text that waits; its writer changes it once more when the creator approves it
+            C("cm-h4", StudioCommentKind.Video, "v-ramadan", ramadan, ar ? "هدى العلي" : "Huda Al-Ali",
+                ar ? "جزاكم الله خيرًا. هل يناسب هذا الجدول الأطفال؟" : "JazakAllahu khayran. Does this schedule suit children?", 0.5, status: "held")
+                .With(x => { x.PublicText = ar ? "جزاكم الله خيرًا." : "JazakAllahu khayran."; x.TextVersion = "1"; }),
             C("cm-h1", StudioCommentKind.Video, "v-friday", friday, ar ? "أحمد سالم" : "Ahmad Salem",
                 ar ? "شاهدوا المزيد على موقعي: example.com/offers" : "See more on my site: example.com/offers", 1, status: "held"),
             C("cm-h2", StudioCommentKind.Video, "v-kahf", kahf, ar ? "نور الهدى" : "Nour Al-Huda",
@@ -144,9 +149,19 @@ public sealed class DemoStudioComments : IStudioCommentsApi
                     results.Add(new StudioCommentResult(c.Id, false, "held_by_moderation"));
                     continue;
                 }
+                if (c.TextVersion == "1" && action is StudioCommentAction.Approve)
+                {
+                    c = _all[i] = c.With(x => { x.Text = _ar ? "جزاكم الله خيرًا. هل يناسب هذا الجدول الأطفال من سن السابعة؟" : "JazakAllahu khayran. Does this schedule suit children from the age of seven?"; x.TextVersion = "2"; });
+                }
+                if (c.TextVersion != asked.TextVersion)
+                {
+                    results.Add(new StudioCommentResult(c.Id, false, "text_changed", new StudioCommentText(c.Text, c.PublicText, c.TextVersion)));
+                    continue;
+                }
                 _all[i] = action switch
                 {
-                    StudioCommentAction.Approve or StudioCommentAction.Restore => c.With(x => { x.Status = "published"; x.RemovedAt = null; x.RemovedByName = null; }),
+                    StudioCommentAction.DiscardEdit => c.With(x => { x.Status = "published"; x.Text = x.PublicText ?? x.Text; x.PublicText = x.TextVersion = null; }),
+                    StudioCommentAction.Approve or StudioCommentAction.Restore => c.With(x => { x.Status = "published"; x.PublicText = x.TextVersion = null; x.RemovedAt = null; x.RemovedByName = null; }),
                     StudioCommentAction.Remove => c.With(x => { x.Status = "removed"; x.RemovedAt = _now(); x.RemovedByName = null; }),
                     StudioCommentAction.Hold => c.With(x => x.Status = "held"),
                     StudioCommentAction.Heart => c.With(x => x.IsHearted = true),

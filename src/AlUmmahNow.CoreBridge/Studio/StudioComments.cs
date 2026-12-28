@@ -36,6 +36,9 @@ namespace AlUmmahNow.CoreBridge.Studio
         Unpin,
         Heart,
         Unheart,
+
+        /// <summary>Refuses the waiting new text of a public comment, which stays up with <see cref="StudioComment.PublicText"/>.</summary>
+        DiscardEdit,
     }
 
     /// <summary>A comment on one of the channel's videos or posts, from the channel_comments index.</summary>
@@ -78,6 +81,12 @@ namespace AlUmmahNow.CoreBridge.Studio
         public bool HasChannelReply { get; set; }
         public DateTimeOffset? RemovedAt { get; set; }
         public string? RemovedByName { get; set; }
+
+        /// <summary>Names the waiting <see cref="Text"/>: a decision counts only for the text it was made on.</summary>
+        public string? TextVersion { get; set; }
+
+        /// <summary>The comment is up and only its new <see cref="Text"/> waits: what everyone sees now.</summary>
+        public string? PublicText { get; set; }
 
         public bool IsTopLevel => string.IsNullOrEmpty(ParentId);
         public bool HeldByModeration => string.Equals(HeldBy, "moderation", StringComparison.Ordinal);
@@ -141,6 +150,8 @@ namespace AlUmmahNow.CoreBridge.Studio
                 HasChannelReply = J.Bool(e, "hasChannelReply"),
                 RemovedAt = J.Date(e, "removedAt"),
                 RemovedByName = removedBy.ValueKind == JsonValueKind.Object ? J.Str(removedBy, "displayName") : null,
+                TextVersion = J.Str(e, "textVersion"),
+                PublicText = J.Str(e, "publicText"),
             };
         }
     }
@@ -206,11 +217,32 @@ namespace AlUmmahNow.CoreBridge.Studio
         };
     }
 
+    /// <summary>The text that waits now, after its writer changed the comment.</summary>
+    public sealed class StudioCommentText
+    {
+        public StudioCommentText(string text, string? publicText, string? textVersion)
+        {
+            Text = text;
+            PublicText = publicText;
+            TextVersion = textVersion;
+        }
+
+        public string Text { get; }
+        public string? PublicText { get; }
+        public string? TextVersion { get; }
+
+        internal static StudioCommentText? Read(JsonElement result) =>
+            result.TryGetProperty("current", out var c) && c.ValueKind == JsonValueKind.Object && J.Str(c, "text") is { } text
+                ? new StudioCommentText(text, J.Str(c, "publicText"), J.Str(c, "textVersion"))
+                : null;
+    }
+
     /// <summary>One comment's outcome in a bulk action.</summary>
     public sealed class StudioCommentResult
     {
-        public StudioCommentResult(string commentId, bool ok, string? error)
+        public StudioCommentResult(string commentId, bool ok, string? error, StudioCommentText? current = null)
         {
+            Current = current;
             CommentId = commentId;
             Ok = ok;
             Error = error;
@@ -221,6 +253,9 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         /// <summary>e.g. <c>held_by_moderation</c>.</summary>
         public string? Error { get; }
+
+        /// <summary>With <c>text_changed</c>: the text to decide on now. Nothing was done with the comment.</summary>
+        public StudioCommentText? Current { get; }
     }
 
     /// <summary>Someone blocked from commenting on the channel (they aren't told).</summary>
@@ -307,6 +342,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             StudioCommentAction.Pin => "pin",
             StudioCommentAction.Unpin => "unpin",
             StudioCommentAction.Heart => "heart",
+            StudioCommentAction.DiscardEdit => "discard_edit",
             _ => "unheart",
         };
 
@@ -324,6 +360,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                     w.WriteString("kind", c.Kind == StudioCommentKind.Post ? "post" : "video");
                     w.WriteString("targetId", c.TargetId);
                     w.WriteString("commentId", c.Id);
+                    if (!string.IsNullOrEmpty(c.TextVersion)) w.WriteString("textVersion", c.TextVersion);
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
@@ -371,7 +408,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             if (comments == null || comments.Count == 0) return Task.FromResult<IReadOnlyList<StudioCommentResult>>(Array.Empty<StudioCommentResult>());
             if (comments.Count > StudioComment.BulkMax) throw new ArgumentOutOfRangeException(nameof(comments), "At most 50 comments per request");
             return Json<IReadOnlyList<StudioCommentResult>>(HttpMethod.Post, Channel(channelId) + "/comments/bulk", channelId, StudioComments.BulkBody(action, comments),
-                root => J.Array(root, "results").Select(r => new StudioCommentResult(J.Str(r, "commentId") ?? "", J.Bool(r, "ok"), J.Str(r, "error"))).ToList(),
+                root => J.Array(root, "results").Select(r => new StudioCommentResult(J.Str(r, "commentId") ?? "", J.Bool(r, "ok"), J.Str(r, "error"), StudioCommentText.Read(r))).ToList(),
                 null, cancellationToken);
         }
 
