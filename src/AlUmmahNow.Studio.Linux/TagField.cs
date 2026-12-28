@@ -60,7 +60,7 @@ public sealed class TagField
             // A longer text may need a row of its own
             _tags.Box.QueueResize();
         };
-        _entry.OnActivate += (_, _) => _vm.Commit();
+        _entry.OnActivate += (_, _) => _vm.Enter();
         var keys = Gtk.EventControllerKey.New();
         // Before the entry's own keys: it takes Backspace even when it is empty
         keys.SetPropagationPhase(Gtk.PropagationPhase.Capture);

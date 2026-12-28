@@ -141,17 +141,17 @@ public class TagFieldTests
         var field = Field();
         field.Type($"fiqh, {Sixty}, salah");
         Assert.Equal(new[] { "fiqh", "salah" }, field.Tags);
-        Assert.Equal(Sixty, field.Text);
+        Assert.Equal(Sixty + ", ", field.Text);
         Assert.Equal("studio.tags.tooLong", field.ProblemKey);
         Assert.False(field.Commit());
-        Assert.Equal(Sixty, field.Text);
+        Assert.Equal(Sixty + ", ", field.Text);
 
         // More is typed after it: the new tag goes in, the long one stays, and what is being typed is not touched
-        Key(field, ", pra");
+        Key(field, "pra");
         Assert.Equal(Sixty + ", pra", field.Text);
         Key(field, "yer,");
         Assert.Equal(new[] { "fiqh", "salah", "prayer" }, field.Tags);
-        Assert.Equal(Sixty, field.Text);
+        Assert.Equal(Sixty + ", ", field.Text);
 
         field.Type(Sixty.Substring(0, 50));
         Assert.Null(field.ProblemKey);
@@ -165,14 +165,71 @@ public class TagFieldTests
         var field = Field();
         field.Type(string.Join("\n", Enumerable.Range(1, 32).Select(i => "t" + i)));
         Assert.Equal(30, field.Tags.Count);
-        Assert.Equal("t31, t32", field.Text);
+        Assert.Equal("t31, t32, ", field.Text);
         Assert.Equal("studio.tags.tooMany", field.ProblemKey);
         field.Remove("t1");
         Assert.False(field.Commit());
-        Assert.Equal("t32", field.Text);
+        Assert.Equal("t32, ", field.Text);
         field.Remove("t2");
         Assert.True(field.Commit());
         Assert.Equal(30, field.Tags.Count);
+    }
+
+    /// <summary>What can't be added keeps its separator, so the next tags never run into it.</summary>
+    [Theory]
+    [InlineData(",")]
+    [InlineData("،")]
+    [InlineData("\n")]
+    public void TagsTypedAfterOneThatIsTooLongStayApart(string separator)
+    {
+        var field = Field();
+        Key(field, Sixty);
+        End(field, separator);
+        Key(field, "fiqh");
+        End(field, separator);
+        Key(field, "صلاة");
+        End(field, separator);
+        Assert.Equal(new[] { "fiqh", "صلاة" }, field.Tags);
+        Assert.Equal(new[] { Sixty }, TagRules.Split(field.Text));
+
+        // Made shorter: nothing goes in while it is being changed
+        while (TagRules.Split(field.Text)[0].Length > 10) field.Type(field.Text.Remove(9, 1));
+        Assert.Equal(2, field.Tags.Count);
+        Assert.Null(field.ProblemKey);
+        Assert.True(field.Commit());
+        Assert.Equal(3, field.Tags.Count);
+        Assert.Equal("", field.Text);
+    }
+
+    [Theory]
+    [InlineData(",")]
+    [InlineData("،")]
+    [InlineData("\n")]
+    public void TagsTypedAfterOneWithNoRoomStayApart(string separator)
+    {
+        var field = Field(null, null, Enumerable.Range(1, 30).Select(i => "t" + i).ToArray());
+        foreach (var tag in new[] { "fiqh", "صلاة", "hajj" })
+        {
+            Key(field, tag);
+            End(field, separator);
+        }
+
+        Assert.Equal(30, field.Tags.Count);
+        Assert.Equal(new[] { "fiqh", "صلاة", "hajj" }, TagRules.Split(field.Text));
+        field.Remove("t1");
+        field.Remove("t2");
+        field.Enter();
+        Key(field, "zakah");
+        End(field, separator);
+        Assert.Equal(new[] { "fiqh", "صلاة" }, field.Tags.Skip(28));
+        Assert.Equal(new[] { "hajj", "zakah" }, TagRules.Split(field.Text));
+    }
+
+    /// <summary>A separator typed, or the Enter key for a line break.</summary>
+    private static void End(TagFieldViewModel field, string separator)
+    {
+        if (separator == "\n") field.Enter();
+        else Key(field, separator);
     }
 
     [Fact]
@@ -192,7 +249,7 @@ public class TagFieldTests
     {
         var field = Field(null, null, "a", Sixty);
         Assert.Equal(new[] { "a" }, field.Tags);
-        Assert.Equal(Sixty, field.Text);
+        Assert.Equal(Sixty + ", ", field.Text);
         Assert.False(field.IsChanged);
         Assert.True(field.CommitForSave());
         field.Remove("a");
@@ -275,10 +332,10 @@ public class TagFieldTests
         field.Show();
         field.Type(Sixty);
         field.Add(field.Suggestions[0]);
-        Assert.Equal(Sixty, field.Text);
+        Assert.Equal(Sixty + ", ", field.Text);
         Key(field, ", Fri");
         field.Add(field.Suggestions.Single(s => s.Tag == "Friday sermon"));
-        Assert.Equal(Sixty, field.Text);
+        Assert.Equal(Sixty + ", ", field.Text);
         Assert.Equal(new[] { "fiqh", "Friday sermon" }, field.Tags);
     }
 

@@ -309,7 +309,7 @@ public sealed class VideoEditTests : IDisposable
         vm.TagField.Type("fiqh, " + tooLong);
         Assert.False(await vm.SaveAsync());
         Assert.Equal("studio.tags.tooLong", vm.Feedback!.Text.Key);
-        Assert.Equal(tooLong, vm.TagField.Text);
+        Assert.Equal(tooLong + ", ", vm.TagField.Text);
         Assert.Equal(new[] { "a", "b", "fiqh" }, vm.TagField.Tags);
         Assert.Empty(_server.Calls("PUT /v1/api/videos/v1"));
     }
