@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Logging;
@@ -369,7 +370,7 @@ public sealed class TimelinePage : IDisposable
             _vm.Select(clip.ClipId);
         };
         var scroll = Gtk.ScrolledWindow.New();
-        scroll.SetChild(_clips);
+        scroll.SetChild(ScrollRoom.List(_clips));
         scroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         scroll.SetPropagateNaturalHeight(true);
         scroll.SetMaxContentHeight(280);
@@ -391,7 +392,7 @@ public sealed class TimelinePage : IDisposable
             _vm.SelectTitle(title.Id);
         };
         var titlesScroll = Gtk.ScrolledWindow.New();
-        titlesScroll.SetChild(_titles);
+        titlesScroll.SetChild(ScrollRoom.List(_titles));
         titlesScroll.SetPropagateNaturalHeight(true);
         titlesScroll.SetMaxContentHeight(280);
         titlesScroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);

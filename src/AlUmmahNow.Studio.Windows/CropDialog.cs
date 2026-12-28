@@ -148,7 +148,7 @@ internal sealed class CropDialog
             PrimaryButtonText = l["studio.crop.apply"],
             CloseButtonText = l["studio.crop.cancel"],
             DefaultButton = ContentDialogButton.Primary,
-        }, destructive: false);
+        }, destructive: false, scrolls: true);
         _dialog.Resources["ContentDialogMaxWidth"] = (double)Math.Max(fw + 96, 548);
         _dialog.PrimaryButtonClick += (_, args) => Ui.Observe(async () =>
         {

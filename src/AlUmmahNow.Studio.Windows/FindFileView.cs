@@ -86,7 +86,7 @@ internal sealed class FindFileView
         _count = Ui.Text("", dim: true);
         Root.Children.Add(_count);
 
-        _list = new ListView { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = false, MaxHeight = 300, MinHeight = 60 };
+        _list = new ListView { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = false, MaxHeight = 300, MinHeight = 60, Padding = new Thickness(0, 0, 16, 0) };
         AutomationProperties.SetName(_list, l["studio.videos.find.search"]);
         AutomationProperties.SetAutomationId(_list, "FindFileList");
         _list.SelectionChanged += (_, _) =>

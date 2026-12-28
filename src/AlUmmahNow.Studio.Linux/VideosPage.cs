@@ -1598,8 +1598,8 @@ public sealed class VideosPage
         scroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         scroll.SetPropagateNaturalHeight(true);
         scroll.SetMaxContentHeight(480);
-        scroll.SetMinContentWidth(420);
-        scroll.SetChild(body);
+        scroll.SetMinContentWidth(460);
+        scroll.SetChild(ScrollRoom.Dialog(body));
         pages.AddNamed(scroll, "list");
         pages.AddNamed(findBox, "find");
         pages.SetVhomogeneous(false);

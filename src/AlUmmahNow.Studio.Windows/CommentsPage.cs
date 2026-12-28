@@ -394,7 +394,7 @@ internal sealed class CommentsPage
         var dialog = new ContentDialog
         {
             Title = _l["studio.comments.blocks.title"],
-            Content = new ScrollViewer { Content = list, MaxHeight = 420 },
+            Content = ScrollRoom.Dialog(list, 420),
             CloseButtonText = _l["studio.comments.blocks.close"],
             FlowDirection = _l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
         };
@@ -436,7 +436,7 @@ internal sealed class CommentsPage
         var dialog = new ContentDialog
         {
             Title = _l["studio.report.title"],
-            Content = new ScrollViewer { Content = form, MaxHeight = 480 },
+            Content = ScrollRoom.Dialog(form, 480),
             PrimaryButtonText = _l["studio.report.submit"],
             CloseButtonText = _l["studio.report.cancel"],
             DefaultButton = ContentDialogButton.Close,

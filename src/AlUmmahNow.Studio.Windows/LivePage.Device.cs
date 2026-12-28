@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.Windowing;
 using AlUmmahNow.CoreBridge.Studio;
@@ -240,7 +241,7 @@ internal sealed partial class LivePage
         var chatHeading = CardHeading(l["studio.live.chat.title"]);
         discussion.Children.Add(chatHeading);
         var messages = Column(18);
-        var scroll = new ScrollViewer { Content = messages, Height = 450, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var scroll = new ScrollViewer { Content = ScrollRoom.List(messages), Height = 450, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         discussion.Children.Add(scroll);
         var compose = Columns(1, 0);
         var input = Name(new TextBox { PlaceholderText = T("write") }, T("write"));

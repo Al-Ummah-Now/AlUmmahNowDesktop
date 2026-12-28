@@ -42,6 +42,10 @@ public sealed class StudioWindow
     // Settings sits at the foot of the sidebar.
     private readonly Gtk.ListBox _navFooter = Gtk.ListBox.New();
     private readonly Gtk.ScrolledWindow _navScroll = Gtk.ScrolledWindow.New();
+
+    /// <summary>The app's own menu, for CI's scenes.</summary>
+    public Gtk.Widget Menu => _navScroll;
+
     // The page's title sits on the page (as on Windows); the header holds the search, as on the web.
     private readonly Gtk.Label _title = Gtk.Label.New("");
     private readonly Gtk.Box _searchBox = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);

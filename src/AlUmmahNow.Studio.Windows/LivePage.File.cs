@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.Studio.Live;
@@ -60,14 +61,14 @@ internal sealed partial class LivePage
             tiles.Children.Add(button);
         }
 
-        _fileThumbnail.Children.Add(new ScrollViewer
+        _fileThumbnail.Children.Add(ScrollRoom.Sideways(new ScrollViewer
         {
             Content = tiles,
             HorizontalScrollMode = ScrollMode.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollMode = ScrollMode.Disabled,
-        });
+        }));
         _fileThumbnail.Children.Add(Ui.Button(l["studio.upload.thumbnail.choose"], () => ChooseImageAsync(), id: "LivePremiereImage"));
         _fileChosen = MutedLine();
         _fileThumbnail.Children.Add(_fileChosen);

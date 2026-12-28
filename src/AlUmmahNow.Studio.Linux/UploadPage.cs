@@ -1034,6 +1034,7 @@ public sealed class UploadPage
             var frames = Gtk.ScrolledWindow.New();
             frames.SetPolicy(Gtk.PolicyType.Automatic, Gtk.PolicyType.Never);
             frames.SetChild(_frames);
+            ScrollRoom.Sideways(frames, _frames);
             thumbnail.Append(frames);
             var actions = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
             actions.Append(Ui.Button(l["studio.upload.thumbnail.choose"], () => _ = PickImageAsync()));

@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Live;
@@ -319,7 +320,7 @@ internal sealed partial class LivePage
         _openVideo = Ui.Button(l["studio.live.videoOpen"], () => { if (_vm.SelectedStream?.PremiereVideoId is { } id) _vm.OpenVideo?.Invoke(id); }, id: "LivePremiereVideo");
         var wrap = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (var b in new[] { _startNow, _swap, _cancelPremiere, _endPremiere, _watchPage, _openVideo }) wrap.Children.Add(b);
-        manage.Children.Add(new ScrollViewer { Content = wrap, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled });
+        manage.Children.Add(ScrollRoom.Sideways(new ScrollViewer { Content = wrap, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled }));
         manage.Children.Add(_manageNotice.Text);
         manage.Children.Add(_swapBox);
         _manageCard = LanternGlass.Card(manage);
