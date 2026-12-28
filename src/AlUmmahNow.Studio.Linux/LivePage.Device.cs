@@ -196,6 +196,7 @@ public sealed partial class LivePage
         fields.Append(more);
         var description = Field(l["studio.live.description"], s => vm.DraftDescription = s, extras);
         description.SetMaxLength(StudioLiveStream.MaxDescriptionChars);
+        extras.Append(Ui.LabelledAbove(l["studio.tags.label"], new TagField(l, vm.TagField).Box));
         var start = new LiveStartField(l, () => vm.Now, true, () => vm.DraftStart, v => vm.DraftStart = v);
         extras.Append(start.Root);
         var startLine = Beside(extras);
@@ -291,7 +292,7 @@ public sealed partial class LivePage
             Amber(notice, !wrong);
             goLine.Show(vm.FailedAtStart ? trouble : vm.MessageText(l, LiveSpot.Create), true, vm.FailedAtStart ? null : vm.Message(LiveSpot.Create));
             titleLine.Show(VideoTitleText.Problem(l, vm.DeviceTitle) == null ? vm.MessageText(l, LiveSpot.Title) : null, true, vm.Message(LiveSpot.Title));
-            if (vm.Message(LiveSpot.Start) != null) disclosure.Open();
+            if (vm.Message(LiveSpot.Start) != null || vm.Message(LiveSpot.Tags) != null) disclosure.Open();
             startLine.Show(vm.MessageText(l, LiveSpot.Start), true, vm.Message(LiveSpot.Start));
             Ui.Status(needs, vm.DeviceNeedsKey is { } need ? l[need] : null);
             var on = preview && !vm.CameraOff && vm.Cameras.Count > 0;

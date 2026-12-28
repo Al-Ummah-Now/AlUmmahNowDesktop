@@ -128,6 +128,8 @@ public static class StagedText
                 MetadataIssueKind.PublishPassed => l["studio.upload.sidecar.issue.publishPassed"],
                 MetadataIssueKind.PlaylistNotFound => l.Format("studio.upload.sidecar.issue.playlistNotFound", Localizer.Isolate(issue.Detail)),
                 MetadataIssueKind.UnknownLanguage => l.Format("studio.upload.sidecar.issue.unknownLanguage", Localizer.Isolate(issue.Detail)),
+                MetadataIssueKind.TagShortened => l.Format("studio.upload.sidecar.issue.tagShortened", Localizer.Isolate(issue.Detail), Localizer.Isolate(issue.Used ?? "")),
+                MetadataIssueKind.TagsLeftOut => l.Format("studio.upload.sidecar.issue.tagsLeftOut", Localizer.Isolate(issue.Detail)),
                 _ => l.Format("studio.upload.sidecar.issue.thumbnailRefused", Localizer.IsolateFileName(Path.GetFileName(s.ThumbnailPath ?? "")), l[issue.Detail]),
             };
             lines.Add(new StagedLine(text, StagedLineKind.Problem));

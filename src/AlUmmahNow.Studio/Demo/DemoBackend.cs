@@ -230,6 +230,12 @@ public sealed class DemoTransport : IApiTransport
         }
     }
 
+    /// <summary>Every video's tags, for the demo's own suggestions.</summary>
+    public IReadOnlyList<string> VideoTags()
+    {
+        lock (_gate) return _videos.SelectMany(v => v["tags"] as IEnumerable<string> ?? Array.Empty<string>()).ToList();
+    }
+
     /// <summary>As the API's search: the title, the per-language titles and the tags.</summary>
     private static bool Matches(Dictionary<string, object?> video, string text)
     {

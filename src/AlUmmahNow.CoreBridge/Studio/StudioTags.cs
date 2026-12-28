@@ -81,6 +81,17 @@ namespace AlUmmahNow.CoreBridge.Studio
         public string DescriptionEn { get; set; } = "";
         public string DescriptionAr { get; set; } = "";
 
+        /// <summary>For a form with one title and one description: each goes to the language it is written in.</summary>
+        public static VideoTagText Of(string? videoId, string? title, string? description)
+        {
+            var text = new VideoTagText { VideoId = videoId };
+            if (TagRules.IsRightToLeft(title ?? "")) text.TitleAr = title!;
+            else text.TitleEn = title ?? "";
+            if (TagRules.IsRightToLeft(description ?? "")) text.DescriptionAr = description!;
+            else text.DescriptionEn = description ?? "";
+            return text;
+        }
+
         /// <summary>There is nothing to find tags in.</summary>
         public bool IsEmpty => string.IsNullOrEmpty(VideoId) && Parts().All(p => p.Length == 0);
 

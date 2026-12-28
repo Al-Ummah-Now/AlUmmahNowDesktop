@@ -177,7 +177,7 @@ public sealed class VideoEditPage
         nameof(VideoEditViewModel.SuggestionReady), nameof(VideoEditViewModel.SuggestionPair), nameof(VideoEditViewModel.SuggestionHidden),
         nameof(VideoEditViewModel.SuggestionBusy), nameof(VideoEditViewModel.SuggestionNote), nameof(VideoEditViewModel.ShowSuggestion),
         nameof(VideoEditViewModel.ThumbnailUrl), nameof(VideoEditViewModel.CustomThumbnail), nameof(VideoEditViewModel.ThumbnailUploading),
-        nameof(VideoEditViewModel.ThumbnailErrorKey), nameof(VideoEditViewModel.Tags), nameof(VideoEditViewModel.Category),
+        nameof(VideoEditViewModel.ThumbnailErrorKey), nameof(VideoEditViewModel.Category),
         nameof(VideoEditViewModel.CategoryAiApplied), nameof(VideoEditViewModel.CategorySuggestion), nameof(VideoEditViewModel.Playlists),
         nameof(VideoEditViewModel.PlaylistBusy), nameof(VideoEditViewModel.PlaylistNote), nameof(VideoEditViewModel.PlaylistsLoaded),
         nameof(VideoEditViewModel.Visibility), nameof(VideoEditViewModel.PremiereAt), nameof(VideoEditViewModel.CommentSettings),
@@ -625,79 +625,12 @@ public sealed class VideoEditPage
 
     // ---- Tags ----------------------------------------------------------------------------------------------------------
 
-    private Gtk.Entry? _tagEntry;
-    private Gtk.FlowBox? _tagSuggestions;
-
-    /// <summary>
-    /// The tag field and its suggestions are made once and kept: a redraw (a suggestion arriving, a save) only redraws
-    /// the chips, so the field never loses its focus or what is being typed.
-    /// </summary>
     private Gtk.Box TagsSection()
     {
         var box = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
-        box.Append(Title(_l["studio.edit.tags.label"]));
-        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-        var entry = _tagEntry = Gtk.Entry.New();
-        entry.SetPlaceholderText(_l["studio.edit.tags.enter"]);
-        entry.SetHexpand(true);
-        Ui.Say(entry, _l["studio.edit.tags.enter"]);
-        _tagSuggestions = Flow();
-        entry.OnChanged += (_, _) => RenderTagSuggestions();
-        entry.OnActivate += (_, _) =>
-        {
-            _vm.AddTag(entry.GetText());
-            entry.SetText("");
-        };
-        row.Append(entry);
-        row.Append(Ui.Button(_l["studio.edit.tags.add"], () =>
-        {
-            _vm.AddTag(entry.GetText());
-            entry.SetText("");
-        }));
-        box.Append(row);
-        box.Append(_tagSuggestions);
-        box.Append(Main(TagChips));
+        box.Append(Title(_l["studio.tags.label"]));
+        box.Append(new TagField(_l, _vm.TagField).Box);
         return box;
-    }
-
-    private void TagChips(Gtk.Box box)
-    {
-        RenderTagSuggestions();
-        if (_vm.Tags.Count == 0) return;
-        var chips = Flow();
-        foreach (var tag in _vm.Tags)
-        {
-            var chip = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
-            chip.AddCssClass("card");
-            var name = Gtk.Label.New(tag);
-            name.SetMarginStart(8);
-            chip.Append(name);
-            var remove = Gtk.Button.NewFromIconName("aun-window-close-symbolic");
-            remove.AddCssClass("flat");
-            remove.AddCssClass("circular");
-            Ui.Say(remove, _l["studio.edit.tags.remove"] + " " + tag);
-            remove.OnClicked += (_, _) => _vm.RemoveTag(tag);
-            chip.Append(remove);
-            chips.Append(chip);
-        }
-
-        box.Append(chips);
-    }
-
-    /// <summary>The channel's tags that match what is typed, as buttons under the field.</summary>
-    private void RenderTagSuggestions()
-    {
-        if (_tagEntry == null || _tagSuggestions == null) return;
-        while (_tagSuggestions.GetChildAtIndex(0) is { } c) _tagSuggestions.Remove(c);
-        foreach (var tag in _vm.TagSuggestions(_tagEntry.GetText()))
-        {
-            var button = Ui.Button(tag, () =>
-            {
-                _vm.AddTag(tag);
-                _tagEntry.SetText("");
-            }, "flat");
-            _tagSuggestions.Append(button);
-        }
     }
 
     // ---- Category ------------------------------------------------------------------------------------------------------

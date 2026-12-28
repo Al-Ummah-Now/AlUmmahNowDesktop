@@ -106,6 +106,21 @@ public sealed class UploadsViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task TheTagStillInTheBoxIsUploadedAndOneThatCantBeStopsTheStart()
+    {
+        var (_, vm) = await CreateAsync();
+        vm.AddFiles(new[] { Video("a.mp4") });
+        vm.TagField.Type("fiqh, " + new string('x', 60));
+        Assert.Equal(0, vm.Start());
+        Assert.Equal("studio.tags.tooLong", vm.ErrorKey);
+        Assert.Single(vm.Staged);
+        vm.TagField.Type("#صلاة_الفجر");
+        Assert.Null(vm.ErrorKey);
+        Assert.Equal(1, vm.Start());
+        Assert.Equal(new[] { "fiqh", "صلاة الفجر" }, Assert.Single(_services.Single().Specs).Tags);
+    }
+
+    [Fact]
     public async Task StagesAppliesDefaultsAndQueuesOnTheActiveChannel()
     {
         var (_, vm) = await CreateAsync();
@@ -113,7 +128,7 @@ public sealed class UploadsViewModelTests : IDisposable
         Assert.Equal(2, vm.Staged.Count);
         vm.Defaults.TitlePattern = "{n}. {filename}";
         vm.Defaults.Visibility = UploadVisibility.Public;
-        vm.Defaults.Tags = UploadPlanner.ParseTags("fiqh");
+        vm.TagField.Type("fiqh");
         vm.ApplyDefaults();
         Assert.Equal("1. b", vm.Staged[0].Title);
         vm.RenameStaged(vm.Staged[1].FilePath, "  Custom  ");

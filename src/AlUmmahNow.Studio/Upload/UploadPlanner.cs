@@ -176,9 +176,19 @@ public enum MetadataIssueKind
 
     /// <summary>The thumbnail beside the file can't be used (its <see cref="MetadataIssue.Detail"/> is the <c>studio.upload.thumbnail.*</c> reason).</summary>
     ThumbnailRefused,
+
+    /// <summary>A tag is too long: it is used up to its last whole word (<see cref="MetadataIssue.Used"/>).</summary>
+    TagShortened,
+
+    /// <summary>More tags than a video can have.</summary>
+    TagsLeftOut,
 }
 
-public sealed record MetadataIssue(MetadataIssueKind Kind, string Detail);
+public sealed record MetadataIssue(MetadataIssueKind Kind, string Detail)
+{
+    /// <summary>What is used instead.</summary>
+    public string? Used { get; init; }
+}
 
 /// <summary>Where a staged file stands against the files this account uploaded before.</summary>
 public enum FileCheckState
@@ -313,7 +323,7 @@ public static class UploadPlanner
                 Category = string.IsNullOrEmpty(d.Category) ? null : d.Category,
                 Language = string.IsNullOrEmpty(d.Language) ? null : d.Language,
                 IsPublic = d.Visibility == UploadVisibility.Public,
-                Tags = d.Tags.Select(t => t.Trim()).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(30).ToList(),
+                Tags = TagRules.Fit(d.Tags).Tags.ToList(),
                 PlaylistIds = d.PlaylistIds.Distinct().ToList(),
                 PublishAt = scheduled ? start + TimeSpan.FromTicks(step.Ticks * i) : null,
                 TimeZone = d.TimeZone,
@@ -340,7 +350,14 @@ public static class UploadPlanner
         if (m.DescriptionEn is { } descriptionEn) plan.Description = descriptionEn;
         if (m.DescriptionAr is { } descriptionAr) plan.DescriptionAr = descriptionAr;
         plan.ArabicDescriptionFirst = m.DescriptionEn != null ? m.ArabicDescriptionFirst : m.DescriptionAr != null;
-        if (m.Tags.Count > 0) plan.Tags = ParseTags(string.Join(",", m.Tags));
+        if (m.Tags.Count > 0)
+        {
+            var fit = TagRules.Fit(m.Tags);
+            plan.Tags = fit.Tags.ToList();
+            foreach (var tag in fit.Shortened) plan.Issues.Add(new MetadataIssue(MetadataIssueKind.TagShortened, tag.Key) { Used = tag.Value });
+            if (fit.LeftOut.Count > 0) plan.Issues.Add(new MetadataIssue(MetadataIssueKind.TagsLeftOut, TagRules.Join(fit.LeftOut)));
+        }
+
         if (m.Category is { } category)
         {
             var key = category.Trim().ToLowerInvariant().Replace(' ', '_').Replace('-', '_');
@@ -393,16 +410,6 @@ public static class UploadPlanner
             }
         }
     }
-
-    /// <summary>Splits a comma (Latin or Arabic) separated tag field.</summary>
-    public static List<string> ParseTags(string text) =>
-        text.Split(new[] { ',', '،', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(t => t.Trim().TrimStart('#'))
-            .Where(t => t.Length > 0)
-            .Select(t => t.Length > 50 ? t[..50] : t)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(30)
-            .ToList();
 }
 
 /// <summary>Orders "lesson 2" before "lesson 10".</summary>

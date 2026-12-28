@@ -501,6 +501,26 @@ public sealed class SidecarScannerTests : IDisposable
     [Theory]
     [InlineData("en")]
     [InlineData("ar")]
+    public void A_tag_that_is_too_long_never_stops_a_file_and_its_row_says_so(string language)
+    {
+        const string tag = "The rulings of fasting for travellers and the sick in Ramadan";
+        const string used = "The rulings of fasting for travellers and the sick";
+        var plan = PlanWith("""{"tags":["  fiqh  ","Friday   sermon ","#salah #FIQH","TAG"]}""".Replace("TAG", tag));
+        Assert.Equal(new[] { "fiqh", "Friday sermon", "salah", used }, plan.Tags);
+        Assert.Equal(new MetadataIssue(MetadataIssueKind.TagShortened, tag) { Used = used }, Assert.Single(plan.Issues));
+
+        var l = new AlUmmahNow.App.I18n.Localizer(language);
+        var line = Assert.Single(StagedText.Lines(l, plan, Array.Empty<StudioPlaylist>()), x => x.Kind == StagedLineKind.Problem);
+        Assert.Contains(used, line.Text, StringComparison.Ordinal);
+
+        var many = PlanWith("{\"tags\":\"" + string.Join("،", Enumerable.Range(1, 32).Select(i => "t" + i)) + "\"}");
+        Assert.Equal(30, many.Tags.Count);
+        Assert.Equal(new MetadataIssue(MetadataIssueKind.TagsLeftOut, "t31, t32"), Assert.Single(many.Issues));
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
     public void The_row_says_what_was_found_and_what_was_left_out(string language)
     {
         var l = new AlUmmahNow.App.I18n.Localizer(language);

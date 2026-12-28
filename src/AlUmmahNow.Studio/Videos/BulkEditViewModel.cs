@@ -2,6 +2,7 @@ using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Upload;
+using AlUmmahNow.Studio.Tags;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.Videos;
@@ -56,8 +57,10 @@ public sealed partial class BulkEditViewModel : ObservableObject
     /// <param name="videos">The selection, in the order shown (numbering follows it).</param>
     /// <param name="uiLanguage">"en" or "ar": the title field and description ticked first, and the language preset.</param>
     public BulkEditViewModel(IStudioBulkApi api, string channelId, IReadOnlyList<StudioVideo> videos, string uiLanguage = "en", Func<string>? newOperationId = null,
-        IReadOnlyDictionary<string, string>? channelName = null)
+        IReadOnlyDictionary<string, string>? channelName = null, ITagsApi? tags = null)
     {
+        TagField = new TagFieldViewModel(tags, () => channelId);
+        TagField.Edited += (_, _) => Changed();
         _api = api;
         _channelId = channelId;
         _videos = videos;
@@ -114,7 +117,10 @@ public sealed partial class BulkEditViewModel : ObservableObject
     public HashSet<string> PlaylistsAdd { get; } = new();
     public HashSet<string> PlaylistsRemove { get; } = new();
     public string TagsMode { get; set; } = "add";
-    public string Tags { get; set; } = "";
+
+    /// <summary>The tags to add, remove or replace with. Many videos have no one text, so nothing comes "from this video".</summary>
+    public TagFieldViewModel TagField { get; }
+
     public string Comments { get; set; } = "on";
 
     public bool IsTicked(BulkField f) => _ticked.Contains(f);
@@ -167,10 +173,13 @@ public sealed partial class BulkEditViewModel : ObservableObject
 
             case BulkField.Category: return Category.Length > 0 ? null : "studio.bulk.fieldIncomplete";
             case BulkField.Playlists: return PlaylistsAdd.Count + PlaylistsRemove.Count > 0 ? null : "studio.bulk.fieldIncomplete";
-            case BulkField.Tags: return TagsMode == "replace" || UploadPlanner.ParseTags(Tags).Count > 0 ? null : "studio.bulk.fieldIncomplete";
+            case BulkField.Tags: return TagField.ProblemKey ?? (TagsMode == "replace" || TypedTags.Count > 0 ? null : "studio.bulk.fieldIncomplete");
             default: return null;
         }
     }
+
+    /// <summary>The tags, with the one still being typed.</summary>
+    private IReadOnlyList<string> TypedTags => TagRules.Add(TagField.Tags, TagField.Text).Tags;
 
     /// <summary>Ticked fields that can be applied, in the panel's order.</summary>
     public IReadOnlyList<BulkField> Ready => Fields.Where(f => _ticked.Contains(f) && ProblemOf(f) == null).ToList();
@@ -200,7 +209,7 @@ public sealed partial class BulkEditViewModel : ObservableObject
 
         if (ready.Contains(BulkField.Tags))
         {
-            var tags = UploadPlanner.ParseTags(Tags);
+            var tags = TypedTags;
             if (TagsMode == "add") c.AddTags = tags;
             else if (TagsMode == "remove") c.RemoveTags = tags;
             else c.ReplaceTags = tags;
@@ -222,6 +231,12 @@ public sealed partial class BulkEditViewModel : ObservableObject
     {
         if (!CanReview) return;
         ErrorKey = null;
+        if (IsTicked(BulkField.Tags) && !TagField.Commit())
+        {
+            ErrorKey = TagField.ProblemKey;
+            return;
+        }
+
         Step = BulkStep.Confirm;
     }
 

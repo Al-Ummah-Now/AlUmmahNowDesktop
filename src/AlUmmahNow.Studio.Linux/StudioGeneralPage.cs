@@ -593,9 +593,7 @@ public sealed class StudioGeneralPage
         descriptions.Append(Field(_l["studio.uploadDefaults.descriptionAr"], TextArea(draft.DescriptionAr, true, 90, t => draft.DescriptionAr = t)));
         _editor.Append(descriptions);
 
-        var tags = Entry(string.Join(", ", draft.Tags), t => draft.Tags = UploadTemplate.SplitTags(t), _l["studio.uploadDefaults.tagsPlaceholder"]);
-        _editor.Append(Field(_l["studio.uploadDefaults.tags"], tags));
-        _editor.Append(Muted(_l["studio.uploadDefaults.tagsHint"]));
+        _editor.Append(Field(_l["studio.tags.label"], new TagField(_l, _uploads.TagField).Box));
 
         var categories = new[] { (string?)null }.Concat(StudioCatalog.Categories).ToList();
         if (draft.Category is { } current && !categories.Contains(current)) categories.Add(current);

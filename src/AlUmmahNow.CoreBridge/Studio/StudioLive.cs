@@ -228,6 +228,7 @@ namespace AlUmmahNow.CoreBridge.Studio
         public string Title { get; set; } = "";
         public string? Description { get; set; }
         public bool IsPrivate { get; set; }
+        public IReadOnlyList<string> Tags { get; set; } = System.Array.Empty<string>();
 
         /// <summary>When it is planned to start (reminders and the upcoming list); none starts it whenever.</summary>
         public DateTimeOffset? ScheduledStartTime { get; set; }
@@ -258,6 +259,13 @@ namespace AlUmmahNow.CoreBridge.Studio
             var desc = (Description ?? "").Trim();
             if (desc.Length > 0) w.WriteString("description", desc);
             w.WriteBoolean("isPrivate", IsPrivate);
+            if (Tags.Count > 0)
+            {
+                w.WriteStartArray("tags");
+                foreach (var tag in TagRules.Clean(Tags)) w.WriteStringValue(tag);
+                w.WriteEndArray();
+            }
+
             if (ScheduledStartTime is { } at) w.WriteString("scheduledStartTime", Iso(at));
             WriteOptions(w, EventType, Chat);
             w.WriteEndObject();

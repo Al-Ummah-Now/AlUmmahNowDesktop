@@ -186,6 +186,8 @@ internal sealed partial class LivePage
             if (!_syncing) _vm.DraftDescription = _descBox.Text;
         };
         createBody.Children.Add(_descBox);
+        createBody.Children.Add(Ui.Text(H("studio.tags.label")));
+        createBody.Children.Add(new TagField(l, _vm.TagField));
 
         var privateRow = new StackPanel { Spacing = 2 };
         _privateCheck = new CheckBox { Content = l["studio.live.private"] };

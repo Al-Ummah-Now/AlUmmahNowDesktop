@@ -117,6 +117,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         _serviceFor = serviceFor;
         _stateDir = stateDir;
         _now = now ?? (() => DateTimeOffset.Now);
+        TagField = NewTagField();
         _shell.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(StudioShellViewModel.ActiveAccount)) SwitchAccount();
@@ -237,8 +238,21 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
     /// <summary>Queues every staged file on the active channel. Returns how many were queued.</summary>
     public int Start()
     {
+        if (!TagField.Commit())
+        {
+            ErrorKey = TagField.ProblemKey;
+            return 0;
+        }
+
         // Files uploaded before stay out, unless the person asked for them again
-        if (!ScheduleIsTooSoon && !IsChecking && !Staged.Any(p => !p.IsAlreadyUploaded && p.TitleIsTooLong)) return Queue(Staged.Where(CanQueue).ToList(), clearStaged: true);
+        if (!ScheduleIsTooSoon && !IsChecking && !Staged.Any(p => !p.IsAlreadyUploaded && p.TitleIsTooLong))
+        {
+            var queued = Queue(Staged.Where(CanQueue).ToList(), clearStaged: true);
+            // The next files are a new form: what was dismissed may be suggested again
+            if (queued > 0) TagField.Reset(Defaults.Tags);
+            return queued;
+        }
+
         // The time has come while the page was open, or a title is over the cap
         OnPropertyChanged(nameof(CanStart));
         return 0;
@@ -599,6 +613,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ToUploadCount));
         OnPropertyChanged(nameof(AlreadyUploadedCount));
         OnPropertyChanged(nameof(IsChecking));
+        TellTagField();
         AskCategorySoon();
     }
 

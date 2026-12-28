@@ -178,7 +178,8 @@ namespace AlUmmahNow.CoreBridge.Studio
         /// <summary><c>public</c>, <c>unlisted</c> or <c>private</c>; null sends none (held for a premiere).</summary>
         public string? Visibility { get; set; }
 
-        public IReadOnlyList<string> Tags { get; set; } = Array.Empty<string>();
+        /// <summary>Only when they changed.</summary>
+        public IReadOnlyList<string>? Tags { get; set; }
 
         /// <summary>Null clears the category.</summary>
         public string? Category { get; set; }
@@ -211,9 +212,13 @@ namespace AlUmmahNow.CoreBridge.Studio
                 w.WriteString("visibility", Visibility);
             }
 
-            w.WriteStartArray("tags");
-            foreach (var tag in Tags) w.WriteStringValue(tag);
-            w.WriteEndArray();
+            if (Tags != null)
+            {
+                w.WriteStartArray("tags");
+                foreach (var tag in TagRules.Clean(Tags)) w.WriteStringValue(tag);
+                w.WriteEndArray();
+            }
+
             if (Category == null) w.WriteNull("category");
             else w.WriteString("category", Category);
             w.WriteString("commentSettings", CommentSettings);

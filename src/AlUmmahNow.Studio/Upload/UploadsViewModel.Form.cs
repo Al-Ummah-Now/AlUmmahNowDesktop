@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Tags;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.Upload;
@@ -126,6 +127,7 @@ public sealed partial class UploadsViewModel
         // The same list: the rows are not drawn again, so the field being typed in keeps its focus
         OnPropertyChanged(nameof(Staged));
         OnPropertyChanged(nameof(CanStart));
+        TellTagField();
         if (ReferenceEquals(plan, Staged.FirstOrDefault())) AskCategorySoon();
     }
 
@@ -559,6 +561,7 @@ public sealed partial class UploadsViewModel
             Defaults.Description = "";
             Defaults.DescriptionAr = "";
             Defaults.Tags = new List<string>();
+            TagField.Set(Defaults.Tags);
             Defaults.Category = null;
             Defaults.Visibility = UploadVisibility.Public;
             Defaults.Language = "en";
@@ -640,10 +643,45 @@ public sealed partial class UploadsViewModel
 
     private void DefaultsChanged()
     {
+        if (!TagField.Tags.SequenceEqual(Defaults.Tags)) TagField.Set(Defaults.Tags);
         DefaultsVersion++;
         ApplyDefaults();
         OnPropertyChanged(nameof(ScheduleIsTooSoon));
     }
+
+    // Tags
+
+    /// <summary>The tags set for all the files, with what is suggested.</summary>
+    public TagFieldViewModel TagField { get; }
+
+    /// <summary>The server's tag suggestions; without them the field has none.</summary>
+    public ITagsApi? TagsApi
+    {
+        get => TagField.Api;
+        set => TagField.Api = value;
+    }
+
+    private TagFieldViewModel NewTagField()
+    {
+        var field = new TagFieldViewModel(null, () => _shell.ActiveChannel?.Id);
+        field.Edited += (_, _) =>
+        {
+            if (ErrorKey is "studio.tags.tooLong" or "studio.tags.tooMany") ErrorKey = null;
+            if (field.Tags.SequenceEqual(Defaults.Tags)) return;
+            Defaults.Tags = field.Tags.ToList();
+            ApplyDefaults();
+        };
+        return field;
+    }
+
+    /// <summary>One file's own words give "From this video"; tags for several files come from no one of them.</summary>
+    private void TellTagField() => TagField.SetVideo(Staged.Count != 1 ? null : new VideoTagText
+    {
+        TitleEn = Staged[0].Title,
+        TitleAr = Staged[0].TitleAr,
+        DescriptionEn = Staged[0].Description ?? "",
+        DescriptionAr = Staged[0].DescriptionAr ?? "",
+    });
 
     // The AI's category
 
@@ -760,6 +798,7 @@ public sealed partial class UploadsViewModel
     private void ResetForm()
     {
         _suggesting?.Cancel();
+        TagField.ChannelChanged();
         _draftKey = CategoryFormText.NewDraftKey();
         _suggestedText = null;
         CategorySuggestion = null;

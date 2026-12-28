@@ -9,7 +9,7 @@ namespace AlUmmahNow.Studio.Demo;
 /// The video editor's server in demo mode: the demo channel's videos (shared with the list, so a save shows there),
 /// with a schedule, captions files, audio tracks, chapters and a share kit kept in memory. No network.
 /// </summary>
-public sealed class DemoVideoEdit : IVideoEditApi, IUploadFormApi
+public sealed partial class DemoVideoEdit : IVideoEditApi, IUploadFormApi
 {
     private readonly DemoTransport _videos;
     private readonly object _gate = new();
@@ -133,7 +133,7 @@ public sealed class DemoVideoEdit : IVideoEditApi, IUploadFormApi
                 extra.Unlisted = update.Visibility == "unlisted";
             }
 
-            v["tags"] = update.Tags.ToArray();
+            if (update.Tags != null) v["tags"] = update.Tags.ToArray();
             v["category"] = update.Category;
             extra.CommentSettings = update.CommentSettings;
             if (update.AllowDownloads != null) extra.AllowDownloads = update.AllowDownloads;

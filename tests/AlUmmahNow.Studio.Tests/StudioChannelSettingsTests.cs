@@ -339,6 +339,26 @@ public sealed class StudioChannelSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task ATemplatesTagsAreEditedInTheTagField()
+    {
+        var s = await CreateAsync();
+        await ScreensSetup.Until(() => s.Uploads.Loaded);
+        s.Uploads.Edit(s.Uploads.Templates[0]);
+        Assert.Equal(s.Uploads.Templates[0].Tags, s.Uploads.TagField.Tags);
+        s.Uploads.TagField.Type("adab, " + new string('x', 60));
+        await s.Uploads.SaveAsync();
+        Assert.Equal("studio.tags.tooLong", s.Uploads.EditorErrorKey);
+        Assert.NotNull(s.Uploads.Editing);
+        s.Uploads.TagField.Type("#good_manners");
+        Assert.Null(s.Uploads.EditorErrorKey);
+        await s.Uploads.SaveAsync();
+        Assert.Null(s.Uploads.Editing);
+        Assert.Equal(new[] { "adab", "good manners" }, s.Uploads.Templates[0].Tags.TakeLast(2));
+        s.Uploads.New();
+        Assert.Empty(s.Uploads.TagField.Tags);
+    }
+
+    [Fact]
     public async Task MoveOfferNeedsTheReceiverAndTheHandle()
     {
         var s = await CreateAsync();

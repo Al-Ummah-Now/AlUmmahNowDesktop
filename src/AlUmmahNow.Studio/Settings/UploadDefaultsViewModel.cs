@@ -2,6 +2,7 @@ using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Shell;
+using AlUmmahNow.Studio.Tags;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.Settings;
@@ -46,6 +47,8 @@ public sealed partial class UploadDefaultsViewModel : ObservableObject
     {
         _shell = shell;
         _api = api;
+        TagField = new TagFieldViewModel(null, () => _shell.ActiveChannel?.Id);
+        TagField.Edited += (_, _) => EditorErrorKey = null;
         _shell.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(StudioShellViewModel.Features)) OnPropertyChanged(nameof(IsAvailable));
@@ -59,6 +62,16 @@ public sealed partial class UploadDefaultsViewModel : ObservableObject
                 Editing = null;
             }
         };
+    }
+
+    /// <summary>The tags of the template being edited.</summary>
+    public TagFieldViewModel TagField { get; }
+
+    /// <summary>The server's tag suggestions; without them the field has none.</summary>
+    public ITagsApi? TagsApi
+    {
+        get => TagField.Api;
+        set => TagField.Api = value;
     }
 
     /// <summary>Asks before Delete ("studio.uploadDefaults.deleteConfirm").</summary>
@@ -77,6 +90,7 @@ public sealed partial class UploadDefaultsViewModel : ObservableObject
     partial void OnEditingChanged(UploadTemplate? value)
     {
         EditorErrorKey = null;
+        TagField.Reset(value?.Tags);
         OnPropertyChanged(nameof(IsNew));
     }
 
@@ -139,6 +153,13 @@ public sealed partial class UploadDefaultsViewModel : ObservableObject
             return;
         }
 
+        if (!TagField.Commit())
+        {
+            EditorErrorKey = TagField.ProblemKey;
+            return;
+        }
+
+        draft.Tags = TagField.Tags;
         Saving = true;
         EditorErrorKey = null;
         try

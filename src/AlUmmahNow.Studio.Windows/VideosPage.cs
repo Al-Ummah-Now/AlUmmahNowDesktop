@@ -1432,7 +1432,7 @@ internal sealed class VideosPage
     /// <param name="typed">CI: a title typed into the open dialog.</param>
     private async Task QuickEditAsync(StudioVideo v, string? typed = null)
     {
-        var edit = new VideoEdit(v);
+        var edit = _vm.CreateQuickEdit(v);
         var form = new StackPanel { Spacing = 10, MinWidth = 440 };
         var title = new TextBox { Header = _l["studio.upload.titlePattern"], Text = edit.Title };
         var titleProblem = _quickTitleProblem = Ui.TitleProblem(_l, null);
@@ -1442,7 +1442,9 @@ internal sealed class VideosPage
         var languages = new[] { (string?)null }.Concat(StudioCatalog.Languages).ToList();
         var language = new ComboBox { Header = _l["studio.upload.language"], ItemsSource = languages.Select(c => c == null ? _l["studio.upload.none"] : _l["studio.language." + c]).ToList(), SelectedIndex = Math.Max(0, languages.IndexOf(edit.Language)) };
         var visibility = new ComboBox { Header = _l["studio.upload.visibility"], ItemsSource = new[] { _l["studio.upload.visibility.private"], _l["studio.upload.visibility.public"] }, SelectedIndex = edit.IsPublic ? 1 : 0 };
-        var tags = new TextBox { Header = _l["studio.upload.tags"], Text = edit.Tags };
+        var tags = new StackPanel { Spacing = 6 };
+        tags.Children.Add(new TextBlock { Text = _l["studio.tags.label"] });
+        tags.Children.Add(new TagField(_l, edit.TagField));
         foreach (var c in new FrameworkElement[] { title, titleProblem, description, category, language, visibility, tags }) form.Children.Add(c);
         // Over the cap the dialog says so as it is typed, and can't be saved: nothing typed is lost
         if (!await FormAsync(_l["studio.videos.editTitle"], form, _l["studio.videos.save"], dialog =>
@@ -1451,8 +1453,10 @@ internal sealed class VideosPage
                 {
                     edit.Title = title.Text;
                     Ui.Status(titleProblem, edit.TitleIsTooLong ? VideoTitleText.TooLong(_l) : null);
-                    dialog.IsPrimaryButtonEnabled = !edit.TitleIsTooLong;
+                    dialog.IsPrimaryButtonEnabled = edit.CanSave;
                 };
+                description.TextChanged += (_, _) => edit.Description = description.Text;
+                edit.TagField.Edited += (_, _) => dialog.IsPrimaryButtonEnabled = edit.CanSave;
                 // Typed once the field is on screen: text set before that never raises TextChanged
                 if (typed != null) title.Loaded += (_, _) => title.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => title.Text = typed);
             })) return;
@@ -1461,7 +1465,6 @@ internal sealed class VideosPage
         edit.Category = categories[Math.Max(0, category.SelectedIndex)];
         edit.Language = languages[Math.Max(0, language.SelectedIndex)];
         edit.IsPublic = visibility.SelectedIndex == 1;
-        edit.Tags = tags.Text;
         if (edit.Problem is { } p)
         {
             Ui.Show(_error, VideoTitleText.Show(_l, p));

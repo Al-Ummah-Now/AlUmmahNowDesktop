@@ -568,13 +568,10 @@ internal sealed class UploadPage
         panel.Children.Add(arabicPlaylist);
         panel.Children.Add(create);
 
-        _tags.Header = _l["studio.upload.tags"];
-        _tags.TextChanged += (_, _) =>
-        {
-            var tags = UploadPlanner.ParseTags(_tags.Text);
-            Take(!tags.SequenceEqual(D.Tags), () => D.Tags = tags);
-        };
-        panel.Children.Add(_tags);
+        var tags = new StackPanel { Spacing = 6 };
+        tags.Children.Add(new TextBlock { Text = _l["studio.tags.label"] });
+        tags.Children.Add(new TagField(_l, _vm.TagField));
+        panel.Children.Add(tags);
         SyncDefaults();
         return panel;
     }
@@ -619,7 +616,6 @@ internal sealed class UploadPage
     private ComboBox? _format;
     private ComboBox? _comments;
     private readonly TextBlock _visibilityHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed }.Dim(0.8);
-    private readonly TextBox _tags = new();
 #if DEMO_HOOKS
     private Dictionary<string, TextBox>? _templateEntries;
 #endif
@@ -697,7 +693,6 @@ internal sealed class UploadPage
             if (_visibility != null) _visibility.SelectedIndex = Math.Max(0, Array.IndexOf(Visibilities, D.Visibility));
             if (_format != null) _format.SelectedIndex = Math.Max(0, Array.IndexOf(Formats_, D.Format));
             if (_comments != null) _comments.SelectedIndex = Math.Max(0, Array.IndexOf(CommentChoices, D.Comments));
-            if (!UploadPlanner.ParseTags(_tags.Text).SequenceEqual(D.Tags)) _tags.Text = string.Join(_l.IsRtl ? "، " : ", ", D.Tags);
         }
         finally
         {

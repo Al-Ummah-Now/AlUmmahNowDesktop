@@ -72,7 +72,7 @@ public sealed class QaReadsTests
             "ConnectAsync CreateWebhookAsync DeleteWebhookAsync DisconnectAsync RetryAsync RotateSecretAsync SaveTemplatesAsync "
             + "TestWebhookAsync UpdateAccountAsync UpdateWebhookAsync"),
         (Writes, "YoutubeImportClient", "CancelAsync RetryItemAsync SaveMatchesAsync SaveSelectionAsync StartAsync StartOAuthAsync"),
-        (Asks, "StudioServicesClient", "SuggestCaptionTitleAsync SuggestCategoryAsync TranslateAsync"),
+        (Asks, "StudioServicesClient", "SuggestCaptionTitleAsync SuggestCategoryAsync TagCounterpartsAsync TranslateAsync VideoTagsAsync"),
         (Started, "CoreDuplicatesApi", "GetJobAsync PollJobAsync"),
         (Started, "CorePlaylistSuggestApi", "JobAsync PollJobAsync"),
         (Started, "DuplicateJobPoller", "*"),

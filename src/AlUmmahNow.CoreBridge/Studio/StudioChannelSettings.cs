@@ -375,11 +375,6 @@ namespace AlUmmahNow.CoreBridge.Studio
             return null;
         }
 
-        /// <summary>Tags as the web splits them: commas (Latin or Arabic) and new lines, trimmed, no empties, no repeats.</summary>
-        public static IReadOnlyList<string> SplitTags(string text) =>
-            (text ?? "").Split(new[] { ',', '،', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim()).Where(t => t.Length > 0)
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
         public static UploadTemplate Read(JsonElement t)
         {
             var fields = t.TryGetProperty("template", out var f) && f.ValueKind == JsonValueKind.Object ? f : default;
@@ -428,7 +423,7 @@ namespace AlUmmahNow.CoreBridge.Studio
             {
                 w.WritePropertyName("tags");
                 w.WriteStartArray();
-                foreach (var tag in Tags) w.WriteStringValue(tag);
+                foreach (var tag in TagRules.Clean(Tags)) w.WriteStringValue(tag);
                 w.WriteEndArray();
             }
 

@@ -15,9 +15,13 @@ public sealed partial class VideosViewModel
     {
         if (EditServices is not { } services || _shell.ActiveChannel is not { } channel) return null;
         var context = new VideoEditContext(services, channel.Id, video.Id, Can, FeatureOn, _language, _shell.ReportAuthRequired, now, delay);
-        var known = Items.SelectMany(v => v.Tags).Select(EditMetadata.NormalizeTag).Where(t => t.Length > 0).Distinct().ToList();
-        return new VideoEditViewModel(context, _api, video, known);
+        return new VideoEditViewModel(context, _api, video);
     }
+
+    /// <summary>The quick edit dialog's values.</summary>
+    public VideoEdit CreateQuickEdit(StudioVideo video) => new(video, TagsApi, _shell.ActiveChannel?.Id);
+
+    private ITagsApi? TagsApi => EditServices?.Edit as ITagsApi;
 
     /// <summary>The editor saved: the row shows the new details and the page says so.</summary>
     public async Task EditSavedAsync(string videoId)
