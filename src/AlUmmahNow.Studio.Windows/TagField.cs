@@ -168,7 +168,7 @@ internal sealed partial class TagField : StackPanel
         {
             // Not the dialog's own button
             e.Handled = true;
-            _vm.Commit();
+            _vm.Enter();
         }
         else if (e.Key == global::Windows.System.VirtualKey.Back && _box.Text.Length == 0 && !e.KeyStatus.WasKeyDown)
         {
