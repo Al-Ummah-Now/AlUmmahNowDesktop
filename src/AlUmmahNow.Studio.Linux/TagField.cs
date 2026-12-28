@@ -283,9 +283,15 @@ internal sealed class ChipRows
 {
     private const int Spacing = 8;
 
+    // Held for as long as the app runs: GTK keeps calling them, and Gtk.CustomLayout.New lets the garbage collector take them
+    private static readonly Gtk.Internal.CustomRequestModeFunc OnMode = new Gtk.Internal.CustomRequestModeFuncCallHandler(_ => Gtk.SizeRequestMode.HeightForWidth).NativeCallback;
+    private static readonly Gtk.Internal.CustomMeasureFunc OnMeasure = new Gtk.Internal.CustomMeasureFuncCallHandler(Measure).NativeCallback;
+    private static readonly Gtk.Internal.CustomAllocateFunc OnAllocate = new Gtk.Internal.CustomAllocateFuncCallHandler(Allocate).NativeCallback;
+
     public ChipRows()
     {
-        Box.SetLayoutManager(Gtk.CustomLayout.New(_ => Gtk.SizeRequestMode.HeightForWidth, Measure, Allocate));
+        // The box takes the layout over
+        Gtk.Internal.Widget.SetLayoutManager(Box.Handle.DangerousGetHandle(), Gtk.Internal.CustomLayout.New(OnMode, OnMeasure, OnAllocate));
         Box.SetVisible(false);
     }
 
