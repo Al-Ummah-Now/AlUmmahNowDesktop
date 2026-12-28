@@ -18,22 +18,43 @@ public static class ScrollRoom
         return content;
     }
 
-    /// <summary>A list with a bar of its own, on a page or in a card.</summary>
-    public static T List<T>(T content)
-        where T : Gtk.Widget
+    /// <summary>A list with a bar of its own, on a page or in a card: as wide as what is around it until there is a bar.</summary>
+    public static void List(Gtk.ScrolledWindow area, Gtk.Widget content)
     {
-        content.SetMarginEnd(Bar);
-        return content;
+        var own = content.GetMarginEnd();
+        area.SetChild(content);
+        WhileThereIsABar(area.GetVadjustment(), bar =>
+        {
+            var room = bar ? Bar : own;
+            if (content.GetMarginEnd() != room) content.SetMarginEnd(room);
+        });
     }
 
     /// <summary>A row that scrolls sideways, with room under it only while there is a bar.</summary>
     public static void Sideways(Gtk.ScrolledWindow row, Gtk.Widget content)
     {
-        if (row.GetHadjustment() is not { } across) return;
-        across.OnChanged += (_, _) =>
+        WhileThereIsABar(row.GetHadjustment(), bar =>
         {
-            var under = across.GetUpper() - across.GetPageSize() > 1 ? Bar : 0;
+            var under = bar ? Bar : 0;
             if (content.GetMarginBottom() != under) content.SetMarginBottom(under);
+        });
+    }
+
+    /// <summary>The range changes while GTK lays out, and a margin set there can be lost: it is set right after.</summary>
+    private static void WhileThereIsABar(Gtk.Adjustment? range, Action<bool> fit)
+    {
+        if (range == null) return;
+        var waiting = false;
+        range.OnChanged += (_, _) =>
+        {
+            if (waiting) return;
+            waiting = true;
+            GLib.Functions.IdleAdd(0, () =>
+            {
+                waiting = false;
+                fit(range.GetUpper() - range.GetPageSize() > 1);
+                return false;
+            });
         };
     }
 

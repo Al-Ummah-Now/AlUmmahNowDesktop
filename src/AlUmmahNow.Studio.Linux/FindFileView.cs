@@ -76,7 +76,7 @@ internal sealed class FindFileView
         scroll.SetPropagateNaturalHeight(true);
         scroll.SetMinContentHeight(120);
         scroll.SetMaxContentHeight(300);
-        scroll.SetChild(ScrollRoom.List(_list));
+        ScrollRoom.List(scroll, _list);
         Root.Append(scroll);
         _empty = Ui.Label("", dim: true);
         Root.Append(_empty);

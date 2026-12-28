@@ -149,7 +149,7 @@ internal sealed class NotificationsView
             scroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
             scroll.SetPropagateNaturalHeight(true);
             scroll.SetMaxContentHeight(320);
-            scroll.SetChild(ScrollRoom.List(list));
+            ScrollRoom.List(scroll, list);
             _panel.Append(scroll);
             foreach (var item in inbox.Items)
             {

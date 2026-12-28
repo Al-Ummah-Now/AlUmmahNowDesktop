@@ -230,7 +230,7 @@ public sealed partial class LivePage
         scroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         scroll.SetSizeRequest(-1, 450);
         var messages = Column(18);
-        scroll.SetChild(ScrollRoom.List(messages));
+        ScrollRoom.List(scroll, messages);
         discussion.Append(scroll);
         var compose = Row();
         var input = Name(Gtk.Entry.New(), T("write"));
