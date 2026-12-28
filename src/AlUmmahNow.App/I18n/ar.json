@@ -1549,6 +1549,7 @@
   "studio.live.health.notReported": "—",
   "studio.live.health.watching": "المشاهدون الآن",
   "studio.live.health.startedAt": "بدأ {0}",
+  "studio.live.health.oldObs": "إعدادات OBS لديك قديمة، وقد توقف البث إذا انقطع الإنترنت. قبل بثك التالي، صدّرها من جديد بزر «التصدير إلى OBS».",
   "studio.live.health.recordingPreparing": "يجري تجهيز التسجيل…",
   "studio.live.health.recordingReady": "التسجيل جاهز",
   "studio.live.goLive": "ابدأ البث",

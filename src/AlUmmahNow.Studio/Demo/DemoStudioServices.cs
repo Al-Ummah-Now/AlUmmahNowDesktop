@@ -16,6 +16,7 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
     private readonly List<StudioLiveStream> _liveStreams;
     private readonly Dictionary<string, StudioLiveIngest> _liveIngests = new();
     private readonly HashSet<string> _receivingStreams = new();
+    private bool _oldObsSettings;
     private readonly Dictionary<string, List<StudioLiveChatMessage>> _liveChat = new();
     private readonly Dictionary<string, List<StudioLiveChatMessage>> _heldChat = new();
     private readonly Dictionary<string, string?> _pinnedChatId = new();
@@ -551,7 +552,8 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
 
     /// <summary>CI screenshot scene (<c>live-onair</c>): puts <paramref name="streamId"/> on air with arriving encoder signal and live telemetry.</summary>
     /// <param name="since">When it went on air</param>
-    public void SimulateEncoderOnAir(string streamId = "demo-live-1", DateTimeOffset? since = null)
+    /// <param name="oldObs">Sent by OBS with the settings of an old export</param>
+    public void SimulateEncoderOnAir(string streamId = "demo-live-1", DateTimeOffset? since = null, bool oldObs = false)
     {
         lock (_gate)
         {
@@ -560,6 +562,7 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
             stream.Status = StudioLiveStatus.Live;
             stream.ActualStartTime = since ?? new DateTimeOffset(2026, 11, 21, 18, 15, 0, TimeSpan.Zero);
             _receivingStreams.Add(streamId);
+            _oldObsSettings = oldObs;
         }
     }
 
@@ -575,6 +578,7 @@ public sealed class DemoStudioServices : ICaptionsApi, IInstitutionApi, IInsight
             Status = stream.Status,
             SessionStatus = isEnded ? "ended" : isLive ? "live" : "idle",
             Receiving = isLive && receiving,
+            OldObsSettings = isLive && receiving && _oldObsSettings,
             StartedAt = stream.ActualStartTime,
             EndedAt = stream.ActualEndTime,
             BitrateKbps = isLive && receiving ? 4280 : null,

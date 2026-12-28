@@ -52,6 +52,7 @@ public sealed partial class LivePage
     private readonly (Gtk.Box Box, Gtk.Label Value) _bitrateMetric;
     private readonly (Gtk.Box Box, Gtk.Label Value) _droppedMetric;
     private readonly (Gtk.Box Box, Gtk.Label Value) _watchingMetric;
+    private readonly Gtk.Label _healthHint = Ui.Label("");
     private readonly Gtk.Label _recordingStatus = Ui.Label("", dim: true);
     private readonly Gtk.Box _controls = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
     private readonly LiveChoice _openSource;
@@ -279,6 +280,7 @@ public sealed partial class LivePage
         }
 
         open.Append(metricsFlow);
+        open.Append(_healthHint);
         open.Append(_recordingStatus);
         _openCard = Ui.Card(open);
         page.Append(_openCard);
@@ -686,6 +688,7 @@ public sealed partial class LivePage
             UpdateMetric(_bitrateMetric, "studio.live.health.bitrate", _vm.BitrateDisplay(_l));
             UpdateMetric(_droppedMetric, "studio.live.health.droppedFrames", _vm.DroppedFramesDisplay(_l));
             UpdateMetric(_watchingMetric, "studio.live.health.watching", _vm.WatchingDisplay(_l));
+            Ui.Status(_healthHint, _vm.HealthHintKey is { } hint ? _l[hint] : null);
             Ui.Status(_recordingStatus, _vm.RecordingStatusKey is { } rk ? _l[rk] : null);
         }
 
