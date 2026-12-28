@@ -78,11 +78,10 @@ public sealed partial class Shell
             _normalBounds = null;
             presenter.IsAlwaysOnTop = false;
             presenter.IsMaximizable = true;
-            presenter.PreferredMinimumWidth = null;
-            presenter.PreferredMinimumHeight = null;
             InputNonClientPointerSource.GetForWindowId(ViewerWindow.Id).ClearRegionRects(NonClientRegionKind.Passthrough);
             titleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
             titleBar.ExtendsContentIntoTitleBar = false;
+            KeepMinimumSize();
             ViewerWindow.MoveAndResize(bounds);
             if (_wasMaximized) presenter.Maximize();
         }

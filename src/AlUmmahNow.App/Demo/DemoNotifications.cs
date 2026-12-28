@@ -11,7 +11,7 @@ namespace AlUmmahNow.App.Demo;
 
 public sealed class DemoNotifications(string language, string scene, string? featuresOff) : INotificationsClient
 {
-    private readonly bool _enabled = (scene.StartsWith("notifications-", StringComparison.Ordinal) || scene is "header" or "header-sweep")
+    private readonly bool _enabled = (scene.StartsWith("notifications-", StringComparison.Ordinal) || scene.StartsWith("header", StringComparison.Ordinal))
         && !(featuresOff ?? "").Split(',').Contains("notifications");
     private NotificationBadge _badge = new(12);
     private NotificationQuietHours _quiet = new(enabled: true, prayerWindows: [new PrayerQuietWindow(780, 800)]);

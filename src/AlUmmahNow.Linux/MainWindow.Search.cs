@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         _searchSuggestions = null;
     }
 
-    private Gtk.Widget BuildSearchBox()
+    private Gtk.Box BuildSearchBox()
     {
         var suggestions = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         suggestions.SetVisible(false);

@@ -72,6 +72,7 @@ const string Css = """
     .dim-label { opacity: 1; color: @fanous_text_secondary; }
     .diagnostics-note { color: @fanous_text_muted; }
     /* The header is dark in both modes. */
+    .header-search { background-color: @headerbar_bg_color; color: @headerbar_fg_color; padding: 0 6px 8px 6px; }
     headerbar .dim-label { color: @headerbar_fg_color; }
     /* Menus opened from the header take the popover colours, light in light mode. */
     headerbar popover .dim-label { color: @fanous_text_secondary; }
@@ -262,6 +263,14 @@ app.OnActivate += async (_, _) =>
             if (window.CompactWindow is { } compact) missingIcons += AlUmmahNow.Updates.Views.Icons.Missing(compact);
             if (pipScene != null) pass = pass && (window.CompactWindow?.GetMapped() == true) == (automation is "pip" or "pip-portrait");
             pass = pass && missingIcons.Length == 0;
+#if DEMO_HOOKS
+            if (automation.StartsWith("header-", StringComparison.Ordinal))
+            {
+                var (places, headerWrong) = window.HeaderPlaces();
+                pass = pass && headerWrong.Length == 0;
+                Log.For("automation").Info($"HEADER {places} wrong='{headerWrong}'");
+            }
+#endif
             if (automation == "caption-vowel-marks") Log.For("automation").Info(CaptionFont.Measure(Gtk.Label.New("")));
             var updateWrong = updateScene?.Wrong(window.Updates);
             pass = pass && updateWrong == null;
@@ -334,6 +343,11 @@ app.OnActivate += async (_, _) =>
         navigator.Push(new Route.Watch("fixture-no-logo"));
     }
     else if (isDemo && automation == "sidebar") await auth.SignInAsync();
+    else if (isDemo && automation.StartsWith("header-", StringComparison.Ordinal))
+    {
+        if (!automation.EndsWith("-out", StringComparison.Ordinal)) await auth.SignInAsync();
+        navigator.Push(new Route.Explore());
+    }
     else if (isDemo && automation is "act-as-menu" or "act-as-comment" or "accounts-menu" or "your-channels")
     {
         await auth.SignInAsync();

@@ -35,7 +35,7 @@ public sealed partial class Shell
             QueryIcon = new SymbolIcon(Symbol.Find),
             Text = (_navigator.Current as Route.Search)?.Query.Text ?? "",
             Margin = new Thickness(12, 0, 12, 0),
-            MaxWidth = 480,
+            MaxWidth = SearchMaxWidth,
             MaxSuggestionListHeight = 360,
             UpdateTextOnSelect = false,
             DisplayMemberPath = nameof(Suggestion.Label)

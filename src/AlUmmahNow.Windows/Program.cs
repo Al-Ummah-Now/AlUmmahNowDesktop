@@ -217,6 +217,7 @@ public sealed partial class App : Application
             shell.Rebuild();
         };
         Title();
+        shell.KeepMinimumSize();
         var reviewSize = (DemoHooks.WindowSize ?? "").Split('x');
         if (reviewSize.Length == 2 && int.TryParse(reviewSize[0], out var reviewWidth)
             && int.TryParse(reviewSize[1], out var reviewHeight) && reviewWidth > 0 && reviewHeight > 0)
@@ -309,11 +310,13 @@ public sealed partial class App : Application
                 // The channel row under the video: its count has come, and Subscribe says what the review account is
                 if (automation is "watch-channel" or "watch-channel-no-logo")
                     pass = pass && shell.WatchChannel is { CanOpen: true, SubscribersText.Length: > 0 } row && row.IsSubscribed == (automation == "watch-channel-no-logo");
+                var header = automation.StartsWith("header-", StringComparison.Ordinal) ? shell.HeaderPlaces() : ("", "");
+                pass = pass && header.Item2.Length == 0;
                 var notificationLine = automation.StartsWith("notifications-", StringComparison.Ordinal) ? $" notifications={shell.NotificationsCaptureState}" : "";
                 var resultPath = DemoHooks.Result ?? "aun-result.txt";
                 if (player.StartupTrace is { Length: > 0 } trace) File.WriteAllText(resultPath + ".media.txt", trace);
                 File.WriteAllText(resultPath,
-                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole} cardTextHeights={string.Join('/', cardHeights)}{notificationLine}{(DemoHooks.SlowOpenMs > 0 ? $" startingGapMs={startingGap}" : "")}{(automation == "caption-vowel-marks" ? " " + Shell.MeasureCaptionFont() : "")} RESULT {(pass ? "PASS" : "FAIL")}");
+                    $"AUTOMATION {automation} core={coreVersion} rails={shell.Home.Rails.Count} furthest={furthest:F1} caption={sawCaption} failed={shell.Watch?.PlaybackFailed} mediaPlayerCreated={mediaPlayerCreated} once={shell.IsBuiltOnce}{updateLine} accents={accents} notGold='{wrong}' titleBar={title} highContrast={SystemBrushes.IsHighContrast} looked={looked} strays='{strays}' titlesWhole={shell.LiveTitlesAreWhole} cardTextHeights={string.Join('/', cardHeights)}{notificationLine}{(header.Item1.Length > 0 ? $" header='{header.Item1}' headerWrong='{header.Item2}'" : "")}{(DemoHooks.SlowOpenMs > 0 ? $" startingGapMs={startingGap}" : "")}{(automation == "caption-vowel-marks" ? " " + Shell.MeasureCaptionFont() : "")} RESULT {(pass ? "PASS" : "FAIL")}");
                 shell.EndPresentation();
                 player.Stop();
                 Exit();
@@ -386,6 +389,11 @@ public sealed partial class App : Application
             navigator.Push(new Route.Watch("fixture-no-logo"));
         }
         else if (DemoHooks.Demo && automation == "sidebar") await auth.SignInAsync();
+        else if (DemoHooks.Demo && automation.StartsWith("header-", StringComparison.Ordinal))
+        {
+            if (!automation.EndsWith("-out", StringComparison.Ordinal)) await auth.SignInAsync();
+            navigator.Push(new Route.Explore());
+        }
         else if (DemoHooks.Demo && automation is "act-as-menu" or "act-as-comment" or "accounts-menu" or "your-channels")
         {
             await auth.SignInAsync();
