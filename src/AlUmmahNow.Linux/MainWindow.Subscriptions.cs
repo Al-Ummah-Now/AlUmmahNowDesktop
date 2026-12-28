@@ -88,7 +88,8 @@ public sealed partial class MainWindow
                 height = Math.Max(height, wanted);
             }
 
-            scroll.SetMinContentHeight(height);
+            // Asked of the row itself: a scroll that never moves up or down ignores its own least height
+            strip.SetSizeRequest(-1, height);
         }
 
         scroll.OnMap += (_, _) => Fit();
