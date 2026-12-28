@@ -6,8 +6,8 @@ namespace AlUmmahNow.Studio.Tags;
 /// <summary>What the tag field's chips say, the same in the Windows and the Linux app.</summary>
 public static class TagFieldText
 {
-    /// <summary>The language named beside an offered word: "صلاة · Arabic".</summary>
-    public static string OfferLanguage(Localizer l, TagCounterpart offer) => Language(l, offer) is { } language ? "· " + language : "";
+    /// <summary>The language named beside an offered word: the word, a middle dot, then Arabic.</summary>
+    public static string OfferLanguage(Localizer l, TagCounterpart offer) => Language(l, offer) is { } language ? (l.IsRtl ? "" : l.Separator.TrimStart()) + language : "";
 
     public static string About(Localizer l, TagCounterpart offer) => About(l, offer.Counterpart, Language(l, offer));
 
@@ -37,7 +37,7 @@ public static class TagFieldText
         return code is "ar" or "en" ? l["studio.language." + code] : null;
     }
 
-    private static string About(Localizer l, string what, string? more) => more == null ? what : l.Format("studio.tags.offer", Isolated(what), Isolated(more));
+    private static string About(Localizer l, string what, string? more) => l.Join(what, more);
 
     /// <summary>Keeps its own direction beside words that run the other way.</summary>
     private static string Isolated(string text) => "\u2068" + text + "\u2069";

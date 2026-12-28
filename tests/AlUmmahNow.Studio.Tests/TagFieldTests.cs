@@ -469,6 +469,6 @@ public class TagFieldTests
             Assert.DoesNotContain("studio.tags", TagFieldText.AddName(l, suggestion));
         }
 
-        Assert.Equal("\u2068صلاة\u2069 · \u2068" + (language == "en" ? "Arabic" : "العربية") + "\u2069", TagFieldText.About(l, new TagCounterpart("Prayer", "صلاة", "ar")));
+        Assert.Equal(l.Join("صلاة", language == "en" ? "Arabic" : "العربية"), TagFieldText.About(l, new TagCounterpart("Prayer", "صلاة", "ar")));
     }
 }

@@ -222,7 +222,7 @@ public sealed class VideosPage
         // One line ("8 selected" / «٨ محدد»): a wrapping label broke the count onto its own line.
         _selectionLabel.SetWrap(false);
         _selectionBar.Append(_selectionLabel);
-        _bulkEdit = Ui.Button(l["studio.videos.bulk.edit"], BulkEdit);
+        _bulkEdit = Ui.Button(l["studio.videos.bulk.edit"], () => BulkEdit());
         _selectionBar.Append(_bulkEdit);
         _captionTitles = Ui.Button(l["studio.captionTitles.action"], () => CaptionTitles());
         _selectionBar.Append(_captionTitles);
@@ -817,6 +817,19 @@ public sealed class VideosPage
                 _ = EditAsync(AlUmmahNow.Studio.Demo.TitleScenes.Video(_vm.Items, _l.Language));
                 Editor?.RunEditScene(scene);
                 break;
+            case AlUmmahNow.Studio.Demo.TagScenes.Editor when _vm.Items.Count > 0:
+            case AlUmmahNow.Studio.Demo.TagScenes.TooLong when _vm.Items.Count > 0:
+                _ = EditAsync(AlUmmahNow.Studio.Demo.TagScenes.Video(_vm.Items, _l.Language));
+                Editor?.RunTagScene(scene);
+                break;
+            case AlUmmahNow.Studio.Demo.TagScenes.Edit when _vm.Items.Count > 0:
+                _ = QuickEditAsync(AlUmmahNow.Studio.Demo.TagScenes.Video(_vm.Items, _l.Language));
+                break;
+            case AlUmmahNow.Studio.Demo.TagScenes.Bulk:
+                _vm.SelectAll(true);
+                RenderList();
+                BulkEdit(AlUmmahNow.Studio.Demo.TagScenes.Fill);
+                break;
 #endif
             case "selected":
                 _vm.SelectAll(true);
@@ -1356,9 +1369,11 @@ public sealed class VideosPage
     }
 
     /// <summary>"Edit selected": web Studio's bulk edit panel; the list re-reads when it closes.</summary>
-    private void BulkEdit()
+    /// <param name="ready">CI: fills the form before it opens.</param>
+    private void BulkEdit(Action<BulkEditViewModel>? ready = null)
     {
         if (_vm.CreateBulkEdit(_l.Language) is not { } bulk) return;
+        ready?.Invoke(bulk);
         var dialog = new BulkEditDialog(_l, bulk, _vm.Can("playlist.manage") ? _uploads.Playlists : Array.Empty<StudioPlaylist>(), _vm.CreatePlaylistAsync);
         dialog.Closed += (_, _) => _ = _vm.LoadAsync();
         dialog.Present(_window);

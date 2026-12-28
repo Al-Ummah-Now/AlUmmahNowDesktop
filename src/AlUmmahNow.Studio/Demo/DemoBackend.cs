@@ -176,6 +176,8 @@ public sealed class DemoTransport : IApiTransport
             _videos[0]["titleLocalized"] = new Dictionary<string, string> { ["en"] = TitleScenes.Long("en"), ["ar"] = TitleScenes.Long("ar") };
         }
 
+        if (TagScenes.Is(AlUmmahNow.App.Demo.DemoHooks.Scene)) TagScenes.Prepare(_videos[0], _language);
+
         if (!withDeleted) return;
         var deleted = new[]
         {

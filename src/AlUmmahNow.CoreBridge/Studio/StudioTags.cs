@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
@@ -134,7 +134,7 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public Task<IReadOnlyList<TagSuggestion>> TagSuggestionsAsync(string channelId, string query, int limit, CancellationToken cancellationToken = default)
         {
-            var asked = new Dictionary<string, string> { ["limit"] = limit.ToString(CultureInfo.InvariantCulture) };
+            var asked = new Dictionary<string, string> { ["limit"] = FormattableString.Invariant($"{limit}") };
             if (query.Length > 0) asked["q"] = query;
             return Json(HttpMethod.Get, TagSuggestionsPath(channelId), channelId, null, r => Suggestions(J.Result(r)), asked, cancellationToken);
         }

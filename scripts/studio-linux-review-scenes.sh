@@ -108,6 +108,8 @@ for theme in dark light; do
   if [[ $theme == dark ]]; then
     for scene in title-long title-edit title-edit-over title-editor-over; do shot videos $scene $lang $theme 1440x900; done
   fi
+  # The tag box: the editor's tags with what the video has, a pasted list with a tag that is too long, quick and bulk edit.
+  for scene in tags-editor tags-long tags-edit tags-bulk; do shot videos $scene $lang $theme 1440x900; done
   shot dashboard "" $lang $theme 1440x900; shot dashboard dashboard-welcome $lang $theme 1440x900; shot dashboard dashboard-invite $lang $theme 1440x900
   shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900; shot reports reports-save-failed $lang $theme 1440x900
   shot analytics analytics-video $lang $theme 1440x900
