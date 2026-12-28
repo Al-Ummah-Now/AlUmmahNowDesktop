@@ -176,16 +176,17 @@ public sealed class TagField
         else if (added.Count > 0) Announcer.Say(window, TagFieldText.Added(_l, added));
     }
 
-    /// <summary>A tag on the item, with its remove button at its own end.</summary>
+    /// <summary>A tag on the item, with its remove button at the end of the app's direction, whatever the tag's is.</summary>
     private Gtk.Widget Tag(string tag)
     {
         var chip = Chip("tag-chip");
-        var name = Name(tag);
-        name.SetMarginStart(12);
-        name.SetTooltipText(tag);
-        chip.Append(name);
+        // The space before it is the chip's: a margin on what runs the other way would change sides
+        var before = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        before.SetMarginStart(12);
+        before.SetTooltipText(tag);
+        before.Append(Name(tag));
+        chip.Append(before);
         chip.Append(Close(TagFieldText.RemoveName(_l, tag), () => After(() => _vm.Remove(tag))));
-        Ui.SetTextDirection(chip, TagRules.IsRightToLeft(tag));
         return chip;
     }
 
@@ -214,7 +215,6 @@ public sealed class TagField
         button.OnClicked += (_, _) => After(add);
         chip.Append(button);
         if (canDismiss) chip.Append(Close(TagFieldText.DismissName(_l, tag), () => After(() => _vm.Dismiss(tag))));
-        Ui.SetTextDirection(chip, TagRules.IsRightToLeft(tag));
         return chip;
     }
 
@@ -225,13 +225,14 @@ public sealed class TagField
         return chip;
     }
 
-    /// <summary>The tag, cut with "…" where the row ends.</summary>
+    /// <summary>The tag, cut with "…" where the row ends. Only this has the tag's own direction.</summary>
     private static Gtk.Label Name(string tag)
     {
         var name = Gtk.Label.New(tag);
         name.SetEllipsize(Pango.EllipsizeMode.End);
         name.SetSingleLineMode(true);
         name.SetXalign(0);
+        Ui.SetTextDirection(name, TagRules.IsRightToLeft(tag));
         return name;
     }
 

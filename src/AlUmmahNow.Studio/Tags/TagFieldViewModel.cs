@@ -29,7 +29,8 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
     /// <summary>The tags of the video at once; the next follow as these are added or dismissed, as on the website.</summary>
     public const int MaxFromVideo = 10;
 
-    private const int AskedFor = 20;
+    /// <summary>More than are shown: the tags the item has already are left out here.</summary>
+    private const int AskedFor = 50;
 
     private ITagsApi? _api;
     private readonly Func<string?> _channelId;
@@ -414,6 +415,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
 
     private async Task LookAsync(ITagsApi api, string channel, VideoTagText video, TimeSpan after, CancellationToken cancel)
     {
+        var polls = 0;
         try
         {
             if (after > TimeSpan.Zero) await _delay(after, cancel);
@@ -421,11 +423,11 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
             Raise();
             // The same request each time, so the server finds the search it began
             var tags = _tags;
-            for (var polls = 0; ; polls++)
+            for (; ; polls++)
             {
                 var answer = await api.VideoTagsAsync(channel, video, tags, cancel);
                 if (cancel.IsCancellationRequested || _channelId() != channel) return;
-                _ofVideo = answer.Suggestions;
+                _ofVideo = polls == 0 ? answer.Suggestions : After(_ofVideo, answer.Suggestions);
                 if (!answer.IsPending || polls >= VideoMaxPolls) break;
                 Raise();
                 await _delay(VideoPoll, cancel);
@@ -433,7 +435,12 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (IsQuiet(ex))
         {
-            if (!cancel.IsCancellationRequested && IsMissing(ex)) _noVideoTags = true;
+            if (!cancel.IsCancellationRequested)
+            {
+                // What is there was found in the text before this one
+                if (polls == 0) _ofVideo = Array.Empty<TagSuggestion>();
+                if (IsMissing(ex)) _noVideoTags = true;
+            }
         }
         finally
         {
@@ -445,6 +452,13 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
                 Raise();
             }
         }
+    }
+
+    /// <summary>Later finds go after the ones that are there: nothing moves under the pointer.</summary>
+    private static IReadOnlyList<TagSuggestion> After(IReadOnlyList<TagSuggestion> shown, IReadOnlyList<TagSuggestion> found)
+    {
+        var known = shown.Select(s => TagRules.Key(s.Tag)).ToHashSet(StringComparer.Ordinal);
+        return shown.Concat(found.Where(s => known.Add(TagRules.Key(s.Tag)))).ToList();
     }
 
     private async Task AskCounterpartsAsync(IReadOnlyList<string> added)

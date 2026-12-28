@@ -102,8 +102,10 @@ namespace AlUmmahNow.CoreBridge.Studio
         {
             w.WriteStartObject();
             if (!string.IsNullOrEmpty(VideoId)) w.WriteString("videoId", VideoId);
-            Pair(w, "title", TitleEn, TitleAr);
-            Pair(w, "description", DescriptionEn, DescriptionAr);
+            // A stored video's emptied text is sent as empty: left out, the server would read the stored one
+            var isStored = !string.IsNullOrEmpty(VideoId);
+            Pair(w, "title", TitleEn, TitleAr, isStored);
+            Pair(w, "description", DescriptionEn, DescriptionAr, isStored);
             if (tags.Count > 0)
             {
                 w.WriteStartArray("tags");
@@ -116,11 +118,11 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         private string[] Parts() => new[] { TitleEn.Trim(), TitleAr.Trim(), DescriptionEn.Trim(), DescriptionAr.Trim() };
 
-        private static void Pair(Utf8JsonWriter w, string name, string en, string ar)
+        private static void Pair(Utf8JsonWriter w, string name, string en, string ar, bool isStored)
         {
             en = en.Trim();
             ar = ar.Trim();
-            if (en.Length == 0 && ar.Length == 0) return;
+            if (en.Length == 0 && ar.Length == 0 && !isStored) return;
             w.WriteStartObject(name);
             if (ar.Length > 0) w.WriteString("ar", ar);
             if (en.Length > 0) w.WriteString("en", en);
