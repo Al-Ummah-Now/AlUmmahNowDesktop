@@ -1058,7 +1058,7 @@ public sealed partial class App : Application
                 else if (act == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
                 else if (act == "live-onair")
                 {
-                    demoLiveServices?.SimulateEncoderOnAir();
+                    demoLiveServices?.SimulateEncoderOnAir(oldObs: true);
                     await liveVm.RefreshHealthAsync();
                 }
                 else if (act == "pageswitch")

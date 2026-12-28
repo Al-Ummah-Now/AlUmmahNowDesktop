@@ -807,7 +807,7 @@ app.OnActivate += (_, _) =>
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
             else if (scene == "live-onair")
             {
-                demoLiveServices?.SimulateEncoderOnAir();
+                demoLiveServices?.SimulateEncoderOnAir(oldObs: true);
                 _ = liveVm.RefreshHealthAsync();
             }
             // The uploads card fits under the drop zone, so the page stays at the top: the frame shows the whole page head.

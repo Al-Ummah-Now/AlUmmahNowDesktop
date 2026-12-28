@@ -915,6 +915,7 @@ public sealed partial class StudioLiveTests : IDisposable
         await vm.GoLiveAsync();
         Assert.Equal(StudioGoLivePhase.Waiting, vm.Phase);
         Assert.Equal("studio.live.health.connection.waiting", vm.ConnectionStateKey);
+        Assert.Null(vm.HealthHintKey);
         Assert.Equal(StudioLiveProtocol.HttpsHls, vm.Ingest?.Protocol);
         Assert.Equal("key_p2", vm.Ingest?.StreamKey);
         Assert.False(vm.IsKeyRevealed); // Re-hidden because failover rotated the stream key
@@ -929,7 +930,7 @@ public sealed partial class StudioLiveTests : IDisposable
             return FakeHttpServer.Answer.Json(200, """
                 {"success":true,"result":{
                   "streamId":"s1","sessionId":"sess-2","status":"live","sessionStatus":"live","receiving":true,
-                  "startedAt":"2026-11-21T18:01:00Z","bitrateKbps":3850,"viewers":64
+                  "startedAt":"2026-11-21T18:01:00Z","bitrateKbps":3850,"viewers":64,"oldObsSettings":true
                 }}
                 """);
         };
@@ -950,6 +951,7 @@ public sealed partial class StudioLiveTests : IDisposable
         Assert.Equal(1, statePolls);
         Assert.Equal(StudioGoLivePhase.Live, vm.Phase);
         Assert.Equal("studio.live.health.connection.connected", vm.ConnectionStateKey);
+        Assert.Equal("studio.live.health.oldObs", vm.HealthHintKey);
         Assert.True(vm.IsSignalArriving);
         var en = new Localizer("en");
         var ar = new Localizer("ar");
@@ -974,6 +976,7 @@ public sealed partial class StudioLiveTests : IDisposable
         Assert.Equal(StudioGoLivePhase.Ended, vm.Phase);
         Assert.Null(vm.Ingest);
         Assert.Equal("studio.live.health.recordingPreparing", vm.RecordingStatusKey);
+        Assert.Null(vm.HealthHintKey);
         Assert.False(vm.IsHealthSettled);
 
         // Next 5s poll delivers vodUrl -> Recording ready and polling stops!

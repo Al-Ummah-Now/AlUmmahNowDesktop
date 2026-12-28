@@ -234,6 +234,11 @@ public sealed partial class StudioLiveViewModel : ObservableObject
             ? "studio.live.health.recordingReady"
             : (IsCancelledStream ? null : "studio.live.health.recordingPreparing"));
 
+    /// <summary>What the creator can do so that the next stream arrives better; null when there is nothing to say.</summary>
+    public string? HealthHintKey => Phase == StudioGoLivePhase.Live && StreamState?.OldObsSettings == true
+        ? "studio.live.health.oldObs"
+        : null;
+
     public bool IsHealthSettled =>
         Phase == StudioGoLivePhase.Ended && (!string.IsNullOrEmpty(EffectiveVodUrl) || IsCancelledStream);
 
@@ -328,6 +333,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         OnPropertyChanged(nameof(SignalStateKey));
         OnPropertyChanged(nameof(EffectiveVodUrl));
         OnPropertyChanged(nameof(RecordingStatusKey));
+        OnPropertyChanged(nameof(HealthHintKey));
         OnPropertyChanged(nameof(IsHealthSettled));
         OnPropertyChanged(nameof(CanGoLive));
         OnPropertyChanged(nameof(CanEndStream));
