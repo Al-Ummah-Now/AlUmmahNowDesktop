@@ -25,6 +25,12 @@ namespace AlUmmahNow.CoreBridge
         /// <summary>null while event tags are off.</summary>
         public LiveEventType? EventType { get; set; }
         public LocalizedText ChannelName { get; set; } = new LocalizedText("");
+        public string? ChannelId { get; set; }
+        public string? ChannelAvatarUrl { get; set; }
+
+        /// <summary>The other channels credited on its recording.</summary>
+        public IReadOnlyList<Collaborator> Collaborators { get; set; } = Array.Empty<Collaborator>();
+        public bool MadeForKids { get; set; }
         public string? ThumbnailUrl { get; set; }
         public DateTimeOffset? ScheduledStart { get; set; }
         public DateTimeOffset? StartedAt { get; set; }

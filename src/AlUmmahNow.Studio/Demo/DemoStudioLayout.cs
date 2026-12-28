@@ -1,4 +1,5 @@
 #if DEMO_HOOKS
+using AlUmmahNow.App.Demo;
 using AlUmmahNow.CoreBridge.Studio;
 using T = AlUmmahNow.CoreBridge.Studio.ChannelSectionTypes;
 
@@ -45,6 +46,7 @@ public sealed class DemoStudioLayout : IStudioLayoutApi
         });
         _sections.Add(new ChannelSection { Id = "s-posts", Type = T.CommunityPosts, Title = "community_posts section", PostMode = "latest", ItemCount = 3, EmptyHint = "communityTabHidden" });
         _sections.Add(new ChannelSection { Id = "s-liked", Type = T.LikedVideos, Title = "liked_videos section", ItemCount = 12, IsEmpty = true, EmptyHint = "consentMissing" });
+        if (DemoHooks.Scene == CollaborationScenes.Layout) _sections.Insert(1, new ChannelSection { Id = "s-collaborations", Type = T.Collaborations, Title = "collaborations section", ItemCount = 12 });
         for (var i = 0; i < _sections.Count; i++) _sections[i].Position = i;
 
         _tabs = new ChannelTabConfig

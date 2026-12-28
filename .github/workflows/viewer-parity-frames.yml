@@ -16,6 +16,7 @@ on:
       - feat/channel-live-now
       - feat/subtitle-tashkeel-font
       - subs/channels-row
+      - collab/channels
   workflow_dispatch:
 
 concurrency:
@@ -85,6 +86,13 @@ jobs:
               if [[ "$REVIEW_THEME" == light ]]; then scenes="subscriptions all-subscriptions-grid all-subscriptions-list"
               elif [[ "$REVIEW_WIDTH" == narrow ]]; then scenes="subscriptions all-subscriptions-grid all-subscriptions-list all-subscriptions-list-end subscriptions-w560 all-subscriptions-grid-w560 all-subscriptions-list-w560"
               else scenes="subscriptions subscriptions-1 subscriptions-none subscriptions-no-videos subscriptions-failed subscriptions-failed-empty subscriptions-loading all-subscriptions-grid all-subscriptions-list all-subscriptions-grid-1 all-subscriptions-list-1 all-subscriptions-grid-7 all-subscriptions-list-7 all-subscriptions-grid-end all-subscriptions-list-end all-subscriptions-none-found all-subscriptions-failed all-subscriptions-loading all-subscriptions-loading-list all-subscriptions-empty all-subscriptions-undo all-subscriptions-more-failed all-subscriptions-ask"; fi ;;
+            collab/channels)
+              # Everything in dark; in light and in a narrow window what differs there
+              if [[ "$REVIEW_THEME" == dark && "$REVIEW_WIDTH" == wide ]]; then
+                scenes="collab-home collab-search collab-channel collab-live collab-short collab-short-comments collab-watch collab-watch-pair collab-watch-kids collab-watch-all collab-list collab-list-all collab-list-kids notifications-collab home watch-channel"
+              else
+                scenes="collab-home collab-watch collab-watch-pair collab-list collab-short"
+              fi ;;
             *) exit 1 ;;
           esac
           printf 'REVIEW_SCENES=%s\n' "$scenes" >> "$GITHUB_ENV"
@@ -98,7 +106,7 @@ jobs:
           read -ra scenes <<< "$REVIEW_SCENES"
           for scene in "${scenes[@]}"; do
             name="$scene-$REVIEW_LANG-$REVIEW_THEME-$REVIEW_WIDTH"
-            if [[ "$scene" == explore || "$scene" == live ]]; then export AUN_DEMO_LIVE=1; else export AUN_DEMO_LIVE=off; fi
+            if [[ "$scene" == explore || "$scene" == live || "$scene" == collab-live ]]; then export AUN_DEMO_LIVE=1; else export AUN_DEMO_LIVE=off; fi
             # header-WIDTH and …-wWIDTH: that wide, or the least the viewer allows
             if [[ "$scene" =~ ^header-([0-9]+) || "$scene" =~ -w([0-9]+)$ ]]; then size="${BASH_REMATCH[1]}x700"; else size="$AUN_WINDOW_SIZE"; fi
             # A subtitle shows once the video plays
@@ -138,7 +146,7 @@ jobs:
           $env:AUN_FIXTURE_MEDIA = (Resolve-Path tests/fixtures/watch).Path
           foreach ($scene in $env:REVIEW_SCENES.Split(" ")) {
             $name = "$scene-$env:REVIEW_LANG-$env:REVIEW_THEME-$env:REVIEW_WIDTH"
-            $env:AUN_DEMO_LIVE = if ($scene -in @("explore", "live")) { "1" } else { "off" }
+            $env:AUN_DEMO_LIVE = if ($scene -in @("explore", "live", "collab-live")) { "1" } else { "off" }
             # header-WIDTH and …-wWIDTH: that wide, or the least the viewer allows
             $env:AUN_WINDOW_SIZE = if ($scene -match "^header-(\d+)" -or $scene -match "-w(\d+)$") { "$($Matches[1])x700" } else { "${width}x$height" }
             $waitForProgress = $scene -like "caption-*" -or $scene -in @("pip", "pip-portrait", "pip-return", "playlist-player", "shorts-player", "watch-channel", "watch-channel-no-logo")
@@ -195,6 +203,46 @@ jobs:
           if (-not (Test-Path "$out/$name.png") -or -not (Select-String -Quiet "page=settings .*RESULT PASS" "$out/$name.txt")) {
             throw "$name failed"
           }
+      - name: Install Studio dependencies for collaborations
+        if: github.ref_name == 'collab/channels' && matrix.width == 'wide' && runner.os == 'Linux'
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libges-1.0-0 gstreamer1.0-plugins-bad xdotool adwaita-icon-theme
+      - name: Capture Studio collaborations on Linux
+        if: github.ref_name == 'collab/channels' && matrix.width == 'wide' && runner.os == 'Linux'
+        env:
+          AUN_STORE_SHOT: "1"
+          AUN_EXIT_AFTER: "22"
+          AUN_WINDOW_SIZE: 1440x900
+          AUN_THEME: ${{ matrix.theme }}
+        run: |
+          dotnet build src/AlUmmahNow.Studio.Linux -c Release
+          export AUN_FIXTURE_MEDIA="$PWD/tests/fixtures/watch"
+          failed=""
+          while read -r tab scene; do
+            name="studio-${scene:-off-$tab}-$REVIEW_LANG-$REVIEW_THEME"
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" \
+              scripts/studio-scenario.sh "$REVIEW_LANG" "$tab" shell "$name" artifacts/parity "" "$scene" < /dev/null 2>&1 | tee "artifacts/parity/$name.log"
+            grep -q "page=$tab .*RESULT PASS" "artifacts/parity/$name.log" && test -s "artifacts/parity/$name.png" || failed="$failed $name"
+          done < <(./scripts/collab-scenes.sh "$REVIEW_THEME")
+          test -z "$failed" || { echo "failed:$failed"; exit 1; }
+      - name: Capture Studio collaborations on Windows
+        if: github.ref_name == 'collab/channels' && matrix.width == 'wide' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { throw "Studio build failed" }
+          $exe = Resolve-Path "src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowStudio.exe"
+          $env:AUN_FIXTURE_MEDIA = (Resolve-Path tests/fixtures/watch).Path
+          $out = (Resolve-Path artifacts/parity).Path
+          $failed = @()
+          foreach ($line in (bash ./scripts/collab-scenes.sh $env:REVIEW_THEME)) {
+            $tab, $scene = $line.Trim() -split " ", 2
+            $name = "studio-$(if ($scene) { $scene } else { "off-$tab" })-$env:REVIEW_LANG-$env:REVIEW_THEME"
+            try { ./scripts/windows-studio-shot.ps1 $exe $env:REVIEW_LANG $env:REVIEW_THEME 1440x900 "$scene" $name $out $tab } catch { Write-Host "$name : $_" }
+            if (-not (Test-Path "$out/$name.png") -or -not (Test-Path "$out/$name.txt") -or -not (Select-String -Quiet "page=$tab .*RESULT PASS" "$out/$name.txt")) { $failed += $name }
+          }
+          if ($failed) { throw "failed: $failed" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -20,6 +20,9 @@ namespace AlUmmahNow.App.ViewModels
         [ObservableProperty] private LoadState _state = LoadState.Loading;
         [ObservableProperty] private bool _isQuietHoursEnabled;
         [ObservableProperty] private bool _isAvailable;
+
+        /// <summary>Whether notices about collaborations arrive; null hides the choice.</summary>
+        [ObservableProperty] private bool? _collaborationNotices;
         [ObservableProperty] private NotificationBadge _badge = new NotificationBadge();
         [ObservableProperty] private NotificationQuietHours _quietHours = new NotificationQuietHours();
 
@@ -116,10 +119,35 @@ namespace AlUmmahNow.App.ViewModels
                     return _localizer.Format("notifications.msg.tierRequestReceived", tier);
             }
 
+            if (CollaborationMessage(entry, isAr) is { } collaboration) return collaboration;
             var titleKey = "notifications.title." + entry.NotificationKey;
             var resolved = _localizer[titleKey];
             if (resolved != titleKey) return resolved;
             return !string.IsNullOrWhiteSpace(entry.Title) ? entry.Title : _localizer["notifications.title.default"];
+        }
+
+        /// <summary>The sentence of a notice about a collaboration; null for any other, or when a name is missing.</summary>
+        private string? CollaborationMessage(NotificationEntry entry, bool arabic)
+        {
+            string Param(string name)
+            {
+                string Of(string key) => entry.Parameters.TryGetValue(key, out var v) ? v.Trim() : "";
+                var value = arabic && Of(name + "_ar") is { Length: > 0 } own ? own : Of(name);
+                return value.Length > 0 ? Localizer.Isolate(value) : "";
+            }
+
+            var (owner, channel, video) = (Param("ownerChannel"), Param("channel"), Param("videoTitle"));
+            if (channel.Length == 0 || video.Length == 0) return null;
+            string Say(params object[] names) => _localizer.Format("notifications.msg." + entry.NotificationKey, names);
+            return entry.NotificationKey switch
+            {
+                "collaborationInvited" or "collaborationRemoved" when owner.Length > 0 => Say(owner, channel, video),
+                "collaborationFileReplaced" or "collaborationAudienceChanged" when owner.Length > 0 => Say(owner, video, channel),
+                "collaborationAccepted" or "collaborationDeclined" or "collaborationWithdrawn" or "collaborationCancelledByTeam" => Say(channel, video),
+                "collaborationRemovedByTeam" when Param("reason") is { Length: > 0 } reason => Say(channel, video, reason),
+                "collaborationTakenDown" => Say(video, channel),
+                _ => null,
+            };
         }
 
         public string QuietWindowLabel => _localizer.Format(
@@ -163,6 +191,7 @@ namespace AlUmmahNow.App.ViewModels
                     var features = await _client.GetViewerFeaturesAsync(cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
                     IsQuietHoursEnabled = features.IsOn(UserFeatures.QuietHours);
+                    CollaborationNotices = await ReadCollaborationNoticesAsync(features, cancellationToken);
                 }
                 catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
                 {
@@ -206,6 +235,37 @@ namespace AlUmmahNow.App.ViewModels
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 State = LoadState.Error;
+            }
+        }
+
+        private async Task<bool?> ReadCollaborationNoticesAsync(UserFeatures features, CancellationToken cancellationToken)
+        {
+            if (!features.IsOn(UserFeatures.Collaborations)) return null;
+            try
+            {
+                return await _client.GetCollaborationNoticesAsync(cancellationToken);
+            }
+            catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return null;
+            }
+        }
+
+        public async Task SetCollaborationNoticesAsync(bool on, CancellationToken cancellationToken = default)
+        {
+            if (CollaborationNotices is not { } before) return;
+            CollaborationNotices = on;
+            try
+            {
+                var saved = await _client.SetCollaborationNoticesAsync(on, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                CollaborationNotices = saved;
+            }
+            catch (Exception ex) when (ex is CatalogException || ex is AuthRequiredException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                CollaborationNotices = before;
             }
         }
 

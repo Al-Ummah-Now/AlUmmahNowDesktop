@@ -98,6 +98,7 @@ public sealed class NotificationsSession : IDisposable
     public Task MarkAllReadAsync() => RunAsync((inbox, ct) => inbox.MarkAllReadAsync(ct));
     public Task SetDailyQuietAsync(bool enabled) => RunAsync((inbox, ct) => inbox.SetDailyQuietAsync(enabled, ct));
     public Task SetPrayerQuietAsync(bool enabled) => RunAsync((inbox, ct) => inbox.SetPrayerQuietAsync(enabled, ct));
+    public Task SetCollaborationNoticesAsync(bool on) => RunAsync((inbox, ct) => inbox.SetCollaborationNoticesAsync(on, ct));
     public Task MarkReadAsync(NotificationEntry item) => RunAsync((inbox, ct) => inbox.MarkReadAsync(item, ct));
 
     private async Task RunAsync(Func<NotificationsViewModel, CancellationToken, Task> action, bool waitForRefresh = false)

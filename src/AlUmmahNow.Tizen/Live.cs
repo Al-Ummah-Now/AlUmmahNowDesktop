@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
+using AlUmmahNow.App.Credits;
 using AlUmmahNow.App.Live;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
@@ -22,7 +23,7 @@ namespace AlUmmahNow.TizenTv
         private LivePage? _livePage;
         private LiveWatchViewModel? LiveWatch => _livePage?.Current;
         private Action? _unbindLive;
-        private List<(string Title, List<(string Title, string? Image, string Stats, Action Open)> Items)> _rowItems = new List<(string, List<(string, string?, string, Action)>)>();
+        private List<(string Title, List<(string Title, string? Image, string Stats, ChannelCredit? Credit, Action Open)> Items)> _rowItems = new List<(string, List<(string, string?, string, ChannelCredit?, Action)>)>();
 
         /// <summary>"Live: …", or the title and when it starts.</summary>
         private string LiveTitle(LiveCardViewModel card) => _localizer.Join(card.IsOnAir ? _localizer["video.live"] : "", card.Title, card.IsOnAir ? "" : card.Stats);
@@ -78,6 +79,8 @@ namespace AlUmmahNow.TizenTv
             var status = Label("", 26, Margin, 110, ScreenWidth - ChatWidth - (2 * Margin));
             _root.Add(status);
 
+            if (vm.Credit is { } credit) AddCredit(credit, 180, ScreenWidth - ChatWidth - (2 * Margin));
+
             TextLabel? notice = null;
             if (vm.Watch is { } watch)
             {
@@ -122,7 +125,7 @@ namespace AlUmmahNow.TizenTv
             void Sync()
             {
                 // The remote's Return goes back to the moment: said where it is
-                status.Text = vm.IsBehind ? _localizer["live.return"] : _localizer.Join(vm.Channel, vm.Watching);
+                status.Text = vm.IsBehind ? _localizer["live.return"] : _localizer.Join(vm.Credit == null ? vm.Channel : "", vm.Watching);
                 status.TextColor = vm.IsBehind ? Lantern : Text;
                 if (notice != null)
                 {

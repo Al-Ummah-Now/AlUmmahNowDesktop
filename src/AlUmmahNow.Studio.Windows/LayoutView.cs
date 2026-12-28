@@ -93,6 +93,7 @@ internal sealed class LayoutView
         ChannelSectionTypes.Shorts or "shorts_popular" => "",
         ChannelSectionTypes.LiveStreams => "",
         "live_streams_past" => "",
+        ChannelSectionTypes.Collaborations => "\uE902",
         ChannelSectionTypes.LikedVideos => "",
         ChannelSectionTypes.SinglePlaylist => "",
         ChannelSectionTypes.MultiplePlaylists => "",
@@ -139,6 +140,8 @@ internal sealed class LayoutView
         {
             case "layout-moved":
                 return LayoutScenes.Moved(_vm.Sections);
+            case AlUmmahNow.Studio.Demo.CollaborationScenes.Layout:
+                return _vm.Sections.Sections.Any(s => s.Type == ChannelSectionTypes.Collaborations);
             case "layout-add":
                 Ui.Observe(_sections.AddAsync(), "AddAsync");
                 await Task.Delay(150);

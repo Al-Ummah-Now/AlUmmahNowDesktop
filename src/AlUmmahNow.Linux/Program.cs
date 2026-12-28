@@ -39,6 +39,14 @@ const string Css = """
     .viewer-category-art { background-color: #143e4e; color: #f7f1e8; font-size: 34px; border-radius: 8px; }
     button.watch-channel-action.flat { padding: 4px 8px; margin-left: -8px; margin-right: -8px; }
     .watch-channel-error { color: @fanous_error_text; }
+    /* The pictures of a video's channels: a line of the page's colour parts one from the next. */
+    .credit-picture { border-radius: 999px; background-color: #155668; }
+    .credit-letter { color: #f7f1e8; font-size: 16px; font-weight: 600; }
+    .credit-picture.small .credit-letter { font-size: 11px; }
+    .credit-badge { border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600; background-color: alpha(currentColor, 0.12); }
+    .credit-badge.creator { background-color: @accent_bg_color; color: @accent_fg_color; }
+    .credit-ring { border-radius: 999px; box-shadow: 0 0 0 2px @window_bg_color; }
+    .caption-overlay .credit-ring { box-shadow: 0 0 0 2px #0f2b39; }
     .shorts-channel { color: #f7f1e8; font-size: 14px; }
     .caption-overlay { background-color: rgba(9,48,65,0.82); color: #f7f1e8; padding: 6px 14px; border-radius: 6px; font-size: 20px; }
     .caption-overlay.compact { padding: 2px 8px; font-size: 13px; }
@@ -227,8 +235,14 @@ app.OnActivate += async (_, _) =>
     var pipScene = automation is "pip" or "pip-portrait" or "pip-return" ? new PictureInPictureScene(automation) : null;
     if (exitAfter > 0)
     {
+        var opensList = DemoHooks.OpensChannelList(automation);
         GLib.Functions.TimeoutAdd(0, 200, () =>
         {
+            if (opensList && window.WatchCredit != null)
+            {
+                opensList = false;
+                window.OpenCreditSheet();
+            }
             if (window.Watch is { } w)
             {
                 if (w.Caption.Length > 0) sawCaption = true;
@@ -247,13 +261,14 @@ app.OnActivate += async (_, _) =>
                 : automation is "library" or "library-duplicates"
                 ? window.Library.Collections.Count > 0 && (automation != "library-duplicates" || window.Library.ActiveCleanup?.Groups.Count > 0)
                 : DemoHooks.SubscriptionsPassed(search.Subscriptions, navigator) is { } channelsShown ? channelsShown
+                : DemoHooks.CollaborationPassed(automation, window.WatchCredit, window.CreditSheetOpen) is { } credited ? credited
                 : DemoHooks.ChannelPassed(automation, window.BrowsePage) is { } channelShown ? channelShown
                 : DemoHooks.LivePassed(automation, window.LiveList, window.LiveWatch, auth, furthest) is { } asAsked
                 ? asAsked
                 : window.Home.Rails.Count > 0;
             pass = pass && window.LiveTitlesAreWhole
                 && (automation != "notifications-badge" || window.NotificationsVisible)
-                && (automation != "notifications-open" || window.NotificationsInboxLoaded);
+                && (automation is not ("notifications-open" or "notifications-collab") || window.NotificationsInboxLoaded);
             // Cards side by side are even, whatever their titles (the demo has a long one beside short ones; an update page has no card)
             var cardHeights = window.CardTextHeights;
             if (automation == "home" && DemoHooks.Demo) pass = pass && cardHeights.Count <= 1;
@@ -303,7 +318,7 @@ app.OnActivate += async (_, _) =>
     if (isDemo && automation.StartsWith("notifications-", StringComparison.Ordinal))
     {
         await auth.SignInAsync();
-        if (automation == "notifications-open")
+        if (automation is "notifications-open" or "notifications-collab")
         {
             await started;
             // The final home render replaces the header. Open only after that anchor is laid out.
@@ -316,6 +331,7 @@ app.OnActivate += async (_, _) =>
         navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
     else if (isDemo && automation == "explore") navigator.Push(new Route.Explore());
     else if (DemoHooks.ChannelRoute(automation) is { } channelScene) navigator.Push(channelScene);
+    else if (DemoHooks.CollaborationRoute(automation, localizer["viewer.nav.shorts"], localizer.IsRtl) is { } creditScene) navigator.Push(creditScene);
     else if (isDemo && automation == "channel") navigator.Push(new Route.Channel("demo-channel"));
     else if (isDemo && automation == "events")
     {

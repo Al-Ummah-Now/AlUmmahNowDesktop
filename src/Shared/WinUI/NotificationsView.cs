@@ -173,6 +173,12 @@ internal sealed class NotificationsView
             if (inbox.IsPrayerQuietVisible)
                 AddToggle(_l["notifications.quietPrayer"], inbox.QuietHours.PrayerQuietEnabled, _notifications.SetPrayerQuietAsync);
         }
+
+        if (inbox.CollaborationNotices is { } notices && inbox.State is LoadState.Content or LoadState.Empty)
+        {
+            AddToggle(_l["notifications.collaborations"], notices, _notifications.SetCollaborationNoticesAsync);
+            _panel.Children.Add(Label(_l["notifications.collaborationsHelp"]));
+        }
     }
 
     private static TextBlock Label(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
@@ -188,8 +194,8 @@ internal sealed class NotificationsView
     private void AddToggle(string label, bool active, Func<bool, Task> action)
     {
         var toggle = new CheckBox { Content = label, IsChecked = active };
-        toggle.Checked += (_, _) => CrashLog.Observe(action(true), "enable notification quiet hours");
-        toggle.Unchecked += (_, _) => CrashLog.Observe(action(false), "disable notification quiet hours");
+        toggle.Checked += (_, _) => CrashLog.Observe(action(true), "turn a notification setting on");
+        toggle.Unchecked += (_, _) => CrashLog.Observe(action(false), "turn a notification setting off");
         _panel.Children.Add(toggle);
     }
 }

@@ -46,6 +46,12 @@ namespace AlUmmahNow.CoreBridge
         /// <summary>The account the video and its channel belong to.</summary>
         public string? OwnerId { get; set; }
         public string? ChannelAvatarUrl { get; set; }
+
+        /// <summary>The other channels credited on it, after its own; empty when there are none or the server names none.</summary>
+        public IReadOnlyList<Collaborator> Collaborators { get; set; } = Array.Empty<Collaborator>();
+
+        /// <summary>Its channels are names only: no links and no Subscribe.</summary>
+        public bool MadeForKids { get; set; }
         public string? ThumbnailUrl { get; set; }
         public string? PlayUrl { get; set; }
         public double? DurationSeconds { get; set; }

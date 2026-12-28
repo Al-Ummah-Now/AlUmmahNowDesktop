@@ -323,9 +323,9 @@ public sealed class DemoTransport : IApiTransport
                     UserFeatures.Upload, UserFeatures.CreateChannel, UserFeatures.Live, UserFeatures.LiveChat, UserFeatures.LivePremieres, UserFeatures.LiveEvents, UserFeatures.LiveReminders, UserFeatures.CaptionsTranscribe, UserFeatures.CaptionsTranslate,
                     UserFeatures.InlineTranslate, UserFeatures.ViewerTranslatedTitles, UserFeatures.QuranEditions, UserFeatures.QuranText, UserFeatures.AudioTracks,
                     UserFeatures.SiteDomains, UserFeatures.SocialAutopost, UserFeatures.YoutubeImport, UserFeatures.AiCategorySuggest, UserFeatures.BulkSchedule, UserFeatures.OfflineDownloads,
-                    UserFeatures.ChannelMove, UserFeatures.Duplicates, UserFeatures.StudioDuplicates, UserFeatures.PlaylistSuggestions,
+                    UserFeatures.ChannelMove, UserFeatures.Duplicates, UserFeatures.StudioDuplicates, UserFeatures.PlaylistSuggestions, UserFeatures.Collaborations,
                 };
-                return Json(new { version = 1, features = keys.ToDictionary(k => k, k => !_off.Contains(k)) });
+                return Json(new { version = 1, features = keys.ToDictionary(k => k, k => !_off.Contains(k) && (k != UserFeatures.Collaborations || DemoStudioCollaborations.On)) });
             }
 
             // "No channel yet" (scene nochannel): an account that owns and helps run no channel.

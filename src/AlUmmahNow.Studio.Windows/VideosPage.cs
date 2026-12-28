@@ -107,14 +107,101 @@ internal sealed class VideosPage
         _vm.Search.Submit(text);
     }
 
-    public VideosPage(Localizer l, VideosViewModel vm, UploadsViewModel uploads, Func<XamlRoot?> root)
+    // Videos | Collaborations, over the page: only while the channel has collaborations
+    private readonly StackPanel _page = new() { Spacing = 14 };
+    private readonly Border _tabs = new() { BorderBrush = LanternGlass.Res("StudioEdgeBrush"), BorderThickness = new Thickness(0, 0, 0, 1) };
+    private readonly ToggleButton _videosTab = Tab();
+    private readonly ToggleButton _collaborationsTab = Tab();
+    private readonly Border _waiting = CollaborationsView.Count();
+    private readonly CollaborationsView? _collaborations;
+
+    /// <summary>A page's own tab: gold words over a gold line while it is open.</summary>
+    private static ToggleButton Tab()
     {
+        var tab = new ToggleButton { BorderThickness = new Thickness(0, 0, 0, 3), CornerRadius = new CornerRadius(0), Padding = new Thickness(14, 6, 14, 8), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+        var none = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var state in new[] { "", "PointerOver", "Pressed" })
+        {
+            tab.Resources["ToggleButtonBackground" + state] = none;
+            tab.Resources["ToggleButtonBackgroundChecked" + state] = none;
+            tab.Resources["ToggleButtonForeground" + state] = LanternGlass.Res("StudioTextBrush");
+            tab.Resources["ToggleButtonForegroundChecked" + state] = LanternGlass.Res("StudioLinkBrush");
+            tab.Resources["ToggleButtonBorderBrush" + state] = state.Length == 0 ? none : LanternGlass.Res("StudioEdgeStrongBrush");
+            tab.Resources["ToggleButtonBorderBrushChecked" + state] = LanternGlass.Res("StudioPickedEdgeBrush");
+        }
+
+        return tab;
+    }
+
+    private void BuildTabs(CollaborationsView view)
+    {
+        var words = Ui.Row();
+        words.Children.Add(new TextBlock { Text = _l["studio.collab.tab"] });
+        words.Children.Add(_waiting);
+        _videosTab.Content = _l["studio.tab.videos"];
+        _collaborationsTab.Content = words;
+        AutomationProperties.SetAutomationId(_videosTab, "VideosTab");
+        AutomationProperties.SetAutomationId(_collaborationsTab, "CollaborationsTab");
+        _videosTab.IsChecked = true;
+        var row = Ui.Row(4);
+        foreach (var tab in new[] { _videosTab, _collaborationsTab })
+        {
+            tab.Click += (_, _) => OpenTab(tab == _collaborationsTab);
+            row.Children.Add(tab);
+        }
+
+        _tabs.Child = row;
+        view.Vm.PropertyChanged += (_, _) => ShowTab();
+        Root.Children.Add(_tabs);
+        Root.Children.Add(_page);
+        Root.Children.Add(view.Root);
+        ShowTab();
+    }
+
+    private void OpenTab(bool collaborations)
+    {
+        if (_collaborations is not { } view) return;
+        _collaborationsTab.IsChecked = collaborations;
+        _videosTab.IsChecked = !collaborations;
+        if (collaborations) Ui.Observe(view.Vm.LoadAsync(), "load collaborations");
+        ShowTab();
+    }
+
+    /// <summary>The open tab; an open editor has the page for itself.</summary>
+    private void ShowTab()
+    {
+        if (_collaborations is not { } view) return;
+        if (!view.Vm.IsVisible && _collaborationsTab.IsChecked == true) (_collaborationsTab.IsChecked, _videosTab.IsChecked) = (false, true);
+        var waiting = view.Vm.Waiting;
+        CollaborationsView.SetCount(_waiting, _l, waiting);
+        AutomationProperties.SetName(_collaborationsTab, waiting > 0 ? _l.Join(_l["studio.collab.tab"], _l.Number(waiting)) : _l["studio.collab.tab"]);
+        _tabs.Visibility = view.Vm.IsVisible && Editor == null ? Visibility.Visible : Visibility.Collapsed;
+        var collaborations = _collaborationsTab.IsChecked == true && Editor == null;
+        view.Root.Visibility = collaborations ? Visibility.Visible : Visibility.Collapsed;
+        _page.Visibility = collaborations ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>A notice about one invitation or joined video: its tab, with it on top.</summary>
+    public async Task OpenCollaborationAsync(Collaboration row)
+    {
+        if (_collaborations is not { } view) return;
+        CloseEditor();
+        (_collaborationsTab.IsChecked, _videosTab.IsChecked) = (true, false);
+        ShowTab();
+        await view.Vm.OpenAsync(row);
+    }
+
+    public VideosPage(Localizer l, VideosViewModel vm, UploadsViewModel uploads, Func<XamlRoot?> root, CollaborationsView? collaborations = null)
+    {
+        _collaborations = collaborations;
         _l = l;
         _vm = vm;
         _uploads = uploads;
         _root = root;
         _direction = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         Root = new StackPanel { Spacing = 14, Padding = new Thickness(16, 4, 16, 8) };
+        if (collaborations != null) BuildTabs(collaborations);
+        else Root.Children.Add(_page);
 
         _search = new AutoSuggestBox { PlaceholderText = l["studio.videos.search"], QueryIcon = new SymbolIcon(Symbol.Find), MinWidth = 360 };
         AutomationProperties.SetName(_search, l["studio.videos.search"]);
@@ -183,7 +270,7 @@ internal sealed class VideosPage
         AutomationProperties.SetAutomationId(_sortButton, "Filter_sort");
         _sortMenu.Opening += (_, _) => BuildSortMenu();
         _bar.End = _sortButton;
-        Root.Children.Add(_bar);
+        _page.Children.Add(_bar);
 
         var more = _reprocessRow;
         more.Visibility = Visibility.Collapsed;
@@ -193,12 +280,12 @@ internal sealed class VideosPage
         _scanReupload = Ui.Button(l["studio.videos.reupload.scan"], () => ScanForReuploadAsync(), id: "ScanReupload");
         _scanReupload.Visibility = Visibility.Collapsed;
         more.Children.Add(_scanReupload);
-        Root.Children.Add(more);
-        Root.Children.Add(_error);
-        Root.Children.Add(_notice);
+        _page.Children.Add(more);
+        _page.Children.Add(_error);
+        _page.Children.Add(_notice);
         _playlistJob.CloseButtonClick += (_, _) => _vm.DismissPlaylistJob();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(_playlistJob, "VideosPlaylistJob");
-        Root.Children.Add(_playlistJob);
+        _page.Children.Add(_playlistJob);
 
         _selectionBar.Children.Add(_selectionLabel);
         _bulkEdit = Ui.Button(l["studio.videos.bulk.edit"], () => BulkEditAsync(), id: "BulkEdit");
@@ -236,13 +323,13 @@ internal sealed class VideosPage
             _vm.SelectAll(_all.IsChecked == true);
             RenderList();
         };
-        Root.Children.Add(_all);
-        Root.Children.Add(_selectionHost);
-        Root.Children.Add(_list);
-        Root.Children.Add(_empty);
+        _page.Children.Add(_all);
+        _page.Children.Add(_selectionHost);
+        _page.Children.Add(_list);
+        _page.Children.Add(_empty);
         _more = new Button { Content = l["studio.videos.loadMore"], HorizontalAlignment = HorizontalAlignment.Center };
         _more.Click += (_, _) => Ui.Observe(_vm.LoadMoreAsync(), "LoadMoreAsync");
-        Root.Children.Add(_more);
+        _page.Children.Add(_more);
         // Recently deleted, in place of the list while its pill is chosen (web's "trash" tab)
         var deletedBody = new StackPanel { Spacing = 10 };
         deletedBody.Children.Add(new TextBlock { Text = l["studio.videos.statuses.deleted"], FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
@@ -250,14 +337,14 @@ internal sealed class VideosPage
         deletedBody.Children.Add(_deletedEmpty);
         deletedBody.Children.Add(_deleted);
         _deletedCard = LanternGlass.Card(deletedBody);
-        Root.Children.Add(_deletedCard);
+        _page.Children.Add(_deletedCard);
 
         // The next page as you near the end, as web Studio's list (Load more stays for keyboards and errors). The scroll
         // host is the window's, made once per page, so it is found once the page is in the tree.
-        Root.Loaded += (_, _) =>
+        _page.Loaded += (_, _) =>
         {
             if (_scroller != null) return;
-            DependencyObject? parent = Root;
+            DependencyObject? parent = _page;
             while (parent is not (null or ScrollViewer)) parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(parent);
             if (parent is not ScrollViewer scroller) return;
             _scroller = scroller;
@@ -528,7 +615,7 @@ internal sealed class VideosPage
 
     private void LoadMoreIfNear()
     {
-        if (Editor != null || _scroller is not { } scroller || !_vm.HasMore || _vm.IsLoading || _vm.ShowingDeleted || _vm.ErrorKey != null || !Root.IsLoaded) return;
+        if (Editor != null || _page.Visibility == Visibility.Collapsed || _scroller is not { } scroller || !_vm.HasMore || _vm.IsLoading || _vm.ShowingDeleted || _vm.ErrorKey != null || !Root.IsLoaded) return;
         if (scroller.ScrollableHeight - scroller.VerticalOffset <= Math.Max(600, scroller.ViewportHeight)) Ui.Observe(_vm.LoadMoreAsync(), "LoadMoreAsync");
     }
 
@@ -621,6 +708,14 @@ internal sealed class VideosPage
                 break;
             case AlUmmahNow.Studio.Demo.TagScenes.Edit when _vm.Items.Count > 0:
                 Ui.Observe(QuickEditAsync(AlUmmahNow.Studio.Demo.TagScenes.Video(_vm.Items, _l.Language)), "QuickEditAsync");
+                break;
+            case var s when AlUmmahNow.Studio.Demo.CollaborationScenes.IsField(s) && _vm.Items.FirstOrDefault(v => v.Id == AlUmmahNow.Studio.Demo.CollaborationScenes.VideoId) is { } credited:
+                Ui.Observe(EditAsync(credited), "EditAsync");
+                Editor?.RunCollaboratorsScene(scene);
+                break;
+            case var s when AlUmmahNow.Studio.Demo.CollaborationScenes.IsTab(s):
+                OpenTab(collaborations: true);
+                if (_collaborations != null) Ui.Observe(_collaborations.RunSceneAsync(scene), scene);
                 break;
             case AlUmmahNow.Studio.Demo.TagScenes.Bulk:
                 _vm.SelectAll(true);
@@ -1420,9 +1515,10 @@ internal sealed class VideosPage
         editVm.Saved += (_, _) => Ui.Observe(_vm.EditSavedAsync(editVm.VideoId), "EditSavedAsync");
         editVm.UploadAgainRequested += (_, _) => Ui.Observe(UploadAgainAsync(editVm.Listed), "UploadAgainAsync");
         page.Closed += (_, _) => CloseEditor();
-        _listChildren = Root.Children.ToList();
-        Root.Children.Clear();
-        Root.Children.Add(page.Root);
+        _listChildren = _page.Children.ToList();
+        _page.Children.Clear();
+        _page.Children.Add(page.Root);
+        ShowTab();
         _scroller?.ChangeView(null, 0, null, disableAnimation: true);
         Ui.Observe(editVm.LoadAsync(), "LoadAsync");
     }
@@ -1433,10 +1529,18 @@ internal sealed class VideosPage
         _editVm?.Dispose();
         _editVm = null;
         Editor = null;
-        Root.Children.Clear();
-        foreach (var child in _listChildren ?? new List<UIElement>()) Root.Children.Add(child);
+        _page.Children.Clear();
+        foreach (var child in _listChildren ?? new List<UIElement>()) _page.Children.Add(child);
         _listChildren = null;
+        ShowTab();
     }
+
+#if DEMO_HOOKS
+    /// <summary>CI: what a scene of collaborations is of is on screen.</summary>
+    public bool CollaborationSceneOk(string scene) => AlUmmahNow.Studio.Demo.CollaborationScenes.IsField(scene)
+        ? Editor?.CollaboratorsShown == true
+        : _collaborations?.SceneOk(scene) == true;
+#endif
 
     /// <summary>CI: the quick edit dialog or the full editor says that a title is over the cap.</summary>
     public bool TitleProblemShown => _quickTitleProblem?.Visibility == Visibility.Visible || Editor?.TitleProblemShown == true;

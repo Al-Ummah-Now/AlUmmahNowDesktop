@@ -153,7 +153,9 @@ public sealed partial class Shell
         panel.Children.Add(thumb);
         panel.Children.Add(LiveTitle(card.Title));
         panel.Children.Add(Badges(card.Badges));
-        if (showsChannel && !string.IsNullOrEmpty(card.Channel)) panel.Children.Add(new TextBlock { Text = card.Channel, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.7));
+        // On a channel's own page too: it says who else is on the recording
+        if (card.Credit is { } credit) panel.Children.Add(CreditLine(credit));
+        else if (showsChannel && !string.IsNullOrEmpty(card.Channel)) panel.Children.Add(new TextBlock { Text = card.Channel, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.7));
         var stats = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         panel.Children.Add(stats.Dim(0.7));
 
@@ -268,6 +270,7 @@ public sealed partial class Shell
         var text = new StackPanel { Spacing = 6 };
         text.Children.Add(Badges(vm.Badges));
         text.Children.Add(new TextBlock { Text = vm.Title, FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        if (vm.Credit is { } credit) text.Children.Add(BuildCredit(credit));
         var meta = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.7);
         text.Children.Add(meta);
         if (vm.Description.Length > 0) text.Children.Add(new TextBlock { Text = vm.Description, TextWrapping = TextWrapping.Wrap });
@@ -294,7 +297,8 @@ public sealed partial class Shell
 
         Bind(vm, () =>
         {
-            meta.Text = _localizer.Join(vm.Channel, vm.Watching);
+            meta.Text = vm.Credit != null ? vm.Watching : _localizer.Join(vm.Channel, vm.Watching);
+            meta.Visibility = Shown(meta.Text.Length > 0);
             back.Visibility = Shown(vm.IsBehind);
             remind.Visibility = Shown(vm.CanRemind);
             remind.Content = _localizer[vm.ReminderSet ? "live.remind.set" : "live.remind"];

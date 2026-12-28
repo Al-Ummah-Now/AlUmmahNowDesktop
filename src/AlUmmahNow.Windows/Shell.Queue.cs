@@ -103,18 +103,21 @@ public sealed partial class Shell
             var open = new Button { Content = new FontIcon { Glyph = "\uE90A" }, Flyout = comments };
             AutomationName(open, _localizer["viewer.card.comments"]);
             comments.Opening += (_, _) => CrashLog.Observe(LoadComments(), "load Shorts comments");
-            if (AlUmmahNow.App.Demo.DemoHooks.Automation == "act-as-comment") open.Loaded += (_, _) => comments.ShowAt(open);
+            if (AlUmmahNow.App.Demo.DemoHooks.Automation is "act-as-comment" or "collab-short-comments") open.Loaded += (_, _) => comments.ShowAt(open);
             panel.Children.Add(ShortAction(open, new TextBlock { Text = FormatShortCount(video.CommentsCount) }));
             async Task LoadComments()
             {
                 list.Children.Clear();
                 list.Children.Add(new TextBlock { Text = _localizer["viewer.explore.loading"] }.Dim(0.75));
-                IReadOnlyList<string> messages;
+                IReadOnlyList<ViewerComment> messages;
                 try { messages = await actions.CommentsAsync(video.Id, CancellationToken.None); }
-                catch (CatalogException) { messages = new[] { _localizer["viewer.explore.error"] }; }
+                catch (CatalogException) { messages = new[] { new ViewerComment(_localizer["viewer.explore.error"]) }; }
                 list.Children.Clear();
-                foreach (var message in messages.DefaultIfEmpty(_localizer["viewer.card.noComments"]))
-                    list.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
+                foreach (var message in messages.DefaultIfEmpty(new ViewerComment(_localizer["viewer.card.noComments"])))
+                {
+                    if (message.Role != null) list.Children.Add(CommentAuthor(message));
+                    list.Children.Add(new TextBlock { Text = message.Text, TextWrapping = TextWrapping.Wrap });
+                }
             }
         }
         if (vm.Video is { } shortVideo && ShortLinks.Short(shortVideo.Id, _shortLinkHost, _localizer.Language) is { } url)

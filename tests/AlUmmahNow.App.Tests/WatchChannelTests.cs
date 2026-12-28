@@ -52,7 +52,7 @@ public class WatchChannelTests
 
         public Task<bool> ToggleSubscriptionAsync(string channelId, CancellationToken token) => throw new NotSupportedException();
         public Task SetLikedAsync(string videoId, bool liked, CancellationToken token) => throw new NotSupportedException();
-        public Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ViewerComment>> CommentsAsync(string videoId, CancellationToken token) => throw new NotSupportedException();
         public Task PostCommentAsync(string videoId, string text, CancellationToken token) => throw new NotSupportedException();
     }
 
@@ -158,7 +158,7 @@ public class WatchChannelTests
 
     [Theory]
     [InlineData("en", "Ahmad Al-Sayed", "A", "1.2K\u00A0subscribers", "Subscribe", "Subscribed")]
-    [InlineData("ar", "أحمد السيد", "أ", "١٫٢\u00A0ألف\u00A0مشترك", "اشتراك", "مشترك")]
+    [InlineData("ar", "أحمد السيد", "أ", "١٫٢\u00A0ألف\u00A0مشترك", "اشترك", "مشترك")]
     public async Task The_row_speaks_the_app_language(string language, string name, string letter, string count, string subscribe, string subscribed)
     {
         var actions = new Actions();

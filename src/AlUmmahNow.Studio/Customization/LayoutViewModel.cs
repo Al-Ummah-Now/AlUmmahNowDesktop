@@ -211,8 +211,11 @@ public sealed partial class SectionsViewModel : ObservableObject
 
     /// <summary>Add section's cards by group, each open or already on the channel.</summary>
     public IReadOnlyList<(string Group, IReadOnlyList<SectionChoice> Choices)> Choices() => SectionRules.Groups
-        .Select(g => (g.Id, (IReadOnlyList<SectionChoice>)SectionRules.Cards(g.Types).Select(c => SectionRules.Availability(c, Sections)).ToList()))
+        .Select(g => (g.Id, (IReadOnlyList<SectionChoice>)SectionRules.Cards(g.Types.Where(IsOffered).ToList()).Select(c => SectionRules.Availability(c, Sections)).ToList()))
         .ToList();
+
+    /// <summary>A section of joined videos cannot be added while collaborations are off.</summary>
+    private bool IsOffered(string type) => type != ChannelSectionTypes.Collaborations || _shell.Features.IsOn(UserFeatures.Collaborations);
 
     public SectionFormViewModel? NewForm(SectionChoice choice) => _shell.ActiveChannel is { } channel && choice.Available
         ? new SectionFormViewModel(_api, channel.Id, _language, choice.Preset, null, CanGrantConsent, _pickerDelay)

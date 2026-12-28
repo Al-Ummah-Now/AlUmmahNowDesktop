@@ -60,6 +60,9 @@ namespace AlUmmahNow.App.ViewModels
         public bool CanSubscribeTo(string channelId) =>
             !_auth.IsSignedIn || (_auth.Subject == _subject && _channelIds != null && !_channelIds.Contains(channelId));
 
+        /// <summary>One of the signed-in person's own channels, or one they help run.</summary>
+        public bool Owns(string channelId) => _auth.IsSignedIn && _auth.Subject == _subject && _channelIds?.Contains(channelId) == true;
+
         /// <summary>The person's label: profile name, else email, else id. Never an @handle.</summary>
         public string PersonName => AccountName.Label(Person?.Name, _auth.AccountName, _auth.Subject ?? "");
 

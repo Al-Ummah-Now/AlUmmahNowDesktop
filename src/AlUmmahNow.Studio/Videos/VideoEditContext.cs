@@ -7,11 +7,12 @@ namespace AlUmmahNow.Studio.Videos;
 /// <summary>The services the video editor calls. <see cref="Edit"/> is required; the others add their sections.</summary>
 public sealed class VideoEditServices
 {
-    public VideoEditServices(IVideoEditApi edit, ICaptionsApi? captions = null, IStudioLiveApi? live = null)
+    public VideoEditServices(IVideoEditApi edit, ICaptionsApi? captions = null, IStudioLiveApi? live = null, ICollaborationsApi? collaborations = null)
     {
         Edit = edit;
         Captions = captions;
         Live = live;
+        Collaborations = collaborations;
     }
 
     public IVideoEditApi Edit { get; }
@@ -21,6 +22,9 @@ public sealed class VideoEditServices
 
     /// <summary>The premiere's start time.</summary>
     public IStudioLiveApi? Live { get; }
+
+    /// <summary>The channels named on the video.</summary>
+    public ICollaborationsApi? Collaborations { get; }
 }
 
 /// <summary>What every section of one video's editor shares.</summary>

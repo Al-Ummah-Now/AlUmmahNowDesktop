@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Collaborations;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Videos;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -33,6 +34,12 @@ public sealed class FinishStep
     public string? ThumbnailType { get; set; }
     public List<string> PlaylistIds { get; set; } = new();
     public DateTimeOffset? PublishAt { get; set; }
+
+    /// <summary>The channels to invite to collaborate; empty when done or none was picked.</summary>
+    public List<CollaboratorPart> Collaborators { get; set; } = new();
+
+    /// <summary>The names of the channels the server would not invite.</summary>
+    public List<CollaboratorPart> NotInvited { get; set; } = new();
     public string TimeZone { get; set; } = "UTC";
 
     /// <summary>The caption files beside the video (<c>name.ar.srt</c> …), sent as its subtitle tracks.</summary>
@@ -134,12 +141,14 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
             if (e.PropertyName == nameof(StudioShellViewModel.Features))
             {
                 OnPropertyChanged(nameof(BulkScheduleOn));
+                FollowCollaborators();
                 ApplyDefaults();
             }
         };
         _shell.ChannelChanged += (_, _) =>
         {
             ResetForm();
+            FollowCollaborators();
             _ = LoadPlaylistsAsync();
             // Uploaded before is per channel
             RecheckStaged();
@@ -256,9 +265,14 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         // Files uploaded before stay out, unless the person asked for them again
         if (!ScheduleIsTooSoon && !IsChecking && !Staged.Any(p => !p.IsAlreadyUploaded && p.TitleIsTooLong))
         {
-            var queued = Queue(Staged.Where(CanQueue).ToList(), clearStaged: true);
+            var queued = Queue(Staged.Where(CanQueue).ToList(), clearStaged: true, collaborators: Collaborators?.Drafts);
             // The next files are a new form: what was dismissed may be suggested again
-            if (queued > 0) TagField.Reset(Defaults.Tags);
+            if (queued > 0)
+            {
+                TagField.Reset(Defaults.Tags);
+                NewCollaborators();
+            }
+
             return queued;
         }
 
@@ -267,7 +281,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         return 0;
     }
 
-    private int Queue(IReadOnlyList<PlannedUpload> plans, bool clearStaged, Action<string>? queuedAs = null)
+    private int Queue(IReadOnlyList<PlannedUpload> plans, bool clearStaged, Action<string>? queuedAs = null, IReadOnlyList<CollaboratorDraft>? collaborators = null)
     {
         var service = _service;
         var channel = _shell.ActiveChannel;
@@ -292,7 +306,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
                 HoldIfOn(service, id);
                 QueueDubs(plan, id, channel.Id, null);
                 if (PreEncode && PreEncoder != null) PreEncoder.Want(id, plan.FilePath, channel.Id);
-                if (FinishFor(plan, channel.Id, id) is { } step) _steps.Add(id, step);
+                if (WithCollaborators(FinishFor(plan, channel.Id, id), channel.Id, collaborators) is { } step) _steps.Add(id, step);
                 if (_shell.ActiveAccount is { } account) RememberQueued(plan, id, channel.Id, account.UserId);
                 queued++;
             }
@@ -556,6 +570,8 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
             }
 
             if (step.Captions.Count > 0) await SendCaptionsAsync(steps, step, videoId).ConfigureAwait(false);
+            // Whatever comes of the invitations, the rest is sent
+            var notInvited = await InviteAsync(steps, step, videoId).ConfigureAwait(false);
             if (step.PublishAt is { } at)
             {
                 await _api.ScheduleAsync(step.ChannelId, videoId, at, step.TimeZone).ConfigureAwait(false);
@@ -568,6 +584,8 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
             // Transcribed here in the background; then the server translates the captions
             if (!TranscriptionDone(steps, step, uploadId, videoId)) return;
             if (!await SendTranslationAsync(steps, step, videoId).ConfigureAwait(false)) return;
+            if (notInvited != null) throw notInvited;
+            if (step.NotInvited.Count > 0) _notInvited[uploadId] = step.NotInvited;
             steps.Remove(uploadId);
             Logger.Info("finished an upload's details");
         }
@@ -586,7 +604,8 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         {
             var attempts = steps.Failed(step, ex.Message);
             Logger.Warn($"finishing an upload failed (attempt {attempts})", ex);
-            if (attempts >= MaxFinishAttempts) _atTick.Enqueue(() => ErrorKey = "studio.upload.finishFailed");
+            // Invitations have their own line in the upload's row
+            if (attempts >= MaxFinishAttempts && !IsOnlyInvitations(step)) _atTick.Enqueue(() => ErrorKey = "studio.upload.finishFailed");
         }
         finally
         {

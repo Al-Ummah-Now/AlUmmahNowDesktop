@@ -290,3 +290,21 @@ button.choice:not(:checked) .choice-mark { -gtk-icon-size: 10px; -gtk-icon-palet
 .device-badge.on-air { background: #c61f31; }
 progressbar.device-meter > trough > progress { background-image: linear-gradient(to right, #55d89b, #ffc252); }
 progressbar.device-meter:dir(rtl) > trough > progress { background-image: linear-gradient(to left, #55d89b, #ffc252); }
+
+/* Collaborations: a page's own tabs, underlined in gold over a line, and the red count of what waits. */
+.page-tabs { border-bottom: 1px solid alpha(@fanous_primary_edge, 0.28); }
+button.page-tab, button.page-tab:checked { min-height: 38px; padding: 0 14px; border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; box-shadow: none; color: @fanous_text_secondary; font-weight: 600; }
+button.page-tab:hover { color: @window_fg_color; border-bottom-color: alpha(@fanous_primary_edge, 0.40); }
+button.page-tab:checked { color: @fanous_link; border-bottom-color: @ACCENT@; font-weight: 700; }
+.count-badge { min-width: 12px; padding: 0 6px; border-radius: 999px; font-size: 0.8em; font-weight: 700; line-height: 1.6; background-color: #b42318; color: white; }
+.collab-title { font-size: 1.1em; font-weight: 700; }
+.collab-picture { border-radius: 10px; background-color: #09151e; }
+button.collab-open { padding: 0; border-radius: 10px; }
+button.collab-watch { margin: 8px; min-height: 32px; padding: 0 12px; border-radius: 999px; border: none; box-shadow: none; background-image: none; background-color: alpha(#09151e, 0.86); color: #f7f1e8; font-weight: 700; }
+button.collab-watch:hover { background-color: #09151e; }
+.collab-stage { border-radius: 12px; background-color: black; }
+.collab-stage-text { color: white; }
+.collab-said { margin: 12px; padding: 4px 10px; border-radius: 6px; background-color: alpha(black, 0.78); color: white; }
+.collab-found, .collab-row { padding: 8px 10px; border-radius: 10px; border: 1px solid alpha(currentColor, 0.14); background-color: alpha(currentColor, 0.04); }
+.collab-name { font-weight: 700; }
+.collab-handle { color: @fanous_text_muted; }

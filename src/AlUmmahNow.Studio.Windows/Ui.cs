@@ -177,6 +177,11 @@ internal static class Ui
         return b;
     }
 
+    /// <summary>Says something new on the page to a screen reader.</summary>
+    public static void Announce(UIElement from, string text) =>
+        (FrameworkElementAutomationPeer.FromElement(from) ?? FrameworkElementAutomationPeer.CreatePeerForElement(from))
+            ?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, text, "studio");
+
     /// <summary>Copies <paramref name="text"/>; false when the clipboard refused, as it does while another app holds it.</summary>
     public static bool Copy(string text)
     {

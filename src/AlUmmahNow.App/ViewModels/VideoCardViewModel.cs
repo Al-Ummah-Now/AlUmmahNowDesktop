@@ -1,4 +1,5 @@
 using System;
+using AlUmmahNow.App.Credits;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge;
 
@@ -19,6 +20,12 @@ namespace AlUmmahNow.App.ViewModels
         public string Id => Video.Id;
         public string Title => Video.Title.For(_localizer.Language);
         public string Channel => Video.ChannelName.For(_localizer.Language);
+
+        /// <summary>The channels, when others are credited; else null and the card shows <see cref="Channel"/>.</summary>
+        public ChannelCredit? Credit => ChannelCredit.Of(Video);
+
+        /// <summary>The channel, or the whole credit, as one text.</summary>
+        public string Attribution => Credit?.Text(_localizer).Line ?? Channel;
         public string? ThumbnailUrl => Video.ThumbnailUrl;
         public string Duration => Video.DurationSeconds is { } d ? _localizer.Duration(d) : "";
 

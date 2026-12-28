@@ -370,17 +370,18 @@ public sealed partial class StudioLiveViewModel
     private bool ShowsChatSettings => Chat.IsVisible && Chat.CanManageSettings;
 
     /// <summary>The page ends with a Save: the open stream has settings here, its chat's among them.</summary>
-    public bool ShowsSave => ShowsSettings || ShowsChatSettings;
+    public bool ShowsSave => ShowsSettings || ShowsChatSettings || ShowsCollaborators;
 
-    public bool IsSaving => IsSavingSettings || Chat.IsSavingSettings;
+    public bool IsSaving => IsSavingSettings || Chat.IsSavingSettings || IsSavingCollaborators;
 
-    /// <summary>The page's one Save: the stream's settings and its chat's. Each is stored on its own, so one that fails keeps its edits.</summary>
+    /// <summary>The page's one Save: the stream's settings, its chat's and the channels on its recording. Each is stored on its own, so one that fails keeps its edits.</summary>
     public async Task SaveAsync()
     {
         if (IsSaving) return;
         var chat = ShowsChatSettings && (Chat.SettingsDirty || !ShowsSettings);
         if (ShowsSettings) await SaveSettingsAsync();
         if (chat) await Chat.SaveSettingsAsync();
+        if (ShowsCollaborators) await SaveCollaboratorsAsync();
     }
 
     /// <summary>How the last Save went: what failed first, and nothing while chat settings wait to be saved.</summary>
@@ -388,8 +389,9 @@ public sealed partial class StudioLiveViewModel
         Message(LiveSpot.SettingsStart) != null ? (null, false) : // Said under its field: "Saved" beside the button would hide it
         ShowsSettings && SettingsNoticeKey != null && SettingsNoticeIsError ? (SettingsNoticeKey, true)
         : ShowsChatSettings && Chat.SettingsNoticeKey != null && Chat.SettingsNoticeIsError ? (Chat.SettingsNoticeKey, true)
-        : ShowsChatSettings && Chat.SettingsDirty ? (null, false)
-        : ((ShowsSettings ? SettingsNoticeKey : null) ?? (ShowsChatSettings ? Chat.SettingsNoticeKey : null), false);
+        : ShowsCollaborators && Collaborators!.ErrorKey is { } refused ? (refused, true)
+        : ShowsChatSettings && Chat.SettingsDirty || ShowsCollaborators && Collaborators!.HasChanges ? (null, false)
+        : ((ShowsSettings ? SettingsNoticeKey : null) ?? (ShowsChatSettings ? Chat.SettingsNoticeKey : null) ?? (ShowsCollaborators ? _collaboratorsNoticeKey : null), false);
 
     private void SetSettingsNotice(string key, bool error)
     {

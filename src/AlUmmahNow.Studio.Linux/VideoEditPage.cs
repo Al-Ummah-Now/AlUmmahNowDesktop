@@ -99,6 +99,7 @@ public sealed class VideoEditPage
         Ui.Status(_status, l["studio.edit.loading"]);
         vm.PropertyChanged += OnChanged;
         vm.ChaptersRefused += (_, _) => ShowChapters();
+        vm.CollaboratorsRefused += (_, _) => ShowCollaborators();
         RenderBar();
     }
 
@@ -220,6 +221,12 @@ public sealed class VideoEditPage
         _body.Append(Titles());
         _body.Append(_thumbnail = Main(Thumbnail));
         _body.Append(_tagsSection = TagsSection());
+        if (_vm.Collaborators is { } channels)
+        {
+            _collaborators = new CollaboratorsField(_l, channels, _window) { ForKids = _vm.Data?.MadeForKids == true };
+            _body.Append(_collaborators.Root);
+        }
+
         _body.Append(Main(Category));
         _body.Append(Main(Playlists));
         _body.Append(Main(Visibility));
@@ -239,6 +246,15 @@ public sealed class VideoEditPage
     {
         // Once the section is drawn again with its errors
         if (_chapters != null && _scroll.GetVadjustment() is { } v && _chapters.TranslateCoordinates(_body, 0, 0, out _, out var y)) v.SetValue(Math.Min(y - 12, v.GetUpper() - v.GetPageSize()));
+        return false;
+    });
+
+    private CollaboratorsField? _collaborators;
+
+    /// <summary>Some channels could not be invited: the field, where they are marked.</summary>
+    private void ShowCollaborators() => GLib.Functions.TimeoutAdd(0, 100, () =>
+    {
+        if (_collaborators != null && _scroll.GetVadjustment() is { } v && _collaborators.Root.TranslateCoordinates(_body, 0, 0, out _, out var y)) v.SetValue(Math.Min(y - 12, v.GetUpper() - v.GetPageSize()));
         return false;
     });
 
@@ -1452,6 +1468,39 @@ public sealed class VideoEditPage
     }
 
 #if DEMO_HOOKS
+    /// <summary>CI: the scene of the Collaborators field is on screen.</summary>
+    public bool CollaboratorsShown { get; private set; }
+
+    /// <summary>The Collaborators field in one of its states, at the top of the frame.</summary>
+    public void RunCollaboratorsScene(string scene)
+    {
+        var tries = 0;
+        var started = false;
+        GLib.Functions.TimeoutAdd(0, 100, () =>
+        {
+            if (++tries > 150) return false;
+            if (!_built || _collaborators == null || _vm.Collaborators is not { Phase: AlUmmahNow.Studio.Collaborations.CollaboratorsPhase.Ready } channels || _scroll.GetVadjustment() is not { } v) return true;
+            if (!started)
+            {
+                started = true;
+                if (scene == AlUmmahNow.Studio.Demo.CollaborationScenes.FieldSearch) _collaborators.Type(AlUmmahNow.Studio.Demo.CollaborationScenes.Query(_l.Language));
+                _ = AlUmmahNow.Studio.Demo.CollaborationScenes.RunAsync(channels, scene);
+            }
+
+            if (!AlUmmahNow.Studio.Demo.CollaborationScenes.Ok(channels, scene)) return true;
+            if (!_collaborators.Root.TranslateCoordinates(_body, 0, 0, out _, out var y) || y <= 0 || v.GetUpper() <= v.GetPageSize()) return true;
+            var to = Math.Min(y - 12, v.GetUpper() - v.GetPageSize());
+            if (Math.Abs(v.GetValue() - to) > 1)
+            {
+                v.SetValue(to);
+                return true;
+            }
+
+            CollaboratorsShown = true;
+            return false;
+        });
+    }
+
     /// <summary>CI's <see cref="AlUmmahNow.Studio.Demo.TagScenes"/>: the editor scrolled to its tags, once what the video has is found.</summary>
     public void RunTagScene(string scene)
     {

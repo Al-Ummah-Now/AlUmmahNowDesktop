@@ -72,6 +72,7 @@ public sealed partial class QaReadCheckTests
             await StudioChannelReads(http, channel);
             await StudioPageReads(http, channel, video);
             await StudioLiveReads(new StudioServicesClient(http), channel);
+            await StudioCollaborationReads(new StudioServicesClient(http), channel, video);
             if (video != null) await StudioVideoReads(http, channel, video);
             await CoreReads(creator, viewer, channel);
             await ViewerReads(viewer, creator, channel, video);
@@ -274,6 +275,29 @@ public sealed partial class QaReadCheckTests
         }
     }
 
+    private async Task StudioCollaborationReads(StudioServicesClient services, string channel, string? video)
+    {
+        await Read("StudioServicesClient.CollaborationSettingsAsync", () => services.CollaborationSettingsAsync(channel));
+        await List("StudioServicesClient.ChannelsToInviteAsync", () => services.ChannelsToInviteAsync(Probe));
+        if (video != null) await Read("StudioServicesClient.CollaboratorsAsync", () => services.CollaboratorsAsync(channel, new CreditedItem(video)));
+        string? invitation = null;
+        foreach (var joined in new[] { false, true })
+            invitation ??= (await List("StudioServicesClient.CollaborationsAsync", async () => (await services.CollaborationsAsync(channel, joined)).Items))?.FirstOrDefault(c => c.Item != null)?.Id;
+        CollaborationPreview? preview = null;
+        if (invitation != null)
+        {
+            await Read("StudioServicesClient.CollaborationAsync", () => services.CollaborationAsync(invitation));
+            preview = await Read("StudioServicesClient.CollaborationPreviewAsync", () => services.CollaborationPreviewAsync(invitation));
+        }
+        else
+        {
+            foreach (var name in new[] { "CollaborationAsync", "CollaborationPreviewAsync" }) LeaveOut("StudioServicesClient." + name);
+        }
+
+        if (preview?.Captions.FirstOrDefault() is { } caption) await Read("StudioServicesClient.CollaborationCaptionAsync", () => services.CollaborationCaptionAsync(caption));
+        else LeaveOut("StudioServicesClient.CollaborationCaptionAsync");
+    }
+
     // ---- What the core reads (the Android and Apple apps use the same calls) ----
 
     private async Task CoreReads(QaAccount creator, QaAccount viewer, string channel)
@@ -364,6 +388,7 @@ public sealed partial class QaReadCheckTests
         var creators = new HttpNotificationsClient(http, Qa.VideosApi, async ct => await creator.TokenAsync(ct));
         await List("HttpNotificationsClient.ListAsync", async () => (await creators.ListAsync(50)).Items);
         await Read("HttpNotificationsClient.GetQuietHoursAsync", () => inbox.GetQuietHoursAsync());
+        await Read("HttpNotificationsClient.GetCollaborationNoticesAsync", () => inbox.GetCollaborationNoticesAsync());
         var events = new HttpEventsClient(http, Qa.VideosApi, token);
         var on = await Read("HttpEventsClient.GetViewerFeaturesAsync", () => events.GetViewerFeaturesAsync());
         // The apps show the calendar only where it is on: a switched off one answers 404

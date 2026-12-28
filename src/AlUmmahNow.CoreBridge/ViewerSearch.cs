@@ -10,7 +10,8 @@ namespace AlUmmahNow.CoreBridge
 
     public sealed record ViewerSearchItem(string Type, string? Id, LocalizedText Title, string? Subtitle,
         bool IsShort = false, long? Views = null, string? ThumbnailUrl = null, double ResumeSeconds = 0, double? Duration = null,
-        DateTimeOffset? PublishedAt = null, string? AvatarUrl = null, long? Count = null, LocalizedText? Attribution = null, LiveStream? Live = null);
+        DateTimeOffset? PublishedAt = null, string? AvatarUrl = null, long? Count = null, LocalizedText? Attribution = null, LiveStream? Live = null,
+        string? ChannelId = null, IReadOnlyList<Collaborator>? Collaborators = null);
 
     public sealed record ViewerSearchPage(IReadOnlyList<ViewerSearchItem> Items, string? NextCursor);
 
@@ -26,7 +27,8 @@ namespace AlUmmahNow.CoreBridge
         Task<ExploreTrending> TrendingAsync(string? language, CancellationToken cancellationToken);
     }
 
-    public sealed record ViewerChannelTab(string Id, LocalizedText Title);
+    /// <param name="HasCollaborations">It also holds what other channels credit this one on, which no count has.</param>
+    public sealed record ViewerChannelTab(string Id, LocalizedText Title, bool HasCollaborations = false);
     public sealed record ViewerChannel(ViewerSearchItem Channel, LocalizedText Description,
         IReadOnlyList<ViewerChannelTab> Tabs, string? DefaultTab = null, string? CoverUrl = null);
 
@@ -58,6 +60,12 @@ namespace AlUmmahNow.CoreBridge
     /// <summary>Whether the acting identity is subscribed to a channel, and how many are (null when the server does not say).</summary>
     public sealed record ChannelSubscription(bool IsSubscribed, long? Subscribers);
 
+    /// <summary>
+    /// A comment. <see cref="Role"/> is <c>creator</c> or <c>collaborator</c> on one written as the video's channel or as a
+    /// channel credited on it; the server leaves it out for everyone else, and while collaborations are off.
+    /// </summary>
+    public sealed record ViewerComment(string Text, LocalizedText? Author = null, string? Role = null);
+
     public interface IViewerCardActions
     {
         /// <summary>GET /api/channels/:id/subscriptions/status; signed out too, for the count.</summary>
@@ -67,7 +75,7 @@ namespace AlUmmahNow.CoreBridge
         Task<ChannelSubscription> SetSubscribedAsync(string channelId, bool subscribed, CancellationToken token);
         Task<bool> ToggleSubscriptionAsync(string channelId, CancellationToken token);
         Task SetLikedAsync(string videoId, bool liked, CancellationToken token);
-        Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token);
+        Task<IReadOnlyList<ViewerComment>> CommentsAsync(string videoId, CancellationToken token);
 
         /// <summary>Posts a top-level comment as the acting identity (POST /api/videos/:id/comments).</summary>
         Task PostCommentAsync(string videoId, string text, CancellationToken token);

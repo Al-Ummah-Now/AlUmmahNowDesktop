@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using AlUmmahNow.App.Credits;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Live;
 using AlUmmahNow.App.Media;
@@ -43,6 +44,7 @@ namespace AlUmmahNow.TizenTv
         private TvFocusGrid? _grid;
         private View? _root;
         private View? _rows;
+        private int _rowHeight = RowHeight;
         private readonly List<List<View>> _cards = new List<List<View>>();
         private TextLabel? _caption;
         private TextLabel? _time;
@@ -116,6 +118,9 @@ namespace AlUmmahNow.TizenTv
 
             _caption = null;
             _time = null;
+            _credits = null;
+            _creditPanel = null;
+            _creditRows.Clear();
             _cards.Clear();
             _rows = null;
             _root = new View { Size2D = new Size2D(ScreenWidth, 1080) };
@@ -142,29 +147,31 @@ namespace AlUmmahNow.TizenTv
             }
 
             // The live row first, while there is something on air or coming
-            _rowItems = new List<(string Title, List<(string Title, string? Image, string Stats, Action Open)> Items)>();
+            _rowItems = new List<(string Title, List<(string Title, string? Image, string Stats, ChannelCredit? Credit, Action Open)> Items)>();
             if (_liveList.All.Count > 0)
             {
-                _rowItems.Add((_localizer["live.title"], _liveList.All.Select(s => (LiveTitle(s), s.ThumbnailUrl, "", (Action)(() => _liveList.Open(s)))).ToList()));
+                _rowItems.Add((_localizer["live.title"], _liveList.All.Select(s => (LiveTitle(s), s.ThumbnailUrl, "", (ChannelCredit?)null, (Action)(() => _liveList.Open(s)))).ToList()));
             }
 
             foreach (var rail in _home.Rails)
             {
-                _rowItems.Add((rail.Title, rail.Items.Select(v => (v.Title, v.ThumbnailUrl, v.Stats, (Action)(() => _home.Open(v)))).ToList()));
+                _rowItems.Add((rail.Title, rail.Items.Select(v => (v.Title, v.ThumbnailUrl, v.Stats, v.Credit, (Action)(() => _home.Open(v)))).ToList()));
             }
 
+            // A credited video has a line more under its title
+            _rowHeight = _rowItems.Any(r => r.Items.Any(i => i.Credit != null)) ? RowHeight + 40 : RowHeight;
             _grid = new TvFocusGrid(_rowItems.Select(r => r.Items.Count).ToList());
-            _rows = new View { Position2D = new Position2D(0, TopInset), Size2D = new Size2D(ScreenWidth, RowHeight * _rowItems.Count) };
+            _rows = new View { Position2D = new Position2D(0, TopInset), Size2D = new Size2D(ScreenWidth, _rowHeight * _rowItems.Count) };
             _root.Add(_rows);
             for (var r = 0; r < _rowItems.Count; r++)
             {
-                _rows.Add(Label(_rowItems[r].Title, 30, Margin, r * RowHeight, 900));
+                _rows.Add(Label(_rowItems[r].Title, 30, Margin, r * _rowHeight, 900));
                 var cards = new List<View>();
                 for (var c = 0; c < _rowItems[r].Items.Count; c++)
                 {
                     var item = _rowItems[r].Items[c];
-                    var card = BuildCard(item.Title, item.Image, item.Stats);
-                    card.Position2D = new Position2D(Mirror(Margin + (c * (CardWidth + CardGap)), CardWidth), (r * RowHeight) + 70);
+                    var card = BuildCard(item.Title, item.Image, item.Stats, item.Credit);
+                    card.Position2D = new Position2D(Mirror(Margin + (c * (CardWidth + CardGap)), CardWidth), (r * _rowHeight) + 70);
                     _rows.Add(card);
                     cards.Add(card);
                 }
@@ -175,9 +182,9 @@ namespace AlUmmahNow.TizenTv
             UpdateFocus();
         }
 
-        private View BuildCard(string title, string? thumbnailUrl, string stats)
+        private View BuildCard(string title, string? thumbnailUrl, string stats, ChannelCredit? credit)
         {
-            var view = new View { Size2D = new Size2D(CardWidth, CardHeight + 100) };
+            var view = new View { Size2D = new Size2D(CardWidth, CardHeight + (credit == null ? 100 : 140)) };
             var image = new ImageView { Size2D = new Size2D(CardWidth, CardHeight) };
             if (thumbnailUrl != null) image.ResourceUrl = thumbnailUrl;
             view.Add(image);
@@ -190,11 +197,12 @@ namespace AlUmmahNow.TizenTv
                 Position2D = new Position2D(0, CardHeight + 12),
                 HorizontalAlignment = _localizer.IsRtl ? HorizontalAlignment.End : HorizontalAlignment.Begin,
             });
+            if (credit != null) view.Add(CreditNames(credit, 16, CardWidth, 42, CardHeight + 58));
             if (stats.Length > 0)
                 view.Add(new TextLabel(stats)
                 {
                     PointSize = 16, TextColor = Text, Ellipsis = true,
-                    Size2D = new Size2D(CardWidth, 42), Position2D = new Position2D(0, CardHeight + 58),
+                    Size2D = new Size2D(CardWidth, 42), Position2D = new Position2D(0, CardHeight + (credit == null ? 58 : 98)),
                     HorizontalAlignment = _localizer.IsRtl ? HorizontalAlignment.End : HorizontalAlignment.Begin
                 });
             return view;
@@ -213,7 +221,7 @@ namespace AlUmmahNow.TizenTv
                 }
             }
 
-            _rows.PositionY = TopInset - (_grid.Row * RowHeight);
+            _rows.PositionY = TopInset - (_grid.Row * _rowHeight);
             var shift = Math.Max(0, _grid.Column - 2) * (CardWidth + CardGap);
             for (var c = 0; c < _cards[_grid.Row].Count; c++)
             {
@@ -228,13 +236,18 @@ namespace AlUmmahNow.TizenTv
             if (_watch == null)
             {
                 var vm = _watch = new WatchViewModel(_catalog, _player, new NullMediaSession(), _localizer);
-                vm.PropertyChanged += (s, e) => SyncWatch();
+                vm.PropertyChanged += (s, e) =>
+                {
+                    if (ReferenceEquals(vm, _watch) && _credits == null && vm.Credit is { } credit && _root != null) AddCredit(credit, 32, ScreenWidth - (2 * Margin));
+                    SyncWatch();
+                };
                 _page.After(() =>
                 {
                     if (ReferenceEquals(vm, _watch)) _ = vm.LoadAsync(id);
                 });
             }
 
+            if (_watch.Credit is { } known) AddCredit(known, 32, ScreenWidth - (2 * Margin));
             _watchStats = Label("", 20, Margin + 650, 1000, 1000);
             _root.Add(_watchStats);
             AddTimedText();
@@ -277,6 +290,7 @@ namespace AlUmmahNow.TizenTv
         {
             if (e.Key.State != Key.StateType.Down) return;
             var name = e.Key.KeyPressedName;
+            if (CreditKey(name)) return;
             if (LiveWatch != null)
             {
                 OnLiveKey(LiveWatch, name);

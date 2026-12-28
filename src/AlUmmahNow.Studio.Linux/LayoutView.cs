@@ -118,6 +118,8 @@ public sealed class LayoutView
         {
             case "layout-moved":
                 return LayoutScenes.Moved(_vm.Sections);
+            case AlUmmahNow.Studio.Demo.CollaborationScenes.Layout:
+                return _vm.Sections.Sections.Any(s => s.Type == ChannelSectionTypes.Collaborations);
             case "layout-add":
                 _ = _sections.AddAsync(wait: false);
                 await Task.Delay(100);
@@ -163,6 +165,7 @@ public sealed class LayoutView
         ChannelSectionTypes.Shorts or "shorts_popular" => "aun-phone-symbolic",
         ChannelSectionTypes.LiveStreams => "aun-media-record-symbolic",
         "live_streams_past" => "aun-media-playlist-repeat-symbolic",
+        ChannelSectionTypes.Collaborations => "aun-emblem-shared-symbolic",
         ChannelSectionTypes.LikedVideos => "aun-emblem-favorite-symbolic",
         ChannelSectionTypes.SinglePlaylist => "aun-view-list-symbolic",
         ChannelSectionTypes.MultiplePlaylists => "aun-view-grid-symbolic",

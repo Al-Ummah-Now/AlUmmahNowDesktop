@@ -241,6 +241,10 @@ namespace AlUmmahNow.CoreBridge
         Task<NotificationBadge> MarkAllReadAsync(CancellationToken cancellationToken = default);
         Task<NotificationQuietHours> GetQuietHoursAsync(CancellationToken cancellationToken = default);
         Task<NotificationQuietHours> UpdateQuietHoursAsync(NotificationQuietHours quietHours, CancellationToken cancellationToken = default);
+
+        /// <summary>Whether notices about collaborations arrive; null where the server has no such setting.</summary>
+        Task<bool?> GetCollaborationNoticesAsync(CancellationToken cancellationToken = default);
+        Task<bool?> SetCollaborationNoticesAsync(bool on, CancellationToken cancellationToken = default);
     }
 
     public interface IEventsClient

@@ -123,6 +123,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 ChannelId = Str(e, "channelId"),
                 OwnerId = Str(e, "userId"),
                 ChannelAvatarUrl = Str(e, "channelAvatarUrl"),
+                Collaborators = CollaboratorJson.Parse(e),
+                MadeForKids = CollaboratorJson.Flag(e, "madeForKids"),
                 ThumbnailUrl = Str(e, "thumbnailUrl"),
                 PlayUrl = Str(e, "playUrl"),
                 DurationSeconds = Num(e, "duration"),

@@ -143,6 +143,15 @@ namespace AlUmmahNow.App.Demo
         public static bool? SubscriptionsPassed(ViewerSubscriptionsViewModel? subscriptions, Navigator navigator) =>
             Demo ? DemoSubscriptions.Passed(Automation, subscriptions, navigator) : null;
 
+        /// <summary>The page of a scene with several channels on a video; null when it is none of these.</summary>
+        public static Route? CollaborationRoute(string automation, string shorts, bool arabic) => DemoCollaborations.RouteOf(automation, shorts, arabic);
+
+        /// <summary>The scene opens the list of a video's channels.</summary>
+        public static bool OpensChannelList(string automation) => DemoCollaborations.OpensList(automation);
+
+        /// <summary>Whether such a scene shows what it is for; null when it is none of these.</summary>
+        public static bool? CollaborationPassed(string automation, Credits.CreditedChannelsViewModel? credit, bool isListOpen) => DemoCollaborations.Passed(automation, credit, isListOpen);
+
         /// <summary>The demo viewer library (Watch later + personal playlists) for review frames, or null in a normal launch.</summary>
         public static DemoViewerLibraryApi? ViewerLibrary(string language)
         {
@@ -222,6 +231,9 @@ namespace AlUmmahNow.App.Demo
         public static Task OpenSubscriptionsAsync(ViewerSubscriptionsViewModel subscriptions, Navigator navigator) => Task.CompletedTask;
         public static bool? SubscriptionsPassed(ViewerSubscriptionsViewModel? subscriptions, Navigator navigator) => null;
         public static Route? LiveRoute(string automation) => null;
+        public static Route? CollaborationRoute(string automation, string shorts, bool arabic) => null;
+        public static bool OpensChannelList(string automation) => false;
+        public static bool? CollaborationPassed(string automation, Credits.CreditedChannelsViewModel? credit, bool isListOpen) => null;
         public static Task LiveActAsync(string automation, Func<LiveWatchViewModel?> page, AuthViewModel auth) => Task.CompletedTask;
         public static bool? LivePassed(string automation, LiveListViewModel list, LiveWatchViewModel? page, AuthViewModel auth, double furthest) => null;
 #endif
