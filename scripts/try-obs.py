@@ -1,16 +1,19 @@
 """A real OBS and ffmpeg with what Studio's Live page gives them, on Windows (.github/workflows/obs-live.yml).
 
-`local` streams to a stand-in for the live server on this computer, `rtmp` the same with Start Streaming, `qa` to a stream on the QA site, which is ended and
-deleted. `shells` pastes the copied ffmpeg command into PowerShell and cmd. The stream key is in no output.
+`local` streams to a stand-in for the live server on this computer, `rtmp` the same with Start Streaming, `qa` to two private streams on the QA site, which are
+ended and deleted: one with the profile Studio exports, one with the profile it exported before MPEG-TS pieces. `shells` pastes the copied ffmpeg command into
+PowerShell and cmd. The stream key is in no output, nor is a signed address of a private stream.
 """
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess as sp
 import sys
 import tempfile
+from threading import Thread
 from time import monotonic, sleep
 import urllib.parse
 import urllib.request
@@ -23,14 +26,20 @@ work = Path(tempfile.mkdtemp())  # Never uploaded
 failures = []
 
 
-class Without:
-    """An output that never writes the secret, whatever a message, an error or a traceback holds."""
+SIGNED = re.compile(r"[mr]\.\d{10}\.[0-9a-f]{40}")  # What opens a private stream, in its address
 
-    def __init__(self, output, secret):
-        self.output, self.secret = output, secret
+
+class Without:
+    """An output that never writes a secret, whatever a message, an error or a traceback holds."""
+    secrets = set()
+
+    def __init__(self, output):
+        self.output = output
 
     def write(self, text):
-        return self.output.write(text.replace(self.secret, "KEY"))
+        for secret in self.secrets:
+            text = text.replace(secret, "KEY")
+        return self.output.write(SIGNED.sub("SIGNED", text))
 
     def __getattr__(self, name):
         return getattr(self.output, name)
@@ -100,8 +109,73 @@ def looks(address):
     return streams, "h264" in found.stdout and "aac" in found.stdout
 
 
+class Tunnel:
+    """OBS's own way out: ffmpeg takes `http_proxy` for HTTPS too and only asks it for a connection, so OBS still speaks TLS with
+    the real server. `cut` closes the address while the next piece goes out: that piece arrives, and what OBS sends after it finds
+    nobody. Nothing else on the computer loses its network."""
+    PIECE = 60_000  # Bytes; the lists are a few hundred
+
+    def __init__(self):
+        self.port, self.cut, self.pieces, self.calls = 0, False, 0, 0
+        self.open()
+        self.address = f"http://127.0.0.1:{self.port}"
+
+    def open(self):
+        self.server = socket.create_server(("127.0.0.1", self.port))
+        self.port = self.server.getsockname()[1]
+        Thread(target=self.serve, args=(self.server,), daemon=True).start()
+
+    def close(self):
+        self.server.close()
+
+    def serve(self, server):
+        while True:
+            try:
+                obs, _ = server.accept()
+            except OSError:
+                return
+            Thread(target=self.carry, args=(obs,), daemon=True).start()
+
+    def carry(self, obs):
+        head = b""
+        while b"\r\n\r\n" not in head:
+            if not (more := obs.recv(4096)):
+                return obs.close()
+            head += more
+        host, port = head.split()[1].decode().rsplit(":", 1)
+        if ".qa." not in host:  # OBS itself asks for updates and services
+            obs.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+            return obs.close()
+        self.calls += 1
+        try:
+            site = socket.create_connection((host, int(port)), 20)
+        except OSError:
+            return obs.close()
+        obs.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+        Thread(target=self.copy, args=(site, obs), daemon=True).start()
+        self.copy(obs, site, sent=True)
+
+    def copy(self, source, target, sent=False):
+        size = 0
+        try:
+            while data := source.recv(65536):
+                size += len(data)
+                if sent and size - len(data) < self.PIECE <= size:
+                    self.pieces += 1
+                    if self.cut:
+                        self.close()  # This piece still goes out
+                        self.cut = False
+                target.sendall(data)
+        except OSError:
+            pass
+        try:
+            target.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+
 class Obs:
-    def __init__(self, profile, video):
+    def __init__(self, profile, video, proxy=None):
         import obsws_python
         shutil.rmtree(DATA / "logs", ignore_errors=True)
         settings = DATA / "plugin_config/obs-websocket"
@@ -111,7 +185,8 @@ class Obs:
         for file in ("global.ini", "user.ini"):  # No first-run questions
             (DATA / file).write_text("[General]\nFirstRun=true\nPre31Migrated=true\nLastVersion=553648131\nEnableAutoUpdates=false\n\n"
                                      "[Basic]\nConfigOnNewProfile=false\n", encoding="utf-8-sig")
-        self.app = sp.Popen([str(OBS), "--multi", "--disable-shutdown-check", "--disable-updater"], cwd=OBS.parent, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        self.app = sp.Popen([str(OBS), "--multi", "--disable-shutdown-check", "--disable-updater"], cwd=OBS.parent, stdout=sp.DEVNULL, stderr=sp.DEVNULL,
+                            env={**os.environ, "http_proxy": proxy} if proxy else None)
 
         def connect():
             try:
@@ -260,16 +335,127 @@ def try_pieces(address):
         return None
 
 
+def status_of(address):
+    try:
+        fetch(address)
+        return 200
+    except Exception as error:
+        return getattr(error, "code", type(error).__name__)
+
+
+def kind(address):
+    """The content type a file of the stream is answered with."""
+    size = next(line for line in fetch(address).splitlines() if line and not line.startswith("#"))
+    playlist = urllib.parse.urljoin(address, size)
+    name = [line for line in fetch(playlist).splitlines() if line and not line.startswith("#")][-1]
+    with urllib.request.urlopen(urllib.request.Request(urllib.parse.urljoin(playlist, name), headers={"User-Agent": "studio-trial"}), timeout=20) as answer:
+        return Path(name).suffix, answer.headers["content-type"], len(answer.read()) > 0
+
+
+def as_before(profile):
+    """The profile as Studio wrote it before MPEG-TS pieces (ObsProfileExport.cs of v2026.12.54)."""
+    file = DATA / "basic/profiles" / profile / "basic.ini"
+    text = file.read_text(encoding="utf-8")
+    for new, old in ((" hls_segment_type=mpegts ", " hls_segment_type=fmp4 "), (" master_pl_publish_rate=3 ", " master_pl_publish_rate=3 hls_fmp4_init_resend=1 "),
+                     (" hls_segment_filename=", " hls_fmp4_init_filename=init.mp4 hls_segment_filename="), ("/seg_%d.ts", "/seg_%d.m4s")):
+        if text.count(new) != 1:
+            raise RuntimeError(f"The profile has no{new}")
+        text = text.replace(new, old)
+    file.write_text(text, encoding="utf-8")
+
+
+class Site:
+    """The creator's Chrome on the QA site. No picture, no trace: its pages may hold what opens the stream."""
+
+    def __init__(self, playwright, password):
+        from go_live_qa import AUTH, EMAIL, WEB
+        self.web = WEB
+        self.chrome = playwright.chromium.launch(channel="chrome", args=["--autoplay-policy=no-user-gesture-required"])
+        context = self.chrome.new_context(viewport={"width": 1280, "height": 900})
+        context.add_cookies([{"name": "aun_consent", "value": "v1.a0.e0.p0.1", "url": WEB}])
+        self.page = context.new_page()
+        self.page.goto(f"{WEB}/api/auth/login?locale=en&return=%2Fen%2Fabout")
+        try:
+            self.page.locator('input[name="email"]').fill(EMAIL, timeout=30000)
+            self.page.locator('input[name="password"]').fill(password)
+            self.page.locator('input[name="password"]').press("Enter", no_wait_after=True)
+            self.page.wait_for_url(lambda url: url.startswith(WEB + "/en"), timeout=60000)
+        except Exception as error:  # Its text may hold what was typed
+            raise RuntimeError(f"The sign-in on the site failed: {type(error).__name__}") from None
+
+    def time(self, frame):
+        return self.page.evaluate("id => { const v = document.querySelector(`[data-testid=${id}] video`); return v ? v.currentTime : null }", frame)
+
+    def plays(self, frame, seconds=8):
+        """Whether the player in `frame` starts by itself and goes on for `seconds`."""
+        first = until(lambda: self.time(frame) or None, 40)
+        return bool(first and until(lambda: (self.time(frame) or 0) > first + seconds, seconds + 20))
+
+    def studio(self, channel, stream):
+        self.page.goto(f"{self.web}/en/studio/{channel}/content/live/{stream}")
+        self.page.locator('[data-testid="studio-golive"][data-phase="live"]').wait_for(timeout=60000)
+
+    def told(self):
+        """The line that asks to set OBS up again."""
+        line = self.page.locator('[data-testid="studio-golive-old-obs"]')
+        return line.inner_text() if line.count() else None
+
+    def watch(self, stream):
+        self.page.goto(f"{self.web}/en/live/{stream}")
+
+    def to_the_end(self, frame="live-watch-recording"):
+        """Plays a recording's first seconds, then its last ones: (length, where it ended)."""
+        self.page.locator(f'[data-testid="{frame}"] .vjs-big-play-button').click(timeout=60000)
+        if not self.plays(frame, 5):
+            return None
+        self.page.evaluate("id => { const v = document.querySelector(`[data-testid=${id}] video`); v.currentTime = v.duration - 12 }", frame)
+        return until(lambda: self.page.evaluate("id => { const v = document.querySelector(`[data-testid=${id}] video`); return v.ended ? [v.duration, v.currentTime] : null }", frame), 60)
+
+
+def decoded(address):
+    """Reads a whole recording: (seconds that decoded, what ffmpeg complained about)."""
+    done = sp.run(["ffmpeg", "-hide_banner", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-i", address, "-f", "null", "-"], capture_output=True, text=True, timeout=300)
+    at = re.findall(r"out_time_us=(\d+)", done.stdout)
+    said = [line for line in done.stderr.splitlines() if line.strip()]
+    return int(at[-1]) / 1e6 if at else 0, len(said), sorted({SIGNED.sub("SIGNED", re.sub(r"0x[0-9a-f]+|https?://\S+", "", line))[:120] for line in said})[:4]
+
+
 def on_qa():
     import go_live_qa
-    qa = go_live_qa.Qa(os.environ.pop("QA_SEED_PASSWORD"))
-    secret, obs = "no key yet", None
+    from playwright.sync_api import sync_playwright
+    password = os.environ.pop("QA_SEED_PASSWORD")
+    sys.stdout, sys.stderr = Without(sys.stdout), Without(sys.stderr)
+    Without.secrets.add(password)
+    qa = go_live_qa.Qa(password)
+    gone = []
     try:
-        status, answer = qa.call("POST", "/api/live-streams", {"title": f"{go_live_qa.TITLE} OBS {os.environ.get('GITHUB_RUN_NUMBER', '0')}", "isPrivate": False})
+        with sync_playwright() as playwright:
+            site = Site(playwright, password)
+            status, answer = qa.call("GET", "/api/channels/access")
+            rows = answer.get("data") or answer.get("result", {}).get("data") or []
+            channel = next((row["id"] for row in rows if row.get("role") in (None, "owner")), None)
+            check("the creator has a channel", channel, f"HTTP {status}, {len(rows)} channels")
+            qa_stream(qa, site, channel, gone, old=False)
+            qa_stream(qa, site, channel, gone, old=True)
+            site.chrome.close()
+    finally:
+        check("cleanup", qa.clean() == 0, "trial streams on QA are gone")
+    for address in filter(None, gone):
+        closed = until(lambda: status_of(address) == 404, 30, 3)  # The edge reads a stream's state every 5 s
+        check("a deleted stream's recording is closed", closed, f"HTTP {status_of(address)}")
+
+
+def qa_stream(qa, site, channel, gone, old):
+    import go_live_qa
+    print(f"\n== {'The profile exported before' if old else 'The profile Studio exports'}", flush=True)
+    obs, tunnel, secret = None, Tunnel(), "no key yet"
+    try:
+        status, answer = qa.call("POST", "/api/live-streams", {"title": f"{go_live_qa.TITLE} OBS {os.environ.get('GITHUB_RUN_NUMBER', '0')}", "isPrivate": True}, channel)
         if status not in (200, 201):
-            raise RuntimeError(f"create: HTTP {status}")
+            raise RuntimeError(f"create: HTTP {status} {answer.get('code')}")
         made = answer["result"]
-        stream = (made.get("stream") or made.get("liveStream") or made)["id"]
+        made = made.get("stream") or made.get("liveStream") or made
+        stream = made["id"]
         status, answer = qa.call("GET", f"/api/live-streams/{stream}/ingest")
         if status != 200:  # An answer without "result" has no key in it
             print(f"asked for any encoder: HTTP {status} {answer.get('code')}", flush=True)
@@ -278,43 +464,82 @@ def on_qa():
             raise RuntimeError(f"settings: HTTP {status} {answer.get('code')}")
         given = answer["result"].get("ingest") or answer["result"]
         secret = given["streamKey"]
-        sys.stdout, sys.stderr = Without(sys.stdout, secret), Without(sys.stderr, secret)
-        check("QA gives an address", status == 200 and given["protocol"] == "https-hls", f"HTTP {status}, {given.get('protocol')}")
-        profile, _ = take(given, "qa")
-        obs = Obs(profile, clip(20))
+        Without.secrets.add(secret)
+        check("QA gives an address", given["protocol"] == "https-hls", f"HTTP {status}, {given.get('protocol')}, private {made.get('isPrivate')}")
+        profile, _ = take(given, "old" if old else "qa")
+        if old:
+            as_before(profile)
+        obs = Obs(profile, clip(20), tunnel.address)
         obs.ws.start_record()
         heard = until(lambda: qa.state(stream).get("receiving"), 40, 2)
-        check("QA receives OBS before Go live", heard, {k: qa.state(stream).get(k) for k in ("status", "receiving")})
+        check("QA receives OBS before Go live", heard and tunnel.pieces, f"receiving {heard}, {tunnel.calls} connections and {tunnel.pieces} pieces through the tunnel")
         status, _ = qa.call("POST", f"/api/live-streams/{stream}/start", {})
         began = monotonic()
         address = until(lambda: qa.state(stream).get("playbackUrl"), 20)
         first = until(lambda: (try_pieces(address) or [None])[0], 40, 2)
         check("on air", status == 200 and first, f"start HTTP {status}, pieces for viewers {monotonic() - began:.0f} s later")
+        alone = status_of(SIGNED.sub("", address).replace("//master", "/master"))
+        check("private: nobody else can open it", SIGNED.search(address) and alone == 404, f"HTTP {alone} without the owner's signature")
         streams, plays = looks(address)
         check("it plays", plays, streams)
-        sleep(20)
-        later = try_pieces(address)
-        check("it goes on", later and later[0][-1] > first[-1], f"{later and later[0][-1] - first[-1]} pieces more")
-        rule = ["netsh", "advfirewall", "firewall"]
-        sp.run([*rule, "add", "rule", "name=OBS trial", "dir=out", "action=block", f"program={OBS}"], check=True, stdout=sp.DEVNULL)
-        sleep(15)
-        sp.run([*rule, "delete", "rule", "name=OBS trial"], check=True, stdout=sp.DEVNULL)
-        obs.goes_on()
-        last = try_pieces(address)
-        resumed = until(lambda: (now := try_pieces(address)) and last and now[0][-1] > last[0][-1] + 2, 60, 2)
-        obs.goes_on()
-        check("after 15 s without network", resumed, f"OBS still sends, new pieces for viewers: {bool(resumed)}")
-        sleep(10)
+        wanted = (".m4s", "video/mp4", True) if old else (".ts", "video/mp2t", True)
+        check("the pieces' type", kind(address) == wanted, kind(address))
+        site.watch(stream)
+        check("the watch page plays it in Chrome", site.plays("live-watch-player"), f"at {site.time('live-watch-player')} s")
+        site.studio(channel, stream)
+        check("Studio's Go live page plays it", site.plays("studio-golive-preview"), f"at {site.time('studio-golive-preview')} s")
+        if old:
+            line = until(site.told, 40)
+            check("the Go live page asks to set OBS up again", line and "OBS settings are out of date" in line, line)
+            check("and the server says so", qa.state(stream).get("oldObsSettings") is True, f"oldObsSettings {qa.state(stream).get('oldObsSettings')}")
+        else:
+            for turn in (1, 2):
+                last, tunnel.cut = until(lambda: try_pieces(address), 15), True
+                if not until(lambda: not tunnel.cut, 20, .05):
+                    obs.goes_on()
+                    raise RuntimeError("OBS sent no piece in 20 s")
+                sleep(16)  # ffmpeg waits up to 5 s for each of the three lists it sends after a piece
+                tunnel.open()
+                obs.goes_on()
+                back = monotonic()
+                resumed = until(lambda: (now := try_pieces(address)) and now[0][-1] > last[0][-1] + 6, 60, 1)
+                obs.goes_on()
+                check(f"after the network went just behind a piece for 16 s, time {turn}", resumed, f"OBS still sends, new pieces for viewers {monotonic() - back:.0f} s after it came back")
+            rule = ["netsh", "advfirewall", "firewall"]
+            tunnel_app = sys.executable  # The tunnel still answers OBS, and finds no site behind it
+            sp.run([*rule, "add", "rule", "name=OBS trial", "dir=out", "action=block", f"program={tunnel_app}"], check=True, stdout=sp.DEVNULL)
+            sleep(15)
+            sp.run([*rule, "delete", "rule", "name=OBS trial"], check=True, stdout=sp.DEVNULL)
+            obs.goes_on()
+            last = try_pieces(address)
+            resumed = until(lambda: (now := try_pieces(address)) and last and now[0][-1] > last[0][-1] + 2, 60, 2)
+            obs.goes_on()
+            check("after 15 s with no site behind the connection", resumed, f"OBS still sends, new pieces for viewers: {bool(resumed)}")
+            check("Chrome plays on after the outages", site.plays("studio-golive-preview"), f"at {site.time('studio-golive-preview')} s")
+            check("the Go live page asks for nothing", site.told() is None and not qa.state(stream).get("oldObsSettings"), f"line {site.told()}, oldObsSettings {qa.state(stream).get('oldObsSettings')}")
+        sleep(6)
         status, _ = qa.call("POST", f"/api/live-streams/{stream}/end", {})
         if obs.recording:
             obs.ws.stop_record()
         vod = until(lambda: qa.state(stream).get("vodUrl"), 90, 3)
         whole = vod and until(lambda: (now := try_pieces(vod)) and now[2] and now, 90, 3)
-        check("the recording", whole and whole[1] > 30 and looks(vod)[1], whole and f"{len(whole[0])} pieces, {whole[1]:.0f} s")
+        check("the recording", whole and whole[1] > 20 and looks(vod)[1], whole and f"{len(whole[0])} pieces, {whole[1]:.0f} s")
+        gone.append(vod)
+        seconds, faults, said = decoded(vod)
+        check("the recording decodes to its end", seconds > whole[1] - 3, f"{seconds:.0f} s of {whole[1]:.0f} s, {faults} complaints {said}")
+        check("the recording's type", kind(vod) == wanted, kind(vod))
+        site.watch(stream)
+        ended = site.to_the_end()
+        check("the watch page plays the recording to its end", ended and ended[0] - ended[1] < 1, ended and f"{ended[1]:.0f} of {ended[0]:.0f} s")
+    except Stopped as stopped:
+        check("OBS goes on", False, f"OBS stopped the recording by itself: {stopped}")
+    except Exception as error:  # The other stream still has its trial
+        check("the trial of this stream", False, f"{type(error).__name__}: {str(error)[:300]}")
     finally:
         if obs:
             obs.close(secret)
-        check("cleanup", qa.clean() == 0, "trial streams on QA are gone")
+        tunnel.close()
+        qa.clean()
 
 
 def shells():

@@ -73,10 +73,10 @@ class Qa:
         with urllib.request.urlopen(urllib.request.Request(AUTH + "/token", form, {"User-Agent": "studio-trial"}), timeout=30) as r:
             return json.load(r)["access_token"]
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, channel=None):
         """(status, answer). A refusal is an answer too."""
         request = urllib.request.Request(API + path, None if body is None else json.dumps(body).encode(), method=method, headers={
-            "Authorization": "Bearer " + self.token, "User-Agent": "studio-trial", "Content-Type": "application/json"})
+            "Authorization": "Bearer " + self.token, "User-Agent": "studio-trial", "Content-Type": "application/json", **({"channelId": channel} if channel else {})})
         try:
             with urllib.request.urlopen(request, timeout=30) as r:
                 body, status = r.read(), r.status
