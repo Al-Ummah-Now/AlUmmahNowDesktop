@@ -20,7 +20,7 @@ public sealed class InsightsPage
     private readonly Gtk.Box _retentionBox = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
     private readonly BarChartView _retention;
     private readonly Gtk.Label _retentionSummary = Ui.Label("", dim: true);
-    private readonly Gtk.Label _saved = Ui.Label("", dim: true);
+    private readonly LiveLine _dailySaid;
     private readonly Gtk.Button _exportRetention;
     private IReadOnlyList<string?> _scopeIds = Array.Empty<string?>();
     private bool _syncing;
@@ -30,6 +30,8 @@ public sealed class InsightsPage
         _l = l;
         _vm = vm;
         _window = window;
+        _dailySaid = SaidLine();
+        LiveLine videosSaid = SaidLine(), retentionSaid = SaidLine();
         _daily = new BarChartView(l.IsRtl);
         _retention = new BarChartView(l.IsRtl, 160);
         Root = Gtk.ScrolledWindow.New();
@@ -66,8 +68,9 @@ public sealed class InsightsPage
         var dh = Ui.Heading(l["studio.analytics.daily"]);
         dh.SetHexpand(true);
         dailyHead.Append(dh);
-        dailyHead.Append(Ui.Button(l["studio.insights.exportDaily"], () => _ = SaveAsync(_vm.ExportDaily(DailyHeader()))));
+        dailyHead.Append(Ui.Button(l["studio.insights.exportDaily"], () => _ = SaveAsync(_vm.ExportDaily(DailyHeader()), _dailySaid)));
         page.Append(dailyHead);
+        page.Append(_dailySaid.Text);
         page.Append(_daily.Area);
         page.Append(_dailySummary);
         _dailyTable.SetColumnSpacing(24);
@@ -79,8 +82,9 @@ public sealed class InsightsPage
         var vh = Ui.Heading(l["studio.insights.videos"]);
         vh.SetHexpand(true);
         videosHead.Append(vh);
-        videosHead.Append(Ui.Button(l["studio.insights.exportVideos"], () => _ = SaveAsync(_vm.ExportVideos(VideosHeader()))));
+        videosHead.Append(Ui.Button(l["studio.insights.exportVideos"], () => _ = SaveAsync(_vm.ExportVideos(VideosHeader()), videosSaid)));
         page.Append(videosHead);
+        page.Append(videosSaid.Text);
         _videos.SetColumnSpacing(20);
         _videos.SetRowSpacing(6);
         page.Append(_videos);
@@ -91,15 +95,14 @@ public sealed class InsightsPage
         retentionHead.Append(rh);
         _exportRetention = Ui.Button(l["studio.insights.exportRetention"], () =>
         {
-            if (_vm.ExportRetention(new[] { l["studio.insights.csv.percent"], l["studio.insights.csv.share"] }) is { } file) _ = SaveAsync(file);
+            if (_vm.ExportRetention(new[] { l["studio.insights.csv.percent"], l["studio.insights.csv.share"] }) is { } file) _ = SaveAsync(file, retentionSaid);
         });
         retentionHead.Append(_exportRetention);
         _retentionBox.Append(retentionHead);
+        _retentionBox.Append(retentionSaid.Text);
         _retentionBox.Append(_retention.Area);
         _retentionBox.Append(_retentionSummary);
         page.Append(_retentionBox);
-        _saved.SetVisible(false);
-        page.Append(_saved);
 
         _vm.PropertyChanged += (_, _) => Render();
         Render();
@@ -243,25 +246,25 @@ public sealed class InsightsPage
         _cards.Append(card);
     }
 
-    private async Task SaveAsync((string FileName, byte[] Bytes) file)
+    /// <summary>How an export went, under its button at the end of the row.</summary>
+    private LiveLine SaidLine()
     {
-        try
-        {
-            var dialog = Gtk.FileDialog.New();
-            dialog.SetTitle(_l["studio.insights.saveCsv"]);
-            dialog.SetInitialName(file.FileName);
-            var target = await dialog.SaveAsync(_window);
-            if (target?.GetPath() is not { } path) return;
-            await File.WriteAllBytesAsync(path, file.Bytes);
-            Ui.Status(_saved, _l.Format("studio.insights.saved", Path.GetFileName(path)));
-        }
-        catch (GLib.GException)
-        {
-            // dismissed
-        }
-        catch (IOException)
-        {
-            Ui.Status(_saved, _l["studio.insights.saveFailed"]);
-        }
+        var line = new LiveLine(_window, () => Root.GetMapped());
+        line.Text.SetHalign(Gtk.Align.End);
+        return line;
     }
+
+    private Task SaveAsync((string FileName, byte[] Bytes) file, LiveLine said) =>
+        SaveAsync(file, said, () => Ui.PickSaveAsync(_window, _l["studio.insights.saveCsv"], file.FileName));
+
+    private async Task SaveAsync((string FileName, byte[] Bytes) file, LiveLine said, Func<Task<string?>> pick)
+    {
+        if (await FileSave.RunAsync(pick, file.Bytes, path => new("studio.insights.saved", false, [Path.GetFileName(path)])) is { } message)
+            said.Show(message.Text(_l), message.IsError, message);
+    }
+
+#if DEMO_HOOKS
+    /// <summary>The review scene <c>reports-save-failed</c>: a report for a folder that is gone.</summary>
+    public void RunSaveFailedScene() => _ = SaveAsync(_vm.ExportDaily(DailyHeader()), _dailySaid, Demo.YoutubeImportScenes.GoneFolder);
+#endif
 }

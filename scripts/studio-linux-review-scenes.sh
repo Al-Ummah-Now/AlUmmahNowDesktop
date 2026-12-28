@@ -109,7 +109,7 @@ for theme in dark light; do
     for scene in title-long title-edit title-edit-over title-editor-over; do shot videos $scene $lang $theme 1440x900; done
   fi
   shot dashboard "" $lang $theme 1440x900; shot dashboard dashboard-welcome $lang $theme 1440x900; shot dashboard dashboard-invite $lang $theme 1440x900
-  shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900
+  shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900; shot reports reports-save-failed $lang $theme 1440x900
   shot analytics analytics-video $lang $theme 1440x900
   shot brand "" $lang $theme 1440x900; shot brand brand-team $lang $theme 1440x900
   # Comments: Inbox, Held for review, Removed, a reply, two selected, one video's comments, Blocked people.
@@ -191,7 +191,7 @@ for theme in dark light; do
   # Move from YouTube (AUN-YT-IMPORT): every step, the browser wait, the Terms pause, the finished import and
   # the cancel question; the pick list and the review in the narrow window too.
   shot youtube "" $lang $theme 1440x900
-  for scene in youtube-browser youtube-listing youtube-pick youtube-files youtube-review youtube-import youtube-terms youtube-done youtube-cancel; do
+  for scene in youtube-browser youtube-listing youtube-pick youtube-files youtube-review youtube-import youtube-terms youtube-done youtube-csv-failed youtube-cancel; do
     shot youtube $scene $lang $theme 1440x900
   done
   shot youtube youtube-pick $lang $theme 1024x820; shot youtube youtube-review $lang $theme 1024x820

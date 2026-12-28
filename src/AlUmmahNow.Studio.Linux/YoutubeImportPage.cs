@@ -21,6 +21,7 @@ public sealed class YoutubeImportPage
     private readonly Gtk.Box _body = Gtk.Box.New(Gtk.Orientation.Vertical, 14);
     private readonly Gtk.SearchEntry _search = Gtk.SearchEntry.New();
     private readonly Dictionary<string, Gdk.Texture> _thumbs = new(StringComparer.Ordinal);
+    private readonly LiveLine _csvSaid;
     private string _pickTab = "videos";
     private bool _pending;
     private bool _syncing;
@@ -30,6 +31,7 @@ public sealed class YoutubeImportPage
         _l = l;
         _vm = vm;
         _window = window;
+        _csvSaid = new LiveLine(window, () => Root!.GetMapped());
         _links = links;
         _showVideos = showVideos;
         Root = Gtk.ScrolledWindow.New();
@@ -828,9 +830,11 @@ public sealed class YoutubeImportPage
                 linkBack.Append(row);
             }
 
-            var csv = Ui.Button(_l["studio.youtube.done.downloadCsv"], () => _ = SaveCsvAsync());
+            var csv = Ui.Button(_l["studio.youtube.done.downloadCsv"], () => _ = _vm.SaveLinkBackCsvAsync(() => Ui.PickSaveAsync(_window, _l["studio.youtube.done.downloadCsv"], _l["studio.youtube.done.csvFile"])));
             csv.SetHalign(Gtk.Align.Start);
             linkBack.Append(csv);
+            if (_csvSaid.Text.GetParent() is Gtk.Box before) before.Remove(_csvSaid.Text);
+            linkBack.Append(_csvSaid.Text);
             panel.Append(Ui.Card(linkBack));
         }
 
@@ -841,6 +845,7 @@ public sealed class YoutubeImportPage
         }
 
         _body.Append(Ui.Card(panel));
+        _csvSaid.Show(_vm.CsvMessage?.Text(_l), _vm.CsvMessage?.IsError == true, _vm.CsvMessage);
     }
 
     private Gtk.Widget ProgressRow(YtImportItem item)
@@ -942,26 +947,5 @@ public sealed class YoutubeImportPage
             _l["studio.youtube.progress.cancelConfirm"], _l["studio.youtube.progress.cancelKeep"]);
         CancelAsked = false;
         if (yes) await _vm.CancelImportAsync();
-    }
-
-    private async Task SaveCsvAsync()
-    {
-        var bytes = await _vm.LinkBackCsvAsync();
-        if (bytes == null) return;
-        try
-        {
-            var dialog = Gtk.FileDialog.New();
-            dialog.SetTitle(_l["studio.youtube.done.downloadCsv"]);
-            dialog.SetInitialName(_l["studio.youtube.done.csvFile"]);
-            var file = await dialog.SaveAsync(_window);
-            if (file?.GetPath() is not { } path) return;
-            await File.WriteAllBytesAsync(path, bytes);
-            _vm.NoticeKey = "studio.youtube.done.csvSaved";
-            Render();
-        }
-        catch (Exception e) when (e is GLib.GException or IOException or UnauthorizedAccessException)
-        {
-            // dismissed, or the folder can't be written
-        }
     }
 }

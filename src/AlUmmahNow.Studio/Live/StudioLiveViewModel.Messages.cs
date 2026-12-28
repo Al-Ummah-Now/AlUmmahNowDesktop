@@ -35,6 +35,17 @@ public sealed record LiveMessage(string Key, bool IsError, IReadOnlyList<object>
 {
     /// <summary>Lines that follow, such as what to do next.</summary>
     public IReadOnlyList<LiveMessage> Then { get; init; } = [];
+
+    /// <summary>The message and the lines that follow it, in the app's language.</summary>
+    public string Text(Localizer l)
+    {
+        return string.Join("\n", Then.Prepend(this).Select(Line));
+
+        // Names and folders keep their own direction inside an Arabic sentence, also where Windows ignores the isolate
+        string Line(LiveMessage m) => m.Args.Count == 0 ? VideoTitleText.Show(l, m.Key) : l.Format(m.Key, m.Args.Select(Apart).ToArray());
+        object Apart(object arg) => !l.IsRtl || arg is not string text ? arg
+            : text.FirstOrDefault(char.IsLetter) < '\u0590' ? Localizer.IsolateLtr("\u202A" + text + "\u202C") : Localizer.Isolate(text);
+    }
 }
 
 /// <summary>How clearing a copied secret went.</summary>
@@ -60,15 +71,7 @@ public sealed partial class StudioLiveViewModel
 
     public LiveMessage? Message(LiveSpot spot) => messages.GetValueOrDefault(spot);
 
-    public string? MessageText(Localizer l, LiveSpot spot)
-    {
-        return Message(spot) is { } said ? string.Join("\n", said.Then.Prepend(said).Select(Line)) : null;
-
-        // Names and folders keep their own direction inside an Arabic sentence, also where Windows ignores the isolate
-        string Line(LiveMessage m) => m.Args.Count == 0 ? VideoTitleText.Show(l, m.Key) : l.Format(m.Key, m.Args.Select(Apart).ToArray());
-        object Apart(object arg) => !l.IsRtl || arg is not string text ? arg
-            : text.FirstOrDefault(char.IsLetter) < '\u0590' ? Localizer.IsolateLtr("\u202A" + text + "\u202C") : Localizer.Isolate(text);
-    }
+    public string? MessageText(Localizer l, LiveSpot spot) => Message(spot)?.Text(l);
 
     private void Tell(LiveSpot spot, string key, bool error = true, params object[] args) => Tell(spot, new(key, error, args));
 

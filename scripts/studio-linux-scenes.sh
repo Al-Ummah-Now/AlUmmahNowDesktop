@@ -159,7 +159,7 @@ done
 # Move from YouTube (AUN-YT-IMPORT): every step of the wizard, the browser wait, the Terms pause and the
 # finished import, from the demo import API and a real demo Takeout (two zip parts, one broken).
 for lang in ar en; do
-  for scene in youtube youtube-browser youtube-listing youtube-pick youtube-files youtube-review youtube-import youtube-terms youtube-done youtube-cancel; do
+  for scene in youtube youtube-browser youtube-listing youtube-pick youtube-files youtube-review youtube-import youtube-terms youtube-done youtube-csv-failed youtube-cancel; do
     s=$scene; [[ $scene == youtube ]] && s=""
     AUN_THEME=dark run $lang youtube shell $scene-$lang artifacts/studio "" "$s"
   done

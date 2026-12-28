@@ -438,6 +438,23 @@ public static class Ui
         return h;
     }
 
+    /// <summary>Asks where to save a file; null when the person closed the question.</summary>
+    /// <exception cref="IOException">The chosen place has no path on this computer.</exception>
+    public static async Task<string?> PickSaveAsync(Gtk.Window window, string title, string name)
+    {
+        try
+        {
+            var dialog = Gtk.FileDialog.New();
+            dialog.SetTitle(title);
+            dialog.SetInitialName(name);
+            return await dialog.SaveAsync(window) is { } file ? file.GetPath() ?? throw new IOException("not a place with a path") : null;
+        }
+        catch (GLib.GException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Sets a status line and hides it when empty, so empty lines leave no gap.</summary>
     public static void Status(Gtk.Label label, string? text)
     {

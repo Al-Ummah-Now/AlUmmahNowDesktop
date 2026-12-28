@@ -501,6 +501,7 @@ public sealed partial class EditorViewModel : ObservableObject
             await File.WriteAllTextAsync(path, json).ConfigureAwait(true);
             _history.Amend(json);
             _saved = json;
+            ErrorKey = null;
             OnPropertyChanged(nameof(IsDirty));
             return true;
         }

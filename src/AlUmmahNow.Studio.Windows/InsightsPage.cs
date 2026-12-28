@@ -22,7 +22,7 @@ internal sealed class InsightsPage
     private readonly StackPanel _retentionBox = new() { Spacing = 6 };
     private readonly BarChart _retention;
     private readonly TextBlock _retentionSummary = Ui.Text("", dim: true);
-    private readonly InfoBar _saved = Ui.Bar(InfoBarSeverity.Success);
+    private readonly LiveLine _dailySaid;
     private readonly Button _exportRetention;
     private IReadOnlyList<string?> _scopeIds = Array.Empty<string?>();
     private bool _syncing;
@@ -32,6 +32,8 @@ internal sealed class InsightsPage
         _l = l;
         _vm = vm;
         _pickSave = pickSave;
+        _dailySaid = SaidLine();
+        LiveLine videosSaid = SaidLine(), retentionSaid = SaidLine();
         _daily = new BarChart(l.IsRtl);
         _retention = new BarChart(l.IsRtl, 160);
         Root = new StackPanel { Spacing = 12, Padding = new Thickness(20) };
@@ -58,23 +60,25 @@ internal sealed class InsightsPage
         Root.Children.Add(_status);
         Root.Children.Add(_cards);
 
-        Root.Children.Add(Header(l["studio.analytics.daily"], Ui.Button(l["studio.insights.exportDaily"], () => SaveAsync(_vm.ExportDaily(DailyHeader())))));
+        Root.Children.Add(Header(l["studio.analytics.daily"], Ui.Button(l["studio.insights.exportDaily"], () => SaveAsync(_vm.ExportDaily(DailyHeader()), _dailySaid))));
+        Root.Children.Add(_dailySaid.Text);
         Root.Children.Add(_daily.View);
         Root.Children.Add(_dailySummary);
         Root.Children.Add(new Expander { Header = l["studio.analytics.table"], Content = _dailyTable, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left });
 
-        Root.Children.Add(Header(l["studio.insights.videos"], Ui.Button(l["studio.insights.exportVideos"], () => SaveAsync(_vm.ExportVideos(VideosHeader())))));
+        Root.Children.Add(Header(l["studio.insights.videos"], Ui.Button(l["studio.insights.exportVideos"], () => SaveAsync(_vm.ExportVideos(VideosHeader()), videosSaid))));
+        Root.Children.Add(videosSaid.Text);
         Root.Children.Add(_videos);
 
         _exportRetention = Ui.Button(l["studio.insights.exportRetention"], () =>
         {
-            if (_vm.ExportRetention(new[] { l["studio.insights.csv.percent"], l["studio.insights.csv.share"] }) is { } file) Ui.Observe(SaveAsync(file), "SaveAsync");
+            if (_vm.ExportRetention(new[] { l["studio.insights.csv.percent"], l["studio.insights.csv.share"] }) is { } file) Ui.Observe(SaveAsync(file, retentionSaid), "SaveAsync");
         });
         _retentionBox.Children.Add(Header(l["studio.insights.retention"], _exportRetention));
+        _retentionBox.Children.Add(retentionSaid.Text);
         _retentionBox.Children.Add(_retention.View);
         _retentionBox.Children.Add(_retentionSummary);
         Root.Children.Add(_retentionBox);
-        Root.Children.Add(_saved);
 
         _vm.PropertyChanged += (_, _) => Render();
         Render();
@@ -247,24 +251,19 @@ internal sealed class InsightsPage
         _cards.Children.Add(card);
     }
 
-    private async Task SaveAsync((string FileName, byte[] Bytes) file)
+    /// <summary>How an export went, under its button at the end of the row.</summary>
+    private LiveLine SaidLine() => new(() => Root.IsLoaded) { Text = { HorizontalAlignment = HorizontalAlignment.Right } };
+
+    private Task SaveAsync((string FileName, byte[] Bytes) file, LiveLine said) => SaveAsync(file, said, () => _pickSave(file.FileName));
+
+    private async Task SaveAsync((string FileName, byte[] Bytes) file, LiveLine said, Func<Task<string?>> pick)
     {
-        try
-        {
-            if (await _pickSave(file.FileName) is not { } path) return;
-            await File.WriteAllBytesAsync(path, file.Bytes);
-            _saved.Severity = InfoBarSeverity.Success;
-            Ui.Show(_saved, _l.Format("studio.insights.saved", Path.GetFileName(path)));
-        }
-        catch (IOException)
-        {
-            _saved.Severity = InfoBarSeverity.Error;
-            Ui.Show(_saved, _l["studio.insights.saveFailed"]);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            _saved.Severity = InfoBarSeverity.Error;
-            Ui.Show(_saved, _l["studio.insights.saveFailed"]);
-        }
+        if (await FileSave.RunAsync(pick, file.Bytes, path => new("studio.insights.saved", false, [Path.GetFileName(path)])) is { } message)
+            said.Show(message.Text(_l), message.IsError, message);
     }
+
+#if DEMO_HOOKS
+    /// <summary>The review scene <c>reports-save-failed</c>: a report for a folder that is gone.</summary>
+    public void RunSaveFailedScene() => Ui.Observe(SaveAsync(_vm.ExportDaily(DailyHeader()), _dailySaid, Demo.YoutubeImportScenes.GoneFolder), "SaveAsync");
+#endif
 }

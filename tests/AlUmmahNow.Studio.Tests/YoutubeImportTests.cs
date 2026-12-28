@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Demo;
@@ -628,12 +629,44 @@ public sealed class YoutubeImportTests : IDisposable
     [InlineData("youtube-import", "en")]
     [InlineData("youtube-terms", "ar")]
     [InlineData("youtube-done", "en")]
+    [InlineData("youtube-csv-failed", "ar")]
     public async Task EveryReviewSceneReachesItsState(string scene, string language)
     {
         var (vm, demo, _) = await PageAsync(scene, language);
         await YoutubeImportScenes.RunAsync(vm, demo, scene, Path.Combine(Path.GetTempPath(), "aun-yt-tests-" + Guid.NewGuid().ToString("N")));
         await Until(() => YoutubeImportScenes.Ok(vm, scene));
         await vm.StopUploaderAsync();
+    }
+
+    [Fact]
+    public async Task TheLinkFileSaysBesideItsButtonHowSavingWent()
+    {
+        var (vm, _, _) = await PageAsync("youtube-done");
+        var drawn = 0;
+        vm.Changed += (_, _) => drawn++;
+
+        // Closed without choosing: nothing to say
+        await vm.SaveLinkBackCsvAsync(() => Task.FromResult<string?>(null));
+        Assert.Null(vm.CsvMessage);
+
+        var gone = Path.Combine(_dir, "gone");
+        await vm.SaveLinkBackCsvAsync(() => Task.FromResult<string?>(Path.Combine(gone, "links.csv")));
+        Assert.True(vm.CsvMessage!.IsError);
+        Assert.Equal($"Couldn’t write to {gone}. Choose another folder.", vm.CsvMessage.Text(new Localizer("en")));
+        Assert.Contains(gone, vm.CsvMessage.Text(new Localizer("ar")));
+        Assert.Equal(1, drawn);
+
+        // Windows' picker refuses a place itself
+        await vm.SaveLinkBackCsvAsync(() => throw new UnauthorizedAccessException());
+        Assert.Equal("The file could not be saved.", vm.CsvMessage.Text(new Localizer("en")));
+
+        var file = Path.Combine(_dir, "links.csv");
+        await vm.SaveLinkBackCsvAsync(() => Task.FromResult<string?>(file));
+        Assert.Equal((false, "Links saved"), (vm.CsvMessage.IsError, vm.CsvMessage.Text(new Localizer("en"))));
+        Assert.StartsWith("youtube_video_id,", File.ReadAllText(file));
+
+        await vm.NewImportAsync();
+        Assert.Null(vm.CsvMessage);
     }
 
     [Fact]

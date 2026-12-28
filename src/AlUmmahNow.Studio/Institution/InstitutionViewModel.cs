@@ -279,9 +279,10 @@ public sealed partial class InstitutionViewModel : ObservableObject
             NoticeKey = "studio.assets.downloaded";
             return true;
         }
-        catch (Exception ex) when (ex is StudioApiException or IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException)
+        catch (Exception ex) when (ex is StudioApiException or RateLimitedException or AuthRequiredException or IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException)
         {
             Logger.Warn("asset not downloaded", ex);
+            if (ex is AuthRequiredException) _shell.ReportAuthRequired();
             ErrorKey = "studio.assets.downloadFailed";
             return false;
         }
