@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.Studio.Live;
@@ -44,6 +45,7 @@ internal sealed class LivePremiereFile
         var scroll = Gtk.ScrolledWindow.New();
         scroll.SetPolicy(Gtk.PolicyType.Automatic, Gtk.PolicyType.Never);
         scroll.SetChild(tiles);
+        ScrollRoom.Sideways(scroll, tiles);
         Thumbnail.Append(scroll);
         var image = Ui.Button(l["studio.upload.thumbnail.choose"], () => _ = ChooseImageAsync());
         image.SetHalign(Gtk.Align.Start);

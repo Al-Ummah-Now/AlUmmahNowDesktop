@@ -327,8 +327,8 @@ internal sealed class UpdateViews : IUpdateViews, IDisposable
         if (notes.Length == 0 || Bar.XamlRoot is not { } root) return;
         var dialog = Load<ContentDialog>("""
             <ContentDialog x:Name="Root" HighContrastAdjustment="None" Background="{ThemeResource AunUpdateSurfaceBrush}" BorderBrush="{ThemeResource AunUpdateEdgeBrush}" BorderThickness="1" CornerRadius="14">
-              <ScrollViewer MaxHeight="320" HorizontalScrollMode="Disabled">
-                <TextBlock x:Name="Text" TextWrapping="Wrap" Foreground="{ThemeResource AunUpdateTextBrush}" AutomationProperties.AutomationId="UpdateNotesText" />
+              <ScrollViewer MaxHeight="320" HorizontalScrollMode="Disabled" Margin="0,0,-24,0">
+                <TextBlock x:Name="Text" Margin="0,0,24,0" TextWrapping="Wrap" Foreground="{ThemeResource AunUpdateTextBrush}" AutomationProperties.AutomationId="UpdateNotesText" />
               </ScrollViewer>
             </ContentDialog>
             """);

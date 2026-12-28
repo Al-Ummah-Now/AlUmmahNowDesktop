@@ -30,7 +30,7 @@ internal sealed class CaptionTitlesDialog
         var content = new Grid { RowSpacing = 10, MinWidth = 560 };
         content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        content.Children.Add(new ScrollViewer { Content = _body, MaxHeight = 560, Padding = new Thickness(0, 0, 12, 0) });
+        content.Children.Add(ScrollRoom.Dialog(_body, 560));
         Grid.SetRow(_footer, 1);
         content.Children.Add(_footer);
         _root = root;
@@ -38,7 +38,7 @@ internal sealed class CaptionTitlesDialog
         {
             FlowDirection = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Content = content,
-        }, destructive: false);
+        }, destructive: false, scrolls: true);
         _dialog.Resources["ContentDialogMaxWidth"] = 760.0;
         _vm.PropertyChanged += (sender, e) =>
         {

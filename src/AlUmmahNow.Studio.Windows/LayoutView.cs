@@ -383,7 +383,7 @@ internal sealed class SectionDialog
         _root = root;
         _dialog = LanternGlass.Dialog(new ContentDialog
         {
-            Content = new ScrollViewer { Content = content, MaxHeight = 560, Padding = new Thickness(0, 0, 12, 0) },
+            Content = ScrollRoom.Dialog(content, 560),
             CloseButtonText = l["common.cancel"],
             FlowDirection = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Resources = { ["ContentDialogMaxWidth"] = 720.0 },
@@ -749,7 +749,7 @@ internal sealed class PickerView
         list.Children.Add(_more);
         root.Children.Add(new Border
         {
-            Child = new ScrollViewer { Content = list, MaxHeight = 240 },
+            Child = new ScrollViewer { Content = ScrollRoom.List(list), MaxHeight = 240 },
             BorderBrush = Ui.Brush("CardStrokeColorDefaultBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
             Background = Ui.Brush("CardBackgroundFillColorDefaultBrush"),
         });

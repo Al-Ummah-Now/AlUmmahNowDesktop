@@ -375,7 +375,7 @@ internal sealed class VideoEditPage
         {
             FlowDirection = _direction,
             Title = title,
-            Content = new ScrollViewer { Content = form },
+            Content = ScrollRoom.Dialog(form),
             CloseButtonText = _l["studio.edit.cancel"],
             DefaultButton = ContentDialogButton.Close,
         };

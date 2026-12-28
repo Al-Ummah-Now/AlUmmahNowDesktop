@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -822,7 +823,7 @@ public sealed class PickerView
         frame.AddCssClass("card");
         var list = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
         list.SetMarginStart(4);
-        list.SetMarginEnd(4);
+        ScrollRoom.List(list);
         list.SetMarginTop(4);
         list.SetMarginBottom(4);
         Ui.Say(_options, listLabel);

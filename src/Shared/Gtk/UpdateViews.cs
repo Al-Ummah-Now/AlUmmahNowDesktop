@@ -244,8 +244,8 @@ public sealed class UpdateViews : IUpdateViews, IDisposable
         scroll.SetPropagateNaturalHeight(true);
         scroll.SetMaxContentHeight(320);
         // Wide enough to read: the dialog is as narrow as it may be otherwise
-        scroll.SetSizeRequest(420, -1);
-        scroll.SetChild(label);
+        scroll.SetSizeRequest(460, -1);
+        scroll.SetChild(ScrollRoom.Dialog(label));
         dialog.SetExtraChild(scroll);
         dialog.OnClosed += (_, _) => _openNotes = "";
         _openNotes = notes;

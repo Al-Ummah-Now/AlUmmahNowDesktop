@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.Studio.Videos;
 
@@ -75,7 +76,7 @@ internal sealed class FindFileView
         scroll.SetPropagateNaturalHeight(true);
         scroll.SetMinContentHeight(120);
         scroll.SetMaxContentHeight(300);
-        scroll.SetChild(_list);
+        scroll.SetChild(ScrollRoom.List(_list));
         Root.Append(scroll);
         _empty = Ui.Label("", dim: true);
         Root.Append(_empty);

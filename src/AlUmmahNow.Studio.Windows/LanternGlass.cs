@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using System.Numerics;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.Contrast;
@@ -317,8 +318,10 @@ internal static class LanternGlass
     /// destructive action (Delete, Sign out, Cancel upload) is red and Cancel stays the default; any
     /// other action is the gold default button.
     /// </summary>
-    public static ContentDialog Dialog(ContentDialog dialog, bool destructive)
+    /// <param name="scrolls">A part of the content scrolls (or zooms) by itself: the dialog does not scroll around it.</param>
+    public static ContentDialog Dialog(ContentDialog dialog, bool destructive, bool scrolls = false)
     {
+        if (!scrolls) ScrollRoom.Put(dialog);
         dialog.HighContrastAdjustment = ElementHighContrastAdjustment.None;
         dialog.Background = Res("StudioMenuBrush");
         dialog.BorderBrush = Res("StudioEdgeStrongBrush");

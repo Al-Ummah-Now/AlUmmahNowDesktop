@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -437,7 +438,7 @@ public sealed class CommentsPage
         scroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         scroll.SetPropagateNaturalHeight(true);
         scroll.SetMaxContentHeight(420);
-        scroll.SetChild(list);
+        scroll.SetChild(ScrollRoom.Dialog(list));
         _blocksScroll = scroll;
         var dialog = Adw.AlertDialog.New(_l["studio.comments.blocks.title"], null);
         dialog.SetExtraChild(scroll);

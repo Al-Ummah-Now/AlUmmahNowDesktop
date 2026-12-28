@@ -100,7 +100,7 @@ internal sealed class SourcesDialog
         {
             FlowDirection = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Title = l["studio.sources.find"],
-            Content = new ScrollViewer { Content = page, MaxHeight = 620, Padding = new Thickness(0, 0, 12, 0) },
+            Content = ScrollRoom.Dialog(page, 620),
             CloseButtonText = l["common.close"],
             DefaultButton = ContentDialogButton.None,
         }, destructive: false);

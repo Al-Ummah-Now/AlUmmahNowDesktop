@@ -40,13 +40,13 @@ internal sealed class VideosPage
     };
     private readonly TextBlock _selectionLabel = new() { VerticalAlignment = VerticalAlignment.Center };
     // The bar scrolls sideways when the window is narrow (web's bulk bar wraps)
-    private readonly ScrollViewer _selectionHost = new()
+    private readonly ScrollViewer _selectionHost = ScrollRoom.Sideways(new ScrollViewer
     {
         HorizontalScrollMode = ScrollMode.Auto,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
         VerticalScrollMode = ScrollMode.Disabled,
         VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-    };
+    });
     private readonly Button _bulkEdit;
     private readonly Button _captionTitles;
     private readonly DropDownButton _playlistButton;
@@ -872,7 +872,7 @@ internal sealed class VideosPage
 
         var body = new StackPanel { Spacing = 8, MinWidth = 420 };
         var boxes = new List<(CheckBox Box, ReuploadMatch Match)>();
-        var scroll = new ScrollViewer { Content = body, MaxHeight = 520 };
+        var scroll = ScrollRoom.Dialog(body, 520);
         var dialog = new ContentDialog
         {
             FlowDirection = _direction,
@@ -1002,7 +1002,7 @@ internal sealed class VideosPage
             // The scan's own list of files: nothing is read again
             search.SetFiles(folder, review.Result.Files);
             use.IsEnabled = view.Selected != null;
-            scroll.Content = view.Root;
+            scroll.Content = ScrollRoom.DialogPart(view.Root);
             Sync();
             view.FocusSearch();
         }
@@ -1368,7 +1368,7 @@ internal sealed class VideosPage
         {
             FlowDirection = _direction,
             Title = title,
-            Content = new ScrollViewer { Content = form },
+            Content = ScrollRoom.Dialog(form),
             PrimaryButtonText = action,
             CloseButtonText = _l["common.cancel"],
             DefaultButton = ContentDialogButton.Close,
@@ -1567,7 +1567,7 @@ internal sealed class VideosPage
         ContentDialogResult result;
         try
         {
-            result = await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root);
+            result = await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false, scrolls: true), root);
         }
         finally
         {

@@ -1,3 +1,4 @@
+using AlUmmahNow.Updates.Views;
 using AlUmmahNow.Contrast;
 using AlUmmahNow.App.Theme;
 using System.Globalization;
@@ -1009,14 +1010,14 @@ internal sealed class UploadPage
                 frames.Children.Add(button);
             }
 
-            details.Children.Add(new ScrollViewer
+            details.Children.Add(ScrollRoom.Sideways(new ScrollViewer
             {
                 Content = frames,
                 HorizontalScrollMode = ScrollMode.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollMode = ScrollMode.Disabled,
-            });
+            }));
             var actions = new WrapRow();
             actions.Children.Add(Ui.Button(l["studio.upload.thumbnail.choose"], () => PickImageAsync(), id: "ThumbnailImage"));
             actions.Children.Add(Ui.Button(l["studio.upload.thumbnail.clear"], () => vm.ClearThumbnail(_path), id: "ThumbnailClear"));

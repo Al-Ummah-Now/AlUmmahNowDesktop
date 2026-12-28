@@ -122,7 +122,7 @@ internal sealed class NotificationsView
         {
             if (inbox.HasUnread) AddAction(_l["notifications.markAllRead"], _notifications.MarkAllReadAsync);
             var list = new StackPanel { Spacing = 4 };
-            var scroll = new ScrollViewer { Content = list, MaxHeight = 320, HorizontalScrollMode = ScrollMode.Disabled };
+            var scroll = new ScrollViewer { Content = ScrollRoom.List(list), MaxHeight = 320, HorizontalScrollMode = ScrollMode.Disabled };
             _panel.Children.Add(scroll);
             foreach (var item in inbox.Items)
             {

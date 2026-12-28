@@ -35,11 +35,12 @@ internal sealed class BulkEditDialog
         _playlists = playlists.ToList();
         _createPlaylist = createPlaylist;
         _root = root;
+        _body.MinWidth = 560;
         _dialog = LanternGlass.Dialog(new ContentDialog
         {
             FlowDirection = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             Title = l.Format("studio.bulk.panelTitle", vm.Count),
-            Content = new ScrollViewer { Content = _body, MinWidth = 560, MaxHeight = 560, Padding = new Thickness(0, 0, 12, 0) },
+            Content = ScrollRoom.Dialog(_body, 560),
             PrimaryButtonText = l["studio.bulk.review"],
             CloseButtonText = l["studio.bulk.cancel"],
         }, destructive: false);
@@ -579,14 +580,14 @@ internal sealed class BulkEditDialog
         Buttons(_l["studio.bulk.close"], "", "", !_vm.Undoing);
     }
 
-    private static ScrollViewer Sideways(UIElement content) => new()
+    private static ScrollViewer Sideways(UIElement content) => ScrollRoom.Sideways(new ScrollViewer
     {
         Content = content,
         HorizontalScrollMode = ScrollMode.Auto,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
         VerticalScrollMode = ScrollMode.Disabled,
         VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-    };
+    });
 
     private string Reason(string code)
     {
