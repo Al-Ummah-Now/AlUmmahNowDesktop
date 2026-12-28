@@ -6,8 +6,11 @@ namespace AlUmmahNow.Studio.Tags;
 /// <summary>What the tag field's chips say, the same in the Windows and the Linux app.</summary>
 public static class TagFieldText
 {
-    /// <summary>The language named beside an offered word: the word, a middle dot, then Arabic.</summary>
-    public static string OfferLanguage(Localizer l, TagCounterpart offer) => Language(l, offer) is { } language ? (l.IsRtl ? "" : l.Separator.TrimStart()) + language : "";
+    /// <summary>The language named beside an offered word: the word, a middle dot, then Arabic. It runs as the word does, so the dot is between them.</summary>
+    public static string OfferLanguage(Localizer l, TagCounterpart offer) =>
+        Language(l, offer) is not { } language ? ""
+        : l.IsRtl ? language
+        : (TagRules.IsRightToLeft(offer.Counterpart) ? "\u200F" : "") + l.Separator.TrimStart() + language;
 
     public static string About(Localizer l, TagCounterpart offer) => About(l, offer.Counterpart, Language(l, offer));
 
