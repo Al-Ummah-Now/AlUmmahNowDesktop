@@ -185,8 +185,9 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
         _open.Cancel();
         _searching?.Cancel();
         if (_looked) return;
-        // Asked again when the page is back
+        // Asked again when the page is back, at once for a stored video
         _looking?.Cancel();
+        _looking = null;
         _askedVideo = null;
         _finding = false;
     }
