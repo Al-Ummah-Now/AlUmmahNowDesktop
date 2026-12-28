@@ -162,6 +162,7 @@ for theme in dark light; do
   done
   shot uploads preencode $lang $theme 1440x900
   # Upload parity (§15): a file's details and thumbnail, a template's inputs and its values, and the options.
+  shot uploads upload-tags $lang $theme 1440x900
   shot uploads upload-details $lang $theme 1440x900; shot uploads upload-template $lang $theme 1440x900
   shot uploads upload-template-applied $lang $theme 1440x900; shot uploads upload-options $lang $theme 1440x900
   # Content → Posts: the list, Scheduled, New post, a poll, two images, an article's Edit, a locked Edit, Delete with Undo.

@@ -318,6 +318,10 @@ internal sealed class UploadPage
                 // The options are low in the form: bring them into view
                 _comments?.StartBringIntoView();
                 break;
+            case UploadScenes.Tags when _tagField is { } tags:
+                tags.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                    () => tags.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3, AnimationDesired = false }));
+                break;
             case UploadScenes.Transcribe when _transcribeBox is { } box:
                 // The transcription choices sit under the files, below a 900 px frame: show all of them
                 box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
@@ -570,7 +574,7 @@ internal sealed class UploadPage
 
         var tags = new StackPanel { Spacing = 6 };
         tags.Children.Add(new TextBlock { Text = _l["studio.tags.label"] });
-        tags.Children.Add(new TagField(_l, _vm.TagField));
+        tags.Children.Add(_tagField = new TagField(_l, _vm.TagField));
         panel.Children.Add(tags);
         SyncDefaults();
         return panel;
@@ -615,6 +619,7 @@ internal sealed class UploadPage
     private ComboBox _language = null!;
     private ComboBox? _format;
     private ComboBox? _comments;
+    private TagField? _tagField;
     private readonly TextBlock _visibilityHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed }.Dim(0.8);
 #if DEMO_HOOKS
     private Dictionary<string, TextBox>? _templateEntries;

@@ -60,6 +60,19 @@ public static class TagScenes
         _ => field.FromVideo.Count > 0,
     };
 
+    /// <summary>A dialog's scene: all that is offered is there.</summary>
+    public static bool DialogOk(TagFieldViewModel field, string? scene) =>
+        scene == Bulk ? field.Offers.Count > 0 : !field.IsFinding && field.FromVideo.Count > 0;
+
+    /// <summary>The upload form's narrow column: a long tag, both languages, and one that is too long.</summary>
+    public static void FillUpload(TagFieldViewModel field)
+    {
+        field.Type($"Ramadan, {LongTag}, صيام, A sermon about patience and gratitude in good times and in hard times");
+        field.Commit();
+    }
+
+    public static bool UploadOk(TagFieldViewModel field) => field.ProblemKey != null && field.Tags.Contains(LongTag) && field.Offers.Count > 0;
+
     public static void Fill(BulkEditViewModel bulk)
     {
         bulk.Tick(BulkField.Tags, true);
