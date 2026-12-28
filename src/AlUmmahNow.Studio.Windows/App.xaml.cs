@@ -1049,7 +1049,7 @@ public sealed partial class App : Application
                     Ui.Observe(channelActions.LeaveAsync(), "LeaveAsync");
                 }
                 else if (StudioLiveViewModel.IsDeviceScene(act)) liveVm.ShowDeviceScene(act, localizer);
-                else if (StudioLiveViewModel.IsWayScene(act)) await livePage.RunWaySceneAsync(act, id => demoLiveServices?.SimulateEncoderOnAir(id));
+                else if (StudioLiveViewModel.IsWayScene(act)) await livePage.RunWaySceneAsync(act, id => demoLiveServices?.SimulateEncoderOnAir(id, oldObs: true));
                 else if (LivePlanScenes.Is(act))
                 {
                     await LivePlanScenes.RunAsync(liveVm, act, localizer.Language, liveVm.Now);
