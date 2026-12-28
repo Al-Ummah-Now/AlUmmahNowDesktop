@@ -92,9 +92,18 @@ internal sealed partial class TagField : StackPanel
             if (AlUmmahNow.Studio.Demo.TagScenes.IsDialog(AlUmmahNow.App.Demo.DemoHooks.Scene))
             {
                 var down = DispatcherQueue.CreateTimer();
-                down.Interval = TimeSpan.FromMilliseconds(1200);
-                down.IsRepeating = false;
-                down.Tick += (_, _) => StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false });
+                down.Interval = TimeSpan.FromMilliseconds(150);
+                down.IsRepeating = true;
+                down.Tick += (_, _) =>
+                {
+                    if (!IsLoaded) down.Stop();
+                    if (!IsLoaded || ActualHeight <= 0 || !AlUmmahNow.Studio.Demo.TagScenes.DialogOk(_vm, AlUmmahNow.App.Demo.DemoHooks.Scene)) return;
+                    // Asked once more after the layout has the found tags, then the frame may be taken
+                    StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false });
+                    if (++_sceneTurns < 3) return;
+                    down.Stop();
+                    DialogTagsShown = true;
+                };
                 down.Start();
             }
 #endif
@@ -109,6 +118,13 @@ internal sealed partial class TagField : StackPanel
         };
         Draw(quiet: true);
     }
+
+#if DEMO_HOOKS
+    private int _sceneTurns;
+
+    /// <summary>CI's dialogs with tags: what is offered is there, and scrolled to.</summary>
+    public static bool DialogTagsShown { get; private set; }
+#endif
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e) => Draw(quiet: false);
 

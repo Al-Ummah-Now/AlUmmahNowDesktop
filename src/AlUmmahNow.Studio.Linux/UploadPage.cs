@@ -324,6 +324,14 @@ public sealed class UploadPage
                     return false;
                 });
                 break;
+            case UploadScenes.Tags when _tagField is { } tags:
+                GLib.Functions.TimeoutAdd(0, 200, () =>
+                {
+                    if (Root.GetVadjustment() is { } v && tags.Box.ComputeBounds(_page, out var at))
+                        v.SetValue(Math.Clamp(at.GetY() - 200, 0, Math.Max(0, v.GetUpper() - v.GetPageSize())));
+                    return false;
+                });
+                break;
             case UploadScenes.Transcribe when _transcribeBox is { } box:
                 // The transcription choices sit under the files, below the frame: scroll until all of them show
                 GLib.Functions.TimeoutAdd(0, 200, () =>
@@ -570,7 +578,7 @@ public sealed class UploadPage
         playlistBox.Append(createRow);
         Add(_l["studio.upload.playlists"], playlistBox);
 
-        Add(_l["studio.tags.label"], new TagField(_l, _vm.TagField).Box);
+        Add(_l["studio.tags.label"], (_tagField = new TagField(_l, _vm.TagField)).Box);
         return grid;
     }
 
@@ -595,6 +603,7 @@ public sealed class UploadPage
     private Gtk.DropDown _language = null!;
     private Gtk.DropDown? _format;
     private Gtk.DropDown? _comments;
+    private TagField? _tagField;
     private readonly Gtk.Label _visibilityHint = Ui.Label("", dim: true);
 
     /// <summary>A framed text box whose text goes to <paramref name="set"/>; <paramref name="rtl"/> fixes its direction.</summary>

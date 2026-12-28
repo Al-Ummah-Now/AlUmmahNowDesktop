@@ -1257,7 +1257,7 @@ public sealed partial class App : Application
                 pass = pass && strays.Length == 0 && cutOff.Length == 0 && videos.CardsAreWhole && LanternGlass.Missing == 0 && LanternGlass.IsPainted && LanternGlass.UnreadableDialogs == 0
                     && (act is not ("edit" or "bulk" or "delete" or "title-edit" or "title-edit-over" or "tags-edit" or "tags-bulk") || LanternGlass.CheckedDialogs > 0)
                     // The editor's tags: what was found in the video, scrolled into view
-                    && (!AlUmmahNow.Studio.Demo.TagScenes.IsEditor(act) || videos.Editor?.TagsShown == true)
+                    && (!AlUmmahNow.Studio.Demo.TagScenes.IsEditor(act) || videos.Editor?.TagsShown == true) && (!AlUmmahNow.Studio.Demo.TagScenes.IsDialog(act) || TagField.DialogTagsShown)
                     // A title over the cap says so beside its field
                     && (act is not ("title-edit-over" or "title-editor-over") || videos.TitleProblemShown)
                     // Re-upload: the review, and "Find file" with the video's file found by name
@@ -1313,7 +1313,7 @@ public sealed partial class App : Application
                         && (demo ? shell.State == (act == "nochannel" ? ShellState.NoChannel : ShellState.Ready) : shell.State == ShellState.SignedOut)
                         && (act is not ("edit" or "bulk" or "delete" or "title-edit" or "title-edit-over" or "tags-edit" or "tags-bulk" or "channels" or "schedulepick" or "schedulesoonpick" or "accounts" or "signout" or "channel-create" or "channel-leave" or "filters-menu" or "filters-status") || window.HasPopup)
                         && (act is not ("title-edit-over" or "title-editor-over") || videos.TitleProblemShown)
-                        && (!AlUmmahNow.Studio.Demo.TagScenes.IsEditor(act) || videos.Editor?.TagsShown == true)
+                        && (!AlUmmahNow.Studio.Demo.TagScenes.IsEditor(act) || videos.Editor?.TagsShown == true) && (!AlUmmahNow.Studio.Demo.TagScenes.IsDialog(act) || TagField.DialogTagsShown)
                         && (act != "filters-status" || window.PopupCount >= 2)
                         && (act != "sidebar" || window.SidebarProblem != null)
                         && (act is not ("header" or "header-sweep") || window.HeaderProblem != null)

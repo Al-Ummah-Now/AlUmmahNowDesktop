@@ -9,7 +9,8 @@ namespace AlUmmahNow.Studio.Demo;
 /// CI screenshots of the upload form's parity with web Studio (§15), the same on Linux and Windows:
 /// <c>upload-details</c> (a file's Arabic title, its description and a frame as its thumbnail), <c>upload-template</c> (a
 /// template that asks for its values, typed in), <c>upload-template-applied</c> (its values in the form: Unlisted) and
-/// <c>upload-options</c> (no template: the AI's category, Upload as Short, Save as draft, comments held).
+/// <c>upload-options</c> (no template: the AI's category, Upload as Short, Save as draft, comments held) and
+/// <c>upload-tags</c> (the tags for all the files, one long and one too long, in the form's narrow column).
 /// The Tools importer's bulk features: <c>upload-sidecars</c> (a folder with captions, chapters, a thumbnail, metadata.csv
 /// and a caption whose language the scan could not tell) and <c>upload-already</c> (one of its files uploaded before).
 /// These two stage their own folder. The transcription step: <c>upload-transcribe</c> (the batch transcribed on this
@@ -26,6 +27,7 @@ public static class UploadScenes
     public const string Template = "upload-template";
     public const string TemplateApplied = "upload-template-applied";
     public const string Options = "upload-options";
+    public const string Tags = "upload-tags";
     public const string Sidecars = "upload-sidecars";
     public const string Already = "upload-already";
     public const string Transcribe = "upload-transcribe";
@@ -53,7 +55,7 @@ public static class UploadScenes
     public const string ArabicTitle = "حديث الأسبوع: الرفق في دقيقة";
     public const string EnglishDescription = "A one-minute reminder on gentleness, from this week's hadith.";
 
-    public static bool Is(string scene) => IsDubs(scene) || IsQueue(scene) || scene is Details or Template or TemplateApplied or Options or Sidecars or Already or Transcribe or Transcribing;
+    public static bool Is(string scene) => IsDubs(scene) || IsQueue(scene) || scene is Details or Template or TemplateApplied or Options or Tags or Sidecars or Already or Transcribe or Transcribing;
 
     private static bool IsDubs(string scene) => scene is DubsProgress or DubsFailure or DubsNotes or DubsExisting;
 
@@ -174,6 +176,12 @@ public static class UploadScenes
             case TemplateApplied:
                 vm.SelectTemplate(QuranTemplate);
                 vm.ApplyTemplate(Inputs(language));
+                break;
+            case Tags:
+                vm.SelectTemplate(null);
+                TagScenes.FillUpload(vm.TagField);
+                // The other language's tags are asked for after a pause in the typing
+                for (var i = 0; i < 100 && !TagScenes.UploadOk(vm.TagField); i++) await Task.Delay(100);
                 break;
             case Options:
                 vm.SelectTemplate(null);
@@ -389,6 +397,7 @@ public static class UploadScenes
         Sidecars => vm.Staged.Count == 3 && vm.Staged.Any(p => p.Sidecars is { Captions.Count: 2, HasChapters: true })
             && vm.Staged.Any(p => vm.UnknownCaptionsOf(p.FilePath).Count == 1) && vm.Staged.Any(p => p.Issues.Count > 0) && vm.AlreadyUploadedCount == 0,
         Already => vm.Staged.Count == 3 && vm.AlreadyUploadedCount == 1 && vm.ToUploadCount == 2 && vm.CanStart,
+        Tags => TagScenes.UploadOk(vm.TagField),
         Options => vm.TemplateId == null && vm.CategoryAiApplied && vm.Defaults.Visibility == UploadVisibility.Draft && vm.Defaults.Format == UploadFormat.Short
             && vm.Defaults.Comments == UploadComments.Held,
         _ => true,
