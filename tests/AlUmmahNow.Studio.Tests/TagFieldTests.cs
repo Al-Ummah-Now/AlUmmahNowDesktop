@@ -402,6 +402,23 @@ public class TagFieldTests
     // From this video
 
     [Fact]
+    public void TenTagsOfTheVideoAreShownAndTheNextFollow()
+    {
+        var api = new FakeTags();
+        api.OfVideo.Enqueue(Of(false, Enumerable.Range(1, 12).Select(i => ("t" + i, "title")).ToArray()));
+        var field = Field(api, new Pauses());
+        field.SetVideo(new VideoTagText { VideoId = "v1", TitleEn = "Fiqh" });
+        field.Show();
+        Assert.Equal(Enumerable.Range(1, 10).Select(i => "t" + i), field.FromVideo.Select(s => s.Tag));
+        field.Dismiss("t3");
+        Assert.Equal("t11", field.FromVideo[^1].Tag);
+        // All that is shown, never one that was not
+        field.AddAllFromVideo();
+        Assert.Equal(10, field.Tags.Count);
+        Assert.Equal(new[] { "t12" }, field.FromVideo.Select(s => s.Tag));
+    }
+
+    [Fact]
     public void TagsOfTheVideoAreAskedForUntilTheServerIsDone()
     {
         var api = new FakeTags();
