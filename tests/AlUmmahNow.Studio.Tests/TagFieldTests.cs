@@ -59,8 +59,10 @@ public class TagFieldTests
 
         public void End(TimeSpan time)
         {
-            foreach (var (_, done) in _waiting.Where(w => w.For == time).ToList()) done.TrySetResult();
+            // What it wakes may wait again
+            var ended = _waiting.Where(w => w.For == time).ToList();
             _waiting.RemoveAll(w => w.For == time);
+            foreach (var (_, done) in ended) done.TrySetResult();
         }
     }
 
@@ -241,7 +243,7 @@ public class TagFieldTests
     [Fact]
     public void PickingOneLeavesTheTagThatWaitsInTheBox()
     {
-        var api = new FakeTags();
+        var api = new FakeTags { Found = { ["Fri"] = new[] { "Friday sermon" } } };
         var field = Field(api);
         field.Show();
         field.Type(Sixty);
