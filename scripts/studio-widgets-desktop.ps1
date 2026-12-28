@@ -560,8 +560,11 @@ try {
     Shoot 'desktop-en-dark-with-a-window'
     $shell = New-Object -ComObject Shell.Application
     $shell.ToggleDesktop()
+    # A slow runner lifts the desktop late: wait for the widgets as long as the app looks for it
+    $onShow = { @(Widgets | Where-Object { $r = Box $_; [Desk]::At([int](($r.Left + $r.Right) / 2), [int](($r.Top + $r.Bottom) / 2)) -eq $_ }).Count }
     Start-Sleep -Seconds 2
-    $on = @(Widgets | Where-Object { $r = Box $_; [Desk]::At([int](($r.Left + $r.Right) / 2), [int](($r.Top + $r.Bottom) / 2)) -eq $_ }).Count
+    [void](Wait-For { (& $onShow) -eq $script:count } 10)
+    $on = & $onShow
     Check 'Show desktop (what Win+D does) leaves them on show' ($on -eq $script:count) "$on of $script:count; in front is $([Desk]::Class([Desk]::GetForegroundWindow()))"
     Shoot 'show-desktop-en-dark'
     $shell.ToggleDesktop()

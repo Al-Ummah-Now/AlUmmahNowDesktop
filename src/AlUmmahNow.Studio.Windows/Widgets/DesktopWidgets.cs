@@ -862,7 +862,7 @@ internal sealed class DesktopWidgets : IDisposable
 
     // ---- Show desktop ----
 
-    /// <summary>Another window came to the front. The order is settled a moment later, so it is looked at a few times.</summary>
+    /// <summary>Another window came to the front. The order is settled a moment later, so it is looked at a few times: a slow PC can take seconds to lift the desktop.</summary>
     private void LookAtDesktop()
     {
         if (_scene.OnTop || _windows.Count == 0) return;
@@ -872,7 +872,7 @@ internal sealed class DesktopWidgets : IDisposable
 
     private void LookAgain()
     {
-        int[] waits = [60, 200, 500];
+        int[] waits = [60, 200, 500, 1000, 2000, 4000];
         if (_desktopLooks < waits.Length) SetTimer(_hub, DesktopTimer, (uint)waits[_desktopLooks++], 0);
         else KillTimer(_hub, DesktopTimer);
         var front = GetForegroundWindow();
