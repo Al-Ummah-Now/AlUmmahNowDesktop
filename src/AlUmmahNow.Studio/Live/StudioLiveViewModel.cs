@@ -82,7 +82,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         _api = api;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         Chat = new StudioLiveChatViewModel(shell, api, _now);
-        TagField = new TagFieldViewModel(null, () => _shell.ActiveChannel?.Id);
+        TagField = new TagFieldViewModel(null, () => _shell.ActiveChannel?.Id) { IsLive = true };
         TagField.Edited += (_, _) => Forget(LiveSpot.Tags);
         _shell.ChannelChanged += (_, _) =>
         {

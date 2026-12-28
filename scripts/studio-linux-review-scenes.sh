@@ -108,8 +108,8 @@ for theme in dark light; do
   if [[ $theme == dark ]]; then
     for scene in title-long title-edit title-edit-over title-editor-over; do shot videos $scene $lang $theme 1440x900; done
   fi
-  # The tag box: the editor's tags with what the video has, a pasted list with a tag that is too long, quick and bulk edit.
-  for scene in tags-editor tags-long tags-edit tags-bulk; do shot videos $scene $lang $theme 1440x900; done
+  # The tag box: the editor's tags with what the video has, a pasted list with a tag that is too long, typing, quick and bulk edit.
+  for scene in tags-editor tags-long tags-typing tags-edit tags-bulk; do shot videos $scene $lang $theme 1440x900; done
   shot dashboard "" $lang $theme 1440x900; shot dashboard dashboard-welcome $lang $theme 1440x900; shot dashboard dashboard-invite $lang $theme 1440x900
   shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900; shot reports reports-save-failed $lang $theme 1440x900
   shot analytics analytics-video $lang $theme 1440x900
@@ -215,7 +215,7 @@ for theme in dark light; do
     done
   fi
   # Live planning (wiki E17): a planned stream, the premiere form and a premiere's own page.
-  shot live live-plan $lang $theme 1440x900; shot live live-premiere $lang $theme 1440x900; shot live live-premiere-manage $lang $theme 1440x900
+  shot live live-plan $lang $theme 1440x900; shot live live-premiere $lang $theme 1440x900; shot live live-premiere-manage $lang $theme 1440x900; shot live live-tags $lang $theme 1440x900
   # Settings (§14): General with Move channel (filled in, then sent), an upload default in the editor and Delete
   # channel; Permissions with the team, the activity log and the invite suggestions.
   shot general "" $lang $theme 1440x900; shot general general-move $lang $theme 1440x900; shot general general-offer $lang $theme 1440x900

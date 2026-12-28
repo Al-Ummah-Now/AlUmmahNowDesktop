@@ -19,6 +19,11 @@ internal sealed partial class LivePage
     /// <summary>CI: the camera page ends where the page does, also in the smallest window.</summary>
     public bool DeviceFits => _deviceFits();
 
+#if DEMO_HOOKS
+    /// <summary>CI's "live-tags" scene: the new stream's form scrolled to its description and tags.</summary>
+    public void ShowTags() => _draftTags.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3, AnimationDesired = false });
+#endif
+
     private void BuildDevice(WindowsLiveSource? source, Func<XamlRoot?> root)
     {
         var vm = _vm;

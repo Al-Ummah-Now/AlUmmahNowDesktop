@@ -1398,12 +1398,12 @@ internal sealed class VideoEditPage
             if (!typed)
             {
                 typed = true;
-                AlUmmahNow.Studio.Demo.TagScenes.Type(_vm.TagField, scene);
+                AlUmmahNow.Studio.Demo.TagScenes.Type(_vm.TagField, scene, _l.Language);
             }
 
             if (_vm.TagField.IsFinding || _vm.TagField.FromVideo.Count == 0) return;
-            _tagsSection.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
-            TagsShown = scene != AlUmmahNow.Studio.Demo.TagScenes.TooLong || _vm.TagField.ProblemKey != null;
+            _tagsSection.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.2, AnimationDesired = false });
+            TagsShown = AlUmmahNow.Studio.Demo.TagScenes.Ok(_vm.TagField, scene);
             if (TagsShown) _sceneTimer.Stop();
         };
         _sceneTimer.Start();

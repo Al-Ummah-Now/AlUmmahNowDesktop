@@ -217,6 +217,9 @@ button.schedule-day:checked label { color: @fanous_on_primary; font-weight: 700;
 .tag-chip { background-image: linear-gradient(alpha(@fanous_primary, 0.16), alpha(@fanous_primary, 0.16)); border-color: alpha(@fanous_primary_edge, 0.55); }
 .tag-chip button, .tag-offer button { border-radius: 999px; padding: 2px 12px; min-height: 28px; font-weight: normal; }
 .tag-chip button.circular, .tag-offer button.circular { padding: 0; min-width: 28px; min-height: 28px; margin: 1px 2px; -gtk-icon-size: 12px; }
+.tag-box { padding: 6px; border-radius: 8px; border: 1px solid @fanous_outline; background-color: @fanous_surface_raised; }
+.tag-box:focus-within { padding: 5px; border: 2px solid @fanous_link; }
+.tag-box entry.tag-entry, .tag-box entry.tag-entry:focus-within { min-height: 32px; padding: 0 6px; border: none; outline: none; box-shadow: none; background: none; }
 .tag-plus { color: @fanous_link; font-weight: 700; }
 button.tag-all { padding: 2px 8px; min-height: 24px; color: @fanous_link; }
 button.link.flush { padding: 0; min-height: 24px; }

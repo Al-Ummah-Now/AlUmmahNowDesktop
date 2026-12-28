@@ -121,6 +121,7 @@ internal sealed partial class LivePage
     private readonly LiveLine _settingsNoticeText;
     private readonly Button _saveSettingsButton;
     private readonly Grid _saveRow;
+    private readonly TagField _draftTags;
     private bool _syncing;
     private string? _pendingSecretText;
     private ulong _pendingSecretToken;
@@ -187,7 +188,8 @@ internal sealed partial class LivePage
         };
         createBody.Children.Add(_descBox);
         createBody.Children.Add(Ui.Text(H("studio.tags.label")));
-        createBody.Children.Add(new TagField(l, _vm.TagField));
+        _draftTags = new TagField(l, _vm.TagField);
+        createBody.Children.Add(_draftTags);
 
         var privateRow = new StackPanel { Spacing = 2 };
         _privateCheck = new CheckBox { Content = l["studio.live.private"] };

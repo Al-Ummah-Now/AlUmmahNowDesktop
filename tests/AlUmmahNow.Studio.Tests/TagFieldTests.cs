@@ -17,6 +17,7 @@ public class TagFieldTests
         public List<string> Asked { get; } = new();
         public Exception? Fails { get; set; }
         public Dictionary<string, string[]> Found { get; } = new() { [""] = new[] { "fiqh", "صلاة", "Friday sermon" } };
+        public HashSet<string> Terms { get; } = new();
         public Queue<VideoTags> OfVideo { get; } = new();
         public Dictionary<string, string> Other { get; } = new() { ["Prayer"] = "صلاة", ["Fasting"] = "صيام", ["زكاة"] = "Zakat" };
 
@@ -24,7 +25,7 @@ public class TagFieldTests
         {
             Queries.Add(channelId + ":" + query);
             if (Fails != null) throw Fails;
-            return Task.FromResult<IReadOnlyList<TagSuggestion>>(Found.TryGetValue(query, out var f) ? f.Select(t => new TagSuggestion(t, null, "channel")).ToList() : new List<TagSuggestion>());
+            return Task.FromResult<IReadOnlyList<TagSuggestion>>(Found.TryGetValue(query, out var f) ? f.Select(t => new TagSuggestion(t, null, Terms.Contains(t) ? "glossary" : "channel")).ToList() : new List<TagSuggestion>());
         }
 
         public Task<VideoTags> VideoTagsAsync(string channelId, VideoTagText video, IReadOnlyList<string> tags, CancellationToken cancellationToken = default)
@@ -241,6 +242,32 @@ public class TagFieldTests
     }
 
     [Fact]
+    public void WithNothingTypedOnlyTheChannelsOwnTagsAreOffered()
+    {
+        var api = new FakeTags { Terms = { "صلاة", "Friday sermon" }, Found = { ["Fri"] = new[] { "Friday sermon" } } };
+        var field = Field(api);
+        field.Show();
+        Assert.False(field.IsTyping);
+        Assert.Equal("studio.tags.channel", field.SuggestionsKey);
+        Assert.Equal(new[] { "fiqh" }, field.Suggestions.Select(s => s.Tag));
+        Key(field, "Fri");
+        Assert.True(field.IsTyping);
+        Assert.Equal("studio.tags.suggestions", field.SuggestionsKey);
+        Assert.Equal(new[] { "Friday sermon" }, field.Suggestions.Select(s => s.Tag));
+    }
+
+    [Theory]
+    [InlineData(false, "From this video", "من هذا المرئي")]
+    [InlineData(true, "From the title and description", "من العنوان والوصف")]
+    public void ALiveStreamsTagsComeFromWhatIsWrittenAboutIt(bool isLive, string english, string arabic)
+    {
+        var field = new TagFieldViewModel(null, () => "c1") { IsLive = isLive };
+        Assert.Equal(english, new Localizer("en")[field.FromVideoKey]);
+        Assert.Equal(arabic, new Localizer("ar")[field.FromVideoKey]);
+        Assert.NotEqual(field.AddAllFromVideoKey, new Localizer("en")[field.AddAllFromVideoKey]);
+    }
+
+    [Fact]
     public void PickingOneLeavesTheTagThatWaitsInTheBox()
     {
         var api = new FakeTags { Found = { ["Fri"] = new[] { "Friday sermon" } } };
@@ -441,6 +468,19 @@ public class TagFieldTests
         Assert.Equal("", field.Text);
         Assert.Empty(field.FromVideo);
         Assert.Empty(field.Suggestions);
+    }
+
+    [Fact]
+    public void AWordTheVideoHasIsNotOfferedTwice()
+    {
+        var api = new FakeTags();
+        api.OfVideo.Enqueue(new VideoTags(new[] { new TagSuggestion("صَلاة", "ar", "title") }, false));
+        var field = Field(api);
+        field.SetVideo(new VideoTagText { VideoId = "v1", TitleEn = "Prayer" });
+        field.Show();
+        field.Type("Prayer, Fasting,");
+        Assert.Equal(new[] { "صَلاة" }, field.FromVideo.Select(s => s.Tag));
+        Assert.Equal(new[] { "صيام" }, field.Offers.Select(o => o.Counterpart));
     }
 
     [Fact]
