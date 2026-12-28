@@ -98,6 +98,6 @@ namespace AlUmmahNow.CoreBridge.Temporary
 
         private static int? Count(JsonElement row, string field) => ReadCount(row, field) is { } n && n >= 0 && n <= int.MaxValue ? (int)n : null;
 
-        private static string Whole(int value) => value.ToString(CultureInfo.InvariantCulture);
+        private static string Whole(int value) => FormattableString.Invariant($"{value}");
     }
 }

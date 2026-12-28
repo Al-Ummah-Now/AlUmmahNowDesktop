@@ -135,8 +135,6 @@ public sealed partial class Shell
         }
     }
 
-    private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
-
     private TextBlock MutedText(string text) => new()
     {
         Text = text, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1,

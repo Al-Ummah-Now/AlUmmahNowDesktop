@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         var count = Gtk.Label.New("");
         count.AddCssClass("dim-label");
         headingText.Append(count);
-        headingText.Append(Gtk.Image.NewFromIconName(_localizer.IsRtl ? "aun-pan-start-symbolic" : "aun-pan-end-symbolic"));
+        headingText.Append(Gtk.Image.NewFromIconName("aun-pan-end-symbolic"));
         var heading = Gtk.Button.New();
         heading.AddCssClass("flat");
         heading.SetChild(headingText);
@@ -42,8 +42,8 @@ public sealed partial class MainWindow
         var space = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
         space.SetHexpand(true);
         head.Append(space);
-        var back = StepButton("viewer.subscriptions.previous", _localizer.IsRtl ? "aun-go-next-symbolic" : "aun-go-previous-symbolic");
-        var on = StepButton("viewer.subscriptions.next", _localizer.IsRtl ? "aun-go-previous-symbolic" : "aun-go-next-symbolic");
+        var back = StepButton("viewer.subscriptions.previous", "aun-go-previous-symbolic");
+        var on = StepButton("viewer.subscriptions.next", "aun-go-next-symbolic");
         head.Append(back);
         head.Append(on);
         section.Append(head);
@@ -368,7 +368,7 @@ public sealed partial class MainWindow
 
         var keys = Gtk.EventControllerKey.New();
         keys.SetPropagationPhase(Gtk.PropagationPhase.Capture);
-        keys.OnKeyPressed += (_, a) =>
+        keys.OnKeyPressed += (sender, a) =>
         {
             if (a.Keyval != KeyF5) return false;
             _ = vm.LoadAsync();
