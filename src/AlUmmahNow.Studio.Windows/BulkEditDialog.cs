@@ -144,10 +144,10 @@ internal sealed class BulkEditDialog
         var box = new StackPanel { Spacing = 10 };
         foreach (var field in BulkEditViewModel.Fields)
         {
-            var tick = new CheckBox { Content = _l.Format("studio.bulk.changeField", FieldName(field)) };
+            var tick = new CheckBox { Content = _l.Format("studio.bulk.changeField", FieldName(field)), IsChecked = _vm.IsTicked(field) };
             var content = FieldContent(field);
             content.Margin = new Thickness(28, 0, 0, 0);
-            content.Visibility = Visibility.Collapsed;
+            content.Visibility = _vm.IsTicked(field) ? Visibility.Visible : Visibility.Collapsed;
             tick.Click += (_, _) =>
             {
                 var on = tick.IsChecked == true;

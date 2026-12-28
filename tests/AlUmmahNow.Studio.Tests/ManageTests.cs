@@ -156,7 +156,7 @@ public sealed class VideosViewModelTests : IDisposable
     public async Task EditSendsOnlyChangesAndBulkEditUsesTheSelection()
     {
         var vm = await CreateAsync();
-        var edit = new VideoEdit(vm.Items[0]) { Title = " Edited ", Tags = "a" };
+        var edit = new VideoEdit(vm.Items[0]) { Title = " Edited " };
         Assert.Null(edit.Problem);
         Assert.True(await vm.SaveAsync("v1", edit.ChangesFrom()));
         Assert.Equal("{\"title\":\"Edited\"}", Assert.Single(_t.Calls("put_VideoUpdate")).BodyJson);

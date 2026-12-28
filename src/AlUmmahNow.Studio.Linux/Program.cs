@@ -938,6 +938,8 @@ app.OnActivate += (_, _) =>
                 && (scene != "filters-three" || (videos.ChipCount == 3 && videos.BarIsOneLine))
                 // The editor's captions: both tracks of a language and an import waiting, scrolled into view
                 && (scene != "subtitle-tracks" || videos.Editor?.SubtitleTracksShown == true)
+                // The editor's tags: what was found in the video, scrolled into view
+                && (scene is not ("tags-editor" or "tags-long") || videos.Editor?.TagsShown == true)
                 // A title over the cap says so beside its field
                 && (scene is not ("title-edit-over" or "title-editor-over") || videos.TitleProblemShown);
             // Settings pinned at the bottom of the sidebar, every page above it and reachable (0.1.7: pages under Settings)

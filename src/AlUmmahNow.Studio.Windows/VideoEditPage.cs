@@ -43,6 +43,7 @@ internal sealed class VideoEditPage
     private bool _syncing;
     private bool _built;
     private FrameworkElement? _thumbnailSection;
+    private FrameworkElement? _tagsSection;
     private FrameworkElement? _subtitlesSection;
     private FrameworkElement? _chaptersSection;
     private bool _redrawPending;
@@ -240,7 +241,7 @@ internal sealed class VideoEditPage
         _body.Children.Add(Main(Processing));
         _body.Children.Add(Titles());
         _body.Children.Add(_thumbnailSection = Main(Thumbnail));
-        _body.Children.Add(TagsSection());
+        _body.Children.Add(_tagsSection = TagsSection());
         _body.Children.Add(Main(Category));
         _body.Children.Add(Main(Playlists));
         _body.Children.Add(Main(VisibilityChoice));
@@ -1380,6 +1381,37 @@ internal sealed class VideoEditPage
         };
         _sectionTimer.Start();
     }
+
+#if DEMO_HOOKS
+    /// <summary>CI's <see cref="AlUmmahNow.Studio.Demo.TagScenes"/>: the editor scrolled to its tags, once what the video has is found.</summary>
+    public void RunTagScene(string scene)
+    {
+        var tries = 0;
+        var typed = false;
+        _sceneTimer = Root.DispatcherQueue.CreateTimer();
+        _sceneTimer.Interval = TimeSpan.FromMilliseconds(150);
+        _sceneTimer.IsRepeating = true;
+        _sceneTimer.Tick += (_, _) =>
+        {
+            if (++tries > 150) _sceneTimer.Stop();
+            if (!_built || _tagsSection is not { ActualHeight: > 0 }) return;
+            if (!typed)
+            {
+                typed = true;
+                AlUmmahNow.Studio.Demo.TagScenes.Type(_vm.TagField, scene);
+            }
+
+            if (_vm.TagField.IsFinding || _vm.TagField.FromVideo.Count == 0) return;
+            _tagsSection.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+            TagsShown = scene != AlUmmahNow.Studio.Demo.TagScenes.TooLong || _vm.TagField.ProblemKey != null;
+            if (TagsShown) _sceneTimer.Stop();
+        };
+        _sceneTimer.Start();
+    }
+#endif
+
+    /// <summary>CI: a tag scene scrolled to the tags, with what was found in the video.</summary>
+    public bool TagsShown { get; private set; }
 
     /// <summary>CI: a title's field says that it is over the cap.</summary>
     public bool TitleProblemShown => _titleProblems.Values.Any(p => p.Visibility == Visibility.Visible);

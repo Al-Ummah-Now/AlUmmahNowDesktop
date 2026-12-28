@@ -613,6 +613,19 @@ internal sealed class VideosPage
                 Ui.Observe(EditAsync(AlUmmahNow.Studio.Demo.TitleScenes.Video(_vm.Items, _l.Language)), "EditAsync");
                 Editor?.RunEditScene(titleOver: true);
                 break;
+            case AlUmmahNow.Studio.Demo.TagScenes.Editor when _vm.Items.Count > 0:
+            case AlUmmahNow.Studio.Demo.TagScenes.TooLong when _vm.Items.Count > 0:
+                Ui.Observe(EditAsync(AlUmmahNow.Studio.Demo.TagScenes.Video(_vm.Items, _l.Language)), "EditAsync");
+                Editor?.RunTagScene(scene);
+                break;
+            case AlUmmahNow.Studio.Demo.TagScenes.Edit when _vm.Items.Count > 0:
+                Ui.Observe(QuickEditAsync(AlUmmahNow.Studio.Demo.TagScenes.Video(_vm.Items, _l.Language)), "QuickEditAsync");
+                break;
+            case AlUmmahNow.Studio.Demo.TagScenes.Bulk:
+                _vm.SelectAll(true);
+                RenderList();
+                Ui.Observe(BulkEditAsync(AlUmmahNow.Studio.Demo.TagScenes.Fill), "BulkEditAsync");
+                break;
 #endif
             case "bulk":
                 _vm.SelectAll(true);
@@ -1475,9 +1488,11 @@ internal sealed class VideosPage
     }
 
     /// <summary>"Edit selected": web Studio's bulk edit panel; the list re-reads when it closes.</summary>
-    private async Task BulkEditAsync()
+    /// <param name="ready">CI: fills the form before it opens.</param>
+    private async Task BulkEditAsync(Action<BulkEditViewModel>? ready = null)
     {
         if (_root() is not { } root || _vm.CreateBulkEdit(_l.Language) is not { } bulk) return;
+        ready?.Invoke(bulk);
         var dialog = new BulkEditDialog(_l, bulk, _vm.Can("playlist.manage") ? _uploads.Playlists : Array.Empty<StudioPlaylist>(), _vm.CreatePlaylistAsync, root);
         if (await dialog.ShowAsync()) await _vm.LoadAsync();
     }

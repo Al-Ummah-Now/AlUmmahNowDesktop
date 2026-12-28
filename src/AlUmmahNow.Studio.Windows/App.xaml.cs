@@ -947,7 +947,7 @@ public sealed partial class App : Application
         {
             bool ReadyToRunScene() => (!demo || shell.State == ShellState.Ready) && act switch
             {
-                "title-long" or "title-edit" or "title-edit-over" or "title-editor-over" or "edit" or "bulk" or "delete" or "search" or "private" or "deleted" or "deleted-open" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videos.Root.IsLoaded,
+                "title-long" or "title-edit" or "title-edit-over" or "title-editor-over" or "tags-editor" or "tags-long" or "tags-edit" or "tags-bulk" or "edit" or "bulk" or "delete" or "search" or "private" or "deleted" or "deleted-open" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videos.Root.IsLoaded,
                 // The filter bar's frames: the counts are in (Needs attention, Has duplicates and the status menu show them)
                 "filters-three" or "filters-menu" or "filters-status" or "attention" or "duplicates-filter" => !videosVm.IsLoading && videosVm.Items.Count > 0 && videosVm.Counts != null && videos.Root.IsLoaded,
                 // The owner's channel (73 videos): the status pills and their counts are in
@@ -1251,7 +1251,9 @@ public sealed partial class App : Application
                     : "";
                 var (looked, strays) = SystemBrushes.Strays(window.Window.Content);
                 pass = pass && strays.Length == 0 && cutOff.Length == 0 && videos.CardsAreWhole && LanternGlass.Missing == 0 && LanternGlass.IsPainted && LanternGlass.UnreadableDialogs == 0
-                    && (act is not ("edit" or "bulk" or "delete" or "title-edit" or "title-edit-over") || LanternGlass.CheckedDialogs > 0)
+                    && (act is not ("edit" or "bulk" or "delete" or "title-edit" or "title-edit-over" or "tags-edit" or "tags-bulk") || LanternGlass.CheckedDialogs > 0)
+                    // The editor's tags: what was found in the video, scrolled into view
+                    && (act is not ("tags-editor" or "tags-long") || videos.Editor?.TagsShown == true)
                     // A title over the cap says so beside its field
                     && (act is not ("title-edit-over" or "title-editor-over") || videos.TitleProblemShown)
                     // Re-upload: the review, and "Find file" with the video's file found by name
@@ -1305,8 +1307,9 @@ public sealed partial class App : Application
                         // Every switch drawn in its state, not still sliding to it (its words change at once)
                         && switches.Moving == 0
                         && (demo ? shell.State == (act == "nochannel" ? ShellState.NoChannel : ShellState.Ready) : shell.State == ShellState.SignedOut)
-                        && (act is not ("edit" or "bulk" or "delete" or "title-edit" or "title-edit-over" or "channels" or "schedulepick" or "schedulesoonpick" or "accounts" or "signout" or "channel-create" or "channel-leave" or "filters-menu" or "filters-status") || window.HasPopup)
+                        && (act is not ("edit" or "bulk" or "delete" or "title-edit" or "title-edit-over" or "tags-edit" or "tags-bulk" or "channels" or "schedulepick" or "schedulesoonpick" or "accounts" or "signout" or "channel-create" or "channel-leave" or "filters-menu" or "filters-status") || window.HasPopup)
                         && (act is not ("title-edit-over" or "title-editor-over") || videos.TitleProblemShown)
+                        && (act is not ("tags-editor" or "tags-long") || videos.Editor?.TagsShown == true)
                         && (act != "filters-status" || window.PopupCount >= 2)
                         && (act != "sidebar" || window.SidebarProblem != null)
                         && (act is not ("header" or "header-sweep") || window.HeaderProblem != null)

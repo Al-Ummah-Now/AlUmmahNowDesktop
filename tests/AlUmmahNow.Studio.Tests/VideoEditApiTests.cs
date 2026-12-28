@@ -97,7 +97,7 @@ public sealed class VideoEditApiTests : IDisposable
             {"success":true,"result":{"suggestions":[{"tag":" fiqh ","language":"en","source":"channel"},{"tag":"صلاة","language":"ar","source":"glossary"},{"tag":""},{"tag":"LONG"}]}}
             """.Replace("LONG", new string('x', 60)));
         var found = await _api.TagSuggestionsAsync("c1", "صَلا", 20);
-        Assert.Equal(new[] { ("fiqh", "en", "channel"), ("صلاة", "ar", "glossary") }, found.Select(s => (s.Tag, s.Language, s.Source)));
+        Assert.Equal(new[] { ("fiqh", "en", "channel"), ("صلاة", "ar", "glossary") }, found.Select(s => (s.Tag, s.Language!, s.Source!)));
         var seen = Assert.Single(_server.Requests);
         Assert.Contains("limit=20", seen.Query);
         Assert.Contains("q=" + Uri.EscapeDataString("صَلا"), seen.Query);

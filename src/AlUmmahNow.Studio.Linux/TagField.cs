@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.ComponentModel;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
@@ -325,9 +326,20 @@ internal sealed class ChipRows
     private static void Allocate(Gtk.Widget box, int width, int height, int baseline) =>
         Place(box, width, (child, x, y, w, h) =>
         {
-            var at = new Gdk.Rectangle { X = box.GetDirection() == Gtk.TextDirection.Rtl ? width - x - w : x, Y = y, Width = w, Height = h };
-            child.SizeAllocate(at, -1);
+            var at = new Allocation { X = box.GetDirection() == Gtk.TextDirection.Rtl ? width - x - w : x, Y = y, Width = w, Height = h };
+            SizeAllocate(child.Handle.DangerousGetHandle(), ref at, -1);
         });
+
+    /// <summary>GdkRectangle</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Allocation
+    {
+        public int X, Y, Width, Height;
+    }
+
+    // Gir.Core leaves it out
+    [DllImport("libgtk-4.so.1", EntryPoint = "gtk_widget_size_allocate")]
+    private static extern void SizeAllocate(IntPtr widget, ref Allocation at, int baseline);
 
     /// <summary>The height the rows take.</summary>
     private static int Place(Gtk.Widget box, int room, Action<Gtk.Widget, int, int, int, int>? place)

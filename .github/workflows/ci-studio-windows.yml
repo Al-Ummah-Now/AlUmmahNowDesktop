@@ -473,6 +473,12 @@ jobs:
             ./scripts/windows-studio-shot.ps1 $exe $lang light 1440x900 $scene $name $out videos
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
           } }
+          # The tag box: the editor's tags with what the video has, a pasted list with a tag that is too long, quick and bulk edit
+          foreach ($lang in $langs) { foreach ($theme in "dark","light") { foreach ($scene in "tags-editor","tags-long","tags-edit","tags-bulk") {
+            $name = "windows-videos-$scene-$lang-$theme-1440x900"
+            ./scripts/windows-studio-shot.ps1 $exe $lang $theme 1440x900 $scene $name $out videos
+            if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt")) { $failed += $name }
+          } } }
           # Duplicates (AUN-DUPLICATES): dark window-only review frames (list, compare wide/narrow, bulk, zero-match, trash, job, empty, error, playlist cleanup).
           foreach ($lang in $langs) {
             foreach ($shot in @(@("duplicates","","1440x900"), @("duplicates","duplicates-compare","1440x900"), @("duplicates","duplicates-compare","1024x700"), @("duplicates","duplicates-bulk","1440x900"), @("duplicates","duplicates-bulk-empty","1440x900"), @("duplicates","duplicates-trash","1440x900"), @("duplicates","duplicates-job","1440x900"), @("duplicates","duplicates-empty","1440x900"), @("duplicates","duplicates-error","1440x900"), @("playlists","playlists-duplicates","1440x900"))) {

@@ -32,6 +32,7 @@ public sealed class VideoEditPage
     private Gtk.Box? _subtitles;
     private Gtk.Box? _chapters;
     private Gtk.Widget? _thumbnail;
+    private Gtk.Box? _tagsSection;
     private bool _syncing;
     private bool _built;
 
@@ -217,7 +218,7 @@ public sealed class VideoEditPage
         _body.Append(Main(Processing));
         _body.Append(Titles());
         _body.Append(_thumbnail = Main(Thumbnail));
-        _body.Append(TagsSection());
+        _body.Append(_tagsSection = TagsSection());
         _body.Append(Main(Category));
         _body.Append(Main(Playlists));
         _body.Append(Main(Visibility));
@@ -1486,6 +1487,34 @@ public sealed class VideoEditPage
             return false;
         });
     }
+
+#if DEMO_HOOKS
+    /// <summary>CI's <see cref="AlUmmahNow.Studio.Demo.TagScenes"/>: the editor scrolled to its tags, once what the video has is found.</summary>
+    public void RunTagScene(string scene)
+    {
+        var tries = 0;
+        var typed = false;
+        GLib.Functions.TimeoutAdd(0, 100, () =>
+        {
+            if (++tries > 150) return false;
+            if (!_built || _tagsSection == null || _scroll.GetVadjustment() is not { } v) return true;
+            if (!typed)
+            {
+                typed = true;
+                AlUmmahNow.Studio.Demo.TagScenes.Type(_vm.TagField, scene);
+            }
+
+            if (_vm.TagField.IsFinding || _vm.TagField.FromVideo.Count == 0) return true;
+            if (!_tagsSection.TranslateCoordinates(_body, 0, 0, out _, out var y) || y <= 0 || v.GetUpper() <= v.GetPageSize()) return true;
+            v.SetValue(Math.Min(y - 12, v.GetUpper() - v.GetPageSize()));
+            TagsShown = scene != AlUmmahNow.Studio.Demo.TagScenes.TooLong || _vm.TagField.ProblemKey != null;
+            return !TagsShown;
+        });
+    }
+#endif
+
+    /// <summary>CI: a tag scene scrolled to the tags, with what was found in the video.</summary>
+    public bool TagsShown { get; private set; }
 
     /// <summary>
     /// Needs attention: the edit page opened at the section that fixes the reason (web's #video-edit-thumbnail and

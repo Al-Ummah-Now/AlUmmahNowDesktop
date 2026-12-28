@@ -137,7 +137,8 @@ internal sealed class BulkEditDialog
             var tick = Gtk.CheckButton.NewWithLabel(_l.Format("studio.bulk.changeField", name));
             var content = FieldContent(field);
             content.SetMarginStart(28);
-            content.SetVisible(false);
+            tick.SetActive(_vm.IsTicked(field));
+            content.SetVisible(_vm.IsTicked(field));
             tick.OnToggled += (_, _) =>
             {
                 content.SetVisible(tick.GetActive());
