@@ -68,9 +68,11 @@ internal sealed class NotificationsView
 
     public bool CanShow => Button is { IsLoaded: true, ActualWidth: > 0, Visibility: Visibility.Visible, XamlRoot: not null };
 
+    /// <summary>Opens the panel for a review picture. It opens at once: a picture taken during its fade is see-through.</summary>
     public void Show()
     {
         if (!CanShow) return;
+        _flyout.AreOpenCloseAnimationsEnabled = false;
         ShowLoading();
         _flyout.ShowAt(Button);
     }
