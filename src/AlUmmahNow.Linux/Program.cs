@@ -82,6 +82,7 @@ const string Css = """
     .aun-waiting { background-color: alpha(currentColor, 0.12); border-radius: 12px; }
     .aun-waiting.round { border-radius: 999px; }
     button.aun-channel { padding: 8px; }
+    button.aun-row-heading { padding: 4px 10px; margin: 0 -10px; }
     .aun-pinned { background-color: alpha(currentColor, 0.06); padding: 10px 12px; }
     button.destructive-action { background-color: @fanous_error_fill; background-image: none; color: @fanous_on_error_fill; padding: 6px 14px; }
     button.library-action { padding: 6px 14px; min-height: 36px; }

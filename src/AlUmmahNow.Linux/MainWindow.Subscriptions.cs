@@ -36,6 +36,7 @@ public sealed partial class MainWindow
         headingText.Append(Gtk.Image.NewFromIconName("aun-pan-end-symbolic"));
         var heading = Gtk.Button.New();
         heading.AddCssClass("flat");
+        heading.AddCssClass("aun-row-heading");
         heading.SetChild(headingText);
         heading.OnClicked += (_, _) => subscriptions.OpenAll();
         head.Append(heading);
@@ -75,6 +76,22 @@ public sealed partial class MainWindow
             if (row.HasMore && !row.MoreFailed && After() < RowItemWidth * 3) _ = row.LoadMoreAsync();
         }
 
+        // A sideways scroll asks for the height at an endless width, where every name is one line
+        void Fit()
+        {
+            var height = 0;
+            foreach (var part in new[] { items, end, strip })
+            for (var item = part.GetFirstChild(); item != null; item = item.GetNextSibling())
+            {
+                item.Measure(Gtk.Orientation.Horizontal, -1, out _, out var width, out _, out _);
+                item.Measure(Gtk.Orientation.Vertical, width, out _, out var wanted, out _, out _);
+                height = Math.Max(height, wanted);
+            }
+
+            scroll.SetMinContentHeight(height);
+        }
+
+        scroll.OnMap += (_, _) => Fit();
         back.OnClicked += (_, _) => Step(-1);
         on.OnClicked += (_, _) => Step(1);
         adjustment.OnValueChanged += (_, _) => Moved();
@@ -119,6 +136,7 @@ public sealed partial class MainWindow
             else if (row.MoreFailed)
                 end.Append(RowItem(RowIcon("aun-media-playlist-repeat-symbolic"), _localizer["viewer.subscriptions.retry"],
                     _localizer.Join(_localizer["viewer.subscriptions.moreFailed"], _localizer["viewer.subscriptions.retry"]), () => _ = row.LoadMoreAsync()));
+            Fit();
             Moved();
         }
     }
@@ -605,8 +623,17 @@ public sealed partial class MainWindow
         name.SetEllipsize(Pango.EllipsizeMode.End);
         name.AddCssClass("heading");
         words.Append(name);
-        var facts = _localizer.Join(subscriptions.HandleText(channel), subscriptions.SubscribersText(channel), subscriptions.LatestText(channel));
-        if (facts.Length > 0) words.Append(OneLine(facts));
+        var facts = _localizer.JoinWrapped(subscriptions.HandleText(channel), subscriptions.SubscribersText(channel), subscriptions.LatestText(channel));
+        if (facts.Length > 0)
+        {
+            var line = OneLine(facts);
+            // In a narrow window the newest video goes on in a second line
+            line.SetWrap(true);
+            line.SetLines(2);
+            line.SetXalign(0);
+            words.Append(line);
+        }
+
         body.Append(words);
         var open = OpenButton(subscriptions, vm, channel, body, facts);
         open.SetHexpand(true);

@@ -1,5 +1,6 @@
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Navigation;
+using AlUmmahNow.App.Theme;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.Contrast;
 using AlUmmahNow.CoreBridge;
@@ -273,7 +274,8 @@ public sealed partial class Shell
         };
         Grid.SetColumn(clear, 1);
         tools.Children.Add(clear);
-        var (views, viewButtons) = ChoiceGroup("viewer.subscriptions.view", 2, subscriptions.AsList ? 1 : 0, i => Switch(i == 1));
+        Action<bool> switchView = _ => { };
+        var (views, viewButtons) = ChoiceGroup("viewer.subscriptions.view", 2, subscriptions.AsList ? 1 : 0, i => switchView(i == 1));
         foreach (var (button, glyph, key) in new[] { (viewButtons[0], "\uF0E2", "viewer.subscriptions.view.grid"), (viewButtons[1], "\uEA37", "viewer.subscriptions.view.list") })
         {
             button.Content = new FontIcon { Glyph = glyph, FontSize = 16, MirroredWhenRightToLeft = true };
@@ -332,6 +334,7 @@ public sealed partial class Shell
         CardGrid? flow = null;
         var restored = false;
         SubscribedChannel? undoable = null;
+        switchView = Switch;
         scroll.ViewChanged += (_, _) =>
         {
             if (!restored) return;
@@ -623,8 +626,16 @@ public sealed partial class Shell
             Text = channel.DisplayName(_localizer.Language), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MaxLines = 1,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        var facts = _localizer.Join(subscriptions.HandleText(channel), subscriptions.SubscribersText(channel), subscriptions.LatestText(channel));
-        if (facts.Length > 0) words.Children.Add(MutedText(facts));
+        var facts = _localizer.JoinWrapped(subscriptions.HandleText(channel), subscriptions.SubscribersText(channel), subscriptions.LatestText(channel));
+        if (facts.Length > 0)
+        {
+            var line = MutedText(facts);
+            // In a narrow window the newest video goes on in a second line
+            line.TextWrapping = TextWrapping.WrapWholeWords;
+            line.MaxLines = 2;
+            words.Children.Add(line);
+        }
+
         Grid.SetColumn(words, 1);
         body.Children.Add(words);
         var open = OpenButton(subscriptions, vm, channel, body, facts);
