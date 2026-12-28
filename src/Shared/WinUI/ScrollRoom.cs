@@ -99,7 +99,7 @@ internal static class ScrollRoom
         return string.Join("; ", found.Distinct().Take(8));
     }
 
-    private static Windows.Foundation.Rect At(FrameworkElement e) => e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+    private static global::Windows.Foundation.Rect At(FrameworkElement e) => e.TransformToVisual(null).TransformBounds(new global::Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
 
     private static T? Up<T>(DependencyObject element)
         where T : DependencyObject

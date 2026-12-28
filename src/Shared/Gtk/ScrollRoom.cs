@@ -60,7 +60,8 @@ public static class ScrollRoom
 
         void Parts(Gtk.Widget widget, Gtk.ScrolledWindow area, int from, int to)
         {
-            if (!widget.GetMapped()) return;
+            // An open menu lies over the page and its bar
+            if (!widget.GetMapped() || widget is Gtk.Popover) return;
             if (widget is Gtk.Label or Gtk.Button or Gtk.Entry or Gtk.Switch or Gtk.CheckButton or Gtk.DropDown
                 && (widget as Gtk.Label)?.GetText() != "" && widget.ComputeBounds(area, out var at) && at.GetWidth() > 0
                 && at.GetX() < to - 0.5 && at.GetX() + at.GetWidth() > from + 0.5
