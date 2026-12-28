@@ -73,6 +73,9 @@ namespace AlUmmahNow.App.ViewModels
 
         private ViewerDestination Native(string label, Route route)
         {
+            // All subscriptions is a page of Subscriptions: its destination stays marked, and still opens the first one
+            if (route is Route.Subscriptions && _navigator.Current is Route.AllSubscriptions)
+                return new ViewerDestination(label, () => _navigator.Push(route), true);
             bool selected = _navigator.Current.GetType() == route.GetType();
             return new ViewerDestination(label, () =>
             {

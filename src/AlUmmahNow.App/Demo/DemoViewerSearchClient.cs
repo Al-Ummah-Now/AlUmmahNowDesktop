@@ -9,7 +9,7 @@ using AlUmmahNow.CoreBridge;
 
 namespace AlUmmahNow.App.Demo
 {
-    public sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IViewerCollectionsClient, IViewerCardActions, IViewerIdentityClient
+    public sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IViewerCollectionsClient, IViewerCardActions, IViewerIdentityClient, IViewerSubscriptionsClient
     {
         private static ViewerSearchItem Item(string type, string id, string en, string ar,
             bool shortVideo = false, long? views = null) => new(type, id,
@@ -25,9 +25,12 @@ namespace AlUmmahNow.App.Demo
 
         private readonly IReadOnlyList<ViewerChannelSection> _live;
 
+        private readonly DemoSubscriptions _subscribed;
+
         /// <param name="liveSections">The channel's Home has live streams, past ones and posts of its own.</param>
-        public DemoViewerSearchClient(string? folder, string? language, bool liveSections = false)
+        public DemoViewerSearchClient(string? folder, string? language, bool liveSections = false, string scene = "")
         {
+            _subscribed = new DemoSubscriptions(folder, scene);
             var streams = new DemoLiveClient(null, language ?? "en", off: true, thumbnails: folder);
             ViewerSearchItem Live(string id)
             {
@@ -114,7 +117,16 @@ namespace AlUmmahNow.App.Demo
             Task.FromResult(new ViewerSearchPage(section switch { "shorts" => new[] { _short }, "playlists" => new[] { _playlist }, _ => _videos.Take(8).ToArray() }, null));
 
         public Task<ViewerSearchPage> SubscriptionsAsync(string? cursor, CancellationToken cancellationToken) =>
-            Task.FromResult(new ViewerSearchPage(_videos.Take(8).ToArray(), null));
+            Task.FromResult(new ViewerSearchPage(_subscribed.HasNoVideos ? Array.Empty<ViewerSearchItem>() : _videos.Take(8).ToArray(), null));
+
+        public Task<SubscribedChannelsRowPage> SubscribedRowAsync(int page, CancellationToken cancellationToken) => _subscribed.SubscribedRowAsync(page, cancellationToken);
+
+        public Task<SubscribedChannelsPage> SubscribedChannelsAsync(SubscribedChannelsQuery query, int page, CancellationToken cancellationToken) =>
+            _subscribed.SubscribedChannelsAsync(query, page, cancellationToken);
+
+        public Task MarkVisitedAsync(string? channelId, CancellationToken cancellationToken) => _subscribed.MarkVisitedAsync(channelId, cancellationToken);
+        public Task<EndedSubscription> UnsubscribeAsync(string channelId, CancellationToken cancellationToken) => _subscribed.UnsubscribeAsync(channelId, cancellationToken);
+        public Task ResubscribeAsync(EndedSubscription ended, CancellationToken cancellationToken) => _subscribed.ResubscribeAsync(ended, cancellationToken);
 
         public Task<ViewerSearchPage> CollectionAsync(ViewerCollection collection, string? cursor, CancellationToken cancellationToken) =>
             Task.FromResult(new ViewerSearchPage(_videos.Take(8).ToArray(), null));
@@ -143,6 +155,7 @@ namespace AlUmmahNow.App.Demo
 
         public Task<ChannelSubscription> SetSubscribedAsync(string channelId, bool subscribed, CancellationToken token)
         {
+            _subscribed.Set(channelId, subscribed);
             if (subscribed) _subscriptions.Add(channelId);
             else _subscriptions.Remove(channelId);
             return SubscriptionAsync(channelId, token);

@@ -99,7 +99,7 @@ namespace AlUmmahNow.App.Demo
         public static IDiscoveryHomeClient? RankedHome(ICatalogClient catalog) =>
             Demo && Automation == "ranked-home" ? new DemoDiscoveryHomeClient(catalog) : null;
 
-        public static IViewerSearchClient? ViewerSearch() => Demo ? new DemoViewerSearchClient(Thumbs, Language, Automation == "channel-home-live") : null;
+        public static IViewerSearchClient? ViewerSearch() => Demo ? new DemoViewerSearchClient(Thumbs, Language, Automation == "channel-home-live", Automation) : null;
         public static IEventsClient? ViewerEvents(bool arabic) => Demo ? new DemoViewerEventsClient(arabic) : null;
 
         /// <summary>CI's watch scenario plays a local fixture, never a remote stream.</summary>
@@ -133,6 +133,15 @@ namespace AlUmmahNow.App.Demo
                 "channel-no-live" => page.LiveNow.Count == 0 && page.Tabs.All(tab => tab.Id != "live"),
                 _ => page.LiveNow.Count == 0 && live.OnAir.Count == 1 && page.Rows.Any(row => row.Live is { IsOnAir: true }) && page.Rows.Any(row => row.Item?.Type == "post"),
             };
+
+        /// <summary>The Subscriptions pages' scenes (<see cref="DemoSubscriptions"/>).</summary>
+        public static bool IsSubscriptionsScene => Demo && DemoSubscriptions.IsScene(Automation);
+
+        public static Task OpenSubscriptionsAsync(ViewerSubscriptionsViewModel subscriptions, Navigator navigator) =>
+            DemoSubscriptions.OpenAsync(Automation, subscriptions, navigator);
+
+        public static bool? SubscriptionsPassed(ViewerSubscriptionsViewModel? subscriptions, Navigator navigator) =>
+            Demo ? DemoSubscriptions.Passed(Automation, subscriptions, navigator) : null;
 
         /// <summary>The demo viewer library (Watch later + personal playlists) for review frames, or null in a normal launch.</summary>
         public static DemoViewerLibraryApi? ViewerLibrary(string language)
@@ -209,6 +218,9 @@ namespace AlUmmahNow.App.Demo
         public static Func<bool> EndWaits() => () => false;
         public static Route? ChannelRoute(string automation) => null;
         public static bool? ChannelPassed(string automation, ViewerBrowsePageViewModel? page) => null;
+        public static bool IsSubscriptionsScene => false;
+        public static Task OpenSubscriptionsAsync(ViewerSubscriptionsViewModel subscriptions, Navigator navigator) => Task.CompletedTask;
+        public static bool? SubscriptionsPassed(ViewerSubscriptionsViewModel? subscriptions, Navigator navigator) => null;
         public static Route? LiveRoute(string automation) => null;
         public static Task LiveActAsync(string automation, Func<LiveWatchViewModel?> page, AuthViewModel auth) => Task.CompletedTask;
         public static bool? LivePassed(string automation, LiveListViewModel list, LiveWatchViewModel? page, AuthViewModel auth, double furthest) => null;

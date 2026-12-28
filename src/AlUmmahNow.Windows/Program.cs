@@ -283,6 +283,7 @@ public sealed partial class App : Application
                 var pass = isWatch || isQueuePlayer
                     ? PlaybackHasAdvanced()
                     : automation is "library" or "library-duplicates" ? shell.Library.Collections.Count > 0 && (automation != "library-duplicates" || shell.Library.ActiveCleanup?.Groups.Count > 0)
+                    : DemoHooks.SubscriptionsPassed(search.Subscriptions, navigator) is { } channelsShown ? channelsShown
                     : DemoHooks.ChannelPassed(automation, shell.BrowsePage) is { } channelShown ? channelShown
                     : DemoHooks.LivePassed(automation, shell.LiveList, shell.LiveWatch, auth, furthest) is { } asAsked ? asAsked
                     : shell.Home.Rails.Count > 0;
@@ -405,10 +406,13 @@ public sealed partial class App : Application
                 navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer["viewer.nav.shorts"]), new[] { item }, 0, true));
             }
         }
-        else if (DemoHooks.Demo && automation == "subscriptions")
+        else if (DemoHooks.IsSubscriptionsScene)
         {
             await auth.SignInAsync();
-            navigator.Push(new Route.Subscriptions());
+            var subscriptions = search.Subscriptions!;
+            subscriptions.Use(auth.Subject);
+            await DemoHooks.OpenSubscriptionsAsync(subscriptions, navigator);
+            if (automation == "all-subscriptions-ask") CrashLog.Observe(shell.AskFirstUnsubscribeAsync(), "ask before an unsubscribe");
         }
         else if (DemoHooks.Demo && automation is "diagnostics" or "language") navigator.Push(new Route.Settings());
         else if (DemoHooks.Demo && (automation == "library" || automation == "library-duplicates"))

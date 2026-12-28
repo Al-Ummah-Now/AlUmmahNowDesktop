@@ -84,6 +84,10 @@ namespace AlUmmahNow.App.Navigation
         }
 
         public sealed class Subscriptions : Route { }
+
+        /// <summary>Every channel the person is subscribed to, as a grid or a list.</summary>
+        public sealed class AllSubscriptions : Route { }
+
         public sealed class Events : Route { }
         public sealed class Channel : Route
         {

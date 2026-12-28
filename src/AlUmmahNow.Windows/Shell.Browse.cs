@@ -75,7 +75,12 @@ public sealed partial class Shell
     public ViewerBrowsePageViewModel? BrowsePage => _searchView is { IsCancellationRequested: false } ? _browsePage : null;
 
     /// <summary>The person is back at the window: what is live may be other than when they left.</summary>
-    public void Returned() => CrashLog.Observe(BrowsePage?.Live?.ReturnAsync() ?? Task.CompletedTask, "refresh a channel's live streams");
+    public void Returned()
+    {
+        CrashLog.Observe(BrowsePage?.Live?.ReturnAsync() ?? Task.CompletedTask, "refresh a channel's live streams");
+        if (_navigator.Current is Route.Subscriptions && _auth.IsSignedIn && _search?.Subscriptions is { } subscriptions)
+            CrashLog.Observe(subscriptions.Row.RefreshIfStaleAsync(), "refresh the subscribed channels");
+    }
 
     private void AddLiveCards(StackPanel parent, string title, IReadOnlyList<LiveCardViewModel> cards)
     {
@@ -111,8 +116,16 @@ public sealed partial class Shell
         page.Children.Add(live);
         var rows = new StackPanel { Spacing = 8 };
         page.Children.Add(rows);
+        if (route is Route.Subscriptions && _search!.Subscriptions is { } subscriptions)
+        {
+            page.Children.Insert(page.Children.IndexOf(description) + 1, BuildChannelsRow(subscriptions, token));
+            // Whether there is not one subscription is known from the channels, and may come after the videos
+            WhileOpen(token, Show, handler => subscriptions.Row.Changed += handler, handler => subscriptions.Row.Changed -= handler);
+        }
+
         vm.LiveChanged += ShowLive;
-        vm.Changed += () =>
+        vm.Changed += Show;
+        void Show()
         {
             heading.Text = vm.Heading;
             if (cover.Source == null && Uri.TryCreate(vm.Channel?.CoverUrl, UriKind.Absolute, out var coverUri))
@@ -147,11 +160,14 @@ public sealed partial class Shell
             AddViewerGrid(rows, cards);
             if (vm.Loading || vm.Failed || (vm.Rows.Count == 0 && vm.Section != "live"))
                 rows.Children.Add(new TextBlock { Text = _localizer[vm.Loading ? "viewer.explore.loading" :
-                    vm.Failed ? "viewer.explore.error" : "viewer.nav.empty"] });
+                    vm.Failed ? "viewer.explore.error" : vm.EmptyKey ?? "viewer.explore.loading"], TextWrapping = TextWrapping.Wrap });
             if (vm.Failed || vm.HasMore && !vm.Loading)
                 rows.Children.Add(SearchButton(_localizer[vm.Failed ? "viewer.search.retry" : "viewer.search.more"],
                     () => CrashLog.Observe(vm.LoadAsync(), "load viewer destination")));
-        };
+            if (!vm.Loading && !vm.Failed && vm.Rows.Count == 0 && route is Route.Subscriptions && _search!.Subscriptions is { Row.HasNone: true } none)
+                rows.Children.Add(FindChannelsButton(none));
+        }
+
         _page.After(() => CrashLog.Observe(vm.LoadAsync(), "load viewer destination"));
         var scroll = new ScrollViewer
         {
@@ -160,7 +176,7 @@ public sealed partial class Shell
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-        if (route is Route.Channel)
+        if (route is Route.Channel or Route.Subscriptions)
         {
             var refresh = new KeyboardAccelerator { Key = global::Windows.System.VirtualKey.F5 };
             refresh.Invoked += (_, a) =>

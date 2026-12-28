@@ -78,6 +78,10 @@ const string Css = """
     headerbar popover .dim-label { color: @fanous_text_secondary; }
     .aun-badge { border: 1px solid alpha(currentColor, 0.5); border-radius: 999px; padding: 2px 10px; min-height: 18px; font-size: 12px; font-weight: 600; }
     .aun-badge.on-air { background-color: @fanous_primary; color: @fanous_on_primary; border-color: transparent; }
+    .aun-new { background-color: @fanous_primary; border: 2px solid @window_bg_color; border-radius: 999px; min-width: 12px; min-height: 12px; }
+    .aun-waiting { background-color: alpha(currentColor, 0.12); border-radius: 12px; }
+    .aun-waiting.round { border-radius: 999px; }
+    button.aun-channel { padding: 8px; }
     .aun-pinned { background-color: alpha(currentColor, 0.06); padding: 10px 12px; }
     button.destructive-action { background-color: @fanous_error_fill; background-image: none; color: @fanous_on_error_fill; padding: 6px 14px; }
     button.library-action { padding: 6px 14px; min-height: 36px; }
@@ -241,6 +245,7 @@ app.OnActivate += async (_, _) =>
                 ? (pipScene?.Ready ?? true) && furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && window.Watch?.PlaybackFailed == false
                 : automation is "library" or "library-duplicates"
                 ? window.Library.Collections.Count > 0 && (automation != "library-duplicates" || window.Library.ActiveCleanup?.Groups.Count > 0)
+                : DemoHooks.SubscriptionsPassed(search.Subscriptions, navigator) is { } channelsShown ? channelsShown
                 : DemoHooks.ChannelPassed(automation, window.BrowsePage) is { } channelShown ? channelShown
                 : DemoHooks.LivePassed(automation, window.LiveList, window.LiveWatch, auth, furthest) is { } asAsked
                 ? asAsked
@@ -359,10 +364,13 @@ app.OnActivate += async (_, _) =>
             navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer["viewer.nav.shorts"]), new[] { item }, 0, true));
         }
     }
-    else if (isDemo && automation == "subscriptions")
+    else if (DemoHooks.IsSubscriptionsScene)
     {
         await auth.SignInAsync();
-        navigator.Push(new Route.Subscriptions());
+        var subscriptions = search.Subscriptions!;
+        subscriptions.Use(auth.Subject);
+        await DemoHooks.OpenSubscriptionsAsync(subscriptions, navigator);
+        if (automation == "all-subscriptions-ask") _ = window.AskFirstUnsubscribeAsync();
     }
     else if (isDemo && automation is "diagnostics" or "language") navigator.Push(new Route.Settings());
     else if (isDemo && (automation == "library" || automation == "library-duplicates"))

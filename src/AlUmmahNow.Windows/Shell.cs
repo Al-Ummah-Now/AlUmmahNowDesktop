@@ -203,6 +203,7 @@ public sealed partial class Shell
     {
         _compactView = null;
         ResetSearchView();
+        _search?.Subscriptions?.Use(_auth.Subject);
         _unbind?.Invoke();
         _unbind = null;
         _root.FlowDirection = _localizer.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
@@ -262,6 +263,9 @@ public sealed partial class Shell
             case Route.Subscriptions when _auth.IsSignedIn && _search?.Browse != null && _browseNavigation != null:
             case Route.Events when _browseNavigation?.HasEvents == true:
                 content = BuildBrowsePage(_navigator.Current);
+                break;
+            case Route.AllSubscriptions allRoute when _auth.IsSignedIn && _search?.Subscriptions is { } subscriptions:
+                content = BuildAllSubscriptions(subscriptions, subscriptions.PageOf(allRoute));
                 break;
             case Route.Explore exploreRoute when _search?.Explore != null:
                 content = BuildExplore(exploreRoute);
