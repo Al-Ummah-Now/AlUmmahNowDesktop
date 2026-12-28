@@ -1620,6 +1620,7 @@
   "studio.live.health.notReported": "—",
   "studio.live.health.watching": "Watching now",
   "studio.live.health.startedAt": "Started {0}",
+  "studio.live.health.oldObs": "Your OBS settings are out of date: they can stop the stream when the internet drops. Before your next stream, use Export to OBS again.",
   "studio.live.health.recordingPreparing": "Preparing the recording…",
   "studio.live.health.recordingReady": "Recording ready",
   "studio.live.goLive": "Go live",

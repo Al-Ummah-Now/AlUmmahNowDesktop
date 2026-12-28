@@ -349,6 +349,8 @@ namespace AlUmmahNow.CoreBridge.Studio
         public bool CanModerate { get; set; }
         public StudioLiveChatState Chat { get; set; } = new StudioLiveChatState();
         public int? PollAfterMs { get; set; }
+        /// <summary>On air with the OBS settings exported before MPEG-TS pieces: OBS stops for good when the internet drops.</summary>
+        public bool OldObsSettings { get; set; }
 
         public static StudioLiveState? Read(JsonElement e) => e.ValueKind != JsonValueKind.Object
             ? null
@@ -371,6 +373,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                 CanModerate = J.Bool(e, "canModerate"),
                 Chat = e.TryGetProperty("chat", out var chat) ? StudioLiveChatState.Read(chat) : new StudioLiveChatState(),
                 PollAfterMs = J.LongOrNull(e, "pollAfterMs") is long p ? (int?)p : null,
+                OldObsSettings = J.Bool(e, "oldObsSettings"),
             };
     }
 

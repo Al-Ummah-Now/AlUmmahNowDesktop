@@ -335,6 +335,8 @@ jobs:
           grep -P "^button\tEnd stream$" artifacts/studio/live-onair-en-dark.atspi.txt
           grep -P "^button\tإنهاء البث$" artifacts/studio/live-onair-ar-dark.atspi.txt
           grep "4,280 kbps" artifacts/studio/live-onair-en-dark.atspi.txt
+          grep "Your OBS settings are out of date" artifacts/studio/live-onair-en-dark.atspi.txt
+          grep "إعدادات OBS لديك قديمة" artifacts/studio/live-onair-ar-dark.atspi.txt
           grep "٤٢٨٠ ك.ب/ث" artifacts/studio/live-onair-ar-dark.atspi.txt
           grep -P "^button\tReveal stream key$" artifacts/studio/live-en-dark.atspi.txt
           grep -P "^button\tCopy server URL$" artifacts/studio/live-en-dark.atspi.txt

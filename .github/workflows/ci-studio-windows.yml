@@ -235,6 +235,7 @@ jobs:
           if (-not (Select-String -Quiet "`tLiveEndStream`tEnd stream" artifacts/studio/live-onair-en-dark.uia.txt)) { throw "End stream button not exposed" }
           if (-not (Select-String -Quiet "`tLiveEndStream`tإنهاء البث" artifacts/studio/live-onair-ar-dark.uia.txt)) { throw "Arabic End stream button not exposed" }
           if (-not (Select-String -Quiet -SimpleMatch "4,280 kbps" artifacts/studio/live-onair-en-dark.uia.txt)) { throw "live bitrate not exposed" }
+          if (-not (Select-String -Quiet -SimpleMatch "Your OBS settings are out of date" artifacts/studio/live-onair-en-dark.uia.txt)) { throw "old OBS settings hint not exposed" }
           if (-not (Select-String -Quiet "`tLiveRevealKey`tReveal stream key" artifacts/studio/live-en-dark.uia.txt)) { throw "reveal key button not exposed" }
           if (-not (Select-String -Quiet "`tLiveCopyServerUrl`tCopy server URL" artifacts/studio/live-en-dark.uia.txt)) { throw "copy server URL button not exposed" }
           if (-not (Select-String -Quiet "`tLiveCopyStreamKey`tCopy stream key" artifacts/studio/live-en-dark.uia.txt)) { throw "copy stream key button not exposed" }

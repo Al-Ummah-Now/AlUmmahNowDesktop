@@ -54,6 +54,7 @@ internal sealed partial class LivePage
     private readonly (Border Tile, TextBlock Value) _bitrateMetric;
     private readonly (Border Tile, TextBlock Value) _droppedMetric;
     private readonly (Border Tile, TextBlock Value) _watchingMetric;
+    private readonly TextBlock _healthHint;
     private readonly TextBlock _recordingStatus;
     private readonly StackPanel _health = new() { Spacing = 10 };
     private readonly WrapRow _healthActions = new();
@@ -315,6 +316,8 @@ internal sealed partial class LivePage
         metricsRow.Children.Add(_droppedMetric.Tile);
         metricsRow.Children.Add(_watchingMetric.Tile);
         _health.Children.Add(metricsRow);
+        _healthHint = BodyLine();
+        _health.Children.Add(_healthHint);
         _recordingStatus = MutedLine();
         _health.Children.Add(_recordingStatus);
         open.Children.Add(_health);
@@ -875,6 +878,7 @@ internal sealed partial class LivePage
             UpdateMetric(_bitrateMetric, "studio.live.health.bitrate", _vm.BitrateDisplay(_l));
             UpdateMetric(_droppedMetric, "studio.live.health.droppedFrames", _vm.DroppedFramesDisplay(_l));
             UpdateMetric(_watchingMetric, "studio.live.health.watching", _vm.WatchingDisplay(_l));
+            Ui.Status(_healthHint, _vm.HealthHintKey is { } hint ? _l[hint] : null);
             Ui.Status(_recordingStatus, _vm.RecordingStatusKey is { } rk ? _l[rk] : null);
         }
 
