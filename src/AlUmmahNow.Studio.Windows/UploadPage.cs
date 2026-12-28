@@ -61,17 +61,19 @@ internal sealed class UploadPage
     private readonly Dictionary<string, QueueRow> _rows = new();
     private readonly Dictionary<string, StagedRow> _stagedRows = new(StringComparer.Ordinal);
     private readonly Func<Task<string?>> _pickImage;
+    private readonly Func<Task<string?>> _pickVideo;
     private IReadOnlyList<PlannedUpload>? _renderedStaged;
     // The form shows values the view-model set (a template, the AI's category): its own handlers stay quiet meanwhile
     private bool _syncing;
 
-    public UploadPage(Localizer l, UploadsViewModel vm, StudioShellViewModel shell, Func<XamlRoot?> root, Func<Task<IReadOnlyList<string>>> pickFiles, Func<Task<string?>> pickFolder, Func<Task<string?>> pickImage, Action<string?> rememberWatchFolder)
+    public UploadPage(Localizer l, UploadsViewModel vm, StudioShellViewModel shell, Func<XamlRoot?> root, Func<Task<IReadOnlyList<string>>> pickFiles, Func<Task<string?>> pickFolder, Func<Task<string?>> pickImage, Func<Task<string?>> pickVideo, Action<string?> rememberWatchFolder)
     {
         _l = l;
         _vm = vm;
         _shell = shell;
         _root = root;
         _pickImage = pickImage;
+        _pickVideo = pickVideo;
         _direction = l.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         // Lantern Glass: files and the queue on the left, "Set for all" on the right; card actions in each footer.
         Root = new Grid { ColumnSpacing = 20, Padding = new Thickness(16, 4, 16, 8) };
@@ -339,7 +341,7 @@ internal sealed class UploadPage
                 box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                     () => box.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false }));
                 break;
-            case UploadScenes.Transcribing or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning:
+            case UploadScenes.Transcribing or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning or UploadScenes.LineGood or UploadScenes.LineSlow or UploadScenes.LineOffline or UploadScenes.LineNeedsYou or UploadScenes.LineEnds:
                 ShowQueue();
                 break;
         }
@@ -1281,6 +1283,7 @@ internal sealed class UploadPage
             {
                 row = new QueueRow(this, item.Id);
                 _rows[item.Id] = row;
+                row.Root.BorderBrush = LanternGlass.Res("StudioEdgeBrush");
                 _queue.Children.Add(row.Root);
             }
 
@@ -1292,6 +1295,9 @@ internal sealed class UploadPage
             _queue.Children.Remove(_rows[gone].Root);
             _rows.Remove(gone);
         }
+
+        // A line between the rows
+        for (var i = 0; i < _queue.Children.Count; i++) ((Grid)_queue.Children[i]).BorderThickness = new Thickness(0, i == 0 ? 0 : 1, 0, 0);
     }
 
     private static Border DubBadge(string text) => new()
@@ -1308,17 +1314,17 @@ internal sealed class UploadPage
     {
         private readonly UploadPage _page;
         private readonly string _id;
-        private readonly TextBlock _title = new() { TextTrimming = TextTrimming.CharacterEllipsis };
-        private readonly TextBlock _status = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.8);
+        private readonly TextBlock _title = new() { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
+        private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
+        private readonly TextBlock _second = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.8);
+        private readonly FontIcon _icon = new() { FontSize = 14, Margin = new Thickness(0, 3, 8, 0), VerticalAlignment = VerticalAlignment.Top };
         private readonly StackPanel _dubs = new() { Spacing = 4 };
         private string? _dubSignature;
         private readonly StackPanel _invites = new() { Spacing = 4, Visibility = Visibility.Collapsed };
         private string _inviteSignature = "";
         private readonly ProgressBar _bar = new() { Minimum = 0, Maximum = 1, VerticalAlignment = VerticalAlignment.Center };
         private readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
-        private UploadPhase? _phase;
-        private bool _preRunning;
-        private bool _held;
+        private string? _shownButtons;
 
         public QueueRow(UploadPage page, string id)
         {
@@ -1332,7 +1338,7 @@ internal sealed class UploadPage
             var text = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(_title);
             text.Children.Add(_bar);
-            text.Children.Add(_status);
+            text.Children.Add(BuildSays());
             text.Children.Add(_dubs);
             text.Children.Add(_invites);
             Grid.SetColumn(text, 1);
@@ -1345,6 +1351,23 @@ internal sealed class UploadPage
             Root.Children.Add(text);
             Root.Children.Add(_buttons);
             Root.SizeChanged += (_, e) => PlaceButtons(e.NewSize.Width);
+        }
+
+        /// <summary>The row's icon, its sentence and the quieter one under it.</summary>
+        private Grid BuildSays()
+        {
+            var says = new Grid { RowSpacing = 2 };
+            says.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            says.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            says.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            says.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetColumn(_status, 1);
+            Grid.SetColumn(_second, 1);
+            Grid.SetRow(_second, 1);
+            says.Children.Add(_icon);
+            says.Children.Add(_status);
+            says.Children.Add(_second);
+            return says;
         }
 
         // Title and status keep at least this much room; with less, the actions go under them instead of beside.
@@ -1384,49 +1407,43 @@ internal sealed class UploadPage
                 }
             }
             UpdateInvitations();
-            _bar.Visibility = _page._vm.IsExistingDubRow(_id) ? Visibility.Collapsed : Visibility.Visible;
-            _bar.Value = item.Fraction;
-            var held = _page._vm.IsHeld(_id) && item.Phase == UploadPhase.Paused;
-            var phase = _page._vm.IsExistingDubRow(_id) ? l["studio.upload.dub.existingVideo"] : l["studio.phase." + (held ? "held" : item.Phase.ToString().ToLowerInvariant())];
-            var amount = l.Format("studio.upload.progress", l.BytesUpTo(item.SentBytes, 2), l.BytesUpTo(item.TotalBytes, 2));
+            var existing = _page._vm.IsExistingDubRow(_id);
+            var says = _page._vm.RowText(l, item);
+            var main = existing ? l["studio.upload.dub.existingVideo"] : says.Main;
             var pre = _page._vm.PreEncoder?.StatusOf(_id);
             var preText = pre == null ? null : l.Format(pre.LabelKey, l.Number(pre.Percent));
             var transcribe = _page._vm.TranscribeStatusOf(_id) is { } t ? l.Format(t.LabelKey, l.Number(t.Percent)) : null;
-            _status.Text = item.Phase == UploadPhase.Failed && item.Error?.Contains(VideoTitle.TooLongCode, StringComparison.Ordinal) == true ? l.Join(phase, VideoTitleText.TooLong(l)) : l.Join(phase, item.Phase == UploadPhase.Uploading ? amount : null, preText, transcribe);
-            AutomationProperties.SetName(_bar, l.Join(Localizer.Isolate(item.Title), phase));
-            var preRunning = pre is { IsRunning: true };
-            if (_phase == item.Phase && _preRunning == preRunning && _held == held) return;
-            _phase = item.Phase;
-            _preRunning = preRunning;
-            _held = held;
-            _buttons.Children.Clear();
-            var vm = _page._vm;
-            switch (item.Phase)
+            var second = l.Join(existing ? null : says.Second, preText, transcribe);
+            _bar.Visibility = existing || !says.HasBar ? Visibility.Collapsed : Visibility.Visible;
+            _bar.Value = item.Fraction;
+            // Gold while it sends; quiet while it waits
+            if (says.IsMoving) _bar.ClearValue(Control.ForegroundProperty);
+            else _bar.Foreground = LanternGlass.Res("StudioMutedBrush");
+            _status.Text = main;
+            _second.Text = second;
+            _second.Visibility = second.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _icon.Glyph = existing ? "" : Glyph(says.Icon);
+            _icon.Visibility = _icon.Glyph.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _status.Foreground = _icon.Foreground = says.Tone switch
             {
-                case UploadPhase.Paused:
-                    // Held by "Pause new uploads": it can still be started on its own
-                    _buttons.Children.Add(Act(l[held ? "studio.upload.startNow" : "studio.upload.resume"], () => vm.Resume(_id)));
-                    _buttons.Children.Add(Cancel(item));
-                    break;
-                case UploadPhase.Failed:
-                    _buttons.Children.Add(Act(l["studio.upload.retry"], () => vm.Retry(_id)));
-                    _buttons.Children.Add(Act(l["studio.upload.remove"], () => vm.Remove(_id)));
-                    break;
-                case UploadPhase.Done:
-                case UploadPhase.Cancelled:
-                    _buttons.Children.Add(Act(l["studio.upload.remove"], () => vm.Remove(_id)));
-                    break;
-                default:
-                    _buttons.Children.Add(Act(l["studio.upload.pause"], () => vm.Pause(_id)));
-                    _buttons.Children.Add(Cancel(item));
-                    break;
-            }
-
+                UploadRowTone.NeedsYou => LanternGlass.Res("StudioSelectedTextBrush"),
+                UploadRowTone.Stopped => LanternGlass.Res("StudioDangerBrush"),
+                UploadRowTone.Done => Ui.Brush("SystemFillColorSuccessBrush"),
+                _ => LanternGlass.Res("StudioTextBrush"),
+            };
+            AutomationProperties.SetName(_bar, l.Join(Localizer.Isolate(item.Title), main));
+            var preRunning = pre is { IsRunning: true };
+            // Drawn again only when they change, so the focus stays on them
+            var buttons = string.Join(",", says.Buttons) + (preRunning ? ",stop" : "");
+            if (_shownButtons == buttons) return;
+            _shownButtons = buttons;
+            _buttons.Children.Clear();
+            foreach (var button in says.Buttons) _buttons.Children.Add(Draw(button, item, says.IsFirstMain && button == says.Buttons[0]));
             if (preRunning)
             {
                 var stop = new Button { Content = l["studio.upload.preEncodeStop"] };
                 AutomationProperties.SetName(stop, l.Format("studio.upload.preEncodeStopFor", item.Title));
-                stop.Click += (_, _) => vm.PreEncoder?.Cancel(_id);
+                stop.Click += (_, _) => _page._vm.PreEncoder?.Cancel(_id);
                 _buttons.Children.Add(stop);
             }
 
@@ -1455,9 +1472,58 @@ internal sealed class UploadPage
             _invites.Children.Add(row);
         }
 
-        private Button Act(string text, Action a)
+        private static string Glyph(UploadRowIcon icon) => icon switch
+        {
+            UploadRowIcon.Turn => "\uE916",
+            UploadRowIcon.Offline => "\uF384",
+            UploadRowIcon.Paused => "\uE769",
+            UploadRowIcon.Person => "\uE77B",
+            UploadRowIcon.Clock => "\uE823",
+            UploadRowIcon.FileGone => "\uE7C3",
+            UploadRowIcon.Deleted => "\uE74D",
+            UploadRowIcon.Info => "\uE946",
+            UploadRowIcon.Problem => "\uE783",
+            UploadRowIcon.Done => "\uE930",
+            _ => "",
+        };
+
+        private Button Draw(UploadRowButton button, UploadSnapshot item, bool isMain)
+        {
+            var l = _page._l;
+            var vm = _page._vm;
+            var b = button switch
+            {
+                UploadRowButton.Pause => Act(l["studio.upload.pause"], () => vm.Pause(_id), "\uE769"),
+                UploadRowButton.Resume => Act(l["studio.upload.resume"], () => vm.Resume(_id), "\uE768"),
+                // Held by "Pause new uploads": it can still be started on its own
+                UploadRowButton.StartNow => Act(l["studio.upload.startNow"], () => vm.Resume(_id), "\uE768"),
+                UploadRowButton.SignIn => Act(l["studio.upload.signInButton"], () => Ui.Observe(vm.SignInAsync(), "sign in for an upload")),
+                UploadRowButton.Choose => Act(l["studio.upload.chooseVideo"], () => Ui.Observe(ChooseAsync, "choose an upload's file")),
+                UploadRowButton.Again => Act(l["studio.upload.retry"], () => vm.TryAgain(_id)),
+                UploadRowButton.Terms => Act(l["studio.upload.readTerms"], vm.ReadTerms),
+                UploadRowButton.Remove => Act(l["studio.upload.remove"], () => Ui.Observe(vm.RemoveFromListAsync(_id), "remove an upload")),
+                _ => Cancel(item),
+            };
+            if (isMain) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+            return b;
+        }
+
+        private async Task ChooseAsync()
+        {
+            if (await _page._pickVideo() is { } path) await _page._vm.ChooseFileAsync(_id, path);
+        }
+
+        private Button Act(string text, Action a, string? glyph = null)
         {
             var b = new Button { Content = text };
+            if (glyph != null)
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                row.Children.Add(new FontIcon { Glyph = glyph, FontSize = 14 });
+                row.Children.Add(new TextBlock { Text = text });
+                b.Content = row;
+            }
+
             AutomationProperties.SetName(b, text + ": " + _title.Text);
             b.Click += (_, _) => a();
             return b;

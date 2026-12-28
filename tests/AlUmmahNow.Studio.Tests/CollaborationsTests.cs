@@ -579,6 +579,8 @@ public sealed class CollaborationsTests : IDisposable
         public void Retry(string id) { }
         public Task CancelAsync(string id) => Task.CompletedTask;
         public void Remove(string id) => Items.Remove(id);
+        public Task<bool> ChooseFileAsync(string id, string filePath) => Task.FromResult(false);
+        public void GoOn() { }
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Dispose() { }
     }

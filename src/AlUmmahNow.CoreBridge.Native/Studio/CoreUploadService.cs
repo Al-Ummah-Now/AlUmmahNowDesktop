@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Text;
 using AlUmmahNow.Core;
@@ -30,6 +32,8 @@ public sealed class CoreUploadService : IUploadService, IUploadParallelism
             Directory.CreateDirectory(dir);
             _engine = UploadEngine.OpenForTenant(tenant.Core, client, storeDir, accountId, config, new SystemConnectivity());
             _engine.AddListener(new Listener(this));
+            NetworkChange.NetworkAddressChanged += OnNetworkChanged;
+            NetworkChange.NetworkAvailabilityChanged += OnNetworkChanged;
         }
         catch (AunException ex)
         {
@@ -49,7 +53,52 @@ public sealed class CoreUploadService : IUploadService, IUploadParallelism
 
     public string AccountId { get; }
 
-    public IReadOnlyList<UploadSnapshot> List() => Call(() => _engine.List().Select(ToSnapshot).ToList());
+    public IReadOnlyList<UploadSnapshot> List() => Call(() =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        var list = _engine.List().Select(u => ToSnapshot(u, now)).ToList();
+        return NetworkInterface.GetIsNetworkAvailable() ? list : WaitingForInternet(list);
+    });
+
+    /// <summary>Without internet the first in line waits for that, not for its turn.</summary>
+    internal static List<UploadSnapshot> WaitingForInternet(List<UploadSnapshot> list)
+    {
+        var next = list.FindIndex(u => u.IsActive && !u.Rests);
+        if (next < 0 || list[next].Phase != UploadPhase.Queued) return list;
+        var u = list[next];
+        list[next] = new UploadSnapshot(u.Id, u.FilePath, u.Title, UploadPhase.Waiting, u.SentBytes, u.TotalBytes, u.VideoId, null)
+        {
+            Waiting = UploadWaiting.Internet,
+            FinishBy = u.FinishBy,
+        };
+        return list;
+    }
+
+    /// <summary>
+    /// The computer joined or left a network, or woke up. The engine then asks what the server has and goes on at once instead
+    /// of waiting for a connection of the old network to end.
+    /// </summary>
+    private void OnNetworkChanged(object? sender, EventArgs e)
+    {
+        if (Volatile.Read(ref _stopped) != 0) return;
+        try
+        {
+            _engine.NetworkChanged();
+            if (NetworkInterface.GetIsNetworkAvailable()) _engine.Poke();
+        }
+        catch (Exception ex) when (ex is AunException or ObjectDisposedException)
+        {
+            Logging.Log.For("upload").Warn("the queue was not told of the network: " + ex.GetType().Name);
+        }
+
+        Changed?.Invoke(this, "");
+    }
+
+    private void ForgetNetwork()
+    {
+        NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
+        NetworkChange.NetworkAvailabilityChanged -= OnNetworkChanged;
+    }
 
     public string Enqueue(UploadSpec spec) => Call(() => _engine.Enqueue(Request(spec)));
 
@@ -93,6 +142,22 @@ public sealed class CoreUploadService : IUploadService, IUploadParallelism
     public void Resume(string id) => Call(() => _engine.Resume(id));
     public void Retry(string id) => Call(() => _engine.Retry(id));
     public void Remove(string id) => Call(() => _engine.Remove(id));
+    public void GoOn() => Call(() => _engine.Poke());
+
+    public async Task<bool> ChooseFileAsync(string id, string filePath)
+    {
+        try
+        {
+            await _engine.ChooseFile(id, filePath).ConfigureAwait(false);
+            return true;
+        }
+        catch (AunException ex)
+        {
+            var problem = CoreApiTransport.Map(ex, "choose file");
+            if (problem is StudioApiException { Code: "source_changed" }) return false;
+            throw problem;
+        }
+    }
 
     public async Task CancelAsync(string id)
     {
@@ -109,6 +174,7 @@ public sealed class CoreUploadService : IUploadService, IUploadParallelism
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
         if (Interlocked.Exchange(ref _stopped, 1) != 0) return;
+        ForgetNetwork();
         // It returns at once; the engine gives its store's lock back when the last transfer has written what it has
         _engine.Shutdown();
         try
@@ -124,6 +190,7 @@ public sealed class CoreUploadService : IUploadService, IUploadParallelism
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _stopped, 1) != 0) return;
+        ForgetNetwork();
         _engine.Shutdown();
         _engine.Dispose();
     }
@@ -159,13 +226,47 @@ public sealed class CoreUploadService : IUploadService, IUploadParallelism
         }
     }
 
-    internal static UploadSnapshot ToSnapshot(UploadInfo u) => new(
-        u.Id, u.FilePath, u.Title, Phase(u.State), (long)u.SentBytes, (long)u.TotalBytes, u.VideoId, u.LastError);
+    /// <summary>A pause the server asked for is told once it is this long; a shorter one passes by itself.</summary>
+    private static readonly TimeSpan LongWait = TimeSpan.FromMinutes(10);
 
-    private static UploadPhase Phase(UploadState s) => s switch
+    internal static UploadSnapshot ToSnapshot(UploadInfo u, DateTimeOffset now)
+    {
+        DateTimeOffset? retryAt = u.RetryAtMs is { } ms ? DateTimeOffset.FromUnixTimeMilliseconds((long)ms) : null;
+        UploadWaiting? waiting = u.State != UploadState.Waiting ? null : u.WaitingFor switch
+        {
+            UploadWait.SignIn => UploadWaiting.SignIn,
+            UploadWait.Server => retryAt - now >= LongWait ? UploadWaiting.Later : null,
+            _ => UploadWaiting.Internet,
+        };
+        var failed = u.State == UploadState.Failed;
+        return new UploadSnapshot(u.Id, u.FilePath, u.Title, Phase(u.State, waiting), (long)u.SentBytes, (long)u.TotalBytes, u.VideoId, failed ? u.LastError : null)
+        {
+            Waiting = waiting,
+            Stop = failed ? Stop(u.LastErrorKind, u.LastErrorCode, u.VideoId != null) : null,
+            IsSlow = u.Slow,
+            SecondsLeft = (long?)u.SecondsLeft,
+            RetryAt = waiting == UploadWaiting.Later ? retryAt : null,
+            FinishBy = DateTime.TryParseExact(u.FinishBy, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null,
+        };
+    }
+
+    /// <summary>The reason the person is told for a failure's kind and code; null for one that has no words of its own.</summary>
+    internal static UploadStop? Stop(string? kind, string? code, bool hasVideo) => (kind, code) switch
+    {
+        (_, "source_missing" or "source_changed") => UploadStop.FileGone,
+        (_, "terms_required") => UploadStop.Terms,
+        (_, "upload_too_large" or "payload_too_large") => UploadStop.TooLarge,
+        (_, "upload_limit" or "upgrade_required") => UploadStop.Plan,
+        (_, "upload_stopped" or "video_not_found") => UploadStop.Deleted,
+        ("not_found", _) when hasVideo => UploadStop.Deleted,
+        ("forbidden" or "unauthorized", _) => UploadStop.Account,
+        _ => null,
+    };
+
+    private static UploadPhase Phase(UploadState s, UploadWaiting? waiting) => s switch
     {
         UploadState.Queued => UploadPhase.Queued,
-        UploadState.Waiting => UploadPhase.Waiting,
+        UploadState.Waiting => waiting == null ? UploadPhase.Uploading : UploadPhase.Waiting,
         UploadState.Hashing => UploadPhase.Hashing,
         UploadState.Initiating => UploadPhase.Starting,
         UploadState.Uploading => UploadPhase.Uploading,

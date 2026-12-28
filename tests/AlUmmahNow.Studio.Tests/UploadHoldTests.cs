@@ -99,6 +99,8 @@ public sealed class UploadHoldTests : IDisposable
             return Task.CompletedTask;
         }
 
+        public void GoOn() { }
+        public Task<bool> ChooseFileAsync(string id, string filePath) => Task.FromResult(true);
         public void Remove(string id) => _q.Items.Remove(id);
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Dispose() { }

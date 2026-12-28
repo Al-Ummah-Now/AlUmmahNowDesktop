@@ -137,6 +137,8 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         _shell.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(StudioShellViewModel.ActiveAccount)) SwitchAccount();
+            // Signed in again: uploads that waited for it go on
+            if (e.PropertyName == nameof(StudioShellViewModel.State) && _shell.State == ShellState.Ready) GoOn();
             if (e.PropertyName == nameof(StudioShellViewModel.ActiveChannel)) RefillTemplateText();
             if (e.PropertyName == nameof(StudioShellViewModel.Features))
             {
@@ -205,7 +207,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
 
             try
             {
-                return _service?.List().Any(i => i.IsActive) == true;
+                return _service?.List().Any(i => i.IsActive && !i.Rests) == true;
             }
             catch (StudioApiException ex)
             {
@@ -467,6 +469,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         }
 
         list = ApplyHold(_service, list);
+        TrackRows(list);
 
         Items = WithDubRows(list);
         HasListed = true;
@@ -726,6 +729,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         _steps = new FinishSteps(null);
         SwitchHold(null);
         _uploaded = new UploadedFiles(null);
+        ForgetRows();
         Items = Array.Empty<UploadSnapshot>();
         HasListed = false;
         // Upload defaults are the account's own

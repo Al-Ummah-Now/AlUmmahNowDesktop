@@ -7,6 +7,22 @@ namespace AlUmmahNow.CoreBridge.Studio
 {
     public enum UploadPhase { Queued, Waiting, Hashing, Starting, Uploading, Finishing, Paused, Done, Failed, Cancelled }
 
+    /// <summary>What an upload in <see cref="UploadPhase.Waiting"/> waits for.</summary>
+    public enum UploadWaiting
+    {
+        /// <summary>The connection. It goes on by itself.</summary>
+        Internet,
+
+        /// <summary>The person: their sign-in ended.</summary>
+        SignIn,
+
+        /// <summary>The channel can take no more videos until <see cref="UploadSnapshot.RetryAt"/>.</summary>
+        Later,
+    }
+
+    /// <summary>Why a failed upload stopped, when it is one of the reasons the person is told.</summary>
+    public enum UploadStop { Terms, Deleted, Plan, TooLarge, Account, FileGone }
+
     /// <summary>A file to upload and the metadata sent when the upload starts.</summary>
     public sealed class UploadSpec
     {
@@ -63,17 +79,41 @@ namespace AlUmmahNow.CoreBridge.Studio
         public string FilePath { get; }
         public string Title { get; }
         public UploadPhase Phase { get; }
+
+        /// <summary>What the server has saved; never bytes that are still on their way.</summary>
         public long SentBytes { get; }
         public long TotalBytes { get; }
 
         /// <summary>Set once the server created the video.</summary>
         public string? VideoId { get; }
 
+        /// <summary>Why it failed; null while it goes on, also after a break.</summary>
         public string? Error { get; }
+
+        /// <summary>Set while <see cref="Phase"/> is <see cref="UploadPhase.Waiting"/>.</summary>
+        public UploadWaiting? Waiting { get; set; }
+
+        /// <summary>Set when it failed for a known reason.</summary>
+        public UploadStop? Stop { get; set; }
+
+        /// <summary>The internet is slow; uploads then go one at a time.</summary>
+        public bool IsSlow { get; set; }
+
+        /// <summary>How long it still takes; null while that can't be told.</summary>
+        public long? SecondsLeft { get; set; }
+
+        /// <summary>For <see cref="UploadWaiting.Later"/>.</summary>
+        public DateTimeOffset? RetryAt { get; set; }
+
+        /// <summary>The last day to finish it, a calendar day in no time zone: after it the server removes it. Null when it names no day.</summary>
+        public DateTime? FinishBy { get; set; }
 
         public double Fraction => TotalBytes > 0 ? Math.Min(1, (double)SentBytes / TotalBytes) : 0;
 
         public bool IsActive => Phase != UploadPhase.Done && Phase != UploadPhase.Failed && Phase != UploadPhase.Cancelled && Phase != UploadPhase.Paused;
+
+        /// <summary>Nothing happens until the person or time does something.</summary>
+        public bool Rests => Phase == UploadPhase.Waiting && (Waiting == UploadWaiting.SignIn || Waiting == UploadWaiting.Later);
     }
 
     /// <summary>
@@ -105,6 +145,15 @@ namespace AlUmmahNow.CoreBridge.Studio
         void Pause(string id);
         void Resume(string id);
         void Retry(string id);
+
+        /// <summary>
+        /// The person chose the file of an upload again because its own was gone (<see cref="UploadStop.FileGone"/>). The same
+        /// video goes on from the saved place; false when it is another file.
+        /// </summary>
+        Task<bool> ChooseFileAsync(string id, string filePath);
+
+        /// <summary>The person signed in: what waits tries again now.</summary>
+        void GoOn();
 
         /// <summary>Stops the upload and discards the partial upload on the server.</summary>
         Task CancelAsync(string id);

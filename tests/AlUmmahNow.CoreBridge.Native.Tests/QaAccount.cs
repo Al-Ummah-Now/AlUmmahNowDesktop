@@ -28,6 +28,8 @@ internal sealed class QaAccount : IDisposable
 
     public CoreApiTransport Transport { get; }
 
+    public CoreStudioAccounts Accounts => _accounts;
+
     public Task<string> TokenAsync(CancellationToken cancellationToken) => Session.GetAccessTokenAsync(cancellationToken);
 
     public void Dispose() => _accounts.Dispose();

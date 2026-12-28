@@ -391,7 +391,7 @@ public sealed partial class App : Application
         // A thumbnail of the uploader's own (the view-model checks its type, size and shape)
         Task<string?> PickImageAsync() => PickFileAsync(new[] { ".jpg", ".jpeg", ".png", ".webp" });
 
-        var uploads = new UploadPage(localizer, uploadsVm, shell, () => window.Window.Content?.XamlRoot, PickFilesAsync, PickFolderAsync, PickImageAsync, path =>
+        var uploads = new UploadPage(localizer, uploadsVm, shell, () => window.Window.Content?.XamlRoot, PickFilesAsync, PickFolderAsync, PickImageAsync, () => PickFileAsync(UploadPlanner.VideoExtensions), path =>
         {
             settings.WatchFolder = path;
             settingsStore.Save(settings);
@@ -461,6 +461,7 @@ public sealed partial class App : Application
             var files = await picker.PickMultipleFilesAsync();
             return files.Select(f => f.Path).ToList();
         }
+        uploadsVm.OpenTerms = () => youtubeLinks.Open(youtubeLinks.Terms());
         var youtubePage = new YoutubeImportPage(localizer, youtubeVm, () => window.Window.Content?.XamlRoot, PickTakeoutAsync, PickSaveAsync, youtubeLinks, () => window.ShowPage(StudioPages.Videos));
         void OpenWebStudio(string subPath)
         {
@@ -843,7 +844,9 @@ public sealed partial class App : Application
         {
             windowActive = e.WindowActivationState != WindowActivationState.Deactivated;
             SyncLiveActive();
-            if (windowActive) Ui.Observe(shell.RefreshFeaturesAsync(), "refresh Studio features");
+            if (!windowActive) return;
+            Ui.Observe(shell.RefreshFeaturesAsync(), "refresh Studio features");
+            uploadsVm.CameBack();
         };
         static Task ClearSecretBoundedAsync(StudioLiveViewModel vm, CancellationToken stop)
         {

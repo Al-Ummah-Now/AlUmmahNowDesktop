@@ -567,6 +567,7 @@ app.OnActivate += (_, _) =>
     window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], "aun-go-home-symbolic", dashboard.Root);
     window.AddPage(StudioPages.Uploads, localizer["studio.tab.upload"], "aun-document-send-symbolic", uploads.Root);
     window.AddPage(StudioPages.Videos, localizer["studio.tab.videos"], "aun-view-list-symbolic", videos.Root);
+    uploadsVm.OpenTerms = () => youtubeLinks.Open(youtubeLinks.Terms());
     var youtubePage = new YoutubeImportPage(localizer, youtubeVm, window.Window, youtubeLinks, () => window.ShowPage(StudioPages.Videos));
     window.AddPage(StudioPages.Live, localizer["studio.tab.live"], "aun-camera-video-symbolic", livePage.Root);
     window.AddPage(StudioPages.YoutubeImport, localizer["studio.tab.youtube"], "aun-folder-download-symbolic", youtubePage.Root);
@@ -715,7 +716,9 @@ app.OnActivate += (_, _) =>
         if (e.Pspec.GetName() == "is-active")
         {
             SyncLiveActive();
-            if (window.Window.IsActive) _ = shell.RefreshFeaturesAsync();
+            if (!window.Window.IsActive) return;
+            _ = shell.RefreshFeaturesAsync();
+            uploadsVm.CameBack();
         }
     };
 
