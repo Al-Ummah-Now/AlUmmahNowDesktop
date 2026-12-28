@@ -577,13 +577,13 @@ public sealed class YoutubeImportPage
         files.Append(Ui.Card(choose));
 
         var takeout = _vm.Takeout;
-        var status = Ui.Label(_vm.Reading is { } reading ? _l.Format("studio.youtube.files.reading", Localizer.Isolate(reading))
+        var status = Ui.Label(_vm.Reading is { } reading ? _l.Format("studio.youtube.files.reading", Localizer.IsolateFileName(reading))
             : takeout.Picked.Count > 0 ? _l.Format("studio.youtube.files.found", takeout.Files.Count, takeout.Picked.Count) : "", dim: true);
         status.SetVisible(status.GetText().Length > 0);
         files.Append(status);
         foreach (var problem in takeout.Problems)
         {
-            var line = Ui.Label(_l.Format(problem.Code == "encrypted" ? "studio.youtube.files.encrypted" : "studio.youtube.files.unreadable", Localizer.Isolate(problem.FileName)));
+            var line = Ui.Label(_l.InLineOrder(_l.Format(problem.Code == "encrypted" ? "studio.youtube.files.encrypted" : "studio.youtube.files.unreadable", Localizer.IsolateFileName(problem.FileName))));
             line.AddCssClass("warning");
             files.Append(line);
         }
@@ -603,7 +603,7 @@ public sealed class YoutubeImportPage
                 row.Append(Gtk.Image.NewFromIconName(takeout.IsZip(name) ? "aun-package-x-generic-symbolic" : "aun-video-x-generic-symbolic"));
                 var text = Column(2);
                 text.SetHexpand(true);
-                var file = Ui.Label(Localizer.Isolate(name));
+                var file = Ui.Label(Localizer.IsolateFileName(name));
                 file.SetEllipsize(Pango.EllipsizeMode.Middle);
                 text.Append(file);
                 if (takeout.IsZip(name)) text.Append(Ui.Label(_l.Format("studio.youtube.files.inZip", takeout.InZip(name)), dim: true));
@@ -612,8 +612,8 @@ public sealed class YoutubeImportPage
                 remove.AddCssClass("flat");
                 var picked = name;
                 remove.OnClicked += (_, _) => _vm.RemoveFile(picked);
-                Ui.Say(remove, _l.Format("studio.youtube.files.remove", name));
-                Ui.Named(remove, _l.Format("studio.youtube.files.remove", name));
+                Ui.Say(remove, _l.Format("studio.youtube.files.remove", Localizer.IsolateFileName(name)));
+                Ui.Named(remove, _l.Format("studio.youtube.files.remove", Localizer.IsolateFileName(name)));
                 row.Append(remove);
                 list.Append(row);
             }
@@ -716,7 +716,7 @@ public sealed class YoutubeImportPage
         text.Append(Title(item.Title));
         var options = _vm.FilesFor(item.Id);
         var names = new List<string> { _l["studio.youtube.review.noFileOption"] };
-        names.AddRange(options.Select(f => Localizer.Isolate(f.FileName)));
+        names.AddRange(options.Select(f => Localizer.IsolateFileName(f.FileName)));
         var pick = Gtk.DropDown.NewFromStrings(names.ToArray());
         var chosen = _vm.ChosenFile(item.Id);
         var index = chosen == null ? 0 : options.ToList().FindIndex(f => f.Key == chosen.Key) + 1;
@@ -734,7 +734,7 @@ public sealed class YoutubeImportPage
         if (chosen != null)
         {
             var meta = Ui.Label(chosen.ZipName.Length > 0
-                ? _l.Format("studio.youtube.review.fileMeta", Localizer.Isolate(_l.Bytes(chosen.Size)), Localizer.Isolate(chosen.ZipName))
+                ? _l.Format("studio.youtube.review.fileMeta", Localizer.Isolate(_l.Bytes(chosen.Size)), Localizer.IsolateFileName(chosen.ZipName))
                 : _l.Bytes(chosen.Size), dim: true);
             meta.SetEllipsize(Pango.EllipsizeMode.Middle);
             text.Append(meta);

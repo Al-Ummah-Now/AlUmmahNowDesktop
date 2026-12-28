@@ -791,7 +791,7 @@ public sealed class UploadPage
 
     private void RenderWatching()
     {
-        _watching.SetText(_vm.WatchFolder is { } f ? _l.Format("studio.upload.watchingFolder", Localizer.Isolate(f)) : "");
+        _watching.SetText(_vm.WatchFolder is { } f ? _l.Format("studio.upload.watchingFolder", Localizer.IsolatePath(f)) : "");
         _stopWatching.SetVisible(_vm.WatchFolder != null);
         _watchRow.SetVisible(_vm.WatchFolder != null);
     }

@@ -270,7 +270,7 @@ public sealed class SettingsPage
 
     private void RenderWatch()
     {
-        _watch.SetText(_uploads.WatchFolder is { } f ? _l.Format("studio.upload.watchingFolder", Localizer.Isolate(f)) : _l["studio.settings.noWatch"]);
+        _watch.SetText(_uploads.WatchFolder is { } f ? _l.Format("studio.upload.watchingFolder", Localizer.IsolatePath(f)) : _l["studio.settings.noWatch"]);
         _stopWatching.SetVisible(_uploads.WatchFolder != null);
     }
 

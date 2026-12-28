@@ -23,8 +23,61 @@ public sealed class FileSaveTests
     public void AFullDiskIsNotCalledALockedFolder()
     {
         var full = new IOException("full", OperatingSystem.IsWindows() ? unchecked((int)0x80070070) : 28);
-        Assert.Equal("There isn’t enough free space in /x. Free up space or choose another folder.", FileSave.Problem(full, "/x").Text(new Localizer("en")));
-        Assert.Equal("Couldn’t write to /x. Choose another folder.", FileSave.Problem(new UnauthorizedAccessException(), "/x").Text(new Localizer("en")));
+        Assert.Equal("There isn’t enough free space in " + Localizer.IsolatePath("/x") + ". Free up space or choose another folder.", FileSave.Problem(full, "/x").Text(new Localizer("en")));
+        Assert.Equal("Couldn’t write to " + Localizer.IsolatePath("/x") + ". Choose another folder.", FileSave.Problem(new UnauthorizedAccessException(), "/x").Text(new Localizer("en")));
+    }
+
+    [Fact]
+    public async Task APlaceWithoutAPathIsNotAClosedQuestion()
+    {
+        LiveMessage? said = null;
+        Assert.Null(await FileSave.PickAsync(() => Task.FromResult<string?>(null), m => said = m));
+        Assert.Null(said);
+        Assert.Null(await FileSave.PickAsync(() => throw new IOException(), m => said = m));
+        Assert.Equal(("studio.insights.noFolder", true), (said!.Key, said.IsError));
+        // Windows' picker answers with a file that has no path
+        await Assert.ThrowsAsync<IOException>(() => SavePick.RunAsync(() => Task.FromResult<string?>("")));
+    }
+
+    /// <summary>The sentence's full stop stood right before the path's first slash and read "./media/backup".</summary>
+    [Theory]
+    [InlineData("studio.live.obs.failedFolder")]
+    [InlineData("studio.live.obs.failedFull")]
+    [InlineData("studio.live.obs.savedService")]
+    [InlineData("studio.upload.watchingFolder")]
+    [InlineData("studio.insights.saved")]
+    [InlineData("studio.editor.exported")]
+    [InlineData("studio.editor.error.unreadable")]
+    [InlineData("studio.editor.server.downloaded")]
+    [InlineData("studio.upload.sidecar.unreadable")]
+    [InlineData("studio.youtube.files.reading")]
+    [InlineData("studio.youtube.files.unreadable")]
+    public void AnArabicSentenceKeepsItsOwnPunctuationOffThePath(string key) => Assert.Contains("«{0}»", new Localizer("ar")[key]);
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    public void TheFolderReadsLeftToRightInBothLanguages(string language) =>
+        Assert.Contains("\u2066\u202A/media/backup\u202C\u2069", FileSave.Problem(new IOException(), "/media/backup").Text(new Localizer(language)), StringComparison.Ordinal);
+
+    /// <summary>
+    /// The Timeline, Brand and Live pages asked for a place themselves and took one without a path for a closed question.
+    /// Read from the source, as the Linux app is not built here.
+    /// </summary>
+    [Fact]
+    public void OnLinuxOnePlaceAsksWhereToSave()
+    {
+        var own = Directory.EnumerateFiles(Path.Combine(Sources(), "AlUmmahNow.Studio.Linux"), "*.cs")
+            .Where(file => Regex.IsMatch(File.ReadAllText(file), @"dialog\.SaveAsync\("))
+            .Select(Path.GetFileName);
+        Assert.Equal(["Ui.cs"], own);
+    }
+
+    private static string Sources()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "AlUmmahNow.sln"))) root = root.Parent!;
+        return Path.Combine(root.FullName, "src");
     }
 
     /// <summary>
@@ -36,9 +89,7 @@ public sealed class FileSaveTests
     [InlineData("AlUmmahNow.Studio.Linux")]
     public void NoPageWritesAPersonsFileItself(string project)
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(root.FullName, "AlUmmahNow.sln"))) root = root.Parent!;
-        var own = Directory.EnumerateFiles(Path.Combine(root.FullName, "src", project), "*Page.cs")
+        var own = Directory.EnumerateFiles(Path.Combine(Sources(), project), "*Page.cs")
             .Where(file => Regex.IsMatch(File.ReadAllText(file), @"\bFile\.Write"))
             .Select(Path.GetFileName);
         Assert.Empty(own);

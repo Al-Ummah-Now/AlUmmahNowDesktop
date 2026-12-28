@@ -161,6 +161,19 @@ public sealed partial class StudioLiveTests
     }
 
     [Fact]
+    public async Task APlaceWithoutAPathIsSaidBesideEachObsButton()
+    {
+        var vm = await StreamPage("rtmp");
+        vm.PickObsServiceSavePath = _ => throw new IOException();
+        await vm.SaveObsServiceFileAsync();
+        Assert.Equal(("studio.insights.noFolder", true), Said(vm, LiveSpot.ObsService));
+        vm.PickObsFolder = () => throw new IOException();
+        await vm.ExportToObsAsync(elsewhere: true);
+        Assert.Equal(("studio.insights.noFolder", true), Said(vm, LiveSpot.ObsExport));
+        Assert.True(vm.CanChooseAnotherFolder);
+    }
+
+    [Fact]
     public async Task ACancelledPickAndAnOldEmptyFileAreLeftAlone()
     {
         var temp = CreatePrivateTempDirectory();

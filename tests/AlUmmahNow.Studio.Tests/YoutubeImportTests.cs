@@ -652,13 +652,13 @@ public sealed class YoutubeImportTests : IDisposable
         var gone = Path.Combine(_dir, "gone");
         await vm.SaveLinkBackCsvAsync(() => Task.FromResult<string?>(Path.Combine(gone, "links.csv")));
         Assert.True(vm.CsvMessage!.IsError);
-        Assert.Equal($"Couldn’t write to {gone}. Choose another folder.", vm.CsvMessage.Text(new Localizer("en")));
+        Assert.Equal($"Couldn’t write to {Localizer.IsolatePath(gone)}. Choose another folder.", vm.CsvMessage.Text(new Localizer("en")));
         Assert.Contains(gone, vm.CsvMessage.Text(new Localizer("ar")));
         Assert.Equal(1, drawn);
 
         // Windows' picker refuses a place itself
         await vm.SaveLinkBackCsvAsync(() => throw new UnauthorizedAccessException());
-        Assert.Equal("The file could not be saved.", vm.CsvMessage.Text(new Localizer("en")));
+        Assert.Equal("Files can’t be saved there. Choose a folder on this computer.", vm.CsvMessage.Text(new Localizer("en")));
 
         var file = Path.Combine(_dir, "links.csv");
         await vm.SaveLinkBackCsvAsync(() => Task.FromResult<string?>(file));

@@ -258,7 +258,7 @@ internal sealed class InsightsPage
 
     private async Task SaveAsync((string FileName, byte[] Bytes) file, LiveLine said, Func<Task<string?>> pick)
     {
-        if (await FileSave.RunAsync(pick, file.Bytes, path => new("studio.insights.saved", false, [Path.GetFileName(path)])) is { } message)
+        if (await FileSave.RunAsync(pick, file.Bytes, path => new("studio.insights.saved", false, [Localizer.IsolateFileName(Path.GetFileName(path))])) is { } message)
             said.Show(message.Text(_l), message.IsError, message);
     }
 

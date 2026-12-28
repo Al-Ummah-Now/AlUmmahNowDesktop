@@ -56,6 +56,7 @@ public sealed class TimelinePage : IDisposable
     private readonly Gtk.Label _empty;
     private readonly Gtk.Label _position;
     private readonly Gtk.Label _error;
+    private readonly LiveLine _fileSaid;
     private readonly Gtk.Label _done;
     private readonly Gtk.Box _exportRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
     private readonly Gtk.ProgressBar _progress = Gtk.ProgressBar.New();
@@ -121,6 +122,9 @@ public sealed class TimelinePage : IDisposable
         project.Append(Add("export", Ui.Button(l["studio.editor.export"], () => _ = ExportAsync())));
         project.Append(Add("add", Ui.Button(l["studio.editor.addVideos"], () => _ = PickVideosAsync(), "suggested-action")));
         body.Append(project);
+        _fileSaid = new(window, () => Root?.GetMapped() == true);
+        _fileSaid.Text.SetHalign(Gtk.Align.End);
+        body.Append(_fileSaid.Text);
 
         // Edit tools wrap onto a second line rather than run off a narrow window.
         var tools = Gtk.FlowBox.New();
@@ -604,13 +608,14 @@ public sealed class TimelinePage : IDisposable
             _position.SetText(_l.Join(
                 _l.Format("studio.editor.playhead", Localizer.IsolateLtr(Time(_vm.PlayheadMs))),
                 _l.Format("studio.editor.length", Localizer.IsolateLtr(Time(_vm.Timeline.DurationMs)))));
-            Ui.Status(_error, _vm.ErrorKey is { } key ? (_vm.ErrorDetail is { } d ? _l.Format(key, Localizer.Isolate(d)) : _l[key]) : null);
+            Ui.Status(_error, _vm.ErrorText(_l));
+            _fileSaid.Show(_vm.FileMessage?.Text(_l), _vm.FileMessage?.IsError == true, _vm.FileMessage);
             _exportRow.SetVisible(_vm.IsExporting);
             _progress.SetFraction(_vm.ExportProgress);
             _progress.SetText(_l.Format("studio.editor.exporting", _l.Number((long)Math.Round(_vm.ExportProgress * 100))));
             _progress.SetShowText(true);
             _doneRow.SetVisible(_vm.ExportedPath != null && !_vm.IsExporting);
-            if (_vm.ExportedPath is { } exported) _done.SetText(_l.Format("studio.editor.exported", Localizer.Isolate(Path.GetFileName(exported))));
+            if (_vm.ExportedPath is { } exported) _done.SetText(_l.Format("studio.editor.exported", Localizer.IsolateFileName(Path.GetFileName(exported))));
 
             _clips.RemoveAll();
             foreach (var c in clips)
@@ -818,18 +823,7 @@ public sealed class TimelinePage : IDisposable
     private async Task DownloadServerExportAsync()
     {
         if (_server?.ActiveVideo is not { } video || !_server.CanDownloadExport) return;
-        try
-        {
-            var dialog = Gtk.FileDialog.New();
-            dialog.SetTitle(_l["studio.editor.server.download"]);
-            dialog.SetInitialName(StudioProjectsRules.SuggestedDownloadName(video.Id) + ".mp4");
-            var file = await dialog.SaveAsync(_window);
-            if (file?.GetPath() is { } path) await _server.DownloadExportAsync(path);
-        }
-        catch (GLib.GException)
-        {
-            // dismissed
-        }
+        await _server.DownloadExportAsync(() => Ui.PickSaveAsync(_window, _l["studio.editor.server.download"], StudioProjectsRules.SuggestedDownloadName(video.Id) + ".mp4"));
     }
 
     private TitleKind Kind() => _kind.GetSelected() == 0 ? TitleKind.Title : TitleKind.LowerThird;
@@ -1158,37 +1152,11 @@ public sealed class TimelinePage : IDisposable
         }
     }
 
-    private async Task SaveAsync()
-    {
-        try
-        {
-            var dialog = Gtk.FileDialog.New();
-            dialog.SetTitle(_l["studio.editor.save"]);
-            dialog.SetInitialName(_l["studio.editor.projectFile"] + EditorTime.ProjectExtension);
-            var file = await dialog.SaveAsync(_window);
-            if (file?.GetPath() is { } path) await _vm.SaveAsync(path);
-        }
-        catch (GLib.GException)
-        {
-            // dismissed
-        }
-    }
+    private Task SaveAsync() =>
+        _vm.SaveAsync(() => Ui.PickSaveAsync(_window, _l["studio.editor.save"], _l["studio.editor.projectFile"] + EditorTime.ProjectExtension));
 
-    private async Task ExportAsync()
-    {
-        try
-        {
-            var dialog = Gtk.FileDialog.New();
-            dialog.SetTitle(_l["studio.editor.export"]);
-            dialog.SetInitialName(_l["studio.editor.exportName"] + ".mp4");
-            var file = await dialog.SaveAsync(_window);
-            if (file?.GetPath() is { } path) await _vm.ExportAsync(path);
-        }
-        catch (GLib.GException)
-        {
-            // dismissed
-        }
-    }
+    private Task ExportAsync() =>
+        _vm.ExportAsync(() => Ui.PickSaveAsync(_window, _l["studio.editor.export"], _l["studio.editor.exportName"] + ".mp4"));
 
     private void QueueUpload()
     {

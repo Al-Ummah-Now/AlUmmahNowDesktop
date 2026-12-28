@@ -41,9 +41,9 @@ public sealed record LiveMessage(string Key, bool IsError, IReadOnlyList<object>
     {
         return string.Join("\n", Then.Prepend(this).Select(Line));
 
-        // Names and folders keep their own direction inside an Arabic sentence, also where Windows ignores the isolate
+        // Names keep their own direction inside the sentence, also where Windows ignores the isolate; paths come isolated
         string Line(LiveMessage m) => m.Args.Count == 0 ? VideoTitleText.Show(l, m.Key) : l.Format(m.Key, m.Args.Select(Apart).ToArray());
-        object Apart(object arg) => !l.IsRtl || arg is not string text ? arg
+        object Apart(object arg) => arg is not string text || text.StartsWith('\u2066') || text.StartsWith('\u2068') ? arg
             : text.FirstOrDefault(char.IsLetter) < '\u0590' ? Localizer.IsolateLtr("\u202A" + text + "\u202C") : Localizer.Isolate(text);
     }
 }

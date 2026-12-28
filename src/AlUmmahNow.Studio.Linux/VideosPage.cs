@@ -1462,7 +1462,7 @@ public sealed class VideosPage
                     var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
                     var title = Ui.VideoTitle(match.Video.TitleFor(_l.Language));
                     text.Append(title);
-                    var file = Ui.Label(_l.Format("studio.videos.reupload.file", Localizer.Isolate(System.IO.Path.GetFileName(match.FilePath)),
+                    var file = Ui.Label(_l.Format("studio.videos.reupload.file", Localizer.IsolateFileName(System.IO.Path.GetFileName(match.FilePath)),
                         _l.Format("unit.mb", ReuploadReview.Megabytes(match.FileSize)), _l[ReuploadReview.ReasonKey(match.Reason)]), dim: true);
                     file.SetWrap(true);
                     text.Append(file);
@@ -1488,7 +1488,7 @@ public sealed class VideosPage
         {
             while (body.GetFirstChild() is { } child) body.Remove(child);
             boxes.Clear();
-            var summary = Ui.Label(_l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.IsolateLtr(folder)));
+            var summary = Ui.Label(_l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.IsolatePath(folder)));
             summary.SetWrap(true);
             summary.AddCssClass("heading");
             body.Append(summary);

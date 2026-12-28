@@ -39,6 +39,7 @@ public sealed class BrandPage
     private readonly Gtk.Box _assets = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
     private readonly Gtk.Label _usage = Ui.Label("", dim: true);
     private readonly Gtk.Button _add;
+    private readonly LiveLine _downloadSaid;
     private readonly List<Gtk.Widget> _editors = new();
     private IReadOnlyList<string?> _logoIds = Array.Empty<string?>();
     private IReadOnlyList<string?> _introIds = Array.Empty<string?>();
@@ -52,6 +53,8 @@ public sealed class BrandPage
         _window = window;
         _vm.Confirm = ConfirmKeys.For(window, l);
         Root = Gtk.ScrolledWindow.New();
+        _downloadSaid = new(window, () => Root.GetMapped());
+        _downloadSaid.Text.SetHalign(Gtk.Align.End);
         var page = Ui.Page(14);
         Root.SetChild(page);
 
@@ -398,6 +401,9 @@ public sealed class BrandPage
                 row.Append(Ui.Named(Ui.Button(_l["studio.assets.download"], () => _ = DownloadAsync(asset), "flat"), _l.Format("studio.assets.downloadName", a.Name)));
                 if (_vm.CanEdit) row.Append(Ui.Named(Ui.Button(_l["studio.assets.delete"], () => _ = _vm.DeleteAssetAsync(a), "flat"), _l.Format("studio.assets.deleteName", a.Name)));
                 _assets.Append(row);
+                if (_vm.DownloadMessage is not { } said || said.AssetId != a.Id) continue;
+                _assets.Append(_downloadSaid.Text);
+                _downloadSaid.Show(said.Message.Text(_l), said.Message.IsError, said.Message);
             }
         }
     }
@@ -536,21 +542,8 @@ public sealed class BrandPage
         return _logoPixbuf;
     }
 
-    private async Task DownloadAsync(StudioAsset asset)
-    {
-        try
-        {
-            var dialog = Gtk.FileDialog.New();
-            dialog.SetTitle(_l["studio.assets.saveAs"]);
-            dialog.SetInitialName(asset.FileName);
-            var file = await dialog.SaveAsync(_window);
-            if (file?.GetPath() is { } path) await _vm.DownloadAssetAsync(asset, path);
-        }
-        catch (GLib.GException)
-        {
-            // dismissed
-        }
-    }
+    private Task DownloadAsync(StudioAsset asset) =>
+        _vm.DownloadAssetAsync(asset, () => Ui.PickSaveAsync(_window, _l["studio.assets.saveAs"], asset.FileName));
 
     private async Task PickAssetAsync()
     {

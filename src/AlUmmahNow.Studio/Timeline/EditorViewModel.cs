@@ -1,7 +1,9 @@
 using System.Text.Json;
+using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Engines;
+using AlUmmahNow.Studio.Live;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AlUmmahNow.Studio.Timeline;
@@ -40,6 +42,8 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] private long _playheadMs;
     [ObservableProperty] private string? _errorKey;
     [ObservableProperty] private string? _errorDetail;
+    /// <summary>Beside Save and Export: the place that was chosen could not be used.</summary>
+    [ObservableProperty] private LiveMessage? _fileMessage;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _isExporting;
     [ObservableProperty] private double _exportProgress;
@@ -484,6 +488,7 @@ public sealed partial class EditorViewModel : ObservableObject
             SelectedTitleId = null;
             PlayheadMs = 0;
             ErrorKey = null;
+            FileMessage = null;
             return true;
         }
         catch (Exception ex) when (ex is EdlEditException || ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
@@ -491,6 +496,25 @@ public sealed partial class EditorViewModel : ObservableObject
             Fail("studio.editor.error.open", Path.GetFileName(path));
             return false;
         }
+    }
+
+    /// <param name="pick">Asks where; null when the person closed the question.</param>
+    public async Task SaveAsync(Func<Task<string?>> pick)
+    {
+        if (await FileSave.PickAsync(pick, Refuse) is { } path) await SaveAsync(path);
+    }
+
+    private void Refuse(LiveMessage message)
+    {
+        // The same place refused again is said again
+        FileMessage = null;
+        FileMessage = message;
+    }
+
+    /// <param name="pick">Asks where; null when the person closed the question.</param>
+    public async Task ExportAsync(Func<Task<string?>> pick)
+    {
+        if (await FileSave.PickAsync(pick, Refuse) is { } path) await ExportAsync(path);
     }
 
     public async Task<bool> SaveAsync(string path)
@@ -502,12 +526,14 @@ public sealed partial class EditorViewModel : ObservableObject
             _history.Amend(json);
             _saved = json;
             ErrorKey = null;
+            FileMessage = null;
             OnPropertyChanged(nameof(IsDirty));
             return true;
         }
         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
         {
-            Fail("studio.editor.error.save", Path.GetFileName(path));
+            Logger.Warn("project was not saved", ex);
+            Refuse(FileSave.Refused(ex, path));
             return false;
         }
     }
@@ -521,6 +547,7 @@ public sealed partial class EditorViewModel : ObservableObject
         ExportProgress = 0;
         ExportedPath = null;
         ErrorKey = null;
+        FileMessage = null;
         // Progress reports arrive posted; one landing after the render finished must not pull the bar back.
         var gate = new object();
         var finished = false;
@@ -632,6 +659,11 @@ public sealed partial class EditorViewModel : ObservableObject
     }
 
     private void Commit(string project) => _history.Record(project);
+
+    /// <summary>What went wrong, in the app's language. The detail is a file's name, or the renderer's own words after an export.</summary>
+    public string? ErrorText(Localizer l) => ErrorKey is not { } key ? null
+        : ErrorDetail is not { } detail ? l[key]
+        : l.InLineOrder(l.Format(key, key == "studio.editor.error.export" ? Localizer.Isolate(detail) : Localizer.IsolateFileName(detail)));
 
     private void Fail(string key, string? detail)
     {

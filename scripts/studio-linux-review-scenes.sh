@@ -111,7 +111,7 @@ for theme in dark light; do
   shot dashboard "" $lang $theme 1440x900; shot dashboard dashboard-welcome $lang $theme 1440x900; shot dashboard dashboard-invite $lang $theme 1440x900
   shot reports "" $lang $theme 1440x900; shot reports reports-video $lang $theme 1440x900; shot reports reports-save-failed $lang $theme 1440x900
   shot analytics analytics-video $lang $theme 1440x900
-  shot brand "" $lang $theme 1440x900; shot brand brand-team $lang $theme 1440x900
+  shot brand "" $lang $theme 1440x900; shot brand brand-team $lang $theme 1440x900; shot brand brand-save-failed $lang $theme 1440x900
   # Comments: Inbox, Held for review, Removed, a reply, two selected, one video's comments, Blocked people.
   shot comments "" $lang $theme 1440x900; shot comments comments-held $lang $theme 1440x900; shot comments comments-removed $lang $theme 1440x900
   shot comments comments-reply $lang $theme 1440x900; shot comments comments-bulk $lang $theme 1440x900; shot comments comments-filtered $lang $theme 1440x900
@@ -168,7 +168,7 @@ for theme in dark light; do
   shot posts posts-sources $lang $theme 1440x900
   shot captions captions-editor $lang $theme 1024x820; shot reports "" $lang $theme 1024x820; shot brand "" $lang $theme 1024x820
   # The editor (19.5): a cut timeline of two clips.
-  shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700
+  shot timeline editor $lang $theme 1440x900; shot timeline editor $lang $theme 1024x700; shot timeline editor-save-failed $lang $theme 1440x900
   # Titles (19.5 + 19.9): a bilingual lower third in the brand kit's look and a centred title.
   shot timeline editor-titles $lang $theme 1440x900; shot timeline editor-titles $lang $theme 1024x700
   # Server Studio Projects (§4b): loaded channel video with caption timing review banner and completed export.

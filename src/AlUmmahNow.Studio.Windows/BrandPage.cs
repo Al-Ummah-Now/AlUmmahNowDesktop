@@ -49,6 +49,7 @@ internal sealed class BrandPage
     private readonly Button _save;
     private readonly Button _revert;
     private readonly StackPanel _assets = new() { Spacing = 4 };
+    private readonly LiveLine _downloadSaid;
     private readonly TextBlock _usage = Ui.Text("", dim: true);
     private readonly Button _add;
     private readonly List<Control> _editors = new();
@@ -63,6 +64,7 @@ internal sealed class BrandPage
         _vm = vm;
         _pickAsset = pickAsset;
         _pickSave = pickSave;
+        _downloadSaid = new(() => Root?.IsLoaded == true) { Text = { HorizontalAlignment = HorizontalAlignment.Right } };
         _vm.Confirm = ConfirmKeys.For(root, l);
         Root = new StackPanel { Spacing = 12, Padding = new Thickness(20) };
 
@@ -418,6 +420,9 @@ internal sealed class BrandPage
                 }
 
                 _assets.Children.Add(row);
+                if (_vm.DownloadMessage is not { } said || said.AssetId != a.Id) continue;
+                _assets.Children.Add(_downloadSaid.Text);
+                _downloadSaid.Show(said.Message.Text(_l), said.Message.IsError, said.Message);
             }
         }
     }
@@ -564,10 +569,7 @@ internal sealed class BrandPage
         }
     }
 
-    private async Task DownloadAsync(StudioAsset asset)
-    {
-        if (await _pickSave(asset) is { } path) await _vm.DownloadAssetAsync(asset, path);
-    }
+    private Task DownloadAsync(StudioAsset asset) => _vm.DownloadAssetAsync(asset, () => _pickSave(asset));
 
     private async Task PickAssetAsync()
     {

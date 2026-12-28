@@ -322,7 +322,7 @@ internal sealed class SettingsPage
 
     private void RenderWatch()
     {
-        _watch.Text = _uploads.WatchFolder is { } f ? _l.Format("studio.upload.watchingFolder", Localizer.IsolateLtr(f)) : _l["studio.settings.noWatch"];
+        _watch.Text = _uploads.WatchFolder is { } f ? _l.Format("studio.upload.watchingFolder", Localizer.IsolatePath(f)) : _l["studio.settings.noWatch"];
         _stopWatching.Visibility = _uploads.WatchFolder != null ? Visibility.Visible : Visibility.Collapsed;
     }
 }

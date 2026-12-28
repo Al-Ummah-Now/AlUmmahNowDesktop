@@ -1,6 +1,7 @@
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Shell;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -25,6 +26,9 @@ public sealed partial class InstitutionViewModel : ObservableObject
     [ObservableProperty] private bool _isSaving;
     [ObservableProperty] private string? _errorKey;
     [ObservableProperty] private string? _noticeKey;
+
+    /// <summary>How the last download went, under the row of the file it was for.</summary>
+    [ObservableProperty] private AssetMessage? _downloadMessage;
 
     public InstitutionViewModel(StudioShellViewModel shell, IInstitutionApi api)
     {
@@ -270,23 +274,33 @@ public sealed partial class InstitutionViewModel : ObservableObject
     /// <summary>Download (web shared files): the file's bytes saved at <paramref name="path"/>.</summary>
     public async Task<bool> DownloadAssetAsync(StudioAsset asset, string path)
     {
-        ErrorKey = null;
-        NoticeKey = null;
+        DownloadMessage = null;
+        byte[] bytes;
         try
         {
-            var bytes = await _api.AssetDataAsync(asset.Id, ChannelHeader);
-            await File.WriteAllBytesAsync(path, bytes);
-            NoticeKey = "studio.assets.downloaded";
-            return true;
+            bytes = await _api.AssetDataAsync(asset.Id, ChannelHeader);
         }
-        catch (Exception ex) when (ex is StudioApiException or RateLimitedException or AuthRequiredException or IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException)
+        catch (Exception ex) when (ex is StudioApiException or RateLimitedException or AuthRequiredException or IOException or HttpRequestException or OperationCanceledException)
         {
             Logger.Warn("asset not downloaded", ex);
             if (ex is AuthRequiredException) _shell.ReportAuthRequired();
-            ErrorKey = "studio.assets.downloadFailed";
+            DownloadMessage = new(asset.Id, new("studio.assets.downloadFailed", true, []));
             return false;
         }
+
+        var said = await FileSave.RunAsync(() => Task.FromResult<string?>(path), bytes, _ => new("studio.assets.downloaded", false, []));
+        if (said != null) DownloadMessage = new(asset.Id, said);
+        return said is { IsError: false };
+    }
+
+    /// <param name="pick">Asks where; null when the person closed the question.</param>
+    public async Task DownloadAssetAsync(StudioAsset asset, Func<Task<string?>> pick)
+    {
+        if (await FileSave.PickAsync(pick, m => { DownloadMessage = null; DownloadMessage = new(asset.Id, m); }) is { } path) await DownloadAssetAsync(asset, path);
     }
 
     public string? AssetName(string? id) => id == null ? null : Library?.Assets.FirstOrDefault(a => a.Id == id)?.Name;
 }
+
+/// <param name="AssetId">The shared file whose row the message stands under.</param>
+public sealed record AssetMessage(string AssetId, LiveMessage Message);

@@ -289,6 +289,14 @@ public sealed class FanousThemeTests
         Assert.Equal("\u2066\u202A\u2068" + stem + "\u2069\u200E" + suffix + "\u202C\u2069", Localizer.IsolateFileName(stem + suffix));
     }
 
+    /// <summary>Two Arabic folders in a row stood in each other's place: the slash between them took their direction.</summary>
+    [Theory]
+    [InlineData("/media/backup", "/media/backup")]
+    [InlineData(@"D:\مرئيات\دروس\new", "D:\\\u200Eمرئيات\\\u200Eدروس\\new")]
+    [InlineData("/", "/")]
+    public void A_path_reads_from_the_left(string path, string shown) =>
+        Assert.Equal("\u2066\u202A" + shown + "\u202C\u2069", Localizer.IsolatePath(path));
+
     /// <summary>In a run of its own direction the extension follows the Arabic name instead of standing before it.</summary>
     [Theory]
     [InlineData("خطبة الجمعة.mp4")]

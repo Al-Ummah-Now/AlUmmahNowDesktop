@@ -1201,16 +1201,23 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         var scopeKey = CurrentScopeKey;
         var channelName = ActiveChannel?.Name;
 
+        LiveMessage? refused = null;
         var folder = elsewhere ? null : DetectObsProfilesDir();
         var inObs = !string.IsNullOrEmpty(folder);
         if (!inObs)
         {
-            folder = await PickObsFolder();
-            if (string.IsNullOrEmpty(folder)) return;
+            folder = await FileSave.PickAsync(PickObsFolder, m => refused = m);
+            if (folder == null && refused == null) return;
         }
 
         if (!IsSameExportTarget(loadGen, ingestGen, scopeKey, stream.Id, ingest)) return;
         Forget(LiveSpot.ObsExport);
+        if (refused != null)
+        {
+            Tell(LiveSpot.ObsExport, refused);
+            return;
+        }
+
         try
         {
             var made = ObsProfileExport.WriteProfile(folder!, ingest, channelName, stream.Title);
@@ -1229,18 +1236,18 @@ public sealed partial class StudioLiveViewModel : ObservableObject
     {
         List<LiveMessage> steps =
         [
-            inObs ? Step("studio.live.obs.stepProfile", Localizer.Isolate(made.ProfileName)) : Step("studio.live.obs.stepImport", made.DirectoryPath),
+            inObs ? Step("studio.live.obs.stepProfile", made.ProfileName) : Step("studio.live.obs.stepImport", Localizer.IsolatePath(made.DirectoryPath)),
             Step("studio.live.obs.stepGoLive"),
             Step(protocol == StudioLiveProtocol.HttpsHls ? "studio.live.obs.stepRecord" : "studio.live.obs.stepStream"),
         ];
         if (!made.IsPrivate) steps.Insert(0, Step("studio.live.obs.notPrivate"));
-        return Step("studio.live.obs.exported", Localizer.Isolate(made.ProfileName)) with { Then = steps };
+        return Step("studio.live.obs.exported", made.ProfileName) with { Then = steps };
 
         static LiveMessage Step(string key, params object[] args) => new(key, false, args);
     }
 
     /// <summary>The export's folder refused: the page offers another one there.</summary>
-    public bool CanChooseAnotherFolder => Message(LiveSpot.ObsExport) is { IsError: true, Args.Count: > 0 };
+    public bool CanChooseAnotherFolder => Message(LiveSpot.ObsExport) is { IsError: true, Key: not "studio.live.obs.failed" };
 
     /// <summary>Which folder could not be written, and what to do.</summary>
     private static LiveMessage WriteProblem(Exception ex, string folder) =>
@@ -1254,14 +1261,21 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         var ingestGen = _ingestGeneration;
         var scopeKey = CurrentScopeKey;
 
-        var path = await PickObsServiceSavePath("service.json");
-        if (string.IsNullOrEmpty(path)) return;
+        LiveMessage? refused = null;
+        var path = await FileSave.PickAsync(() => PickObsServiceSavePath("service.json"), m => refused = m);
+        if (path == null && refused == null) return;
         if (!IsSameExportTarget(loadGen, ingestGen, scopeKey, stream.Id, ingest)) return;
         Forget(LiveSpot.ObsService);
+        if (refused != null)
+        {
+            Tell(LiveSpot.ObsService, refused);
+            return;
+        }
+
         try
         {
             var isPrivate = ObsProfileExport.WriteServiceFile(path!, ingest, overwrite: true);
-            Tell(LiveSpot.ObsService, new("studio.live.obs.savedService", false, [path!])
+            Tell(LiveSpot.ObsService, new("studio.live.obs.savedService", false, [Localizer.IsolatePath(path!)])
             {
                 Then = isPrivate ? [] : [new("studio.live.obs.notPrivate", false, [])],
             });
