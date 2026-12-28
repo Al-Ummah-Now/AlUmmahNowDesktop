@@ -823,7 +823,7 @@ public sealed class PickerView
         frame.AddCssClass("card");
         var list = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
         list.SetMarginStart(4);
-        ScrollRoom.List(list);
+        list.SetMarginEnd(4);
         list.SetMarginTop(4);
         list.SetMarginBottom(4);
         Ui.Say(_options, listLabel);
@@ -838,7 +838,7 @@ public sealed class PickerView
         _more = Ui.Button(l["studio.sections.form.loadMore"], () => _ = vm.MoreAsync());
         _more.AddCssClass("flat");
         list.Append(_more);
-        frame.SetChild(list);
+        ScrollRoom.List(frame, list);
         Root.Append(frame);
 
         if (vm.Kind == PickerKind.Video)

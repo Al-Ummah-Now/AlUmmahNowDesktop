@@ -370,7 +370,7 @@ public sealed class TimelinePage : IDisposable
             _vm.Select(clip.ClipId);
         };
         var scroll = Gtk.ScrolledWindow.New();
-        scroll.SetChild(ScrollRoom.List(_clips));
+        ScrollRoom.List(scroll, _clips);
         scroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         scroll.SetPropagateNaturalHeight(true);
         scroll.SetMaxContentHeight(280);
@@ -392,7 +392,7 @@ public sealed class TimelinePage : IDisposable
             _vm.SelectTitle(title.Id);
         };
         var titlesScroll = Gtk.ScrolledWindow.New();
-        titlesScroll.SetChild(ScrollRoom.List(_titles));
+        ScrollRoom.List(titlesScroll, _titles);
         titlesScroll.SetPropagateNaturalHeight(true);
         titlesScroll.SetMaxContentHeight(280);
         titlesScroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);

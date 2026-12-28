@@ -3,6 +3,7 @@ using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Timeline;
 using AlUmmahNow.Studio.Upload;
+using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -43,8 +44,8 @@ internal sealed class TimelinePage
     private readonly Func<Task<string?>> _pickProject;
     private readonly Func<string, string, string, Task<string?>> _pickSave;
     private readonly Canvas _canvas;
-    private readonly ListView _clips = new() { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 260, Padding = new Thickness(0, 0, 16, 0) };
-    private readonly ListView _titles = new() { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 260, Padding = new Thickness(0, 0, 16, 0) };
+    private readonly ListView _clips = ScrollRoom.List(new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 260 });
+    private readonly ListView _titles = ScrollRoom.List(new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 260 });
     private readonly TextBlock _titlesEmpty;
     private readonly Image _frame = new() { Stretch = Stretch.Uniform };
     private readonly Image _overlay = new() { Stretch = Stretch.Uniform };

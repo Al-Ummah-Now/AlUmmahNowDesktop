@@ -749,7 +749,7 @@ internal sealed class PickerView
         list.Children.Add(_more);
         root.Children.Add(new Border
         {
-            Child = new ScrollViewer { Content = ScrollRoom.List(list), MaxHeight = 240 },
+            Child = ScrollRoom.List(new ScrollViewer { Content = list, MaxHeight = 240 }),
             BorderBrush = Ui.Brush("CardStrokeColorDefaultBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
             Background = Ui.Brush("CardBackgroundFillColorDefaultBrush"),
         });

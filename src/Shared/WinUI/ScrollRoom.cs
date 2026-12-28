@@ -48,12 +48,52 @@ internal static class ScrollRoom
         dialog.Content = Dialog(content);
     }
 
-    /// <summary>A list with a bar of its own, on a page or in a card.</summary>
-    public static T List<T>(T content)
-        where T : FrameworkElement
+    /// <summary>A list with a bar of its own, on a page or in a card: as wide as what is around it until there is a bar.</summary>
+    public static ScrollViewer List(ScrollViewer area)
     {
-        content.Margin = new Thickness(content.Margin.Left, content.Margin.Top, Beside, content.Margin.Bottom);
-        return content;
+        if (area.Content is not FrameworkElement content) return area;
+        var own = content.Margin.Right;
+        void Fit()
+        {
+            var room = area.ScrollableHeight > 0.5 ? Beside : own;
+            if (content.Margin.Right != room) content.Margin = new Thickness(content.Margin.Left, content.Margin.Top, room, content.Margin.Bottom);
+        }
+
+        area.RegisterPropertyChangedCallback(ScrollViewer.ScrollableHeightProperty, (_, _) => Fit());
+        area.Loaded += (_, _) => Fit();
+        return area;
+    }
+
+    /// <summary>The same for a ListView, whose scrolling area is in its template.</summary>
+    public static ListView List(ListView list)
+    {
+        ScrollViewer? area = null;
+        void Fit()
+        {
+            var room = area?.ScrollableHeight > 0.5 ? Beside : 0;
+            if (list.Padding.Right != room) list.Padding = new Thickness(0, 0, room, 0);
+        }
+
+        list.Loaded += (_, _) =>
+        {
+            var now = AreaIn(list);
+            if (now != null && now != area)
+            {
+                area = now;
+                area.RegisterPropertyChangedCallback(ScrollViewer.ScrollableHeightProperty, (_, _) => Fit());
+            }
+
+            Fit();
+        };
+        return list;
+    }
+
+    private static ScrollViewer? AreaIn(DependencyObject root)
+    {
+        if (root is ScrollViewer area) return area;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            if (AreaIn(VisualTreeHelper.GetChild(root, i)) is { } found) return found;
+        return null;
     }
 
     /// <summary>A row that scrolls sideways, with room under it only while there is a bar.</summary>
