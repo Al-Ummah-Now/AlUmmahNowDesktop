@@ -66,8 +66,8 @@ namespace AlUmmahNow.CoreBridge.Studio
             var tag = new StringBuilder(end - start);
             for (var i = start; i < end; i++)
             {
-                if (!char.IsWhiteSpace(text[i])) tag.Append(text[i]);
-                else if (!char.IsWhiteSpace(text[i - 1])) tag.Append(' ');
+                if (!IsSpace(text[i])) tag.Append(text[i]);
+                else if (!IsSpace(text[i - 1])) tag.Append(' ');
             }
 
             return tag.ToString();
@@ -265,7 +265,8 @@ namespace AlUmmahNow.CoreBridge.Studio
                 }
                 else if (!IsInvisible(c))
                 {
-                    boundary = char.IsWhiteSpace(c);
+                    // In a hashtag an underscore is a space
+                    boundary = IsSpace(c) || (hashed && c == '_');
                 }
             }
 
@@ -273,20 +274,23 @@ namespace AlUmmahNow.CoreBridge.Studio
             return pieces;
         }
 
-        private static bool IsSeparator(char c) => c is ',' or '،' or ';' or '؛' or '\t' or '\n' or '\r';
+        private static bool IsSeparator(char c) => c is ',' or '،' or ';' or '؛' or '\t' or '\n' or '\r' or '\u2028' or '\u2029';
 
         private static bool IsHash(char c) => c is '#' or '＃';
 
-        private static bool IsBlank(char c) => char.IsWhiteSpace(c) || IsInvisible(c);
+        private static bool IsBlank(char c) => IsSpace(c) || IsInvisible(c);
+
+        /// <summary>Control characters count as spaces, as on the server.</summary>
+        private static bool IsSpace(char c) => char.IsWhiteSpace(c) || c < ' ' || c == '\u007F';
 
         /// <summary>Direction marks, zero-width characters, the soft hyphen and the byte order mark.</summary>
         private static bool IsInvisible(char c) =>
-            c is '\u00AD' or '\u061C' or '\uFEFF' || (c >= '\u200B' && c <= '\u200F') || (c >= '\u202A' && c <= '\u202E') || (c >= '\u2060' && c <= '\u206F');
+            c is '\u00AD' or '\u061C' or '\u180E' or '\uFEFF' || (c >= '\u200B' && c <= '\u200F') || (c >= '\u202A' && c <= '\u202E') || (c >= '\u2060' && c <= '\u206F');
 
         /// <summary>Tashkeel, the Quran's small marks, and tatweel.</summary>
         private static bool IsVowelMark(char c) =>
-            c is '\u0640' or '\u0670' || (c >= '\u0610' && c <= '\u061A') || (c >= '\u064B' && c <= '\u065F')
-            || (c >= '\u06D6' && c <= '\u06DC') || (c >= '\u06DF' && c <= '\u06E8') || (c >= '\u06EA' && c <= '\u06ED') || (c >= '\u08D3' && c <= '\u08FF');
+            c is '\u0640' or '\u0670' || (c >= '\u0610' && c <= '\u061A') || (c >= '\u064B' && c <= '\u0652') || (c >= '\u0656' && c <= '\u065F')
+            || (c >= '\u06D6' && c <= '\u06DC') || (c >= '\u06DF' && c <= '\u06E8') || (c >= '\u06EA' && c <= '\u06ED');
 
         private static bool IsArabicLetter(char c) =>
             char.IsLetter(c) && ((c >= '\u0600' && c <= '\u06FF') || (c >= '\u0750' && c <= '\u077F') || (c >= '\u08A0' && c <= '\u08FF') || (c >= '\uFB50' && c <= '\uFEFC'));

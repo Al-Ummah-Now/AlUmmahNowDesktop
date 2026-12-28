@@ -720,6 +720,31 @@ public sealed class StudioChannelSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task ATemplateNeverSuggestsTheTagsOfTheChannelBefore()
+    {
+        var s = await CreateAsync();
+        var tags = new ChannelTags();
+        s.Uploads.TagsApi = tags;
+        s.Uploads.TagField.Show();
+        Assert.Equal(new[] { "of c1" }, s.Uploads.TagField.Suggestions.Select(t => t.Tag));
+        s.Shell.SelectChannel(s.Shell.Channels.First(c => c.Id == "c2"));
+        Assert.Equal(new[] { "of c2" }, s.Uploads.TagField.Suggestions.Select(t => t.Tag));
+    }
+
+    /// <summary>Each channel has one tag, named after it.</summary>
+    private sealed class ChannelTags : ITagsApi
+    {
+        public Task<IReadOnlyList<TagSuggestion>> TagSuggestionsAsync(string channelId, string query, int limit, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<TagSuggestion>>(new[] { new TagSuggestion("of " + channelId, "en", "channel") });
+
+        public Task<VideoTags> VideoTagsAsync(string channelId, VideoTagText video, IReadOnlyList<string> tags, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new VideoTags(Array.Empty<TagSuggestion>(), false));
+
+        public Task<IReadOnlyList<TagCounterpart>> TagCounterpartsAsync(string channelId, IReadOnlyList<string> tags, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<TagCounterpart>>(Array.Empty<TagCounterpart>());
+    }
+
+    [Fact]
     public async Task UploadDefaultsAreHiddenWhileUploadIsOff()
     {
         var s = await CreateAsync(features: """{"channelMove":true}""");

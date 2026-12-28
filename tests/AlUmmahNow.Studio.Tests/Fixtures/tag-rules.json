@@ -1,0 +1,52 @@
+{
+  "about": "Rules for typed, pasted, picked, imported and sent tags, the same in every app. `text` is what was typed or pasted; `existing` is already on the item.",
+  "limits": { "tagLength": 50, "tags": 30 },
+  "parse": [
+    { "name": "hashes and commas", "text": "#fiqh #salah, prayer", "tags": ["fiqh", "salah", "prayer"] },
+    { "name": "a hash tag runs to the next hash", "text": "#Friday sermon #fiqh", "tags": ["Friday sermon", "fiqh"] },
+    { "name": "Arabic separators and underscore in a hash tag", "text": "فقه، صلاة؛ #صلاة_الفجر", "tags": ["فقه", "صلاة", "صلاة الفجر"] },
+    { "name": "a hash inside a word stays, a lone hash goes", "text": "C#, ##x, #", "tags": ["C#", "x"] },
+    { "name": "same tag in another case", "text": "Fiqh, fiqh", "tags": ["Fiqh"] },
+    { "name": "same tag without tashkeel", "text": "صَلاة, صلاة", "tags": ["صَلاة"] },
+    { "name": "same tag with tatweel", "text": "صلاة, صـــلاة", "tags": ["صلاة"] },
+    { "name": "spaces at both ends", "text": "  fiqh  ", "tags": ["fiqh"] },
+    { "name": "spaces inside", "text": "Friday   sermon ", "tags": ["Friday sermon"] },
+    { "name": "a space does not separate", "text": "Friday sermon", "tags": ["Friday sermon"] },
+    { "name": "semicolon, tab and new lines", "text": "a;b\tc\nd\r\ne", "tags": ["a", "b", "c", "d", "e"] },
+    { "name": "full-width hash", "text": "＃fiqh ＃salah", "tags": ["fiqh", "salah"] },
+    { "name": "underscore stays without a hash", "text": "a_b, #a_c", "tags": ["a_b", "a c"] },
+    { "name": "direction marks and invisible characters at the ends", "text": "\u200f\u202bفقه\u202c, \ufefffiqh\u200b, \u200f#seerah", "tags": ["فقه", "fiqh", "seerah"] },
+    { "name": "a no-break space is a space", "text": "\u00a0Friday\u00a0\u00a0sermon\u00a0", "tags": ["Friday sermon"] },
+    { "name": "different alef forms are different spellings", "text": "أحمد, احمد", "tags": ["أحمد", "احمد"] },
+    { "name": "nothing but separators", "text": " ,، ;# ## ", "tags": [] },
+    { "name": "already on the item", "text": "FIQH, salah", "existing": ["fiqh"], "tags": ["salah"] },
+    { "name": "exactly 50 characters", "text": "aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeee", "tags": ["aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeee"] },
+    {
+      "name": "a 60-character tag stays in the box, the others are added",
+      "text": "fiqh, aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffff, salah",
+      "tags": ["fiqh", "salah"],
+      "tooLong": ["aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffff"]
+    },
+    {
+      "name": "beyond 30 tags stay in the box",
+      "text": "t29, t30, t31, t32, t1",
+      "existing": ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t12", "t13", "t14", "t15", "t16", "t17", "t18", "t19", "t20", "t21", "t22", "t23", "t24", "t25", "t26", "t27", "t28"],
+      "tags": ["t29", "t30"],
+      "overLimit": ["t31", "t32"]
+    }
+  ],
+  "clean": [
+    { "name": "a sent list follows the same rules", "input": ["  fiqh ", "#salah", "Fiqh", "", "a, b"], "tags": ["fiqh", "salah", "a", "b"] },
+    { "name": "a sent string follows the same rules", "input": " fiqh ,Friday   sermon,#صلاة_الفجر", "tags": ["fiqh", "Friday sermon", "صلاة الفجر"] },
+    {
+      "name": "an over-long tag from an older app is shortened at the last whole word",
+      "input": ["The fiqh of prayer for travellers and those who are sick"],
+      "tags": ["The fiqh of prayer for travellers and those who"]
+    },
+    {
+      "name": "one over-long word is cut",
+      "input": ["aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffff"],
+      "tags": ["aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeee"]
+    }
+  ]
+}

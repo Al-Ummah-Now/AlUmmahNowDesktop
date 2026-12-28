@@ -49,6 +49,7 @@ public sealed partial class UploadDefaultsViewModel : ObservableObject
         _api = api;
         TagField = new TagFieldViewModel(null, () => _shell.ActiveChannel?.Id);
         TagField.Edited += (_, _) => EditorErrorKey = null;
+        _shell.ChannelChanged += (_, _) => TagField.ChannelChanged();
         _shell.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(StudioShellViewModel.Features)) OnPropertyChanged(nameof(IsAvailable));
@@ -60,6 +61,7 @@ public sealed partial class UploadDefaultsViewModel : ObservableObject
                 DefaultId = null;
                 Loaded = false;
                 Editing = null;
+                TagField.ChannelChanged();
             }
         };
     }

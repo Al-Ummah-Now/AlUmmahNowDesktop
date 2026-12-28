@@ -360,7 +360,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
         {
             if (after > TimeSpan.Zero) await _delay(after, cancel);
             var found = await api.TagSuggestionsAsync(channel, query, AskedFor, cancel);
-            if (cancel.IsCancellationRequested) return;
+            if (cancel.IsCancellationRequested || _channelId() != channel) return;
             _found[TagRules.Key(query)] = found;
             Raise();
         }
@@ -394,7 +394,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
             for (var polls = 0; ; polls++)
             {
                 var answer = await api.VideoTagsAsync(channel, video, tags, cancel);
-                if (cancel.IsCancellationRequested) return;
+                if (cancel.IsCancellationRequested || _channelId() != channel) return;
                 _ofVideo = answer.Suggestions;
                 if (!answer.IsPending || polls >= VideoMaxPolls) break;
                 Raise();
@@ -436,6 +436,6 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
 
     private static bool IsQuiet(Exception ex) => ex is StudioApiException or RateLimitedException or AuthRequiredException or OperationCanceledException;
 
-    /// <summary>A server without this: it is not asked again.</summary>
-    private static bool IsMissing(Exception ex) => ex is StudioApiException { Status: 404 or 405 };
+    /// <summary>A server without this, or a channel this person may not edit: it is not asked again for this channel.</summary>
+    private static bool IsMissing(Exception ex) => ex is StudioApiException { Status: 403 or 404 or 405 };
 }

@@ -276,6 +276,36 @@ public class TagFieldTests
         Assert.Empty(field.Suggestions);
     }
 
+    [Fact]
+    public void AChannelThisPersonMayNotEditIsAskedOnceAndAnotherOneAgain()
+    {
+        var api = new FakeTags { Fails = new StudioApiException("forbidden", 403) };
+        var field = Field(api);
+        field.Show();
+        field.Type("a,");
+        Assert.Single(api.Queries);
+        api.Fails = null;
+        field.ChannelChanged();
+        Assert.Equal(2, api.Queries.Count);
+        Assert.NotEmpty(field.Suggestions);
+    }
+
+    [Fact]
+    public void AnAnswerForTheChannelBeforeIsNotShown()
+    {
+        var channel = "c1";
+        var pauses = new Pauses();
+        var api = new FakeTags();
+        var field = new TagFieldViewModel(api, () => channel, pauses.Wait);
+        api.Found["a"] = new[] { "aqidah" };
+        field.Show();
+        field.Type("a");
+        // Changed under the field, before anyone told it
+        channel = "c2";
+        pauses.End(TagFieldViewModel.SearchAfter);
+        Assert.DoesNotContain("aqidah", field.Suggestions.Select(t => t.Tag));
+    }
+
     // From this video
 
     [Fact]

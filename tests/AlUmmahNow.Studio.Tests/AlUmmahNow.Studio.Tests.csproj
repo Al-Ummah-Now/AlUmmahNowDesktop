@@ -7,6 +7,7 @@
   <ItemGroup>
     <Compile Include="..\Shared\TestLogSink.cs" Link="Shared\TestLogSink.cs" />
     <!-- The web theme library's derivations (tools/accent-golden.mjs), for ThemeEngineTests. -->
+    <EmbeddedResource Include="Fixtures\tag-rules.json" LogicalName="tests/tag-rules.json" />
     <EmbeddedResource Include="Fixtures\accent-golden.json" LogicalName="tests/accent-golden.json" />
   </ItemGroup>
   <ItemGroup>
