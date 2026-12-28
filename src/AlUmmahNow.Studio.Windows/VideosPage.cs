@@ -909,7 +909,7 @@ internal sealed class VideosPage
                     text.Children.Add(Ui.Clamp(new TextBlock { Text = match.Video.TitleFor(_l.Language) }));
                     text.Children.Add(new TextBlock
                     {
-                        Text = _l.Format("studio.videos.reupload.file", Localizer.Isolate(Path.GetFileName(match.FilePath)),
+                        Text = _l.Format("studio.videos.reupload.file", Localizer.IsolateFileName(Path.GetFileName(match.FilePath)),
                             _l.Format("unit.mb", ReuploadReview.Megabytes(match.FileSize)), _l[ReuploadReview.ReasonKey(match.Reason)]),
                         TextWrapping = TextWrapping.Wrap,
                     }.Dim(0.8));
@@ -936,7 +936,7 @@ internal sealed class VideosPage
             boxes.Clear();
             body.Children.Add(new TextBlock
             {
-                Text = _l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.IsolateLtr(folder)),
+                Text = _l.Format("studio.videos.reupload.summary", review.FoundCount, review.Result.VideoCount, Localizer.IsolatePath(folder)),
                 TextWrapping = TextWrapping.Wrap,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             });

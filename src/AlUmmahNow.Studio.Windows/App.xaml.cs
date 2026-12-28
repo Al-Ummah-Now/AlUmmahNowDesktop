@@ -767,6 +767,7 @@ public sealed partial class App : Application
                 "channel-create" => brand.CreateShown,
                 "channel-leave" => shell.ActiveChannel?.Role != ChannelRole.Owner,
                 "nochannel" => shell.State == ShellState.NoChannel,
+                "brand-save-failed" => institutionVm.DownloadMessage is { Message.IsError: true },
                 _ => institutionVm.State is { CanEdit: true },
             },
             StudioPages.Customization => scene.Length == 0 ? profileVm.Load == ProfileLoad.Ready && profileVm.Draft != null : profileScene == true,
@@ -775,6 +776,7 @@ public sealed partial class App : Application
             StudioPages.Timeline => scene switch
             {
                 "editor" => editorVm.Clips.Count >= 3,
+                "editor-save-failed" => editorVm.Clips.Count >= 3 && editorVm.FileMessage is { IsError: true },
                 // Titles: both titles placed, in the brand kit's look with its logo, and (export) drawn into the video.
                 "editor-titles" => editorVm.Clips.Count >= 3 && editorVm.Titles.Count == EditorScenes.Titles.Count && editorVm.BrandLogo != null
                     && editorVm.TitlesOnScreen.Count == 1 && (automation != "export" || titleInExport == true),
@@ -955,6 +957,7 @@ public sealed partial class App : Application
                 // The site, its pages and (Domains) its own domains are read first
                 _ when AlUmmahNow.Studio.Demo.SiteScenes.Is(act) => !siteVm.IsLoading && siteVm.HasSite && siteVm.PagesLoaded && (act != "site-domains" || siteVm.Domains != null) && site.Root.IsLoaded,
                 "brand-team" or "emptychannel" or "live-team" => shell.Channels.Count >= 2,
+                "brand-save-failed" => institutionVm.Library is { Assets.Count: > 0 } && brand.Root.IsLoaded,
                 "channel-leave" => shell.Channels.Count >= 2 && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
                 "channel-create" => institutionVm.State != null && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
@@ -997,7 +1000,7 @@ public sealed partial class App : Application
                 }
                 // The demo's second channel has no videos: the Videos empty state.
                 else if (act == "emptychannel") shell.SelectChannel(shell.Channels.ElementAtOrDefault(1));
-                else if (act is "editor" or "editor-titles") await RunEditorSceneAsync();
+                else if (act is "editor" or "editor-titles" or "editor-save-failed") await RunEditorSceneAsync();
                 else if (ServerProjectScenes.Is(act)) await ServerProjectScenes.RunAsync(serverProjectVm, act);
                 else if (act.StartsWith("captions", StringComparison.Ordinal)) captions.RunScene(act);
                 else if (act.StartsWith("comments-", StringComparison.Ordinal)) await comments.RunSceneAsync(act);
@@ -1033,6 +1036,8 @@ public sealed partial class App : Application
                 else if (act == "reports-save-failed") reports.RunSaveFailedScene();
                 else if (act == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
                 else if (act == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
+                // A place that has no path on this computer
+                else if (act == "brand-save-failed") await institutionVm.DownloadAssetAsync(institutionVm.Library!.Assets[0], () => throw new IOException("not a place with a path"));
                 else if (act == "channel-create") Ui.Observe(brand.CreateAsync(), "CreateAsync");
                 else if (act == "channel-leave" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } helped)
                 {
@@ -1126,6 +1131,7 @@ public sealed partial class App : Application
             else
             {
                 await timeline.RunSceneAsync(files);
+                if (scene == "editor-save-failed") await editorVm.SaveAsync(YoutubeImportScenes.GoneFolder);
             }
 
             if (DemoHooks.ExportTo is { Length: > 0 } output && await editorVm.ExportAsync(output) is { } exported && scene == "editor-titles")

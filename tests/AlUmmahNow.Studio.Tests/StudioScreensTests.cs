@@ -834,6 +834,29 @@ public sealed class InstitutionViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task ADownloadSaysUnderItsFileHowItWent()
+    {
+        var (vm, _) = await CreateAsync();
+        var asset = vm.Library!.Assets[0];
+        await vm.DownloadAssetAsync(asset, () => Task.FromResult<string?>(null));
+        Assert.Null(vm.DownloadMessage);
+
+        // Said again when the same place refuses again
+        var told = 0;
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.DownloadMessage) && vm.DownloadMessage != null) told++; };
+        for (var i = 0; i < 2; i++) await vm.DownloadAssetAsync(asset, () => throw new IOException());
+        Assert.Equal((asset.Id, "studio.insights.noFolder", 2), (vm.DownloadMessage!.AssetId, vm.DownloadMessage.Message.Key, told));
+
+        await vm.DownloadAssetAsync(asset, () => Task.FromResult<string?>(Path.Combine(_dir, "gone", "logo.png")));
+        Assert.Equal("studio.live.obs.failedFolder", vm.DownloadMessage!.Message.Key);
+
+        var file = Path.Combine(_dir, "saved.png");
+        await vm.DownloadAssetAsync(asset, () => Task.FromResult<string?>(file));
+        Assert.Equal(("studio.assets.downloaded", false), (vm.DownloadMessage!.Message.Key, vm.DownloadMessage.Message.IsError));
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
     public async Task AddsAFileAndMapsServerRefusals()
     {
         var (vm, s) = await CreateAsync();

@@ -127,7 +127,7 @@ public sealed partial class LivePage
         _vm.CopySecretToClipboard = CopySecretText;
         _vm.ClearOwnedSecretFromClipboard = _ => ClearOwnedSecret();
         _vm.PickObsFolder = PickFolderAsync;
-        _vm.PickObsServiceSavePath = PickSaveServiceAsync;
+        _vm.PickObsServiceSavePath = name => Ui.PickSaveAsync(_window, _l["studio.live.obs.saveFileTitle"], name);
 
         Root = Gtk.ScrolledWindow.New();
         var page = Ui.Page(14);
@@ -936,23 +936,7 @@ public sealed partial class LivePage
             var dialog = Gtk.FileDialog.New();
             dialog.SetTitle(_l["studio.live.obs.pickFolder"]);
             var folder = await dialog.SelectFolderAsync(_window);
-            return folder?.GetPath();
-        }
-        catch (GLib.GException)
-        {
-            return null;
-        }
-    }
-
-    private async Task<string?> PickSaveServiceAsync(string suggested)
-    {
-        try
-        {
-            var dialog = Gtk.FileDialog.New();
-            dialog.SetTitle(_l["studio.live.obs.saveFileTitle"]);
-            dialog.SetInitialName(suggested);
-            var file = await dialog.SaveAsync(_window);
-            return file?.GetPath();
+            return folder is null ? null : folder.GetPath() ?? throw new IOException("not a place with a path");
         }
         catch (GLib.GException)
         {

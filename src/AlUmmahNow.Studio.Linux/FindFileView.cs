@@ -128,7 +128,7 @@ internal sealed class FindFileView
     {
         _rendering = true;
         var folder = _search.Folder;
-        _folder.SetText(folder == null ? _l["studio.videos.find.noFolder"] : _l.Format("studio.videos.find.folder", Localizer.IsolateLtr(folder)));
+        _folder.SetText(folder == null ? _l["studio.videos.find.noFolder"] : _l.Format("studio.videos.find.folder", Localizer.IsolatePath(folder)));
         _folder.SetTooltipText(folder);
         _changeFolder.SetLabel(folder == null ? _l["studio.videos.find.chooseFolder"] : _l["studio.videos.find.changeFolder"]);
         while (_list.GetRowAtIndex(0) is { } old) _list.Remove(old);
@@ -172,7 +172,7 @@ internal sealed class FindFileView
     {
         var parts = new List<string> { _l.Format("unit.mb", ReuploadReview.Megabytes(hit.Size)) };
         if (hit.Reason is { } reason) parts.Add(_l[ReuploadReview.ReasonKey(reason)]);
-        if (hit.Folder.Length > 0) parts.Add(_l.Format("studio.videos.find.inFolder", Localizer.IsolateFileName(hit.Folder)));
+        if (hit.Folder.Length > 0) parts.Add(_l.Format("studio.videos.find.inFolder", Localizer.IsolatePath(hit.Folder)));
         return _l.Join(parts);
     }
 }

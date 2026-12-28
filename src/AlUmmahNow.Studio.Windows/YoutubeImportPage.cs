@@ -546,11 +546,11 @@ internal sealed class YoutubeImportPage
         files.Children.Add(LanternGlass.Card(choose));
 
         var takeout = _vm.Takeout;
-        var status = _vm.Reading is { } reading ? _l.Format("studio.youtube.files.reading", Localizer.Isolate(reading))
+        var status = _vm.Reading is { } reading ? _l.Format("studio.youtube.files.reading", Localizer.IsolateFileName(reading))
             : takeout.Picked.Count > 0 ? _l.Format("studio.youtube.files.found", takeout.Files.Count, takeout.Picked.Count) : null;
         if (status != null) files.Children.Add(Muted(status));
         foreach (var problem in takeout.Problems)
-            files.Children.Add(Bar(InfoBarSeverity.Warning, _l.Format(problem.Code == "encrypted" ? "studio.youtube.files.encrypted" : "studio.youtube.files.unreadable", Localizer.Isolate(problem.FileName))));
+            files.Children.Add(Bar(InfoBarSeverity.Warning, _l.InLineOrder(_l.Format(problem.Code == "encrypted" ? "studio.youtube.files.encrypted" : "studio.youtube.files.unreadable", Localizer.IsolateFileName(problem.FileName)))));
 
         if (takeout.Picked.Count > 0)
         {
@@ -560,13 +560,13 @@ internal sealed class YoutubeImportPage
                 var row = Split(Auto, Fill, Auto);
                 row.Children.Add(At(new FontIcon { Glyph = takeout.IsZip(name) ? "" : "", FontSize = 18 }, 0));
                 var text = Column(2);
-                text.Children.Add(new TextBlock { Text = Localizer.Isolate(name), TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock { Text = Localizer.IsolateFileName(name), TextTrimming = TextTrimming.CharacterEllipsis });
                 if (takeout.IsZip(name)) text.Children.Add(Muted(_l.Format("studio.youtube.files.inZip", takeout.InZip(name))));
                 row.Children.Add(At(text, 1));
                 var picked = name;
                 var remove = new Button { Content = new FontIcon { Glyph = "", FontSize = 12 }, Background = LanternGlass.Brush(Microsoft.UI.Colors.Transparent, HighContrastRole.Window), BorderThickness = new Thickness(0) };
-                AutomationProperties.SetName(remove, _l.Format("studio.youtube.files.remove", name));
-                ToolTipService.SetToolTip(remove, _l.Format("studio.youtube.files.remove", name));
+                AutomationProperties.SetName(remove, _l.Format("studio.youtube.files.remove", Localizer.IsolateFileName(name)));
+                ToolTipService.SetToolTip(remove, _l.Format("studio.youtube.files.remove", Localizer.IsolateFileName(name)));
                 remove.Click += (_, _) => _vm.RemoveFile(picked);
                 row.Children.Add(At(remove, 2));
                 list.Children.Add(row);
@@ -638,7 +638,7 @@ internal sealed class YoutubeImportPage
         var options = _vm.FilesFor(item.Id);
         var pick = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 560 };
         pick.Items.Add(_l["studio.youtube.review.noFileOption"]);
-        foreach (var f in options) pick.Items.Add(Localizer.Isolate(f.FileName));
+        foreach (var f in options) pick.Items.Add(Localizer.IsolateFileName(f.FileName));
         var chosen = _vm.ChosenFile(item.Id);
         pick.SelectedIndex = chosen == null ? 0 : Math.Max(0, options.ToList().FindIndex(f => f.Key == chosen.Key) + 1);
         AutomationProperties.SetName(pick, _l.Format("studio.youtube.review.chooseFile", item.Title));
@@ -654,7 +654,7 @@ internal sealed class YoutubeImportPage
         {
             text.Children.Add(new TextBlock
             {
-                Text = chosen.ZipName.Length > 0 ? _l.Format("studio.youtube.review.fileMeta", Localizer.Isolate(_l.Bytes(chosen.Size)), Localizer.Isolate(chosen.ZipName)) : _l.Bytes(chosen.Size),
+                Text = chosen.ZipName.Length > 0 ? _l.Format("studio.youtube.review.fileMeta", Localizer.Isolate(_l.Bytes(chosen.Size)), Localizer.IsolateFileName(chosen.ZipName)) : _l.Bytes(chosen.Size),
                 FontSize = 12,
                 Foreground = LanternGlass.Res("StudioMutedBrush"),
                 TextTrimming = TextTrimming.CharacterEllipsis,

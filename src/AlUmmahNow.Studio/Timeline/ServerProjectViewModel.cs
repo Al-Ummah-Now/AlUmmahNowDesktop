@@ -11,7 +11,8 @@ namespace AlUmmahNow.Studio.Timeline;
 /// <summary>A status or error line in the server Studio project bar: an i18n key, whether it is an error, and format args.</summary>
 public sealed record ServerProjectNotice(string Key, bool IsError, params object[] Args)
 {
-    public string Text(Localizer l) => Args.Length == 0 ? l[Key] : l.Format(Key, Args);
+    /// <summary>The words in the app's language; an argument is a file's name.</summary>
+    public string Text(Localizer l) => Args.Length == 0 ? l[Key] : l.Format(Key, Args.Select(a => a is string name ? Localizer.IsolateFileName(name) : a).ToArray());
 }
 
 /// <summary>
@@ -538,6 +539,14 @@ public sealed partial class ServerProjectViewModel : ObservableObject, IDisposab
 
     /// <summary>Retries a failed server export.</summary>
     public Task<bool> RetryExportAsync() => StartExportAsync();
+
+    /// <param name="pick">Asks where; null when the person closed the question.</param>
+    public async Task DownloadExportAsync(Func<Task<string?>> pick)
+    {
+        var gen = _generation;
+        if (await FileSave.PickAsync(pick, m => { if (gen == _generation) Notice = new ServerProjectNotice(m.Key, true); }) is { } path && gen == _generation)
+            await DownloadExportAsync(path);
+    }
 
     /// <summary>Downloads the completed server MP4 export to <paramref name="destinationPath"/> atomically.</summary>
     public async Task<bool> DownloadExportAsync(string destinationPath, CancellationToken cancellationToken = default)

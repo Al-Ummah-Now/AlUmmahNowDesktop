@@ -642,6 +642,7 @@ app.OnActivate += (_, _) =>
             "channel-create" => brand.CreateShown,
             "channel-leave" => shell.ActiveChannel?.Role != ChannelRole.Owner,
             "nochannel" => shell.State == ShellState.NoChannel,
+            "brand-save-failed" => institutionVm.DownloadMessage is { Message.IsError: true },
             _ => institutionVm.State is { CanEdit: true },
         },
         StudioPages.Customization => scene.Length == 0 ? profileVm.Load == ProfileLoad.Ready && profileVm.Draft != null : profileScene == true,
@@ -649,6 +650,7 @@ app.OnActivate += (_, _) =>
         StudioPages.Timeline => scene switch
         {
             "editor" => editorVm.Clips.Count >= 3,
+            "editor-save-failed" => editorVm.Clips.Count >= 3 && editorVm.FileMessage is { IsError: true },
             // Titles: both titles placed, in the brand kit's look with its logo, and (export) drawn into the video.
             "editor-titles" => editorVm.Clips.Count >= 3 && editorVm.Titles.Count == EditorScenes.Titles.Count && editorVm.BrandLogo != null
                 && editorVm.TitlesOnScreen.Count == 1 && (automation != "export" || titleInExport == true),
@@ -784,6 +786,7 @@ app.OnActivate += (_, _) =>
             else if (scene == "reports-video" && insightsVm.VideoStats.FirstOrDefault() is { } top) insightsVm.VideoId = top.VideoId;
             else if (tabName == StudioPages.Customization) _ = RunProfileSceneAsync();
             else if (scene == "brand-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } managed) institutionVm.Switch(managed);
+            else if (scene == "brand-save-failed") _ = RunBrandSaveSceneAsync();
             else if (scene == "channel-create") _ = brand.CreateAsync();
             else if (scene == "channel-leave" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner) is { } helped)
             {
@@ -821,7 +824,7 @@ app.OnActivate += (_, _) =>
                     if (SiteScenes.Section(scene) is { } section) site.ScrollTo(section);
                 }
             }
-            else if (scene is "editor" or "editor-titles") _ = RunEditorSceneAsync();
+            else if (scene is "editor" or "editor-titles" or "editor-save-failed") _ = RunEditorSceneAsync();
             else if (ServerProjectScenes.Is(scene)) _ = ServerProjectScenes.RunAsync(serverProjectVm, scene);
             else if (YoutubeImportScenes.Is(scene)) _ = RunYoutubeSceneAsync();
             else if (scene is not ("dashboard-welcome" or "dashboard-invite")) videos.RunScene(scene);
@@ -844,6 +847,13 @@ app.OnActivate += (_, _) =>
         if (SettingsScenes.Section(scene) is { } section) general.ScrollTo(section);
     }
 
+    // CI: a shared file for a place that has no path on this computer, as a phone or a server in the file dialog.
+    async Task RunBrandSaveSceneAsync()
+    {
+        for (var i = 0; i < 100 && institutionVm.Library is not { Assets.Count: > 0 }; i++) await Task.Delay(100);
+        await institutionVm.DownloadAssetAsync(institutionVm.Library!.Assets[0], () => throw new IOException("not a place with a path"));
+    }
+
     // CI: the editor scene, then (AUN_EXPORT_TO) a real export of the cut timeline through GES. With titles, the
     // exported picture is checked where the lower third's box should be.
     async Task RunEditorSceneAsync()
@@ -858,6 +868,7 @@ app.OnActivate += (_, _) =>
         else
         {
             await timeline.RunSceneAsync(files);
+            if (scene == "editor-save-failed") await editorVm.SaveAsync(YoutubeImportScenes.GoneFolder);
         }
 
         if (DemoHooks.ExportTo is { Length: > 0 } output && await editorVm.ExportAsync(output) is { } exported && scene == "editor-titles")

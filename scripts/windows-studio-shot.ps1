@@ -73,7 +73,7 @@ foreach ($stale in @(Get-Process -Name $processName -ErrorAction SilentlyContinu
   }
 }
 
-$maxReadySeconds = if ($Scene -in "diagnostics", "highcontrastswitch", "editor", "editor-titles", "preencode") { 15 } else { 10 }
+$maxReadySeconds = if ($Scene -in "diagnostics", "highcontrastswitch", "editor", "editor-titles", "editor-save-failed", "preencode") { 15 } else { 10 }
 $resultFile = Join-Path $Out "$Name.txt"
 $end = "$resultFile.end"
 # Studio writes each step of its end here, so an exit that is late says where it was

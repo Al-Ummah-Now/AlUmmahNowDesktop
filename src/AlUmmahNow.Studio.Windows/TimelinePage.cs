@@ -66,6 +66,7 @@ internal sealed class TimelinePage
     private readonly TextBlock _empty;
     private readonly TextBlock _position;
     private readonly InfoBar _error = Ui.Bar(InfoBarSeverity.Error);
+    private readonly LiveLine _fileSaid;
     private readonly StackPanel _exportRow = Ui.Row();
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Width = 360, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _progressText = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -120,6 +121,7 @@ internal sealed class TimelinePage
         _pickVideos = pickVideos;
         _pickProject = pickProject;
         _pickSave = pickSave;
+        _fileSaid = new(() => Root?.IsLoaded == true) { Text = { HorizontalAlignment = HorizontalAlignment.Right } };
 
         var project = new Grid { ColumnSpacing = 8 };
         project.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -292,6 +294,7 @@ internal sealed class TimelinePage
         _position.Foreground = LanternGlass.Res("StudioLinkBrush");
         var body = new StackPanel { Spacing = 12 };
         body.Children.Add(project);
+        body.Children.Add(_fileSaid.Text);
         body.Children.Add(tools);
         body.Children.Add(cutRow);
         if (_server != null)
@@ -550,12 +553,13 @@ internal sealed class TimelinePage
             _position.Text = _l.Join(
                 _l.Format("studio.editor.playhead", Localizer.IsolateLtr(Time(_vm.PlayheadMs))),
                 _l.Format("studio.editor.length", Localizer.IsolateLtr(Time(_vm.Timeline.DurationMs))));
-            Ui.Show(_error, _vm.ErrorKey is { } key ? (_vm.ErrorDetail is { } d ? _l.Format(key, Localizer.Isolate(d)) : _l[key]) : null);
+            Ui.Show(_error, _vm.ErrorText(_l));
+            _fileSaid.Show(_vm.FileMessage?.Text(_l), _vm.FileMessage?.IsError == true, _vm.FileMessage);
             _exportRow.Visibility = _vm.IsExporting ? Visibility.Visible : Visibility.Collapsed;
             _progress.Value = _vm.ExportProgress;
             _progressText.Text = _l.Format("studio.editor.exporting", _l.Number((long)Math.Round(_vm.ExportProgress * 100)));
             _doneRow.Visibility = _vm.ExportedPath != null && !_vm.IsExporting ? Visibility.Visible : Visibility.Collapsed;
-            if (_vm.ExportedPath is { } exported) _done.Text = _l.Format("studio.editor.exported", Localizer.Isolate(Path.GetFileName(exported)));
+            if (_vm.ExportedPath is { } exported) _done.Text = _l.Format("studio.editor.exported", Localizer.IsolateFileName(Path.GetFileName(exported)));
 
             _clips.Items.Clear();
             foreach (var c in clips)
@@ -755,10 +759,7 @@ internal sealed class TimelinePage
     private async Task DownloadServerExportAsync()
     {
         if (_server?.ActiveVideo is not { } video || !_server.CanDownloadExport) return;
-        if (await _pickSave(StudioProjectsRules.SuggestedDownloadName(video.Id), "MP4", ".mp4") is { } path)
-        {
-            await _server.DownloadExportAsync(path);
-        }
+        await _server.DownloadExportAsync(() => _pickSave(StudioProjectsRules.SuggestedDownloadName(video.Id), "MP4", ".mp4"));
     }
 
     /// <summary>The titles at the playhead, drawn by the export's painter onto a transparent picture over the frame.</summary>
@@ -1092,15 +1093,10 @@ internal sealed class TimelinePage
         if (await _pickProject() is { } path) await _vm.OpenAsync(path);
     }
 
-    private async Task SaveAsync()
-    {
-        if (await _pickSave(_l["studio.editor.projectFile"], _l["studio.editor.projectFile"], EditorTime.ProjectExtension) is { } path) await _vm.SaveAsync(path);
-    }
+    private Task SaveAsync() =>
+        _vm.SaveAsync(() => _pickSave(_l["studio.editor.projectFile"], _l["studio.editor.projectFile"], EditorTime.ProjectExtension));
 
-    private async Task ExportAsync()
-    {
-        if (await _pickSave(_l["studio.editor.exportName"], "MP4", ".mp4") is { } path) await _vm.ExportAsync(path);
-    }
+    private Task ExportAsync() => _vm.ExportAsync(() => _pickSave(_l["studio.editor.exportName"], "MP4", ".mp4"));
 
     private void QueueUpload()
     {

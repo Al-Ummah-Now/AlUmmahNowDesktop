@@ -198,6 +198,25 @@ public sealed class EditorViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task APlaceThatRefusesIsSaidBesideSaveAndExport()
+    {
+        var vm = await WithTwoVideos();
+        await vm.SaveAsync(() => Task.FromResult<string?>(null));
+        Assert.Null(vm.FileMessage);
+        await vm.SaveAsync(() => throw new IOException());
+        Assert.Equal("studio.insights.noFolder", vm.FileMessage?.Key);
+        await vm.SaveAsync(() => Task.FromResult<string?>(Path.Combine(_dir, "gone", "edit" + EditorTime.ProjectExtension)));
+        Assert.Equal("studio.live.obs.failedFolder", vm.FileMessage?.Key);
+        Assert.True(vm.IsDirty);
+        await vm.SaveAsync(() => Task.FromResult<string?>(Path.Combine(_dir, "edit" + EditorTime.ProjectExtension)));
+        Assert.Null(vm.FileMessage);
+        await vm.ExportAsync(() => throw new IOException());
+        Assert.Equal("studio.insights.noFolder", vm.FileMessage?.Key);
+        await vm.ExportAsync(() => Task.FromResult<string?>(Path.Combine(_dir, "out.mp4")));
+        Assert.Null(vm.FileMessage);
+    }
+
+    [Fact]
     public async Task ABrokenProjectFileIsReported()
     {
         var file = Path.Combine(_dir, "broken" + EditorTime.ProjectExtension);

@@ -573,6 +573,22 @@ namespace AlUmmahNow.App.I18n
         public static string IsolateLtr(string text) => "\u2066" + text + "\u2069";
 
         /// <summary>
+        /// A folder or file with its path, always left to right, also where Windows ignores the isolate. A folder named in
+        /// Arabic keeps its place in the path: without the mark two of them in a row stood in each other's place.
+        /// </summary>
+        public static string IsolatePath(string path)
+        {
+            var shown = new StringBuilder(path.Length + 4);
+            for (var i = 0; i < path.Length; i++)
+            {
+                shown.Append(path[i]);
+                if (path[i] is '/' or '\\' && StartsRtl(path.Substring(i + 1, Math.Min(1, path.Length - i - 1))) == true) shown.Append('\u200E');
+            }
+
+            return IsolateLtr("\u202A" + shown + "\u202C");
+        }
+
+        /// <summary>
         /// "@name", whole in either language. Windows' text has no isolates: without a left-to-right mark before it, the "@"
         /// stood after the name in an Arabic line.
         /// </summary>
