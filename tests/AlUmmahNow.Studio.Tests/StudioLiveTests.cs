@@ -397,6 +397,7 @@ public sealed partial class StudioLiveTests : IDisposable
         {
             Assert.Equal(2, encoder.RootElement.GetProperty("keyint_sec").GetInt32());
             Assert.Equal(4500, encoder.RootElement.GetProperty("bitrate").GetInt32());
+            Assert.Equal("scenecut=0", encoder.RootElement.GetProperty("x264opts").GetString());
         }
 
         var hls = new StudioLiveIngest

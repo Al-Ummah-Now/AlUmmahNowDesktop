@@ -142,14 +142,16 @@ public static class ObsProfileExport
 
     /// <summary>
     /// OBS's <c>streamEncoder.json</c> for RTMP/SRT. A key frame every two seconds: OBS's own choice leaves about eight
-    /// between them, and viewers get the stream that much later.
+    /// between them, and viewers get the stream that much later. Without scenecut=0 the encoder adds one wherever the picture
+    /// changes at once, and the next come at other times than every two seconds.
     /// </summary>
     public static string StreamEncoderJson() => """
         {
           "rate_control": "CBR",
           "bitrate": 4500,
           "keyint_sec": 2,
-          "preset": "veryfast"
+          "preset": "veryfast",
+          "x264opts": "scenecut=0"
         }
 
         """.ReplaceLineEndings("\n");
