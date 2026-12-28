@@ -36,6 +36,10 @@ class Without:
         return getattr(self.output, name)
 
 
+class Stopped(Exception):
+    """OBS ended the recording without being asked."""
+
+
 def check(step, ok, values):
     print(f"{'PASS' if ok else 'FAIL'} {step}: {values}", flush=True)
     if not ok:
@@ -124,11 +128,30 @@ class Obs:
         self.ws.set_current_profile(profile)
         until(lambda: self.ws.get_profile_list().current_profile_name == profile, 15)
         sleep(2)
+        # Runners have no graphics card: drawing a 1080p canvas took four busy cores 22 to 96 ms a frame, 33 being all there is, and
+        # up to half of the frames came late. At 720p it takes 6 to 15 ms. The picture that is sent keeps the profile's size
+        self.sizes = self.ws.get_video_settings()
+        self.ws.set_video_settings(self.sizes.fps_numerator, self.sizes.fps_denominator, 1280, 720, 1280, 720)
+        sleep(1)
         scene = self.ws.get_scene_list().current_program_scene_name
         self.ws.create_input(scene, f"clip for {profile}", "ffmpeg_source", {"local_file": str(video), "looping": True, "is_local_file": True}, True)
         sleep(3)
 
     recording = property(lambda self: self.ws.get_record_status().output_active)
+
+    def goes_on(self):
+        """OBS is still recording; else why it says it stopped."""
+        if self.recording:
+            return True
+        log = max((DATA / "logs").glob("*.txt"), key=lambda file: file.stat().st_mtime).read_text(encoding="utf-8", errors="replace")
+        said = re.findall(r"^[\d:.]+: (.*(?:error|fail).*)$", log.rpartition("==== Recording Start")[2], re.I | re.M)
+        reason = said[0] if said else "OBS's log gives no reason"
+        number = re.search(r"Error number -(\d+)", reason)
+        raise Stopped(reason + {"107": " (connection refused)", "108": " (connection reset)", "138": " (connection timed out)"}.get(number and number[1], ""))
+
+    def stop(self):
+        self.goes_on()
+        self.ws.stop_record()
 
     def close(self, secret):
         self.app.terminate()
@@ -140,29 +163,40 @@ class Obs:
 
 def local():
     edge = Edge()
-    edge.lose = {"master.m3u8", "720/init.mp4"}  # The files ffmpeg sends only once unless told otherwise
+    edge.lose = {"master.m3u8"}  # ffmpeg sends it only once unless told otherwise
     ingest = {"url": edge.url, "streamKey": KEY, "ffmpegExample": example(f"{edge.url}/{KEY}")}
     profile, _ = take(ingest, "local")
     obs = Obs(profile, clip(20))
     try:
+        size = obs.sizes
+        check("OBS takes the profile's sizes", (size.base_width, size.base_height, size.output_width, size.output_height, size.fps_numerator / size.fps_denominator) == (1920, 1080, 1280, 720, 30),
+              f"canvas {size.base_width}x{size.base_height}, sent {size.output_width}x{size.output_height}")
         obs.ws.start_record()  # What "Start Recording" does
-        until(lambda: {"master.m3u8", "720/init.mp4"} <= edge.files.keys() and sum("seg_" in name for name in edge.files) >= 4, 30)
+        until(lambda: "master.m3u8" in edge.files and sum("seg_" in name for name in edge.files) >= 4, 30)
         refused = [seen for seen in edge.seen if not isinstance(seen[3], int) and "lost" not in seen[3]]
-        check("the server takes every file, and gets a lost one again", not refused and not edge.lose and {"master.m3u8", "720/init.mp4"} <= edge.files.keys(), edge.summary())
+        check("the server takes every file, and gets a lost one again", not refused and not edge.lose and "master.m3u8" in edge.files, edge.summary())
         streams, plays = looks(edge.play)
         check("it plays", plays and any("width=1280|height=720" in s for s in streams), streams)
-        for fault in ("drop", 503, "refused"):
+        # ffmpeg waits 5 s for a connection. After a piece it sends up to three lists or files: 16 s has room for each to fail
+        for fault, seconds in (("drop", 10), (503, 10), ("refused", 10), ("cut", 16)):
             if fault == "refused":
                 edge.close()
+            elif fault == "cut":
+                edge.cut = True
+                if not until(lambda: not edge.cut, 15, .1):
+                    obs.goes_on()
+                    raise RuntimeError("OBS sent no piece in 15 s")
             else:
                 edge.fault = fault
-            sleep(10)
-            if fault == "refused":
+            sleep(seconds)
+            if fault in ("refused", "cut"):
                 edge.open()
             edge.fault, back = None, len(edge.seen)
             taken = until(lambda: any(s[3] == 201 and "seg_" in s[2] for s in edge.seen[back:]) and any(s[3] == 201 and s[2].endswith(".m3u8") for s in edge.seen[back:]), 20)
-            check(f"after 10 s of {fault}", taken and obs.recording and looks(edge.play)[1], f"recording {obs.recording}, sending again {bool(taken)}")
-        obs.ws.stop_record()
+            obs.goes_on()
+            step = "after the network went just behind a piece" if fault == "cut" else f"after {seconds} s of {fault}"
+            check(step, taken and looks(edge.play)[1], f"recording, sending again {bool(taken)}")
+        obs.stop()
         ended = until(lambda: b"#EXT-X-ENDLIST" in edge.files.get("720/index.m3u8", b""), 20)
         numbers = sorted(int(re.search(r"seg_(\d+)", name)[1]) for name in edge.files if "seg_" in name)
         check("Stop Recording ends it", ended, f"{len(numbers)} pieces, first {numbers[0]}, last {numbers[-1]}")
@@ -212,7 +246,7 @@ def try_pieces(address):
         return pieces(address)
     except Exception as error:
         sizes = []
-        for name in ("720/index.m3u8", "720/init.mp4"):
+        for name in ("master.m3u8", "720/index.m3u8"):
             try:
                 with urllib.request.urlopen(urllib.request.Request(urllib.parse.urljoin(address, name), headers={"User-Agent": "studio-trial"}), timeout=20) as answer:
                     sizes.append(f"{name} {answer.status}")
@@ -261,9 +295,11 @@ def on_qa():
         sp.run([*rule, "add", "rule", "name=OBS trial", "dir=out", "action=block", f"program={OBS}"], check=True, stdout=sp.DEVNULL)
         sleep(15)
         sp.run([*rule, "delete", "rule", "name=OBS trial"], check=True, stdout=sp.DEVNULL)
+        obs.goes_on()
         last = try_pieces(address)
         resumed = until(lambda: (now := try_pieces(address)) and last and now[0][-1] > last[0][-1] + 2, 60, 2)
-        check("after 15 s without network", resumed and obs.recording, f"OBS still sends: {obs.recording}, new pieces for viewers: {bool(resumed)}")
+        obs.goes_on()
+        check("after 15 s without network", resumed, f"OBS still sends, new pieces for viewers: {bool(resumed)}")
         sleep(10)
         status, _ = qa.call("POST", f"/api/live-streams/{stream}/end", {})
         if obs.recording:
@@ -303,6 +339,9 @@ def shells():
             print(said.read()[-2500:].replace(KEY, "KEY"))
 
 
-{"local": local, "rtmp": rtmp, "qa": on_qa, "shells": shells}[sys.argv[1]]()
+try:
+    {"local": local, "rtmp": rtmp, "qa": on_qa, "shells": shells}[sys.argv[1]]()
+except Stopped as stopped:
+    check("OBS goes on", False, f"OBS stopped the recording by itself: {stopped}")
 if failures:
     sys.exit("Failed: " + ", ".join(failures))

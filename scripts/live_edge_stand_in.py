@@ -1,7 +1,8 @@
 """A stand-in for the live server (AlUmmahNow apps/api-videos/src/lib/live/edge.ts) on this computer.
 
 It takes and refuses the same names, playlists and sizes, keeps what it gets in memory and serves it to a player.
-Every request is kept in `seen`; `fault` makes it fail for a while, as a bad connection does.
+Every request is kept in `seen`; `fault` makes it fail for a while, as a bad connection does. `cut` closes the address
+while the next piece comes in: that piece is taken, and whatever the encoder sends after it finds nobody.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import re
@@ -37,7 +38,7 @@ def local(playlist, master):
 
 class Edge:
     def __init__(self):
-        self.seen, self.files, self.fault, self.lose = [], {}, None, set()
+        self.seen, self.files, self.fault, self.lose, self.cut = [], {}, None, set(), False
         edge = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -77,6 +78,9 @@ class Edge:
                     self.close_connection = True
                     self.connection.close()
                     return
+                if edge.cut and SEGMENT.fullmatch(self.path.split("/")[-1]):
+                    edge.close()  # Before the piece is read, so the encoder is still busy with it
+                    edge.cut = False
                 data = self.body()
                 status, words = (edge.fault, "fault") if edge.fault else edge.put(self.command, self.path, data)
                 edge.seen.append((time(), self.command, self.path.split("/", 4)[-1], status if status < 400 else f"{status} {words}"))
@@ -103,7 +107,7 @@ class Edge:
         self.server.daemon_threads = True
         self.server.handle_error = lambda *_: None  # A player or encoder that hangs up is no news
         self.port = self.server.server_port
-        Thread(target=self.server.serve_forever, daemon=True).start()
+        Thread(target=self.server.serve_forever, args=(.05,), daemon=True).start()
 
     def close(self):
         """Nobody answers at the address: every new connection is refused, as without a network."""
