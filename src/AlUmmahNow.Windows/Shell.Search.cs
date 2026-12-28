@@ -2,6 +2,7 @@ using AlUmmahNow.App.Theme;
 using AlUmmahNow.Contrast;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.App.Credits;
 using AlUmmahNow.App.Identity;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
@@ -255,7 +256,7 @@ public sealed partial class Shell
         var metadata = _search!.CardMetadata(item);
         var isVideo = item.Type is "video" or "live";
         if (isVideo)
-            body.Children.Add(CardText(heading, VideoAttribution(_search.CardSubtitle(item) ?? "", item.AvatarUrl),
+            body.Children.Add(CardText(heading, ChannelCredit.Of(item) is { } credit ? CreditLine(credit) : VideoAttribution(_search.CardSubtitle(item) ?? "", item.AvatarUrl),
                 new TextBlock { Text = metadata, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.75), body.Spacing));
         else body.Children.Add(heading);
         if (!isVideo && _search.CardSubtitle(item) is { Length: > 0 } subtitle)

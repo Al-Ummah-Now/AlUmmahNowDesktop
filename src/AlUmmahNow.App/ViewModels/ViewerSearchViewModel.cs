@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using AlUmmahNow.App.Credits;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.Services;
@@ -101,7 +102,9 @@ namespace AlUmmahNow.App.ViewModels
         public string NoMatch(string query) => _localizer.Format("viewer.search.noMatch",
             Localizer.Isolate(query.Replace('\n', ' ').Replace('\r', ' ')));
 
-        public string? CardSubtitle(ViewerSearchItem item) =>
+        public string? CardSubtitle(ViewerSearchItem item) => ChannelCredit.Of(item)?.Text(_localizer).Line ?? Channel(item);
+
+        private string? Channel(ViewerSearchItem item) =>
             item.Attribution?.For(_localizer.Language) is { Length: > 0 } localized ? localized : item.Subtitle;
 
         public string CardMetadata(ViewerSearchItem item) => item.Type == "video"

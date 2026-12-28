@@ -58,9 +58,9 @@ namespace AlUmmahNow.App.ViewModels
             }
         }
 
-        /// <summary>The channel's tabs; Live is one only while there is something in it, or while it is open.</summary>
+        /// <summary>The channel's tabs; Live is one only while there is something in it, of the channel's own or credited, or while it is open.</summary>
         public IReadOnlyList<ViewerChannelTab> Tabs =>
-            Channel?.Tabs.Where(tab => tab.Id != LiveTab || (Live != null && (!Live.IsEmpty || Section == LiveTab))).ToList()
+            Channel?.Tabs.Where(tab => tab.Id != LiveTab || tab.HasCollaborations || (Live != null && (!Live.IsEmpty || Section == LiveTab))).ToList()
             ?? (IReadOnlyList<ViewerChannelTab>)Array.Empty<ViewerChannelTab>();
 
         /// <summary>The groups of the Live tab, each with the words above it.</summary>
@@ -315,7 +315,7 @@ namespace AlUmmahNow.App.ViewModels
         private static readonly HashSet<string> SectionKinds = new()
         {
             "channel_spotlight", "featured_videos", "recent_uploads", "popular_uploads", "shorts", "shorts_popular", "live_streams", "live_streams_past",
-            "liked_videos", "single_playlist", "multiple_playlists", "created_playlists", "featured_channels", "subscribed_channels", "community_posts",
+            "liked_videos", "single_playlist", "multiple_playlists", "created_playlists", "featured_channels", "subscribed_channels", "community_posts", "collaborations",
         };
 
         private ViewerBrowseRow Row(ViewerSearchItem item)

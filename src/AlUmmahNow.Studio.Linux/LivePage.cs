@@ -395,6 +395,7 @@ public sealed partial class LivePage
         page.Append(_chatSettingsCard);
         _saveSettingsButton = Ui.Button(l["studio.live.save"], () => _ = _vm.SaveAsync());
         _saveRow = Ui.PageSave(_saveSettingsButton, _settingsNoticeLabel.Text);
+        page.Append(_recordingChannels);
         page.Append(_saveRow);
 
         _vm.PropertyChanged += (_, _) => Render();
@@ -697,8 +698,49 @@ public sealed partial class LivePage
         GoToOpenStream();
     }
 
+    private readonly Gtk.Box _recordingChannels = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+    private Studio.Collaborations.CollaboratorsViewModel? _recordingField;
+
+    /// <summary>The channels named on the open stream's recording, before the Save that stores them.</summary>
+    private void RenderCollaborators()
+    {
+        if (_recordingField != _vm.Collaborators)
+        {
+            _recordingField = _vm.Collaborators;
+            Ui.Clear(_recordingChannels);
+            if (_recordingField is { } channels)
+            {
+                var card = Ui.Card(0);
+                card.Append(new CollaboratorsField(_l, channels, _window).Root);
+                _recordingChannels.Append(card);
+            }
+        }
+
+        _recordingChannels.SetVisible(_recordingField is { Phase: not Studio.Collaborations.CollaboratorsPhase.Hidden } && !_vm.DeviceShown);
+    }
+
+#if DEMO_HOOKS
+    /// <summary>CI: the recording's Collaborators field is on screen.</summary>
+    public bool CollaboratorsShown { get; private set; }
+
+    public async Task RunRecordingSceneAsync()
+    {
+        await AlUmmahNow.Studio.Demo.CollaborationScenes.RunRecordingAsync(_vm);
+        for (var i = 0; i < 60; i++)
+        {
+            await Task.Delay(100);
+            if (!_vm.ShowsCollaborators || Root.GetVadjustment() is not { } v || !_recordingChannels.TranslateCoordinates(Root, 0, 0, out _, out var y)) continue;
+            // The card ends the page: all of it, and the Save under it
+            var to = Math.Clamp(v.GetValue() + y - 24, 0, Math.Max(0, v.GetUpper() - v.GetPageSize()));
+            CollaboratorsShown = y > 0 && Math.Abs(v.GetValue() - to) < 1;
+            v.SetValue(to);
+        }
+    }
+#endif
+
     private void RenderSave()
     {
+        RenderCollaborators();
         _saveRow.SetVisible(_vm.ShowsSave && !_vm.DeviceShown);
         _saveSettingsButton.SetLabel(_l[_vm.IsSaving ? "studio.live.saving" : "studio.live.save"]);
         _saveSettingsButton.SetSensitive(!_vm.IsSaving);

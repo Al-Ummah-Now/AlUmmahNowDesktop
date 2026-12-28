@@ -136,6 +136,7 @@ internal sealed partial class LivePage
     {
         _l = l;
         _vm = vm;
+        _root = root;
         _chat = vm.Chat;
         _vm.Confirm = ConfirmKeys.For(root, l);
         _vm.CopyToClipboard = CopyPublicText;
@@ -477,6 +478,7 @@ internal sealed partial class LivePage
         _settingsNoticeText = new(() => _vm.IsTabSelected);
         _saveSettingsButton = Ui.Button(l["studio.live.save"], () => _vm.SaveAsync(), id: "LiveSave");
         _saveRow = Ui.PageSave(_saveSettingsButton, _settingsNoticeText.Text);
+        Root.Children.Add(_recordingChannels);
         Root.Children.Add(_saveRow);
 
         _vm.PropertyChanged += (_, _) => Render();
@@ -887,8 +889,41 @@ internal sealed partial class LivePage
         GoToOpenStream();
     }
 
+    private readonly Func<XamlRoot?> _root;
+    private readonly StackPanel _recordingChannels = new();
+    private AlUmmahNow.Studio.Collaborations.CollaboratorsViewModel? _recordingField;
+
+    /// <summary>The channels named on the open stream's recording, before the Save that stores them.</summary>
+    private void RenderCollaborators()
+    {
+        if (_recordingField != _vm.Collaborators)
+        {
+            _recordingField = _vm.Collaborators;
+            _recordingChannels.Children.Clear();
+            if (_recordingField is { } channels) _recordingChannels.Children.Add(LanternGlass.Card(new CollaboratorsField(_l, channels, _root).Root));
+        }
+
+        _recordingChannels.Visibility = Shown(_recordingField is { Phase: not AlUmmahNow.Studio.Collaborations.CollaboratorsPhase.Hidden } && !_vm.DeviceShown);
+    }
+
+#if DEMO_HOOKS
+    /// <summary>CI: the recording's Collaborators field is on screen.</summary>
+    public bool CollaboratorsShown { get; private set; }
+
+    public async Task RunRecordingSceneAsync()
+    {
+        await AlUmmahNow.Studio.Demo.CollaborationScenes.RunRecordingAsync(_vm);
+        for (var i = 0; i < 60 && !_vm.ShowsCollaborators; i++) await Task.Delay(100);
+        // The page goes to the stream it opened first
+        await Task.Delay(1500);
+        _recordingChannels.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+        CollaboratorsShown = _recordingChannels.ActualHeight > 0;
+    }
+#endif
+
     private void RenderSave()
     {
+        RenderCollaborators();
         _saveRow.Visibility = Shown(_vm.ShowsSave && !_vm.DeviceShown);
         var label = _l[_vm.IsSaving ? "studio.live.saving" : "studio.live.save"];
         _saveSettingsButton.Content = label;

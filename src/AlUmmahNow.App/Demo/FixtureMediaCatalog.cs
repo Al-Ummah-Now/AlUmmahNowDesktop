@@ -73,6 +73,8 @@ namespace AlUmmahNow.App.Demo
                     IsUpright = id == ShortId,
                     IsPublic = true,
                     UploadStatus = "ready",
+                    Collaborators = DemoCollaborations.OnPage,
+                    MadeForKids = DemoCollaborations.On && DemoHooks.Automation.EndsWith("-kids", System.StringComparison.Ordinal),
                 })
                 : _inner.GetVideoAsync(id, cancellationToken);
 

@@ -156,7 +156,14 @@ public sealed partial class MainWindow
         box.Append(LiveTitle(card.Title, thumb));
         box.Append(Badges(card.Badges));
         Gtk.Label? stats = null;
-        foreach (var text in new[] { showsChannel ? card.Channel : "", null })
+        // On a channel's own page too: it says who else is on the recording
+        if (card.Credit is { } credit)
+        {
+            var (names, first) = CreditLine(credit);
+            first.SetSizeRequest(-1, MetaLine);
+            box.Append(names);
+        }
+        foreach (var text in new[] { showsChannel && card.Credit == null ? card.Channel : "", null })
         {
             if (text?.Length == 0) continue;
             var meta = Gtk.Label.New(text ?? card.Stats);
@@ -309,6 +316,7 @@ public sealed partial class MainWindow
         title.SetWrap(true);
         title.AddCssClass("title-2");
         text.Append(title);
+        if (vm.Credit is { } credit) text.Append(BuildCredit(credit));
         var meta = Gtk.Label.New("");
         meta.SetHalign(Gtk.Align.Start);
         meta.AddCssClass("dim-label");
@@ -349,7 +357,8 @@ public sealed partial class MainWindow
 
         Bind(vm, () =>
         {
-            meta.SetText(_localizer.Join(vm.Channel, vm.Watching));
+            meta.SetText(vm.Credit != null ? vm.Watching : _localizer.Join(vm.Channel, vm.Watching));
+            meta.SetVisible(meta.GetText().Length > 0);
             back.SetVisible(vm.IsBehind);
             remind.SetVisible(vm.CanRemind);
             remind.SetLabel(_localizer[vm.ReminderSet ? "live.remind.set" : "live.remind"]);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using AlUmmahNow.App.Credits;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
@@ -78,6 +79,7 @@ namespace AlUmmahNow.App.Live
         public string Id => Stream.Id;
         public string Title => Stream.Title;
         public string Channel => Stream.ChannelName.For(_localizer.Language);
+        public ChannelCredit? Credit => ChannelCredit.Of(Stream);
         public string? ThumbnailUrl => Stream.ThumbnailUrl;
         public bool IsOnAir => Stream.Status == LiveStatus.Live;
         public IReadOnlyList<LiveBadge> Badges => LiveText.Badges(_localizer, IsOnAir, Stream.Kind, Stream.EventType);
@@ -90,7 +92,7 @@ namespace AlUmmahNow.App.Live
             : "";
 
         /// <summary>The card in one line, for screen readers and for a list without pictures.</summary>
-        public string Label => _localizer.JoinWrapped(new[] { Title }.Concat(Badges.Select(b => b.Text)).Concat(new[] { Stats }).ToArray());
+        public string Label => _localizer.JoinWrapped(new[] { Title, Credit?.Text(_localizer).Line }.Concat(Badges.Select(b => b.Text)).Concat(new[] { Stats }).ToArray());
     }
 
     /// <summary>What is on air and what is coming: home's Live row, and the list with the event filter.</summary>

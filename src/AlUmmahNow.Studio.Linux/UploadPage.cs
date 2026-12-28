@@ -2,6 +2,7 @@ using AlUmmahNow.Updates.Views;
 using System.Globalization;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Collaborations;
 #if DEMO_HOOKS
 using AlUmmahNow.Studio.Demo;
 #endif
@@ -215,6 +216,7 @@ public sealed class UploadPage
                     _error.SetVisible(_vm.ErrorKey != null);
                     break;
                 case nameof(UploadsViewModel.WatchFolder): RenderWatching(); break;
+                case nameof(UploadsViewModel.Collaborators): RenderCollaborators(); break;
                 case nameof(UploadsViewModel.Templates):
                 case nameof(UploadsViewModel.TemplateId):
                 case nameof(UploadsViewModel.TemplateInputs):
@@ -291,10 +293,23 @@ public sealed class UploadPage
 
 #if DEMO_HOOKS
     /// <summary>CI screenshots of the form's parity (§15): a file's details, a template's inputs and its values, the options.</summary>
-    public static bool IsUploadScene(string scene) => UploadScenes.Is(scene);
+    public static bool IsUploadScene(string scene) => UploadScenes.Is(scene) || CollaborationScenes.IsUpload(scene);
 
     public async Task RunUploadSceneAsync(string scene)
     {
+        if (CollaborationScenes.IsUpload(scene))
+        {
+            await CollaborationScenes.RunUploadAsync(_vm, scene);
+            GLib.Functions.TimeoutAdd(0, 300, () =>
+            {
+                Gtk.Widget anchor = scene == CollaborationScenes.Upload ? _collaborators : _queue;
+                if (Root.GetVadjustment() is { } v && anchor.ComputeBounds(_page, out var at))
+                    v.SetValue(Math.Clamp(at.GetY() - (scene == CollaborationScenes.Upload ? 160 : 70), 0, Math.Max(0, v.GetUpper() - v.GetPageSize())));
+                return false;
+            });
+            return;
+        }
+
         await UploadScenes.RunAsync(_vm, scene, _l.Language);
         switch (scene)
         {
@@ -348,7 +363,7 @@ public sealed class UploadPage
         }
     }
 
-    public bool UploadSceneOk(string scene) => UploadScenes.Ok(_vm, scene) && scene switch
+    public bool UploadSceneOk(string scene) => CollaborationScenes.IsUpload(scene) ? CollaborationScenes.UploadOk(_vm, scene) : UploadScenes.Ok(_vm, scene) && scene switch
     {
         UploadScenes.Template => _templateEntries is { Count: > 0 } e && e.Values.All(x => x.GetText().Length > 0),
         UploadScenes.Details => _stagedRows.Values.FirstOrDefault() is { } first && first.TitleAr.GetText().Length > 0,
@@ -579,7 +594,21 @@ public sealed class UploadPage
         Add(_l["studio.upload.playlists"], playlistBox);
 
         Add(_l["studio.tags.label"], (_tagField = new TagField(_l, _vm.TagField)).Box);
+        grid.Attach(_collaborators, 0, row, 1, 1);
+        RenderCollaborators();
         return grid;
+    }
+
+    private readonly Gtk.Box _collaborators = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+    private CollaboratorsField? _collaboratorsField;
+
+    /// <summary>The channels to invite on every file, last in the form; nothing while the feature is off.</summary>
+    private void RenderCollaborators()
+    {
+        Ui.Clear(_collaborators);
+        _collaborators.SetVisible(_vm.Collaborators != null);
+        _collaboratorsField = _vm.Collaborators is { } channels ? new CollaboratorsField(_l, channels, _window, narrow: true) : null;
+        if (_collaboratorsField != null) _collaborators.Append(_collaboratorsField.Root);
     }
 
     private static readonly UploadVisibility[] Visibilities =
@@ -1339,6 +1368,8 @@ public sealed class UploadPage
         private readonly Gtk.Label _status = Ui.Label("", dim: true);
         private readonly Gtk.Box _dubs = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         private string? _dubSignature;
+        private readonly Gtk.Box _invites = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+        private string _inviteSignature = "";
         // A FlowBox: in a narrow window the actions go under each other instead of widening the window past the screen.
         private readonly Gtk.FlowBox _buttons = Gtk.FlowBox.New();
         private UploadPhase? _phase;
@@ -1371,6 +1402,8 @@ public sealed class UploadPage
             Root.Attach(text, 1, 0, 1, 1);
             Root.Attach(_buttons, 2, 0, 1, 1);
             Root.Attach(_dubs, 1, 1, 2, 1);
+            Root.Attach(_invites, 1, 2, 2, 1);
+            _invites.SetVisible(false);
         }
 
         public Gtk.Grid Root { get; }
@@ -1409,6 +1442,7 @@ public sealed class UploadPage
                     }
                 }
             }
+            UpdateInvitations();
             _bar.SetVisible(!_page._vm.IsExistingDubRow(_id));
             _bar.SetFraction(item.Fraction);
             var held = _page._vm.IsHeld(_id) && item.Phase == UploadPhase.Paused;
@@ -1452,6 +1486,30 @@ public sealed class UploadPage
             for (var cell = _buttons.GetFirstChild(); cell != null; cell = cell.GetNextSibling()) cell.SetFocusable(false);
             // The buttons change width: redraw the whole row so no part of the old ones is left on screen.
             Root.QueueDraw();
+        }
+
+        /// <summary>The video is there but some of its invitations are not: which channels, or that they can be sent again.</summary>
+        private void UpdateInvitations()
+        {
+            var l = _page._l;
+            var failed = _page._vm.InvitationsFailed(_id);
+            var refused = _page._vm.NotInvited(_id);
+            var signature = failed + "|" + string.Join("|", refused.Select(channel => channel.ChannelId));
+            if (_inviteSignature == signature) return;
+            _inviteSignature = signature;
+            Ui.Clear(_invites);
+            _invites.SetVisible(failed || refused.Count > 0);
+            if (refused.Count > 0) _invites.Append(Ui.Label(CollaborationWords.NotInvited(l, refused)));
+            if (!failed) return;
+            var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+            var says = Ui.Label(l.Join(l["studio.collab.field"], l["studio.collab.actionFailed"]));
+            says.SetHexpand(true);
+            row.Append(says);
+            var again = Ui.Button(l["studio.upload.retry"], () => _page._vm.InviteAgain(_id));
+            again.SetValign(Gtk.Align.Center);
+            Ui.Say(again, l.Join(l["studio.upload.retry"], l["studio.collab.field"]));
+            row.Append(again);
+            _invites.Append(row);
         }
 
         internal static string PreEncodeText(Localizer l, PreEncodeStatus s) => l.Format(s.LabelKey, l.Number(s.Percent));

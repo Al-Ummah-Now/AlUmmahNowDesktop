@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using AlUmmahNow.App.Credits;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Media;
 using AlUmmahNow.CoreBridge;
@@ -118,6 +119,7 @@ namespace AlUmmahNow.App.ViewModels
         public string Title => Video?.Title.For(_localizer.Language) ?? "";
         public string Description => Video?.Description.For(_localizer.Language) ?? "";
         public string Channel => Video?.ChannelName.For(_localizer.Language) ?? "";
+        public ChannelCredit? Credit => Video == null ? null : ChannelCredit.Of(Video);
         public string ShareAtPositionLabel => _localizer.Format("watch.shareAtTime", _localizer.Duration(Position));
 
         /// <summary>Builds the canonical <c>alummahnow.link</c> short URL for the loaded video (#39).</summary>
@@ -199,7 +201,7 @@ namespace AlUmmahNow.App.ViewModels
             if (_isDisposed) return;
 
             State = LoadState.Content;
-            _session.SetMetadata(Title, Channel, video.ThumbnailUrl, video.DurationSeconds ?? 0);
+            _session.SetMetadata(Title, Credit?.Text(_localizer).Line ?? Channel, video.ThumbnailUrl, video.DurationSeconds ?? 0);
             if (_closedWhileLoading)
             {
                 _closedWhileLoading = false;

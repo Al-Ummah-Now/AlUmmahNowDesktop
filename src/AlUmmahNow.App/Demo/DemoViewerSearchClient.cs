@@ -21,9 +21,10 @@ namespace AlUmmahNow.App.Demo
         private readonly ViewerSearchItem _short;
         private readonly string? _banner;
         private readonly string? _avatar;
-        private readonly List<string> _comments;
+        private readonly List<ViewerComment> _comments;
 
         private readonly IReadOnlyList<ViewerChannelSection> _live;
+        private readonly IReadOnlyList<ViewerChannelSection> _collaborations;
 
         private readonly DemoSubscriptions _subscribed;
 
@@ -39,6 +40,12 @@ namespace AlUmmahNow.App.Demo
             }
 
             ViewerChannelSection Section(string kind, params ViewerSearchItem[] items) => new(new LocalizedText(""), items, kind);
+            _collaborations = !DemoCollaborations.On ? Array.Empty<ViewerChannelSection>() : new[]
+            {
+                Section("collaborations", new DemoCatalogClient(folder, language ?? "en").ReviewVideos.Where(video => video.Collaborators.Count > 0).Take(8)
+                    .Select(video => new ViewerSearchItem("video", video.Id, video.Title, video.ChannelName.Fallback, false, video.Views, video.ThumbnailUrl,
+                        Duration: video.DurationSeconds, PublishedAt: video.PublishedAt, Attribution: video.ChannelName, ChannelId: video.ChannelId, Collaborators: video.Collaborators)).ToArray()),
+            };
             _live = !liveSections ? Array.Empty<ViewerChannelSection>() : new[]
             {
                 Section("live_streams", Live(DemoLiveClient.LiveId), Live(DemoLiveClient.PremiereId), Live(DemoLiveClient.SoonId)),
@@ -48,9 +55,9 @@ namespace AlUmmahNow.App.Demo
                     Item("post", "demo-post-2", "Thank you to everyone who joined us this week.", "شكرًا لكل من انضم إلينا هذا الأسبوع.") with { PublishedAt = DemoClock.Now.AddDays(-4) }),
                 Section("live_streams_past", Live(DemoLiveClient.RecordingId), Live(DemoLiveClient.PremiereEndedId)),
             };
-            _comments = language == "ar"
-                ? new List<string> { "جزاكم الله خيرًا على هذا التذكير.", "صوت جميل وتدبّر عميق.", "متى الجزء الثاني؟" }
-                : new List<string> { "JazakAllahu khayran for this reminder.", "Beautiful voice and deep reflection.", "When is part two coming out?" };
+            _comments = DemoCollaborations.Comments(language == "ar").Concat((language == "ar"
+                ? new[] { "جزاكم الله خيرًا على هذا التذكير.", "صوت جميل وتدبّر عميق.", "متى الجزء الثاني؟" }
+                : new[] { "JazakAllahu khayran for this reminder.", "Beautiful voice and deep reflection.", "When is part two coming out?" }).Select(text => new ViewerComment(text))).ToList();
             string? Artwork(string name)
             {
                 if (string.IsNullOrEmpty(folder)) return null;
@@ -63,7 +70,8 @@ namespace AlUmmahNow.App.Demo
             _videos = new DemoCatalogClient(folder, language ?? "en").ReviewVideos.Select(video =>
                 new ViewerSearchItem("video", video.Id, video.Title, video.ChannelName.Fallback, false,
                     video.Views, video.ThumbnailUrl, Duration: video.DurationSeconds, PublishedAt: video.PublishedAt,
-                    AvatarUrl: Artwork("channel-avatar.jpg"), Attribution: video.ChannelName)).ToArray();
+                    AvatarUrl: Artwork("channel-avatar.jpg"), Attribution: video.ChannelName,
+                    ChannelId: video.ChannelId, Collaborators: video.Collaborators.Count > 0 ? video.Collaborators : null)).ToArray();
             _channels = Enumerable.Range(0, 8).Select(i => Item("channel", i == 0 ? "demo-channel" : $"demo-channel-{i}",
                 new[] { "Recitation and reflection", "Al-Huda Channel", "Masjid Live", "Seerah Stories", "The Arabic Reader", "Ramadan Journal", "Quran Circle", "Community Voices" }[i],
                 new[] { "تلاوة وتدبر", "قناة الهدى", "المسجد مباشر", "حكايات السيرة", "القارئ العربي", "يوميات رمضان", "حلقة القرآن", "أصوات المجتمع" }[i]) with
@@ -143,15 +151,15 @@ namespace AlUmmahNow.App.Demo
             Task.FromResult(new ViewerChannelAbout(_channels[0].Title, null, null, 1200, Array.Empty<(string, Uri)>()));
 
         public Task<IReadOnlyList<ViewerChannelSection>> ChannelHomeAsync(string id, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ViewerChannelSection>>(_live.Append(new ViewerChannelSection(_playlist.Title, _videos.Take(8).ToArray())).ToArray());
+            Task.FromResult<IReadOnlyList<ViewerChannelSection>>(_collaborations.Concat(_live).Append(new ViewerChannelSection(_playlist.Title, _videos.Take(8).ToArray())).ToArray());
 
         /// <summary>The channel the review account is subscribed to from the start.</summary>
         public const string SubscribedChannelId = "demo-channel-1";
 
-        private readonly HashSet<string> _subscriptions = new HashSet<string> { SubscribedChannelId };
+        private readonly HashSet<string> _subscriptions = new HashSet<string>(DemoCollaborations.Followed) { SubscribedChannelId };
 
         public Task<ChannelSubscription> SubscriptionAsync(string channelId, CancellationToken token) =>
-            Task.FromResult(new ChannelSubscription(_subscriptions.Contains(channelId), _channels.FirstOrDefault(c => c.Id == channelId)?.Count));
+            Task.FromResult(new ChannelSubscription(_subscriptions.Contains(channelId), DemoCollaborations.Subscribers(channelId) ?? _channels.FirstOrDefault(c => c.Id == channelId)?.Count));
 
         public Task<ChannelSubscription> SetSubscribedAsync(string channelId, bool subscribed, CancellationToken token)
         {
@@ -170,12 +178,12 @@ namespace AlUmmahNow.App.Demo
 
         public Task SetLikedAsync(string videoId, bool liked, CancellationToken token) => Task.CompletedTask;
 
-        public Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token) =>
-            Task.FromResult<IReadOnlyList<string>>(_comments.ToArray());
+        public Task<IReadOnlyList<ViewerComment>> CommentsAsync(string videoId, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<ViewerComment>>(_comments.ToArray());
 
         public Task PostCommentAsync(string videoId, string text, CancellationToken token)
         {
-            _comments.Insert(0, text.Trim());
+            _comments.Insert(0, new ViewerComment(text.Trim()));
             return Task.CompletedTask;
         }
 

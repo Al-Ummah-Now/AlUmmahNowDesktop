@@ -94,6 +94,12 @@ namespace AlUmmahNow.App.Demo
                 IsPublic = true,
                 UploadStatus = "ready",
             }).ToList();
+            if (!DemoCollaborations.On) return;
+            foreach (var (video, i) in _videos.Select((video, i) => (video, i)))
+            {
+                video.ChannelId = DemoCollaborations.OwnerId;
+                video.Collaborators = DemoCollaborations.Of(i);
+            }
         }
 
         private static string? Thumbnail(string? folder, int index, string language)

@@ -56,7 +56,7 @@ public sealed class StudioGeneralPage
     private Part _pending;
     private bool _syncing;
 
-    public StudioGeneralPage(Localizer l, GeneralViewModel vm, Gtk.Window window, Action openPermissions)
+    public StudioGeneralPage(Localizer l, GeneralViewModel vm, Gtk.Window window, Action openPermissions, CollaborationsView? collaborations = null)
     {
         _l = l;
         _vm = vm;
@@ -93,6 +93,15 @@ public sealed class StudioGeneralPage
         limits.Append(_limits);
         _settings.Append(limits);
         _cards["limits"] = limits;
+
+        if (collaborations != null)
+        {
+            var card = CollaborationSettingsDialog.Card(l, () => _ = collaborations.OpenSettingsAsync());
+            card.SetVisible(collaborations.Vm.ShowsSettings);
+            collaborations.Vm.PropertyChanged += (_, _) => card.SetVisible(collaborations.Vm.ShowsSettings);
+            _settings.Append(card);
+            _cards["collaborations"] = card;
+        }
 
         _uploadsCard.Append(Ui.CardTitle(l["studio.general.uploadDefaults"]));
         _uploadsCard.Append(Ui.Label(l["studio.general.uploadDefaultsBody"], dim: true));

@@ -93,6 +93,8 @@ internal sealed class VideoEditPage
         // Save stopped at the chapters: what is wrong with them, scrolled into view
         vm.ChaptersRefused += (_, _) => Root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
             () => _chaptersSection?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3 }));
+        vm.CollaboratorsRefused += (_, _) => Root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => _collaborators?.Root.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.1 }));
         RenderBar();
         // Back stays at the top as the page scrolls, and Save at the bottom.
         Root.Loaded += (_, _) =>
@@ -243,6 +245,12 @@ internal sealed class VideoEditPage
         _body.Children.Add(Titles());
         _body.Children.Add(_thumbnailSection = Main(Thumbnail));
         _body.Children.Add(_tagsSection = TagsSection());
+        if (_vm.Collaborators is { } channels)
+        {
+            _collaborators = new CollaboratorsField(_l, channels, _root) { ForKids = _vm.Data?.MadeForKids == true };
+            _body.Children.Add(_collaborators.Root);
+        }
+
         _body.Children.Add(Main(Category));
         _body.Children.Add(Main(Playlists));
         _body.Children.Add(Main(VisibilityChoice));
@@ -256,6 +264,8 @@ internal sealed class VideoEditPage
         _body.Children.Add(Sub(ShareKit, _vm.ShareKit));
         RenderBar();
     }
+
+    private CollaboratorsField? _collaborators;
 
     private StackPanel Main(Action<StackPanel> render)
     {
@@ -1353,6 +1363,36 @@ internal sealed class VideoEditPage
     }
 
 #if DEMO_HOOKS
+    /// <summary>CI: the scene of the Collaborators field is on screen.</summary>
+    public bool CollaboratorsShown { get; private set; }
+
+    /// <summary>The Collaborators field in one of its states, at the top of the frame.</summary>
+    public void RunCollaboratorsScene(string scene)
+    {
+        var tries = 0;
+        var started = false;
+        _sceneTimer = Root.DispatcherQueue.CreateTimer();
+        _sceneTimer.Interval = TimeSpan.FromMilliseconds(150);
+        _sceneTimer.IsRepeating = true;
+        _sceneTimer.Tick += (_, _) =>
+        {
+            if (++tries > 150) _sceneTimer.Stop();
+            if (!_built || _collaborators is not { Root.ActualHeight: > 0 } field || _vm.Collaborators is not { Phase: AlUmmahNow.Studio.Collaborations.CollaboratorsPhase.Ready } channels) return;
+            if (!started)
+            {
+                started = true;
+                if (scene == AlUmmahNow.Studio.Demo.CollaborationScenes.FieldSearch) field.Type(AlUmmahNow.Studio.Demo.CollaborationScenes.Query(_l.Language));
+                Ui.Observe(AlUmmahNow.Studio.Demo.CollaborationScenes.RunAsync(channels, scene), scene);
+            }
+
+            if (!AlUmmahNow.Studio.Demo.CollaborationScenes.Ok(channels, scene)) return;
+            field.Root.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.1, AnimationDesired = false });
+            CollaboratorsShown = true;
+            _sceneTimer.Stop();
+        };
+        _sceneTimer.Start();
+    }
+
     /// <summary>CI's <see cref="AlUmmahNow.Studio.Demo.TagScenes"/>: the editor scrolled to its tags, once what the video has is found.</summary>
     public void RunTagScene(string scene)
     {

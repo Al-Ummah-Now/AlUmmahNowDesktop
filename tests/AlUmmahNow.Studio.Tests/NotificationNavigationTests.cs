@@ -70,6 +70,22 @@ public sealed class NotificationNavigationTests : IDisposable
                     return Task.CompletedTask;
                 },
                 OpenBrowser = uri => _opened.Add(uri.AbsoluteUri),
+                FindCollaboration = async id =>
+                {
+                    try
+                    {
+                        return await new StudioServicesClient(_http).CollaborationAsync(id);
+                    }
+                    catch (StudioApiException)
+                    {
+                        return null;
+                    }
+                },
+                OpenCollaboration = row =>
+                {
+                    _opened.Add("collaboration " + row.Id);
+                    return Task.CompletedTask;
+                },
             });
         return shell;
     }
@@ -99,6 +115,26 @@ public sealed class NotificationNavigationTests : IDisposable
             Assert.Equal(opened.Split('|'), _opened);
             Assert.Equal(channel, shell.ActiveChannel!.Id);
         }
+    }
+
+    [Theory]
+    [InlineData(true, true, "videos|collaboration i1", "c2")]
+    // Off, or an invitation this account cannot read: the website says why
+    [InlineData(false, true, "https://videos.example.test/studio/collaborations/i1", null)]
+    [InlineData(true, false, "https://videos.example.test/studio/collaborations/i1", null)]
+    public async Task An_invitation_opens_in_the_invited_channel(bool on, bool found, string opened, string? channel)
+    {
+        if (on) _features.Add(UserFeatures.Collaborations);
+        if (found)
+        {
+            _server.On("GET /v1/api/collaborations/i1", 200, """
+                {"success":true,"data":{"id":"i1","state":"waiting","channel":{"id":"c2","name":"Two"},"ownerChannel":{"id":"x","name":"Name x"},"canAnswer":true}}
+                """);
+        }
+
+        var shell = await OpenAsync("collaborationInvited", "/studio/collaborations/i1");
+        Assert.Equal(opened.Split('|'), _opened.Select(o => o.Replace("/en/", "/")));
+        if (channel != null) Assert.Equal(channel, shell.ActiveChannel!.Id);
     }
 
     [Theory]

@@ -1,8 +1,10 @@
+using AlUmmahNow.App.Credits;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Identity;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.Updates.Views;
 
 namespace AlUmmahNow.Linux;
 
@@ -262,6 +264,15 @@ public sealed partial class MainWindow
             heading.SetHalign(Gtk.Align.Fill);
             heading.SetXalign(0);
             heading.SetYalign(0);
+            if (ChannelCredit.Of(item) is { } credit)
+            {
+                var (names, first) = CreditLine(credit);
+                body.Append(CardText(heading, names, first, OneLine(metadata), body.GetSpacing()));
+                AccessibleName.Set(button, _localizer.Join(title, credit.Text(_localizer).Line, metadata));
+                button.SetChild(body);
+                button.SetHexpand(true);
+                return button;
+            }
             var attribution = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
             if (subtitle.Length > 0) attribution.Append(ViewerAvatar(subtitle, item.AvatarUrl, 24));
             var channel = OneLine(subtitle);

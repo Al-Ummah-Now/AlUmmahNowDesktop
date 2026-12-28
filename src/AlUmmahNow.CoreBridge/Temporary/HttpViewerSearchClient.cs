@@ -65,13 +65,20 @@ namespace AlUmmahNow.CoreBridge.Temporary
             using var response = await SendCardActionAsync("/api/videos/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)) + "/likes", liked, token).ConfigureAwait(false);
         }
 
-        public async Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token)
+        public async Task<IReadOnlyList<ViewerComment>> CommentsAsync(string videoId, CancellationToken token)
         {
             var path = "/api/videos/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)) + "/comments?limit=10";
             using var response = await AuthenticatedGetAsync(path, false, token, acting: true).ConfigureAwait(false);
-            if (!response.RootElement.TryGetProperty("result", out var result)) return Array.Empty<string>();
-            return Rows(result, "comments").Select(comment => String(comment, "text") ?? String(comment, "content"))
-                .OfType<string>().ToArray();
+            if (!response.RootElement.TryGetProperty("result", out var result)) return Array.Empty<ViewerComment>();
+            return Rows(result, "comments").Select(Comment).OfType<ViewerComment>().ToArray();
+        }
+
+        private static ViewerComment? Comment(JsonElement comment)
+        {
+            if ((String(comment, "text") ?? String(comment, "content")) is not { } text) return null;
+            if (String(comment, "authorRole") is not ("creator" or "collaborator") || !comment.TryGetProperty("author", out var author)) return new ViewerComment(text);
+            var name = HttpCatalogClient.ChannelNameOf(author, "displayName", "displayNameLocalized");
+            return new ViewerComment(text, name.Fallback.Length > 0 ? name : null, String(comment, "authorRole"));
         }
 
         public async Task PostCommentAsync(string videoId, string text, CancellationToken token)
@@ -195,7 +202,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 Count: type == "channel"
                     ? ReadCount(payload, "subscribersCount") ?? ReadCount(payload, "subscriberCount")
                     : ReadCount(payload, "videosCount") ?? ReadCount(payload, "videoCount"),
-                Attribution: type == "channel" ? null : HttpCatalogClient.ChannelNameOf(payload));
+                Attribution: type == "channel" ? null : HttpCatalogClient.ChannelNameOf(payload),
+                ChannelId: String(payload, "channelId"), Collaborators: type is "video" or "live" ? CollaboratorJson.Parse(payload) : null);
         }
 
         public async Task<IReadOnlyList<DiscoveryHomeRail>> HomeRailsAsync(string language, CancellationToken cancellationToken)
@@ -281,12 +289,14 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 var config = tabsDoc.RootElement;
                 if (config.TryGetProperty("data", out var nested) || config.TryGetProperty("result", out nested)) config = nested;
                 config.TryGetProperty("counts", out var counts);
+                config.TryGetProperty("hasCollaborations", out var credited);
                 var tabs = Rows(config, "tabs")
                     .Where(tab => tab.TryGetProperty("visible", out var visible) && visible.ValueKind == JsonValueKind.True)
                     .OrderBy(tab => ReadCount(tab, "position"))
-                    .Select(tab => new ViewerChannelTab(String(tab, "id") ?? "", Title(tab, "name", "nameLocalized")))
+                    .Select(tab => new ViewerChannelTab(String(tab, "id") ?? "", Title(tab, "name", "nameLocalized"),
+                        String(tab, "id") is { } tabId && CollaboratorJson.Flag(credited, tabId)))
                     // What is live is asked for apart from this, and the page leaves its tab out while there is nothing in it
-                    .Where(tab => tab.Id is "videos" or "home" or "about" or "live"
+                    .Where(tab => tab.Id is "videos" or "home" or "about" or "live" || tab.HasCollaborations
                         || (tab.Id is "shorts" or "playlists" or "community" or "channels" && ReadCount(counts, tab.Id) != 0))
                     .ToArray();
                 return new ViewerChannel(channel, description, tabs, String(config, "defaultTab"), SafeImage(String(row, "coverUrl")));

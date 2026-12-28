@@ -216,8 +216,8 @@ internal static class LanternGlass
         t["StudioEdgeStrongBrush"] = B(dark ? A(GoldEdge, 0x66) : A(edge, 0x70));
         t["StudioSheenBrush"] = new LinearGradientBrush
         {
-            StartPoint = new Windows.Foundation.Point(0, 0),
-            EndPoint = new Windows.Foundation.Point(0, 1),
+            StartPoint = new global::Windows.Foundation.Point(0, 0),
+            EndPoint = new global::Windows.Foundation.Point(0, 1),
             GradientStops =
             {
                 new GradientStop { Color = A(GoldEdge, dark ? (byte)0x1A : (byte)0x26), Offset = 0 },
@@ -226,8 +226,8 @@ internal static class LanternGlass
         };
         t["StudioSelectedBrush"] = new LinearGradientBrush
         {
-            StartPoint = new Windows.Foundation.Point(0, 0.5),
-            EndPoint = new Windows.Foundation.Point(1, 0.5),
+            StartPoint = new global::Windows.Foundation.Point(0, 0.5),
+            EndPoint = new global::Windows.Foundation.Point(1, 0.5),
             GradientStops =
             {
                 new GradientStop { Color = A(primary, 0x40), Offset = 0 },
@@ -308,8 +308,8 @@ internal static class LanternGlass
 
     private static LinearGradientBrush Gradient(Color top, Color bottom) => new()
     {
-        StartPoint = new Windows.Foundation.Point(0, 0),
-        EndPoint = new Windows.Foundation.Point(0, 1),
+        StartPoint = new global::Windows.Foundation.Point(0, 0),
+        EndPoint = new global::Windows.Foundation.Point(0, 1),
         GradientStops = { new GradientStop { Color = top, Offset = 0 }, new GradientStop { Color = bottom, Offset = 1 } },
     };
 
@@ -433,7 +433,7 @@ internal static class LanternGlass
         rules.Children.Add(new Border { Height = 1, Background = Brush(C(h.GoldRule), HighContrastRole.Text) });
         band.Children.Add(rules);
         // Never clip outside the band.
-        band.SizeChanged += (_, e) => band.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+        band.SizeChanged += (_, e) => band.Clip = new RectangleGeometry { Rect = new global::Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
         return band;
     }
 
@@ -656,7 +656,7 @@ internal static class LanternGlass
         {
             // Nothing to read in it: a box's hint that is hidden keeps the width it had
             if (part is TextBlock { Text: "" }) continue;
-            var at = part.TransformToVisual(page).TransformBounds(new Windows.Foundation.Rect(0, 0, part.ActualWidth, part.ActualHeight));
+            var at = part.TransformToVisual(page).TransformBounds(new global::Windows.Foundation.Rect(0, 0, part.ActualWidth, part.ActualHeight));
             if (at.Left >= -0.5 && at.Right <= page.ActualWidth + 0.5) continue;
             cut.Add(FormattableString.Invariant($"{(part as TextBlock)?.Text ?? part.GetType().Name} {Math.Round(at.Left)}..{Math.Round(at.Right)} of {Math.Round(page.ActualWidth)}"));
         }
@@ -709,8 +709,8 @@ internal static class LanternGlass
         var (top, end) = (Color.FromArgb(0xFF, 0x18, 0x44, 0x56), Night);
         var film = new LinearGradientBrush
         {
-            StartPoint = new Windows.Foundation.Point(0, 0),
-            EndPoint = new Windows.Foundation.Point(1, 1),
+            StartPoint = new global::Windows.Foundation.Point(0, 0),
+            EndPoint = new global::Windows.Foundation.Point(1, 1),
             GradientStops = { new GradientStop { Color = top, Offset = 0 }, new GradientStop { Color = end, Offset = 1 } },
         };
         SystemBrushes.Follow(high =>
@@ -730,8 +730,8 @@ internal static class LanternGlass
     {
         var stage = new RadialGradientBrush
         {
-            Center = new Windows.Foundation.Point(0.5, 0.42),
-            GradientOrigin = new Windows.Foundation.Point(0.5, 0.42),
+            Center = new global::Windows.Foundation.Point(0.5, 0.42),
+            GradientOrigin = new global::Windows.Foundation.Point(0.5, 0.42),
             RadiusX = 0.5,
             RadiusY = 0.6,
         };
@@ -760,8 +760,8 @@ internal static class LanternGlass
                 ? Brush(Color.FromArgb(0xFF, 0x3E, 0x75, 0x8C), HighContrastRole.Window)
                 : new RadialGradientBrush
                 {
-                    GradientOrigin = new Windows.Foundation.Point(0.3, 0.25),
-                    Center = new Windows.Foundation.Point(0.5, 0.5),
+                    GradientOrigin = new global::Windows.Foundation.Point(0.3, 0.25),
+                    Center = new global::Windows.Foundation.Point(0.5, 0.5),
                     GradientStops =
                     {
                         new GradientStop { Color = Color.FromArgb(0xFF, 0xFF, 0xE6, 0xA8), Offset = 0 },

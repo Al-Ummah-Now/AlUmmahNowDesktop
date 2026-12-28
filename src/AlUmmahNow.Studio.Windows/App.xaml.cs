@@ -19,6 +19,7 @@ using AlUmmahNow.CoreBridge.Studio;
 #if DEMO_HOOKS
 using AlUmmahNow.Studio.Demo;
 #endif
+using AlUmmahNow.Studio.Collaborations;
 using AlUmmahNow.Studio.Encode;
 using AlUmmahNow.Studio.Shell;
 using AlUmmahNow.Studio.Upload;
@@ -220,7 +221,8 @@ public sealed partial class App : Application
             channelsApi = new DemoStudioChannels();
             postsApi = new DemoStudioPosts(localizer.Language, () => AlUmmahNow.App.Demo.DemoClock.Now);
             sourcesApi = new DemoStudioSources();
-            editServices = new VideoEditServices(new DemoVideoEdit(canned) { Captions = demoServices }, demoServices, demoServices);
+            editServices = new VideoEditServices(new DemoVideoEdit(canned) { Captions = demoServices }, demoServices, demoServices,
+                new DemoStudioCollaborations(canned.ThumbnailFor, scene));
             profileApi = new DemoStudioProfile(localizer.Language, DemoHooks.Thumbs);
             layoutApi = new DemoStudioLayout(localizer.Language, DemoHooks.Thumbs);
             designApi = demoDesign = new DemoStudioDesign(localizer.Language);
@@ -274,7 +276,7 @@ public sealed partial class App : Application
             liveApi = services;
             dashboardApi = new StudioDashboardClient(http);
             renditionsApi = services;
-            editServices = new VideoEditServices(services, services, services);
+            editServices = new VideoEditServices(services, services, services, services);
             youtubeApi = new YoutubeImportClient(http);
             youtubeUploads = new ImportUploadClient(http);
             transcriber = new CoreOnDeviceTranscriber(modelsDir);
@@ -321,6 +323,7 @@ public sealed partial class App : Application
             // The Tools importer's transcription step and Settings → Upload speed
             Transcriber = transcriber,
             CaptionsApi = captionsApi,
+            CollaborationsApi = editServices.Collaborations,
             Speeds = UploadSpeeds.From(settings.UploadSpeeds),
         };
         var uploadsVm = _uploads;
@@ -420,12 +423,17 @@ public sealed partial class App : Application
             settings.ReuploadFolder = folder;
             settingsStore.Save(settings);
         };
-        var videos = new VideosPage(localizer, videosVm, uploadsVm, () => window.Window.Content?.XamlRoot) { OpenUpload = () => window.ShowPage(StudioPages.Uploads), PickFile = PickFileAsync, PickFolder = PickFolderAsync };
+        var browser = new ShellBrowserLauncher();
+        var webHost = environment.StudioPages;
+        var collaborationsVm = new CollaborationsViewModel(shell, editServices.Collaborations!);
+        var collaborations = new CollaborationsView(localizer, collaborationsVm, () => window.Window.Content?.XamlRoot, webHost, url =>
+        {
+            if (!demo) browser.Open(new Uri(url));
+        }, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+        var videos = new VideosPage(localizer, videosVm, uploadsVm, () => window.Window.Content?.XamlRoot, collaborations) { OpenUpload = () => window.ShowPage(StudioPages.Uploads), PickFile = PickFileAsync, PickFolder = PickFolderAsync };
         var analytics = new AnalyticsPage(localizer, analyticsVm);
         // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
         var pages = new StudioPages(shell, analyticsVm, tabName);
-        var browser = new ShellBrowserLauncher();
-        var webHost = environment.StudioPages;
         // Demo frames never open the browser (Google's consent, the channel page): the page waits as it would.
         Action<Uri> openBrowser = demo ? _ => { } : browser.Open;
         var youtubeVm = new YoutubeImportViewModel(shell, youtubeApi, youtubeUploads, openBrowser, () => localizer.Language, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
@@ -553,7 +561,7 @@ public sealed partial class App : Application
             () => PickFileAsync(new[] { ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mp3", ".m4a", ".wav" }),
             asset => PickSaveAsAsync(Path.GetFileNameWithoutExtension(asset.FileName), localizer["studio.assets.kind." + asset.Kind.ToString().ToLowerInvariant()],
                 asset.Extension.Length > 0 ? asset.Extension : ".bin"));
-        var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null) { TagsApi = editServices.Edit as ITagsApi };
+        var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null) { TagsApi = editServices.Edit as ITagsApi, CollaborationsApi = editServices.Collaborations };
         liveVm.Files = new PremiereUploads(shell, uploadsVm, liveApi, api, Path.Combine(dataRoot, demo ? "demo" : "studio"), demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         liveVm.FindVideos = async (channelId, text) =>
             (await api.ListVideosAsync(new StudioVideoQuery { ChannelId = channelId, Text = text, Visibility = StudioVisibilityFilter.Private, Limit = 30 })).Items;
@@ -597,6 +605,8 @@ public sealed partial class App : Application
                     await liveVm.LoadAsync();
                     await liveVm.SelectStreamAsync(liveVm.Streams.FirstOrDefault(s => s.Id == stream.Id) ?? stream);
                 },
+                FindCollaboration = collaborationsVm.FindAsync,
+                OpenCollaboration = videos.OpenCollaborationAsync,
                 OpenBrowser = openBrowser,
             }), "notification navigation"));
         window.Window.Closed += (_, _) =>
@@ -642,7 +652,7 @@ public sealed partial class App : Application
         var uploadDefaultsVm = new UploadDefaultsViewModel(shell, channelSettingsApi) { TagsApi = editServices.Edit as ITagsApi };
         var generalVm = new GeneralViewModel(shell, channelSettingsApi, uploadDefaultsVm);
         var teamVm = new TeamViewModel(shell, channelSettingsApi);
-        var general = new StudioGeneralPage(localizer, generalVm, () => window.Window.Content?.XamlRoot, () => window.ShowPage(StudioPages.Permissions));
+        var general = new StudioGeneralPage(localizer, generalVm, () => window.Window.Content?.XamlRoot, () => window.ShowPage(StudioPages.Permissions), collaborations);
         var permissions = new StudioPermissionsPage(localizer, teamVm, () => window.Window.Content?.XamlRoot, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
         var profileVm = new ProfileViewModel(shell, profileApi, environment.ShortLinkHost, () => localizer.Language);
         var layoutVm = new LayoutViewModel(shell, layoutApi, environment.ShortLinkHost, () => localizer.Language);
@@ -735,6 +745,7 @@ public sealed partial class App : Application
             StudioPages.Live => (scene.StartsWith("highcontrast-", StringComparison.Ordinal) ? scene["highcontrast-".Length..] : scene) switch
             {
                 "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
+                CollaborationScenes.Recording => CollaborationScenes.RecordingOk(liveVm) && livePage.CollaboratorsShown,
                 var device when StudioLiveViewModel.IsDeviceScene(device) => liveVm.SceneFrame != null && livePage.DeviceFits,
                 var plan when LivePlanScenes.Is(plan) => LivePlanScenes.Ok(liveVm, plan),
                 var way when StudioLiveViewModel.IsWayScene(way) => liveVm.WaySceneOk(way),
@@ -762,7 +773,8 @@ public sealed partial class App : Application
             }),
             StudioPages.Site => AlUmmahNow.Studio.Demo.SiteScenes.Ok(siteVm, scene),
             StudioPages.Playlists => scene.Length == 0 ? playlistsVm.Items.Count > 0 : playlistsScene == true,
-            StudioPages.General => SettingsScenes.GeneralOk(generalVm, scene.Length == 0 ? null : scene),
+            StudioPages.Videos when CollaborationScenes.IsField(scene) || CollaborationScenes.IsTab(scene) => videos.CollaborationSceneOk(scene),
+            StudioPages.General => (scene != CollaborationScenes.General || collaborationsVm.ShowsSettings) && SettingsScenes.GeneralOk(generalVm, scene.Length == 0 ? null : scene),
             StudioPages.Permissions => SettingsScenes.PermissionsOk(teamVm, scene.Length == 0 ? null : scene),
             StudioPages.Brand => scene switch
             {
@@ -967,7 +979,10 @@ public sealed partial class App : Application
                 "channel-leave" => shell.Channels.Count >= 2 && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
                 "channel-create" => institutionVm.State != null && brand.Root.IsLoaded && window.Window.Content?.XamlRoot != null,
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
-                _ when StudioLiveViewModel.IsDeviceScene(act) || LivePlanScenes.Is(act) || StudioLiveViewModel.IsWayScene(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
+                _ when CollaborationScenes.IsField(act) || CollaborationScenes.IsTab(act) => !videosVm.IsLoading && videosVm.Items.Count > 0 && collaborationsVm.IsVisible && videos.Root.IsLoaded,
+                _ when CollaborationScenes.IsUpload(act) => uploads.Root.IsLoaded,
+                CollaborationScenes.General => !generalVm.IsLoading && uploadDefaultsVm.Loaded && general.Root.IsLoaded,
+                _ when act == CollaborationScenes.Recording || StudioLiveViewModel.IsDeviceScene(act) || LivePlanScenes.Is(act) || StudioLiveViewModel.IsWayScene(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
                 _ when UploadScenes.StagesItsOwn(act) => uploads.Root.IsLoaded,
                 _ when UploadPage.IsUploadScene(act) => uploadsVm.Staged.Count > 0 && uploads.Root.IsLoaded,
                 "editor-titles" => institutionVm.State != null,
@@ -1052,6 +1067,8 @@ public sealed partial class App : Application
                 }
                 else if (StudioLiveViewModel.IsDeviceScene(act)) liveVm.ShowDeviceScene(act, localizer);
                 else if (StudioLiveViewModel.IsWayScene(act)) await livePage.RunWaySceneAsync(act, id => demoLiveServices?.SimulateEncoderOnAir(id, oldObs: true));
+                else if (act == CollaborationScenes.Recording) await livePage.RunRecordingSceneAsync();
+                else if (act == CollaborationScenes.General) general.ScrollTo("collaborations");
                 else if (LivePlanScenes.Is(act))
                 {
                     await LivePlanScenes.RunAsync(liveVm, act, localizer.Language, liveVm.Now);
@@ -1324,6 +1341,7 @@ public sealed partial class App : Application
                         && (!demo || pages.Current switch
                         {
                             StudioPages.Dashboard => sceneOk,
+                            _ when CollaborationScenes.Is(act) => sceneOk,
                             StudioPages.Analytics => !analyticsVm.IsLoading && (act != "analytics-video" || (analyticsVm.IsViewingVideo && !analyticsVm.IsVideoLoading && analyticsVm.VideoAnalytics != null)),
                             StudioPages.Uploads => (string.IsNullOrEmpty(DemoHooks.WatchDir) || uploadsDone)
                                 && (act != "preencode" || ((string.IsNullOrEmpty(DemoHooks.StageDir) || snapshot.Count >= 5) && uploadsDone)),

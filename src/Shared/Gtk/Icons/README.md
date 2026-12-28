@@ -12,7 +12,8 @@ To add one, copy its `-symbolic.svg` (and any `-rtl`/`-ltr` form) from the Adwai
 
 ## Licence
 
-`aun-send` (and its `-rtl` form) and `aun-picture-in-picture-symbolic.svg` are our own drawings.
+`aun-send` (and its `-rtl` form), `aun-picture-in-picture-symbolic.svg` and `aun-list-drag-handle-symbolic.svg` are our own
+drawings.
 The other files are unchanged copies of icons from the [Adwaita icon theme](https://gitlab.gnome.org/GNOME/adwaita-icon-theme)
 version 46, © the GNOME Project and the Adwaita icon theme authors, licensed under either the GNU Lesser General Public
 License version 3 or the Creative Commons Attribution-Share Alike 3.0 United States License

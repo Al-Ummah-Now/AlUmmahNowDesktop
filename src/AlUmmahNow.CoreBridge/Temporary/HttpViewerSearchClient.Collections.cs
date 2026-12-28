@@ -31,7 +31,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 ThumbnailUrl: SafeImage(String(row, "videoThumbnail")),
                 ResumeSeconds: row.TryGetProperty("completed", out var completed) && completed.ValueKind == JsonValueKind.True
                     ? 0 : Math.Max(0, Numeric(row, "progress") ?? 0),
-                Attribution: HttpCatalogClient.ChannelNameOf(row))).ToArray();
+                Attribution: HttpCatalogClient.ChannelNameOf(row), ChannelId: String(row, "channelId"),
+                Collaborators: CollaboratorJson.Parse(row))).ToArray();
             return new ViewerSearchPage(items, String(data, "cursor"));
         }
 
@@ -107,6 +108,9 @@ namespace AlUmmahNow.CoreBridge.Temporary
                     .Concat(ReadItems(content, "channels", "channel"))
                     .Concat(ReadStreams(content))
                     .Concat(ReadItems(content, "posts", "post")).ToList();
+                // One row of both kinds, the newest first
+                if (String(row, "type") == "collaborations")
+                    items = items.OrderByDescending(item => item.Live is { } stream ? stream.EndedAt ?? stream.StartedAt ?? item.PublishedAt : item.PublishedAt).ToList();
 
                 if (content.TryGetProperty("playlist", out var playlist) && String(playlist, "id") is { } playlistId)
                     items.Insert(0, ParseItem("playlist", playlistId, playlist));

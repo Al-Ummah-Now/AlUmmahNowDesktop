@@ -8,6 +8,7 @@ using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Demo;
 #endif
 using AlUmmahNow.Studio.Shell;
+using AlUmmahNow.Studio.Collaborations;
 using AlUmmahNow.Studio.Upload;
 using AlUmmahNow.Studio.Videos;
 using Microsoft.UI.Xaml;
@@ -236,6 +237,7 @@ internal sealed class UploadPage
                 case nameof(UploadsViewModel.Playlists): RenderPlaylists(); break;
                 case nameof(UploadsViewModel.ErrorKey): RenderError(); break;
                 case nameof(UploadsViewModel.WatchFolder): RenderWatching(); break;
+                case nameof(UploadsViewModel.Collaborators): RenderCollaborators(); break;
                 case nameof(UploadsViewModel.Templates):
                 case nameof(UploadsViewModel.TemplateId):
                 case nameof(UploadsViewModel.TemplateInputs):
@@ -296,10 +298,19 @@ internal sealed class UploadPage
 
 #if DEMO_HOOKS
     /// <summary>CI screenshots of the form's parity (§15): a file's details, a template's inputs and its values, the options.</summary>
-    public static bool IsUploadScene(string scene) => UploadScenes.Is(scene);
+    public static bool IsUploadScene(string scene) => UploadScenes.Is(scene) || CollaborationScenes.IsUpload(scene);
 
     public async Task RunUploadSceneAsync(string scene)
     {
+        if (CollaborationScenes.IsUpload(scene))
+        {
+            await CollaborationScenes.RunUploadAsync(_vm, scene);
+            await Task.Delay(300);
+            FrameworkElement anchor = scene == CollaborationScenes.Upload ? _collaborators : _queue;
+            anchor.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.2, AnimationDesired = false });
+            return;
+        }
+
         await UploadScenes.RunAsync(_vm, scene, _l.Language);
         switch (scene)
         {
@@ -334,7 +345,7 @@ internal sealed class UploadPage
         }
     }
 
-    public bool UploadSceneOk(string scene) => UploadScenes.Ok(_vm, scene) && scene switch
+    public bool UploadSceneOk(string scene) => CollaborationScenes.IsUpload(scene) ? CollaborationScenes.UploadOk(_vm, scene) : UploadScenes.Ok(_vm, scene) && scene switch
     {
         UploadScenes.Template => _templateEntries is { Count: > 0 } e && e.Values.All(x => x.Text.Length > 0),
         UploadScenes.Details => _stagedRows.Values.FirstOrDefault() is { } first && first.Details.IsExpanded && first.TitleAr.Text.Length > 0,
@@ -577,8 +588,20 @@ internal sealed class UploadPage
         tags.Children.Add(new TextBlock { Text = _l["studio.tags.label"] });
         tags.Children.Add(_tagField = new TagField(_l, _vm.TagField));
         panel.Children.Add(tags);
+        panel.Children.Add(_collaborators);
+        RenderCollaborators();
         SyncDefaults();
         return panel;
+    }
+
+    private readonly StackPanel _collaborators = new();
+
+    /// <summary>The channels to invite on every file, last in the form; nothing while the feature is off.</summary>
+    private void RenderCollaborators()
+    {
+        _collaborators.Children.Clear();
+        _collaborators.Visibility = _vm.Collaborators != null ? Visibility.Visible : Visibility.Collapsed;
+        if (_vm.Collaborators is { } channels) _collaborators.Children.Add(new CollaboratorsField(_l, channels, _root, narrow: true).Root);
     }
 
     private static readonly UploadVisibility[] Visibilities =
@@ -1289,6 +1312,8 @@ internal sealed class UploadPage
         private readonly TextBlock _status = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.8);
         private readonly StackPanel _dubs = new() { Spacing = 4 };
         private string? _dubSignature;
+        private readonly StackPanel _invites = new() { Spacing = 4, Visibility = Visibility.Collapsed };
+        private string _inviteSignature = "";
         private readonly ProgressBar _bar = new() { Minimum = 0, Maximum = 1, VerticalAlignment = VerticalAlignment.Center };
         private readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
         private UploadPhase? _phase;
@@ -1309,6 +1334,7 @@ internal sealed class UploadPage
             text.Children.Add(_bar);
             text.Children.Add(_status);
             text.Children.Add(_dubs);
+            text.Children.Add(_invites);
             Grid.SetColumn(text, 1);
             _buttons.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(_buttons, 2);
@@ -1357,6 +1383,7 @@ internal sealed class UploadPage
                         _dubs.Children.Add(new TextBlock { Text = problem, TextWrapping = TextWrapping.Wrap }.Dim(0.8));
                 }
             }
+            UpdateInvitations();
             _bar.Visibility = _page._vm.IsExistingDubRow(_id) ? Visibility.Collapsed : Visibility.Visible;
             _bar.Value = item.Fraction;
             var held = _page._vm.IsHeld(_id) && item.Phase == UploadPhase.Paused;
@@ -1404,6 +1431,28 @@ internal sealed class UploadPage
             }
 
             PlaceButtons(Root.ActualWidth);
+        }
+
+        /// <summary>The video is there but some of its invitations are not: which channels, or that they can be sent again.</summary>
+        private void UpdateInvitations()
+        {
+            var l = _page._l;
+            var failed = _page._vm.InvitationsFailed(_id);
+            var refused = _page._vm.NotInvited(_id);
+            var signature = failed + "|" + string.Join("|", refused.Select(channel => channel.ChannelId));
+            if (_inviteSignature == signature) return;
+            _inviteSignature = signature;
+            _invites.Children.Clear();
+            _invites.Visibility = failed || refused.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (refused.Count > 0) _invites.Children.Add(Ui.Text(CollaborationWords.NotInvited(l, refused)));
+            if (!failed) return;
+            var row = CollaboratorsField.Columns(6, 1, 0);
+            var says = Ui.Text(l.Join(l["studio.collab.field"], l["studio.collab.actionFailed"]));
+            says.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(says);
+            var again = Ui.Button(l["studio.upload.retry"], () => _page._vm.InviteAgain(_id), name: l.Join(l["studio.upload.retry"], l["studio.collab.field"]), id: "UploadInviteAgain");
+            CollaboratorsField.Put(row, again, 1);
+            _invites.Children.Add(row);
         }
 
         private Button Act(string text, Action a)

@@ -80,6 +80,8 @@ namespace AlUmmahNow.App.Demo
                 ThumbnailUrl = review?.ThumbnailUrl ?? (id == LiveId ? _livePoster : null),
                 ScheduledStart = Start(id),
                 Viewers = id == LiveId ? 128 : review?.Views,
+                ChannelId = DemoCollaborations.On ? DemoCollaborations.OwnerId : null,
+                Collaborators = id == RecordingId ? DemoCollaborations.OnPage : Array.Empty<Collaborator>(),
             };
         }
 

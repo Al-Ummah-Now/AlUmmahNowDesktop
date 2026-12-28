@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Collaborations;
 using AlUmmahNow.Studio.Tags;
 using AlUmmahNow.Studio.Upload;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -119,6 +120,11 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         Chapters = new ChaptersViewModel(context);
         Chapters.Edited += (_, _) => ChaptersEdited();
         ShareKit = new ShareKitViewModel(context);
+        if (context.Services.Collaborations is { } collaborations && context.FeatureOn(UserFeatures.Collaborations) && context.Can("video.edit"))
+        {
+            Collaborators = new CollaboratorsViewModel(collaborations, context.ChannelId, new CreditedItem(context.VideoId), authRequired: context.AuthRequired, delay: context.Delay);
+            Collaborators.Edited += (_, _) => CollaboratorsEdited();
+        }
     }
 
     public VideoEditContext Context => _ctx;
@@ -134,6 +140,9 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     public ChaptersViewModel Chapters { get; }
     public ShareKitViewModel ShareKit { get; }
 
+    /// <summary>The channels named on the video; null while the feature is off or for a role that cannot edit.</summary>
+    public CollaboratorsViewModel? Collaborators { get; }
+
     /// <summary>The page's confirm dialog.</summary>
     public Func<ConfirmRequest, Task<bool>>? Confirm
     {
@@ -146,6 +155,9 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
 
     /// <summary>Save stopped at the chapters (one is wrong, or they were not stored): the page shows them.</summary>
     public event EventHandler? ChaptersRefused;
+
+    /// <summary>Save stopped at the channels named on the video: the page shows them.</summary>
+    public event EventHandler? CollaboratorsRefused;
 
     /// <summary>"Upload again" on a video whose file must be sent again.</summary>
     public event EventHandler? UploadAgainRequested;
@@ -196,6 +208,7 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         _ = Background(Audio.LoadAsync);
         _ = Background(Chapters.LoadAsync);
         _ = Background(ShareKit.LoadAsync);
+        if (Collaborators != null) _ = Background(Collaborators.LoadAsync);
         StartTitleSuggestion();
         _ = _ctx.PollAsync(ProcessingPoll, () => ProcessingStatus == "processing", RefreshProcessingAsync);
     }
@@ -272,7 +285,13 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     private void Recompute()
     {
         if (_data == null) return;
-        HasChanges = DetailsChanged || Chapters.IsDirty;
+        HasChanges = DetailsChanged || Chapters.IsDirty || Collaborators?.HasChanges == true;
+    }
+
+    private void CollaboratorsEdited()
+    {
+        if (!IsSaving) Feedback = null;
+        Recompute();
     }
 
     private void ChaptersEdited()
@@ -389,8 +408,8 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
     partial void OnIsSavingChanged(bool value) => OnPropertyChanged(nameof(CanSave));
 
     /// <summary>
-    /// Stores the open chapter edits, then the details. True when the page is done; with only chapters changed it stays,
-    /// and says they are saved.
+    /// Stores the open chapter edits, the channels named on it, then the details. True when the page is done; with only
+    /// chapters changed it stays, and says they are saved.
     /// </summary>
     public async Task<bool> SaveAsync()
     {
@@ -398,8 +417,9 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         Feedback = null;
         TermsRequired = false;
         var chapters = Chapters.IsDirty;
-        var onlyChapters = chapters && !DetailsChanged;
-        if (!onlyChapters && TitleEn.Trim().Length == 0 && TitleAr.Trim().Length == 0)
+        var details = DetailsChanged;
+        var onlyChapters = chapters && !details && Collaborators?.HasChanges != true;
+        if (details && TitleEn.Trim().Length == 0 && TitleAr.Trim().Length == 0)
         {
             Feedback = EditNote.Fail("studio.edit.required");
             return false;
@@ -411,7 +431,7 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        if (!onlyChapters && !TagField.CommitForSave())
+        if (details && !TagField.CommitForSave())
         {
             Feedback = EditNote.Fail(TagField.ProblemKey!);
             return false;
@@ -433,9 +453,22 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
                 return false;
             }
 
-            var saved = await _ctx.Api.SaveVideoAsync(_ctx.ChannelId, _ctx.VideoId, BuildUpdate());
-            _acceptedSuggestion = false;
-            _allowDownloadsDirty = false;
+            if (Collaborators is { HasChanges: true } channels && !await channels.SaveAsync())
+            {
+                // Not all are invited, and their rows say which
+                if (channels.ErrorKey is { } problem) Feedback = EditNote.Fail(problem);
+                CollaboratorsRefused?.Invoke(this, EventArgs.Empty);
+                return false;
+            }
+
+            VideoEditData? saved = null;
+            if (details)
+            {
+                saved = await _ctx.Api.SaveVideoAsync(_ctx.ChannelId, _ctx.VideoId, BuildUpdate());
+                _acceptedSuggestion = false;
+                _allowDownloadsDirty = false;
+            }
+
             HasChanges = false;
             Saved?.Invoke(this, saved);
             return true;

@@ -194,6 +194,13 @@ internal sealed class NotificationsView
             if (inbox.IsPrayerQuietVisible)
                 AddToggle(_l["notifications.quietPrayer"], inbox.QuietHours.PrayerQuietEnabled, _notifications.SetPrayerQuietAsync);
         }
+        if (inbox.CollaborationNotices is { } notices && inbox.State is LoadState.Content or LoadState.Empty)
+        {
+            AddToggle(_l["notifications.collaborations"], notices, _notifications.SetCollaborationNoticesAsync);
+            var help = Label(_l["notifications.collaborationsHelp"], detail: true);
+            help.SetMaxWidthChars(42);
+            _panel.Append(help);
+        }
     }
 
     private static void AddAction(Gtk.Box box, string label, Func<Task> action)

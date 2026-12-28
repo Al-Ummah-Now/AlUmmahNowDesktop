@@ -337,6 +337,7 @@ public sealed partial class StudioLiveViewModel : ObservableObject
         OnPropertyChanged(nameof(IsHealthSettled));
         OnPropertyChanged(nameof(CanGoLive));
         OnPropertyChanged(nameof(CanEndStream));
+        FollowCollaborators();
     }
 
     private void CancelInFlightHealthPoll()

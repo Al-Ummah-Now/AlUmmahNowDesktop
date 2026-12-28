@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace AlUmmahNow.CoreBridge.Studio
 {
-    /// <summary>The thirteen kinds of channel-page section (shared-types CHANNEL_SECTION_TYPES).</summary>
+    /// <summary>The fourteen kinds of channel-page section (shared-types CHANNEL_SECTION_TYPES).</summary>
     public static class ChannelSectionTypes
     {
         public const string Spotlight = "channel_spotlight";
@@ -19,6 +19,7 @@ namespace AlUmmahNow.CoreBridge.Studio
         public const string PopularUploads = "popular_uploads";
         public const string Shorts = "shorts";
         public const string LiveStreams = "live_streams";
+        public const string Collaborations = "collaborations";
         public const string LikedVideos = "liked_videos";
         public const string SinglePlaylist = "single_playlist";
         public const string MultiplePlaylists = "multiple_playlists";
@@ -29,7 +30,7 @@ namespace AlUmmahNow.CoreBridge.Studio
 
         public static readonly IReadOnlyList<string> All = new[]
         {
-            Spotlight, FeaturedVideos, RecentUploads, PopularUploads, Shorts, LiveStreams, LikedVideos,
+            Spotlight, FeaturedVideos, RecentUploads, PopularUploads, Shorts, LiveStreams, Collaborations, LikedVideos,
             SinglePlaylist, MultiplePlaylists, CreatedPlaylists, FeaturedChannels, SubscribedChannels, CommunityPosts,
         };
     }

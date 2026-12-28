@@ -17,6 +17,12 @@ public sealed class NotificationScreens
 
     /// <summary>Turns the Comments page, which is shown already, to the comments held for review.</summary>
     public required Action ShowHeldComments { get; init; }
+
+    /// <summary>One invitation by id. Null when this account cannot read it.</summary>
+    public required Func<string, Task<Collaboration?>> FindCollaboration { get; init; }
+
+    /// <summary>Turns the Videos page, which is shown already, to one invitation or joined video.</summary>
+    public required Func<Collaboration, Task> OpenCollaboration { get; init; }
     public required Action<Uri> OpenBrowser { get; init; }
 }
 
@@ -50,6 +56,8 @@ public static class NotificationNavigation
                 return await EditAsync(id);
             case ["studio", _, "content", "videos", var id, "edit"]:
                 return await EditAsync(id);
+            case ["studio", "collaborations", var id]:
+                return await OpenCollaborationAsync(id);
             case ["studio"]:
                 return Show(StudioPages.Dashboard);
             case ["studio", var channel]:
@@ -116,6 +124,21 @@ public static class NotificationNavigation
 
             if (!pages.IsVisible(StudioPages.Videos) || shell.ActiveChannel?.Can("video.edit") != true) return false;
             screens.EditVideo(videoId);
+            return true;
+        }
+
+        // The invited channel's team answers; for anyone else the website says why it does not open.
+        async Task<bool> OpenCollaborationAsync(string id)
+        {
+            if (await screens.FindCollaboration(id) is not { } row) return false;
+            switch (await EnterAsync(row.Channel.Id))
+            {
+                case Entered.No: return false;
+                case Entered.Stayed: return true;
+            }
+
+            if (!shell.Features.IsOn(UserFeatures.Collaborations) || !Show(StudioPages.Videos)) return false;
+            await screens.OpenCollaboration(row);
             return true;
         }
 

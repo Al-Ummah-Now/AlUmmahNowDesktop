@@ -117,20 +117,21 @@ public sealed partial class MainWindow
             open.SetPopover(popover);
             popover.SetPosition(Gtk.PositionType.Top);
             popover.OnShow += (_, _) => _ = LoadComments();
-            if (AlUmmahNow.App.Demo.DemoHooks.Automation == "act-as-comment") open.OnMap += (_, _) => open.Popup();
+            if (AlUmmahNow.App.Demo.DemoHooks.Automation is "act-as-comment" or "collab-short-comments") open.OnMap += (_, _) => open.Popup();
             panel.Append(ShortAction(open, Gtk.Label.New(FormatShortCount(video.CommentsCount))));
 
             async Task LoadComments()
             {
                 ClearSearchBox(results);
                 results.Append(ExploreHeading(_localizer["viewer.explore.loading"], "dim-label"));
-                IReadOnlyList<string> messages;
+                IReadOnlyList<ViewerComment> messages;
                 try { messages = await actions.CommentsAsync(video.Id, CancellationToken.None); }
-                catch (CatalogException) { messages = new[] { _localizer["viewer.explore.error"] }; }
+                catch (CatalogException) { messages = new[] { new ViewerComment(_localizer["viewer.explore.error"]) }; }
                 ClearSearchBox(results);
-                foreach (var message in messages.DefaultIfEmpty(_localizer["viewer.card.noComments"]))
+                foreach (var message in messages.DefaultIfEmpty(new ViewerComment(_localizer["viewer.card.noComments"])))
                 {
-                    var line = Gtk.Label.New(message);
+                    if (message.Role != null) results.Append(CommentAuthor(message));
+                    var line = Gtk.Label.New(message.Text);
                     line.SetWrap(true);
                     line.SetXalign(0);
                     results.Append(line);

@@ -13,6 +13,7 @@ using AlUmmahNow.CoreBridge.Native.Duplicates;
 using AlUmmahNow.CoreBridge.Native.Studio;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Platform.Linux;
+using AlUmmahNow.Studio.Collaborations;
 #if DEMO_HOOKS
 using AlUmmahNow.Studio.Demo;
 #endif
@@ -160,7 +161,8 @@ if (demo)
     channelsApi = new DemoStudioChannels();
     postsApi = new DemoStudioPosts(localizer.Language, () => AlUmmahNow.App.Demo.DemoClock.Now);
     sourcesApi = new DemoStudioSources();
-    editServices = new VideoEditServices(new DemoVideoEdit((DemoTransport)transport) { Captions = demoServices }, demoServices, demoServices);
+    editServices = new VideoEditServices(new DemoVideoEdit((DemoTransport)transport) { Captions = demoServices }, demoServices, demoServices,
+        new DemoStudioCollaborations(demoTransport.ThumbnailFor, scene));
     demoYoutube = new DemoYoutubeImport(localizer.Language, scene, DemoHooks.Thumbs, DemoClock.Now);
     youtubeApi = demoYoutube;
     youtubeUploads = demoYoutube;
@@ -209,7 +211,7 @@ else
     liveApi = services;
     dashboardApi = new StudioDashboardClient(http);
     renditionsApi = services;
-    editServices = new VideoEditServices(services, services, services);
+    editServices = new VideoEditServices(services, services, services, services);
     youtubeApi = new YoutubeImportClient(http);
     youtubeUploads = new ImportUploadClient(http);
     transcriber = new CoreOnDeviceTranscriber(modelsDir);
@@ -287,6 +289,7 @@ app.OnActivate += (_, _) =>
         // The Tools importer's transcription step and Settings → Upload speed
         Transcriber = transcriber,
         CaptionsApi = captionsApi,
+        CollaborationsApi = editServices.Collaborations,
         Speeds = UploadSpeeds.From(settings.UploadSpeeds),
     };
     var padCss = Gtk.CssProvider.New();
@@ -332,12 +335,17 @@ app.OnActivate += (_, _) =>
         settings.ReuploadFolder = folder;
         settingsStore.Save(settings);
     };
-    var videos = new VideosPage(localizer, videosVm, uploadsVm, window.Window) { OpenUpload = () => window.ShowPage(StudioPages.Uploads) };
+    var browser = new ShellBrowserLauncher();
+    var webHost = environment.StudioPages;
+    var collaborationsVm = new CollaborationsViewModel(shell, editServices.Collaborations!);
+    var collaborations = new CollaborationsView(localizer, collaborationsVm, window.Window, webHost, url =>
+    {
+        if (!demo) browser.Open(new Uri(url));
+    }, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    var videos = new VideosPage(localizer, videosVm, uploadsVm, window.Window, collaborations) { OpenUpload = () => window.ShowPage(StudioPages.Uploads) };
     var analytics = new AnalyticsPage(localizer, analyticsVm);
     // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
     var pages = new StudioPages(shell, analyticsVm, tabName);
-    var browser = new ShellBrowserLauncher();
-    var webHost = environment.StudioPages;
     // Demo frames never open the browser (Google's consent, the channel page): the page waits as it would.
     Action<Uri> openBrowser = demo ? _ => { } : browser.Open;
     var youtubeVm = new YoutubeImportViewModel(shell, youtubeApi, youtubeUploads, openBrowser, () => localizer.Language, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
@@ -451,7 +459,7 @@ app.OnActivate += (_, _) =>
     pages.Watch(siteVm);
     var institutionVm = new InstitutionViewModel(shell, institutionApi);
     var brand = new BrandPage(localizer, institutionVm, window.Window);
-    var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null) { TagsApi = editServices.Edit as ITagsApi };
+    var liveVm = new StudioLiveViewModel(shell, liveApi, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null) { TagsApi = editServices.Edit as ITagsApi, CollaborationsApi = editServices.Collaborations };
     liveVm.Files = new PremiereUploads(shell, uploadsVm, liveApi, api, Path.Combine(stateDir, demo ? "demo" : "studio"),
         demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     liveVm.FindVideos = async (channelId, text) =>
@@ -495,6 +503,8 @@ app.OnActivate += (_, _) =>
                 await liveVm.LoadAsync();
                 await liveVm.SelectStreamAsync(liveVm.Streams.FirstOrDefault(s => s.Id == stream.Id) ?? stream);
             },
+            FindCollaboration = collaborationsVm.FindAsync,
+            OpenCollaboration = videos.OpenCollaborationAsync,
             OpenBrowser = openBrowser,
         }));
     app.OnShutdown += (_, _) =>
@@ -541,7 +551,7 @@ app.OnActivate += (_, _) =>
     var uploadDefaultsVm = new UploadDefaultsViewModel(shell, channelSettingsApi) { TagsApi = editServices.Edit as ITagsApi };
     var generalVm = new GeneralViewModel(shell, channelSettingsApi, uploadDefaultsVm);
     var teamVm = new TeamViewModel(shell, channelSettingsApi);
-    var general = new StudioGeneralPage(localizer, generalVm, window.Window, () => window.ShowPage(StudioPages.Permissions));
+    var general = new StudioGeneralPage(localizer, generalVm, window.Window, () => window.ShowPage(StudioPages.Permissions), collaborations);
     var permissions = new StudioPermissionsPage(localizer, teamVm, window.Window, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
     // The web's order (StudioPages.All): Dashboard, Upload, Videos, Live, Analytics, Reports, Comments, Playlists, Customization, Social, Site, desktop tools, General, Permissions, Brand, Settings.
     window.AddPage(StudioPages.Dashboard, localizer["studio.tab.dashboard"], "aun-go-home-symbolic", dashboard.Root);
@@ -617,6 +627,7 @@ app.OnActivate += (_, _) =>
             "live-team" => !liveVm.CanManage && liveVm.Streams.Count > 0,
             _ when StudioLiveViewModel.IsDeviceScene(scene) => liveVm.SceneFrame != null && livePage.DeviceFits,
             _ when LivePlanScenes.Is(scene) => LivePlanScenes.Ok(liveVm, scene),
+            CollaborationScenes.Recording => CollaborationScenes.RecordingOk(liveVm) && livePage.CollaboratorsShown,
             _ when StudioLiveViewModel.IsWayScene(scene) => liveVm.WaySceneOk(scene) && livePage.DeviceFits,
             "live-onair" => liveVm.Phase == StudioGoLivePhase.Live && liveVm.IsSignalArriving && liveVm.StreamState?.BitrateKbps > 0
                 && (!shell.Features.IsOn(UserFeatures.LiveChat) || (liveVm.Chat.IsVisible && liveVm.Chat.Messages.Count >= 3 && liveVm.Chat.PinnedMessage != null && liveVm.Chat.HeldMessages.Count >= 1)),
@@ -643,7 +654,8 @@ app.OnActivate += (_, _) =>
         }),
         StudioPages.Site => site.IsSettled && SiteScenes.Ok(siteVm, scene),
         StudioPages.Playlists => scene.Length == 0 ? playlistsVm.Items.Count > 0 : playlistsScene == true,
-        StudioPages.General => general.IsSettled && SettingsScenes.GeneralOk(generalVm, scene.Length == 0 ? null : scene),
+        StudioPages.Videos when CollaborationScenes.IsField(scene) || CollaborationScenes.IsTab(scene) => videos.CollaborationSceneOk(scene),
+        StudioPages.General => general.IsSettled && (scene != CollaborationScenes.General || collaborationsVm.ShowsSettings) && SettingsScenes.GeneralOk(generalVm, scene.Length == 0 ? null : scene),
         StudioPages.Permissions => permissions.IsSettled && SettingsScenes.PermissionsOk(teamVm, scene.Length == 0 ? null : scene),
         StudioPages.Brand => scene switch
         {
@@ -806,6 +818,8 @@ app.OnActivate += (_, _) =>
             else if (StudioLiveViewModel.IsDeviceScene(scene)) liveVm.ShowDeviceScene(scene, localizer);
             else if (StudioLiveViewModel.IsWayScene(scene)) _ = livePage.RunWaySceneAsync(scene, id => demoLiveServices?.SimulateEncoderOnAir(id, oldObs: true));
             else if (LivePlanScenes.Is(scene)) _ = RunLivePlanAsync();
+            else if (scene == CollaborationScenes.Recording) _ = livePage.RunRecordingSceneAsync();
+            else if (scene == CollaborationScenes.General) general.ScrollTo("collaborations");
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
             else if (scene == "live-onair")
             {

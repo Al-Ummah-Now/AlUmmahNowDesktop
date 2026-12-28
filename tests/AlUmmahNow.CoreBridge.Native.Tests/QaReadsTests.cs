@@ -33,7 +33,7 @@ public sealed class QaReadsTests
         (Writes, "CorePlaylistSuggestApi", "AcceptAsync DismissAsync RestoreAsync ScanAsync"),
         (Writes, "HttpAppPushRegistrar", "*"),
         (Writes, "HttpLiveClient", "BeatAsync SetReminderAsync"),
-        (Writes, "HttpNotificationsClient", "MarkAllReadAsync MarkReadAsync MarkSeenAsync UpdateQuietHoursAsync"),
+        (Writes, "HttpNotificationsClient", "MarkAllReadAsync MarkReadAsync MarkSeenAsync SetCollaborationNoticesAsync UpdateQuietHoursAsync"),
         (Writes, "HttpVideosProfileClient", "CreateAsync"),
         (Writes, "HttpViewerSearchClient",
             "MarkVisitedAsync PostCommentAsync RecordProgressAsync ResubscribeAsync SetLikedAsync SetSubscribedAsync "
@@ -59,11 +59,11 @@ public sealed class QaReadsTests
         (Writes, "StudioProfileClient", "ResetQuranEditionAsync SetQuranEditionAsync SetViewerTitlesAsync UpdateAsync UploadImageAsync"),
         (Writes, "StudioProjectsClient", "CreateExportAsync DismissCaptionTimingReviewAsync PublishExportAsync SaveProjectAsync"),
         (Writes, "StudioServicesClient",
-            "AddAssetAsync AddAudioTrackFromStreamAsync CancelAsync CancelJobAsync CancelScheduleAsync CompleteAsync CreateAsync "
+            "AddAssetAsync AddAudioTrackFromStreamAsync AnswerCollaborationAsync CancelAsync CancelJobAsync CancelScheduleAsync CompleteAsync CreateAsync "
             + "CreateLiveStreamAsync DecidePendingSubtitleAsync DeleteAssetAsync DeleteAudioTrackAsync "
             + "DeleteLiveStreamAsync DeleteSubtitleAsync DeleteVersionAsync DetectAudioStreamsAsync DismissCaptionTitleAsync EndLiveStreamAsync "
             + "ModerateLiveChatAsync PostLiveChatAsync PublishNowAsync PublishVersionAsync PutFileAsync PutPartAsync RemoveFromPlaylistAsync "
-            + "RetryAudioTrackAsync SaveBrandKitAsync SaveChaptersAsync SaveVersionAsync SaveVideoAsync SchedulePremiereAsync "
+            + "RetryAudioTrackAsync SaveBrandKitAsync SaveChaptersAsync SaveCollaborationSettingsAsync SaveCollaboratorsAsync SaveVersionAsync SaveVideoAsync SchedulePremiereAsync "
             + "ScheduleVideoAsync SetDefaultAudioTrackAsync SetDefaultSubtitleAsync StartJobAsync StartLiveStreamAsync SubmitTranscriptAsync "
             + "SwapPremiereAsync TranslateCaptionsAsync UnpublishVersionAsync UpdateAudioTrackAsync UpdateLiveChatSettingsAsync UpdateLiveStreamAsync "
             + "UploadSubtitleAsync UploadThumbnailAsync"),

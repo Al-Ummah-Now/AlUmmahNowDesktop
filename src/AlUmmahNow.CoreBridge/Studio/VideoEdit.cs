@@ -161,6 +161,9 @@ namespace AlUmmahNow.CoreBridge.Studio
         public string? ScheduledPublishStatus { get; set; }
         public bool IsLive { get; set; }
         public string? Language { get; set; }
+
+        /// <summary>Made for kids: viewers see the names of its channels without links or Subscribe.</summary>
+        public bool MadeForKids { get; set; }
     }
 
     /// <summary>What Save sends (web's updateVideo body). Visibility is left out for a video waiting for its premiere.</summary>
@@ -476,6 +479,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                 ScheduledPublishStatus = J.Str(v, "scheduledPublishStatus"),
                 IsLive = J.Bool(v, "isLive"),
                 Language = J.Str(v, "language"),
+                MadeForKids = J.Bool(v, "madeForKids"),
             };
             if (v.ValueKind == JsonValueKind.Object && v.TryGetProperty("processingFailure", out var failure) && failure.ValueKind == JsonValueKind.Object)
             {

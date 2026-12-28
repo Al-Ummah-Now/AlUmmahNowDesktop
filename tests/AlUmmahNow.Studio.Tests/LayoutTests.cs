@@ -160,14 +160,14 @@ public sealed class SectionRulesTests
     private static ChannelSection S(string type, string? sort = null, string? live = null) => new() { Id = type + sort + live, Type = type, Sort = sort, LiveFilter = live };
 
     [Fact]
-    public void ThirteenTypesInFourGroupsWithTwoLiveCards()
+    public void FourteenTypesInFourGroupsWithTwoLiveCards()
     {
         var types = SectionRules.Groups.SelectMany(g => g.Types).ToList();
-        Assert.Equal(13, types.Count);
+        Assert.Equal(14, types.Count);
         Assert.Equal(T.All.OrderBy(t => t), types.OrderBy(t => t));
         Assert.Equal(new[] { "videos", "playlists", "channels", "community" }, SectionRules.Groups.Select(g => g.Id));
         var cards = SectionRules.Groups.SelectMany(g => SectionRules.Cards(g.Types)).ToList();
-        Assert.Equal(14, cards.Count);
+        Assert.Equal(15, cards.Count);
         Assert.Contains(cards, c => c.Key == "live_streams_past");
     }
 

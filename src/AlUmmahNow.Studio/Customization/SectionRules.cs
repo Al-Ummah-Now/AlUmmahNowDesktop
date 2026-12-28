@@ -31,7 +31,7 @@ public static class SectionRules
     /// <summary>Add section's groups, in the spec's order (§9).</summary>
     public static readonly IReadOnlyList<(string Id, IReadOnlyList<string> Types)> Groups = new (string, IReadOnlyList<string>)[]
     {
-        ("videos", new[] { T.Spotlight, T.FeaturedVideos, T.RecentUploads, T.PopularUploads, T.Shorts, T.LiveStreams, T.LikedVideos }),
+        ("videos", new[] { T.Spotlight, T.FeaturedVideos, T.RecentUploads, T.PopularUploads, T.Shorts, T.LiveStreams, T.Collaborations, T.LikedVideos }),
         ("playlists", new[] { T.SinglePlaylist, T.MultiplePlaylists, T.CreatedPlaylists }),
         ("channels", new[] { T.FeaturedChannels, T.SubscribedChannels }),
         ("community", new[] { T.CommunityPosts }),
@@ -45,13 +45,13 @@ public static class SectionRules
     /// <summary>Types with an item count to choose.</summary>
     public static readonly IReadOnlySet<string> CountTypes = new HashSet<string>
     {
-        T.RecentUploads, T.PopularUploads, T.Shorts, T.LiveStreams, T.LikedVideos, T.SinglePlaylist, T.CreatedPlaylists, T.SubscribedChannels,
+        T.RecentUploads, T.PopularUploads, T.Shorts, T.LiveStreams, T.Collaborations, T.LikedVideos, T.SinglePlaylist, T.CreatedPlaylists, T.SubscribedChannels,
     };
 
     /// <summary>How many of a type a channel may have (Shorts per order, live per filter); the rest are open.</summary>
     public static readonly IReadOnlyDictionary<string, int> Limits = new Dictionary<string, int>
     {
-        [T.Spotlight] = 1, [T.RecentUploads] = 1, [T.PopularUploads] = 1, [T.Shorts] = 1, [T.LiveStreams] = 1,
+        [T.Spotlight] = 1, [T.RecentUploads] = 1, [T.PopularUploads] = 1, [T.Shorts] = 1, [T.LiveStreams] = 1, [T.Collaborations] = 1,
         [T.LikedVideos] = 1, [T.CreatedPlaylists] = 1, [T.SubscribedChannels] = 1, [T.CommunityPosts] = 1,
     };
 

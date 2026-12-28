@@ -62,7 +62,7 @@ internal sealed class StudioGeneralPage
     private Part _pending;
     private bool _syncing;
 
-    public StudioGeneralPage(Localizer l, GeneralViewModel vm, Func<XamlRoot?> root, Action openPermissions)
+    public StudioGeneralPage(Localizer l, GeneralViewModel vm, Func<XamlRoot?> root, Action openPermissions, CollaborationsView? collaborations = null)
     {
         _l = l;
         _vm = vm;
@@ -87,6 +87,13 @@ internal sealed class StudioGeneralPage
         Section("ownership", l["studio.general.ownership"], "GeneralOwnership", _ownership);
         _moveCard = Section("move", null, "GeneralMove", _move);
         Section("limits", l["studio.general.limits"], "GeneralLimits", _limits);
+        if (collaborations != null)
+        {
+            var card = Section("collaborations", l["studio.collab.settings.settingsTitle"], "GeneralCollaborations", CollaborationSettingsDialog.Card(l, collaborations.OpenSettingsAsync));
+            void Show() => card.Visibility = collaborations.Vm.ShowsSettings ? Visibility.Visible : Visibility.Collapsed;
+            collaborations.Vm.PropertyChanged += (_, _) => Show();
+            Show();
+        }
 
         var uploads = new StackPanel { Spacing = 12 };
         uploads.Children.Add(Ui.Text(l["studio.general.uploadDefaultsBody"], dim: true));

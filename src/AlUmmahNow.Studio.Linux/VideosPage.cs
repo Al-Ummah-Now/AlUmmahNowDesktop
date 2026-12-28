@@ -85,8 +85,74 @@ public sealed class VideosPage
         _vm.Search.Submit(text);
     }
 
-    public VideosPage(Localizer l, VideosViewModel vm, UploadsViewModel uploads, Gtk.Window window)
+    // Videos | Collaborations, over the page: only while the channel has collaborations
+    private readonly Gtk.Box _root = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+    private readonly Gtk.Box _tabs = Gtk.Box.New(Gtk.Orientation.Horizontal, 20);
+    private readonly Gtk.ToggleButton _videosTab = Gtk.ToggleButton.New();
+    private readonly Gtk.ToggleButton _collaborationsTab = Gtk.ToggleButton.New();
+    private readonly Gtk.Label _waiting = CollaborationsView.Count();
+    private readonly CollaborationsView? _collaborations;
+
+    private void BuildTabs(CollaborationsView view)
     {
+        _tabs.AddCssClass("page-tabs");
+        _tabs.SetMarginStart(24);
+        _tabs.SetMarginEnd(24);
+        _tabs.SetMarginTop(10);
+        var words = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        words.Append(Gtk.Label.New(_l["studio.collab.tab"]));
+        words.Append(_waiting);
+        _videosTab.SetLabel(_l["studio.tab.videos"]);
+        _collaborationsTab.SetChild(words);
+        _collaborationsTab.SetGroup(_videosTab);
+        _videosTab.SetActive(true);
+        foreach (var tab in new[] { _videosTab, _collaborationsTab })
+        {
+            tab.AddCssClass("flat");
+            tab.AddCssClass("page-tab");
+            tab.OnToggled += (_, _) =>
+            {
+                if (!tab.GetActive()) return;
+                if (tab == _collaborationsTab) _ = view.Vm.LoadAsync();
+                ShowTab();
+            };
+            _tabs.Append(tab);
+        }
+
+        view.Vm.PropertyChanged += (_, _) => ShowTab();
+        _root.Append(_tabs);
+        _root.Append(_toasts);
+        _root.Append(view.Root);
+        _toasts.SetVexpand(true);
+        ShowTab();
+    }
+
+    /// <summary>The open tab; an open editor has the page for itself.</summary>
+    private void ShowTab()
+    {
+        if (_collaborations is not { } view) return;
+        var waiting = view.Vm.Waiting;
+        if (!view.Vm.IsVisible && _collaborationsTab.GetActive()) _videosTab.SetActive(true);
+        CollaborationsView.SetCount(_waiting, _l, waiting);
+        Ui.Say(_collaborationsTab, waiting > 0 ? _l.Join(_l["studio.collab.tab"], _l.Number(waiting)) : _l["studio.collab.tab"]);
+        _tabs.SetVisible(view.Vm.IsVisible && Editor == null);
+        var collaborations = _collaborationsTab.GetActive() && Editor == null;
+        view.Root.SetVisible(collaborations);
+        _toasts.SetVisible(!collaborations);
+    }
+
+    /// <summary>A notice about one invitation or joined video: its tab, with it on top.</summary>
+    public async Task OpenCollaborationAsync(Collaboration row)
+    {
+        if (_collaborations is not { } view) return;
+        CloseEditor();
+        _collaborationsTab.SetActive(true);
+        await view.Vm.OpenAsync(row);
+    }
+
+    public VideosPage(Localizer l, VideosViewModel vm, UploadsViewModel uploads, Gtk.Window window, CollaborationsView? collaborations = null)
+    {
+        _collaborations = collaborations;
         _l = l;
         _vm = vm;
         _uploads = uploads;
@@ -97,6 +163,7 @@ public sealed class VideosPage
         page.SetMarginEnd(24);
         scroll.SetChild(page);
         _toasts.SetChild(scroll);
+        if (collaborations != null) BuildTabs(collaborations);
 
         // One filter bar, as web Studio's (docs/studio/VIDEO-FILTERS.md): [Filter ▾] [Search] [chips ×…] [Clear all] … [Sort ▾].
         // No row of dropdowns or toggles: every filter, the status first, is in the Filter menu, and only what is set shows.
@@ -396,7 +463,7 @@ public sealed class VideosPage
         RenderMode();
     }
 
-    public Gtk.Widget Root => _toasts;
+    public Gtk.Widget Root => _collaborations == null ? _toasts : _root;
 
     private static Gtk.Box IconLabel(string icon, string text)
     {
@@ -832,6 +899,16 @@ public sealed class VideosPage
                 BulkEdit(AlUmmahNow.Studio.Demo.TagScenes.Fill);
                 break;
 #endif
+#if DEMO_HOOKS
+            case var s when AlUmmahNow.Studio.Demo.CollaborationScenes.IsField(s) && _vm.Items.FirstOrDefault(v => v.Id == AlUmmahNow.Studio.Demo.CollaborationScenes.VideoId) is { } named:
+                _ = EditAsync(named);
+                Editor?.RunCollaboratorsScene(scene);
+                break;
+            case var s when AlUmmahNow.Studio.Demo.CollaborationScenes.IsTab(s):
+                _collaborationsTab.SetActive(true);
+                _ = _collaborations?.RunSceneAsync(scene);
+                break;
+#endif
             case "selected":
                 _vm.SelectAll(true);
                 RenderList();
@@ -904,6 +981,12 @@ public sealed class VideosPage
             }
         }
     }
+
+#if DEMO_HOOKS
+    public bool CollaborationSceneOk(string scene) => AlUmmahNow.Studio.Demo.CollaborationScenes.IsField(scene)
+        ? Editor?.CollaboratorsShown == true
+        : _collaborations?.SceneOk(scene) == true;
+#endif
 
     /// <summary>The "three filters" frame: Visibility: Public, Type: Videos, Uploaded: Last 90 days (all within the demo's videos).</summary>
     private void FiltersThree()
@@ -1287,6 +1370,7 @@ public sealed class VideosPage
         editVm.UploadAgainRequested += (_, _) => _ = UploadAgainAsync(editVm.Listed);
         page.Closed += (_, _) => CloseEditor();
         _toasts.SetChild(page.Root);
+        ShowTab();
         _ = editVm.LoadAsync();
     }
 
@@ -1297,6 +1381,7 @@ public sealed class VideosPage
         _editVm = null;
         Editor = null;
         _toasts.SetChild(_scroll);
+        ShowTab();
     }
 
     /// <summary>CI: the quick edit dialog or the full editor says that a title is over the cap.</summary>

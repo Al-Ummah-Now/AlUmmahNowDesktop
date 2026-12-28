@@ -625,11 +625,11 @@ public sealed partial class Shell
         panel.Children.Add(art);
         panel.Children.Add(CardText(
             new TextBlock { Text = card.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.WordEllipsis },
-            InRoom(new TextBlock { Text = card.Channel, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.7), 1),
+            card.Credit is { } credit ? CreditLine(credit) : InRoom(new TextBlock { Text = card.Channel, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.7), 1),
             new TextBlock { Text = card.Stats, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.7),
             panel.Spacing));
         var button = new Button { Content = panel, Padding = new Thickness(6), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
-        AutomationName(button, _localizer.Join(card.Title, card.Channel, card.Stats, card.Duration));
+        AutomationName(button, _localizer.Join(card.Title, card.Attribution, card.Stats, card.Duration));
         button.Click += (_, _) => Home.Open(card);
         return button;
     }
@@ -807,7 +807,8 @@ public sealed partial class Shell
             var overlay = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(12), RequestedTheme = ElementTheme.Dark,
                 Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(210, 12, 24, 32), HighContrastRole.Window) };
             overlay.Children.Add(new TextBlock { Text = vm.Title, TextWrapping = TextWrapping.Wrap, Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text), FontSize = 18 });
-            var channelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            if (vm.Credit is { } shortCredit) overlay.Children.Add(BuildShortCredit(shortCredit));
+            var channelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Visibility = vm.Credit == null ? Visibility.Visible : Visibility.Collapsed };
             channelRow.Children.Add(ChannelLink(WatchChannelOf(vm), 30, new TextBlock { Text = vm.Channel, TextWrapping = TextWrapping.Wrap, MaxWidth = 94,
                 Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text), VerticalAlignment = VerticalAlignment.Center }));
             if (vm.Video?.ChannelId is { } channelId && SubscribeButton(channelId) is { } subscribe)
@@ -833,7 +834,7 @@ public sealed partial class Shell
             if (vm.Stats.Length > 0) details.Children.Add(new TextBlock { Text = vm.Stats }.Dim(0.75));
             Grid.SetRow(details, 1);
             grid.Children.Add(details);
-            var channel = BuildWatchChannel(vm);
+            var channel = vm.Credit is { } named ? BuildCredit(named) : BuildWatchChannel(vm);
             Grid.SetRow(channel, 2);
             grid.Children.Add(channel);
         }

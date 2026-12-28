@@ -253,8 +253,14 @@ public sealed partial class App : Application
             sample.Interval = TimeSpan.FromMilliseconds(200);
             // The longest the UI thread went without a turn while a video was starting (CI's slow-start scene).
             long lastTick = 0, startingGap = 0;
+            var opensList = DemoHooks.OpensChannelList(automation);
             sample.Tick += (_, _) =>
             {
+                if (opensList && shell.WatchCredit != null)
+                {
+                    opensList = false;
+                    shell.OpenCreditSheet();
+                }
                 var now = Environment.TickCount64;
                 if (lastTick > 0 && shell.Watch?.IsStarting == true) startingGap = Math.Max(startingGap, now - lastTick - 200);
                 lastTick = now;
@@ -284,6 +290,7 @@ public sealed partial class App : Application
                     ? PlaybackHasAdvanced()
                     : automation is "library" or "library-duplicates" ? shell.Library.Collections.Count > 0 && (automation != "library-duplicates" || shell.Library.ActiveCleanup?.Groups.Count > 0)
                     : DemoHooks.SubscriptionsPassed(search.Subscriptions, navigator) is { } channelsShown ? channelsShown
+                    : DemoHooks.CollaborationPassed(automation, shell.WatchCredit, shell.CreditSheetOpen) is { } credited ? credited
                     : DemoHooks.ChannelPassed(automation, shell.BrowsePage) is { } channelShown ? channelShown
                     : DemoHooks.LivePassed(automation, shell.LiveList, shell.LiveWatch, auth, furthest) is { } asAsked ? asAsked
                     : shell.Home.Rails.Count > 0;
@@ -296,7 +303,7 @@ public sealed partial class App : Application
                 var (looked, strays) = SystemBrushes.Strays(shell.Root);
                 pass = pass && (!waitsForLive || WaitingDuringPlayback()) && updateWrong == null && shell.IsBuiltOnce && shell.LiveTitlesAreWhole && wrong.Length == 0 && title == TitleTheme() && strays.Length == 0
                     && (automation != "notifications-badge" || shell.NotificationsVisible)
-                    && (automation != "notifications-open" || shell.NotificationsInboxLoaded)
+                    && (automation is not ("notifications-open" or "notifications-collab") || shell.NotificationsInboxLoaded)
                     && (!DemoHooks.ExpectHighContrast || (SystemBrushes.IsHighContrast && looked > 0));
                 // Cards side by side are even, whatever their titles (the demo has a long one beside short ones; an update page has no card)
                 var cardHeights = shell.CardTextHeights;
@@ -345,7 +352,7 @@ public sealed partial class App : Application
         if (DemoHooks.Demo && automation.StartsWith("notifications-", StringComparison.Ordinal))
         {
             await auth.SignInAsync();
-            if (automation == "notifications-open")
+            if (automation is "notifications-open" or "notifications-collab")
             {
                 await started;
                 ui.TryEnqueue(DispatcherQueuePriority.Low, shell.OpenNotifications);
@@ -357,6 +364,7 @@ public sealed partial class App : Application
             navigator.Push(new Route.Search(new ViewerSearchQuery(localizer.IsRtl ? "تلاوة" : "Recitation")));
         else if (DemoHooks.Demo && automation == "explore") navigator.Push(new Route.Explore());
         else if (DemoHooks.ChannelRoute(automation) is { } channelScene) navigator.Push(channelScene);
+        else if (DemoHooks.CollaborationRoute(automation, localizer["viewer.nav.shorts"], localizer.IsRtl) is { } creditScene) navigator.Push(creditScene);
         else if (DemoHooks.Demo && automation == "channel") navigator.Push(new Route.Channel("demo-channel"));
         else if (DemoHooks.Demo && automation == "events")
         {

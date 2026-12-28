@@ -149,6 +149,32 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 : quietHours;
         }
 
+        public async Task<bool?> GetCollaborationNoticesAsync(CancellationToken cancellationToken = default)
+        {
+            var token = await _accessToken(cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(token)) return null;
+            using var doc = await SendJsonAsync(HttpMethod.Get, "/api/notifications/settings", null, token, cancellationToken).ConfigureAwait(false);
+            return CollaborationNotices(UnwrapResult(doc.RootElement));
+        }
+
+        public async Task<bool?> SetCollaborationNoticesAsync(bool on, CancellationToken cancellationToken = default)
+        {
+            var token = await _accessToken(cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(token)) throw new AuthRequiredException("Sign in required");
+            var body = JsonSerializer.Serialize(new { settings = new { collaborations = on } });
+            using var doc = await SendJsonAsync(HttpMethod.Put, "/api/notifications/settings", body, token, cancellationToken).ConfigureAwait(false);
+            return CollaborationNotices(UnwrapResult(doc.RootElement));
+        }
+
+        /// <summary>The server lists the category only while the feature is on.</summary>
+        private static bool? CollaborationNotices(JsonElement result)
+        {
+            if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("categories", out var categories) || categories.ValueKind != JsonValueKind.Array
+                || !categories.EnumerateArray().Any(c => c.ValueKind == JsonValueKind.String && c.GetString() == "collaborations")) return null;
+            return !(result.TryGetProperty("settings", out var settings) && settings.ValueKind == JsonValueKind.Object
+                && settings.TryGetProperty("collaborations", out var on) && on.ValueKind == JsonValueKind.False);
+        }
+
         private async Task<JsonDocument> SendJsonAsync(HttpMethod method, string path, string? body, string? token, CancellationToken ct) =>
             await SharedHttpHelper.SendJsonAsync(_http, _baseUri, method, path, body, token, ct).ConfigureAwait(false);
 

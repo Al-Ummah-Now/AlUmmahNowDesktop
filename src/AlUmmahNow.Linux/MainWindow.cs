@@ -711,7 +711,8 @@ public sealed partial class MainWindow
             lines.Add(meta);
         }
 
-        box.Append(CardText(title, lines[0], lines[0], lines[1], box.GetSpacing()));
+        var (channel, channelName) = card.Credit is { } credit ? CreditLine(credit) : (lines[0], lines[0]);
+        box.Append(CardText(title, channel, channelName, lines[1], box.GetSpacing()));
 
         var button = Gtk.Button.New();
         button.AddCssClass("flat");
@@ -910,16 +911,20 @@ public sealed partial class MainWindow
             info.SetValign(Gtk.Align.End);
             info.AddCssClass("caption-overlay");
             info.Append(ExploreHeading(vm.Title, "title-4"));
-            var channelRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
-            var channelName = ExploreHeading(vm.Channel, "shorts-channel");
-            channelName.SetEllipsize(Pango.EllipsizeMode.End);
-            channelName.SetHexpand(true);
-            var channelLink = ChannelLink(WatchChannelOf(vm), 30, channelName);
-            channelLink.SetHexpand(true);
-            channelRow.Append(channelLink);
-            if (vm.Video?.ChannelId is { } channelId && SubscribeButton(channelId) is { } subscribe)
-                channelRow.Append(subscribe);
-            info.Append(channelRow);
+            if (vm.Credit is { } shortCredit) info.Append(BuildShortCredit(shortCredit));
+            else
+            {
+                var channelRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+                var channelName = ExploreHeading(vm.Channel, "shorts-channel");
+                channelName.SetEllipsize(Pango.EllipsizeMode.End);
+                channelName.SetHexpand(true);
+                var channelLink = ChannelLink(WatchChannelOf(vm), 30, channelName);
+                channelLink.SetHexpand(true);
+                channelRow.Append(channelLink);
+                if (vm.Video?.ChannelId is { } channelId && SubscribeButton(channelId) is { } subscribe)
+                    channelRow.Append(subscribe);
+                info.Append(channelRow);
+            }
             if (vm.Stats.Length > 0) info.Append(ExploreHeading(vm.Stats, "dim-label"));
             overlay.AddOverlay(info);
             var click = Gtk.GestureClick.New();
@@ -939,7 +944,7 @@ public sealed partial class MainWindow
             column.Append(title);
 
             if (vm.Stats.Length > 0) column.Append(ExploreHeading(vm.Stats, "dim-label"));
-            column.Append(BuildWatchChannel(vm));
+            column.Append(vm.Credit is { } named ? BuildCredit(named) : BuildWatchChannel(vm));
         }
 
         var seek = Gtk.Scale.NewWithRange(Gtk.Orientation.Horizontal, 0, Math.Max(1, vm.Duration), 1);
