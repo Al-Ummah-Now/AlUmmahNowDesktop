@@ -415,7 +415,7 @@ public sealed partial class LivePage
     {
         await _vm.RunWaySceneAsync(scene, _l, onAir);
         // Where the person is after pressing "Go live"
-        if (scene is "live-way-5-waiting" or "live-way-6-onair") LiveView.Show(_watchingMetric.Box, top: false);
+        if (scene is "live-way-5-waiting" or "live-way-6-onair") LiveView.Show(_healthHint.GetVisible() ? _healthHint : _watchingMetric.Box, top: false);
         if (scene == "live-say-list") LiveView.Show(_streamsCard, top: true); // After "Try again" there
         if (scene is not ("live-say-copied" or "live-say-copyrefused")) return;
         _copyKey.Stay(refused: scene == "live-say-copyrefused");
