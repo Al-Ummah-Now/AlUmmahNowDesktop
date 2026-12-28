@@ -642,6 +642,7 @@ public sealed class UploadSidecarsTests : IDisposable
         public double Duration = 60;
         public int? RefuseSubtitles;
         public readonly List<(string Video, string Source, IReadOnlyList<string> Languages)> Translations = new();
+        public readonly List<string?> TranslationSources = new();
         public StudioApiException? RefuseTranslation;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
@@ -659,7 +660,8 @@ public sealed class UploadSidecarsTests : IDisposable
                     return Task.CompletedTask;
                 case nameof(IVideoEditApi.TranslateCaptionsAsync):
                     if (RefuseTranslation is { } refused) return Task.FromException<IReadOnlyList<CaptionJob>>(refused);
-                    lock (Translations) Translations.Add(((string)args![1]!, (string)args[2]!, ((IReadOnlyList<string>)args[3]!).ToList()));
+                    lock (Translations) Translations.Add(((string)args![1]!, (string)args[2]!, ((IReadOnlyList<string>)args[4]!).ToList()));
+                    lock (Translations) TranslationSources.Add((string?)args[3]);
                     return Task.FromResult<IReadOnlyList<CaptionJob>>(Array.Empty<CaptionJob>());
                 default:
                     throw new NotSupportedException(targetMethod?.Name);

@@ -220,8 +220,16 @@ jobs:
           grep -P "\tيُحفظ دون نشر\. تبقى المسودة خاصة حتى تنشرها\.$" artifacts/studio/upload-options-ar.atspi.txt
           grep -P "\tالتعليقات$" artifacts/studio/upload-options-ar.atspi.txt
           grep -P "^button\tTranscribe on the server$" artifacts/studio/captions-en-dark.atspi.txt
-          # A job waiting for the site's caption budget never says so
+          # A job that waits for its turn only says so
           grep -P "^label\t.*Waiting to start$" artifacts/studio/captions-en-dark.atspi.txt
+          # Every action says which version it is for
+          grep -P "^button\tOpen \W*Arabic\W* · \W*Version 3\W*$" artifacts/studio/captions-en-dark.atspi.txt
+          grep -P "^button\tفتح \W*العربية\W*، \W*النسخة ٣\W*$" artifacts/studio/captions-ar-dark.atspi.txt
+          # Deleting asks first, and names the version
+          grep -P "\tDelete \W*Arabic\W* · \W*Version 4\W*\?$" artifacts/studio/captions-delete-en-dark.atspi.txt
+          grep -P "\tحذف \W*العربية\W*، \W*النسخة ٤\W*؟$" artifacts/studio/captions-delete-ar-dark.atspi.txt
+          grep -P "^label\tDraft$" artifacts/studio/captions-old-en-dark.atspi.txt
+          grep -P "^label\tWe couldn't get the audio of this video\.$" artifacts/studio/captions-runs-en-dark.atspi.txt
           grep -P "^label\t.*في انتظار البدء$" artifacts/studio/captions-ar-dark.atspi.txt
           # Captions (§16): installed whisper model row and its Remove button in both languages.
           grep -P "^label\t.*base-q5_1" artifacts/studio/captions-en-dark.atspi.txt

@@ -9,31 +9,44 @@ using System.Threading.Tasks;
 
 namespace AlUmmahNow.CoreBridge.Studio
 {
-    /// <summary>Caption drafts, server transcription and on-device transcripts of one video (AUN-CAPTIONS, E19 19.4).</summary>
+    /// <summary>The caption versions of one video and the runs that make them (AUN-CAPTIONS, AUN-940).</summary>
     public interface ICaptionsApi
     {
-        Task<CaptionDraftList> DraftsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default);
+        /// <summary>Every version, newest first, running and failed ones too; a server without versions gives its drafts.</summary>
+        Task<CaptionVersionList> VersionsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default);
 
-        Task<CaptionDraft> DraftAsync(string videoId, string language, string? channelId, CancellationToken cancellationToken = default);
+        Task<CaptionVersionText> VersionAsync(string videoId, string versionId, string? channelId, CancellationToken cancellationToken = default);
 
-        /// <summary>Saves over <paramref name="baseVersion"/>; <see cref="StudioApiException.Code"/> <c>draft_conflict</c> when it changed meanwhile.</summary>
-        Task<CaptionDraftSummary> SaveDraftAsync(string videoId, string language, int baseVersion, IReadOnlyList<CaptionCue> cues, string? channelId, CancellationToken cancellationToken = default);
+        /// <summary>Saves over <paramref name="baseRevision"/>; <see cref="StudioApiException.Code"/> <c>draft_conflict</c> when it changed meanwhile.</summary>
+        Task<CaptionVersion> SaveVersionAsync(string videoId, string versionId, int baseRevision, IReadOnlyList<CaptionCue> cues, string? channelId, CancellationToken cancellationToken = default);
 
-        Task DeleteDraftAsync(string videoId, string language, string? channelId, CancellationToken cancellationToken = default);
+        /// <summary>409 <c>version_published</c> for the one viewers see, <c>version_in_progress</c> while its run works.</summary>
+        Task DeleteVersionAsync(string videoId, string versionId, string? channelId, CancellationToken cancellationToken = default);
 
-        /// <summary><c>replaces_upload</c> (409) when an uploaded track exists and <paramref name="replaceUpload"/> is false.</summary>
-        Task<CaptionDraftSummary> PublishDraftAsync(string videoId, string language, int baseVersion, bool replaceUpload, string? channelId, CancellationToken cancellationToken = default);
+        /// <summary>Viewers see this version of its language from now on, instead of any other.</summary>
+        Task<CaptionVersion> PublishVersionAsync(string videoId, string versionId, int baseRevision, string? channelId, CancellationToken cancellationToken = default);
+
+        Task<CaptionVersion> UnpublishVersionAsync(string videoId, string versionId, string? channelId, CancellationToken cancellationToken = default);
+
+        Task<byte[]> DownloadVersionAsync(string videoId, string versionId, CaptionFormat format, string? channelId, CancellationToken cancellationToken = default);
 
         Task<IReadOnlyList<CaptionJob>> JobsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default);
 
-        Task<CaptionJob> StartJobAsync(string videoId, string language, bool replace, string? channelId, CancellationToken cancellationToken = default);
+        /// <summary>Always a new version. The same <paramref name="requestId"/> sent again answers with the run it started.</summary>
+        Task<CaptionJob> StartJobAsync(string videoId, string language, Guid requestId, string? channelId, CancellationToken cancellationToken = default);
+
+        /// <summary><see cref="IVideoEditApi.TranslateCaptionsAsync"/>.</summary>
+        Task<IReadOnlyList<CaptionJob>> TranslateCaptionsAsync(string channelId, string videoId, string sourceLanguage, string? sourceVersionId, IReadOnlyList<string> languages, Guid requestId, CancellationToken cancellationToken = default);
 
         Task<CaptionJob> CancelJobAsync(string videoId, string jobId, string? channelId, CancellationToken cancellationToken = default);
 
         Task<CaptionMinutes> MinutesAsync(string videoId, string? channelId, CancellationToken cancellationToken = default);
 
-        /// <summary>Queues a draft from a transcript made on this computer; returns the segment count. 409 <c>draft_exists</c> / <c>claim_pending</c>.</summary>
-        Task<int> SubmitTranscriptAsync(string videoId, string language, OnDeviceTranscript transcript, string? channelId, CancellationToken cancellationToken = default);
+        /// <summary>
+        /// Sends a transcript made on this computer; it becomes a new version. A server without versions keeps the draft it
+        /// has: 409 <c>draft_exists</c> / <c>claim_pending</c>.
+        /// </summary>
+        Task<TranscriptReceipt> SubmitTranscriptAsync(string videoId, string language, OnDeviceTranscript transcript, string? channelId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// The official text of a Quran range (public, <c>GET /api/quran/passage</c>); null when the server has no fresh
@@ -124,47 +137,6 @@ namespace AlUmmahNow.CoreBridge.Studio
                 return null;
             }
         }
-
-        public Task<CaptionDraftList> DraftsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default) =>
-            Json(HttpMethod.Get, Captions(videoId) + "/drafts", channelId, null, r => CaptionJson.DraftList(J.Data(r)), null, cancellationToken);
-
-        public Task<CaptionDraft> DraftAsync(string videoId, string language, string? channelId, CancellationToken cancellationToken = default) =>
-            Json(HttpMethod.Get, Captions(videoId) + "/drafts/" + Seg(language), channelId, null, r => CaptionJson.Draft(J.Data(r)), null, cancellationToken);
-
-        public Task<CaptionDraftSummary> SaveDraftAsync(string videoId, string language, int baseVersion, IReadOnlyList<CaptionCue> cues, string? channelId, CancellationToken cancellationToken = default) =>
-            Json(HttpMethod.Put, Captions(videoId) + "/drafts/" + Seg(language), channelId, CaptionJson.SaveBody(baseVersion, cues), r => CaptionJson.Summary(J.Data(r)), null, cancellationToken);
-
-        public async Task DeleteDraftAsync(string videoId, string language, string? channelId, CancellationToken cancellationToken = default) =>
-            (await _http.SendJsonAsync(HttpMethod.Delete, Captions(videoId) + "/drafts/" + Seg(language), channelId, null, null, cancellationToken).ConfigureAwait(false)).Dispose();
-
-        public Task<CaptionDraftSummary> PublishDraftAsync(string videoId, string language, int baseVersion, bool replaceUpload, string? channelId, CancellationToken cancellationToken = default)
-        {
-            var body = JsonSerializer.Serialize(new Dictionary<string, object> { ["baseVersion"] = baseVersion, ["replaceUpload"] = replaceUpload });
-            return Json(HttpMethod.Post, Captions(videoId) + "/drafts/" + Seg(language) + "/publish", channelId, body,
-                r => J.Data(r).TryGetProperty("draft", out var d) ? CaptionJson.Summary(d) : CaptionJson.Summary(J.Data(r)), null, cancellationToken);
-        }
-
-        public Task<IReadOnlyList<CaptionJob>> JobsAsync(string videoId, string? channelId, CancellationToken cancellationToken = default) =>
-            Json<IReadOnlyList<CaptionJob>>(HttpMethod.Get, Captions(videoId) + "/jobs", channelId, null, r => J.Array(J.Data(r), "jobs").Select(CaptionJson.Job).ToList(), null, cancellationToken);
-
-        public Task<CaptionJob> StartJobAsync(string videoId, string language, bool replace, string? channelId, CancellationToken cancellationToken = default)
-        {
-            var body = JsonSerializer.Serialize(new Dictionary<string, object> { ["language"] = language, ["replace"] = replace });
-            return Json(HttpMethod.Post, Captions(videoId) + "/jobs", channelId, body, r => OneJob(r), null, cancellationToken);
-        }
-
-        public Task<CaptionJob> CancelJobAsync(string videoId, string jobId, string? channelId, CancellationToken cancellationToken = default) =>
-            Json(HttpMethod.Post, Captions(videoId) + "/jobs/" + Seg(jobId) + "/cancel", channelId, null, r => OneJob(r), null, cancellationToken);
-
-        private static CaptionJob OneJob(JsonElement r) =>
-            J.Data(r).TryGetProperty("job", out var j) ? CaptionJson.Job(j) : throw new StudioApiException("The caption job was not returned");
-
-        public Task<CaptionMinutes> MinutesAsync(string videoId, string? channelId, CancellationToken cancellationToken = default) =>
-            Json(HttpMethod.Get, Captions(videoId) + "/minutes", channelId, null, r => CaptionJson.Minutes(J.Data(r)), null, cancellationToken);
-
-        public Task<int> SubmitTranscriptAsync(string videoId, string language, OnDeviceTranscript transcript, string? channelId, CancellationToken cancellationToken = default) =>
-            Json(HttpMethod.Post, Captions(videoId) + "/drafts/" + Seg(language) + "/transcript", channelId, CaptionJson.TranscriptBody(transcript),
-                r => (int)J.Num(J.Data(r), "segments"), null, cancellationToken);
 
         // Institution
 

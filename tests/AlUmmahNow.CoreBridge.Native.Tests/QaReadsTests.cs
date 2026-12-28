@@ -58,12 +58,12 @@ public sealed class QaReadsTests
         (Writes, "StudioProjectsClient", "CreateExportAsync DismissCaptionTimingReviewAsync PublishExportAsync SaveProjectAsync"),
         (Writes, "StudioServicesClient",
             "AddAssetAsync AddAudioTrackFromStreamAsync CancelAsync CancelJobAsync CancelScheduleAsync CompleteAsync CreateAsync "
-            + "CreateLiveStreamAsync DecidePendingSubtitleAsync DeleteAssetAsync DeleteAudioTrackAsync DeleteDraftAsync "
-            + "DeleteLiveStreamAsync DeleteSubtitleAsync DetectAudioStreamsAsync DismissCaptionTitleAsync EndLiveStreamAsync "
-            + "ModerateLiveChatAsync PostLiveChatAsync PublishDraftAsync PublishNowAsync PutFileAsync PutPartAsync RemoveFromPlaylistAsync "
-            + "RetryAudioTrackAsync SaveBrandKitAsync SaveChaptersAsync SaveDraftAsync SaveVideoAsync SchedulePremiereAsync "
+            + "CreateLiveStreamAsync DecidePendingSubtitleAsync DeleteAssetAsync DeleteAudioTrackAsync "
+            + "DeleteLiveStreamAsync DeleteSubtitleAsync DeleteVersionAsync DetectAudioStreamsAsync DismissCaptionTitleAsync EndLiveStreamAsync "
+            + "ModerateLiveChatAsync PostLiveChatAsync PublishNowAsync PublishVersionAsync PutFileAsync PutPartAsync RemoveFromPlaylistAsync "
+            + "RetryAudioTrackAsync SaveBrandKitAsync SaveChaptersAsync SaveVersionAsync SaveVideoAsync SchedulePremiereAsync "
             + "ScheduleVideoAsync SetDefaultAudioTrackAsync SetDefaultSubtitleAsync StartJobAsync StartLiveStreamAsync SubmitTranscriptAsync "
-            + "SwapPremiereAsync TranslateCaptionsAsync UpdateAudioTrackAsync UpdateLiveChatSettingsAsync UpdateLiveStreamAsync "
+            + "SwapPremiereAsync TranslateCaptionsAsync UnpublishVersionAsync UpdateAudioTrackAsync UpdateLiveChatSettingsAsync UpdateLiveStreamAsync "
             + "UploadSubtitleAsync UploadThumbnailAsync"),
         (Writes, "StudioSiteClient",
             "AddDomainAsync CreatePageAsync DeletePageAsync MakePrimaryAsync PreviewAsync RefreshDomainAsync RemoveDomainAsync "

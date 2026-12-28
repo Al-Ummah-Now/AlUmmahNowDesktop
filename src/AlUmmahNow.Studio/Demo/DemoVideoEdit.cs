@@ -17,6 +17,9 @@ public sealed partial class DemoVideoEdit : IVideoEditApi, IUploadFormApi
 
     public DemoVideoEdit(DemoTransport videos) => _videos = videos;
 
+    /// <summary>The same captions as the Captions page.</summary>
+    public ICaptionsApi? Captions { get; set; }
+
     private sealed class Extra
     {
         public Dictionary<string, string> Descriptions { get; } = new() { ["en"] = "", ["ar"] = "" };
@@ -315,8 +318,9 @@ public sealed partial class DemoVideoEdit : IVideoEditApi, IUploadFormApi
         return Task.CompletedTask;
     }
 
-    public Task<IReadOnlyList<CaptionJob>> TranslateCaptionsAsync(string channelId, string videoId, string sourceLanguage, IReadOnlyList<string> languages, bool replace, CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<CaptionJob>>(languages.Select(l => new CaptionJob { Id = "demo-t-" + l, Language = l, Kind = "translate", SourceLanguage = sourceLanguage, Status = CaptionJobStatus.Queued }).ToList());
+    public Task<IReadOnlyList<CaptionJob>> TranslateCaptionsAsync(string channelId, string videoId, string sourceLanguage, string? sourceVersionId, IReadOnlyList<string> languages, Guid requestId, CancellationToken cancellationToken = default) =>
+        Captions?.TranslateCaptionsAsync(channelId, videoId, sourceLanguage, sourceVersionId, languages, requestId, cancellationToken)
+        ?? Task.FromResult<IReadOnlyList<CaptionJob>>(languages.Select(l => new CaptionJob { Id = "demo-t-" + l, Language = l, Kind = "translate", SourceLanguage = sourceLanguage, SourceVersionId = sourceVersionId, Status = CaptionJobStatus.Queued }).ToList());
 
     public Task<AudioTracksView> AudioTracksAsync(string videoId, CancellationToken cancellationToken = default)
     {

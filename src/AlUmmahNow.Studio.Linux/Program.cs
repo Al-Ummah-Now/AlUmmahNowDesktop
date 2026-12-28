@@ -160,7 +160,7 @@ if (demo)
     channelsApi = new DemoStudioChannels();
     postsApi = new DemoStudioPosts(localizer.Language, () => AlUmmahNow.App.Demo.DemoClock.Now);
     sourcesApi = new DemoStudioSources();
-    editServices = new VideoEditServices(new DemoVideoEdit((DemoTransport)transport), demoServices, demoServices);
+    editServices = new VideoEditServices(new DemoVideoEdit((DemoTransport)transport) { Captions = demoServices }, demoServices, demoServices);
     demoYoutube = new DemoYoutubeImport(localizer.Language, scene, DemoHooks.Thumbs, DemoClock.Now);
     youtubeApi = demoYoutube;
     youtubeUploads = demoYoutube;
@@ -626,7 +626,7 @@ app.OnActivate += (_, _) =>
         StudioPages.Posts => scene.Length == 0 ? postsVm.Items.Count > 0 : postsScene == true,
         StudioPages.Duplicates => DuplicatesScenes.Ok(duplicatesVm, scene.Length == 0 ? "duplicates" : scene),
         StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, scene.Length == 0 ? "youtube" : scene) && (scene != "youtube-cancel" || youtubePage.CancelAsked),
-        StudioPages.Captions => scene == "captions-editor" ? captionsVm.Editor != null : captionsVm.Drafts != null,
+        StudioPages.Captions => CaptionScenes.Ok(captionsVm, scene) && (scene != "captions-menu" || captions.MenuShown) && (scene != "captions-delete" || captions.DeleteAsked),
         StudioPages.Analytics => scene == "analytics-video" ? analyticsVm.IsViewingVideo && analyticsVm.VideoAnalytics != null && analyticsVm.VideoRetention != null : !analyticsVm.IsLoading,
         StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
         StudioPages.Comments => comments.IsSettled && commentsVm.Items.Count > 0 && (scene switch

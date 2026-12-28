@@ -4,7 +4,7 @@ using AlUmmahNow.Studio.Captions;
 
 namespace AlUmmahNow.Studio.Linux;
 
-/// <summary>Captions of a video: drafts with their origin, server or on-device transcription, and the cue editor.</summary>
+/// <summary>Captions of a video: its versions, what makes new ones (transcription, translation), and the editor of one version.</summary>
 public sealed class CaptionsPage
 {
     private readonly Localizer _l;
@@ -15,8 +15,9 @@ public sealed class CaptionsPage
     private readonly Gtk.Label _status = Ui.Label("", dim: true);
     private readonly Gtk.Label _error = Ui.Label("");
     private readonly Gtk.Label _notice = Ui.Label("");
-    private readonly Gtk.Box _drafts = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
-    private readonly Gtk.Box _jobs = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
+    private readonly CaptionVersionsView _versions;
+    private readonly Gtk.ScrolledWindow _scroll = Gtk.ScrolledWindow.New();
+    private readonly Gtk.Box _translate = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
     private readonly Gtk.Label _minutes = Ui.Label("", dim: true);
     private readonly Gtk.DropDown _language;
     private readonly Gtk.Button _server;
@@ -24,6 +25,7 @@ public sealed class CaptionsPage
     private readonly Gtk.DropDown _model = Gtk.DropDown.NewFromStrings(Array.Empty<string>());
     private readonly Gtk.Button _transcribe;
     private readonly Gtk.Button _cancelDevice;
+    private readonly Gtk.Button _sendAgain;
     private readonly Gtk.ProgressBar _progress = Gtk.ProgressBar.New();
     private readonly Gtk.Box _installedSection = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
     private readonly Gtk.Box _installedModels = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
@@ -31,6 +33,7 @@ public sealed class CaptionsPage
     private IReadOnlyList<string> _videoIds = Array.Empty<string>();
     private IReadOnlyList<string> _modelIds = Array.Empty<string>();
     private bool _syncing;
+    private bool _translating;
 
     public CaptionsPage(Localizer l, CaptionsViewModel vm, Gtk.Window window)
     {
@@ -38,11 +41,11 @@ public sealed class CaptionsPage
         _vm = vm;
         _window = window;
         _vm.Confirm = ConfirmKeys.For(window, l);
+        _versions = new CaptionVersionsView(l, vm, window);
         Root = _stack;
 
-        var scroll = Gtk.ScrolledWindow.New();
         var page = Ui.Page(14);
-        scroll.SetChild(page);
+        _scroll.SetChild(page);
 
         _video.SetHexpand(true);
         _video.OnNotify += (_, e) =>
@@ -58,10 +61,12 @@ public sealed class CaptionsPage
         _notice.AddCssClass("success");
         page.Append(_notice);
 
-        page.Append(Ui.Heading(l["studio.captions.drafts"]));
-        page.Append(_drafts);
+        page.Append(Ui.Heading(l["studio.captions.versions"]));
+        page.Append(Ui.Label(l["studio.captions.versionsHint"], dim: true));
+        page.Append(_versions.Root);
 
         page.Append(Ui.Heading(l["studio.captions.new"]));
+        page.Append(Ui.Label(l["studio.captions.newHint"], dim: true));
         _language = Gtk.DropDown.NewFromStrings(CaptionsViewModel.Languages.Select(x => CaptionsViewModel.LanguageName(l, x)).ToArray());
         _language.OnNotify += (_, e) =>
         {
@@ -94,6 +99,8 @@ public sealed class CaptionsPage
         _cancelDevice = Ui.Button(l["common.cancel"], () => _vm.CancelOnDevice(), "flat");
         deviceActions.Append(_transcribe);
         deviceActions.Append(_cancelDevice);
+        _sendAgain = Ui.Button(l["studio.captions.device.sendAgain"], () => _ = _vm.SendAgainAsync(), "suggested-action");
+        deviceActions.Append(_sendAgain);
         _device.Append(deviceActions);
         _progress.SetShowText(true);
         _device.Append(_progress);
@@ -102,30 +109,81 @@ public sealed class CaptionsPage
         _device.Append(_installedSection);
         page.Append(_device);
 
-        page.Append(Ui.Heading(l["studio.captions.jobs"]));
-        page.Append(_jobs);
+        page.Append(_translate);
 
-        _stack.AddNamed(scroll, "list");
+        _stack.AddNamed(_scroll, "list");
         _stack.AddNamed(_editorHost, "editor");
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CaptionsViewModel.Editor)) ShowEditor();
-            else Render();
+            else Render(e.PropertyName);
         };
         _vm.RefreshModels();
-        Render();
+        Render(null);
     }
 
     public Gtk.Stack Root { get; }
 
-    /// <summary>CI screenshots: open the first draft in the editor.</summary>
+#if DEMO_HOOKS
+    /// <summary>A version's menu is open (CI scene captions-menu).</summary>
+    public bool MenuShown { get; private set; }
+
+    /// <summary>The question before a version goes is open (CI scene captions-delete).</summary>
+    public bool DeleteAsked { get; private set; }
+
+    /// <summary>CI screenshots (<see cref="AlUmmahNow.Studio.Demo.CaptionScenes"/>).</summary>
     public void RunScene(string scene)
     {
-        if (scene == "captions-editor" && _vm.Drafts?.Drafts.FirstOrDefault() is { } d) _ = _vm.OpenDraftAsync(d.Language);
+        _ = AlUmmahNow.Studio.Demo.CaptionScenes.RunAsync(_vm, scene);
+        if (scene == "captions-menu" && AlUmmahNow.Studio.Demo.CaptionScenes.Subject(_vm) is { } version) MenuShown = _versions.OpenMenu(version);
+        if (scene == "captions-delete" && AlUmmahNow.Studio.Demo.CaptionScenes.Newest(_vm) is { } newest) _ = AskDeleteAsync(newest);
     }
 
+    private async Task AskDeleteAsync(CaptionVersion version)
+    {
+        DeleteAsked = true;
+        await _vm.DeleteAsync(version, _l);
+        DeleteAsked = false;
+    }
+#endif
 
-    private void Render()
+    /// <summary>What is said about versions, runs and minutes; the rest (a transcription here moving on) leaves their rows alone.</summary>
+    private static bool ChangesVersions(string? property) => property is null or nameof(CaptionsViewModel.List) or nameof(CaptionsViewModel.Jobs)
+        or nameof(CaptionsViewModel.Expanded) or nameof(CaptionsViewModel.Busy) or nameof(CaptionsViewModel.Minutes) or nameof(CaptionsViewModel.Video);
+
+    private void RenderTranslate()
+    {
+        Ui.Clear(_translate);
+        var opened = _vm.Translate.IsOpen && !_translating;
+        _translating = _vm.Translate.IsOpen;
+        if (!_vm.CanTranslate && !_translating) return;
+        if (_translating)
+        {
+            _translate.Append(CaptionTranslateView.Build(_l, _vm.Translate));
+            // "Translate from this" is far above: the form comes to the person
+            if (opened) Reveal(_translate);
+            return;
+        }
+
+        var card = Ui.Card();
+        card.Append(Ui.Label(_l["studio.captions.translate.title"]));
+        card.Append(Ui.Label(_l["studio.captions.translate.body"], dim: true));
+        var choose = Ui.Button(_l["studio.captions.translate.choose"], () => _vm.Translate.Open(_vm.Translate.DefaultSource(_vm.Video?.Language)));
+        choose.SetHalign(Gtk.Align.Start);
+        card.Append(choose);
+        if (CaptionTranslateView.Note(_l, _vm.Translate.Note) is { } note) card.Append(note);
+        _translate.Append(card);
+    }
+
+    /// <summary>Scrolls a part of the page to the top once it is laid out.</summary>
+    private void Reveal(Gtk.Widget part) => GLib.Functions.TimeoutAdd(0, 150, () =>
+    {
+        if (_scroll.GetVadjustment() is { } v && part.GetParent() is { } page && part.ComputeBounds(page, out var at))
+            v.SetValue(Math.Min(Math.Max(0, at.GetY() - 12), v.GetUpper() - v.GetPageSize()));
+        return false;
+    });
+
+    private void Render(string? property)
     {
         _syncing = true;
         try
@@ -146,17 +204,11 @@ public sealed class CaptionsPage
         }
 
         Ui.Status(_status, _vm.IsLoading ? _l["studio.shell.loading"] : _vm.Videos.Count == 0 ? _l["studio.captions.noVideos"] : null);
-        Ui.Status(_error, _vm.ErrorKey is { } e ? _l[e] : null);
+        Ui.Status(_error, _vm.ErrorText(_l));
         Ui.Status(_notice, _vm.NoticeKey is { } n ? _l[n] : null);
 
-        Ui.Clear(_drafts);
-        var drafts = _vm.Drafts?.Drafts ?? Array.Empty<CaptionDraftSummary>();
-        if (drafts.Count == 0) _drafts.Append(Ui.Label(_l["studio.captions.noDrafts"], dim: true));
-        foreach (var d in drafts) _drafts.Append(DraftRow(d));
-        foreach (var c in _vm.Drafts?.Claims ?? Array.Empty<CaptionClaim>())
-        {
-            _drafts.Append(Ui.Label(_l.Format(c.Status == CaptionClaimStatus.Failed ? "studio.captions.claimFailed" : "studio.captions.claimQueued", CaptionsViewModel.LanguageName(_l, c.Language)), dim: true));
-        }
+        if (ChangesVersions(property)) _versions.Render();
+        if (ChangesVersions(property) || property == nameof(CaptionsViewModel.Translate)) RenderTranslate();
 
         if (_vm.Minutes is { } m)
         {
@@ -166,13 +218,14 @@ public sealed class CaptionsPage
                 : _l.Plural("studio.captions.minutes.left", (long)Math.Floor(m.Remaining ?? 0)));
         }
 
-        _server.SetSensitive(_vm.Video != null && _vm.Minutes?.CanStart == true && !_vm.Jobs.Any(j => j.IsActive));
+        _server.SetSensitive(_vm.Video != null && _vm.Minutes?.CanStart == true && !_vm.Busy);
 
         _device.SetVisible(_vm.OnDeviceAvailable);
         var busy = _vm.IsBusyOnDevice;
         _transcribe.SetSensitive(!busy && _vm.Video != null && _vm.Model != null);
         _model.SetSensitive(!busy);
         _cancelDevice.SetVisible(busy);
+        _sendAgain.SetVisible(_vm.CanSendAgain);
         _progress.SetVisible(busy);
         _progress.SetFraction(_vm.Progress);
         _progress.SetText(_vm.Stage switch
@@ -180,7 +233,6 @@ public sealed class CaptionsPage
             OnDeviceStage.Downloading => _l.Format("studio.captions.device.downloading", _l.Number((long)Math.Round(_vm.Progress * 100))),
             OnDeviceStage.Transcribing => _l.Format("studio.captions.device.transcribing", _l.Number((long)Math.Round(_vm.Progress * 100))),
             OnDeviceStage.Sending => _l["studio.captions.device.sending"],
-            OnDeviceStage.Waiting => _l["studio.captions.device.waiting"],
             _ => "",
         });
 
@@ -203,63 +255,7 @@ public sealed class CaptionsPage
             row.Append(remove);
             _installedModels.Append(row);
         }
-
-        Ui.Clear(_jobs);
-        if (_vm.Jobs.Count == 0) _jobs.Append(Ui.Label(_l["studio.captions.noJobs"], dim: true));
-        foreach (var j in _vm.Jobs)
-        {
-            var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
-            var text = Ui.Label(_l.Format("studio.captions.jobRow", CaptionsViewModel.LanguageName(_l, j.Language), _l["studio.captions.job." + JobKey(j.Status)]));
-            text.SetHexpand(true);
-            row.Append(text);
-            if (j.Fraction is { } f && j.IsActive)
-            {
-                var bar = Gtk.ProgressBar.New();
-                bar.SetFraction(f);
-                bar.SetValign(Gtk.Align.Center);
-                row.Append(bar);
-            }
-
-            if (j.IsActive) row.Append(Ui.Named(Ui.Button(_l["common.cancel"], () => _ = _vm.CancelJobAsync(j.Id), "flat"), _l.Format("studio.captions.cancelJob", CaptionsViewModel.LanguageName(_l, j.Language))));
-            _jobs.Append(row);
-        }
     }
-
-    private Gtk.Widget DraftRow(CaptionDraftSummary d)
-    {
-        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
-        row.AddCssClass("card");
-        var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
-        text.SetMarginStart(12);
-        text.SetMarginTop(8);
-        text.SetMarginBottom(8);
-        text.SetHexpand(true);
-        var lang = CaptionsViewModel.LanguageName(_l, d.Language);
-        var name = Ui.Label(lang);
-        name.AddCssClass("heading");
-        text.Append(name);
-        var state = d.IsOutdated ? _l["studio.captions.state.outdated"] : d.IsPublished ? _l["studio.captions.state.published"] : _l["studio.captions.state.draft"];
-        text.Append(Ui.Label(_l.Format("studio.captions.draftLine", _l[CaptionJson.OriginKey(d.Origin)], _l.Number(d.CueCount), state), dim: true));
-        if (d.PendingQuran > 0) text.Append(Ui.Label(_l.Format("studio.captions.pendingQuran", _l.Number(d.PendingQuran)), dim: true));
-        row.Append(text);
-        var edit = Ui.Named(Ui.Button(_l["studio.captions.edit"], () => _ = _vm.OpenDraftAsync(d.Language)), _l.Format("studio.captions.editLang", lang));
-        edit.SetValign(Gtk.Align.Center);
-        edit.SetMarginEnd(12);
-        row.Append(edit);
-        return row;
-    }
-
-    private static string JobKey(CaptionJobStatus s) => s switch
-    {
-        CaptionJobStatus.Queued => "queued",
-        CaptionJobStatus.WaitingBudget => "queued", // Never why: people are not told about the site's caption budget
-        CaptionJobStatus.Extracting => "extracting",
-        CaptionJobStatus.Transcribing => "transcribing",
-        CaptionJobStatus.Postprocessing => "postprocessing",
-        CaptionJobStatus.Ready => "ready",
-        CaptionJobStatus.Cancelled => "cancelled",
-        _ => "failed",
-    };
 
     private string Size(long bytes) => _l.Bytes(bytes);
 
@@ -302,6 +298,7 @@ public sealed class CueEditorView
     private readonly CueEditorViewModel _vm;
     private readonly Gtk.Box _cues = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
     private readonly Gtk.Label _title = Ui.Label("");
+    private readonly Gtk.Label _seen = Ui.Label("");
     private readonly Gtk.Label _error = Ui.Label("");
     private readonly Gtk.Label _notice = Ui.Label("");
     private readonly Gtk.Button _undo;
@@ -335,7 +332,6 @@ public sealed class CueEditorView
         _redo = Ui.Button(l["studio.captions.editor.redo"], () => _vm.Redo(), "flat");
         _save = Ui.Button(l["studio.captions.editor.save"], () => _ = _vm.SaveAsync());
         _publish = Ui.Button(l["studio.captions.editor.publish"], () => _ = _vm.PublishAsync(), "suggested-action");
-        var delete = Ui.Button(l["studio.captions.editor.delete"], () => _ = _vm.DeleteDraftAsync(), "destructive-action");
         actions.Append(_undo);
         actions.Append(_redo);
         outer.Append(actions);
@@ -343,6 +339,7 @@ public sealed class CueEditorView
         var info = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         info.SetMarginStart(20);
         info.SetMarginEnd(20);
+        info.Append(_seen);
         info.Append(Ui.Label(l["studio.captions.editor.hint"], dim: true));
         outer.Append(info);
 
@@ -359,7 +356,7 @@ public sealed class CueEditorView
         var said = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         said.Append(_error);
         said.Append(_notice);
-        var end = Ui.PageSave(_save, said, delete, _publish);
+        var end = Ui.PageSave(_save, said, _publish);
         end.SetMarginStart(20);
         end.SetMarginEnd(20);
         end.SetMarginBottom(12);
@@ -385,8 +382,9 @@ public sealed class CueEditorView
 
     private void Render()
     {
-        var s = _vm.Summary;
-        _title.SetText(_l.Format("studio.captions.editor.title", CaptionsViewModel.LanguageName(_l, s.Language), _l[CaptionJson.OriginKey(s.Origin)]));
+        var v = _vm.Version;
+        _title.SetText(_l.Format("studio.captions.editor.title", CaptionsViewModel.LanguageName(_l, v.Language), CaptionWords.Title(_l, v)));
+        _seen.SetText(_l[v.Published ? "studio.captions.editor.bannerPublished" : "studio.captions.editor.banner"]);
         _undo.SetSensitive(_vm.CanUndo);
         _redo.SetSensitive(_vm.CanRedo);
         _save.SetSensitive(_vm.IsDirty && !_vm.IsSaving);

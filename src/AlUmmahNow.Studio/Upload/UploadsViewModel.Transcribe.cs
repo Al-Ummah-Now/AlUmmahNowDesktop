@@ -18,9 +18,9 @@ public sealed record TranscribeStatus(TranscribeStage Stage, double Fraction)
 
 /// <summary>
 /// The Tools importer's transcription step on the Upload page (wiki TOOLS-ADMIN TA-13): after a video is uploaded, its
-/// speech is transcribed on this computer (Core's whisper.cpp) and sent as the language's caption draft. A file with
+/// speech is transcribed on this computer (Core's whisper.cpp) and sent as a new caption version in that language. A file with
 /// its own caption files keeps them instead. Then, when chosen, the server machine-translates the captions into the
-/// other site language as drafts, from the plan's caption minutes. The upload never waits for any of it, and a
+/// other site language, from the plan's caption minutes. The upload never waits for any of it, and a
 /// transcription that fails here is no failure of the upload.
 /// </summary>
 public sealed partial class UploadsViewModel
@@ -31,11 +31,11 @@ public sealed partial class UploadsViewModel
     /// <summary>The Tools importer's default speech model.</summary>
     public const string DefaultSpeechModel = "large-v3-turbo";
 
-    /// <summary>How long a translation waits for its source (the draft the server makes from the transcript).</summary>
+    /// <summary>How long a translation waits for its source (the version the server makes from the transcript).</summary>
     public static readonly TimeSpan TranslateWait = TimeSpan.FromHours(24);
 
-    /// <summary>Answers that mean "not yet": the draft or the video is still being made (Tools TranslateStep).</summary>
-    private static readonly HashSet<string> TranslateNotYet = new(StringComparer.Ordinal) { "source_missing", "video_not_ready", "try_again", "queue_unavailable" };
+    /// <summary>Answers that mean "not yet": the captions or the video are still being made (Tools TranslateStep).</summary>
+    private static readonly HashSet<string> TranslateNotYet = new(StringComparer.Ordinal) { "source_missing", "version_not_found", "version_not_ready", "version_in_progress", "video_not_ready", "try_again", "queue_unavailable" };
 
     private readonly Dictionary<string, Task> _transcribing = new();
 
@@ -55,7 +55,7 @@ public sealed partial class UploadsViewModel
     /// <summary>Speech to text on this computer; null or unavailable hides the option.</summary>
     public IOnDeviceTranscriber? Transcriber { get; set; }
 
-    /// <summary>Where the transcript goes (it becomes the language's caption draft).</summary>
+    /// <summary>Where the transcript goes (it becomes a caption version).</summary>
     public ICaptionsApi? CaptionsApi { get; set; }
 
     public bool TranscribeAvailable => Transcriber?.IsAvailable == true && CaptionsApi != null;
@@ -178,7 +178,7 @@ public sealed partial class UploadsViewModel
             await _transcribeTurns.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                giveUp = await TranscribeNowAsync(step, row, videoId, ct).ConfigureAwait(false);
+                giveUp = await TranscribeNowAsync(steps, step, row, videoId, ct).ConfigureAwait(false);
             }
             finally
             {
@@ -231,13 +231,13 @@ public sealed partial class UploadsViewModel
     }
 
     /// <summary>True when there is no transcript to send (no speech was heard); exceptions say why it isn't sent.</summary>
-    private async Task<bool> TranscribeNowAsync(FinishStep step, TranscriptionRow row, string videoId, CancellationToken ct)
+    private async Task<bool> TranscribeNowAsync(FinishSteps steps, FinishStep step, TranscriptionRow row, string videoId, CancellationToken ct)
     {
         var transcriber = Transcriber!;
         var model = step.TranscribeModel!;
         var language = step.TranscribeLanguage ?? "ar";
         var file = step.TranscribeFile ?? "";
-        if (row.Segments is { } made) return await SendTranscriptAsync(step, row, videoId, language, model, made, ct).ConfigureAwait(false);
+        if (row.Segments is { } made) return await SendTranscriptAsync(steps, step, row, videoId, language, model, made, ct).ConfigureAwait(false);
         if (!File.Exists(file)) throw new FileNotFoundException("the uploaded file is gone from this computer", file);
         if (transcriber.Models().FirstOrDefault(m => m.Id == model) is { Installed: false })
         {
@@ -255,19 +255,27 @@ public sealed partial class UploadsViewModel
         }
 
         row.Segments = segments;
-        return await SendTranscriptAsync(step, row, videoId, language, model, segments, ct).ConfigureAwait(false);
+        return await SendTranscriptAsync(steps, step, row, videoId, language, model, segments, ct).ConfigureAwait(false);
     }
 
-    private async Task<bool> SendTranscriptAsync(FinishStep step, TranscriptionRow row, string videoId, string language, string model, IReadOnlyList<TranscriptSegment> segments, CancellationToken ct)
+    private async Task<bool> SendTranscriptAsync(FinishSteps steps, FinishStep step, TranscriptionRow row, string videoId, string language, string model, IReadOnlyList<TranscriptSegment> segments, CancellationToken ct)
     {
         var stage = TranscribeStage.Sent;
+        if (step.TranscriptRequest == null)
+        {
+            step.TranscriptRequest = Guid.NewGuid();
+            steps.Save();
+        }
+
+        string? version = null;
         try
         {
-            await CaptionsApi!.SubmitTranscriptAsync(videoId, language, new OnDeviceTranscript(segments, model), step.ChannelId, ct).ConfigureAwait(false);
+            var receipt = await CaptionsApi!.SubmitTranscriptAsync(videoId, language, new OnDeviceTranscript(segments, model, step.TranscriptRequest.Value), step.ChannelId, ct).ConfigureAwait(false);
+            version = receipt.VersionId;
         }
         catch (StudioApiException ex) when (ex.Code is "draft_exists" or "claim_pending")
         {
-            // The video already has a draft in this language: it is kept, and translated from
+            // Only a server without versions: its one draft in this language is kept, and translated from
             Logger.Info("a caption draft was there already: kept");
             stage = TranscribeStage.Kept;
         }
@@ -276,6 +284,7 @@ public sealed partial class UploadsViewModel
         if (step.TranslateTo.Count > 0)
         {
             step.TranslateFrom = language;
+            step.TranslateVersion = version;
             step.TranslateSince = null;
         }
 
@@ -285,8 +294,8 @@ public sealed partial class UploadsViewModel
     }
 
     /// <summary>
-    /// Asks the server to translate the video's captions (machine-translated drafts, from the plan's caption minutes).
-    /// False while the source isn't there yet (the draft is still being made): the step waits and asks again.
+    /// Asks the server to translate the video's captions (a new version in each language, from the plan's caption minutes).
+    /// False while the source isn't there yet (the version is still being made): the step waits and asks again.
     /// </summary>
     private async Task<bool> SendTranslationAsync(FinishSteps steps, FinishStep step, string videoId)
     {
@@ -298,9 +307,15 @@ public sealed partial class UploadsViewModel
             return true;
         }
 
+        if (step.TranslateRequest == null)
+        {
+            step.TranslateRequest = Guid.NewGuid();
+            steps.Save();
+        }
+
         try
         {
-            await api.TranslateCaptionsAsync(step.ChannelId, videoId, source, step.TranslateTo, false).ConfigureAwait(false);
+            await api.TranslateCaptionsAsync(step.ChannelId, videoId, source, step.TranslateVersion, step.TranslateTo, step.TranslateRequest.Value).ConfigureAwait(false);
             Logger.Info("caption translation requested");
         }
         catch (StudioApiException ex) when (ex.Status == 402)
@@ -338,7 +353,8 @@ public sealed partial class UploadsViewModel
         }
 
         step.TranslateTo.Clear();
-        step.TranslateFrom = null;
+        step.TranslateFrom = step.TranslateVersion = null;
+        step.TranslateRequest = null;
         step.TranslateSince = step.NotBefore = null;
         steps.Save();
         return true;

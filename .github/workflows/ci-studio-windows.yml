@@ -168,7 +168,7 @@ jobs:
           if (-not (Select-String -Quiet -SimpleMatch "Saved without publishing. A draft stays private until you publish it." artifacts/studio/upload-options-en-dark.uia.txt)) { throw "Save as draft not explained" }
           if (-not (Select-String -Quiet -SimpleMatch "`tUploadComments`t" artifacts/studio/upload-options-en-dark.uia.txt)) { throw "comments setting not exposed" }
           if (-not (Select-String -Quiet -SimpleMatch "`tUploadFormat`t" artifacts/studio/upload-options-ar-dark.uia.txt)) { throw "Arabic format setting not exposed" }
-          if (-not (Select-String -Quiet -SimpleMatch "Edit the Arabic captions" artifacts/studio/captions-en-dark.uia.txt)) { throw "draft edit buttons have no accessible names" }
+          if (-not (Select-String -Quiet "`tCaptionVersionopen-ar-3`tOpen \W*Arabic\W* · \W*Version 3\W*" artifacts/studio/captions-en-dark.uia.txt)) { throw "caption version buttons have no accessible names" }
           if (-not (Select-String -Quiet -SimpleMatch "`tCaptionsRemoveModel-base-q5_1`tRemove base-q5_1" artifacts/studio/captions-en-dark.uia.txt)) { throw "captions remove model button not exposed" }
           if (-not (Select-String -Quiet -SimpleMatch "`tCaptionsRemoveModel-base-q5_1`tإزالة base-q5_1" artifacts/studio/captions-ar-dark.uia.txt)) { throw "Arabic captions remove model button not exposed" }
           # Encode (§16): Add file, Preset, Pause and Cancel controls on an active encode queue in both languages.
