@@ -804,7 +804,7 @@ app.OnActivate += (_, _) =>
             }
             else if (scene == "nochannel") { }
             else if (StudioLiveViewModel.IsDeviceScene(scene)) liveVm.ShowDeviceScene(scene, localizer);
-            else if (StudioLiveViewModel.IsWayScene(scene)) _ = livePage.RunWaySceneAsync(scene, id => demoLiveServices?.SimulateEncoderOnAir(id));
+            else if (StudioLiveViewModel.IsWayScene(scene)) _ = livePage.RunWaySceneAsync(scene, id => demoLiveServices?.SimulateEncoderOnAir(id, oldObs: true));
             else if (LivePlanScenes.Is(scene)) _ = RunLivePlanAsync();
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
             else if (scene == "live-onair")
