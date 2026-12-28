@@ -101,7 +101,7 @@ jobs:
       - name: Install OBS and build
         run: |
           choco install obs-studio -y --no-progress | Select-Object -Last 3
-          python -m pip install -q obsws-python==1.8.0
+          python -m pip install -q obsws-python==1.8.0 playwright==1.66.1
           New-Item -ItemType Directory "$env:APPDATA\obs-studio" -Force | Out-Null
           dotnet build tests/AlUmmahNow.Studio.Tests -c Release --nologo -v q
           if ($LASTEXITCODE) { throw "The tests did not build" }
