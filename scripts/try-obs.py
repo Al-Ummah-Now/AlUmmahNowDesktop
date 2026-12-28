@@ -84,9 +84,9 @@ def take(ingest, name):
     return tuple(Path(f"{file}.{part}").read_text(encoding="utf-8") for part in ("profile", "command"))
 
 
-def clip(seconds):
+def clip(seconds, picture="testsrc2=size=1280x720:rate=30"):
     file = work / "clip.mp4"
-    sp.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-f", "lavfi", "-i",
+    sp.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", picture, "-f", "lavfi", "-i",
             "sine=440:sample_rate=48000", "-t", str(seconds), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
             "-c:a", "aac", str(file)], check=True)
     return file
@@ -131,9 +131,12 @@ class Obs:
         # Runners have no graphics card: drawing a 1080p canvas took four busy cores 22 to 96 ms a frame, 33 being all there is, and
         # up to half of the frames came late. At 720p it takes 6 to 15 ms. The picture that is sent keeps the profile's size
         self.sizes = self.ws.get_video_settings()
-        self.ws.set_video_settings(self.sizes.fps_numerator, self.sizes.fps_denominator, 1280, 720, 1280, 720)
-        sleep(1)
+        if self.sizes.base_width > 1280:
+            self.ws.set_video_settings(self.sizes.fps_numerator, self.sizes.fps_denominator, 1280, 720, 1280, 720)
+            sleep(1)
         scene = self.ws.get_scene_list().current_program_scene_name
+        for old in self.ws.get_input_list("ffmpeg_source").inputs:  # OBS keeps the clip of the trial before, and would play both
+            self.ws.remove_input(old["inputName"])
         self.ws.create_input(scene, f"clip for {profile}", "ffmpeg_source", {"local_file": str(video), "looping": True, "is_local_file": True}, True)
         sleep(3)
 
@@ -210,7 +213,8 @@ def rtmp():
     profile, _ = take(ingest, "rtmp")
     received = work / "received.flv"
     server = sp.Popen(["ffmpeg", "-y", "-loglevel", "error", "-listen", "1", "-i", f"{ingest['url']}/{KEY}", "-c", "copy", str(received)])
-    obs = Obs(profile, clip(20))
+    # The picture changes at once every 0.7 s: an encoder left to itself puts key frames there
+    obs = Obs(profile, clip(20, "testsrc2=size=1280x720:rate=30,negate=enable='lt(mod(t,1.4),0.7)'"))
     try:
         obs.ws.start_stream()  # What "Start Streaming" does
         sending = until(lambda: obs.ws.get_stream_status().output_active, 20)
