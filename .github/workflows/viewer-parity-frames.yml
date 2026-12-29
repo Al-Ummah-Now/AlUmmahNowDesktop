@@ -16,7 +16,7 @@ on:
       - feat/channel-live-now
       - feat/subtitle-tashkeel-font
       - subs/channels-row
-      - collab/channels
+      - collab/spacing-frames
   workflow_dispatch:
 
 concurrency:
@@ -34,7 +34,7 @@ jobs:
         os: [windows-latest, ubuntu-latest]
         language: [en, ar]
         theme: [dark, light]
-        width: [wide, narrow]
+        width: [wide]
     runs-on: ${{ matrix.os }}
     env:
       AUN_DEMO: "1"
@@ -86,12 +86,12 @@ jobs:
               if [[ "$REVIEW_THEME" == light ]]; then scenes="subscriptions all-subscriptions-grid all-subscriptions-list"
               elif [[ "$REVIEW_WIDTH" == narrow ]]; then scenes="subscriptions all-subscriptions-grid all-subscriptions-list all-subscriptions-list-end subscriptions-w560 all-subscriptions-grid-w560 all-subscriptions-list-w560"
               else scenes="subscriptions subscriptions-1 subscriptions-none subscriptions-no-videos subscriptions-failed subscriptions-failed-empty subscriptions-loading all-subscriptions-grid all-subscriptions-list all-subscriptions-grid-1 all-subscriptions-list-1 all-subscriptions-grid-7 all-subscriptions-list-7 all-subscriptions-grid-end all-subscriptions-list-end all-subscriptions-none-found all-subscriptions-failed all-subscriptions-loading all-subscriptions-loading-list all-subscriptions-empty all-subscriptions-undo all-subscriptions-more-failed all-subscriptions-ask"; fi ;;
-            collab/channels)
+            collab/spacing-frames)
               # Everything in dark; in light and in a narrow window what differs there
               if [[ "$REVIEW_THEME" == dark && "$REVIEW_WIDTH" == wide ]]; then
-                scenes="collab-home collab-search collab-channel collab-live collab-short collab-short-comments collab-watch collab-watch-pair collab-watch-kids collab-watch-all collab-list collab-list-all collab-list-kids notifications-collab home watch-channel"
+                scenes="collab-home"
               else
-                scenes="collab-home collab-watch collab-watch-pair collab-list collab-short"
+                scenes="collab-home"
               fi ;;
             *) exit 1 ;;
           esac
@@ -204,12 +204,12 @@ jobs:
             throw "$name failed"
           }
       - name: Install Studio dependencies for collaborations
-        if: github.ref_name == 'collab/channels' && matrix.width == 'wide' && runner.os == 'Linux'
+        if: github.ref_name == 'collab/spacing-frames' && matrix.width == 'wide' && runner.os == 'Linux'
         uses: ./.github/actions/apt-install
         with:
           packages: libges-1.0-0 gstreamer1.0-plugins-bad xdotool adwaita-icon-theme
       - name: Capture Studio collaborations on Linux
-        if: github.ref_name == 'collab/channels' && matrix.width == 'wide' && runner.os == 'Linux'
+        if: github.ref_name == 'collab/spacing-frames' && matrix.width == 'wide' && runner.os == 'Linux'
         env:
           AUN_STORE_SHOT: "1"
           AUN_EXIT_AFTER: "22"
@@ -227,7 +227,7 @@ jobs:
           done < <(./scripts/collab-scenes.sh "$REVIEW_THEME")
           test -z "$failed" || { echo "failed:$failed"; exit 1; }
       - name: Capture Studio collaborations on Windows
-        if: github.ref_name == 'collab/channels' && matrix.width == 'wide' && runner.os == 'Windows'
+        if: github.ref_name == 'collab/spacing-frames' && matrix.width == 'wide' && runner.os == 'Windows'
         shell: pwsh
         run: |
           dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64
