@@ -46,6 +46,17 @@ public sealed class CoreApiTransportErrorTests
         Assert.False(e.IsFeatureOff);
     }
 
+    /// <summary>Asked again once the internet is back.</summary>
+    [Fact]
+    public void NoInternetIsANetworkError()
+    {
+        foreach (var error in new AunException[] { new AunException.Offline(), new AunException.Network("reset") })
+        {
+            var e = Assert.IsType<StudioApiException>(CoreApiTransport.Map(error, "post_VideoScheduleCreate"));
+            Assert.True(e is { IsNetwork: true, IsTransient: true, Status: null });
+        }
+    }
+
     [Fact]
     public void ForbiddenStaysForbidden()
     {

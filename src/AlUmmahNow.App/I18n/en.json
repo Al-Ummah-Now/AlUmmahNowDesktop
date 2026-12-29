@@ -450,6 +450,8 @@
   "studio.upload.row.largeDo": "Choose a smaller file.",
   "studio.upload.row.account": "This account can’t upload right now.",
   "studio.upload.row.stopped": "The upload stopped.",
+  "studio.upload.row.publishPassed": "The publish time has passed. Choose a new one.",
+  "studio.upload.publishTime": "Choose a time",
   "studio.upload.signInButton": "Sign in",
   "studio.upload.chooseVideo": "Choose the video",
   "studio.upload.readTerms": "Read the Terms",

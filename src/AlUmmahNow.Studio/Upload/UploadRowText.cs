@@ -8,7 +8,7 @@ public enum UploadRowTone { Plain, NeedsYou, Stopped, Done }
 
 public enum UploadRowIcon { None, Turn, Offline, Paused, Person, Clock, FileGone, Deleted, Info, Problem, Done }
 
-public enum UploadRowButton { Pause, Resume, StartNow, SignIn, Choose, Again, Terms, Cancel, Remove }
+public enum UploadRowButton { Pause, Resume, StartNow, SignIn, Choose, Again, Terms, PublishTime, Cancel, Remove }
 
 /// <summary>What a row depends on besides its upload.</summary>
 /// <param name="Now">In the time zone of the person: its date is their today.</param>
@@ -16,7 +16,8 @@ public enum UploadRowButton { Pause, Resume, StartNow, SignIn, Choose, Again, Te
 /// <param name="IsSlowLine">Another upload is on a slow line: this one starts after it.</param>
 /// <param name="IsOtherFile">The file chosen for it was another one.</param>
 /// <param name="HasResumed">It goes on after a break and nothing new was saved yet.</param>
-public sealed record UploadRowContext(DateTimeOffset Now, bool IsHeld = false, bool IsSlowLine = false, bool IsOtherFile = false, bool HasResumed = false);
+/// <param name="HasPublishPassed">It is uploaded, but its publish time had passed by then.</param>
+public sealed record UploadRowContext(DateTimeOffset Now, bool IsHeld = false, bool IsSlowLine = false, bool IsOtherFile = false, bool HasResumed = false, bool HasPublishPassed = false);
 
 /// <summary>
 /// What an upload's row says, the same on Windows and Linux: its <see cref="Main"/> sentence, a quieter
@@ -35,7 +36,8 @@ public sealed record UploadRowText(string Main, string? Second, UploadRowTone To
     /// <summary>The bar is gold while bytes are on their way, quiet while they are not.</summary>
     public bool IsMoving { get; private init; }
 
-    public bool IsFirstMain => Buttons.FirstOrDefault() is UploadRowButton.SignIn or UploadRowButton.Choose or UploadRowButton.Again or UploadRowButton.Terms;
+    public bool IsFirstMain => Buttons.FirstOrDefault() is UploadRowButton.SignIn or UploadRowButton.Choose or UploadRowButton.Again or UploadRowButton.Terms
+        or UploadRowButton.PublishTime;
 
     public static UploadRowText Of(Localizer l, UploadSnapshot item, UploadRowContext context) => item.Phase switch
     {
@@ -47,6 +49,8 @@ public sealed record UploadRowText(string Main, string? Second, UploadRowTone To
         UploadPhase.Queued => new(l["studio.upload.row.turn"], Turn(l, item, context), UploadRowTone.Plain, UploadRowIcon.Turn, Going) { HasBar = item.SentBytes > 0 },
         UploadPhase.Waiting => Waiting(l, item, context),
         UploadPhase.Paused => Paused(l, item, context),
+        UploadPhase.Done when context.HasPublishPassed => new(l["studio.upload.row.publishPassed"], null, UploadRowTone.NeedsYou, UploadRowIcon.Clock,
+            new[] { UploadRowButton.PublishTime, UploadRowButton.Remove }),
         UploadPhase.Done => new(l["studio.phase.done"], null, UploadRowTone.Done, UploadRowIcon.Done, OnlyRemove),
         UploadPhase.Failed => Stopped(l, item, context),
         _ => new(l["studio.phase.cancelled"], null, UploadRowTone.Plain, UploadRowIcon.None, OnlyRemove),

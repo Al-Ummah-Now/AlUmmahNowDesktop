@@ -450,6 +450,8 @@
   "studio.upload.row.largeDo": "اختر ملفًا أصغر.",
   "studio.upload.row.account": "لا يمكن الرفع من هذا الحساب الآن.",
   "studio.upload.row.stopped": "توقف الرفع.",
+  "studio.upload.row.publishPassed": "مضى وقت النشر. اختر وقتًا جديدًا.",
+  "studio.upload.publishTime": "اختر وقتًا",
   "studio.upload.signInButton": "تسجيل الدخول",
   "studio.upload.chooseVideo": "اختيار المرئي",
   "studio.upload.readTerms": "قراءة الشروط",

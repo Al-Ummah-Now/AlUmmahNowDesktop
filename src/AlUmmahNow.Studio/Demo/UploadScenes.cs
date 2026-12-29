@@ -23,7 +23,7 @@ namespace AlUmmahNow.Studio.Demo;
 /// Slow and broken internet, the rows of the approved design: <c>upload-line-good</c>, <c>upload-line-slow</c>,
 /// <c>upload-line-offline</c>, <c>upload-line-needs-you</c> (each reason a person has to act),
 /// <c>upload-line-stopped</c> (the last two of them, for a low window) and <c>upload-line-ends</c>
-/// (going on after a break, paused, uploaded).
+/// (going on after a break, paused, uploaded, and uploaded after its publish time had passed).
 /// </summary>
 public static class UploadScenes
 {
@@ -295,6 +295,8 @@ public static class UploadScenes
         }
     }
 
+    private static string TimePassed(bool ar) => ar ? "قيام الليل" : "The night prayer";
+
     private static IReadOnlyList<LineRow> LineRows(string scene, bool ar)
     {
         var patience = ar ? "خطبة الجمعة: الصبر" : "Friday khutbah: patience";
@@ -329,6 +331,7 @@ public static class UploadScenes
                 new LineRow(patience, UploadPhase.Uploading, 42),
                 new LineRow(tafsir, UploadPhase.Paused, 68),
                 new LineRow(ramadan, UploadPhase.Done, 100),
+                new LineRow(TimePassed(ar), UploadPhase.Done, 100),
             },
             _ => new[]
             {
@@ -367,6 +370,7 @@ public static class UploadScenes
         }
 
         foreach (var row in rows) Pin(row);
+        if (scene == LineEnds && vm.Items.FirstOrDefault(u => u.Title == TimePassed(language == "ar")) is { } passed) vm.DemoPublishPassed(passed.Id);
         vm.Tick();
     }
 

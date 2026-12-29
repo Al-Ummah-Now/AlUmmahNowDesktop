@@ -529,6 +529,140 @@ public sealed class UploadsViewModelTests : IDisposable
         Assert.Equal(1, step!.Attempts);
     }
 
+    private static readonly DateTimeOffset PublishAt = new(2026, 11, 12, 6, 0, 0, TimeSpan.Zero);
+
+    /// <summary>An uploaded video with a language, a playlist and a publish time still to be sent.</summary>
+    private async Task<UploadsViewModel> ScheduledAsync(DateTimeOffset? at = null)
+    {
+        var (_, vm) = await CreateAsync();
+        vm.FinishPause = (_, _) => Task.CompletedTask;
+        vm.Defaults.Visibility = UploadVisibility.Scheduled;
+        vm.Defaults.ScheduleStart = at ?? PublishAt;
+        vm.Defaults.Language = "ar";
+        vm.Defaults.PlaylistIds = new List<string> { "p1" };
+        vm.AddFiles(new[] { Video("a.mp4") });
+        vm.Start();
+        _services[0].Finish("up1", "vid1");
+        return vm;
+    }
+
+    private static async Task TickUntil(UploadsViewModel vm, Func<bool> done)
+    {
+        await ScreensSetup.Until(() =>
+        {
+            vm.Tick();
+            return done();
+        });
+        await vm.WhenDetailsSentAsync();
+    }
+
+    private int Asked(string operation) => _t.Calls(operation).Count;
+
+    [Fact]
+    public async Task APublishTimeThatPassedAsksForAnotherOne()
+    {
+        _t.Responses["post_VideoScheduleCreate"] = _ => throw StudioApiException.FromServer("no", 400, "SCH001");
+        var vm = await ScheduledAsync();
+        await TickUntil(vm, () => vm.HasPublishPassed("up1"));
+        for (var i = 0; i < 3; i++) vm.Tick();
+        await vm.WhenDetailsSentAsync();
+        // Asked once, everything else is sent, nothing publishes and nothing failed
+        Assert.Equal((1, 1, 1), (Asked("put_VideoUpdate"), Asked("post_PlaylistVideosBulkAdd"), Asked("post_VideoScheduleCreate")));
+        Assert.Null(vm.ErrorKey);
+        var row = vm.RowText(new AlUmmahNow.App.I18n.Localizer("en"), Assert.Single(vm.Items));
+        Assert.Equal(UploadRowButton.PublishTime, row.Buttons[0]);
+
+        // Said after a restart too
+        vm.Dispose();
+        var (_, again) = await CreateAsync();
+        _services[1].Items["up1"] = new UploadSnapshot("up1", "a.mp4", "a", UploadPhase.Done, 100, 100, "vid1", null);
+        again.Tick();
+        await again.WhenDetailsSentAsync();
+        Assert.True(again.HasPublishPassed("up1"));
+        Assert.Equal(1, Asked("post_VideoScheduleCreate"));
+
+        _t.Responses["post_VideoScheduleCreate"] = _ => "{}";
+        again.ChoosePublishTime("up1", new DateTimeOffset(2026, 11, 20, 6, 0, 0, TimeSpan.Zero), "Asia/Riyadh");
+        await again.WhenDetailsSentAsync();
+        Assert.Null(again.FinishStepFor("up1"));
+        Assert.False(again.HasPublishPassed("up1"));
+        var sent = _t.Calls("post_VideoScheduleCreate")[^1].BodyJson;
+        Assert.Contains("2026-11-20T06:00:00Z", sent);
+        Assert.Contains("Asia/Riyadh", sent);
+        Assert.Equal((1, 1), (Asked("put_VideoUpdate"), Asked("post_PlaylistVideosBulkAdd")));
+    }
+
+    [Fact]
+    public async Task ATimeRefusedForBeingTooFarAheadHasNotPassed()
+    {
+        _t.Responses["post_VideoScheduleCreate"] = _ => throw StudioApiException.FromServer("no", 400, "SCH001");
+        var vm = await ScheduledAsync(new DateTimeOffset(2027, 11, 1, 6, 0, 0, TimeSpan.Zero));
+        await TickUntil(vm, () => vm.ErrorKey != null);
+        Assert.Equal("studio.upload.finishFailed", vm.ErrorKey);
+        Assert.False(vm.HasPublishPassed("up1"));
+        Assert.Equal(UploadsViewModel.MaxFinishAttempts, Asked("post_VideoScheduleCreate"));
+    }
+
+    [Theory]
+    [InlineData("SCH004")]
+    [InlineData("SCH005")]
+    [InlineData("premiere_scheduled")]
+    public async Task AScheduleThatIsThereAlreadyEndsTheStep(string code)
+    {
+        _t.Responses["post_VideoScheduleCreate"] = _ => throw StudioApiException.FromServer("no", 409, code);
+        var vm = await ScheduledAsync();
+        vm.Tick();
+        await vm.WhenDetailsSentAsync();
+        Assert.Null(vm.FinishStepFor("up1"));
+        Assert.Equal(1, Asked("post_VideoScheduleCreate"));
+        Assert.Null(vm.ErrorKey);
+    }
+
+    public static TheoryData<string> NotYet => new() { "busy", "offline", "limit" };
+
+    [Theory]
+    [MemberData(nameof(NotYet))]
+    public async Task WhatTheServerDoesNotTakeYetIsNoFailedAttempt(string why)
+    {
+        Exception No() => why switch
+        {
+            "busy" => StudioApiException.FromServer("busy", 409, "job_in_progress"),
+            "offline" => StudioApiException.Network("offline", new HttpRequestException()),
+            _ => new RateLimitedException(TimeSpan.FromSeconds(30)),
+        };
+        _t.Responses["post_VideoScheduleCreate"] = _ => Asked("post_VideoScheduleCreate") > 8 ? "{}" : throw No();
+        var vm = await ScheduledAsync();
+        var pauses = new List<TimeSpan>();
+        vm.FinishPause = (pause, _) =>
+        {
+            lock (pauses) pauses.Add(pause);
+            return Task.CompletedTask;
+        };
+        await TickUntil(vm, () => vm.FinishStepFor("up1") == null);
+        Assert.Equal(9, Asked("post_VideoScheduleCreate"));
+        Assert.Equal((1, 1), (Asked("put_VideoUpdate"), Asked("post_PlaylistVideosBulkAdd")));
+        Assert.Null(vm.ErrorKey);
+        Assert.All(pauses, pause => Assert.True(pause >= TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task AServerThatStaysBusyIsNotAskedForEver()
+    {
+        _t.Responses["post_VideoScheduleCreate"] = _ => throw StudioApiException.FromServer("busy", 409, "job_in_progress");
+        var vm = await ScheduledAsync();
+        await TickUntil(vm, () => vm.ErrorKey != null);
+        Assert.Equal(UploadsViewModel.MaxBusyAnswers + UploadsViewModel.MaxFinishAttempts, Asked("post_VideoScheduleCreate"));
+    }
+
+    [Fact]
+    public async Task ARefusedDetailDoesNotHoldTheOthersBack()
+    {
+        _t.Responses["post_PlaylistVideosBulkAdd"] = _ => throw StudioApiException.FromServer("no", 409, "playlist_full");
+        var vm = await ScheduledAsync();
+        await TickUntil(vm, () => vm.ErrorKey != null);
+        Assert.Equal((1, UploadsViewModel.MaxFinishAttempts, 1), (Asked("put_VideoUpdate"), Asked("post_PlaylistVideosBulkAdd"), Asked("post_VideoScheduleCreate")));
+    }
+
     [Fact]
     public async Task SwitchingAccountsOpensThatAccountsQueue()
     {
