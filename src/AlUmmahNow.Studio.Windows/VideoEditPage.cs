@@ -248,6 +248,8 @@ internal sealed class VideoEditPage
         if (_vm.Collaborators is { } channels)
         {
             _collaborators = new CollaboratorsField(_l, channels, _root) { ForKids = _vm.Data?.MadeForKids == true };
+            // The tag chips above end at their border, a text at its line: this makes the space look the same
+            _collaborators.Root.Margin = new Thickness(0, 4, 0, 0);
             _body.Children.Add(_collaborators.Root);
         }
 
@@ -1386,7 +1388,9 @@ internal sealed class VideoEditPage
             }
 
             if (!AlUmmahNow.Studio.Demo.CollaborationScenes.Ok(channels, scene)) return;
-            field.Root.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.1, AnimationDesired = false });
+            // The plain field with the end of the section above it, so that the space between them shows
+            var above = scene == AlUmmahNow.Studio.Demo.CollaborationScenes.Field ? 110 : 0;
+            field.Root.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = above == 0 ? 0.1 : 0, VerticalOffset = above, AnimationDesired = false });
             CollaboratorsShown = true;
             _sceneTimer.Stop();
         };

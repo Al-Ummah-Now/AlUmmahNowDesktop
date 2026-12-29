@@ -224,6 +224,8 @@ public sealed class VideoEditPage
         if (_vm.Collaborators is { } channels)
         {
             _collaborators = new CollaboratorsField(_l, channels, _window) { ForKids = _vm.Data?.MadeForKids == true };
+            // The tag chips above end at their border, a text at its line: this makes the space look the same
+            _collaborators.Root.SetMarginTop(6);
             _body.Append(_collaborators.Root);
         }
 
@@ -1489,7 +1491,8 @@ public sealed class VideoEditPage
 
             if (!AlUmmahNow.Studio.Demo.CollaborationScenes.Ok(channels, scene)) return true;
             if (!_collaborators.Root.TranslateCoordinates(_body, 0, 0, out _, out var y) || y <= 0 || v.GetUpper() <= v.GetPageSize()) return true;
-            var to = Math.Min(y - 12, v.GetUpper() - v.GetPageSize());
+            // The plain field with the end of the section above it, so that the space between them shows
+            var to = Math.Min(y - (scene == AlUmmahNow.Studio.Demo.CollaborationScenes.Field ? 110 : 12), v.GetUpper() - v.GetPageSize());
             if (Math.Abs(v.GetValue() - to) > 1)
             {
                 v.SetValue(to);

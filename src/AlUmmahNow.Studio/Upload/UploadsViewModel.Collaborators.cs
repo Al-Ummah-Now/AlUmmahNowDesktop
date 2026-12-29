@@ -20,6 +20,9 @@ public sealed class CollaboratorPart
 /// <summary>The channels named on every video of an upload: picked on the form, invited once each video exists.</summary>
 public sealed partial class UploadsViewModel
 {
+    /// <summary>Times one try reads the list again because somebody saved another meanwhile.</summary>
+    private const int MaxListReads = 3;
+
     private readonly ConcurrentDictionary<string, IReadOnlyList<CollaboratorPart>> _notInvited = new();
     private string? _collaboratorsOf;
 
@@ -64,6 +67,8 @@ public sealed partial class UploadsViewModel
     /// <summary>
     /// Invites the picked channels. The channels the server refuses are kept by name for the upload's row; anything else that
     /// goes wrong comes back and is tried again after a pause.
+    /// A save replaces the whole list, so the channels on it by then stay as they are: named on the website meanwhile, or
+    /// invited by a try whose answer was lost.
     /// </summary>
     private async Task<Exception?> InviteAsync(FinishSteps steps, FinishStep step, string videoId)
     {
@@ -71,10 +76,25 @@ public sealed partial class UploadsViewModel
         var item = new CreditedItem(videoId);
         try
         {
-            var list = await api.CollaboratorsAsync(step.ChannelId, item).ConfigureAwait(false);
-            var answer = await api.SaveCollaboratorsAsync(step.ChannelId, item, list.Revision,
-                step.Collaborators.Select(c => new CollaboratorChange(c.ChannelId, c.Analytics)).ToList()).ConfigureAwait(false);
-            step.NotInvited = step.Collaborators.Where(c => answer.Refused.Contains(c.ChannelId)).ToList();
+            for (var read = 1; ; read++)
+            {
+                var list = await api.CollaboratorsAsync(step.ChannelId, item).ConfigureAwait(false);
+                var open = list.Collaborators.Where(c => c.State is CollaborationState.Waiting or CollaborationState.Accepted)
+                    .Select(c => new CollaboratorChange(c.Channel.Id, c.Analytics)).ToList();
+                var missing = step.Collaborators.Where(c => open.All(o => o.ChannelId != c.ChannelId)).ToList();
+                if (missing.Count == 0) break;
+                try
+                {
+                    var answer = await api.SaveCollaboratorsAsync(step.ChannelId, item, list.Revision,
+                        open.Concat(missing.Select(c => new CollaboratorChange(c.ChannelId, c.Analytics))).ToList()).ConfigureAwait(false);
+                    step.NotInvited = missing.Where(c => answer.Refused.Contains(c.ChannelId)).ToList();
+                    break;
+                }
+                catch (StudioApiException ex) when (ex.Code == "changed_elsewhere" && read < MaxListReads)
+                {
+                    Logger.Info("the channels of an upload changed meanwhile: read again");
+                }
+            }
         }
         catch (StudioApiException ex) when (ex.IsFeatureOff)
         {

@@ -210,9 +210,9 @@ public sealed class CollaborationsTests : IDisposable
 
     // The video's page
 
-    private async Task<VideoEditViewModel> EditorAsync(bool on = true)
+    private async Task<VideoEditViewModel> EditorAsync(bool on = true, string tags = "")
     {
-        _server.On("GET /v1/api/videos/v1", 200, """{"success":true,"result":{"video":{"id":"v1","channelId":"c1","title":"Old","titleLocalized":{"en":"Old"},"isPublic":true,"madeForKids":true,"duration":300}}}""");
+        _server.On("GET /v1/api/videos/v1", 200, $$$$"""{"success":true,"result":{"video":{"id":"v1","channelId":"c1","title":"Old","titleLocalized":{"en":"Old"},"tags":[{{{{tags}}}}],"isPublic":true,"madeForKids":true,"duration":300}}}""");
         _server.On("GET " + Fields, 200, List("r1", new[] { Entry("b", "accepted") }));
         var context = new VideoEditContext(new VideoEditServices(_api, _api, _api, _api), "c1", "v1", _ => true, key => key != UserFeatures.Collaborations || on, () => "en", null, () => DateTimeOffset.UnixEpoch,
             (_, ct) => Task.Delay(Timeout.Infinite, ct)) { Confirm = _ => Task.FromResult(true) };
@@ -240,6 +240,48 @@ public sealed class CollaborationsTests : IDisposable
         Assert.True(vm.HasChanges);
         _server.On("PUT " + Fields, 200, List("r2", new[] { Entry("b", "accepted"), Entry("c", "waiting") }));
         Assert.True(await vm.SaveAsync());
+        Assert.Single(_server.Calls("PUT " + Fields));
+        Assert.Empty(_server.Calls("PUT /v1/api/videos/v1"));
+    }
+
+    [Fact]
+    public async Task A_tag_still_in_the_box_is_saved_with_the_channels()
+    {
+        using var vm = await EditorAsync();
+        vm.Collaborators!.Add(Channel("c"));
+        vm.TagField.Type("seerah");
+        Assert.Empty(vm.TagField.Tags);
+        _server.On("PUT " + Fields, 200, List("r2", new[] { Entry("b", "accepted"), Entry("c", "waiting") }));
+        _server.On("PUT /v1/api/videos/v1", 200, """{"success":true,"result":{"video":{"id":"v1","title":"Old","tags":["seerah"]}}}""");
+        Assert.True(await vm.SaveAsync());
+        Assert.Single(_server.Calls("PUT " + Fields));
+        Assert.Equal("seerah", Assert.Single(Sent(_server.Calls("PUT /v1/api/videos/v1").Single()).GetProperty("tags").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public async Task Text_that_cannot_be_a_tag_stops_the_save_before_anybody_is_invited()
+    {
+        using var vm = await EditorAsync();
+        vm.Collaborators!.Add(Channel("c"));
+        var typed = new string('a', TagRules.MaxLength + 1);
+        vm.TagField.Type(typed);
+        Assert.False(await vm.SaveAsync());
+        Assert.Equal("studio.tags.tooLong", vm.Feedback!.Text.Key);
+        Assert.Equal(typed, vm.TagField.Text);
+        Assert.Empty(_server.Calls("PUT " + Fields));
+        Assert.True(vm.HasChanges);
+    }
+
+    [Fact]
+    public async Task A_tag_the_video_has_already_is_no_change_of_the_video()
+    {
+        using var vm = await EditorAsync(tags: "\"seerah\"");
+        vm.Collaborators!.Add(Channel("c"));
+        vm.TagField.Type("seerah");
+        _server.On("PUT " + Fields, 200, List("r2", new[] { Entry("b", "accepted"), Entry("c", "waiting") }));
+        _server.On("PUT /v1/api/videos/v1", 200, """{"success":true,"result":{"video":{"id":"v1","title":"Old"}}}""");
+        Assert.True(await vm.SaveAsync());
+        Assert.Equal("", vm.TagField.Text);
         Assert.Single(_server.Calls("PUT " + Fields));
         Assert.Empty(_server.Calls("PUT /v1/api/videos/v1"));
     }
@@ -637,6 +679,56 @@ public sealed class CollaborationsTests : IDisposable
         await vm.WhenDetailsSentAsync();
         Assert.False(vm.InvitationsFailed("up1"));
         Assert.Single(_server.Calls("PUT " + Fields));
+    }
+
+    [Fact]
+    public async Task A_channel_added_meanwhile_stays_and_a_second_run_sends_nothing()
+    {
+        var (vm, queue) = await UploadsAsync();
+        vm.Collaborators!.Add(Channel("b"));
+        vm.Collaborators.Add(Channel("c"));
+        vm.Start();
+        var saves = 0;
+        // Meanwhile on the website: x joined and sees the analytics, y waits, z declined, and c is invited already
+        _server.On("GET " + Fields, 200, List("r7", new[] { Entry("x", "accepted", analytics: true), Entry("c", "waiting"), Entry("y", "waiting"), Entry("z", "declined") }));
+        _server.Routes["PUT " + Fields] = _ =>
+        {
+            // The first answer is lost on its way, after the server saved the list
+            if (saves++ > 0) return FakeHttpServer.Answer.Json(500, "{}");
+            _server.On("GET " + Fields, 200, List("r8", new[] { Entry("x", "accepted", analytics: true), Entry("c", "waiting"), Entry("y", "waiting"), Entry("b", "waiting"), Entry("z", "declined") }));
+            return FakeHttpServer.Answer.Json(503, "{}");
+        };
+        queue.Finish("up1", "v1");
+        await ScreensSetup.Until(() =>
+        {
+            vm.Tick();
+            return _server.Calls("GET " + Fields).Count >= 2;
+        });
+        await vm.WhenDetailsSentAsync();
+        Assert.Equal("""{"revision":"r7","collaborators":[{"channelId":"x","analytics":true},{"channelId":"c","analytics":false},{"channelId":"y","analytics":false},{"channelId":"b","analytics":false}]}""",
+            _server.Calls("PUT " + Fields).Single().Text);
+        Assert.False(vm.InvitationsFailed("up1"));
+        Assert.Empty(vm.NotInvited("up1"));
+    }
+
+    [Fact]
+    public async Task A_list_somebody_saves_during_the_invitation_is_read_again_at_once()
+    {
+        var (vm, queue) = await UploadsAsync();
+        vm.Collaborators!.Add(Channel("b"));
+        vm.Start();
+        _server.On("GET " + Fields, 200, List("r1", Array.Empty<string>()));
+        _server.Routes["PUT " + Fields] = seen =>
+        {
+            if (Sent(seen).GetProperty("revision").GetString() == "r2") return FakeHttpServer.Answer.Json(200, List("r3", new[] { Entry("x", "waiting"), Entry("b", "waiting") }));
+            _server.On("GET " + Fields, 200, List("r2", new[] { Entry("x", "waiting") }));
+            return FakeHttpServer.Answer.Json(409, """{"success":false,"error":"Changed elsewhere","code":"changed_elsewhere"}""");
+        };
+        queue.Finish("up1", "v1");
+        vm.Tick();
+        await vm.WhenDetailsSentAsync();
+        Assert.Equal(new[] { "b", "x b" }, _server.Calls("PUT " + Fields).Select(s => string.Join(" ", Sent(s).GetProperty("collaborators").EnumerateArray().Select(c => c.GetProperty("channelId").GetString()))));
+        Assert.False(vm.InvitationsFailed("up1"));
     }
 
     [Fact]
