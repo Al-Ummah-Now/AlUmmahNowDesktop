@@ -338,6 +338,9 @@ public sealed class StudioWindow
     /// <summary>The header's search was submitted: the Videos page searches for the text.</summary>
     public event EventHandler<string>? SearchRequested;
 
+    /// <summary>The other language was chosen on the sign-in screen.</summary>
+    public event EventHandler? LanguageSwitched;
+
     /// <summary>
     /// The web header's search field (<c>.ah-search</c>), shape and colour (StudioStyle.HeaderCss): a 40 px
     /// pill, the text 15 px with 16 px at its start, a 52 px search button at its end behind a divider.
@@ -589,7 +592,16 @@ public sealed class StudioWindow
     {
         var signIn = Ui.Button(_l["auth.signIn"], () => _ = _shell.SignInAsync(SignInMode.Default), "suggested-action");
         _signInError.SetJustify(Gtk.Justification.Center);
-        _body.AddNamed(Hero(_l["studio.shell.signInTitle"], Ui.Label(_l["studio.shell.signInBody"], dim: true), signIn, _signInError), "signin");
+        // The other language by its own name, in the corner: before signing in there is no menu and no Settings.
+        var language = Ui.Button(_l.OtherLanguageName, () => LanguageSwitched?.Invoke(this, EventArgs.Empty));
+        language.SetHalign(Gtk.Align.End);
+        language.SetValign(Gtk.Align.Start);
+        language.SetMarginTop(16);
+        language.SetMarginEnd(16);
+        var signInStage = Gtk.Overlay.New();
+        signInStage.SetChild(Hero(_l["studio.shell.signInTitle"], Ui.Label(_l["studio.shell.signInBody"], dim: true), signIn, _signInError));
+        signInStage.AddOverlay(language);
+        _body.AddNamed(signInStage, "signin");
         _body.AddNamed(Hero(_l["auth.signingIn"], Ui.Label("", dim: true), null, Waiting()), "signingin");
         _body.AddNamed(Hero(_l["studio.shell.loading"], Ui.Label("", dim: true), null, Waiting()), "loading");
         _body.AddNamed(Hero(_l["studio.shell.noChannelTitle"], Ui.Label(_l["studio.shell.noChannelBody"], dim: true), Ui.Button(_l["studio.shell.retry"], () => _ = _shell.RetryAsync(), "suggested-action")), "nochannel");
@@ -736,6 +748,7 @@ public sealed class StudioWindow
         }
 
         _identityMenu.Append(Gtk.Separator.New(Gtk.Orientation.Horizontal));
+        _identityMenu.Append(MenuAction(_l["settings.themeAndLanguage"], "aun-preferences-system-symbolic", () => ShowPage(StudioPages.Settings)));
         _identityMenu.Append(MenuAction(_l["studio.shell.addAccount"], "aun-list-add-symbolic", () => _ = _shell.SignInAsync(SignInMode.AddAccount)));
         if (_shell.ActiveAccount is { } active)
         {

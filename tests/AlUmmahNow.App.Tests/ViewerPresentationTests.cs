@@ -53,6 +53,26 @@ public class ViewerPresentationTests
     }
 
     [Fact]
+    public void The_sign_in_screens_switch_names_the_other_language_in_its_own_script_and_a_new_start_keeps_it()
+    {
+        using var folder = new TemporaryFolder();
+        var store = new SettingsStore(Path.Combine(folder.Path, "settings.json"));
+        var l = new Localizer("en") { PrimaryLanguage = () => "en-US" };
+        foreach (var (name, language, isRtl) in new[] { ("العربية", "ar", true), ("English", "en", false) })
+        {
+            Assert.Equal(name, l.OtherLanguageName);
+            var settings = store.Load();
+            settings.Language = l.OtherLanguage;
+            store.Save(settings);
+
+            l = new Localizer("en") { PrimaryLanguage = () => "en-US" };
+            l.Language = l.ResolveLanguage(store.Load().Language);
+            Assert.Equal(language, l.Language);
+            Assert.Equal(isRtl, l.IsRtl);
+        }
+    }
+
+    [Fact]
     public async Task Requests_use_the_resolved_language_after_switching()
     {
         var l = new Localizer("en") { PrimaryLanguage = () => "ar-EG" };

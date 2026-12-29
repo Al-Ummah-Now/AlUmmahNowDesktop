@@ -88,8 +88,10 @@ if (demo && scene == "diagnostics") settings.TelemetryEnabled = DemoHooks.Diagno
 if (DemoHooks.Theme is "dark" or "light") settings.Theme = DemoHooks.Theme == "light" ? ThemePreference.Light : ThemePreference.Dark;
 // The saved language (Settings), following the device by default; CI and screenshots force one with AUN_LANG.
 var localizer = new Localizer { PrimaryLanguage = AppLanguage.LinuxPrimary };
-if (DemoHooks.Demo && DemoHooks.Language is { Length: > 0 } demoLanguage) localizer.PrimaryLanguage = () => demoLanguage;
-localizer.Language = DemoHooks.Language is { Length: > 0 } lang ? lang : localizer.ResolveLanguage(settings.Language);
+// The language scene is about the saved choice: there AUN_LANG is only the device's language.
+var savedLanguage = DemoHooks.Automation == "language";
+if ((DemoHooks.Demo || savedLanguage) && DemoHooks.Language is { Length: > 0 } demoLanguage) localizer.PrimaryLanguage = () => demoLanguage;
+localizer.Language = !savedLanguage && DemoHooks.Language is { Length: > 0 } lang ? lang : localizer.ResolveLanguage(settings.Language);
 
 var userAgent = AppBrand.Token + "StudioLinux/" + version;
 // Opt-in usage diagnostics (Settings → Diagnostics); demo mode never reports.
@@ -301,6 +303,13 @@ app.OnActivate += (_, _) =>
     if (demo && DemoHooks.StoreShot) banner = null;
     StudioStyle.Apply();
     var window = new StudioWindow(app, localizer, shell, banner);
+    // The window is built in one language: it starts again in the other, which on the sign-in screen interrupts nothing.
+    window.LanguageSwitched += (_, _) =>
+    {
+        settings.Language = localizer.OtherLanguage;
+        settingsStore.Save(settings);
+        SettingsPage.Restart();
+    };
 
     uploadsVm.Watch(DemoHooks.WatchDir is { Length: > 0 } dir ? dir : settings.WatchFolder);
     var uploads = new UploadPage(localizer, uploadsVm, shell, window.Window, path =>

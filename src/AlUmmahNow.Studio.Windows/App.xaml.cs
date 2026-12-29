@@ -150,8 +150,10 @@ public sealed partial class App : Application
         if (DemoHooks.Theme is "dark" or "light") settings.Theme = RequestedTheme == ApplicationTheme.Light ? ThemePreference.Light : ThemePreference.Dark;
         // The saved language (Settings), following the device by default; CI and screenshots force one with AUN_LANG.
         var localizer = new Localizer { PrimaryLanguage = () => global::Windows.System.UserProfile.GlobalizationPreferences.Languages.FirstOrDefault() };
-        if (DemoHooks.Demo && DemoHooks.Language is { Length: > 0 } demoLanguage) localizer.PrimaryLanguage = () => demoLanguage;
-        localizer.Language = DemoHooks.Language is { Length: > 0 } lang ? lang : localizer.ResolveLanguage(settings.Language);
+        // The language scene is about the saved choice: there AUN_LANG is only the device's language.
+        var savedLanguage = DemoHooks.Automation == "language";
+        if ((DemoHooks.Demo || savedLanguage) && DemoHooks.Language is { Length: > 0 } demoLanguage) localizer.PrimaryLanguage = () => demoLanguage;
+        localizer.Language = !savedLanguage && DemoHooks.Language is { Length: > 0 } lang ? lang : localizer.ResolveLanguage(settings.Language);
         var userAgent = AppBrand.Token + "StudioWindows/" + version;
         // Demo mode and CI scenarios never report.
         if (!demo) _telemetry = CoreTelemetryService.Start(tenant, userAgent, version, localizer.Language, Path.Combine(dataRoot, "telemetry.json"), settings.TelemetryEnabled);
@@ -729,11 +731,20 @@ public sealed partial class App : Application
         var updates = updateScene?.Service ?? WindowsInstall.Service("studio", tenant, version, userAgent, dataRoot, updateStore, demo, IsBusy, WindowsEnd.Close);
         var updateViews = new UpdateViews(updates, new UpdateText(localizer, UpdateApp.Studio, updates), UpdateText.Icon(UpdateApp.Studio), WindowsEnd.Close);
         window.UseUpdates(updateViews);
-        var settingsPage = new SettingsPage(localizer, settings, settingsStore, shell, uploadsVm, PickFolderAsync, window.SignOut, window.AddPasskeyAsync, updates.InstalledVersion, updateViews, () =>
+        void Restart()
         {
             updates.AskRestart();
             WindowsEnd.Close();
-        }, _telemetry, widgetCenter, () => window.ShowPage(StudioPages.Widgets));
+        }
+
+        // The window is built in one language: it starts again in the other, which on the sign-in screen interrupts nothing.
+        window.LanguageSwitched += (_, _) =>
+        {
+            settings.Language = localizer.OtherLanguage;
+            settingsStore.Save(settings);
+            Restart();
+        };
+        var settingsPage = new SettingsPage(localizer, settings, settingsStore, shell, uploadsVm, PickFolderAsync, window.SignOut, window.AddPasskeyAsync, updates.InstalledVersion, updateViews, Restart, _telemetry, widgetCenter, () => window.ShowPage(StudioPages.Widgets));
         settingsPage.ShowWidgets(pages.IsVisible(StudioPages.Widgets));
         pages.Changed += (_, _) => settingsPage.ShowWidgets(pages.IsVisible(StudioPages.Widgets));
         window.AddPage(StudioPages.Settings, localizer["studio.tab.settings"], Symbol.Setting, settingsPage.Root);

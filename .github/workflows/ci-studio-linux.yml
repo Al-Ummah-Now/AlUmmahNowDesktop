@@ -158,6 +158,12 @@ jobs:
           grep -q 'Duration: 0:00:0[78]' artifacts/studio/edited-discover.txt
           # Screen readers (Orca reads AT-SPI): named controls on the shell, search, upload and rows.
           grep -P "^button\tSign in$" artifacts/studio/signin-en.atspi.txt
+          # The sign-in screen's switch: the other language by its own name, and Studio in it after one press.
+          grep -P "^button\tالعربية$" artifacts/studio/signin-switch-en.atspi.txt
+          grep -P "^button\tEnglish$" artifacts/studio/signin-switch-en.pressed.atspi.txt
+          grep -P "^button\tEnglish$" artifacts/studio/signin-switch-ar.atspi.txt
+          grep -P "^button\tSign in$" artifacts/studio/signin-switch-ar.pressed.atspi.txt
+          grep -P "^(button|label)\tTheme and language$" artifacts/studio/accounts-en.atspi.txt
           grep -P "^toggle button\t.*Channel$" artifacts/studio/shell-en.atspi.txt
           # Studio opens at rest, as the web: the header search never takes focus on its own.
           grep -q "searchFocused=False" artifacts/studio/shell-en.log

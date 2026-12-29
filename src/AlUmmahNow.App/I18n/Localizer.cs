@@ -45,6 +45,10 @@ namespace AlUmmahNow.App.I18n
             this["settings.language.en"], this["settings.language.ar"]
         };
 
+        /// <summary>The other of the two languages, and its own name for it ("العربية" in English, "English" in Arabic).</summary>
+        public string OtherLanguage => IsRtl ? "en" : "ar";
+        public string OtherLanguageName => this["settings.language." + OtherLanguage];
+
         public event EventHandler? LanguageChanged;
 
         public string Language

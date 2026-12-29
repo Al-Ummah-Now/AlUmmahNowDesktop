@@ -41,7 +41,10 @@ import -window root ${AUN_RESIZE:+-crop "$AUN_RESIZE+0+0" +repage} "$out/$name.p
 # AUN_ATSPI_PRESS: press this control and read the app again ($name.pressed.atspi.txt), after the frame.
 if [ -n "${AUN_ATSPI_PRESS:-}" ]; then
   python3 scripts/atspi-dump.py alummahnow-studio /dev/null "$AUN_ATSPI_PRESS" || true
-  sleep 1
+  # AUN_PRESS_RESTARTS=1: the control starts Studio again; what is read then is the new one, once it is up.
+  sleep "$([ -n "${AUN_PRESS_RESTARTS:-}" ] && echo 15 || echo 1)"
   python3 scripts/atspi-dump.py alummahnow-studio "$out/$name.pressed.atspi.txt" || true
+  [ -z "${AUN_PRESS_RESTARTS:-}" ] || import -window root "$out/$name.pressed.png"
 fi
 wait $app
+while [ -n "${AUN_PRESS_RESTARTS:-}" ] && pgrep -f alummahnow-studio.dll >/dev/null; do sleep 1; done
