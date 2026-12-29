@@ -110,6 +110,7 @@ public sealed partial class UploadsViewModel
             Tags = TagRules.Clean(video.Tags).ToList(),
             Category = string.IsNullOrWhiteSpace(video.Category) ? null : video.Category,
             ReuploadVideoId = video.Id,
+            ReuploadFileName = video.OriginalFilename,
         };
     }
 

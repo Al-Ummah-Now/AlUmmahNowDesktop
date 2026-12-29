@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Downloads the pinned AlUmmahNow.Core package from its public release and verifies it.
 set -euo pipefail
-version=0.4.0-rc.29
-sha256=3160cff98666623cf45dadbef3a36763f21ca020c777843e6408b35039cd6b07
+version=0.4.0-rc.31
+sha256=44bcde500286658807f60ddd3ee22922788e6012eb780289a7c9257f49246593
 root="$(cd "$(dirname "$0")/.." && pwd)"
 file="$root/.nuget-local/AlUmmahNow.Core.$version.nupkg"
 if [ ! -f "$file" ]; then

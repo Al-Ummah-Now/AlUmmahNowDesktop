@@ -122,7 +122,9 @@ public sealed class CoreUploadService : IUploadService, IUploadParallelism
         spec.Priority,
         spec.IsDraft ? Visibility.Private : WireVisibility(spec.Visibility),
         spec.IsDraft,
-        string.IsNullOrWhiteSpace(spec.ReuploadVideoId) ? null : spec.ReuploadVideoId);
+        string.IsNullOrWhiteSpace(spec.ReuploadVideoId) ? null : spec.ReuploadVideoId,
+        Path.GetFileName(spec.FilePath),
+        spec.ReuploadFileName);
 
     /// <summary>The non-empty languages only (the API keeps what it is sent).</summary>
     internal static Dictionary<string, string> Localized(IReadOnlyDictionary<string, string> values) =>
