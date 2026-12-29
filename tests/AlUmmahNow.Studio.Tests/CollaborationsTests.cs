@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Media;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
@@ -601,6 +602,17 @@ public sealed class CollaborationsTests : IDisposable
     }
 
     // The Home page's section
+
+    [Theory]
+    [InlineData("en", "Collaborations")]
+    [InlineData("ar", "التعاونات")]
+    public void The_section_type_has_words_and_never_shows_its_key(string language, string expected)
+    {
+        var l = new Localizer(language);
+        Assert.Equal(expected, l["studio.sections.type." + ChannelSectionTypes.Collaborations]);
+        foreach (var part in new[] { "type.", "desc." })
+            Assert.All(ChannelSectionTypes.All, type => Assert.DoesNotContain("studio.sections", l["studio.sections." + part + type]));
+    }
 
     [Theory]
     [InlineData(true)]

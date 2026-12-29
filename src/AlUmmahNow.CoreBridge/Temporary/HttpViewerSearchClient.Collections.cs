@@ -124,7 +124,10 @@ namespace AlUmmahNow.CoreBridge.Temporary
                             break;
                         }
 
-                if (items.Count > 0) sections.Add(new ViewerChannelSection(Title(row, "title", "titleLocalized"), items, SectionKind(row)));
+                if (items.Count > 0) sections.Add(new ViewerChannelSection(
+                    // "shorts section" is what the server keeps for a section without a title: the type's own words stand for it
+                    String(row, "title") == String(row, "type") + " section" ? new LocalizedText("") : Title(row, "title", "titleLocalized"),
+                    items, SectionKind(row)));
             }
             return sections;
         }
