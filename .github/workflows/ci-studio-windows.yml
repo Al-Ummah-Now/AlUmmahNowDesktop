@@ -573,6 +573,13 @@ jobs:
         run: ./scripts/install-ffmpeg.ps1
       - name: Build Studio
         run: dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64
+      - name: The language switch on the sign-in screen (${{ matrix.lang }})
+        shell: pwsh
+        run: |
+          ./scripts/set-resolution.ps1 1920 1080
+          $exe = (Resolve-Path "src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowStudio.exe").Path
+          $out = (New-Item -ItemType Directory -Force artifacts/review).FullName
+          ./scripts/windows-language-switch.ps1 $exe ${{ matrix.lang }} $out
       - name: Live scenes (${{ matrix.lang }})
         env:
           AUN_DEMO_TODAY: "2026-11-21"
