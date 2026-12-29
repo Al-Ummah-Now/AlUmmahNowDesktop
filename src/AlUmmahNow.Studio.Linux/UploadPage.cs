@@ -329,7 +329,7 @@ public sealed class UploadPage
                 // The options are low in the form: bring them into view
                 _comments?.GrabFocus();
                 break;
-            case UploadScenes.DubsProgress or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning or UploadScenes.LineGood or UploadScenes.LineSlow or UploadScenes.LineOffline or UploadScenes.LineNeedsYou or UploadScenes.LineEnds:
+            case UploadScenes.DubsProgress or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning or UploadScenes.LineGood or UploadScenes.LineSlow or UploadScenes.LineOffline or UploadScenes.LineNeedsYou or UploadScenes.LineStopped or UploadScenes.LineEnds:
                 GLib.Functions.TimeoutAdd(0, 200, () =>
                 {
                     // The queue scenes start at the card's title: the pause controls and the note sit under it
@@ -1477,7 +1477,13 @@ public sealed class UploadPage
             if (_shownButtons == buttons) return;
             _shownButtons = buttons;
             while (_buttons.GetFirstChild() is { } old) _buttons.Remove(old);
-            foreach (var button in says.Buttons) _buttons.Append(Draw(button, item, says.IsFirstMain && button == says.Buttons[0]));
+            foreach (var button in says.Buttons)
+            {
+                var drawn = Draw(button, item, says.IsFirstMain && button == says.Buttons[0]);
+                drawn.SetHalign(Gtk.Align.End); // under each other each keeps its own width
+                _buttons.Append(drawn);
+            }
+
             if (preRunning) _buttons.Append(Ui.Named(Ui.Button(l["studio.upload.preEncodeStop"], () => _page._vm.PreEncoder?.Cancel(_id), "flat"), l.Format("studio.upload.preEncodeStopFor", item.Title)));
             // Tab goes to the buttons, not to the FlowBox's own cell around each one.
             for (var cell = _buttons.GetFirstChild(); cell != null; cell = cell.GetNextSibling()) cell.SetFocusable(false);

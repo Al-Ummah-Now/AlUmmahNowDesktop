@@ -243,6 +243,7 @@ internal static class LanternGlass
         t["StudioChartEdgeBrush"] = B(StudioTheme.BarEdge(dark) == null ? C("PrimaryHover") : edge);
         t["StudioTextBrush"] = B(text);
         t["StudioMutedBrush"] = B(muted);
+        t["StudioRestingBarBrush"] = B(A(muted, 0x99)); // the bar of an upload that waits
         // The app's own name: under the framework's the merged WinUI dictionary answers first, with the accent's shade
         t["StudioLinkBrush"] = B(link);
         t["StudioOnGoldBrush"] = B(onPrimary);

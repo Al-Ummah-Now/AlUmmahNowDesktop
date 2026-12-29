@@ -21,7 +21,8 @@ namespace AlUmmahNow.Studio.Demo;
 /// Resume uploads, and the note says what still runs and will finish) and <c>upload-paused-all</c> (after Pause
 /// everything now: the uploads stopped where they were, and the pre-encode stopped to begin again).
 /// Slow and broken internet, the rows of the approved design: <c>upload-line-good</c>, <c>upload-line-slow</c>,
-/// <c>upload-line-offline</c>, <c>upload-line-needs-you</c> (each reason a person has to act) and <c>upload-line-ends</c>
+/// <c>upload-line-offline</c>, <c>upload-line-needs-you</c> (each reason a person has to act),
+/// <c>upload-line-stopped</c> (the last two of them, for a low window) and <c>upload-line-ends</c>
 /// (going on after a break, paused, uploaded).
 /// </summary>
 public static class UploadScenes
@@ -46,12 +47,13 @@ public static class UploadScenes
     public const string LineSlow = "upload-line-slow";
     public const string LineOffline = "upload-line-offline";
     public const string LineNeedsYou = "upload-line-needs-you";
+    public const string LineStopped = "upload-line-stopped";
     public const string LineEnds = "upload-line-ends";
 
     /// <summary>The scenes of the queue alone, from its title.</summary>
     public static bool IsQueue(string? scene) => scene is PausedNew or PausedAll or QueueRunning || IsLine(scene);
 
-    private static bool IsLine(string? scene) => scene is LineGood or LineSlow or LineOffline or LineNeedsYou or LineEnds;
+    private static bool IsLine(string? scene) => scene is LineGood or LineSlow or LineOffline or LineNeedsYou or LineStopped or LineEnds;
 
     /// <summary>The scene has the page's "Transcribe on this computer" and the server's translation on.</summary>
     public static bool TranscribesOnDevice(string? scene) => scene is Transcribe or Transcribing;
@@ -137,7 +139,7 @@ public static class UploadScenes
             case DubsProgress or DubsFailure or DubsNotes or DubsExisting:
                 await RunDubsAsync(vm, scene, language);
                 break;
-            case LineGood or LineSlow or LineOffline or LineNeedsYou or LineEnds:
+            case LineGood or LineSlow or LineOffline or LineNeedsYou or LineStopped or LineEnds:
                 await RunLineAsync(vm, scene, language);
                 break;
             case PausedNew or PausedAll or QueueRunning:
@@ -304,8 +306,11 @@ public static class UploadScenes
         var turn = new LineRow(tafsir, UploadPhase.Queued, 8);
         var last = new LineRow(recording, UploadPhase.Queued, 0);
         var now = AlUmmahNow.App.Demo.DemoClock.Now;
+        var deleted = new LineRow(ramadan, UploadPhase.Failed, 0, u => u.Stop = UploadStop.Deleted);
+        var terms = new LineRow(recording, UploadPhase.Failed, 0, u => u.Stop = UploadStop.Terms);
         return scene switch
         {
+            LineStopped => new[] { deleted, terms },
             LineGood => new[]
             {
                 new LineRow(patience, UploadPhase.Uploading, 42, u => u.SecondsLeft = 240),
@@ -331,8 +336,8 @@ public static class UploadScenes
                 new LineRow(patience, UploadPhase.Paused, 42, u => u.FinishBy = now.Date.AddDays(1)),
                 new LineRow(ar ? "قيام الليل" : "The night prayer", UploadPhase.Failed, 0, u => u.Stop = UploadStop.FileGone),
                 new LineRow(ar ? "السيرة: الهجرة" : "Seerah: the Hijrah", UploadPhase.Waiting, 0, u => { u.Waiting = UploadWaiting.Later; u.RetryAt = now.AddHours(5); }),
-                new LineRow(ramadan, UploadPhase.Failed, 0, u => u.Stop = UploadStop.Deleted),
-                new LineRow(recording, UploadPhase.Failed, 0, u => u.Stop = UploadStop.Terms),
+                deleted,
+                terms,
             },
         };
     }

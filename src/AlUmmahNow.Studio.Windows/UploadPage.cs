@@ -16,6 +16,8 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Globalization.NumberFormatting;
 using Windows.Storage.Streams;
@@ -341,7 +343,7 @@ internal sealed class UploadPage
                 box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                     () => box.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false }));
                 break;
-            case UploadScenes.Transcribing or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning or UploadScenes.LineGood or UploadScenes.LineSlow or UploadScenes.LineOffline or UploadScenes.LineNeedsYou or UploadScenes.LineEnds:
+            case UploadScenes.Transcribing or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning or UploadScenes.LineGood or UploadScenes.LineSlow or UploadScenes.LineOffline or UploadScenes.LineNeedsYou or UploadScenes.LineStopped or UploadScenes.LineEnds:
                 ShowQueue();
                 break;
         }
@@ -1317,7 +1319,12 @@ internal sealed class UploadPage
         private readonly TextBlock _title = new() { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
         private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock _second = new TextBlock { TextWrapping = TextWrapping.Wrap }.Dim(0.8);
-        private readonly FontIcon _icon = new() { FontSize = 14, Margin = new Thickness(0, 3, 8, 0), VerticalAlignment = VerticalAlignment.Top };
+        // The symbol font has no hourglass and no crossed-out file: the drawings of Shared/Gtk/Icons
+        private const string Hourglass = "M 3 1 h 10 v 2 h -1 v 1.5 c 0 1.5 -1.2 2.6 -2.6 3.5 c 1.4 0.9 2.6 2 2.6 3.5 v 1.5 h 1 v 2 h -10 v -2 h 1 v -1.5 c 0 -1.5 1.2 -2.6 2.6 -3.5 c -1.4 -0.9 -2.6 -2 -2.6 -3.5 v -1.5 h -1 z M 6 3 v 1.5 c 0 0.8 1 1.7 2 2.3 c 1 -0.6 2 -1.5 2 -2.3 v -1.5 z M 8 9.2 c -1 0.6 -2 1.5 -2 2.3 v 1.5 h 4 v -1.5 c 0 -0.8 -1 -1.7 -2 -2.3 z";
+        private const string FileGone = "M 4 1 h 5 l 5 5 v 7 c 0 1.1 -0.9 2 -2 2 h -8 c -1.1 0 -2 -0.9 -2 -2 v -10 c 0 -1.1 0.9 -2 2 -2 z M 4 3 v 10 h 8 v -6.2 l -3.8 -3.8 z M 6.35 6.94 l 1.65 1.65 l 1.65 -1.65 l 1.06 1.06 l -1.65 1.65 l 1.65 1.65 l -1.06 1.06 l -1.65 -1.65 l -1.65 1.65 l -1.06 -1.06 l 1.65 -1.65 l -1.65 -1.65 z";
+
+        private readonly Border _icon = new() { Margin = new Thickness(0, 2, 8, 0), VerticalAlignment = VerticalAlignment.Top };
+        private UploadRowIcon _shownIcon = UploadRowIcon.None;
         private readonly StackPanel _dubs = new() { Spacing = 4 };
         private string? _dubSignature;
         private readonly StackPanel _invites = new() { Spacing = 4, Visibility = Visibility.Collapsed };
@@ -1418,19 +1425,23 @@ internal sealed class UploadPage
             _bar.Value = item.Fraction;
             // Gold while it sends; quiet while it waits
             if (says.IsMoving) _bar.ClearValue(Control.ForegroundProperty);
-            else _bar.Foreground = LanternGlass.Res("StudioMutedBrush");
+            else _bar.Foreground = LanternGlass.Res("StudioRestingBarBrush");
             _status.Text = main;
             _second.Text = second;
             _second.Visibility = second.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _icon.Glyph = existing ? "" : Glyph(says.Icon);
-            _icon.Visibility = _icon.Glyph.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _status.Foreground = _icon.Foreground = says.Tone switch
+            var icon = existing ? UploadRowIcon.None : says.Icon;
+            if (_shownIcon != icon) _icon.Child = IconOf(icon);
+            _shownIcon = icon;
+            _icon.Visibility = _icon.Child != null ? Visibility.Visible : Visibility.Collapsed;
+            var tone = says.Tone switch
             {
                 UploadRowTone.NeedsYou => LanternGlass.Res("StudioSelectedTextBrush"),
                 UploadRowTone.Stopped => LanternGlass.Res("StudioDangerBrush"),
                 UploadRowTone.Done => Ui.Brush("SystemFillColorSuccessBrush"),
                 _ => LanternGlass.Res("StudioTextBrush"),
             };
+            _status.Foreground = tone;
+            if (_icon.Child is IconElement shown) shown.Foreground = tone;
             AutomationProperties.SetName(_bar, l.Join(Localizer.Isolate(item.Title), main));
             var preRunning = pre is { IsRunning: true };
             // Drawn again only when they change, so the focus stays on them
@@ -1472,14 +1483,20 @@ internal sealed class UploadPage
             _invites.Children.Add(row);
         }
 
+        private static IconElement? IconOf(UploadRowIcon icon)
+        {
+            var drawing = icon switch { UploadRowIcon.Turn => Hourglass, UploadRowIcon.FileGone => FileGone, _ => null };
+            if (drawing != null) return new PathIcon { Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), drawing) };
+            var glyph = Glyph(icon);
+            return glyph.Length > 0 ? new FontIcon { Glyph = glyph, FontSize = 16 } : null;
+        }
+
         private static string Glyph(UploadRowIcon icon) => icon switch
         {
-            UploadRowIcon.Turn => "\uE916",
             UploadRowIcon.Offline => "\uF384",
             UploadRowIcon.Paused => "\uE769",
             UploadRowIcon.Person => "\uE77B",
             UploadRowIcon.Clock => "\uE823",
-            UploadRowIcon.FileGone => "\uE7C3",
             UploadRowIcon.Deleted => "\uE74D",
             UploadRowIcon.Info => "\uE946",
             UploadRowIcon.Problem => "\uE783",
