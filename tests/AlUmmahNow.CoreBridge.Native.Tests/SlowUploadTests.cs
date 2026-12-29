@@ -53,6 +53,7 @@ public sealed class SlowUploadTests
 
         try
         {
+            if (part == "go-on" && int.TryParse(Environment.GetEnvironmentVariable("AUN_SLOW_PAUSE_S"), CultureInfo.InvariantCulture, out var seconds)) await PauseAsync(uploads, seconds);
             var end = await Until(uploads, u => u.Phase is UploadPhase.Done or UploadPhase.Failed);
             Say("end", end);
             Assert.True(end.Phase == UploadPhase.Done, "it ended as " + end.Phase);
@@ -69,6 +70,20 @@ public sealed class SlowUploadTests
 
             await uploads.StopAsync();
         }
+    }
+
+    /// <summary>The person pauses it past two thirds, and goes on much later: from what was saved.</summary>
+    private async Task PauseAsync(CoreUploadService uploads, int seconds)
+    {
+        var id = (await Until(uploads, u => u.SentBytes > u.TotalBytes * 2 / 3)).Id;
+        uploads.Pause(id);
+        var paused = await Until(uploads, u => u.Phase == UploadPhase.Paused);
+        Say("paused", paused);
+        await Task.Delay(TimeSpan.FromSeconds(seconds));
+        uploads.Resume(id);
+        var on = await Until(uploads, u => u.Phase == UploadPhase.Uploading);
+        Say("goes on after the pause", on);
+        Assert.True(on.SentBytes >= paused.SentBytes, "it lost what was saved");
     }
 
     private async Task<UploadSnapshot> Until(CoreUploadService uploads, Func<UploadSnapshot, bool> isThere)
