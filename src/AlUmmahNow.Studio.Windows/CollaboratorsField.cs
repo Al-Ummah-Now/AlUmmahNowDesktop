@@ -213,7 +213,7 @@ internal sealed class CollaboratorsField
         if (faded) picture.Dim(0.6);
         row.Children.Add(picture);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var label = OneLine(new TextBlock { Text = Localizer.Isolate(name), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        var label = Ui.Clamp(new TextBlock { Text = Localizer.Isolate(name), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         ToolTipService.SetToolTip(label, name);
         text.Children.Add(label);
         if (channel.Handle is { Length: > 0 } handle)

@@ -193,9 +193,7 @@ public sealed class CollaboratorsField
         var text = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
         text.SetValign(Gtk.Align.Center);
         text.SetHexpand(true);
-        var label = Ui.Label(Localizer.Isolate(name));
-        label.SetWrap(false);
-        label.SetEllipsize(Pango.EllipsizeMode.End);
+        var label = Ui.Clamp(Ui.Label(Localizer.Isolate(name)));
         label.SetTooltipText(name);
         label.AddCssClass("collab-name");
         text.Append(label);
