@@ -21,6 +21,7 @@ public sealed class SaveEndsPageTests
         ["studio.editor.server.saveDraft"] = "publishes a finished export as a draft",
         ["studio.live.obs.saveService"] = "writes a file for OBS on this computer",
         ["studio.edit.schedule.publishNow"] = "publishes the video at once, in the schedule's own card",
+        ["studio.upload.publishTime"] = "asks for another publish time, in the upload's own row",
     };
 
     /// <summary>Saves in a bar of their own kind, with why it is still the end.</summary>
