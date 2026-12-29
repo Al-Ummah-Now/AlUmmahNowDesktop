@@ -341,15 +341,21 @@ internal sealed class CollaboratorsField
         box.Children.Add(Chip(_l, row.State, row.StateKey));
         if (row.HoldsPlace)
         {
+            // Beside the state, and under it where the column is narrow
+            var analytics = _narrow ? Ui.Row(12) : box;
             var label = Ui.Text(_l["studio.collab.analytics"], dim: true);
             label.VerticalAlignment = VerticalAlignment.Center;
-            box.Children.Add(label);
+            analytics.Children.Add(label);
             // The label beside it says what it is, and its place on or off
             var share = new ToggleSwitch { IsOn = row.Analytics, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center }.Labelled(k => _l[k]);
             Named(share, _l.Join(_l["studio.collab.shareAnalytics"], Localizer.Isolate(name)), "Collaborator-analytics-" + row.Id);
             share.Toggled += (_, _) => _vm.SetAnalytics(row.Id, share.IsOn);
-            box.Children.Add(share);
-            return box;
+            analytics.Children.Add(share);
+            if (!_narrow) return box;
+            var lines = new StackPanel { Spacing = 2 };
+            lines.Children.Add(box);
+            lines.Children.Add(analytics);
+            return lines;
         }
 
         var text = _l[row.CanInviteAgain ? "studio.collab.inviteAgain" : "studio.collab.remove"];

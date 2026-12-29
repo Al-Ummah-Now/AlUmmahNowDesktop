@@ -11,7 +11,7 @@ namespace AlUmmahNow.Studio.Linux;
 /// </summary>
 public sealed class CollaborationsView
 {
-    private const int PictureWidth = 240, PictureHeight = 135, CardWidth = 900;
+    private const int PictureWidth = 240, PictureHeight = 135, CardWidth = 900, Side = 24;
 
     private readonly Localizer _l;
     private readonly CollaborationsViewModel _vm;
@@ -41,10 +41,17 @@ public sealed class CollaborationsView
         _open = open;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         var page = Ui.Page(12);
-        page.SetMarginStart(24);
-        page.SetMarginEnd(24);
+        page.SetMarginStart(Side);
+        page.SetMarginEnd(Side);
         _scroll.SetChild(page);
         _scroll.SetVexpand(true);
+        // Every card as wide as the others, at the reading side: a clamp would put them in the middle
+        _rows.AddTickCallback((_, _) =>
+        {
+            var room = Math.Max(0, _scroll.GetWidth() - 2 * Side - CardWidth);
+            if (_rows.GetMarginEnd() != room) _rows.SetMarginEnd(room);
+            return true;
+        });
 
         var pills = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         var words = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
@@ -192,17 +199,9 @@ public sealed class CollaborationsView
         line.Append(text);
         card.Append(line);
         card.SetSizeRequest(320, -1);
-        var clamp = Adw.Clamp.New();
-        clamp.SetMaximumSize(CardWidth);
-        clamp.SetTighteningThreshold(CardWidth);
-        clamp.SetHalign(Gtk.Align.Fill);
-        clamp.SetChild(card);
-        // At the reading side, not in the middle
-        var place = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
-        clamp.SetHexpand(false);
-        card.SetHexpand(true);
-        place.Append(clamp);
-        return place;
+        // The buttons take the room under the text; the card itself is no taller than that
+        card.SetVexpand(false);
+        return card;
     }
 
     /// <summary>The channel that sent it, with its picture.</summary>

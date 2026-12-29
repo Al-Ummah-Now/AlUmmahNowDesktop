@@ -31,7 +31,6 @@ public sealed class CollaborationSettingsDialog
         _window = window;
         _dialog.SetTitle(l["studio.collab.settings.settingsTitle"]);
         _dialog.SetContentWidth(560);
-        _dialog.SetContentHeight(640);
         _body.SetMarginStart(20);
         _body.SetMarginEnd(20);
         _body.SetMarginTop(12);
@@ -86,6 +85,8 @@ public sealed class CollaborationSettingsDialog
 
         var scroll = Gtk.ScrolledWindow.New();
         scroll.SetVexpand(true);
+        // As tall as the settings, so that Save ends the dialog
+        scroll.SetPropagateNaturalHeight(true);
         scroll.SetChild(_body);
         var view = Adw.ToolbarView.New();
         view.AddTopBar(Adw.HeaderBar.New());
