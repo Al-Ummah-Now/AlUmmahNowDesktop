@@ -69,6 +69,18 @@ public sealed class UploadRowTextTests
     }
 
     [Fact]
+    public void AnUploadWhosePublishTimePassedOffersAnotherOne()
+    {
+        var context = new UploadRowContext(Now, HasPublishPassed: true);
+        Says(Item(UploadPhase.Done, 100), ("The publish time has passed. Choose a new one.", null), ("مضى وقت النشر. اختر وقتًا جديدًا.", null), context);
+        var row = UploadRowText.Of(new Localizer("en"), Item(UploadPhase.Done, 100), context);
+        Assert.Equal(new[] { UploadRowButton.PublishTime, UploadRowButton.Remove }, row.Buttons);
+        Assert.True(row is { IsFirstMain: true, HasBar: false, Tone: UploadRowTone.NeedsYou });
+        // While it still uploads nothing is asked
+        Assert.Equal("42% uploaded", Visible(UploadRowText.Of(new Localizer("en"), Item(UploadPhase.Uploading), context).Main));
+    }
+
+    [Fact]
     public void NeedsThePerson()
     {
         var signIn = Item(UploadPhase.Waiting, more: u => u.Waiting = UploadWaiting.SignIn);

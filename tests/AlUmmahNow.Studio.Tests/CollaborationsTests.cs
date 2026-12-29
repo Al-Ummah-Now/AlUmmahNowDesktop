@@ -659,6 +659,30 @@ public sealed class CollaborationsTests : IDisposable
     }
 
     [Fact]
+    public async Task Invitations_go_out_once_when_the_publish_time_has_passed()
+    {
+        var (vm, queue) = await UploadsAsync();
+        vm.Defaults.Visibility = UploadVisibility.Scheduled;
+        vm.Defaults.ScheduleStart = DateTimeOffset.UnixEpoch.AddHours(1);
+        vm.ApplyDefaults();
+        vm.Collaborators!.Add(Channel("b"));
+        vm.Start();
+        _server.On("GET " + Fields, 200, List("r1", Array.Empty<string>()));
+        _server.On("PUT " + Fields, 200, List("r2", new[] { Entry("b", "waiting") }));
+        _transport.Responses["post_VideoScheduleCreate"] = _ => throw StudioApiException.FromServer("no", 400, "SCH001");
+        queue.Finish("up1", "v1");
+        vm.Tick();
+        await vm.WhenDetailsSentAsync();
+        Assert.True(vm.HasPublishPassed("up1"));
+        _transport.Responses["post_VideoScheduleCreate"] = _ => "{}";
+        vm.ChoosePublishTime("up1", DateTimeOffset.UnixEpoch.AddDays(1), "UTC");
+        await vm.WhenDetailsSentAsync();
+        Assert.Null(vm.FinishStepFor("up1"));
+        Assert.Equal(2, _transport.Calls("post_VideoScheduleCreate").Count);
+        Assert.Single(_server.Calls("PUT " + Fields));
+    }
+
+    [Fact]
     public async Task Invitations_that_are_not_sent_can_be_sent_again()
     {
         var (vm, queue) = await UploadsAsync();

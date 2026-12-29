@@ -21,7 +21,8 @@ public sealed partial class UploadsViewModel
         IsHeld(item.Id) && item.Phase == UploadPhase.Paused,
         _isSlowLine,
         _otherFile.Contains(item.Id),
-        _goneOnFrom.ContainsKey(item.Id)));
+        _goneOnFrom.ContainsKey(item.Id),
+        HasPublishPassed(item.Id)));
 
     /// <summary>The person signed in: what waited for it tries again now.</summary>
     public void GoOn() => Act(s => s.GoOn());

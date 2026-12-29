@@ -1571,6 +1571,7 @@ public sealed class UploadPage
                 UploadRowButton.Choose => Ui.Button(l["studio.upload.chooseVideo"], () => _ = ChooseAsync(), css),
                 UploadRowButton.Again => Ui.Button(l["studio.upload.retry"], () => vm.TryAgain(_id), css),
                 UploadRowButton.Terms => Ui.Button(l["studio.upload.readTerms"], vm.ReadTerms, css),
+                UploadRowButton.PublishTime => Ui.Button(l["studio.upload.publishTime"], () => _ = ChooseTimeAsync(), css),
                 UploadRowButton.Remove => Ui.Button(l["studio.upload.remove"], () => _ = vm.RemoveFromListAsync(_id), "flat"),
                 _ => Cancel(item),
             };
@@ -1589,6 +1590,26 @@ public sealed class UploadPage
             {
                 // dismissed
             }
+        }
+
+        /// <summary>Another publish time, in place of the one that passed.</summary>
+        private async Task ChooseTimeAsync()
+        {
+            var l = _page._l;
+            var zone = Formats.LocalTimeZone();
+            var pick = new SchedulePick(l, SchedulePick.TomorrowMorning(DateTimeOffset.Now), () => DateTimeOffset.Now);
+            var picker = new SchedulePicker(l, pick, () => { });
+            var done = new TaskCompletionSource<bool>();
+            var dialog = Adw.AlertDialog.New(l["studio.upload.publishTime"], null);
+            dialog.SetExtraChild(picker.Root);
+            dialog.AddResponse("cancel", l["common.cancel"]);
+            dialog.AddResponse("ok", l["studio.videos.schedule.title"]);
+            dialog.SetResponseAppearance("ok", Adw.ResponseAppearance.Suggested);
+            dialog.SetCloseResponse("cancel");
+            pick.Changed += (_, _) => dialog.SetResponseEnabled("ok", !pick.IsTooSoon);
+            dialog.OnResponse += (_, a) => done.TrySetResult(a.Response == "ok");
+            dialog.Present(_page._window);
+            if (await done.Task) _page._vm.ChoosePublishTime(_id, pick.Value, zone);
         }
 
         internal static string PreEncodeText(Localizer l, PreEncodeStatus s) => l.Format(s.LabelKey, l.Number(s.Percent));

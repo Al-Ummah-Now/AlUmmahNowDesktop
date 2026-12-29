@@ -1519,6 +1519,7 @@ internal sealed class UploadPage
                 UploadRowButton.Choose => Act(l["studio.upload.chooseVideo"], () => Ui.Observe(ChooseAsync, "choose an upload's file")),
                 UploadRowButton.Again => Act(l["studio.upload.retry"], () => vm.TryAgain(_id)),
                 UploadRowButton.Terms => Act(l["studio.upload.readTerms"], vm.ReadTerms),
+                UploadRowButton.PublishTime => Act(l["studio.upload.publishTime"], () => Ui.Observe(ChooseTimeAsync, "choose an upload's publish time")),
                 UploadRowButton.Remove => Act(l["studio.upload.remove"], () => Ui.Observe(vm.RemoveFromListAsync(_id), "remove an upload")),
                 _ => Cancel(item),
             };
@@ -1529,6 +1530,29 @@ internal sealed class UploadPage
         private async Task ChooseAsync()
         {
             if (await _page._pickVideo() is { } path) await _page._vm.ChooseFileAsync(_id, path);
+        }
+
+        /// <summary>Another publish time, in place of the one that passed.</summary>
+        private async Task ChooseTimeAsync()
+        {
+            if (_page._root() is not { } root) return;
+            var l = _page._l;
+            var zone = Formats.LocalTimeZone();
+            var pick = new SchedulePick(l, SchedulePick.TomorrowMorning(DateTimeOffset.Now), () => DateTimeOffset.Now);
+            var picker = new SchedulePicker(l, pick, () => { });
+            picker.Root.MinWidth = 360;
+            var dialog = new ContentDialog
+            {
+                FlowDirection = _page._direction,
+                Title = l["studio.upload.publishTime"],
+                Content = ScrollRoom.Dialog(picker.Root),
+                PrimaryButtonText = l["studio.videos.schedule.title"],
+                CloseButtonText = l["common.cancel"],
+                DefaultButton = ContentDialogButton.Close,
+            };
+            pick.Changed += (_, _) => dialog.IsPrimaryButtonEnabled = !pick.IsTooSoon;
+            if (await DialogAvailability.ShowAsync(LanternGlass.Dialog(dialog, destructive: false), root) == ContentDialogResult.Primary)
+                _page._vm.ChoosePublishTime(_id, pick.Value, zone);
         }
 
         private Button Act(string text, Action a, string? glyph = null)

@@ -35,6 +35,12 @@ public sealed class FinishStep
     public List<string> PlaylistIds { get; set; } = new();
     public DateTimeOffset? PublishAt { get; set; }
 
+    /// <summary>The time it was to be published at had passed: the video stays private until another one is chosen.</summary>
+    public bool HasPublishPassed { get; set; }
+
+    /// <summary>Everything else is sent: only the time is still to be chosen.</summary>
+    public bool IsOnlyTimeLeft { get; set; }
+
     /// <summary>The channels to invite to collaborate; empty when done or none was picked.</summary>
     public List<CollaboratorPart> Collaborators { get; set; } = new();
 
@@ -82,6 +88,10 @@ public sealed class FinishStep
     public DateTimeOffset? TranslateSince { get; set; }
 
     public int Attempts { get; set; }
+
+    /// <summary>How often in a row the server was still busy with the video: not an attempt that failed.</summary>
+    public int BusyAnswers { get; set; }
+
     public string? LastError { get; set; }
 }
 
@@ -482,7 +492,7 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ActiveCount));
         PreEncoder?.Observe(list);
         RecordDone(list);
-        foreach (var done in list.Where(i => i.Phase == UploadPhase.Done && i.VideoId != null && _steps.Get(i.Id) != null))
+        foreach (var done in list.Where(i => i.Phase == UploadPhase.Done && i.VideoId != null && _steps.Get(i.Id) is { IsOnlyTimeLeft: false }))
         {
             bool start;
             lock (_finishing) start = _finishing.Add(done.Id);
@@ -557,82 +567,6 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
                 done.SetResult();
             }
         });
-    }
-
-    private async Task FinishAsync(FinishSteps steps, FinishStep step, string uploadId, string videoId)
-    {
-        try
-        {
-            if (step.Language != null || step.Format != null || step.CommentSettings != null)
-            {
-                await _api.UpdateVideoAsync(step.ChannelId, videoId, new VideoChanges { Language = step.Language, Format = step.Format, CommentSettings = step.CommentSettings }).ConfigureAwait(false);
-                step.Language = step.Format = step.CommentSettings = null;
-                steps.Save();
-            }
-
-            if (step.ThumbnailFile != null) await SendThumbnailAsync(steps, step, videoId).ConfigureAwait(false);
-            foreach (var playlist in step.PlaylistIds.ToList())
-            {
-                await _api.AddToPlaylistAsync(step.ChannelId, playlist, new[] { videoId }).ConfigureAwait(false);
-                step.PlaylistIds.Remove(playlist);
-                steps.Save();
-            }
-
-            if (step.Captions.Count > 0) await SendCaptionsAsync(steps, step, videoId).ConfigureAwait(false);
-            // Whatever comes of the invitations, the rest is sent
-            var notInvited = await InviteAsync(steps, step, videoId).ConfigureAwait(false);
-            if (step.PublishAt is { } at)
-            {
-                await _api.ScheduleAsync(step.ChannelId, videoId, at, step.TimeZone).ConfigureAwait(false);
-                step.PublishAt = null;
-                steps.Save();
-            }
-
-            // Saved once the server knows the video's length; until then the step waits, and nothing else is repeated
-            if (step.Chapters != null && !await SendChaptersAsync(steps, step, videoId).ConfigureAwait(false)) return;
-            // Transcribed here in the background; then the server translates the captions
-            if (!TranscriptionDone(steps, step, uploadId, videoId)) return;
-            if (!await SendTranslationAsync(steps, step, videoId).ConfigureAwait(false)) return;
-            if (notInvited != null) throw notInvited;
-            if (step.NotInvited.Count > 0) _notInvited[uploadId] = step.NotInvited;
-            steps.Remove(uploadId);
-            Logger.Info("finished an upload's details");
-        }
-        catch (AuthRequiredException)
-        {
-            _atTick.Enqueue(_shell.ReportAuthRequired);
-        }
-        catch (StudioApiException ex) when (ex.HidesFeature)
-        {
-            // Scheduling or another detail is off for this person (404 feature_off / 402): drop it quietly, no retry.
-            Logger.Info("an upload detail is off: " + ex.Message);
-            steps.Remove(uploadId);
-            _atTick.Enqueue(() => _ = _shell.RefreshFeaturesAsync(force: true));
-        }
-        catch (StudioApiException ex)
-        {
-            var attempts = steps.Failed(step, ex.Message);
-            Logger.Warn($"finishing an upload failed (attempt {attempts})", ex);
-            // Invitations have their own line in the upload's row
-            if (attempts >= MaxFinishAttempts && !IsOnlyInvitations(step)) _atTick.Enqueue(() => ErrorKey = "studio.upload.finishFailed");
-        }
-        finally
-        {
-            steps.Save();
-            if (steps.Get(uploadId) is { } left && left.Attempts < MaxFinishAttempts)
-            {
-                // Try again on a later tick: after a pause, or once the video may be processed.
-                var now = _now();
-                var pause = left.NotBefore is { } until && until > now ? until - now : TimeSpan.FromSeconds(Math.Min(60, 5 * left.Attempts));
-                _ = PauseFor(uploadId, pause).ContinueWith(_ =>
-                {
-                    lock (_finishing) _finishing.Remove(uploadId);
-                    Interlocked.Exchange(ref _dirty, 1);
-                }, TaskScheduler.Default);
-            }
-
-            Interlocked.Exchange(ref _dirty, 1);
-        }
     }
 
     private void Replan(List<string> files)

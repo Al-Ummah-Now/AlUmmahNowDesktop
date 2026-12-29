@@ -102,7 +102,7 @@ public sealed partial class UploadsViewModel
         }
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException)
         {
-            return ex as StudioApiException ?? new StudioApiException(ex.Message, null, ex);
+            return ex;
         }
 
         step.Collaborators = new();
@@ -118,7 +118,8 @@ public sealed partial class UploadsViewModel
     public bool InvitationsFailed(string uploadId) => _steps.Get(uploadId) is { Attempts: >= MaxFinishAttempts } step && step.Collaborators.Count > 0;
 
     /// <summary>The channels of this upload the server would not invite.</summary>
-    public IReadOnlyList<CollaboratorPart> NotInvited(string uploadId) => _notInvited.TryGetValue(uploadId, out var names) ? names : Array.Empty<CollaboratorPart>();
+    public IReadOnlyList<CollaboratorPart> NotInvited(string uploadId) => _notInvited.TryGetValue(uploadId, out var names) ? names
+        : _steps.Get(uploadId) is { IsOnlyTimeLeft: true } step ? step.NotInvited : Array.Empty<CollaboratorPart>();
 
     public void InviteAgain(string uploadId)
     {

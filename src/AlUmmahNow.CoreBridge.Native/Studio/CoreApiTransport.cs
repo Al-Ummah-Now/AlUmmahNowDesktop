@@ -106,7 +106,7 @@ public sealed class CoreApiTransport : IApiTransport
         AunException.NotFound n => StudioApiException.FromServer(what + " not found: " + n.@detail, 404, n.@code ?? StudioApiException.CodeFromBody(n.@detail), inner: ex),
         AunException.Conflict c => StudioApiException.FromServer(what + " conflict: " + c.@detail, 409, c.@code ?? StudioApiException.CodeFromBody(c.@detail), inner: ex),
         AunException.InvalidInput i => StudioApiException.FromServer(what + " rejected: " + i.@detail, 400, i.@code ?? StudioApiException.CodeFromBody(i.@detail), inner: ex),
-        AunException.Network or AunException.Offline => new StudioApiException(what + ": network unavailable", null, ex),
+        AunException.Network or AunException.Offline => StudioApiException.Network(what + ": network unavailable", ex),
         _ => new StudioApiException(what + " failed: " + ex.GetType().Name, null, ex),
     };
 
