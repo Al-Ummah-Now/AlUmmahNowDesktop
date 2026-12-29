@@ -217,7 +217,7 @@ button.schedule-day:checked label { color: @fanous_on_primary; font-weight: 700;
 .row-needs-you { color: @fanous_link; }
 .row-stopped { color: @fanous_error_text; }
 .row-done { color: @fanous_success_text; }
-progressbar.quiet > trough > progress { background-image: none; background-color: @fanous_text_muted; box-shadow: none; }
+progressbar.quiet > trough > progress { background-image: none; background-color: alpha(@fanous_text_muted, 0.6); box-shadow: none; }
 /* Tags: one on the item, and one that can be added. */
 .tag-chip, .tag-offer { border-radius: 999px; border: 1px solid @fanous_outline; min-height: 32px; background-color: @fanous_surface_raised; }
 .tag-chip { background-image: linear-gradient(alpha(@fanous_primary, 0.16), alpha(@fanous_primary, 0.16)); border-color: alpha(@fanous_primary_edge, 0.55); }

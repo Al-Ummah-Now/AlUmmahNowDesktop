@@ -9,6 +9,7 @@ public static class HighContrast
     {
         ["StudioTextBrush"] = HighContrastRole.Text,
         ["StudioMutedBrush"] = HighContrastRole.Text,
+        ["StudioRestingBarBrush"] = HighContrastRole.Text,
         ["StudioDangerBrush"] = HighContrastRole.Text,
         ["StudioSelectedTextBrush"] = HighContrastRole.Text,
         ["StudioEdgeBrush"] = HighContrastRole.Text,
