@@ -281,10 +281,15 @@ public sealed partial class QaReadCheckTests
         await Read("StudioServicesClient.CollaborationSettingsAsync", () => services.CollaborationSettingsAsync(channel));
         await List("StudioServicesClient.ChannelsToInviteAsync", () => services.ChannelsToInviteAsync(Probe));
         if (video != null) await Read("StudioServicesClient.CollaboratorsAsync", () => services.CollaboratorsAsync(channel, new CreditedItem(video)));
-        string? invitation = null;
+        string? invitation = null, shared = null;
         foreach (var joined in new[] { false, true })
-            invitation ??= (await List("StudioServicesClient.CollaborationsAsync", async () => (await services.CollaborationsAsync(channel, joined)).Items))?.FirstOrDefault(c => c.Item != null)?.Id;
-        var shared = (await services.CollaborationsAsync(channel, joined: true)).Items.FirstOrDefault(c => c.OpensAnalytics)?.Id;
+        {
+            // Through List, so collaborations switched off on QA are a note, not a failure
+            var rows = await List("StudioServicesClient.CollaborationsAsync", async () => (await services.CollaborationsAsync(channel, joined)).Items);
+            invitation ??= rows?.FirstOrDefault(c => c.Item != null)?.Id;
+            if (joined) shared = rows?.FirstOrDefault(c => c.OpensAnalytics)?.Id;
+        }
+
         var (from, to) = Period();
         var window = new AnalyticsDateWindow(from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "Etc/UTC");
         if (shared != null) await Read("StudioAnalyticsClient.GetSharedVideoAnalyticsAsync", () => new StudioAnalyticsClient(http).GetSharedVideoAnalyticsAsync(channel, shared, window));
