@@ -271,6 +271,10 @@ jobs:
           if (-not (Select-String -Quiet -SimpleMatch "from Oct 25 to Nov 21" artifacts/studio/analytics-en.uia.txt)) { throw "the chart's days are not in US order" }
           # Screen readers: the sign-in button and the identity menu (channels and people) are named.
           if (-not (Select-String -Quiet "`tSignIn`t" artifacts/studio/signin-en.uia.txt)) { throw "sign-in button not exposed to UI Automation" }
+          # The other language by its own name on the sign-in screen, and "Theme and language" in the account menu.
+          if (-not (Select-String -Quiet -SimpleMatch "`tLanguageSwitch`tالعربية" artifacts/studio/signin-en.uia.txt)) { throw "no language switch on the sign-in screen" }
+          if (-not (Select-String -Quiet -SimpleMatch "`tLanguageSwitch`tEnglish" artifacts/studio/signin-ar.uia.txt)) { throw "no language switch on the Arabic sign-in screen" }
+          if (-not (Select-String -Quiet -SimpleMatch "`tThemeAndLanguage`tTheme and language" artifacts/studio/accounts-en.uia.txt)) { throw "'Theme and language' not in the account menu" }
           # Native passkeys (webauthn.dll): passkey first, the browser sign-in one click away.
           Get-Content artifacts/studio/signin-en.txt
           if (-not (Select-String -Quiet -SimpleMatch "`tSignInPasskey`tSign in with a passkey" artifacts/studio/signin-en.uia.txt)) { throw "passkey sign-in button not exposed" }

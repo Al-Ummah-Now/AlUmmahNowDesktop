@@ -52,6 +52,9 @@ run() {
 run ar uploads "" uploads-ar artifacts/studio $PWD/watched
 run ar timeline "" signin-ar artifacts/studio "" "" 0
 run en timeline "" signin-en artifacts/studio "" "" 0
+# The other language, chosen on the sign-in screen: Studio starts again in it, from the saved choice.
+AUN_EXIT_AFTER=45 AUN_ATSPI_PRESS=العربية AUN_PRESS_RESTARTS=1 run en timeline language signin-switch-en artifacts/studio "" "" 0
+AUN_EXIT_AFTER=45 AUN_ATSPI_PRESS=English AUN_PRESS_RESTARTS=1 run ar timeline language signin-switch-ar artifacts/studio "" "" 0
 run ar uploads shell shell-ar artifacts/studio
 run en uploads shell shell-en artifacts/studio
 run en uploads shell accounts-en artifacts/studio "" accounts

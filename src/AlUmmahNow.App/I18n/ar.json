@@ -249,6 +249,7 @@
   "settings.language.en": "English",
   "settings.language.ar": "العربية",
   "settings.theme": "المظهر",
+  "settings.themeAndLanguage": "المظهر واللغة",
   "settings.theme.dark": "داكن",
   "settings.theme.light": "فاتح",
   "settings.telemetry": "التشخيص",

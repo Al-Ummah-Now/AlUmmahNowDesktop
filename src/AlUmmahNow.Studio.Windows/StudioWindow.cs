@@ -339,6 +339,9 @@ internal sealed class StudioWindow
     /// <summary>The title-bar search was submitted: the Videos page searches for the text.</summary>
     public event EventHandler<string>? SearchRequested;
 
+    /// <summary>The other language was chosen on the sign-in screen.</summary>
+    public event EventHandler? LanguageSwitched;
+
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
@@ -965,7 +968,7 @@ internal sealed class StudioWindow
         _body.Children.Clear();
         _body.Children.Add(_shell.State switch
         {
-            ShellState.SignedOut => Status(_l["studio.shell.signInTitle"], _shell.PasskeysAvailable ? _l["passkey.intro"] : _l["studio.shell.signInBody"], SignInActions(), _shell.ErrorKey is { } k ? _l[k] : null),
+            ShellState.SignedOut => WithLanguage(Status(_l["studio.shell.signInTitle"], _shell.PasskeysAvailable ? _l["passkey.intro"] : _l["studio.shell.signInBody"], SignInActions(), _shell.ErrorKey is { } k ? _l[k] : null)),
             ShellState.SigningIn => Status(_l["auth.signingIn"], null, new ProgressRing { IsActive = true }),
             ShellState.Loading => Status(_l["studio.shell.loading"], null, new ProgressRing { IsActive = true }),
             ShellState.NoChannel => _channelActions != null
@@ -1037,6 +1040,19 @@ internal sealed class StudioWindow
         art.Source = bitmap;
         stage.Children.Add(art);
         stage.Children.Add(card);
+        return stage;
+    }
+
+    /// <summary>The other language by its own name, in the corner: before signing in there is no menu and no Settings.</summary>
+    private FrameworkElement WithLanguage(FrameworkElement signIn)
+    {
+        var language = Action(_l.OtherLanguageName, () => LanguageSwitched?.Invoke(this, EventArgs.Empty), id: "LanguageSwitch");
+        language.HorizontalAlignment = HorizontalAlignment.Right;
+        language.VerticalAlignment = VerticalAlignment.Top;
+        language.Margin = new Thickness(16);
+        var stage = new Grid();
+        stage.Children.Add(signIn);
+        stage.Children.Add(language);
         return stage;
     }
 
@@ -1184,6 +1200,7 @@ internal sealed class StudioWindow
         }
 
         menu.Children.Add(Separator());
+        menu.Children.Add(MenuAction(_l["settings.themeAndLanguage"], "\uE790", "ThemeAndLanguage", () => ShowPage(StudioPages.Settings)));
         menu.Children.Add(MenuAction(_l["studio.shell.addAccount"], "", null, () => Ui.Observe(_shell.SignInAsync(SignInMode.AddAccount), "SignInAsync")));
         var active = _shell.ActiveAccount;
         if (_shell.PasskeysAvailable && active != null && !active.NeedsReauth)

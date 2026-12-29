@@ -275,7 +275,8 @@ public sealed class SettingsPage
     }
 
     /// <summary>Starts a new Studio and quits this one (the language is read at start-up).</summary>
-    private static void Restart()
+    /// <summary>Ends this Studio and starts it again, for what is read at the start.</summary>
+    internal static void Restart()
     {
         var path = Environment.ProcessPath;
         if (path == null) return;
