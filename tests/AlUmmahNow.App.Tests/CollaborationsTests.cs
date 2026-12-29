@@ -2,6 +2,8 @@ using System.Net;
 using AlUmmahNow.App.Credits;
 using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Live;
+using AlUmmahNow.App.Navigation;
+using AlUmmahNow.App.Services;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Temporary;
@@ -285,6 +287,51 @@ public class CollaborationsTests
         var http = new HttpClient(server);
         var channel = await new HttpViewerSearchClient(new HttpCatalogClient(http, Api), Api, http, null).ChannelAsync("b", default);
         Assert.Equal(tabs, channel.Tabs.Select(t => t.Id));
+    }
+
+    // The channel's Home section
+
+    private sealed class NoBrowser : IBrowserLauncher
+    {
+        public void Open(Uri uri) { }
+    }
+
+    [Theory]
+    [InlineData("null", "en", "Collaborations")]
+    [InlineData("null", "ar", "التعاونات")]
+    // What the channel's own team gets while it set no title: the stored word of the type
+    [InlineData("\"collaborations section\"", "en", "Collaborations")]
+    [InlineData("\"collaborations section\"", "ar", "التعاونات")]
+    [InlineData("\"With friends\"", "en", "With friends")]
+    public async Task The_home_section_is_one_row_newest_first_under_its_own_name(string title, string language, string heading)
+    {
+        var server = new Server
+        {
+            Answers =
+            {
+                ["GET /api/channels/b"] = """{"id":"b","name":"Name b"}""",
+                ["GET /api/channels/b/tabs"] = """{"defaultTab":"home","tabs":[{"id":"home","visible":true,"position":0}]}""",
+                ["GET /api/channels/b/sections/populated"] = $$$"""
+                    {"success":true,"result":{"sections":[
+                      {"id":"s0","type":"recent_uploads","title":"Nothing here","isEmpty":false,"populatedContent":{"videos":[]}},
+                      {"id":"s1","type":"collaborations","title":{{{title}}},"isEmpty":false,"populatedContent":{
+                        "videos":[{"id":"new","title":"New","channelId":"a","channelName":"Name a","publishedAt":"2026-12-20T10:00:00.000Z"},
+                                  {"id":"old","title":"Old","channelId":"a","channelName":"Name a","dateCreated":"2026-12-01T10:00:00.000Z"}],
+                        "streams":[{"id":"rec","title":"Rec","status":"ended","channelId":"a","actualStartTime":"2026-12-10T09:00:00.000Z","actualEndTime":"2026-12-10T10:00:00.000Z"}]}},
+                      {"id":"s2","type":"collaborations","title":"Empty too","isEmpty":false,"populatedContent":{"videos":[],"streams":[]}}]}}
+                    """,
+            },
+        };
+        var http = new HttpClient(server);
+        var client = new HttpViewerSearchClient(new HttpCatalogClient(http, Api), Api, http, null);
+        var localizer = new Localizer(language);
+        var navigator = new Navigator();
+        var settings = new SettingsStore(Path.Combine(Path.GetTempPath(), "aun-" + Guid.NewGuid().ToString("n"), "settings.json"));
+        var search = new ViewerSearchViewModel(client, new AppSettings(), settings, navigator, localizer, new Uri("https://site.test/"), new NoBrowser());
+        var page = new ViewerBrowsePageViewModel(new Route.Channel("b", "home"), navigator, search,
+            new ViewerNavigationViewModel(navigator, search, new HttpEventsClient(http, Api)), localizer, default);
+        await page.LoadAsync();
+        Assert.Equal(new[] { heading, "new", "rec", "old" }, page.Rows.Select(r => r.Item?.Id ?? r.Live?.Id ?? r.Label));
     }
 
     // Notices
