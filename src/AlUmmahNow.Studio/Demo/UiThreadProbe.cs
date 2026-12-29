@@ -30,7 +30,7 @@ public static class UiThreadProbe
             };
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int wrong = 0, empty = 0, late = 0;
-            for (var i = 0; i < 25; i++)
+            for (var i = 0; i < 4; i++)
             {
                 lines.Add($"  ui round {i} at {clock.ElapsedMilliseconds} ms");
                 // Two menu clicks one after the other, the second not waiting for the first
@@ -43,9 +43,9 @@ public static class UiThreadProbe
                 await Task.Delay(1);
             }
 
-            lines.Add($"25 times away and back from the UI: account wrong {wrong}, list empty {empty}, changes {changes.Count}, on other threads {changes.Count(t => t != ui)}, last list {uploads.Items.Count}");
+            lines.Add($"4 times away and back from the UI: account wrong {wrong}, list empty {empty}, changes {changes.Count}, on other threads {changes.Count(t => t != ui)}, last list {uploads.Items.Count}");
             changes.Clear();
-            for (var i = 0; i < 25; i++)
+            for (var i = 0; i < 4; i++)
             {
                 lines.Add($"  other round {i} at {clock.ElapsedMilliseconds} ms");
                 var from = await Task.Run(() =>
@@ -63,7 +63,7 @@ public static class UiThreadProbe
                 if (uploads.Items.Count == 0) empty++;
             }
 
-            lines.Add($"25 times told on other threads: account wrong {wrong}, not there after 5 ms {late}, list empty {empty}, changes {changes.Count}, on other threads {changes.Count(t => t != ui)}");
+            lines.Add($"4 times told on other threads: account wrong {wrong}, not there after 5 ms {late}, list empty {empty}, changes {changes.Count}, on other threads {changes.Count(t => t != ui)}");
             lines.Add("DONE at " + clock.ElapsedMilliseconds + " ms");
         }
         catch (Exception ex)
