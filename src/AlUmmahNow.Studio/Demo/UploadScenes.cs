@@ -354,7 +354,7 @@ public static class UploadScenes
             if (vm.Items.FirstOrDefault(u => u.Title == row.Title) is { } u) vm.DemoQueue?.Pin(u.Id, row.On);
         }
 
-        // "Going on from": it was offline at the same place
+        // "Continuing from": it was offline at the same place
         if (scene == LineEnds)
         {
             Pin(rows[0] with { Phase = UploadPhase.Waiting });

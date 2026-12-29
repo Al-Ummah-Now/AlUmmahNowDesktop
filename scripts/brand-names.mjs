@@ -24,7 +24,7 @@ const ALLOWED = [
 	[/^src\/[^/]+\/Demo\//, /./, 'canned data of the demo scenes; no release has them'],
 	[/^scripts\/(brands|brand-names)\.mjs$/, /./, 'the brand scripts themselves'],
 	[/^\.github\/workflows\/release(-admin-windows)?\.yml$/, /./, "Al Ummah Now's release, left as it was; brands.mjs check compares its values with brands/"],
-	[/^\.github\/workflows\/(ci|update-test|store|viewer-parity|d9|daily).*\.yml$/, /./, "CI of Al Ummah Now's build; ci-brands.yml has another brand's"],
+	[/^\.github\/workflows\/(ci|update-test|slow-upload|store|viewer-parity|d9|daily).*\.yml$/, /./, "CI of Al Ummah Now's build; ci-brands.yml has another brand's"],
 	[/^scripts\/release-(notes\.py|files\.mjs)$/, /./, "Al Ummah Now's release page and file list"],
 	[/^scripts\/(windows-.*\.ps1|linux-launch-smoke\.sh|atspi-dump\.py|crash-reporter-test\.py|update-.*|studio-.*|store-.*)$/, /./, "drive Al Ummah Now's build in CI"],
 	[/^scripts\/(title-cards\.py|make-app-icons\.swift|fetch-core\.sh|sync-.*\.sh)$/, /./, "Al Ummah Now's art, or the platform's own repositories"],

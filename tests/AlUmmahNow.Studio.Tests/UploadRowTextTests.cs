@@ -39,9 +39,9 @@ public sealed class UploadRowTextTests
         Says(up, ("42% uploaded", null), ("رُفع ٤٢٪", null));
         up.SecondsLeft = 3 * 3600;
         up.IsSlow = true;
-        Says(up, ("42% uploaded, about 3 hours left", "Your internet is slow. The upload is still going."),
+        Says(up, ("42% uploaded, about 3 hours left", "Your internet is slow. Your video is still uploading."),
             ("رُفع ٤٢٪، بقي نحو ٣ ساعات", "الإنترنت بطيء لديك، والرفع مستمر."));
-        Says(Item(UploadPhase.Uploading), ("Going on from 42%", null), ("يُكمل الرفع من ٤٢٪", null), new UploadRowContext(Now, HasResumed: true));
+        Says(Item(UploadPhase.Uploading), ("Continuing from 42%", null), ("يُكمل الرفع من ٤٢٪", null), new UploadRowContext(Now, HasResumed: true));
         Says(Item(UploadPhase.Done, 100), ("Uploaded. We’re getting the video ready.", null), ("اكتمل الرفع. نجهّز المرئي الآن.", null));
         Assert.True(Row(up) is { HasBar: true, IsMoving: true });
         Assert.False(Row(Item(UploadPhase.Done, 100)).HasBar);
@@ -58,7 +58,7 @@ public sealed class UploadRowTextTests
     public void Waiting()
     {
         var offline = Item(UploadPhase.Waiting, more: u => u.Waiting = UploadWaiting.Internet);
-        Says(offline, ("Waiting for internet. Your upload goes on by itself.", "42% is saved."),
+        Says(offline, ("Waiting for internet. Your upload will continue on its own.", "42% is saved."),
             ("بانتظار الإنترنت. سيُكمل الرفع تلقائيًا.", "حُفظ ٤٢٪."));
         Assert.True(Row(offline) is { HasBar: true, IsMoving: false, Tone: UploadRowTone.Plain, IsFirstMain: false });
         Says(Item(UploadPhase.Queued), ("Waiting its turn", "42% is saved."), ("بانتظار دوره", "حُفظ ٤٢٪."));
