@@ -582,6 +582,7 @@ public sealed class UploadSidecarsTests : IDisposable
         Assert.False(vm.StagedFile(talk)!.IsAlreadyUploaded);
         vm.Start();
         Assert.Equal("v1", _services.Single().Specs[^1].ReuploadVideoId);
+        Assert.Equal(Path.GetFileName(talk), _services.Single().Specs[^1].ReuploadFileName);
     }
 
     [Fact]

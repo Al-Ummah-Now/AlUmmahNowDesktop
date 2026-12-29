@@ -302,7 +302,13 @@ public sealed partial class UploadsViewModel : ObservableObject, IDisposable
                 }
                 var spec = SpecFor(plan, channel.Id);
                 // Its earlier upload never finished: the file goes on in that same video, as the server's claim would
-                if (plan.Check is { State: FileCheckState.Unfinished, VideoId: { } unfinished }) spec.ReuploadVideoId = unfinished;
+                if (plan.Check is { State: FileCheckState.Unfinished, VideoId: { } unfinished })
+                {
+                    spec.ReuploadVideoId = unfinished;
+                    // Found by the fingerprint, which has the name: that upload was of a file of this name
+                    spec.ReuploadFileName = Path.GetFileName(plan.FilePath);
+                }
+
                 var id = service.Enqueue(spec);
                 queuedAs?.Invoke(id);
                 HoldIfOn(service, id);

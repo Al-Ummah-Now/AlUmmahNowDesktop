@@ -53,6 +53,17 @@ public sealed class UploadRequestTests
     }
 
     [Fact]
+    public void TheEngineIsToldThePickedAndTheKeptName()
+    {
+        var spec = Spec("public", reuploadVideoId: "v1");
+        spec.ReuploadFileName = "khutbah.mp4";
+        var r = CoreUploadService.Request(spec);
+        Assert.Equal("a.mp4", r.FileName);
+        Assert.Equal("khutbah.mp4", r.ReuploadFileName);
+        Assert.Null(CoreUploadService.Request(Spec("public")).ReuploadFileName);
+    }
+
+    [Fact]
     public void UploadAgainGoesIntoTheFailedVideo()
     {
         var r = CoreUploadService.Request(Spec("unlisted", reuploadVideoId: "v1"));

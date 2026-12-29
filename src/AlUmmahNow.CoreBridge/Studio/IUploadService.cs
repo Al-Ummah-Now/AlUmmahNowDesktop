@@ -58,6 +58,12 @@ namespace AlUmmahNow.CoreBridge.Studio
         /// video.
         /// </summary>
         public string? ReuploadVideoId { get; set; }
+
+        /// <summary>
+        /// The original file name the server kept for that video. Without the content's hash, the engine goes on in the
+        /// video's earlier upload only with a file of this name and the same size.
+        /// </summary>
+        public string? ReuploadFileName { get; set; }
     }
 
     /// <summary>One upload's state (no secrets).</summary>

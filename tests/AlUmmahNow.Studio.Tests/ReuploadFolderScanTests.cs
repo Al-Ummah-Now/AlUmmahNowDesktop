@@ -383,6 +383,7 @@ public sealed class ReuploadFolderScanTests : IDisposable
         var uploads = new UploadsViewModel(shell, api, a => service = new Uploads(a), state, () => now);
         var unlisted = Failed("v1", "Friday Khutbah", localized: new Dictionary<string, string> { ["en"] = "Friday Khutbah", ["ar"] = "خطبة الجمعة", ["fr"] = " " });
         unlisted.Description = "  About it  ";
+        unlisted.OriginalFilename = "khutbah.mp4";
         unlisted.DescriptionLocalized = new Dictionary<string, string> { ["ar"] = "عنها" };
         unlisted.Tags = new[] { "fiqh", " ", "jumuah " };
         unlisted.Category = "fiqh";
@@ -421,6 +422,7 @@ public sealed class ReuploadFolderScanTests : IDisposable
         Assert.False(s.IsPublic);
         Assert.Equal("c1", s.ChannelId);
         Assert.Equal("v1", s.ReuploadVideoId);
+        Assert.Equal("khutbah.mp4", s.ReuploadFileName);
         var step = uploads.FinishStepFor("up1");
         Assert.NotNull(step);
         Assert.Equal("ar", step!.Language);
