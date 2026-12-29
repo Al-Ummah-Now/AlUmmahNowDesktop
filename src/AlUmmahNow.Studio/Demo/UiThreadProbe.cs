@@ -7,10 +7,15 @@ namespace AlUmmahNow.Studio.Demo;
 /// <summary>Throwaway: on which thread the running app hears of another account.</summary>
 public static class UiThreadProbe
 {
+    private sealed class Lines(string file)
+    {
+        public void Add(string line) => File.AppendAllText(file, line + Environment.NewLine);
+    }
+
     public static async Task RunAsync(StudioShellViewModel shell, UploadsViewModel uploads, IStudioAccounts accounts)
     {
         if (Environment.GetEnvironmentVariable("AUN_PROBE_FILE") is not { Length: > 0 } file) return;
-        var lines = new List<string>();
+        var lines = new Lines(file);
         try
         {
             var ui = Environment.CurrentManagedThreadId;
@@ -32,7 +37,8 @@ public static class UiThreadProbe
                 if (shell.ActiveAccount?.UserId != "demo-1") wrong++;
                 uploads.Tick();
                 if (uploads.Items.Count == 0) empty++;
-                await Task.WhenAll(away, back);
+                _ = Task.WhenAll(away, back);
+                await Task.Delay(1);
             }
 
             lines.Add($"25 times away and back from the UI: account wrong {wrong}, list empty {empty}, changes {changes.Count}, on other threads {changes.Count(t => t != ui)}, last list {uploads.Items.Count}");
@@ -49,7 +55,7 @@ public static class UiThreadProbe
                 if (from == ui) wrong++;
                 await Task.Delay(5);
                 if (shell.ActiveAccount?.UserId != "demo-2") late++;
-                await shell.SwitchAccountAsync("demo-1");
+                _ = shell.SwitchAccountAsync("demo-1");
                 uploads.Tick();
                 if (uploads.Items.Count == 0) empty++;
             }
@@ -60,7 +66,5 @@ public static class UiThreadProbe
         {
             lines.Add("FAILED " + ex);
         }
-
-        File.WriteAllLines(file, lines);
     }
 }
