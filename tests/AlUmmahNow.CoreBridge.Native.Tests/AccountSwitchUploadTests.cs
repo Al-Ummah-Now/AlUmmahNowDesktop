@@ -19,7 +19,7 @@ public sealed class AccountSwitchUploadTests : IDisposable
     public void Dispose() => TempFolder.Delete(_dir);
 
     [Fact]
-    public async Task The_uploads_of_an_account_are_there_after_another_one_and_back()
+    public Task The_uploads_of_an_account_are_there_after_another_one_and_back() => UiThread.RunAsync(async () =>
     {
         using var server = new SlowServer();
         var transport = new FakeTransport();
@@ -46,7 +46,9 @@ public sealed class AccountSwitchUploadTests : IDisposable
 
         Assert.Equal(new[] { "u1", "u2", "u1" }, opened.Select(s => s.AccountId));
         Assert.Null(vm.ErrorKey);
-        Assert.Equal(id, Assert.Single(opened[^1].List()).Id);
+        // The page shows it at its next tick
+        vm.Tick();
+        Assert.Equal(id, Assert.Single(vm.Items).Id);
         // What the late answer says is not lost
         server.Answer();
         for (var tries = 0; opened[^1].List()[0].VideoId != "v1"; tries++)
@@ -56,7 +58,7 @@ public sealed class AccountSwitchUploadTests : IDisposable
         }
 
         await opened[^1].StopAsync();
-    }
+    });
 
     private CoreUploadService Service(string url, string account)
     {
@@ -83,7 +85,8 @@ public sealed class AccountSwitchUploadTests : IDisposable
         public SlowServer()
         {
             _listener.Start();
-            _ = AcceptAsync();
+            // Not on the test's UI thread
+            _ = Task.Run(AcceptAsync);
         }
 
         public string Url => "http://127.0.0.1:" + ((IPEndPoint)_listener.LocalEndpoint).Port;

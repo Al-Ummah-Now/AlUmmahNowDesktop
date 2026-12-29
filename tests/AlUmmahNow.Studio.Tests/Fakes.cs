@@ -5,7 +5,6 @@ using AlUmmahNow.CoreBridge.Studio;
 
 namespace AlUmmahNow.Studio.Tests;
 
-/// <summary>Answers API calls from a table of operation id → JSON body (or exception).</summary>
 /// <summary>A message loop that is blocked, or gone: what is posted to it never runs.</summary>
 public sealed class DeadLoop : SynchronizationContext
 {
@@ -34,6 +33,53 @@ public sealed class DeadLoop : SynchronizationContext
     }
 }
 
+/// <summary>
+/// The app's one UI thread, with its message loop: all of the test runs on it, and so does what is posted. (xUnit's own
+/// context runs what is posted on several threads at once, as no app does.)
+/// </summary>
+public sealed class UiThread : SynchronizationContext
+{
+    private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Do, object? State)> _posted = new();
+
+    public override void Post(SendOrPostCallback d, object? state)
+    {
+        try
+        {
+            _posted.Add((d, state));
+        }
+        catch (InvalidOperationException)
+        {
+            // The test is over, and its loop with it
+        }
+    }
+
+    public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
+
+    public static Task RunAsync(Func<Task> test)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        new Thread(() =>
+        {
+            var loop = new UiThread();
+            SetSynchronizationContext(loop);
+            try
+            {
+                var running = test();
+                running.ContinueWith(_ => loop._posted.CompleteAdding(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                foreach (var (run, state) in loop._posted.GetConsumingEnumerable()) run(state);
+                running.GetAwaiter().GetResult();
+                done.SetResult();
+            }
+            catch (Exception ex)
+            {
+                done.SetException(ex);
+            }
+        }) { IsBackground = true, Name = "UI" }.Start();
+        return done.Task;
+    }
+}
+
+/// <summary>Answers API calls from a table of operation id → JSON body (or exception).</summary>
 public sealed class FakeTransport : IApiTransport
 {
     public readonly List<ApiRequest> Sent = new();
