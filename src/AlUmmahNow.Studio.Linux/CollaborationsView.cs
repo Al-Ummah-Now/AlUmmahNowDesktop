@@ -31,6 +31,12 @@ public sealed class CollaborationsView
     private bool _syncing;
     private CollaborationNotice? _said;
 
+    /// <summary>Opens the analytics of a joined video, whose channel shares them.</summary>
+    public Action<Collaboration> OpenAnalytics { get; init; } = _ => { };
+
+    /// <summary>The channel has an Analytics page to open them on.</summary>
+    public Func<bool> AnalyticsExist { get; init; } = () => false;
+
     /// <param name="open">Opens a page of the website.</param>
     public CollaborationsView(Localizer l, CollaborationsViewModel vm, Gtk.Window window, string webHost, Action<string> open, Func<DateTimeOffset>? now = null)
     {
@@ -229,6 +235,7 @@ public sealed class CollaborationsView
 
         if (row.State == CollaborationState.Accepted)
         {
+            if (row.OpensAnalytics && AnalyticsExist()) yield return Named(Ui.Button(_l["studio.collab.analytics"], () => OpenAnalytics(row)));
             yield return Named(Ui.Button(_l["studio.collab.leave"], () => _ = LeaveAsync(row)));
             yield break;
         }

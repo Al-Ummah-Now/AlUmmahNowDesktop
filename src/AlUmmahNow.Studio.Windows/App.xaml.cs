@@ -425,15 +425,25 @@ public sealed partial class App : Application
         };
         var browser = new ShellBrowserLauncher();
         var webHost = environment.StudioPages;
+        // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
+        var pages = new StudioPages(shell, analyticsVm, tabName);
         var collaborationsVm = new CollaborationsViewModel(shell, editServices.Collaborations!);
         var collaborations = new CollaborationsView(localizer, collaborationsVm, () => window.Window.Content?.XamlRoot, webHost, url =>
         {
             if (!demo) browser.Open(new Uri(url));
-        }, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+        }, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
+        {
+            OpenAnalytics = OpenSharedAnalytics,
+            AnalyticsExist = () => pages.IsVisible(StudioPages.Analytics),
+        };
+        void OpenSharedAnalytics(AlUmmahNow.CoreBridge.Studio.Collaboration row)
+        {
+            Ui.Observe(analyticsVm.OpenSharedVideoAsync(row, CollaborationWords.Title(localizer, row)), "load shared analytics");
+            window.ShowPage(StudioPages.Analytics);
+        }
+        analyticsVm.SharedVideoClosed += (_, _) => window.ShowPage(StudioPages.Videos);
         var videos = new VideosPage(localizer, videosVm, uploadsVm, () => window.Window.Content?.XamlRoot, collaborations) { OpenUpload = () => window.ShowPage(StudioPages.Uploads), PickFile = PickFileAsync, PickFolder = PickFolderAsync };
         var analytics = new AnalyticsPage(localizer, analyticsVm);
-        // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
-        var pages = new StudioPages(shell, analyticsVm, tabName);
         // Demo frames never open the browser (Google's consent, the channel page): the page waits as it would.
         Action<Uri> openBrowser = demo ? _ => { } : browser.Open;
         var youtubeVm = new YoutubeImportViewModel(shell, youtubeApi, youtubeUploads, openBrowser, () => localizer.Language, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
@@ -757,7 +767,7 @@ public sealed partial class App : Application
             StudioPages.Posts => scene.Length == 0 ? postsVm.Items.Count > 0 : postsScene == true,
             StudioPages.Duplicates => DuplicatesScenes.Ok(duplicatesVm, scene.Length == 0 ? "duplicates" : scene),
             StudioPages.Captions => CaptionScenes.Ok(captionsVm, scene) && (scene != "captions-menu" || captions.MenuShown) && (scene != "captions-delete" || captions.DeleteAsked),
-            StudioPages.Analytics => scene == "analytics-video" ? analyticsVm.IsViewingVideo && analyticsVm.VideoAnalytics != null && analyticsVm.VideoRetention != null : !analyticsVm.IsLoading,
+            StudioPages.Analytics => scene == CollaborationScenes.Analytics ? CollaborationScenes.AnalyticsOk(analyticsVm) : scene == "analytics-video" ? analyticsVm.IsViewingVideo && analyticsVm.VideoAnalytics != null && analyticsVm.VideoRetention != null : !analyticsVm.IsLoading,
             StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
             StudioPages.Comments => commentsVm.Items.Count > 0 && (scene switch
             {
@@ -981,6 +991,7 @@ public sealed partial class App : Application
                 "live-onair" => liveVm.SelectedStream != null && liveVm.Ingest != null && !liveVm.IsLoading && !liveVm.IsLoadingIngest,
                 _ when CollaborationScenes.IsField(act) || CollaborationScenes.IsTab(act) => !videosVm.IsLoading && videosVm.Items.Count > 0 && collaborationsVm.IsVisible && videos.Root.IsLoaded,
                 _ when CollaborationScenes.IsUpload(act) => uploads.Root.IsLoaded,
+                CollaborationScenes.Analytics => !analyticsVm.IsLoading && collaborationsVm.IsVisible,
                 CollaborationScenes.General => !generalVm.IsLoading && uploadDefaultsVm.Loaded && general.Root.IsLoaded,
                 _ when act == CollaborationScenes.Recording || StudioLiveViewModel.IsDeviceScene(act) || LivePlanScenes.Is(act) || StudioLiveViewModel.IsWayScene(act) => !liveVm.IsLoading && liveVm.Streams.Count > 0 && livePage.Root.IsLoaded,
                 _ when UploadScenes.StagesItsOwn(act) => uploads.Root.IsLoaded,
@@ -1068,6 +1079,10 @@ public sealed partial class App : Application
                 else if (StudioLiveViewModel.IsDeviceScene(act)) liveVm.ShowDeviceScene(act, localizer);
                 else if (StudioLiveViewModel.IsWayScene(act)) await livePage.RunWaySceneAsync(act, id => demoLiveServices?.SimulateEncoderOnAir(id, oldObs: true));
                 else if (act == CollaborationScenes.Recording) await livePage.RunRecordingSceneAsync();
+                else if (act == CollaborationScenes.Analytics)
+                {
+                    if (await CollaborationScenes.SharedAsync(collaborationsVm) is { } shared) OpenSharedAnalytics(shared);
+                }
                 else if (act == CollaborationScenes.General) general.ScrollTo("collaborations");
                 else if (LivePlanScenes.Is(act))
                 {

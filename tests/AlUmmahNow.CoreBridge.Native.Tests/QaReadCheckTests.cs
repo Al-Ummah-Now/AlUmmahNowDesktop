@@ -72,7 +72,7 @@ public sealed partial class QaReadCheckTests
             await StudioChannelReads(http, channel);
             await StudioPageReads(http, channel, video);
             await StudioLiveReads(new StudioServicesClient(http), channel);
-            await StudioCollaborationReads(new StudioServicesClient(http), channel, video);
+            await StudioCollaborationReads(http, channel, video);
             if (video != null) await StudioVideoReads(http, channel, video);
             await CoreReads(creator, viewer, channel);
             await ViewerReads(viewer, creator, channel, video);
@@ -275,14 +275,20 @@ public sealed partial class QaReadCheckTests
         }
     }
 
-    private async Task StudioCollaborationReads(StudioServicesClient services, string channel, string? video)
+    private async Task StudioCollaborationReads(StudioHttpClient http, string channel, string? video)
     {
+        var services = new StudioServicesClient(http);
         await Read("StudioServicesClient.CollaborationSettingsAsync", () => services.CollaborationSettingsAsync(channel));
         await List("StudioServicesClient.ChannelsToInviteAsync", () => services.ChannelsToInviteAsync(Probe));
         if (video != null) await Read("StudioServicesClient.CollaboratorsAsync", () => services.CollaboratorsAsync(channel, new CreditedItem(video)));
         string? invitation = null;
         foreach (var joined in new[] { false, true })
             invitation ??= (await List("StudioServicesClient.CollaborationsAsync", async () => (await services.CollaborationsAsync(channel, joined)).Items))?.FirstOrDefault(c => c.Item != null)?.Id;
+        var shared = (await services.CollaborationsAsync(channel, joined: true)).Items.FirstOrDefault(c => c.OpensAnalytics)?.Id;
+        var (from, to) = Period();
+        var window = new AnalyticsDateWindow(from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "Etc/UTC");
+        if (shared != null) await Read("StudioAnalyticsClient.GetSharedVideoAnalyticsAsync", () => new StudioAnalyticsClient(http).GetSharedVideoAnalyticsAsync(channel, shared, window));
+        else LeaveOut("StudioAnalyticsClient.GetSharedVideoAnalyticsAsync");
         CollaborationPreview? preview = null;
         if (invitation != null)
         {

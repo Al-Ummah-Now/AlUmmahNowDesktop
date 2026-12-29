@@ -225,6 +225,7 @@ public sealed class StudioPages
         var shown = Shown();
         if (shown == _shown) return;
         _shown = shown;
+        if (Current != Analytics) _analytics.LeaveSharedVideo();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 }

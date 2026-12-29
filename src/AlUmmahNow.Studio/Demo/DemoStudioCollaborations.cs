@@ -73,17 +73,17 @@ public sealed class DemoStudioCollaborations : ICollaborationsApi
             Id = "demo-theirs-" + index, IsStream = stream, ScheduledFor = premiere, Duration = seconds, ThumbnailUrl = _thumbnail(index),
             Title = Text(DemoTransport.VideoTitlesIn("en")[index], DemoTransport.VideoTitlesIn("ar")[index]),
         };
-        Collaboration Row(string id, string owner, CollaborationItem? item, double? days = null) => new()
+        Collaboration Row(string id, string owner, CollaborationItem? item, double? days = null, bool analytics = false) => new()
         {
             Id = id, State = days == null ? CollaborationState.Accepted : CollaborationState.Waiting, Channel = Mine, OwnerChannel = Channel(owner),
-            Item = item, CanAnswer = true, ExpiresAt = days is { } d ? now.AddDays(d) : null,
+            Item = item, CanAnswer = true, Analytics = analytics, ExpiresAt = days is { } d ? now.AddDays(d) : null,
         };
         return new()
         {
             Row("demo-invited-1", Circle, Item(0, 1_468), 9.5),
             Row("demo-invited-2", Centre, Item(5, 252, premiere: now.AddDays(3)), 0.5),
             Row("demo-invited-3", Families, null, 4.5),
-            Row("demo-joined-1", Seerah, Item(6, 912)),
+            Row("demo-joined-1", Seerah, Item(6, 912), analytics: true),
             Row("demo-joined-2", Circle, Item(7, 3_725, stream: true)),
         };
     }

@@ -337,15 +337,25 @@ app.OnActivate += (_, _) =>
     };
     var browser = new ShellBrowserLauncher();
     var webHost = environment.StudioPages;
+    // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
+    var pages = new StudioPages(shell, analyticsVm, tabName);
     var collaborationsVm = new CollaborationsViewModel(shell, editServices.Collaborations!);
     var collaborations = new CollaborationsView(localizer, collaborationsVm, window.Window, webHost, url =>
     {
         if (!demo) browser.Open(new Uri(url));
-    }, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null);
+    }, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
+    {
+        OpenAnalytics = OpenSharedAnalytics,
+        AnalyticsExist = () => pages.IsVisible(StudioPages.Analytics),
+    };
+    void OpenSharedAnalytics(AlUmmahNow.CoreBridge.Studio.Collaboration row)
+    {
+        _ = analyticsVm.OpenSharedVideoAsync(row, CollaborationWords.Title(localizer, row));
+        window.ShowPage(StudioPages.Analytics);
+    }
+    analyticsVm.SharedVideoClosed += (_, _) => window.ShowPage(StudioPages.Videos);
     var videos = new VideosPage(localizer, videosVm, uploadsVm, window.Window, collaborations) { OpenUpload = () => window.ShowPage(StudioPages.Uploads) };
     var analytics = new AnalyticsPage(localizer, analyticsVm);
-    // Upload (creator tier) and Analytics (feature_off) are left out of the navigation when off.
-    var pages = new StudioPages(shell, analyticsVm, tabName);
     // Demo frames never open the browser (Google's consent, the channel page): the page waits as it would.
     Action<Uri> openBrowser = demo ? _ => { } : browser.Open;
     var youtubeVm = new YoutubeImportViewModel(shell, youtubeApi, youtubeUploads, openBrowser, () => localizer.Language, demo ? () => AlUmmahNow.App.Demo.DemoClock.Now : null)
@@ -613,6 +623,10 @@ app.OnActivate += (_, _) =>
 
     bool? playlistsScene = null;
     async Task RunPlaylistsSceneAsync() => playlistsScene = await playlists.RunSceneAsync(scene, demoPlaylists);
+    async Task RunSharedAnalyticsAsync()
+    {
+        if (await CollaborationScenes.SharedAsync(collaborationsVm) is { } shared) OpenSharedAnalytics(shared);
+    }
     bool? postsScene = null;
     async Task RunPostsSceneAsync() => postsScene = await posts.RunSceneAsync(scene);
     bool? profileScene = null;
@@ -638,7 +652,7 @@ app.OnActivate += (_, _) =>
         StudioPages.Duplicates => DuplicatesScenes.Ok(duplicatesVm, scene.Length == 0 ? "duplicates" : scene),
         StudioPages.YoutubeImport => YoutubeImportScenes.Ok(youtubeVm, scene.Length == 0 ? "youtube" : scene) && (scene != "youtube-cancel" || youtubePage.CancelAsked),
         StudioPages.Captions => CaptionScenes.Ok(captionsVm, scene) && (scene != "captions-menu" || captions.MenuShown) && (scene != "captions-delete" || captions.DeleteAsked),
-        StudioPages.Analytics => scene == "analytics-video" ? analyticsVm.IsViewingVideo && analyticsVm.VideoAnalytics != null && analyticsVm.VideoRetention != null : !analyticsVm.IsLoading,
+        StudioPages.Analytics => scene == CollaborationScenes.Analytics ? CollaborationScenes.AnalyticsOk(analyticsVm) : scene == "analytics-video" ? analyticsVm.IsViewingVideo && analyticsVm.VideoAnalytics != null && analyticsVm.VideoRetention != null : !analyticsVm.IsLoading,
         StudioPages.Reports => scene == "reports-video" ? insightsVm.Retention != null : insightsVm.Summary != null,
         StudioPages.Comments => comments.IsSettled && commentsVm.Items.Count > 0 && (scene switch
         {
@@ -819,6 +833,7 @@ app.OnActivate += (_, _) =>
             else if (StudioLiveViewModel.IsWayScene(scene)) _ = livePage.RunWaySceneAsync(scene, id => demoLiveServices?.SimulateEncoderOnAir(id, oldObs: true));
             else if (LivePlanScenes.Is(scene)) _ = RunLivePlanAsync();
             else if (scene == CollaborationScenes.Recording) _ = livePage.RunRecordingSceneAsync();
+            else if (scene == CollaborationScenes.Analytics) _ = RunSharedAnalyticsAsync();
             else if (scene == CollaborationScenes.General) general.ScrollTo("collaborations");
             else if (scene == "live-team" && shell.Channels.FirstOrDefault(c => c.Role != ChannelRole.Owner && c.Can("live.moderate")) is { } liveManaged) shell.SelectChannel(liveManaged);
             else if (scene == "live-onair")

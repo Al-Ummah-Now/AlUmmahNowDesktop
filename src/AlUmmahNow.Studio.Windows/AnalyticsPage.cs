@@ -59,6 +59,7 @@ internal sealed class AnalyticsPage
     private readonly FrameworkElement _videoRetentionCard;
     private readonly StackPanel _videoTrafficHost = new() { Spacing = 16 };
 
+    private readonly Button _back;
     private bool _syncingRange;
     private Button? _picked;
 
@@ -123,8 +124,8 @@ internal sealed class AnalyticsPage
         _channelView.Children.Add(_trafficHost);
 
         // Per-video analytics view
-        var backBtn = Ui.Button(l["studio.analytics.backToAnalytics"], _vm.CloseVideo, id: "AnalyticsBackToChannel");
-        _videoView.Children.Add(backBtn);
+        _back = Ui.Button(l["studio.analytics.backToAnalytics"], _vm.CloseVideo, id: "AnalyticsBackToChannel");
+        _videoView.Children.Add(_back);
         var videoHeader = new Grid { ColumnSpacing = 12 };
         videoHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         videoHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -430,6 +431,7 @@ internal sealed class AnalyticsPage
 
     private void RenderVideoView()
     {
+        _back.Content = _l[_vm.SelectedCollaborationId == null ? "studio.analytics.backToAnalytics" : "studio.collab.joined"];
         _videoTitle.Text = Localizer.Isolate(_vm.SelectedVideoTitle ?? "");
         _videoUpdated.Text = !_vm.IsVideoLoading && _vm.TotalsUpdatedAt is { } at
             ? _l.Format("studio.analytics.totalsUpdated", _l.ShortDateTime(at))

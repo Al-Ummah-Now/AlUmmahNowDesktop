@@ -97,6 +97,12 @@ namespace AlUmmahNow.CoreBridge.Studio
         public bool CanAnswer { get; set; }
         public DateTimeOffset? ExpiresAt { get; set; }
 
+        /// <summary>The video's channel shares its analytics with the invited channel.</summary>
+        public bool Analytics { get; set; }
+
+        /// <summary>This person may open the video's analytics now. A recording has none.</summary>
+        public bool OpensAnalytics => State == CollaborationState.Accepted && Analytics && CanAnswer && Item is { IsStream: false };
+
         public bool IsOpen => State is CollaborationState.Waiting or CollaborationState.Accepted;
     }
 
@@ -255,6 +261,7 @@ namespace AlUmmahNow.CoreBridge.Studio
                 Channel = channel,
                 OwnerChannel = owner,
                 CanAnswer = J.Bool(e, "canAnswer"),
+                Analytics = J.Bool(e, "analytics"),
                 ExpiresAt = J.Date(e, "expiresAt"),
                 Item = J.Str(item, "id") is not { } itemId ? null : new CollaborationItem
                 {

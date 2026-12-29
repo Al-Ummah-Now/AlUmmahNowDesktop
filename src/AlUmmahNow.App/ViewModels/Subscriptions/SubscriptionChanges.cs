@@ -75,7 +75,7 @@ namespace AlUmmahNow.App.ViewModels
 
         public Task<ChannelSubscription> SubscriptionAsync(string channelId, CancellationToken token) => _actions.SubscriptionAsync(channelId, token);
         public Task SetLikedAsync(string videoId, bool liked, CancellationToken token) => _actions.SetLikedAsync(videoId, liked, token);
-        public Task<IReadOnlyList<string>> CommentsAsync(string videoId, CancellationToken token) => _actions.CommentsAsync(videoId, token);
+        public Task<IReadOnlyList<ViewerComment>> CommentsAsync(string videoId, CancellationToken token) => _actions.CommentsAsync(videoId, token);
         public Task PostCommentAsync(string videoId, string text, CancellationToken token) => _actions.PostCommentAsync(videoId, text, token);
     }
 }

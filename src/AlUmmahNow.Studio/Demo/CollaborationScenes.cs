@@ -1,6 +1,7 @@
 #if DEMO_HOOKS
 using AlUmmahNow.App.Demo;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Collaborations;
 using AlUmmahNow.Studio.Live;
 using AlUmmahNow.Studio.Upload;
@@ -14,7 +15,7 @@ namespace AlUmmahNow.Studio.Demo;
 /// <c>collab-decline</c>, <c>collab-leave</c>, <c>collab-preview</c>, <c>collab-preview-waits</c> (not ready to watch) and
 /// <c>collab-settings</c>. On Uploads: <c>collab-upload</c> (two channels picked for the files) and
 /// <c>collab-upload-failed</c> (the invitations of an uploaded file were not sent). On General: <c>collab-general</c>. On
-/// Live: <c>collab-recording</c> (the field of a finished stream).
+/// Live: <c>collab-recording</c> (the field of a finished stream). On Analytics: <c>collab-analytics</c> (a joined video's).
 /// </summary>
 public static class CollaborationScenes
 {
@@ -32,6 +33,7 @@ public static class CollaborationScenes
     public const string Upload = "collab-upload";
     public const string UploadFailed = "collab-upload-failed";
     public const string General = "collab-general";
+    public const string Analytics = "collab-analytics";
     public const string Recording = "collab-recording";
 
     /// <summary>The Home tab with a Collaborations section (a scene of Customization).</summary>
@@ -106,6 +108,16 @@ public static class CollaborationScenes
         for (var i = 0; i < 100 && (vm.IsLoading || vm.Streams.Count == 0); i++) await Task.Delay(100);
         if (vm.Streams.FirstOrDefault(s => s.Status == CoreBridge.Studio.StudioLiveStatus.Ended && !string.IsNullOrEmpty(s.VodUrl)) is { } ended) await vm.SelectStreamAsync(ended);
     }
+
+    /// <summary>The joined video whose channel shares its analytics.</summary>
+    public static async Task<Collaboration?> SharedAsync(CollaborationsViewModel vm)
+    {
+        for (var i = 0; i < 100 && !vm.IsVisible; i++) await Task.Delay(100);
+        await vm.ShowAsync(joined: true);
+        return vm.Rows.FirstOrDefault(row => row.OpensAnalytics);
+    }
+
+    public static bool AnalyticsOk(AlUmmahNow.Studio.Analytics.AnalyticsViewModel vm) => vm is { SelectedCollaborationId: not null, IsVideoLoading: false, VideoAnalytics: not null, VideoRetention: not null };
 
     public static bool RecordingOk(StudioLiveViewModel vm) => vm.ShowsCollaborators && Ok(vm.Collaborators, Recording);
 

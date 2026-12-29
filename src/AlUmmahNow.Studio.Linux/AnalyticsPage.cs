@@ -50,6 +50,7 @@ public sealed class AnalyticsPage
     private readonly Gtk.Box _videoRetentionCard;
     private readonly Gtk.Box _videoTrafficHost = Gtk.Box.New(Gtk.Orientation.Vertical, 16);
 
+    private readonly Gtk.Button _back;
     private bool _syncingRange;
     private ChartLayout? _layout;
 
@@ -132,9 +133,9 @@ public sealed class AnalyticsPage
         _channelView.Append(_trafficHost);
 
         // Per-video analytics view
-        var backBtn = Ui.Button(l["studio.analytics.backToAnalytics"], _vm.CloseVideo);
-        backBtn.SetHalign(Gtk.Align.Start);
-        _videoView.Append(backBtn);
+        _back = Ui.Button(l["studio.analytics.backToAnalytics"], _vm.CloseVideo);
+        _back.SetHalign(Gtk.Align.Start);
+        _videoView.Append(_back);
 
         var videoHead = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
         _videoTitle.AddCssClass("title-2");
@@ -393,6 +394,7 @@ public sealed class AnalyticsPage
 
     private void RenderVideoView()
     {
+        _back.SetLabel(_l[_vm.SelectedCollaborationId == null ? "studio.analytics.backToAnalytics" : "studio.collab.joined"]);
         _videoTitle.SetText(Localizer.Isolate(_vm.SelectedVideoTitle ?? ""));
         Ui.Status(_videoUpdated, !_vm.IsVideoLoading && _vm.TotalsUpdatedAt is { } at
             ? _l.Format("studio.analytics.totalsUpdated", _l.ShortDateTime(at))

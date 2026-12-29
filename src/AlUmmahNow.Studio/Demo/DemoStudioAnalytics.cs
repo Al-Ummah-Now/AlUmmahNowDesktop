@@ -157,6 +157,14 @@ public sealed class DemoStudioAnalytics : IStudioAnalyticsApi
         return Task.FromResult(new RetentionCurve(248, points));
     }
 
+    public async Task<SharedVideoAnalytics> GetSharedVideoAnalyticsAsync(string channelId, string collaborationId, AnalyticsDateWindow window, CancellationToken cancellationToken = default)
+    {
+        var stats = await GetVideoAnalyticsAsync(channelId, "", window, cancellationToken);
+        var all = stats.Traffic;
+        stats.Traffic = new TrafficData { TotalViews = all.TotalViews, Sources = all.Sources, Surfaces = all.Surfaces, Devices = all.Devices, Countries = all.Countries };
+        return new SharedVideoAnalytics(stats, await GetVideoRetentionAsync(channelId, "", window, cancellationToken), 912);
+    }
+
     private static TrafficData DemoTraffic(long totalViews)
     {
         if (totalViews <= 0) return TrafficData.Empty;
