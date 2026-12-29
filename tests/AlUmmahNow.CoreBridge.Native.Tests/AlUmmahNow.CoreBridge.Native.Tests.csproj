@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\TestLogSink.cs" Link="Shared\TestLogSink.cs" />
+    <Compile Include="..\AlUmmahNow.Studio.Tests\Fakes.cs" Link="Shared\Fakes.cs" />
     <Content Include="..\fixtures\update-manifests\*.json" Link="update-manifests\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
