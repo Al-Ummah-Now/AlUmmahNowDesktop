@@ -416,6 +416,13 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         if (_data == null || IsSaving) return false;
         Feedback = null;
         TermsRequired = false;
+        // First what is still in the tag box: only then is it known whether the video's details changed
+        if (!TagField.CommitForSave())
+        {
+            Feedback = EditNote.Fail(TagField.ProblemKey!);
+            return false;
+        }
+
         var chapters = Chapters.IsDirty;
         var details = DetailsChanged;
         var onlyChapters = chapters && !details && Collaborators?.HasChanges != true;
@@ -428,12 +435,6 @@ public sealed partial class VideoEditViewModel : ObservableObject, IDisposable
         if (TitleIsTooLong)
         {
             Feedback = EditNote.Fail(VideoTitleText.TooLongKey);
-            return false;
-        }
-
-        if (details && !TagField.CommitForSave())
-        {
-            Feedback = EditNote.Fail(TagField.ProblemKey!);
             return false;
         }
 

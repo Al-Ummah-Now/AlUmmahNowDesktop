@@ -594,6 +594,8 @@ public sealed class UploadPage
         Add(_l["studio.upload.playlists"], playlistBox);
 
         Add(_l["studio.tags.label"], (_tagField = new TagField(_l, _vm.TagField)).Box);
+        // A section of its own, with the space above that the video page gives one; the form's fields stand closer
+        _collaborators.SetMarginTop(16);
         grid.Attach(_collaborators, 0, row, 1, 1);
         RenderCollaborators();
         return grid;

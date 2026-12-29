@@ -598,7 +598,8 @@ internal sealed class UploadPage
         return panel;
     }
 
-    private readonly StackPanel _collaborators = new();
+    // A section of its own, with the space above that the video page gives one; the form's fields stand closer
+    private readonly StackPanel _collaborators = new() { Margin = new Thickness(0, 12, 0, 0) };
 
     /// <summary>The channels to invite on every file, last in the form; nothing while the feature is off.</summary>
     private void RenderCollaborators()
