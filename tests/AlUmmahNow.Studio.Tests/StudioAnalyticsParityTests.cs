@@ -470,6 +470,9 @@ public sealed class StudioAnalyticsParityTests : IDisposable
 
         public Task<RetentionCurve> GetVideoRetentionAsync(string channelId, string videoId, AnalyticsDateWindow window, CancellationToken cancellationToken = default) =>
             Task.FromResult(Retention?.Invoke(channelId, videoId, window) ?? new RetentionCurve(0, null));
+
+        public Task<SharedVideoAnalytics> GetSharedVideoAnalyticsAsync(string channelId, string collaborationId, AnalyticsDateWindow window, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SharedVideoAnalytics(new StudioVideoAnalyticsData(), null, null));
     }
 
     private sealed class FakeInsightsApi : IInsightsApi

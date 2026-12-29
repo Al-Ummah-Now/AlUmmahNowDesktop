@@ -38,6 +38,12 @@ internal sealed class CollaborationsView
     private bool _pending;
     private CollaborationNotice? _said;
 
+    /// <summary>Opens the analytics of a joined video, whose channel shares them.</summary>
+    public Action<Collaboration> OpenAnalytics { get; init; } = _ => { };
+
+    /// <summary>The channel has an Analytics page to open them on.</summary>
+    public Func<bool> AnalyticsExist { get; init; } = () => false;
+
     /// <param name="open">Opens a page of the website.</param>
     public CollaborationsView(Localizer l, CollaborationsViewModel vm, Func<XamlRoot?> root, string webHost, Action<string> open, Func<DateTimeOffset>? now = null)
     {
@@ -232,6 +238,15 @@ internal sealed class CollaborationsView
 
         if (row.State == CollaborationState.Accepted)
         {
+            if (row.OpensAnalytics && AnalyticsExist())
+            {
+                yield return Act("studio.collab.analytics", () =>
+                {
+                    OpenAnalytics(row);
+                    return Task.CompletedTask;
+                }, "CollaborationAnalytics");
+            }
+
             yield return Act("studio.collab.leave", () => LeaveAsync(row), "CollaborationLeave");
             yield break;
         }

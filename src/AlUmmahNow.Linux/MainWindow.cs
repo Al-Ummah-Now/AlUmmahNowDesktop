@@ -905,7 +905,8 @@ public sealed partial class MainWindow
 
         if (shorts)
         {
-            captionBox.SetMarginBottom(128);
+            // Over the panel below, which is a line taller with several channels
+            captionBox.SetMarginBottom(vm.Credit == null ? 128 : 172);
             picture.SetContentFit(Gtk.ContentFit.Cover);
             var info = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
             info.SetValign(Gtk.Align.End);

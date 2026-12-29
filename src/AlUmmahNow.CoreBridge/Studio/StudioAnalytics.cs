@@ -350,6 +350,20 @@ namespace AlUmmahNow.CoreBridge.Studio
         }
     }
 
+    /// <summary>
+    /// The numbers of a video another channel shares with a channel credited on it, retention and length in the same answer.
+    /// The sites that linked to it and its campaigns are never in it.
+    /// </summary>
+    public sealed record SharedVideoAnalytics(StudioVideoAnalyticsData Stats, RetentionCurve? Retention, double? Duration)
+    {
+        public static SharedVideoAnalytics Read(JsonElement root)
+        {
+            var data = J.Data(root);
+            var retention = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("retention", out var r) && r.ValueKind == JsonValueKind.Object ? RetentionCurve.Read(r) : null;
+            return new SharedVideoAnalytics(StudioVideoAnalyticsData.Read(root), retention, J.NumOrNull(data, "duration"));
+        }
+    }
+
     /// <summary>Web-parity analytics routes for Studio → Analytics and Per-Video Analytics.</summary>
     public interface IStudioAnalyticsApi
     {
@@ -360,6 +374,9 @@ namespace AlUmmahNow.CoreBridge.Studio
         Task<StudioVideoAnalyticsData> GetVideoAnalyticsAsync(string channelId, string videoId, AnalyticsDateWindow window, CancellationToken cancellationToken = default);
 
         Task<RetentionCurve> GetVideoRetentionAsync(string channelId, string videoId, AnalyticsDateWindow window, CancellationToken cancellationToken = default);
+
+        /// <summary>A joined video's numbers, while its channel shares them.</summary>
+        Task<SharedVideoAnalytics> GetSharedVideoAnalyticsAsync(string channelId, string collaborationId, AnalyticsDateWindow window, CancellationToken cancellationToken = default);
     }
 
     /// <summary>Live HTTP client for Studio → Analytics over <see cref="StudioHttpClient"/>.</summary>
@@ -411,6 +428,12 @@ namespace AlUmmahNow.CoreBridge.Studio
         {
             using var doc = await _http.SendJsonAsync(HttpMethod.Get, "/api/analytics/videos/" + Seg(videoId) + "/retention", channelId, null, WindowQuery(window), cancellationToken).ConfigureAwait(false);
             return RetentionCurve.Read(J.Data(doc.RootElement));
+        }
+
+        public async Task<SharedVideoAnalytics> GetSharedVideoAnalyticsAsync(string channelId, string collaborationId, AnalyticsDateWindow window, CancellationToken cancellationToken = default)
+        {
+            using var doc = await _http.SendJsonAsync(HttpMethod.Get, "/api/collaborations/" + Seg(collaborationId) + "/analytics", channelId, null, WindowQuery(window), cancellationToken).ConfigureAwait(false);
+            return SharedVideoAnalytics.Read(doc.RootElement);
         }
     }
 }

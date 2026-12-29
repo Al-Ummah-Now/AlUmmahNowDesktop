@@ -90,6 +90,9 @@ public sealed partial class AnalyticsViewModel : ObservableObject
     // Per-video analytics drill-down
     [ObservableProperty] private string? _selectedVideoId;
     [ObservableProperty] private string? _selectedVideoTitle;
+
+    /// <summary>The video on screen is another channel's, shared through this collaboration.</summary>
+    [ObservableProperty] private string? _selectedCollaborationId;
     [ObservableProperty] private double? _selectedVideoDurationSeconds;
     [ObservableProperty] private StudioVideoAnalyticsData? _videoAnalytics;
     [ObservableProperty] private RetentionCurve? _videoRetention;
@@ -125,6 +128,9 @@ public sealed partial class AnalyticsViewModel : ObservableObject
     }
 
     public StudioChannel? ActiveChannel => _shell.ActiveChannel;
+
+    /// <summary>The person goes back from a shared video: to the videos the channel joined.</summary>
+    public event EventHandler? SharedVideoClosed;
 
     public bool IsViewingVideo => !string.IsNullOrEmpty(SelectedVideoId);
 
@@ -306,6 +312,7 @@ public sealed partial class AnalyticsViewModel : ObservableObject
         TopCursor = null;
         TopFailed = false;
         IsLoadingMoreTop = false;
+        SelectedCollaborationId = null;
         SelectedVideoId = null;
         SelectedVideoTitle = null;
         SelectedVideoDurationSeconds = null;
@@ -632,6 +639,20 @@ public sealed partial class AnalyticsViewModel : ObservableObject
     /// <summary>Opens per-video analytics for <paramref name="videoId"/> inside the Analytics page.</summary>
     public Task OpenVideoAsync(string videoId, string title, double? durationSeconds = null)
     {
+        SelectedCollaborationId = null;
+        return SelectVideoAsync(videoId, title, durationSeconds);
+    }
+
+    /// <summary>The same page for a video the channel joined, with the numbers its own channel shares.</summary>
+    public Task OpenSharedVideoAsync(Collaboration row, string title)
+    {
+        if (!row.OpensAnalytics || row.Item is not { } item) return Task.CompletedTask;
+        SelectedCollaborationId = row.Id;
+        return SelectVideoAsync(item.Id, title, item.Duration);
+    }
+
+    private Task SelectVideoAsync(string videoId, string title, double? durationSeconds)
+    {
         SelectedVideoId = videoId;
         SelectedVideoTitle = title;
         SelectedVideoDurationSeconds = durationSeconds;
@@ -641,9 +662,23 @@ public sealed partial class AnalyticsViewModel : ObservableObject
         return LoadSelectedVideoAsync();
     }
 
-    /// <summary>Returns from per-video analytics to the channel overview.</summary>
+    /// <summary>Returns from per-video analytics to the channel overview, or to the joined videos.</summary>
     public void CloseVideo()
     {
+        var shared = SelectedCollaborationId != null;
+        LeaveVideo();
+        if (shared) SharedVideoClosed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Another page is on screen: Analytics is the channel's own again.</summary>
+    public void LeaveSharedVideo()
+    {
+        if (SelectedCollaborationId != null) LeaveVideo();
+    }
+
+    private void LeaveVideo()
+    {
+        SelectedCollaborationId = null;
         Interlocked.Increment(ref _videoGeneration);
         SelectedVideoId = null;
         SelectedVideoTitle = null;
@@ -687,6 +722,23 @@ public sealed partial class AnalyticsViewModel : ObservableObject
             var (current, _) = CurrentWindows();
             StudioVideoAnalyticsData? stats = null;
             RetentionCurve? curve = null;
+            double? length = null;
+
+            async Task FetchSharedAsync(string collaborationId)
+            {
+                try
+                {
+                    (stats, curve, length) = await _analyticsApi.GetSharedVideoAnalyticsAsync(channel.Id, collaborationId, current);
+                }
+                catch (AuthRequiredException)
+                {
+                    _shell.ReportAuthRequired();
+                }
+                catch (Exception ex) when (ex is StudioApiException or RateLimitedException or OperationCanceledException)
+                {
+                    Logger.Warn("shared video analytics did not load", ex);
+                }
+            }
 
             async Task FetchStatsAsync()
             {
@@ -716,8 +768,10 @@ public sealed partial class AnalyticsViewModel : ObservableObject
                 }
             }
 
-            await Task.WhenAll(FetchStatsAsync(), FetchRetentionAsync());
+            if (SelectedCollaborationId is { } shared) await FetchSharedAsync(shared);
+            else await Task.WhenAll(FetchStatsAsync(), FetchRetentionAsync());
             if (gen != _videoGeneration) return;
+            if (length != null) SelectedVideoDurationSeconds = length;
             VideoAnalytics = stats;
             VideoRetention = curve;
             VideoFailed = stats == null;

@@ -10,10 +10,13 @@ namespace AlUmmahNow.Studio.Linux;
 /// </summary>
 public sealed class CollaborationSettingsDialog
 {
+    private const int Width = 560, MaxHeight = 680;
+
     private readonly Localizer _l;
     private readonly CollaborationSettingsViewModel _vm;
     private readonly Gtk.Window _window;
     private readonly Adw.Dialog _dialog = Adw.Dialog.New();
+    private readonly Adw.HeaderBar _header = Adw.HeaderBar.New();
     private readonly Gtk.Box _body = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
     private readonly Gtk.Box _state = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
     private readonly Gtk.Box _form = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
@@ -30,7 +33,9 @@ public sealed class CollaborationSettingsDialog
         _vm = vm;
         _window = window;
         _dialog.SetTitle(l["studio.collab.settings.settingsTitle"]);
-        _dialog.SetContentWidth(560);
+        _dialog.SetContentWidth(Width);
+        _dialog.SetContentHeight(MaxHeight);
+        _body.OnMap += (_, _) => Fit();
         _body.SetMarginStart(20);
         _body.SetMarginEnd(20);
         _body.SetMarginTop(12);
@@ -85,11 +90,9 @@ public sealed class CollaborationSettingsDialog
 
         var scroll = Gtk.ScrolledWindow.New();
         scroll.SetVexpand(true);
-        // As tall as the settings, so that Save ends the dialog
-        scroll.SetPropagateNaturalHeight(true);
         scroll.SetChild(_body);
         var view = Adw.ToolbarView.New();
-        view.AddTopBar(Adw.HeaderBar.New());
+        view.AddTopBar(_header);
         view.SetContent(scroll);
         _dialog.SetChild(view);
         _dialog.OnClosed += (_, _) => Closed?.Invoke(this, EventArgs.Empty);
@@ -132,6 +135,16 @@ public sealed class CollaborationSettingsDialog
         if (changed is null or nameof(CollaborationSettingsViewModel.Phase)) RenderState();
         if (changed is null or nameof(CollaborationSettingsViewModel.Refused) or nameof(CollaborationSettingsViewModel.HasMore)) RenderRefused();
         _syncing = false;
+        Fit();
+    }
+
+    /// <summary>As tall as the settings, so that Save ends the dialog; a long list of channels scrolls.</summary>
+    private void Fit()
+    {
+        if (_vm.Phase != CollaboratorsPhase.Ready || !_body.GetMapped()) return;
+        _body.Measure(Gtk.Orientation.Vertical, Width, out _, out var settings, out _, out _);
+        _header.Measure(Gtk.Orientation.Vertical, -1, out _, out var top, out _, out _);
+        _dialog.SetContentHeight(Math.Min(settings + top, MaxHeight));
     }
 
     private void RenderState()

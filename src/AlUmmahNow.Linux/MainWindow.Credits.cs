@@ -287,6 +287,13 @@ public sealed partial class MainWindow
         view.AddTopBar(header);
         view.SetContent(scroller);
         dialog.SetChild(view);
+        // A name on two lines is taller than the dialog asks for by itself: it measures names on one line
+        list.OnMap += (_, _) =>
+        {
+            list.Measure(Gtk.Orientation.Vertical, CreditSheetWidth, out _, out var rows, out _, out _);
+            header.Measure(Gtk.Orientation.Vertical, -1, out _, out var top, out _, out _);
+            dialog.SetContentHeight(rows + top);
+        };
         // The page may be left with the list open, by a channel's link or the sign-in it asks for
         Action close = () => dialog.ForceClose();
         _unbindWatch += close;

@@ -6,4 +6,4 @@ if [[ $1 == light ]]; then
   exit
 fi
 for scene in field field-search field-refused invitations joined empty decline leave preview preview-waits settings; do echo "videos collab-$scene"; done
-printf '%s\n' "uploads collab-upload" "uploads collab-upload-failed" "general collab-general" "live collab-recording" "customization layout-collaborations" "videos " "uploads "
+printf '%s\n' "uploads collab-upload" "uploads collab-upload-failed" "general collab-general" "live collab-recording" "analytics collab-analytics" "customization layout-collaborations" "videos " "uploads "

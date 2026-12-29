@@ -4,6 +4,7 @@ using AlUmmahNow.App.I18n;
 using AlUmmahNow.App.Media;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
+using AlUmmahNow.Studio.Analytics;
 using AlUmmahNow.Studio.Collaborations;
 using AlUmmahNow.Studio.Customization;
 using AlUmmahNow.Studio.Demo;
@@ -284,6 +285,87 @@ public sealed class CollaborationsTests : IDisposable
         await ScreensSetup.Until(() => vm.IsVisible && vm.Waiting == rows.Length);
         await vm.LoadAsync();
         return vm;
+    }
+
+    // GET /api/collaborations/:id/analytics, as the server answers for one video
+    private const string Numbers = "/v1/api/collaborations/j1/analytics";
+
+    private const string SharedNumbers = """
+        {"success":true,"data":{"videoId":"v-j1","title":"Lesson","titleLocalized":{"ar":"درس"},"duration":61,"dateCreated":"2026-10-01T00:00:00.000Z",
+        "views":100,"likes":7,"comments":3,"watchTime":300,"avgViewDuration":30,"rangeViews":10,"rangeLikes":2,"rangeComments":1,
+        "recentMetrics":[{"date":"2026-11-01","views":6,"likes":1,"comments":1,"watchTime":180},{"date":"2026-11-02","views":4,"likes":1,"comments":0,"watchTime":120}],
+        "traffic":{"totalViews":10,"sources":{"external":6,"home":4},"surfaces":{"web":10},"devices":{"mobile":10},"countries":{"EG":10},"languages":{"ar":10}},
+        "retention":{"starts":10,"points":[{"bucket":0,"share":1},{"bucket":1,"share":0.8}]},"totalsUpdatedAt":"2026-11-02T12:00:00.000Z"}}
+        """;
+
+    private static string Shared(string id = "j1", string analytics = "true", bool canAnswer = true, string state = "accepted", string kind = "video", bool shown = true) =>
+        Row(id, state, shown ? "Lesson" : null, canAnswer).Replace("\"canAnswer\"", (analytics.Length == 0 ? "" : "\"analytics\":" + analytics + ",") + "\"canAnswer\"").Replace("\"kind\":\"video\"", "\"kind\":\"" + kind + "\"");
+
+    [Fact]
+    public async Task Analytics_open_only_for_a_joined_video_that_shares_them_with_someone_who_may_see_them()
+    {
+        var vm = await InvitationsAsync(Shared("yes"), Shared("off", "false"), Shared("older", ""), Shared("editor", canAnswer: false), Shared("waits", state: "waiting"), Shared("recording", kind: "stream"), Shared("hidden", shown: false));
+        Assert.Equal(new[] { "yes" }, vm.Rows.Where(r => r.OpensAnalytics).Select(r => r.Id));
+    }
+
+    private async Task<(AnalyticsViewModel Analytics, StudioPages Pages, Collaboration Row)> SharedAsync(StudioShellViewModel shell)
+    {
+        _server.On("GET " + Invited, 200, Page(0, null, Shared()));
+        var analytics = new AnalyticsViewModel(shell, new StudioApiClient(_transport), analyticsApi: new StudioAnalyticsClient(_http), zone: TimeZoneInfo.Utc) { AutoRetryDelay = TimeSpan.Zero };
+        var pages = new StudioPages(shell, analytics, StudioPages.Videos);
+        return (analytics, pages, (await _api.CollaborationsAsync("c1", joined: true)).Items[0]);
+    }
+
+    [Fact]
+    public async Task Shared_analytics_show_the_video_and_go_back_to_the_joined_videos()
+    {
+        _server.On("GET " + Numbers, 200, SharedNumbers);
+        var (vm, pages, row) = await SharedAsync(await ShellAsync());
+        var closed = 0;
+        vm.SharedVideoClosed += (_, _) => closed++;
+        await vm.OpenSharedVideoAsync(row, "Lesson");
+        pages.Select(StudioPages.Analytics);
+        Assert.True(vm.IsViewingVideo);
+        Assert.False(vm.VideoFailed);
+        Assert.Equal((10L, 100L, 2L, 1L), (vm.VideoAnalytics!.PeriodViews, vm.VideoAnalytics.Views, vm.VideoAnalytics.PeriodLikes, vm.VideoAnalytics.PeriodComments));
+        Assert.Equal(new[] { 6L, 4L }, vm.VideoAnalytics.Daily.Select(d => d.Views));
+        Assert.Equal(2, vm.VideoRetention!.Points!.Count);
+        Assert.Equal(61, vm.SelectedVideoDurationSeconds);
+        Assert.Empty(vm.VideoAnalytics.Traffic.ExternalHosts);
+        var asked = Assert.Single(_server.Calls("GET " + Numbers)).Query;
+        Assert.Contains("dateFrom=", asked);
+        Assert.Contains("dateTo=", asked);
+        // Nothing of the video's own analytics is asked for: this channel may not see them
+        Assert.DoesNotContain(_server.Requests, r => r.Path.Contains("/analytics/videos/"));
+
+        vm.RangePreset = AnalyticsRangePreset.Days7;
+        await ScreensSetup.Until(() => _server.Calls("GET " + Numbers).Count() == 2 && !vm.IsVideoLoading);
+        vm.CloseVideo();
+        Assert.Equal(1, closed);
+        Assert.False(vm.IsViewingVideo);
+
+        // Another page: Analytics is the channel's own again, and nothing sends the person back
+        await vm.OpenSharedVideoAsync(row, "Lesson");
+        pages.Select(StudioPages.Comments);
+        Assert.False(vm.IsViewingVideo);
+        Assert.Equal(1, closed);
+    }
+
+    [Theory]
+    [InlineData(403, "forbidden")]
+    [InlineData(404, "not_found")]
+    [InlineData(500, "internal_error")]
+    public async Task Shared_analytics_that_do_not_load_say_so_and_can_be_asked_again(int status, string code)
+    {
+        _server.On("GET " + Numbers, status, $$"""{"success":false,"code":"{{code}}","error":"No"}""");
+        var (vm, _, row) = await SharedAsync(await ShellAsync());
+        await vm.OpenSharedVideoAsync(row, "Lesson");
+        Assert.True(vm.VideoFailed);
+        Assert.Null(vm.VideoAnalytics);
+        _server.On("GET " + Numbers, 200, SharedNumbers);
+        await vm.LoadSelectedVideoAsync();
+        Assert.False(vm.VideoFailed);
+        Assert.Equal(10, vm.VideoAnalytics!.PeriodViews);
     }
 
     [Fact]
