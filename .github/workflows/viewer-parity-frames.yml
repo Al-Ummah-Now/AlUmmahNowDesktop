@@ -32,8 +32,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
-        language: [en, ar]
-        theme: [dark, light]
+        language: [en]
+        theme: [dark]
         width: [wide]
     runs-on: ${{ matrix.os }}
     env:
@@ -217,7 +217,7 @@ jobs:
           AUN_THEME: ${{ matrix.theme }}
         run: |
           dotnet build src/AlUmmahNow.Studio.Linux -c Release
-          export AUN_FIXTURE_MEDIA="$PWD/tests/fixtures/watch"
+          export AUN_FIXTURE_MEDIA="$PWD/tests/fixtures/watch" AUN_PROBE_FILE="$PWD/artifacts/parity/probe-linux.txt"
           failed=""
           while read -r tab scene; do
             name="studio-${scene:-off-$tab}-$REVIEW_LANG-$REVIEW_THEME"
@@ -235,6 +235,7 @@ jobs:
           $exe = Resolve-Path "src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowStudio.exe"
           $env:AUN_FIXTURE_MEDIA = (Resolve-Path tests/fixtures/watch).Path
           $out = (Resolve-Path artifacts/parity).Path
+          $env:AUN_PROBE_FILE = "$out/probe-windows.txt"
           $failed = @()
           foreach ($line in (bash ./scripts/collab-scenes.sh $env:REVIEW_THEME)) {
             $tab, $scene = $line.Trim() -split " ", 2

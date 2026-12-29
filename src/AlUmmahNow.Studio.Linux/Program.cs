@@ -742,6 +742,7 @@ app.OnActivate += (_, _) =>
     };
 
     _ = shell.InitializeAsync();
+    _ = AlUmmahNow.Studio.Demo.UiThreadProbe.RunAsync(shell, uploadsVm, accounts);
     // CI screenshots: stage a folder on the Upload page.
     if (DemoHooks.StageDir is { Length: > 0 } stageDir) uploadsVm.AddFolder(stageDir, recursive: false);
 

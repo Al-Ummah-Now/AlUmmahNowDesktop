@@ -906,6 +906,7 @@ public sealed partial class App : Application
         _refresh.Start();
 
         Ui.Observe(shell.InitializeAsync(), "initialize Studio");
+        _ = AlUmmahNow.Studio.Demo.UiThreadProbe.RunAsync(shell, _uploads!, accounts);
         widgetCenter.ShellStarted();
         // CI screenshots: stage a folder on the Upload page.
         if (DemoHooks.StageDir is { Length: > 0 } stageDir) uploadsVm.AddFolder(stageDir, recursive: false);
