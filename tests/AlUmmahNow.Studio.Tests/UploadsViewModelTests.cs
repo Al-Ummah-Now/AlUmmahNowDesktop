@@ -102,6 +102,34 @@ public sealed class UploadsViewModelTests : IDisposable
         return (shell, vm);
     }
 
+    /// <summary>The core tells of an account from a thread of its own; the page's queue is changed on the UI thread only.</summary>
+    [Fact]
+    public Task An_account_change_told_on_another_thread_opens_its_queue_on_the_ui_thread() => UiThread.RunAsync(async () =>
+    {
+        var ui = Environment.CurrentManagedThreadId;
+        var openedOn = new List<int>();
+        var api = new StudioApiClient(_t);
+        var shell = new StudioShellViewModel(_accounts, api);
+        await shell.InitializeAsync();
+        using var vm = new UploadsViewModel(shell, api, a =>
+        {
+            openedOn.Add(Environment.CurrentManagedThreadId);
+            _services.Add(new FakeUploads(a));
+            return _services[^1];
+        }, _dir);
+
+        await Task.Run(() =>
+        {
+            Assert.NotEqual(ui, Environment.CurrentManagedThreadId);
+            _accounts.Switch("u2");
+        });
+        Assert.Equal(new[] { "u1", "u2" }, _services.Select(s => s.AccountId));
+        await shell.SwitchAccountAsync("u1");
+
+        Assert.Equal(new[] { "u1", "u2", "u1" }, _services.Select(s => s.AccountId));
+        Assert.All(openedOn, thread => Assert.Equal(ui, thread));
+    });
+
     private string Video(string name)
     {
         var p = Path.Combine(_dir, name);
