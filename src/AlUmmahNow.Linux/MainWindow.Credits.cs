@@ -47,6 +47,17 @@ public sealed partial class MainWindow
 
     private Gtk.Widget StackedPicture(CreditedChannel channel, int size, int covered)
     {
+        var ring = Gtk.Overlay.New();
+        ring.SetHalign(Gtk.Align.Start);
+        ring.SetValign(Gtk.Align.Center);
+        ring.AddCssClass("credit-ring");
+        ring.SetChild(CreditPicture(channel, size, covered));
+        return ring;
+    }
+
+    /// <summary>The channel's picture, or its first letter: the same in the stack and in the list it opens.</summary>
+    private Gtk.Overlay CreditPicture(CreditedChannel channel, int size, int covered = 0)
+    {
         var picture = Gtk.Overlay.New();
         picture.SetHalign(Gtk.Align.Start);
         picture.SetValign(Gtk.Align.Center);
@@ -67,12 +78,7 @@ public sealed partial class MainWindow
             picture.AddOverlay(image);
             _ = LoadThumbnailAsync(image, channel.AvatarUrl);
         }
-        var ring = Gtk.Overlay.New();
-        ring.SetHalign(Gtk.Align.Start);
-        ring.SetValign(Gtk.Align.Center);
-        ring.AddCssClass("credit-ring");
-        ring.SetChild(picture);
-        return ring;
+        return picture;
     }
 
     /// <summary>
@@ -331,7 +337,7 @@ public sealed partial class MainWindow
         foreach (var label in new[] { name, count, error }) words.Append(label);
 
         var content = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
-        content.Append(ViewerAvatar(channel.Name, channel.Channel.AvatarUrl, 44));
+        content.Append(CreditPicture(channel.Channel, 44));
         content.Append(words);
         Gtk.Widget identity = content;
         if (channel.CanOpen)

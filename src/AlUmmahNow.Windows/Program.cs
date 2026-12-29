@@ -266,7 +266,8 @@ public sealed partial class App : Application
                     pipScene?.Sample(w);
                     furthest = Math.Max(furthest, w.Position);
                     sawCaption |= w.Caption.Length > 0;
-                    if ((waitsForLive && WaitingDuringPlayback()) || (isQueuePlayer && PlaybackHasAdvanced())) capture.Ready();
+                    if ((waitsForLive && WaitingDuringPlayback()) || (isQueuePlayer && PlaybackHasAdvanced())
+                        || (automation == "collab-live" && furthest > 2)) capture.Ready();
                 }
             };
             sample.Start();
