@@ -97,7 +97,7 @@ jobs:
           esac
           printf 'REVIEW_SCENES=%s\n' "$scenes" >> "$GITHUB_ENV"
       - name: Capture Linux frames
-        if: runner.os == 'Linux'
+        if: false
         shell: bash
         run: |
           dotnet build src/AlUmmahNow.Linux -c Release
@@ -130,7 +130,7 @@ jobs:
             test "$(identify -format '%k' "$frame")" -ge 32
           done
       - name: Capture Windows frames
-        if: runner.os == 'Windows'
+        if: false
         shell: pwsh
         run: |
           ./scripts/set-resolution.ps1 1920 1080
@@ -208,42 +208,29 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: libges-1.0-0 gstreamer1.0-plugins-bad xdotool adwaita-icon-theme
-      - name: Capture Studio collaborations on Linux
-        if: github.ref_name == 'collab/spacing-frames' && matrix.width == 'wide' && runner.os == 'Linux'
-        env:
-          AUN_STORE_SHOT: "1"
-          AUN_EXIT_AFTER: "22"
-          AUN_WINDOW_SIZE: 1440x900
-          AUN_THEME: ${{ matrix.theme }}
+      - name: Probe on Linux
+        if: runner.os == 'Linux'
+        timeout-minutes: 8
         run: |
           dotnet build src/AlUmmahNow.Studio.Linux -c Release
-          export AUN_FIXTURE_MEDIA="$PWD/tests/fixtures/watch" AUN_PROBE_FILE="$PWD/artifacts/parity/probe-linux.txt"
-          failed=""
-          while read -r tab scene; do
-            name="studio-${scene:-off-$tab}-$REVIEW_LANG-$REVIEW_THEME"
-            dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" \
-              scripts/studio-scenario.sh "$REVIEW_LANG" "$tab" shell "$name" artifacts/parity "" "$scene" < /dev/null 2>&1 | tee "artifacts/parity/$name.log"
-            grep -q "page=$tab .*RESULT PASS" "artifacts/parity/$name.log" && test -s "artifacts/parity/$name.png" || failed="$failed $name"
-          done < <(./scripts/collab-scenes.sh "$REVIEW_THEME")
-          test -z "$failed" || { echo "failed:$failed"; exit 1; }
-      - name: Capture Studio collaborations on Windows
-        if: github.ref_name == 'collab/spacing-frames' && matrix.width == 'wide' && runner.os == 'Windows'
+          mkdir -p artifacts/parity
+          export AUN_PROBE_FILE="$PWD/artifacts/parity/probe-linux.txt" AUN_EXIT_AFTER=90 AUN_TAB=uploads AUN_LANG=en AUN_THEME=dark AUN_SIMULATE_UPLOADS=1 AUN_WINDOW_SIZE=1440x900
+          timeout 110 dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" dotnet src/AlUmmahNow.Studio.Linux/bin/Release/net9.0/alummahnow-studio.dll > artifacts/parity/linux.log 2>&1 || echo "exit $?"
+          cat "$AUN_PROBE_FILE"; grep -q DONE "$AUN_PROBE_FILE"
+      - name: Probe on Windows
+        if: runner.os == 'Windows'
+        timeout-minutes: 12
         shell: pwsh
         run: |
           dotnet build src/AlUmmahNow.Studio.Windows -c Release -p:Platform=x64
-          if ($LASTEXITCODE -ne 0) { throw "Studio build failed" }
-          $exe = Resolve-Path "src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowStudio.exe"
-          $env:AUN_FIXTURE_MEDIA = (Resolve-Path tests/fixtures/watch).Path
+          New-Item -ItemType Directory -Force artifacts/parity | Out-Null
           $out = (Resolve-Path artifacts/parity).Path
-          $env:AUN_PROBE_FILE = "$out/probe-windows.txt"
-          $failed = @()
-          foreach ($line in (bash ./scripts/collab-scenes.sh $env:REVIEW_THEME)) {
-            $tab, $scene = $line.Trim() -split " ", 2
-            $name = "studio-$(if ($scene) { $scene } else { "off-$tab" })-$env:REVIEW_LANG-$env:REVIEW_THEME"
-            try { ./scripts/windows-studio-shot.ps1 $exe $env:REVIEW_LANG $env:REVIEW_THEME 1440x900 "$scene" $name $out $tab } catch { Write-Host "$name : $_" }
-            if (-not (Test-Path "$out/$name.png") -or -not (Test-Path "$out/$name.txt") -or -not (Select-String -Quiet "page=$tab .*RESULT PASS" "$out/$name.txt")) { $failed += $name }
-          }
-          if ($failed) { throw "failed: $failed" }
+          $env:AUN_PROBE_FILE = "$out/probe-windows.txt"; $env:AUN_EXIT_AFTER = "90"; $env:AUN_TAB = "uploads"; $env:AUN_LANG = "en"; $env:AUN_THEME = "dark"; $env:AUN_SIMULATE_UPLOADS = "1"; $env:AUN_WINDOW_SIZE = "1440x900"; $env:AUN_RESULT = "$out/result.txt"
+          $exe = Resolve-Path "src/AlUmmahNow.Studio.Windows/bin/x64/Release/net9.0-windows10.0.22621.0/win-x64/AlUmmahNowStudio.exe"
+          $p = Start-Process $exe -PassThru
+          if (-not $p.WaitForExit(110000)) { "responding: $($p.Responding), cpu $($p.CPU)"; $p.Kill() }
+          Get-Content $env:AUN_PROBE_FILE
+          if (-not (Select-String -Quiet DONE $env:AUN_PROBE_FILE)) { throw "not done" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

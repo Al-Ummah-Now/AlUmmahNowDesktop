@@ -28,9 +28,11 @@ public static class UiThreadProbe
             {
                 if (e.PropertyName == nameof(StudioShellViewModel.ActiveAccount)) lock (changes) changes.Add(Environment.CurrentManagedThreadId);
             };
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             int wrong = 0, empty = 0, late = 0;
             for (var i = 0; i < 25; i++)
             {
+                lines.Add($"  ui round {i} at {clock.ElapsedMilliseconds} ms");
                 // Two menu clicks one after the other, the second not waiting for the first
                 var away = shell.SwitchAccountAsync("demo-2");
                 var back = shell.SwitchAccountAsync("demo-1");
@@ -45,6 +47,7 @@ public static class UiThreadProbe
             changes.Clear();
             for (var i = 0; i < 25; i++)
             {
+                lines.Add($"  other round {i} at {clock.ElapsedMilliseconds} ms");
                 var from = await Task.Run(() =>
                 {
                     accounts.Switch("demo-2");
@@ -61,6 +64,7 @@ public static class UiThreadProbe
             }
 
             lines.Add($"25 times told on other threads: account wrong {wrong}, not there after 5 ms {late}, list empty {empty}, changes {changes.Count}, on other threads {changes.Count(t => t != ui)}");
+            lines.Add("DONE at " + clock.ElapsedMilliseconds + " ms");
         }
         catch (Exception ex)
         {
