@@ -151,10 +151,10 @@ public sealed class UploadsViewModelTests : IDisposable
         uploads.Stands("up1", UploadPhase.Uploading, 5);
         Assert.Equal("5% uploaded|", RowOf(vm));
         uploads.Stands("up1", UploadPhase.Waiting, 42, u => u.Waiting = UploadWaiting.Internet);
-        Assert.Equal("Waiting for internet. Your upload goes on by itself.|42% is saved.", RowOf(vm));
+        Assert.Equal("Waiting for internet. Your upload will continue on its own.|42% is saved.", RowOf(vm));
         uploads.Stands("up1", UploadPhase.Uploading, 42);
-        Assert.Equal("Going on from 42%|", RowOf(vm));
-        Assert.Equal("Going on from 42%|", RowOf(vm));
+        Assert.Equal("Continuing from 42%|", RowOf(vm));
+        Assert.Equal("Continuing from 42%|", RowOf(vm));
         uploads.Stands("up1", UploadPhase.Uploading, 43);
         Assert.Equal("43% uploaded|", RowOf(vm));
     }
