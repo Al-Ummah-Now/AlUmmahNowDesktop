@@ -72,6 +72,7 @@ public sealed class WindowsMediaPlayer : IMediaPlayer, INativePlayback
     public double Position => _position;
     public double Duration => _duration;
     internal double VideoAspect { get; private set; }
+    internal bool HasSurface => _surface is { IsLoaded: true };
 
     public string StartupTrace => _startupTrace == null ? "" : string.Join(Environment.NewLine, _startupTrace);
 
@@ -128,6 +129,9 @@ public sealed class WindowsMediaPlayer : IMediaPlayer, INativePlayback
         };
         surface.Unloaded += (_, _) =>
         {
+            // A dialog moves its content into its own tree, and the old place's Unloaded may come after the new one's
+            // Loaded: the surface is on screen then and keeps its player.
+            if (surface.IsLoaded) return;
             if (ReferenceEquals(_attaching, surface)) _attaching = null;
             if (!ReferenceEquals(_surface, surface)) return;
             DisconnectSurface();

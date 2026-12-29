@@ -256,11 +256,8 @@ public sealed partial class App : Application
             var opensList = DemoHooks.OpensChannelList(automation);
             sample.Tick += (_, _) =>
             {
-                if (opensList && shell.WatchCredit != null)
-                {
-                    opensList = false;
-                    shell.OpenCreditSheet();
-                }
+                // Again if the page was drawn anew and closed it
+                if (opensList && shell.WatchCredit != null && !shell.CreditSheetOpen) shell.OpenCreditSheet();
                 var now = Environment.TickCount64;
                 if (lastTick > 0 && shell.Watch?.IsStarting == true) startingGap = Math.Max(startingGap, now - lastTick - 200);
                 lastTick = now;

@@ -48,6 +48,7 @@ const string Css = """
     .credit-ring { border-radius: 999px; box-shadow: 0 0 0 2px @window_bg_color; }
     .caption-overlay .credit-ring { box-shadow: 0 0 0 2px #0f2b39; }
     .shorts-channel { color: #f7f1e8; font-size: 14px; }
+    .shorts-subscribe { font-size: 14px; }
     .caption-overlay { background-color: rgba(9,48,65,0.82); color: #f7f1e8; padding: 6px 14px; border-radius: 6px; font-size: 20px; }
     .caption-overlay.compact { padding: 2px 8px; font-size: 13px; }
     /* The small window: its own bar in the theme's surface, then the video to every edge. */
@@ -238,11 +239,8 @@ app.OnActivate += async (_, _) =>
         var opensList = DemoHooks.OpensChannelList(automation);
         GLib.Functions.TimeoutAdd(0, 200, () =>
         {
-            if (opensList && window.WatchCredit != null)
-            {
-                opensList = false;
-                window.OpenCreditSheet();
-            }
+            // Again if the page was drawn anew and closed it
+            if (opensList && window.WatchCredit != null && !window.CreditSheetOpen) window.OpenCreditSheet();
             if (window.Watch is { } w)
             {
                 if (w.Caption.Length > 0) sawCaption = true;

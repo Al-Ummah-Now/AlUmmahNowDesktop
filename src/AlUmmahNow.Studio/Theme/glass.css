@@ -292,10 +292,11 @@ progressbar.device-meter > trough > progress { background-image: linear-gradient
 progressbar.device-meter:dir(rtl) > trough > progress { background-image: linear-gradient(to left, #55d89b, #ffc252); }
 
 /* Collaborations: a page's own tabs, underlined in gold over a line, and the red count of what waits. */
-.page-tabs { border-bottom: 1px solid alpha(@fanous_primary_edge, 0.28); }
-button.page-tab, button.page-tab:checked { min-height: 38px; padding: 0 14px; border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; box-shadow: none; color: @fanous_text_secondary; font-weight: 600; }
-button.page-tab:hover { color: @window_fg_color; border-bottom-color: alpha(@fanous_primary_edge, 0.40); }
-button.page-tab:checked { color: @fanous_link; border-bottom-color: @ACCENT@; font-weight: 700; }
+/* Lines drawn as inner shadows: a border on the bottom side alone came out as a single dot in GTK */
+.page-tabs { box-shadow: inset 0 -1px alpha(@fanous_primary_edge, 0.28); }
+button.page-tab, button.page-tab:checked { min-height: 38px; padding: 0 14px; border: none; border-radius: 0; background: none; box-shadow: none; color: @fanous_text_secondary; font-weight: 600; }
+button.page-tab:hover { color: @window_fg_color; box-shadow: inset 0 -3px alpha(@fanous_primary_edge, 0.40); }
+button.page-tab:checked { color: @fanous_link; box-shadow: inset 0 -3px @ACCENT@; font-weight: 700; }
 .count-badge { min-width: 12px; padding: 0 6px; border-radius: 999px; font-size: 0.8em; font-weight: 700; line-height: 1.6; background-color: #b42318; color: white; }
 .collab-title { font-size: 1.1em; font-weight: 700; }
 .collab-picture { border-radius: 10px; background-color: #09151e; }

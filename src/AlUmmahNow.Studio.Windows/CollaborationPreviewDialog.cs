@@ -26,6 +26,8 @@ internal sealed class CollaborationPreviewDialog
     private readonly WindowsMediaPlayer _player;
     private readonly ContentDialog _dialog;
     private readonly MediaPlayerElement _picture;
+    // Over the picture until there is one. The picture itself is always drawn: a video surface that began unseen can stay black.
+    private readonly Border _cover = new() { Background = LanternGlass.Brush(Microsoft.UI.Colors.Black, HighContrastRole.Window) };
     private readonly TextBlock _caption = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = 16 };
     private readonly Border _said;
     private readonly TextBlock _state = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
@@ -48,6 +50,7 @@ internal sealed class CollaborationPreviewDialog
         var stage = new Grid { Height = StageHeight, Background = LanternGlass.Brush(Microsoft.UI.Colors.Black, HighContrastRole.Window), CornerRadius = new CornerRadius(10) };
         _picture = _player.CreateSurface(() => { });
         stage.Children.Add(_picture);
+        stage.Children.Add(_cover);
         _said = CollaborationsView.Over(_caption, 6, new Thickness(10, 4, 10, 5));
         _said.Margin = new Thickness(24, 0, 24, 14);
         _said.HorizontalAlignment = HorizontalAlignment.Center;
@@ -117,7 +120,7 @@ internal sealed class CollaborationPreviewDialog
     }
 
     /// <summary>The video plays (CI frames).</summary>
-    public bool IsReady => _vm.Phase == PreviewPhase.Ready && _player.Position > 0;
+    public bool IsReady => _vm.Phase == PreviewPhase.Ready && _player.HasSurface && _player.Position >= 2;
 
     /// <summary>It says that the video is not ready to watch (CI frames).</summary>
     public bool IsWaiting => _vm.Phase == PreviewPhase.NotReady;
@@ -151,7 +154,7 @@ internal sealed class CollaborationPreviewDialog
     {
         _syncing = true;
         var ready = _vm.Phase == PreviewPhase.Ready;
-        _picture.Opacity = ready ? 1 : 0;
+        _cover.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
         _controls.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
         Ui.Status(_state, _vm.Phase switch
         {

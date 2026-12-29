@@ -291,7 +291,7 @@ public sealed partial class Shell
     private FrameworkElement CreditedRow(CreditedChannelRow channel, Action close, ref Action? unbind)
     {
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var name = new TextBlock { Text = channel.Name, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var name = new TextBlock { Text = channel.Name, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.WrapWholeWords, MaxLines = 2, TextTrimming = TextTrimming.WordEllipsis };
         ToolTipService.SetToolTip(name, channel.Name);
         var count = new TextBlock { FontSize = 13 }.Dim(0.75);
         var error = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = ViewerTheme.Brush("ErrorText", IsDark, HighContrastRole.Text) };

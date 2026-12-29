@@ -39,7 +39,7 @@ public sealed class DemoNotifications(string language, string scene, string? fea
     private NotificationEntry[] CollaborationNotices => [
         Collaboration("1", "collaborationInvited", 1, "Reflections on Surah Al-Kahf, part 1", "تأملات في سورة الكهف، الجزء الأول", "/studio/collaborations/demo-invitation"),
         Collaboration("2", "collaborationAccepted", 2, "Preparing for Ramadan", "الاستعداد لرمضان", "/studio/video/demo/edit"),
-        Collaboration("4", "collaborationExpired", 0, "The meaning of Al-Fatiha", "معاني سورة الفاتحة", "/studio/video/demo/edit"),
+        Collaboration("4", "collaborationDeclined", 0, "The meaning of Al-Fatiha", "معاني سورة الفاتحة", "/studio/video/demo/edit"),
         Collaboration("3", "collaborationCancelledByTeam", 3, "Seerah: the Hijrah to Madinah", "السيرة: الهجرة إلى المدينة", "/studio/collaborations"),
     ];
 

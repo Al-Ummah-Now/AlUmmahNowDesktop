@@ -182,18 +182,26 @@ public sealed partial class MainWindow
         return row;
     }
 
-    /// <summary>The same over a Short: one line, on the video.</summary>
+    /// <summary>
+    /// The same over a Short, on the video: the names have a line of their own, with Subscribe under it. Beside each other
+    /// they are wider than the video and cover the buttons at its side.
+    /// </summary>
     private Gtk.Widget BuildShortCredit(ChannelCredit credit)
     {
         var model = WatchCredit = CreditedChannels(credit);
         var open = _openCreditSheet = () => ShowCreditedChannels(model);
-        var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
+        var lines = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         var link = CreditLink(PictureStack(credit, 30), CreditNames(credit, "shorts-channel").Line, model.Text.Line, open);
-        link.SetHexpand(true);
-        row.Append(link);
-        if (model.HasSubscribe) row.Append(CreditSubscribe(model, open));
+        lines.Append(link);
+        if (model.HasSubscribe)
+        {
+            var subscribe = CreditSubscribe(model, open);
+            subscribe.SetHalign(Gtk.Align.Start);
+            subscribe.AddCssClass("shorts-subscribe");
+            lines.Append(subscribe);
+        }
         LoadCredit(model);
-        return row;
+        return lines;
     }
 
     private void LoadCredit(CreditedChannelsViewModel model)
@@ -296,6 +304,9 @@ public sealed partial class MainWindow
     {
         var name = Gtk.Label.New(channel.Name);
         name.SetXalign(0);
+        name.SetWrap(true);
+        name.SetWrapMode(Pango.WrapMode.WordChar);
+        name.SetLines(2);
         name.SetEllipsize(Pango.EllipsizeMode.End);
         name.SetTooltipText(channel.Name);
         name.AddCssClass("heading");
