@@ -392,6 +392,7 @@
   "common.close": "إغلاق",
   "common.off": "متوقف",
   "common.on": "مفعّل",
+  "common.tooOften": "تكرّر هذا الإجراء كثيرًا. يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى.",
   "studio.tab.upload": "رفع",
   "studio.upload.addFiles": "إضافة مرئيات…",
   "studio.upload.addFolder": "إضافة مجلد…",

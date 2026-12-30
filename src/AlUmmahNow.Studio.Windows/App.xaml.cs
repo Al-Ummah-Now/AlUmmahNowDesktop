@@ -217,7 +217,7 @@ public sealed partial class App : Application
             liveApi = demoServices;
             dashboardApi = new DemoStudioDashboard(localizer.Language, empty: scene == "dashboard-welcome", now: DemoClock.Now, thumbnailFolder: DemoHooks.Thumbs);
             renditionsApi = demoServices;
-            commentsApi = new AlUmmahNow.Studio.Demo.DemoStudioComments(localizer.Language);
+            commentsApi = new AlUmmahNow.Studio.Demo.DemoStudioComments(localizer.Language) { TooOften = scene == "comments-too-often" };
             demoPlaylists = new DemoStudioPlaylists(canned.ThumbnailFor);
             playlistsApi = demoPlaylists;
             channelsApi = new DemoStudioChannels();
@@ -787,6 +787,7 @@ public sealed partial class App : Application
                 "comments-changed" => commentsVm.NoticeKey == "studio.comments.textChanged",
                 "comments-removed" => commentsVm.Tab == StudioCommentTab.Removed,
                 "comments-reply" => commentsVm.ReplyingTo != null && commentsVm.ReplyText.Length > 0,
+                "comments-too-often" => commentsVm.ReplyProblem == SendPause.TextKey && commentsVm.ReplyText.Length > 0,
                 "comments-bulk" => commentsVm.Selected.Count == 2,
                 "comments-filtered" => commentsVm.Target != null,
                 "comments-blocks" => commentsVm.Blocks?.Count > 0,

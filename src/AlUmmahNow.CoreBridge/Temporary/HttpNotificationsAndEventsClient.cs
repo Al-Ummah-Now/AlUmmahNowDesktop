@@ -347,6 +347,16 @@ namespace AlUmmahNow.CoreBridge.Temporary
             return Uri.EscapeDataString(value);
         }
 
+        /// <summary>Seconds, or a date: from the answer's own Date, so a computer's clock that is wrong does not matter.</summary>
+        internal static TimeSpan? RetryAfter(HttpResponseMessage response, Func<DateTimeOffset> now)
+        {
+            if ((int)response.StatusCode != 429 && response.StatusCode != HttpStatusCode.ServiceUnavailable) return null;
+            var said = response.Headers.RetryAfter;
+            if (said?.Date is not { } at) return said?.Delta;
+            var wait = at - (response.Headers.Date ?? now());
+            return wait < TimeSpan.Zero ? TimeSpan.Zero : wait;
+        }
+
         internal static async Task<JsonDocument> SendJsonAsync(
             HttpClient http,
             Uri baseUri,
@@ -386,7 +396,9 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 if (!resp.IsSuccessStatusCode)
                 {
                     throw new CatalogException("HTTP " + (int)resp.StatusCode + " for " + path,
-                        isNotFound: resp.StatusCode == HttpStatusCode.NotFound);
+                        retryAfter: RetryAfter(resp, () => DateTimeOffset.UtcNow),
+                        isNotFound: resp.StatusCode == HttpStatusCode.NotFound,
+                        isTooOften: (int)resp.StatusCode == 429);
                 }
 
                 var raw = await ReadTextAsync(resp.Content).ConfigureAwait(false);

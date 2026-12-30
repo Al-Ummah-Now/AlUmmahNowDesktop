@@ -117,7 +117,7 @@ public sealed partial class MainWindow
             open.SetPopover(popover);
             popover.SetPosition(Gtk.PositionType.Top);
             popover.OnShow += (_, _) => _ = LoadComments();
-            if (AlUmmahNow.App.Demo.DemoHooks.Automation is "act-as-comment" or "collab-short-comments") open.OnMap += (_, _) => open.Popup();
+            if (AlUmmahNow.App.Demo.DemoHooks.Automation is "act-as-comment" or "comment-too-often" or "collab-short-comments") open.OnMap += (_, _) => open.Popup();
             panel.Append(ShortAction(open, Gtk.Label.New(FormatShortCount(video.CommentsCount))));
 
             async Task LoadComments()

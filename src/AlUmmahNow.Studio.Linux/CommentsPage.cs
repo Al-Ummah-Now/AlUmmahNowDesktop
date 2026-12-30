@@ -21,6 +21,7 @@ public sealed class CommentsPage
         nameof(CommentsViewModel.IsLoading), nameof(CommentsViewModel.LoadFailed), nameof(CommentsViewModel.IsBusy),
         nameof(CommentsViewModel.NextCursor), nameof(CommentsViewModel.IsLoadingMore), nameof(CommentsViewModel.Tab),
         nameof(CommentsViewModel.ActiveChannel), nameof(CommentsViewModel.IsSendingReply),
+        nameof(CommentsViewModel.ReplyProblem),
     };
 
     private readonly Localizer _l;
@@ -190,6 +191,7 @@ public sealed class CommentsPage
             return;
         }
         Render(list: e.PropertyName == null || ListProperties.Contains(e.PropertyName));
+        if (e.PropertyName == nameof(CommentsViewModel.ReplyProblem) && _vm.ReplyProblem is { } problem) AlUmmahNow.Updates.Views.Announcer.Say(_window, _l[problem]);
     }
 
     private void Render(bool list)
@@ -388,6 +390,12 @@ public sealed class CommentsPage
         var frame = Gtk.Frame.New(null);
         frame.SetChild(view);
         form.Append(Ui.LabelledAbove(_l.Format("studio.comments.reply.label", _vm.ActiveChannel?.Name ?? ""), frame));
+        if (_vm.ReplyProblem is { } problem)
+        {
+            var why = Ui.Label(_l[problem]);
+            why.AddCssClass("error");
+            form.Append(why);
+        }
         var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
         _sendReply = Ui.Button(_l["studio.comments.reply.send"], () => _ = _vm.SendReplyAsync(), "suggested-action");
         _sendReply.SetSensitive(_vm.CanSendReply);
@@ -550,7 +558,7 @@ public sealed class CommentsPage
         return done.Task;
     }
 
-    /// <summary>CI scenes: comments-held, comments-changed, comments-removed, comments-reply, comments-bulk, comments-filtered, comments-blocks, comments-menu-own, comments-menu-other.</summary>
+    /// <summary>CI scenes: comments-held, comments-changed, comments-removed, comments-reply, comments-too-often, comments-bulk, comments-filtered, comments-blocks, comments-menu-own, comments-menu-other.</summary>
     public async Task RunSceneAsync(string scene)
     {
         switch (scene.StartsWith("comments-", StringComparison.Ordinal) ? scene["comments-".Length..] : scene)
@@ -570,10 +578,12 @@ public sealed class CommentsPage
                 await _vm.LoadAsync();
                 break;
             case "reply":
+            case "too-often":
                 if (_vm.Items.FirstOrDefault(c => _vm.CanReply(c) && !c.HasChannelReply) is { } r)
                 {
                     _vm.StartReply(r);
                     _vm.ReplyText = _l.Language == "ar" ? "يصدر يوم الجمعة إن شاء الله." : "It comes out on Friday, in sha Allah.";
+                    if (scene.EndsWith("too-often", StringComparison.Ordinal)) await _vm.SendReplyAsync();
                     Render(list: true);
                 }
                 break;

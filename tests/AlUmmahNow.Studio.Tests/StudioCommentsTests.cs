@@ -1,4 +1,6 @@
 using System.Text.Json;
+using AlUmmahNow.App.I18n;
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Comments;
 using AlUmmahNow.Studio.Demo;
@@ -212,12 +214,12 @@ public sealed class StudioCommentsTests : IDisposable
         Assert.Single(s.Recent);
     }
 
-    private async Task<(StudioShellViewModel Shell, CommentsViewModel Vm, DemoStudioComments Demo)> CreateAsync(Func<string, object[], Task<bool>>? confirm = null)
+    private async Task<(StudioShellViewModel Shell, CommentsViewModel Vm, DemoStudioComments Demo)> CreateAsync(Func<string, object[], Task<bool>>? confirm = null, SendPause? pause = null)
     {
         var api = new StudioApiClient(_transport);
         var shell = new StudioShellViewModel(_accounts, api);
         var demo = new DemoStudioComments("en", () => new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
-        var vm = new CommentsViewModel(shell, demo, (_, _) => Task.CompletedTask) { Confirm = confirm ?? ((_, _) => Task.FromResult(true)), Language = () => "en" };
+        var vm = new CommentsViewModel(shell, demo, (_, _) => Task.CompletedTask, pause) { Confirm = confirm ?? ((_, _) => Task.FromResult(true)), Language = () => "en" };
         await shell.InitializeAsync();
         await vm.LoadAsync();
         return (shell, vm, demo);
@@ -406,6 +408,41 @@ public sealed class StudioCommentsTests : IDisposable
         Assert.Equal("studio.comments.reply.sent", vm.NoticeKey);
         Assert.True(vm.Items.Single(x => x.Id == "cm-4").HasChannelReply);
         Assert.Equal(1, demo.Replies);
+    }
+
+    [Fact]
+    public async Task AReplySentTooOftenKeepsItsTextAndSaysToWait()
+    {
+        var time = TimeSpan.Zero;
+        var (_, vm, demo) = await CreateAsync(pause: new SendPause(() => time));
+        demo.TooOften = true;
+        vm.StartReply(vm.Items.Single(x => x.Id == "cm-4"));
+        vm.ReplyText = "It comes out on Friday";
+        await vm.SendReplyAsync();
+        Assert.Equal("You are doing that too often. Please wait a minute and try again.", new Localizer("en")[vm.ReplyProblem!]);
+        Assert.Equal("تكرّر هذا الإجراء كثيرًا. يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى.", new Localizer("ar")[vm.ReplyProblem!]);
+        Assert.Equal(("cm-4", "It comes out on Friday"), (vm.ReplyingTo, vm.ReplyText));
+        Assert.True(vm.CanSendReply);
+
+        // Before the minute is over nothing is asked
+        demo.TooOften = false;
+        time = TimeSpan.FromSeconds(59);
+        await vm.SendReplyAsync();
+        Assert.Equal((SendPause.TextKey, 0), (vm.ReplyProblem, demo.Replies));
+        time = TimeSpan.FromSeconds(60);
+        await vm.SendReplyAsync();
+        Assert.Equal(("studio.comments.reply.sent", 1), (vm.NoticeKey, demo.Replies));
+        Assert.Null(vm.ReplyingTo);
+        Assert.Null(vm.ReplyProblem);
+
+        // Another comment's form starts without it
+        demo.TooOften = true;
+        vm.StartReply(vm.Items.Single(x => x.Id == "cm-4"));
+        vm.ReplyText = "Again";
+        await vm.SendReplyAsync();
+        Assert.NotNull(vm.ReplyProblem);
+        vm.StartReply(vm.Items.Single(x => x.Id == "cm-2"));
+        Assert.Null(vm.ReplyProblem);
     }
 
     [Fact]

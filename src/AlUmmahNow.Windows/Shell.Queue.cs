@@ -103,7 +103,7 @@ public sealed partial class Shell
             var open = new Button { Content = new FontIcon { Glyph = "\uE90A" }, Flyout = comments };
             AutomationName(open, _localizer["viewer.card.comments"]);
             comments.Opening += (_, _) => CrashLog.Observe(LoadComments(), "load Shorts comments");
-            if (AlUmmahNow.App.Demo.DemoHooks.Automation is "act-as-comment" or "collab-short-comments") open.Loaded += (_, _) => comments.ShowAt(open);
+            if (AlUmmahNow.App.Demo.DemoHooks.Automation is "act-as-comment" or "comment-too-often" or "collab-short-comments") open.Loaded += (_, _) => comments.ShowAt(open);
             panel.Children.Add(ShortAction(open, new TextBlock { Text = FormatShortCount(video.CommentsCount) }));
             async Task LoadComments()
             {

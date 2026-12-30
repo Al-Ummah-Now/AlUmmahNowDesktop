@@ -17,10 +17,11 @@ namespace AlUmmahNow.CoreBridge
 
     public sealed class CatalogException : System.Exception
     {
-        public CatalogException(string message, System.Exception? inner = null, System.TimeSpan? retryAfter = null, bool isNotFound = false) : base(message, inner)
+        public CatalogException(string message, System.Exception? inner = null, System.TimeSpan? retryAfter = null, bool isNotFound = false, bool isTooOften = false) : base(message, inner)
         {
             RetryAfter = retryAfter;
             IsNotFound = isNotFound;
+            IsTooOften = isTooOften;
         }
 
         /// <summary>When the server says to ask again (<c>Retry-After</c> on a 429 or 503).</summary>
@@ -28,5 +29,8 @@ namespace AlUmmahNow.CoreBridge
 
         /// <summary>The server answered that there is no such thing, rather than failing to answer.</summary>
         public bool IsNotFound { get; }
+
+        /// <summary>The server answered that this was asked too often (429).</summary>
+        public bool IsTooOften { get; }
     }
 }

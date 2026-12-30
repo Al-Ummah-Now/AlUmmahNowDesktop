@@ -1,6 +1,7 @@
 using AlUmmahNow.App.Demo;
 using AlUmmahNow.App.Identity;
 using AlUmmahNow.App.Navigation;
+using AlUmmahNow.App.Services;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
 using AlUmmahNow.Contrast;
@@ -165,6 +166,9 @@ public sealed partial class Shell
         return picture;
     }
 
+    /// <summary>Why the last comment was not posted (CI scenes).</summary>
+    internal string? CommentProblem { get; private set; }
+
     /// <summary>
     /// The comment box under a video's comments: the acting avatar (named "Acting as …" for screen
     /// readers), the text and Comment. Signed out, a Sign in button instead. No identity picker here.
@@ -198,7 +202,13 @@ public sealed partial class Shell
         row.Children.Add(post);
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         text.TextChanged += (_, _) => post.IsEnabled = text.Text.Trim().Length > 0;
+        var sender = new CommentSender(actions);
         post.Click += (_, _) => CrashLog.Observe(PostAsync(), "post viewer comment");
+        if (AlUmmahNow.App.Demo.DemoHooks.Automation == "comment-too-often")
+        {
+            text.Text = _localizer.Language == "ar" ? "جزاكم الله خيرًا على هذه التلاوة." : "Thank you for sharing this recitation.";
+            CrashLog.Observe(PostAsync(), "post viewer comment");
+        }
         var box = new StackPanel { Spacing = 4 };
         box.Children.Add(row);
         box.Children.Add(status);
@@ -210,17 +220,18 @@ public sealed partial class Shell
             status.Visibility = Visibility.Collapsed;
             try
             {
-                await actions.PostCommentAsync(videoId, text.Text, CancellationToken.None);
-                text.Text = "";
-                await reload();
-            }
-            catch (AuthRequiredException) { await _auth.SignInAsync(); }
-            catch (CatalogException)
-            {
-                status.Text = _localizer["viewer.comment.failed"];
+                var problem = CommentProblem = await sender.SendAsync(videoId, text.Text);
+                if (problem == null)
+                {
+                    text.Text = "";
+                    await reload();
+                    return;
+                }
+                status.Text = _localizer[problem];
                 status.Visibility = Visibility.Visible;
                 post.IsEnabled = text.Text.Trim().Length > 0;
             }
+            catch (AuthRequiredException) { await _auth.SignInAsync(); }
         }
     }
 }

@@ -24,6 +24,7 @@ internal sealed class CommentsPage
         nameof(CommentsViewModel.IsLoading), nameof(CommentsViewModel.LoadFailed), nameof(CommentsViewModel.IsBusy),
         nameof(CommentsViewModel.NextCursor), nameof(CommentsViewModel.IsLoadingMore), nameof(CommentsViewModel.Tab),
         nameof(CommentsViewModel.ActiveChannel), nameof(CommentsViewModel.IsSendingReply),
+        nameof(CommentsViewModel.ReplyProblem),
     };
 
     private readonly Localizer _l;
@@ -355,6 +356,12 @@ internal sealed class CommentsPage
         AutomationProperties.SetAutomationId(box, "CommentReplyText");
         box.TextChanged += (_, _) => _vm.ReplyText = box.Text;
         form.Children.Add(box);
+        if (_vm.ReplyProblem is { } problem)
+        {
+            var why = Ui.Bar(InfoBarSeverity.Error);
+            form.Children.Add(why);
+            Ui.Show(why, _l[problem]);
+        }
         var row = Ui.Row();
         _sendReply = Ui.Button(_l["studio.comments.reply.send"], () => _vm.SendReplyAsync(), accent: true, id: "CommentReplySend");
         _sendReply.IsEnabled = _vm.CanSendReply;
@@ -467,7 +474,7 @@ internal sealed class CommentsPage
         await _vm.ReportAsync(c, StudioComments.ReportReasons[reasons.SelectedIndex], custom.Text, details.Text);
     }
 
-    /// <summary>CI scenes: comments-held, comments-changed, comments-removed, comments-reply, comments-bulk, comments-filtered, comments-blocks, comments-menu-own, comments-menu-other.</summary>
+    /// <summary>CI scenes: comments-held, comments-changed, comments-removed, comments-reply, comments-too-often, comments-bulk, comments-filtered, comments-blocks, comments-menu-own, comments-menu-other.</summary>
     public async Task RunSceneAsync(string scene)
     {
         switch (scene.StartsWith("comments-", StringComparison.Ordinal) ? scene["comments-".Length..] : scene)
@@ -487,10 +494,12 @@ internal sealed class CommentsPage
                 await _vm.LoadAsync();
                 break;
             case "reply":
+            case "too-often":
                 if (_vm.Items.FirstOrDefault(c => _vm.CanReply(c) && !c.HasChannelReply) is { } r)
                 {
                     _vm.StartReply(r);
                     _vm.ReplyText = _l.Language == "ar" ? "يصدر يوم الجمعة إن شاء الله." : "It comes out on Friday, in sha Allah.";
+                    if (scene.EndsWith("too-often", StringComparison.Ordinal)) await _vm.SendReplyAsync();
                     Render(list: true);
                 }
                 break;

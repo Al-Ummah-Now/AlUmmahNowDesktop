@@ -28,12 +28,14 @@ public class ViewerActAsTests : IDisposable
     {
         public readonly List<(HttpMethod Method, string Path, string? Channel, string? Body)> Sent = new();
         public Func<string, string> Answer = _ => "{}";
+        public Func<HttpResponseMessage>? Refusal;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
             var channel = r.Headers.TryGetValues("channelId", out var values) ? values.Single() : null;
             var body = r.Content == null ? null : await r.Content.ReadAsStringAsync(ct);
             Sent.Add((r.Method, r.RequestUri!.PathAndQuery, channel, body));
+            if (Refusal != null) return Refusal();
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Answer(r.RequestUri.AbsolutePath)) };
         }
     }
@@ -283,6 +285,60 @@ public class ViewerActAsTests : IDisposable
         var client = new HttpViewerSearchClient(new HttpCatalogClient(http, api), api, http, session);
         await Assert.ThrowsAsync<ArgumentException>(() => client.PostCommentAsync("v1", "   ", default));
         Assert.Empty(handler.Sent);
+    }
+
+    [Theory]
+    [InlineData("en", "You are doing that too often. Please wait a minute and try again.", "Your comment was not posted. Try again.")]
+    [InlineData("ar", "تكرّر هذا الإجراء كثيرًا. يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى.", "لم يُنشر تعليقك. حاول مرة أخرى.")]
+    public async Task A_comment_sent_too_often_says_to_wait_and_goes_out_when_sent_again(string language, string tooOften, string failed)
+    {
+        var api = new Uri("https://api.test");
+        var handler = new Handler
+        {
+            Refusal = () =>
+            {
+                var refused = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("""{"success":false,"code":"rate_limited","retryAfter":20}""") };
+                refused.Headers.TryAddWithoutValidation("Retry-After", "20");
+                return refused;
+            },
+        };
+        using var http = new HttpClient(handler);
+        var session = new FakeAuth();
+        await session.SignInAsync();
+        var client = new HttpViewerSearchClient(new HttpCatalogClient(http, api), api, http, session);
+        var time = TimeSpan.Zero;
+        var sender = new CommentSender(client, new SendPause(() => time));
+        var l = new Localizer(language);
+
+        Assert.Equal(tooOften, l[(await sender.SendAsync("v1", "Salam"))!]);
+        // Before the time the server named: the same words, and nothing is asked
+        time = TimeSpan.FromSeconds(19);
+        Assert.Equal(tooOften, l[(await sender.SendAsync("v1", "Salam"))!]);
+        Assert.Single(handler.Sent);
+
+        // Another failure keeps its own words and holds nothing back
+        time = TimeSpan.FromSeconds(20);
+        handler.Refusal = () => new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        Assert.Equal(failed, l[(await sender.SendAsync("v1", "Salam"))!]);
+        handler.Refusal = null;
+        Assert.Null(await sender.SendAsync("v1", "Salam"));
+        Assert.Equal(3, handler.Sent.Count);
+    }
+
+    [Fact]
+    public void A_pause_is_never_longer_than_the_minute_its_words_say()
+    {
+        var time = TimeSpan.Zero;
+        var pause = new SendPause(() => time);
+        Assert.True(pause.Begins(new RateLimitedException(TimeSpan.FromHours(2))));
+        time = TimeSpan.FromSeconds(59);
+        Assert.True(pause.IsOn);
+        time = TimeSpan.FromSeconds(60);
+        Assert.False(pause.IsOn);
+        // No time named: the person may send again at once
+        Assert.True(pause.Begins(new CatalogException("HTTP 429", isTooOften: true)));
+        Assert.False(pause.IsOn);
+        Assert.False(pause.Begins(new CatalogException("HTTP 500")));
     }
 
     private sealed class Acting : IViewerActingIdentity

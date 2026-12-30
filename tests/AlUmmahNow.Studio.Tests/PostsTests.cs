@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using AlUmmahNow.App.I18n;
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.CoreBridge.Studio;
 using AlUmmahNow.Studio.Demo;
 using AlUmmahNow.Studio.Posts;
@@ -54,6 +55,30 @@ public sealed class PostsClientTests : IDisposable
         Assert.Equal("c1", seen.Headers["channelId"]);
         Assert.Contains("status=published", seen.Query);
         Assert.Contains("limit=50", seen.Query);
+    }
+
+    [Fact]
+    public async Task APostSentTooOftenKeepsItsTextAndSaysToWait()
+    {
+        _server.On("POST /v1/api/community/channels/c1/posts", 429, """{"success":false,"code":"rate_limited","retryAfter":60}""");
+        var (shell, _, _) = await ScreensSetup.ShellAsync("owner");
+        var time = TimeSpan.Zero;
+        var c = new PostComposerViewModel(shell, _api, "c1", null, () => new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero), pause: new SendPause(() => time)) { Kind = PostKind.Text, Text = "Salam" };
+        Assert.False(await c.PublishAsync());
+        var problem = c.Problem!;
+        Assert.Equal("You are doing that too often. Please wait a minute and try again.", problem.Text(new Localizer("en")));
+        Assert.Equal("تكرّر هذا الإجراء كثيرًا. يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى.", problem.Text(new Localizer("ar")));
+        Assert.Equal(("Salam", false), (c.Text, c.IsBusy));
+
+        // Before the minute is over nothing is asked
+        time = TimeSpan.FromSeconds(59);
+        Assert.False(await c.PublishAsync());
+        Assert.Equal(SendPause.TextKey, c.Problem!.Key);
+        Assert.Single(_server.Requests);
+        _server.On("POST /v1/api/community/channels/c1/posts", 201, """{"success":true,"post":{"id":"p9","type":"text","status":"published"}}""");
+        time = TimeSpan.FromSeconds(60);
+        Assert.True(await c.PublishAsync());
+        Assert.Equal(2, _server.Requests.Count);
     }
 
     [Fact]
