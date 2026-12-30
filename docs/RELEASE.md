@@ -92,6 +92,9 @@ gh api repos/Al-Ummah-Now/AlUmmahNowDesktop/git/refs -f ref=refs/tags/v0.1.2 -f 
 That starts `release.yml` exactly like any tag, which publishes it as the Latest release on the stable update
 channel. Never move or delete a tag: a release whose run fails is fixed on main and released with the next patch.
 
+The `CI` workflows (`ci*.yml`) run on every branch and on main, not on the tag: check that they are green on that commit
+before you tag it. The release waits for none of them.
+
 ## Store listing files
 
 Microsoft Store listing per app and language, checked in, read by the `msstore` job through

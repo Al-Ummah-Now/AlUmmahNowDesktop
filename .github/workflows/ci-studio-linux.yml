@@ -1,6 +1,7 @@
 name: CI Studio Linux
 on:
   push:
+    branches: ['**'] # not on tags: a release tag is on a commit of main that is green already
   workflow_dispatch:
 concurrency:
   group: ci-studio-linux-${{ github.ref }}-${{ github.event_name }}
