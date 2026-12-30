@@ -13,7 +13,8 @@ notes = importlib.import_module("whats-new")
 
 def pull(title="fix(viewer): playback", path="src/AlUmmahNow.Linux/Player.cs", extra="",
          en="Faster playback.", ar="تشغيل أسرع."):
-    return {"title": title, "files": [{"path": path}], "number": 1,
+    paths = [path] if isinstance(path, str) else path
+    return {"title": title, "files": [{"path": p} for p in paths], "number": 1,
             "body": f"Release note: {en}\nRelease note (ar): {ar}\n{extra}"}
 
 
@@ -37,6 +38,11 @@ class Notes(unittest.TestCase):
             (pull("fix: shared", "src/AlUmmahNow.CoreBridge.Native/File.cs"), ["studio", "viewer"]),
             (pull("fix: shared", "src/Shared/Gtk/AccessibleName.cs"), ["studio", "viewer"]),
             (pull("fix: shared", "src/AlUmmahNow.App/I18n/ar.json"), ["studio", "viewer", "tv"]),
+            (pull("Studio: videos", ["src/AlUmmahNow.App/I18n/ar.json", "src/AlUmmahNow.App/I18n/en.json",
+                                     "src/AlUmmahNow.Studio/Videos/VideosViewModel.cs"]), ["studio"]),
+            (pull("fix: texts", ["src/AlUmmahNow.App/I18n/en.json", "src/AlUmmahNow.App/File.cs"]),
+             ["studio", "viewer", "tv"]),
+            (pull("fix: texts", ["src/AlUmmahNow.App/I18n/en.json", "docs/RELEASE.md"]), ["studio", "viewer", "tv"]),
             (pull("fix: TV", "src/AlUmmahNow.Tizen/File.cs"), ["tv"]),
             (pull("fix: admin", "src/AlUmmahNow.Admin/File.cs"), []),
             (pull("test: only", "tests/AlUmmahNow.App.Tests/File.cs"), []),
@@ -63,6 +69,29 @@ class Notes(unittest.TestCase):
                                             "1.0.0-preview.1", "true"], cwd=tmp, text=True)
             for text in ["(pre-release)", "Remote.", "جهاز التحكم."]:
                 self.assertLess(body.index(text), body.index("[!WARNING]"))
+
+    def test_an_app_without_a_change_gets_the_neutral_line(self):
+        files = notes.generate([pull("Studio: videos", ["src/AlUmmahNow.App/I18n/ar.json",
+                                                        "src/AlUmmahNow.Studio/Videos/VideosViewModel.cs"],
+                                     en="Videos stay current.", ar="المرئيات محدثة دائمًا.")])
+        # The apps' own update screen
+        self.assertEqual(files["packaging/release-notes/en.txt"],
+                         "• Studio: Videos stay current.\n• Viewer: Fixes and improvements.\n")
+        self.assertEqual(files["packaging/release-notes/ar.txt"],
+                         "• الاستوديو: المرئيات محدثة دائمًا.\n• المشاهدة: إصلاحات وتحسينات.\n")
+        # The release page
+        self.assertEqual(files["whats-new.md"].count("Videos stay current."), 1)
+        for text in ("**Viewer**\n\nFixes and improvements.", "**TV**\n\nFixes and improvements.",
+                     "**المشاهدة**\n\nإصلاحات وتحسينات.", "**التلفاز**\n\nإصلاحات وتحسينات."):
+            self.assertIn(text, files["whats-new.md"])
+        self.assertEqual(files["store/microsoft/viewer/en-us/release-notes.txt"], "Fixes and improvements.\n")
+
+    def test_the_longest_allowed_note_fits_with_the_neutral_line(self):
+        allowed = max(n for n in range(1300, 1500) if not notes.problems(pull(en="a" * n, ar="ب" * 9)["body"]))
+        for title in ("fix(studio): x", "fix(viewer): x", "fix(studio,viewer): x"):
+            text = notes.generate([pull(title, en="a" * allowed)])["packaging/release-notes/en.txt"]
+            self.assertIn("a" * allowed, text)
+            self.assertLessEqual(notes.length(text.strip()), notes.LIMIT)
 
     def test_write_artifact(self):
         with tempfile.TemporaryDirectory(dir=notes.ROOT) as tmp, patch.object(notes, "merged", return_value=[pull()]), \
