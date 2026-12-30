@@ -3,6 +3,7 @@
 name: Studio widgets on Windows
 on:
   push:
+    branches: ['**'] # not on tags: a tag has no changed files to compare, so it would always run
     paths:
       - src/AlUmmahNow.Studio/Widgets/**
       - src/AlUmmahNow.Studio.Widgets/**

@@ -2,6 +2,7 @@ name: D9 Spike
 # Validates Gir.Core against live QA, so it runs only when the spike changes.
 on:
   push:
+    branches: ['**'] # not on tags: a tag has no changed files to compare, so it would always run
     paths:
       - spikes/**
       - .github/workflows/d9-spike.yml
