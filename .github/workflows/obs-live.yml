@@ -3,6 +3,7 @@ name: OBS and ffmpeg go live
 # the live server, and with a stream on the QA site when started by hand. Also the export into the folders people have.
 on:
   push:
+    branches: ['**'] # not on tags: a tag has no changed files to compare, so it would always run
     paths:
       - src/AlUmmahNow.Studio/Live/ObsProfileExport.cs
       - src/AlUmmahNow.Studio/Live/LiveFfmpeg.cs

@@ -93,7 +93,8 @@ That starts `release.yml` exactly like any tag, which publishes it as the Latest
 channel. Never move or delete a tag: a release whose run fails is fixed on main and released with the next patch.
 
 The `CI` workflows (`ci*.yml`) run on every branch and on main, not on the tag: check that they are green on that commit
-before you tag it. The release waits for none of them.
+before you tag it. The release waits for none of them. `obs-live.yml`, `studio-widgets-windows.yml` and `d9-spike.yml`
+don't run on the tag either; they run when their own files change.
 
 ## Store listing files
 
