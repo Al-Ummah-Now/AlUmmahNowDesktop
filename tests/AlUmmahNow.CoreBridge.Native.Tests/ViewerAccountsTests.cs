@@ -23,6 +23,9 @@ public sealed class ViewerAccountsTests : IDisposable
     private bool _refuseRefresh, _outage;
     private TaskCompletionSource? _exchange, _exchanging;
     private int _expiresIn = 3600;
+    private int _issued;
+    // The access token the server gave out last
+    private volatile string? _newest;
     private Func<string, string>? _callback;
 
     public ViewerAccountsTests()
@@ -62,10 +65,43 @@ public sealed class ViewerAccountsTests : IDisposable
         {
             var s = await RejectedAsync();
             var tokens = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => s.GetAccessTokenAsync())));
-            Assert.All(tokens, t => Assert.Equal(Jwt("u1"), t));
+            Assert.All(tokens, t => Assert.Equal(_newest, t));
             Assert.Equal(round, Prompts("none").Count());
             Assert.Equal("u1", s.Account!.Subject);
         }
+    }
+
+    [Fact]
+    public async Task A_caller_that_read_the_refused_account_before_it_was_renewed_takes_the_new_token()
+    {
+        var s = await RejectedAsync();
+        // The late caller has the old record in hand, and goes on only when the others are signed in again
+        using var read = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        var first = 1;
+        _store.AfterGet = key =>
+        {
+            if (key != "aun/auth/account/u1" || Interlocked.Exchange(ref first, 0) == 0) return;
+            read.Set();
+            go.Wait(TimeSpan.FromSeconds(30));
+        };
+        var late = Task.Run(() => s.GetAccessTokenAsync());
+        Assert.True(read.Wait(TimeSpan.FromSeconds(10)));
+        string renewed;
+        try
+        {
+            renewed = await s.GetAccessTokenAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.Single(Prompts("none"));
+            Assert.False(late.IsCompleted);
+        }
+        finally
+        {
+            go.Set();
+        }
+
+        Assert.Equal(renewed, await late);
+        Assert.Single(Prompts("none"));
+        Assert.False(Assert.Single(s.Accounts).NeedsReauth);
     }
 
     [Fact]
@@ -88,7 +124,7 @@ public sealed class ViewerAccountsTests : IDisposable
         _browserUser = "u1";
         await again.SignInAsync();
         Assert.Equal("u1", again.Account!.Subject);
-        Assert.Equal(Jwt("u1"), await again.GetAccessTokenAsync());
+        AssertTokenOf("u1", await again.GetAccessTokenAsync());
     }
 
     [Fact]
@@ -150,7 +186,7 @@ public sealed class ViewerAccountsTests : IDisposable
         await s.SwitchAsync("u2");
         await Assert.ThrowsAsync<AuthRequiredException>(() => waiting);
         Assert.Equal("u2", s.Account!.Subject);
-        Assert.Equal(Jwt("u2"), await s.GetAccessTokenAsync());
+        AssertTokenOf("u2", await s.GetAccessTokenAsync());
 
         // u1 must sign in again; giving that up keeps u2
         _browserAnswers = true;
@@ -187,7 +223,7 @@ public sealed class ViewerAccountsTests : IDisposable
         await Assert.ThrowsAsync<AuthRequiredException>(() => waiting);
         Assert.Equal("u2", s.Account!.Subject);
         Assert.Equal(signOut ? new[] { "u2" } : new[] { "u1", "u2" }, s.Accounts.Select(a => a.UserId).Order());
-        Assert.Equal(Jwt("u2"), await s.GetAccessTokenAsync());
+        AssertTokenOf("u2", await s.GetAccessTokenAsync());
     }
 
     [Fact]
@@ -278,7 +314,7 @@ public sealed class ViewerAccountsTests : IDisposable
         s.Restore();
         await s.SignInAsync();
         Assert.Equal("u1", s.Account!.Subject);
-        Assert.Equal(Jwt("u1"), await s.GetAccessTokenAsync());
+        AssertTokenOf("u1", await s.GetAccessTokenAsync());
         var next = Session();
         next.Restore();
         Assert.Null(next.Account);
@@ -315,7 +351,7 @@ public sealed class ViewerAccountsTests : IDisposable
         Assert.Equal("Amina", s.Account.DisplayName);
         Assert.Null(_store.Get("auth.session"));
         // Its refresh token works, and nothing was opened
-        Assert.Equal(Jwt("u1"), await s.GetAccessTokenAsync());
+        AssertTokenOf("u1", await s.GetAccessTokenAsync());
         Assert.Empty(_opened);
 
         moved = null;
@@ -438,7 +474,7 @@ public sealed class ViewerAccountsTests : IDisposable
     private string Tokens(System.Collections.Specialized.NameValueCollection f)
     {
         var user = (f["code"] ?? f["refresh_token"] ?? "")[(f["code"] != null ? 5 : 3)..];
-        return "{\"access_token\":\"" + Jwt(user) + "\",\"refresh_token\":\"rt-" + user + "\",\"expires_in\":" + _expiresIn + ",\"token_type\":\"bearer\"}";
+        return "{\"access_token\":\"" + (_newest = Jwt(user, Interlocked.Increment(ref _issued))) + "\",\"refresh_token\":\"rt-" + user + "\",\"expires_in\":" + _expiresIn + ",\"token_type\":\"bearer\"}";
     }
 
     private static void Answer(HttpListenerContext ctx, string json)
@@ -449,7 +485,15 @@ public sealed class ViewerAccountsTests : IDisposable
         ctx.Response.Close();
     }
 
-    private static string Jwt(string user) => Token("{\"sub\":\"user:" + user + "\",\"properties\":{\"id\":\"" + user + "\",\"email\":\"" + user + "@example.com\"}}");
+    /// <summary>Every token differs, as a server's do: a caller tells a renewed one from the one it had by its text.</summary>
+    private static string Jwt(string user, int number = 0) => Token("{\"sub\":\"user:" + user + "\",\"jti\":\"" + number + "\",\"properties\":{\"id\":\"" + user + "\",\"email\":\"" + user + "@example.com\"}}");
+
+    private static void AssertTokenOf(string user, string token)
+    {
+        var payload = token.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        using var json = JsonDocument.Parse(Convert.FromBase64String(payload.PadRight((payload.Length + 3) / 4 * 4, '=')));
+        Assert.Equal("user:" + user, json.RootElement.GetProperty("sub").GetString());
+    }
 
     private static string Token(string payload)
     {
