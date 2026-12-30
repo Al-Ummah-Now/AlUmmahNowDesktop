@@ -100,32 +100,9 @@ public static class NotificationNavigation
                 _ => false,
             };
 
-        // The page's own features are read before it is said to be hidden.
-        async Task<Entered> EnterAsync(string channelId)
-        {
-            if (shell.Channels.FirstOrDefault(c => c.Id == channelId) is not { } channel) return Entered.No;
-            var changes = shell.ActiveChannel?.Id != channelId;
-            if (!await shell.SelectChannelAsync(channel)) return Entered.Stayed;
-            await shell.RefreshFeaturesAsync(force: changes);
-            return shell.ActiveChannel?.Id == channelId ? Entered.Yes : Entered.Stayed;
-        }
+        Task<Entered> EnterAsync(string channelId) => NotificationNavigation.EnterAsync(shell, channelId);
 
-        async Task<bool> EditAsync(string videoId)
-        {
-            if (shell.ActiveChannel is not { } active) return false;
-            var video = await ReadAsync(() => api.GetVideoAsync(active.Id, videoId));
-            if (video == null) return false;
-            // The video's own channel: an account can have several.
-            switch (await EnterAsync(video.ChannelId.Length > 0 ? video.ChannelId : active.Id))
-            {
-                case Entered.No: return false;
-                case Entered.Stayed: return true;
-            }
-
-            if (!pages.IsVisible(StudioPages.Videos) || shell.ActiveChannel?.Can("video.edit") != true) return false;
-            screens.EditVideo(videoId);
-            return true;
-        }
+        Task<bool> EditAsync(string videoId) => EditVideoAsync(videoId, shell, pages, api, screens.EditVideo);
 
         // The invited channel's team answers; for anyone else the website says why it does not open.
         async Task<bool> OpenCollaborationAsync(string id)
@@ -158,6 +135,34 @@ public static class NotificationNavigation
             await screens.OpenStream(stream);
             return true;
         }
+    }
+
+    /// <summary>Opens a video's editor, in the channel the video is of: an account can have several.</summary>
+    /// <returns>False when only the website can show it.</returns>
+    public static async Task<bool> EditVideoAsync(string videoId, StudioShellViewModel shell, StudioPages pages, IStudioApi api, Action<string> open)
+    {
+        if (shell.ActiveChannel is not { } active) return false;
+        var video = await ReadAsync(() => api.GetVideoAsync(active.Id, videoId));
+        if (video == null) return false;
+        switch (await EnterAsync(shell, video.ChannelId.Length > 0 ? video.ChannelId : active.Id))
+        {
+            case Entered.No: return false;
+            case Entered.Stayed: return true;
+        }
+
+        if (!pages.IsVisible(StudioPages.Videos) || shell.ActiveChannel?.Can("video.edit") != true) return false;
+        open(videoId);
+        return true;
+    }
+
+    // The page's own features are read before it is said to be hidden.
+    private static async Task<Entered> EnterAsync(StudioShellViewModel shell, string channelId)
+    {
+        if (shell.Channels.FirstOrDefault(c => c.Id == channelId) is not { } channel) return Entered.No;
+        var changes = shell.ActiveChannel?.Id != channelId;
+        if (!await shell.SelectChannelAsync(channel)) return Entered.Stayed;
+        await shell.RefreshFeaturesAsync(force: changes);
+        return shell.ActiveChannel?.Id == channelId ? Entered.Yes : Entered.Stayed;
     }
 
     /// <summary>Yes, no such channel here, or the person stayed with the stream they are sending.</summary>

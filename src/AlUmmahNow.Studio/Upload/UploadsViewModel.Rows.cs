@@ -22,7 +22,9 @@ public sealed partial class UploadsViewModel
         _isSlowLine,
         _otherFile.Contains(item.Id),
         _goneOnFrom.ContainsKey(item.Id),
-        HasPublishPassed(item.Id)));
+        HasPublishPassed(item.Id),
+        _outcomes.TryGetValue(item.Id, out var outcome) ? outcome : null,
+        CanEditVideo(item)));
 
     /// <summary>The person signed in: what waited for it tries again now.</summary>
     public void GoOn() => Act(s => s.GoOn());
@@ -83,6 +85,7 @@ public sealed partial class UploadsViewModel
     private void TrackRows(IReadOnlyList<UploadSnapshot> list)
     {
         _isSlowLine = list.Any(i => i.IsSlow && i.IsActive);
+        var isUploaded = false;
         foreach (var item in list)
         {
             var sends = IsSending(item.Phase) && item.SentBytes > 0;
@@ -90,6 +93,10 @@ public sealed partial class UploadsViewModel
             var wentOn = !_last.TryGetValue(item.Id, out var last) || (!IsSending(last.Phase) && last.Sent > 0);
             if (sends && wentOn) _goneOnFrom[item.Id] = item.SentBytes;
             if (_goneOnFrom.TryGetValue(item.Id, out var from) && (!sends || from != item.SentBytes)) _goneOnFrom.Remove(item.Id);
+            // One that was done when Studio started is no news
+            isUploaded |= item.Phase == UploadPhase.Done && last.Phase != UploadPhase.Done && _last.ContainsKey(item.Id);
+            // The file goes up again into the same video
+            if (item.Phase != UploadPhase.Done) _outcomes.Remove(item.Id);
             _last[item.Id] = (item.Phase, item.SentBytes);
             if (item.Stop != UploadStop.FileGone) _otherFile.Remove(item.Id);
         }
@@ -99,7 +106,11 @@ public sealed partial class UploadsViewModel
         {
             _last.Remove(gone);
             _goneOnFrom.Remove(gone);
+            _outcomes.Remove(gone);
+            _askedInRound.Remove(gone);
         }
+
+        if (isUploaded) VideosChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private static bool IsSending(UploadPhase phase) => phase is UploadPhase.Hashing or UploadPhase.Starting or UploadPhase.Uploading;
@@ -109,6 +120,8 @@ public sealed partial class UploadsViewModel
         _last.Clear();
         _goneOnFrom.Clear();
         _otherFile.Clear();
+        _outcomes.Clear();
+        _askedInRound.Clear();
         _isSlowLine = false;
     }
 }

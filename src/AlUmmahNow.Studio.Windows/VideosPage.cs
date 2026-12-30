@@ -1211,6 +1211,16 @@ internal sealed class VideosPage
 
     private void RenderList()
     {
+        // Drawn again while someone reads it: the page stays where it is
+        var isAgain = _cards.Count > 0 && _vm.Items.Count > 0;
+        if (isAgain && Editor == null && _scroller is { VerticalOffset: > 0 and var was } scroller)
+        {
+            Root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (Math.Abs(scroller.VerticalOffset - was) > 1) scroller.ChangeView(null, was, null, true);
+            });
+        }
+
         _cards.Clear();
         _attentionRoom = _vm.Items.Any(v => v.Attention.Count > 0);
         // Keep only the thumbnails still on the list

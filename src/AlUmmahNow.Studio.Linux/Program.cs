@@ -495,6 +495,12 @@ app.OnActivate += (_, _) =>
         window.ShowPage(StudioPages.Videos);
         _ = videos.EditAsync(api, ch.Id, id);
     };
+    // "Edit video" in an upload's row: the editor here, or the website's when only it can show the video
+    uploadsVm.OpenEditor = async id =>
+    {
+        if (await NotificationNavigation.EditVideoAsync(id, shell, pages, api, liveVm.OpenVideo!)) return;
+        openBrowser(new Uri(webHost + "/" + localizer.Language + "/studio/video/" + Uri.EscapeDataString(id) + "/edit"));
+    };
     var notifications = new NotificationsSession(shell, () => shell.ActiveAccount is { NeedsReauth: false } account ? account.UserId : null, notificationClientFor, localizer);
     var videosProfiles = new VideosProfileSession(
         shell,
@@ -718,6 +724,7 @@ app.OnActivate += (_, _) =>
     // Pending domains are checked again only while Site is on screen.
     pages.Changed += (_, _) => siteVm.IsShown = pages.Current == StudioPages.Site;
     siteVm.IsShown = pages.Current == StudioPages.Site;
+    var keepCurrent = new KeepCurrent(pages, dashboardVm, videosVm, uploadsVm, () => window.Window.GetMapped());
     window.Window.Present();
     SyncLiveActive();
     // Features are re-read when Studio comes back to the foreground (at most once a minute).
@@ -729,6 +736,7 @@ app.OnActivate += (_, _) =>
             if (!window.Window.IsActive) return;
             _ = shell.RefreshFeaturesAsync();
             uploadsVm.CameBack();
+            keepCurrent.CameBack();
         }
     };
 
@@ -737,6 +745,7 @@ app.OnActivate += (_, _) =>
         uploadsVm.Tick();
         encodePage.Tick();
         liveVm.Tick();
+        keepCurrent.Tick();
         return true;
     });
     var closing = new CancellationTokenSource();

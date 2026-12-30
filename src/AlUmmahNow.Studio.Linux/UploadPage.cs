@@ -329,7 +329,7 @@ public sealed class UploadPage
                 // The options are low in the form: bring them into view
                 _comments?.GrabFocus();
                 break;
-            case UploadScenes.DubsProgress or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning or UploadScenes.LineGood or UploadScenes.LineSlow or UploadScenes.LineOffline or UploadScenes.LineNeedsYou or UploadScenes.LineStopped or UploadScenes.LineEnds:
+            case UploadScenes.DubsProgress or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning or UploadScenes.LineGood or UploadScenes.LineSlow or UploadScenes.LineOffline or UploadScenes.LineNeedsYou or UploadScenes.LineStopped or UploadScenes.LineEnds or UploadScenes.LineProcessed:
                 GLib.Functions.TimeoutAdd(0, 200, () =>
                 {
                     // The queue scenes start at the card's title: the pause controls and the note sit under it
@@ -1572,9 +1572,19 @@ public sealed class UploadPage
                 UploadRowButton.Again => Ui.Button(l["studio.upload.retry"], () => vm.TryAgain(_id), css),
                 UploadRowButton.Terms => Ui.Button(l["studio.upload.readTerms"], vm.ReadTerms, css),
                 UploadRowButton.PublishTime => Ui.Button(l["studio.upload.publishTime"], () => _ = ChooseTimeAsync(), css),
+                UploadRowButton.Edit => EditButton(item),
                 UploadRowButton.Remove => Ui.Button(l["studio.upload.remove"], () => _ = vm.RemoveFromListAsync(_id), "flat"),
                 _ => Cancel(item),
             };
+        }
+
+        /// <summary>Its video's editor. Several rows have this button, so its name says which video.</summary>
+        private Gtk.Button EditButton(UploadSnapshot item)
+        {
+            var l = _page._l;
+            var edit = Ui.Button(l["studio.upload.edit"], () => _ = _page._vm.EditVideoAsync(_id));
+            Ui.Say(edit, l.Format("studio.upload.editFor", Localizer.Isolate(item.Title)));
+            return edit;
         }
 
         private async Task ChooseAsync()

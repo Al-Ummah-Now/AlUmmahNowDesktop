@@ -23,7 +23,8 @@ namespace AlUmmahNow.Studio.Demo;
 /// Slow and broken internet, the rows of the approved design: <c>upload-line-good</c>, <c>upload-line-slow</c>,
 /// <c>upload-line-offline</c>, <c>upload-line-needs-you</c> (each reason a person has to act),
 /// <c>upload-line-stopped</c> (the last two of them, for a low window) and <c>upload-line-ends</c>
-/// (going on after a break, paused, uploaded, and uploaded after its publish time had passed).
+/// (going on after a break, paused, uploaded, and uploaded after its publish time had passed) and
+/// <c>upload-line-processed</c> (what became of uploaded videos: ready, still being processed, not processed, deleted).
 /// </summary>
 public static class UploadScenes
 {
@@ -49,11 +50,12 @@ public static class UploadScenes
     public const string LineNeedsYou = "upload-line-needs-you";
     public const string LineStopped = "upload-line-stopped";
     public const string LineEnds = "upload-line-ends";
+    public const string LineProcessed = "upload-line-processed";
 
     /// <summary>The scenes of the queue alone, from its title.</summary>
     public static bool IsQueue(string? scene) => scene is PausedNew or PausedAll or QueueRunning || IsLine(scene);
 
-    private static bool IsLine(string? scene) => scene is LineGood or LineSlow or LineOffline or LineNeedsYou or LineStopped or LineEnds;
+    private static bool IsLine(string? scene) => scene is LineGood or LineSlow or LineOffline or LineNeedsYou or LineStopped or LineEnds or LineProcessed;
 
     /// <summary>The scene has the page's "Transcribe on this computer" and the server's translation on.</summary>
     public static bool TranscribesOnDevice(string? scene) => scene is Transcribe or Transcribing;
@@ -139,7 +141,7 @@ public static class UploadScenes
             case DubsProgress or DubsFailure or DubsNotes or DubsExisting:
                 await RunDubsAsync(vm, scene, language);
                 break;
-            case LineGood or LineSlow or LineOffline or LineNeedsYou or LineStopped or LineEnds:
+            case LineGood or LineSlow or LineOffline or LineNeedsYou or LineStopped or LineEnds or LineProcessed:
                 await RunLineAsync(vm, scene, language);
                 break;
             case PausedNew or PausedAll or QueueRunning:
@@ -333,6 +335,7 @@ public static class UploadScenes
                 new LineRow(ramadan, UploadPhase.Done, 100),
                 new LineRow(TimePassed(ar), UploadPhase.Done, 100),
             },
+            LineProcessed => new[] { patience, tafsir, recording, ramadan }.Select(title => new LineRow(title, UploadPhase.Done, 100)).ToArray(),
             _ => new[]
             {
                 new LineRow(tafsir, UploadPhase.Waiting, 68, u => u.Waiting = UploadWaiting.SignIn),
@@ -371,6 +374,15 @@ public static class UploadScenes
 
         foreach (var row in rows) Pin(row);
         if (scene == LineEnds && vm.Items.FirstOrDefault(u => u.Title == TimePassed(language == "ar")) is { } passed) vm.DemoPublishPassed(passed.Id);
+        if (scene == LineProcessed)
+        {
+            // The second one is still being processed
+            foreach (var (row, outcome) in new[] { (rows[0], UploadOutcome.Ready), (rows[2], UploadOutcome.Failed), (rows[3], UploadOutcome.Deleted) })
+            {
+                if (vm.Items.FirstOrDefault(u => u.Title == row.Title) is { } u) vm.DemoOutcome(u.Id, outcome);
+            }
+        }
+
         vm.Tick();
     }
 
@@ -502,7 +514,7 @@ public static class UploadScenes
         PausedAll => vm.EverythingPaused && vm.HeldCount == 6 && vm.Items.All(row => row.Phase == UploadPhase.Paused)
             && vm.Items.Count(row => SentInFrame.Contains(row.SentBytes)) == 3
             && (vm.PreEncoder == null || (vm.RunningEncodeCount == 0 && HeldEncodes(vm) == 3)),
-        LineGood or LineSlow or LineOffline or LineNeedsYou or LineEnds => LineOk(vm, scene),
+        LineGood or LineSlow or LineOffline or LineNeedsYou or LineEnds or LineProcessed => LineOk(vm, scene),
         DubsNotes => Enum.GetValues<SidecarNoteCode>().Where(code => code is SidecarNoteCode.DubOriginalLanguage or SidecarNoteCode.DubWithoutVideo or SidecarNoteCode.DubDuplicate)
             .All(code => vm.Staged.Any(row => row.Sidecars?.Notes.Any(note => note.Code == code) == true)),
         Details => vm.Staged.FirstOrDefault() is { Thumbnail: { Kind: ThumbnailKind.Frame, Position: 25 } },
