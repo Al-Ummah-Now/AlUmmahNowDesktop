@@ -428,9 +428,10 @@ public sealed class YoutubeImportTests : IDisposable
         return (set, items);
     }
 
+    /// <summary>Waits for the state itself; the limit is only for a state that never comes, not for a busy machine.</summary>
     private static async Task Until(Func<bool> done)
     {
-        for (var i = 0; i < 400 && !done(); i++) await Task.Delay(10);
+        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed < TimeSpan.FromSeconds(30) && !done();) await Task.Delay(10);
         Assert.True(done());
     }
 
@@ -605,6 +606,7 @@ public sealed class YoutubeImportTests : IDisposable
 
     // ------------------------------------------------------------------ page
 
+    /// <summary>The page, which belongs to the app's one UI thread: call it inside <see cref="UiThread"/>. On several threads its poll and the picked files can queue the same video twice.</summary>
     private static async Task<(YoutubeImportViewModel Vm, DemoYoutubeImport Demo, StudioShellViewModel Shell)> PageAsync(string scene, string language = "en")
     {
         var demo = new DemoTransport(DemoTransport.FeaturesOff(null), null, language);
@@ -630,16 +632,16 @@ public sealed class YoutubeImportTests : IDisposable
     [InlineData("youtube-terms", "ar")]
     [InlineData("youtube-done", "en")]
     [InlineData("youtube-csv-failed", "ar")]
-    public async Task EveryReviewSceneReachesItsState(string scene, string language)
+    public Task EveryReviewSceneReachesItsState(string scene, string language) => UiThread.RunAsync(async () =>
     {
         var (vm, demo, _) = await PageAsync(scene, language);
         await YoutubeImportScenes.RunAsync(vm, demo, scene, Path.Combine(Path.GetTempPath(), "aun-yt-tests-" + Guid.NewGuid().ToString("N")));
         await Until(() => YoutubeImportScenes.Ok(vm, scene));
         await vm.StopUploaderAsync();
-    }
+    });
 
     [Fact]
-    public async Task TheLinkFileSaysBesideItsButtonHowSavingWent()
+    public Task TheLinkFileSaysBesideItsButtonHowSavingWent() => UiThread.RunAsync(async () =>
     {
         var (vm, _, _) = await PageAsync("youtube-done");
         var drawn = 0;
@@ -667,10 +669,10 @@ public sealed class YoutubeImportTests : IDisposable
 
         await vm.NewImportAsync();
         Assert.Null(vm.CsvMessage);
-    }
+    });
 
     [Fact]
-    public async Task AWholeImportFromPickToCancel()
+    public Task AWholeImportFromPickToCancel() => UiThread.RunAsync(async () =>
     {
         var (vm, demo, _) = await PageAsync("youtube-pick");
         Assert.Equal(ImportStep.Pick, vm.Step);
@@ -709,10 +711,10 @@ public sealed class YoutubeImportTests : IDisposable
         Assert.Equal(ImportStep.Connect, vm.Step);
         Assert.Null(vm.Current);
         Assert.Equal("studio.youtube.progress.cancelled", vm.NoticeKey);
-    }
+    });
 
     [Fact]
-    public async Task ConnectingWaitsForTheBrowserThenReadsTheChannel()
+    public Task ConnectingWaitsForTheBrowserThenReadsTheChannel() => UiThread.RunAsync(async () =>
     {
         var (vm, _, _) = await PageAsync("youtube");
         var opened = new List<Uri>();
@@ -734,7 +736,7 @@ public sealed class YoutubeImportTests : IDisposable
         await Until(() => page.Step == ImportStep.Pick);
         Assert.False(page.IsWaitingForBrowser);
         Assert.NotNull(shell);
-    }
+    });
 
     [Fact]
     public async Task ASwitchedOffFeatureHidesThePage()
@@ -797,7 +799,7 @@ public sealed class YoutubeImportTests : IDisposable
     }
 
     [Fact]
-    public async Task LinksGoToTheShortLinkTheChannelAndTheTerms()
+    public Task LinksGoToTheShortLinkTheChannelAndTheTerms() => UiThread.RunAsync(async () =>
     {
         var (_, _, shell) = await PageAsync("youtube-done", "ar");
         var opened = new List<Uri>();
@@ -806,7 +808,7 @@ public sealed class YoutubeImportTests : IDisposable
         links.OpenChannel();
         Assert.StartsWith("https://qa.alummahnow.com/ar/", Assert.Single(opened).AbsoluteUri);
         Assert.Equal("https://qa.alummahnow.com/ar/upload", links.Terms().AbsoluteUri);
-    }
+    });
 
     [Fact]
     public void ThePageIsInTheNavigationOnlyWithItsFeatureAndUploadRights()
