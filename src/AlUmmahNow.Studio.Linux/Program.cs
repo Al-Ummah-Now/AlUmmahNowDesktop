@@ -156,7 +156,7 @@ if (demo)
     layoutApi = new DemoStudioLayout(localizer.Language, DemoHooks.Thumbs);
     designApi = demoDesign = new DemoStudioDesign(localizer.Language);
     renditionsApi = demoServices;
-    commentsApi = new DemoStudioComments(localizer.Language);
+    commentsApi = new DemoStudioComments(localizer.Language) { TooOften = scene == "comments-too-often" };
     var demoTransport = (DemoTransport)transport;
     demoPlaylists = new DemoStudioPlaylists(demoTransport.ThumbnailFor);
     playlistsApi = demoPlaylists;
@@ -670,6 +670,7 @@ app.OnActivate += (_, _) =>
             "comments-changed" => commentsVm.NoticeKey == "studio.comments.textChanged",
             "comments-removed" => commentsVm.Tab == StudioCommentTab.Removed,
             "comments-reply" => commentsVm.ReplyingTo != null && commentsVm.ReplyText.Length > 0,
+            "comments-too-often" => commentsVm.ReplyProblem == SendPause.TextKey && commentsVm.ReplyText.Length > 0,
             "comments-bulk" => commentsVm.Selected.Count == 2,
             "comments-filtered" => commentsVm.Target != null,
             "comments-blocks" => comments.BlocksShown && commentsVm.Blocks?.Count > 0 && comments.BlocksFit,

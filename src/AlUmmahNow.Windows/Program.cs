@@ -312,7 +312,8 @@ public sealed partial class App : Application
                 if (automation == "accounts-menu") pass = pass && identity.OtherAccounts.Count == 2;
                 if (automation == "your-channels") pass = pass && identity.ChannelGroups.Count == 2;
                 if (automation == "act-as-menu") pass = pass && identity.Rows.Count == 3 && identity.ChannelId == null;
-                if (automation == "act-as-comment") pass = pass && identity.ChannelId == "demo-acting-channel" && shell.Watch != null;
+                if (automation is "act-as-comment" or "comment-too-often") pass = pass && identity.ChannelId == "demo-acting-channel" && shell.Watch != null;
+                if (automation == "comment-too-often") pass = pass && shell.CommentProblem == SendPause.TextKey;
                 // The channel row under the video: its count has come, and Subscribe says what the review account is
                 if (automation is "watch-channel" or "watch-channel-no-logo")
                     pass = pass && shell.WatchChannel is { CanOpen: true, SubscribersText.Length: > 0 } row && row.IsSubscribed == (automation == "watch-channel-no-logo");
@@ -401,11 +402,11 @@ public sealed partial class App : Application
             if (!automation.EndsWith("-out", StringComparison.Ordinal)) await auth.SignInAsync();
             navigator.Push(new Route.Explore());
         }
-        else if (DemoHooks.Demo && automation is "act-as-menu" or "act-as-comment" or "accounts-menu" or "your-channels")
+        else if (DemoHooks.Demo && automation is "act-as-menu" or "act-as-comment" or "comment-too-often" or "accounts-menu" or "your-channels")
         {
             await auth.SignInAsync();
             await identity.RefreshAsync();
-            if (automation == "act-as-comment")
+            if (automation is "act-as-comment" or "comment-too-often")
             {
                 if (identity.Rows.FirstOrDefault(r => r.Id == "demo-acting-channel") is { } channel) identity.Choose(channel);
                 var item = new ViewerSearchItem("video", "fixture-short", new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: true);

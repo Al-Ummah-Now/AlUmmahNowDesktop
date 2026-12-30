@@ -22,6 +22,7 @@ public sealed partial class CommentsViewModel : ObservableObject
     private readonly StudioShellViewModel _shell;
     private readonly IStudioCommentsApi _api;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly SendPause _replyPause;
     private int _loadGeneration;
     private CancellationTokenSource? _searchPause;
     private string _query = "";
@@ -44,17 +45,20 @@ public sealed partial class CommentsViewModel : ObservableObject
     [ObservableProperty] private string? _replyingTo;
     [ObservableProperty] private string _replyText = "";
     [ObservableProperty] private bool _isSendingReply;
+    /// <summary>Why the reply was not posted, shown in its form: the page's notice may be scrolled away.</summary>
+    [ObservableProperty] private string? _replyProblem;
     [ObservableProperty] private IReadOnlyList<StudioChannelBlock>? _blocks;
     [ObservableProperty] private bool _blocksFailed;
     [ObservableProperty] private string? _unblocking;
     [ObservableProperty] private string? _noticeKey;
     [ObservableProperty] private IReadOnlyList<object> _noticeArgs = Array.Empty<object>();
 
-    public CommentsViewModel(StudioShellViewModel shell, IStudioCommentsApi api, Func<TimeSpan, CancellationToken, Task>? delay = null)
+    public CommentsViewModel(StudioShellViewModel shell, IStudioCommentsApi api, Func<TimeSpan, CancellationToken, Task>? delay = null, SendPause? pause = null)
     {
         _shell = shell;
         _api = api;
         _delay = delay ?? ((t, ct) => Task.Delay(t, ct));
+        _replyPause = pause ?? new SendPause();
         _shell.ChannelChanged += (_, _) => OnChannelChanged();
     }
 
@@ -465,6 +469,8 @@ public sealed partial class CommentsViewModel : ObservableObject
 
     public bool CanSendReply => !IsSendingReply && ReplyText.Trim().Length > 0;
 
+    partial void OnReplyingToChanged(string? value) => ReplyProblem = null;
+
     partial void OnReplyTextChanged(string value) => OnPropertyChanged(nameof(CanSendReply));
 
     partial void OnIsSendingReplyChanged(bool value) => OnPropertyChanged(nameof(CanSendReply));
@@ -477,6 +483,12 @@ public sealed partial class CommentsViewModel : ObservableObject
         var text = ReplyText.Trim();
         if (comment == null || text.Length == 0) return;
         if (text.Length > StudioComments.MaxReplyChars) text = text.Substring(0, StudioComments.MaxReplyChars);
+        if (_replyPause.IsOn)
+        {
+            ReplyProblem = SendPause.TextKey;
+            return;
+        }
+        ReplyProblem = null;
         IsSendingReply = true;
         try
         {
@@ -494,7 +506,7 @@ public sealed partial class CommentsViewModel : ObservableObject
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException or HttpRequestException)
         {
             Logger.Warn("reply as channel failed", ex);
-            SetNotice("studio.comments.reply.failed");
+            ReplyProblem = _replyPause.Begins(ex) ? SendPause.TextKey : "studio.comments.reply.failed";
         }
         finally
         {

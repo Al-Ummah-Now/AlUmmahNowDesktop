@@ -92,6 +92,7 @@ public sealed partial class PostComposerViewModel : ObservableObject
     private readonly IStudioPostsApi _api;
     private readonly IStudioSourcesApi? _sources;
     private readonly Func<DateTimeOffset> _now;
+    private readonly SendPause _pause;
     private int _optionSeq = 2;
     private int _cardSeq;
     private string _lastPreviewed = "";
@@ -136,12 +137,13 @@ public sealed partial class PostComposerViewModel : ObservableObject
     /// <summary>Find a source shows (web QafSourcePicker): source search is on for this channel.</summary>
     [ObservableProperty] private bool _sourcesEnabled;
 
-    public PostComposerViewModel(StudioShellViewModel shell, IStudioPostsApi api, string channelId, StudioPost? post, Func<DateTimeOffset> now, string language = "en", IStudioSourcesApi? sources = null)
+    public PostComposerViewModel(StudioShellViewModel shell, IStudioPostsApi api, string channelId, StudioPost? post, Func<DateTimeOffset> now, string language = "en", IStudioSourcesApi? sources = null, SendPause? pause = null)
     {
         _shell = shell;
         _api = api;
         _sources = sources;
         _now = now;
+        _pause = pause ?? new SendPause();
         ChannelId = channelId;
         Post = post;
         _locale = post?.Locale is "ar" or "en" ? post.Locale : language == "ar" ? "ar" : "en";
@@ -645,6 +647,11 @@ public sealed partial class PostComposerViewModel : ObservableObject
             ScheduleProblem = timing;
             return false;
         }
+        if (_pause.IsOn)
+        {
+            Problem = new PostProblem(SendPause.TextKey);
+            return false;
+        }
         IsBusy = true;
         Problem = null;
         try
@@ -739,7 +746,8 @@ public sealed partial class PostComposerViewModel : ObservableObject
         catch (Exception ex) when (ex is StudioApiException or RateLimitedException or OperationCanceledException)
         {
             Logger.Warn("post was not published", ex);
-            Problem = new PostProblem(ex is StudioApiException { Status: not null } ? "studio.postForm.publishFailed" : "studio.postForm.genericError");
+            Problem = new PostProblem(_pause.Begins(ex) ? SendPause.TextKey
+                : ex is StudioApiException { Status: not null } ? "studio.postForm.publishFailed" : "studio.postForm.genericError");
             return false;
         }
         finally

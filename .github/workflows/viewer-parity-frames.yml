@@ -17,6 +17,7 @@ on:
       - feat/subtitle-tashkeel-font
       - subs/channels-row
       - collab/channels
+      - too-often
   workflow_dispatch:
 
 concurrency:
@@ -93,6 +94,7 @@ jobs:
               else
                 scenes="collab-home collab-watch collab-watch-pair collab-list collab-short"
               fi ;;
+            too-often) scenes="comment-too-often" ;;
             *) exit 1 ;;
           esac
           printf 'REVIEW_SCENES=%s\n' "$scenes" >> "$GITHUB_ENV"

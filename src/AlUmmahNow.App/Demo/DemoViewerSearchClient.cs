@@ -183,6 +183,7 @@ namespace AlUmmahNow.App.Demo
 
         public Task PostCommentAsync(string videoId, string text, CancellationToken token)
         {
+            if (DemoHooks.Automation == "comment-too-often") throw new CatalogException("HTTP 429", retryAfter: TimeSpan.FromMinutes(1), isTooOften: true);
             _comments.Insert(0, new ViewerComment(text.Trim()));
             return Task.CompletedTask;
         }

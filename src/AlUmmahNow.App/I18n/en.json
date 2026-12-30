@@ -392,6 +392,7 @@
   "common.close": "Close",
   "common.off": "Off",
   "common.on": "On",
+  "common.tooOften": "You are doing that too often. Please wait a minute and try again.",
   "studio.tab.upload": "Upload",
   "studio.upload.addFiles": "Add videos…",
   "studio.upload.addFolder": "Add a folder…",

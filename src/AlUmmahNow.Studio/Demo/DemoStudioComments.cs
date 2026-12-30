@@ -208,6 +208,7 @@ public sealed class DemoStudioComments : IStudioCommentsApi
 
     public Task ReplyAsync(string channelId, StudioComment comment, string text, CancellationToken cancellationToken = default)
     {
+        if (TooOften) throw new RateLimitedException(TimeSpan.FromMinutes(1), "rate_limited");
         lock (_gate)
         {
             _replies++;
@@ -227,6 +228,9 @@ public sealed class DemoStudioComments : IStudioCommentsApi
         }
         return Task.CompletedTask;
     }
+
+    /// <summary>The server says that replies come too often.</summary>
+    public bool TooOften { get; set; }
 
     /// <summary>Replies the demo channel posted (tests).</summary>
     public int Replies
