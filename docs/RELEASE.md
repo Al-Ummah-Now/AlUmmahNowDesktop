@@ -31,12 +31,13 @@ Use plain text, with no Latin letters, ASCII digits or middle dots in Arabic. Me
 a change is specific to one. The optional comma-separated apps line (studio, viewer, tv) overrides the
 title scope, e.g. `fix(viewer): …`. Without an app scope, including for `(windows)` and `(linux)`, the
 generator follows project references and linked shared sources from the Windows, Linux and Tizen apps.
+The shared text files (`src/AlUmmahNow.App/I18n/*.json`) decide only when no other changed file does.
 Use the apps line to narrow a change in a shared project or to include packaging-only changes.
 
 Full and preview tags both collect merged PRs after the previous full tag through the tagged commit.
 The verify job generates one artifact for the three destinations. GitHub lists all three apps in both
 languages. Each Microsoft Store listing gets its own notes. The signed manifest has one shared pair,
-so each note names the desktop apps it affects. Whole bilingual pairs fit newest first within 1,500
+so each note names the desktop apps it affects, and an app without a change of its own gets the generic line. Whole bilingual pairs fit newest first within 1,500
 UTF-16 units per language including labels and bullets. The checked-in files under
 `packaging/release-notes/` and the Store release note files are generic fallbacks only.
 

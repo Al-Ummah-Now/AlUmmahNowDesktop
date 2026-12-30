@@ -13,6 +13,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECTS = {"studio": ("Studio.Windows", "Studio.Linux"), "viewer": ("Windows", "Linux"), "tv": ("Tizen",)}
 LABELS = {"en": {"studio": "Studio", "viewer": "Viewer", "tv": "TV"},
           "ar": {"studio": "الاستوديو", "viewer": "المشاهدة", "tv": "التلفاز"}}
+NEUTRAL = {lang: (ROOT / f"packaging/release-notes/{lang}.txt").read_text(encoding="utf-8").strip() for lang in LABELS}
+# Every app's texts are in these files, so a change here says nothing about which app it is for.
+TEXTS = re.compile(r"^src/AlUmmahNow\.App/I18n/[^/]+\.json$")
 LIMIT = 1500
 LINE = re.compile(r"^\s*Release note(?P<kind> \(ar\)| apps)?:\s*(?P<text>.*?)\s*$", re.IGNORECASE)
 
@@ -45,9 +48,10 @@ def problems(body: str) -> list[str]:
     elif re.search(r"[A-Za-z0-9·]", ar):
         errors.append("The Arabic note has Latin letters, ASCII digits or a middle dot.")
     for lang, name, text in (("en", "English", en), ("ar", "Arabic", ar or "")):
-        # Leave room for both app names even when routing depends on the changed files.
-        prefix = length(LABELS[lang]["studio"] + ", " + LABELS[lang]["viewer"] + ": ")
-        maximum = LIMIT if apps_line(note) == ["tv"] else LIMIT - prefix
+        # Leave room for the app's name and the other app's neutral line, whichever app the files point to.
+        around = max(length(render([f"{LABELS[lang][a]}: ", neutral(lang, b)]))
+                     for a, b in (("studio", "viewer"), ("viewer", "studio")))
+        maximum = LIMIT if apps_line(note) == ["tv"] else LIMIT - around
         if length(text) > maximum:
             errors.append(f"The {name} note is {length(text)} characters; the limit including room for app labels is {maximum}.")
     unknown = [a for a in apps_line(note) if a not in PROJECTS]
@@ -88,21 +92,34 @@ def concerns(pull: dict, projects: dict) -> list[str]:
         named = [s.strip().lower() for s in scope[1].split(",")]
     if scoped := [app for app in projects if app in named]:
         return scoped
-    changed = set()
-    for file in pull["files"]:
-        path = file["path"]
-        changed.add(path)
-        changed.add("/".join(path.split("/")[:2]) + "/")
-    return [app for app, paths in projects.items() if paths & changed]
+
+    def matching(paths):
+        changed = {p for path in paths for p in (path, "/".join(path.split("/")[:2]) + "/")}
+        return [app for app, own in projects.items() if own & changed]
+
+    paths = [file["path"] for file in pull["files"]]
+    return matching(p for p in paths if not TEXTS.match(p)) or matching(paths)
 
 
 def render(lines: list[str]) -> str:
     return "\n".join(f"• {line}" for line in lines) if len(lines) > 1 else "".join(lines)
 
 
+def neutral(lang: str, app: str) -> str:
+    return f"{LABELS[lang][app]}: {NEUTRAL[lang]}"
+
+
 def compose(entries: list, apps: tuple, labelled=False, limit=LIMIT) -> dict:
-    """Keep whole pairs newest first. A shared update appears once with both app names."""
+    """Keep whole pairs newest first. A shared update appears once with both app names.
+
+    With labels, the text is one for all the apps: an app without a change of its own gets the neutral line."""
     chosen = {lang: [] for lang in LABELS}
+    named = set()
+
+    def complete(lines, lang, covered):
+        rest = [neutral(lang, app) for app in apps if app not in covered] if labelled and lines else []
+        return render(lines + rest)
+
     for note, targets in entries:
         affected = [app for app in apps if app in targets]
         if not affected:
@@ -112,9 +129,11 @@ def compose(entries: list, apps: tuple, labelled=False, limit=LIMIT) -> dict:
             names = (", " if lang == "en" else "، ").join(labels[a] for a in affected)
             line = f"{names}: {note[lang]}" if labelled else note[lang]
             candidate[lang] = chosen[lang] + [line]
-        if candidate["en"][-1] not in chosen["en"] and all(length(render(v)) <= limit for v in candidate.values()):
+        if candidate["en"][-1] not in chosen["en"] and all(
+                length(complete(v, lang, named | set(affected))) <= limit for lang, v in candidate.items()):
             chosen = candidate
-    return {lang: render(lines) for lang, lines in chosen.items()}
+            named |= set(affected)
+    return {lang: complete(lines, lang, named) for lang, lines in chosen.items()}
 
 
 def run(*args: str) -> str:
@@ -174,7 +193,7 @@ def generate(pulls: list[dict]) -> dict:
     for lang, title in (("en", "What's new"), ("ar", "ما الجديد")):
         sections.append(f"### {title}")
         for app, label in LABELS[lang].items():
-            text = per_app[app][lang] or (ROOT / f"packaging/release-notes/{lang}.txt").read_text(encoding="utf-8").strip()
+            text = per_app[app][lang] or NEUTRAL[lang]
             sections.append(f"**{label}**\n\n" + text.replace("\n", "  \n"))
     files["whats-new.md"] = "\n\n".join(sections) + "\n"
     return files
