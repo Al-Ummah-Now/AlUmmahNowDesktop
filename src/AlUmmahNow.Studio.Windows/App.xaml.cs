@@ -590,6 +590,12 @@ public sealed partial class App : Application
             window.ShowPage(StudioPages.Videos);
             Ui.Observe(videos.EditAsync(api, ch.Id, id), "EditAsync");
         };
+        // "Edit video" in an upload's row: the editor here, or the website's when only it can show the video
+        uploadsVm.OpenEditor = async id =>
+        {
+            if (await NotificationNavigation.EditVideoAsync(id, shell, pages, api, liveVm.OpenVideo!)) return;
+            openBrowser(new Uri(webHost + "/" + localizer.Language + "/studio/video/" + Uri.EscapeDataString(id) + "/edit"));
+        };
         var notifications = new NotificationsSession(shell, () => shell.ActiveAccount is { NeedsReauth: false } account ? account.UserId : null, notificationClientFor, localizer);
         var videosProfiles = new VideosProfileSession(
             shell,
@@ -851,6 +857,8 @@ public sealed partial class App : Application
         if (WidgetStart.TakeQuiet() && widgets.KeepsRunning) windowClosed = true;
         else window.Window.Activate();
         SyncLiveActive();
+        var keepCurrent = new KeepCurrent(pages, dashboardVm, videosVm, uploadsVm,
+            () => !windowClosed && window.Window.AppWindow.Presenter is not Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized });
         // Features are re-read when Studio comes back to the foreground (at most once a minute).
         window.Window.Activated += (sender, e) =>
         {
@@ -859,6 +867,7 @@ public sealed partial class App : Application
             if (!windowActive) return;
             Ui.Observe(shell.RefreshFeaturesAsync(), "refresh Studio features");
             uploadsVm.CameBack();
+            keepCurrent.CameBack();
         };
         static Task ClearSecretBoundedAsync(StudioLiveViewModel vm, CancellationToken stop)
         {
@@ -914,6 +923,7 @@ public sealed partial class App : Application
             uploadsVm.Tick();
             encodePage.Tick();
             liveVm.Tick();
+            keepCurrent.Tick();
         };
         _refresh.Start();
 

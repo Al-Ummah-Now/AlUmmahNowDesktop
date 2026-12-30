@@ -1042,6 +1042,17 @@ public sealed class VideosPage
     /// <summary>Where a check button's label starts, from its own start edge.</summary>
     private void RenderList()
     {
+        // Drawn again while someone reads it: the page stays where it is
+        var isAgain = _list.GetChildAtIndex(0) != null && _vm.Items.Count > 0;
+        if (isAgain && _scroll.GetVadjustment() is { } place && place.GetValue() is var was && was > 0)
+        {
+            GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_LOW, () =>
+            {
+                if (Math.Abs(place.GetValue() - was) > 1) place.SetValue(Math.Min(was, Math.Max(0, place.GetUpper() - place.GetPageSize())));
+                return false;
+            });
+        }
+
         while (_list.GetChildAtIndex(0) is { } c) _list.Remove(c);
         _thumbBoxes.Clear();
         foreach (var v in _vm.Items) _list.Append(Card(v));

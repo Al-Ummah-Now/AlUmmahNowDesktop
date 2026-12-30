@@ -343,7 +343,7 @@ internal sealed class UploadPage
                 box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                     () => box.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false }));
                 break;
-            case UploadScenes.Transcribing or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning or UploadScenes.LineGood or UploadScenes.LineSlow or UploadScenes.LineOffline or UploadScenes.LineNeedsYou or UploadScenes.LineStopped or UploadScenes.LineEnds:
+            case UploadScenes.Transcribing or UploadScenes.PausedNew or UploadScenes.PausedAll or UploadScenes.QueueRunning or UploadScenes.LineGood or UploadScenes.LineSlow or UploadScenes.LineOffline or UploadScenes.LineNeedsYou or UploadScenes.LineStopped or UploadScenes.LineEnds or UploadScenes.LineProcessed:
                 ShowQueue();
                 break;
         }
@@ -1520,11 +1520,21 @@ internal sealed class UploadPage
                 UploadRowButton.Again => Act(l["studio.upload.retry"], () => vm.TryAgain(_id)),
                 UploadRowButton.Terms => Act(l["studio.upload.readTerms"], vm.ReadTerms),
                 UploadRowButton.PublishTime => Act(l["studio.upload.publishTime"], () => Ui.Observe(ChooseTimeAsync, "choose an upload's publish time")),
+                UploadRowButton.Edit => EditButton(item),
                 UploadRowButton.Remove => Act(l["studio.upload.remove"], () => Ui.Observe(vm.RemoveFromListAsync(_id), "remove an upload")),
                 _ => Cancel(item),
             };
             if (isMain) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
             return b;
+        }
+
+        /// <summary>Its video's editor. Several rows have this button, so its name says which video.</summary>
+        private Button EditButton(UploadSnapshot item)
+        {
+            var l = _page._l;
+            var edit = Act(l["studio.upload.edit"], () => Ui.Observe(_page._vm.EditVideoAsync(_id), "edit an uploaded video"));
+            AutomationProperties.SetName(edit, l.Format("studio.upload.editFor", Localizer.Isolate(item.Title)));
+            return edit;
         }
 
         private async Task ChooseAsync()

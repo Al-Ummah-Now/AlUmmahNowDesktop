@@ -21,7 +21,7 @@ public sealed record DashboardQuickLink(DashboardQuickLinkKind Kind, string Labe
 /// Every card settles independently: a failing card shows its own error and Try again button without
 /// blanking the rest of the page, and switching channels immediately clears prior channel state.
 /// </summary>
-public sealed partial class DashboardViewModel : ObservableObject
+public sealed partial class DashboardViewModel : ObservableObject, IRefreshable
 {
     public const int RecentDays = 28;
     public const int RecentCount = 4;
@@ -44,6 +44,7 @@ public sealed partial class DashboardViewModel : ObservableObject
     private readonly Action? _onDismissInviteWelcome;
     private int _generation;
     private int _commentsGeneration;
+    private bool _isRefreshing;
 
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _hasLoaded;
@@ -216,8 +217,8 @@ public sealed partial class DashboardViewModel : ObservableObject
             return;
         }
 
-        var gen = Interlocked.Increment(ref _generation);
-        var commentsGen = Interlocked.Increment(ref _commentsGeneration);
+        Interlocked.Increment(ref _generation);
+        Interlocked.Increment(ref _commentsGeneration);
         IsLoading = true;
         HasLoaded = false;
         TasksFailed = false;
@@ -228,7 +229,44 @@ public sealed partial class DashboardViewModel : ObservableObject
         RecentCommentsFailed = false;
         RecentCommentsLoading = CanModerate;
         NotifyDerived();
+        await ReadAsync(channel, isRefresh: false);
+    }
 
+    public bool IsBusy => IsLoading || _isRefreshing;
+
+    public bool IsProcessing => Counts is { Processing: > 0 } || Recent?.Any(v => v.StudioStatus == "processing") == true;
+
+    /// <summary>Every card is read again behind what it shows; a card that could not be read stays as it is.</summary>
+    public async Task<bool> RefreshAsync()
+    {
+        if (IsBusy || _shell.ActiveChannel is not { } channel) return true;
+        if (!HasLoaded)
+        {
+            await LoadAsync();
+            return true;
+        }
+
+        _isRefreshing = true;
+        try
+        {
+            await ReadAsync(channel, isRefresh: true);
+        }
+        finally
+        {
+            _isRefreshing = false;
+        }
+
+        return true;
+    }
+
+    /// <summary>A card's fresh value. On a refresh what is shown stays when there is none, or when it is the same.</summary>
+    private static T? Fresh<T>(T? shown, T? fresh, bool isRefresh) where T : class =>
+        isRefresh && (fresh == null || KeepCurrent.IsSame(shown, fresh)) ? shown : fresh;
+
+    private async Task ReadAsync(StudioChannel channel, bool isRefresh)
+    {
+        var gen = _generation;
+        var commentsGen = _commentsGeneration;
         var canSeeVideos = channel.Can("video.view_private");
         var canSeeStats = channel.Can("analytics.view");
         var canModerate = channel.Can("comment.moderate");
@@ -259,19 +297,23 @@ public sealed partial class DashboardViewModel : ObservableObject
 
         if (gen != _generation) return;
 
-        Counts = countsTask.Result;
+        Counts = Fresh(Counts, countsTask.Result, isRefresh);
         TasksFailed = canSeeVideos && Counts == null;
 
         var answeredUploads = uploadTasks.Select(t => t.Result).Where(list => list != null).Select(list => list!).ToList();
         if (canSeeVideos)
         {
-            if (answeredUploads.Count > 0)
+            if (isRefresh && Recent != null && answeredUploads.Count < uploadTasks.Length)
             {
-                Recent = answeredUploads
+                // Without the lists that did not answer, videos that are shown would go
+            }
+            else if (answeredUploads.Count > 0)
+            {
+                Recent = Fresh(Recent, answeredUploads
                     .SelectMany(list => list)
                     .OrderByDescending(v => v.DateCreated ?? DateTimeOffset.MinValue)
                     .Take(RecentCount)
-                    .ToList();
+                    .ToList(), isRefresh);
                 RecentFailed = false;
             }
             else
@@ -286,21 +328,24 @@ public sealed partial class DashboardViewModel : ObservableObject
             RecentFailed = false;
         }
 
-        Latest = latest;
-        LatestWatchTimeSeconds = latestWatch;
+        if (!isRefresh || published != null)
+        {
+            if (!isRefresh || latestWatch != null || latest?.Id != Latest?.Id) LatestWatchTimeSeconds = latestWatch;
+            Latest = latest == null ? null : Fresh(Latest, latest, isRefresh);
+        }
 
         if (canSeeVideos)
         {
             if (draftsTask.Result != null && scheduledTask.Result != null)
             {
-                Drafts = draftsTask.Result.Take(DraftsCount).ToList();
-                Scheduled = scheduledTask.Result
+                Drafts = Fresh(Drafts, draftsTask.Result.Take(DraftsCount).ToList(), isRefresh);
+                Scheduled = Fresh(Scheduled, scheduledTask.Result
                     .OrderBy(v => v.ScheduledPublishDate ?? DateTimeOffset.MaxValue)
                     .Take(NextScheduledCount)
-                    .ToList();
+                    .ToList(), isRefresh);
                 DraftsFailed = false;
             }
-            else
+            else if (!isRefresh || Drafts == null)
             {
                 Drafts = null;
                 Scheduled = null;
@@ -314,20 +359,27 @@ public sealed partial class DashboardViewModel : ObservableObject
             DraftsFailed = false;
         }
 
-        Held = heldTask.Result;
+        Held = Fresh(Held, heldTask.Result, isRefresh);
         HeldFailed = canModerate && Held == null;
 
-        Overview = overviewTask.Result;
-        Previous = previousTask.Result;
+        // Both or neither: the change is between the two
+        if (!isRefresh || Overview == null || (overviewTask.Result != null && previousTask.Result != null))
+        {
+            Overview = Fresh(Overview, overviewTask.Result, isRefresh);
+            Previous = Fresh(Previous, previousTask.Result, isRefresh);
+        }
+
         TotalsFailed = canSeeStats && Overview == null;
 
         if (commentsGen == _commentsGeneration)
         {
-            CommentSummary = summaryTask.Result;
+            CommentSummary = Fresh(CommentSummary, summaryTask.Result, isRefresh);
             RecentCommentsFailed = canModerate && CommentSummary == null;
             RecentCommentsLoading = false;
         }
 
+        // Those cards are drawn with the values above
+        if (isRefresh) return;
         HasLoaded = true;
         IsLoading = false;
         NotifyDerived();

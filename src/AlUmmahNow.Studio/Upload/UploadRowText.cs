@@ -8,7 +8,7 @@ public enum UploadRowTone { Plain, NeedsYou, Stopped, Done }
 
 public enum UploadRowIcon { None, Turn, Offline, Paused, Person, Clock, FileGone, Deleted, Info, Problem, Done }
 
-public enum UploadRowButton { Pause, Resume, StartNow, SignIn, Choose, Again, Terms, PublishTime, Cancel, Remove }
+public enum UploadRowButton { Pause, Resume, StartNow, SignIn, Choose, Again, Terms, PublishTime, Edit, Cancel, Remove }
 
 /// <summary>What a row depends on besides its upload.</summary>
 /// <param name="Now">In the time zone of the person: its date is their today.</param>
@@ -17,7 +17,10 @@ public enum UploadRowButton { Pause, Resume, StartNow, SignIn, Choose, Again, Te
 /// <param name="IsOtherFile">The file chosen for it was another one.</param>
 /// <param name="HasResumed">It goes on after a break and nothing new was saved yet.</param>
 /// <param name="HasPublishPassed">It is uploaded, but its publish time had passed by then.</param>
-public sealed record UploadRowContext(DateTimeOffset Now, bool IsHeld = false, bool IsSlowLine = false, bool IsOtherFile = false, bool HasResumed = false, bool HasPublishPassed = false);
+/// <param name="Outcome">What became of its video; null while it is being processed.</param>
+/// <param name="CanEdit">Its video's editor can be opened.</param>
+public sealed record UploadRowContext(DateTimeOffset Now, bool IsHeld = false, bool IsSlowLine = false, bool IsOtherFile = false, bool HasResumed = false, bool HasPublishPassed = false,
+    UploadOutcome? Outcome = null, bool CanEdit = false);
 
 /// <summary>
 /// What an upload's row says, the same on Windows and Linux: its <see cref="Main"/> sentence, a quieter
@@ -49,12 +52,24 @@ public sealed record UploadRowText(string Main, string? Second, UploadRowTone To
         UploadPhase.Queued => new(l["studio.upload.row.turn"], Turn(l, item, context), UploadRowTone.Plain, UploadRowIcon.Turn, Going) { HasBar = item.SentBytes > 0 },
         UploadPhase.Waiting => Waiting(l, item, context),
         UploadPhase.Paused => Paused(l, item, context),
-        UploadPhase.Done when context.HasPublishPassed => new(l["studio.upload.row.publishPassed"], null, UploadRowTone.NeedsYou, UploadRowIcon.Clock,
-            new[] { UploadRowButton.PublishTime, UploadRowButton.Remove }),
-        UploadPhase.Done => new(l["studio.phase.done"], null, UploadRowTone.Done, UploadRowIcon.Done, OnlyRemove),
+        UploadPhase.Done => Uploaded(l, context),
         UploadPhase.Failed => Stopped(l, item, context),
         _ => new(l["studio.phase.cancelled"], null, UploadRowTone.Plain, UploadRowIcon.None, OnlyRemove),
     };
+
+    private static UploadRowText Uploaded(Localizer l, UploadRowContext context)
+    {
+        var buttons = context.CanEdit ? new[] { UploadRowButton.Edit, UploadRowButton.Remove } : OnlyRemove;
+        return context.Outcome switch
+        {
+            UploadOutcome.Deleted => new(l["studio.upload.row.videoDeleted"], null, UploadRowTone.Plain, UploadRowIcon.Deleted, OnlyRemove),
+            UploadOutcome.Failed => new(l["studio.upload.row.failed"], null, UploadRowTone.Stopped, UploadRowIcon.Problem, buttons),
+            _ when context.HasPublishPassed => new(l["studio.upload.row.publishPassed"], null, UploadRowTone.NeedsYou, UploadRowIcon.Clock,
+                buttons.Prepend(UploadRowButton.PublishTime).ToArray()),
+            UploadOutcome.Ready => new(l["studio.upload.row.ready"], null, UploadRowTone.Done, UploadRowIcon.Done, buttons),
+            _ => new(l["studio.phase.done"], null, UploadRowTone.Done, UploadRowIcon.Done, buttons),
+        };
+    }
 
     /// <summary>"about 3 hours left": in the largest unit that fits, rounded to the nearest whole one.</summary>
     public static string TimeLeft(Localizer l, long seconds) =>

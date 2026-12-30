@@ -280,7 +280,8 @@ public sealed partial class VideosViewModel : ObservableObject
     }
 
     /// <summary>Re-reads the count on each status pill. Without them the pills show their names only, as web's do.</summary>
-    public async Task LoadCountsAsync()
+    /// <param name="keep">Counts that could not be read stay as they are.</param>
+    public async Task LoadCountsAsync(bool keep = false)
     {
         if (_shell.ActiveChannel is not { } channel)
         {
@@ -291,12 +292,12 @@ public sealed partial class VideosViewModel : ObservableObject
         try
         {
             var counts = await _api.ContentCountsAsync(channel.Id);
-            if (_shell.ActiveChannel?.Id == channel.Id) Counts = counts;
+            if (_shell.ActiveChannel?.Id == channel.Id && !(keep && KeepCurrent.IsSame(Counts, counts))) Counts = counts;
         }
         catch (Exception ex) when (ex is StudioApiException || ex is RateLimitedException)
         {
             Logger.Warn("video counts unavailable", ex);
-            Counts = null;
+            if (!keep) Counts = null;
         }
         catch (AuthRequiredException)
         {
@@ -318,7 +319,7 @@ public sealed partial class VideosViewModel : ObservableObject
         {
             var list = await _api.ListDeletedAsync(channel.Id);
             if (_shell.ActiveChannel?.Id != channel.Id) return;
-            Deleted = list;
+            if (!KeepCurrent.IsSame(Deleted, list)) Deleted = list;
             CanSeeDeleted = true;
         }
         catch (StudioApiException ex) when (ex.Status == 403)
@@ -499,24 +500,10 @@ public sealed partial class VideosViewModel : ObservableObject
 
         IsLoading = true;
         ErrorKey = null;
+        _listFailed = false;
         try
         {
-            var page = await _api.ListContentAsync(new StudioContentQuery
-            {
-                ChannelId = channel.Id,
-                Status = Status,
-                Text = Query,
-                Visibility = Visibility,
-                Type = Type,
-                Duration = Duration,
-                Category = CategoryFilter,
-                Language = LanguageFilter,
-                Sort = Sort,
-                HasTitleSuggestion = TitleSuggestionFilter,
-                Uploaded = Uploaded,
-                HasDuplicates = DuplicatesFilter,
-                Cursor = cursor,
-            });
+            var page = await _api.ListContentAsync(QueryFor(channel.Id, cursor));
             if (gen != _generation) return;
             var fresh = page.Items;
             // The cursor first: the page draws the list (and its "Load more") when Items changes. Set after it, the
@@ -532,6 +519,7 @@ public sealed partial class VideosViewModel : ObservableObject
         }
         catch (Exception ex) when (gen == _generation && Handle(ex, "studio.videos.loadFailed"))
         {
+            _listFailed = true;
         }
         catch (Exception ex) when (gen != _generation && Stale(ex))
         {
