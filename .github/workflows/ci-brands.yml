@@ -3,6 +3,7 @@
 name: CI Brands
 on:
   push:
+    branches: ['**'] # not on tags: a release tag is on a commit of main that is green already
   workflow_dispatch:
 concurrency:
   group: ci-brands-${{ github.ref }}

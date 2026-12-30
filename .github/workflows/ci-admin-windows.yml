@@ -3,6 +3,7 @@ name: CI Admin Windows
 # loopback stream only: no deployed QA, no real pushes, no AI calls.
 on:
   push:
+    branches: ['**'] # not on tags: a release tag is on a commit of main that is green already
   workflow_dispatch:
 concurrency:
   group: ci-admin-windows-${{ github.ref }}
