@@ -26,6 +26,8 @@ Release note (ar): يتحقق الاستوديو الآن من المساحة ا
 Release note apps: studio
 ```
 
+When the apps need different notes, write several, one after the other, each with its own apps line after it.
+
 For internal changes use only `Release note: none`. The PR check requires both languages otherwise.
 Use plain text, with no Latin letters, ASCII digits or middle dots in Arabic. Mention the platform when
 a change is specific to one. The optional comma-separated apps line (studio, viewer, tv) overrides the
