@@ -100,9 +100,12 @@ namespace AlUmmahNow.App.ViewModels
             Changed?.Invoke();
         }
 
-        /// <summary>Back on Home: again after a failure, or when the pictures' addresses have ended.</summary>
+        /// <summary>Back on Home, or Home is drawn again: asks after a failure, or when the pictures' addresses have ended.</summary>
         public Task RefreshIfStaleAsync() =>
-            !IsLoading && (_failed || _expiresAt <= _now()) ? LoadAsync() : Task.CompletedTask;
+            _refresh is { IsCompleted: false } ? _refresh
+            : !IsLoading && (_failed || _expiresAt <= _now()) ? _refresh = LoadAsync() : Task.CompletedTask;
+
+        private Task? _refresh;
 
         /// <summary>
         /// The space between two pictures: the design's, and a little less or more in a row that would end with a whole
@@ -124,7 +127,7 @@ namespace AlUmmahNow.App.ViewModels
             var items = Cards.Select(c => c.Item).ToArray();
             var index = Array.IndexOf(items, card.Item);
             if (index < 0) return;
-            _navigator.Push(new Route.PlaybackQueue(new LocalizedText(_localizer["viewer.nav.shorts"]), items, index, shorts: true, cursor: _next));
+            _navigator.Push(new Route.PlaybackQueue(_localizer.Text("viewer.nav.shorts"), items, index, shorts: true, cursor: _next));
         }
 
         public void SeeAll() => _navigator.Push(new Route.Shorts());

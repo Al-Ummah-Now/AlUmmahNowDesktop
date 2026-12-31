@@ -10,7 +10,7 @@ namespace AlUmmahNow.App.Tests;
 /// <summary>The row of Shorts on Home (wiki AUN-FEED-RANKING, 10.2 and 10.8).</summary>
 public class HomeShortsTests
 {
-    internal sealed class FakeShorts : IViewerCollectionsClient
+    internal sealed class FakeShorts : IViewerCollectionsClient, IViewerSearchClient, IViewerBrowseClient
     {
         public Func<string?, Task<ViewerSearchPage>> Answer = _ => Task.FromResult(Page(12));
         public List<string?> Asked { get; } = new();
@@ -21,6 +21,11 @@ public class HomeShortsTests
             return Answer(after);
         }
 
+        public Task<ViewerSearchPage> SearchAsync(ViewerSearchQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ViewerSearchItem>> SuggestAsync(string text, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<ViewerChannel> ChannelAsync(string id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<ViewerSearchPage> ChannelItemsAsync(string id, string section, string? cursor, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<ViewerSearchPage> SubscriptionsAsync(string? cursor, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ViewerSearchPage> CollectionAsync(ViewerCollection collection, string? cursor, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ViewerPlaylistPage> PlaylistAsync(string id, string? offset, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RecordProgressAsync(string account, string id, double seconds, double duration, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -161,6 +166,35 @@ public class HomeShortsTests
         client.Answer = _ => throw new CatalogException("offline");
         await row.RefreshIfStaleAsync();
         Assert.Equal(5, row.Cards.Count);
+    }
+
+    [Fact]
+    public async Task Drawn_again_while_it_asks_for_new_addresses_it_asks_once()
+    {
+        var (row, client, _) = Make();
+        client.Answer = _ => Task.FromResult(Page(5, expires: Now));
+        await row.LoadAsync();
+        var answer = new TaskCompletionSource<ViewerSearchPage>();
+        client.Answer = _ => answer.Task;
+        var first = row.RefreshIfStaleAsync();
+        var second = row.RefreshIfStaleAsync();
+        answer.SetResult(Page(6, expires: Now.AddMinutes(5)));
+        await Task.WhenAll(first, second);
+        Assert.Equal((2, 6), (client.Asked.Count, row.Cards.Count));
+    }
+
+    /// <summary>Home that is left open draws itself again without a change of page, with addresses that may have ended.</summary>
+    [Theory]
+    [InlineData("AlUmmahNow.Linux", "MainWindow.Shorts.cs")]
+    [InlineData("AlUmmahNow.Windows", "Shell.Shorts.cs")]
+    public void Both_apps_check_the_addresses_whenever_the_row_is_drawn(string app, string file)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "AlUmmahNow.sln"))) root = root.Parent;
+        Assert.NotNull(root);
+        var source = File.ReadAllText(Path.Combine(root!.FullName, "src", app, file));
+        var row = source.Substring(source.IndexOf(" BuildShortsRow(", StringComparison.Ordinal));
+        Assert.Contains("RefreshIfStaleAsync()", row.Substring(0, row.IndexOf("\n    }", StringComparison.Ordinal)));
     }
 
     [Fact]
