@@ -23,7 +23,7 @@ public sealed partial class Shell
     private WatchChannelViewModel WatchChannelOf(WatchViewModel vm) => new(vm.Video!, _search?.CardActions, _identity, _localizer,
         _search?.Browse != null && _browseNavigation != null ? id => _navigator.Push(new Route.Channel(id)) : null, () => _auth.SignInAsync());
 
-    /// <param name="isNarrow">Under a Short: the name is cut before Subscribe leaves the video's width.</param>
+    /// <param name="isNarrow">Under a Short: without the logo, and the name is cut before Subscribe leaves the video's width.</param>
     private FrameworkElement BuildWatchChannel(WatchViewModel vm, bool isNarrow = false)
     {
         var channel = WatchChannel = WatchChannelOf(vm);
@@ -38,7 +38,7 @@ public sealed partial class Shell
         if (channel.HasChannel) words.Children.Add(count);
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        row.Children.Add(ChannelLink(channel, 40, words));
+        row.Children.Add(ChannelLink(channel, isNarrow ? 0 : 40, words));
         var subscribe = new Button { Name = SubscribeName, VerticalAlignment = VerticalAlignment.Center };
         subscribe.Click += (_, _) => CrashLog.Observe(channel.ToggleAsync(), "change channel subscription");
         if (channel.CanSubscribe) row.Children.Add(subscribe);
@@ -74,18 +74,19 @@ public sealed partial class Shell
         var all = new StackPanel { Spacing = 4 };
         all.Children.Add(row);
         all.Children.Add(error);
-        // The logo, the two gaps and the link's own edges
-        void Fit() => name.MaxWidth = count.MaxWidth = Math.Max(48, all.ActualWidth - 40 - 2 * 12 - 4 - subscribe.ActualWidth);
+        // The gap and the link's own edges
+        void Fit() => name.MaxWidth = count.MaxWidth = Math.Max(48, all.ActualWidth - 12 - 4 - subscribe.ActualWidth);
         all.SizeChanged += (_, _) => Fit();
         subscribe.SizeChanged += (_, _) => Fit();
         return all;
     }
 
     /// <summary>The logo and what stands beside it, as one button to the channel's page where there is one.</summary>
+    /// <param name="size">The logo's; 0 for none.</param>
     private static FrameworkElement ChannelLink(WatchChannelViewModel channel, int size, FrameworkElement beside)
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = size > 30 ? 12 : 6 };
-        content.Children.Add(ViewerAvatar(channel.Name, channel.AvatarUrl, size));
+        if (size > 0) content.Children.Add(ViewerAvatar(channel.Name, channel.AvatarUrl, size));
         content.Children.Add(beside);
         if (!channel.CanOpen) return content;
         // The padding is for the highlight under the pointer: the logo stays in line with the title

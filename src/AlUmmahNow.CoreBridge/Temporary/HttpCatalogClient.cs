@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -150,6 +151,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 IsPublic = isPublic,
                 UploadStatus = Str(e, "uploadStatus") ?? "",
                 Chapters = ParseChapters(e),
+                CaptionSources = e.TryGetProperty("captionSources", out var sources) && sources.ValueKind == JsonValueKind.Array
+                    ? sources.EnumerateArray().Where(s => s.ValueKind == JsonValueKind.String).Select(s => s.GetString()!).ToArray() : Array.Empty<string>(),
             };
         }
 

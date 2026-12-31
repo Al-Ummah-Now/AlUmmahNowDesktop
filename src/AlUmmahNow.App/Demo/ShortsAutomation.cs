@@ -15,32 +15,41 @@ namespace AlUmmahNow.App.Demo
         /// <summary>How far down the page is, in the window's own units.</summary>
         double PageOffset { get; set; }
 
+        /// <summary>How far Home's row of Shorts is from its first card.</summary>
+        double RowOffset { get; set; }
+
         bool AreShortActionsOpen { get; }
+
+        /// <summary>What Comments opens is there.</summary>
+        bool AreShortCommentsOpen { get; }
 
         /// <summary>The page is one that was left and come back to, not one that was drawn anew.</summary>
         bool IsPageKept { get; }
 
+        /// <summary>Does nothing while the button is not there.</summary>
         void OpenShortActions();
+
+        void OpenShortComments();
     }
 
     /// <summary>
     /// The tall player's scenarios of CI (<c>AUN_AUTOMATION</c>): <c>shorts-player</c> is a Short amid others,
-    /// <c>shorts-more</c> has More open, <c>shorts-playlist</c> is the last of a playlist, <c>shorts-error</c> cannot
-    /// load, and <c>shorts-back</c> is Home after a Short that was opened from further down.
+    /// <c>shorts-more</c> has More open, <c>shorts-comments</c> the comments, <c>shorts-playlist</c> is the last of a playlist, <c>shorts-error</c> cannot
+    /// load, and <c>shorts-back</c> is Home after a Short that was opened from further down and along the row, and the next one.
     /// </summary>
     public static class ShortsAutomation
     {
-        private const double Down = 180;
+        private const double Down = 180, Along = 240;
 
         /// <summary>The scene ends with a Short that plays.</summary>
-        public static bool Plays(string automation) => automation is "shorts-player" or "shorts-more" or "shorts-playlist";
+        public static bool Plays(string automation) => automation is "shorts-player" or "shorts-more" or "shorts-comments" or "shorts-playlist";
 
         public static Route? RouteOf(string automation, string shorts, string playlist, string language)
         {
             var items = DemoShorts.Items(null, language);
             return automation switch
             {
-                "shorts-player" or "shorts-more" or "blocks-ask" or "blocks-done" or "blocks-report" => new Route.PlaybackQueue(new LocalizedText(shorts), items, DemoShorts.Playable, true),
+                "shorts-player" or "shorts-more" or "shorts-comments" or "blocks-ask" or "blocks-done" or "blocks-report" => new Route.PlaybackQueue(new LocalizedText(shorts), items, DemoShorts.Playable, true),
                 "shorts-playlist" => new Route.PlaybackQueue(new LocalizedText(playlist),
                     new[] { new ViewerSearchItem("video", FixtureMediaCatalog.VideoId, new LocalizedText(playlist), null), items[DemoShorts.Playable] }, 1, false),
                 "shorts-error" => new Route.PlaybackQueue(new LocalizedText(shorts),
@@ -51,18 +60,23 @@ namespace AlUmmahNow.App.Demo
 
         public static async Task ActAsync(string automation, HomeShortsViewModel shorts, Navigator navigator, IShortsStage stage)
         {
-            if (automation == "shorts-more")
+            // As soon as the button is there, and again if the page was drawn anew and closed it
+            for (var i = 0; i < 20 && (automation is "shorts-more" or "shorts-comments"); i++)
             {
-                await Task.Delay(3_000);
-                stage.OpenShortActions();
+                await Task.Delay(250);
+                if (automation == "shorts-more" && !stage.AreShortActionsOpen) stage.OpenShortActions();
+                if (automation == "shorts-comments" && !stage.AreShortCommentsOpen) stage.OpenShortComments();
             }
 
             if (automation != "shorts-back") return;
             await Task.Delay(2_000);
             stage.PageOffset = Down;
+            stage.RowOffset = Along;
             await Task.Delay(500);
             shorts.Open(shorts.Cards[DemoShorts.Playable]);
-            await Task.Delay(1_500);
+            await Task.Delay(1_000);
+            if (navigator.Current is Route.PlaybackQueue queue) navigator.Replace(queue.At(queue.Index + 1));
+            await Task.Delay(700);
             navigator.Back();
         }
 
@@ -71,8 +85,9 @@ namespace AlUmmahNow.App.Demo
         {
             "shorts-player" or "shorts-playlist" => !stage.AreShortActionsOpen,
             "shorts-more" => stage.AreShortActionsOpen,
+            "shorts-comments" => stage.AreShortCommentsOpen,
             "shorts-error" => watch?.State == LoadState.Error,
-            "shorts-back" => navigator.Current is Route.Home && watch == null && stage.IsPageKept && Math.Abs(stage.PageOffset - Down) < 2,
+            "shorts-back" => navigator.Current is Route.Home && watch == null && stage.IsPageKept && Math.Abs(stage.PageOffset - Down) < 2 && Math.Abs(stage.RowOffset - Along) < 2,
             _ => null,
         };
     }

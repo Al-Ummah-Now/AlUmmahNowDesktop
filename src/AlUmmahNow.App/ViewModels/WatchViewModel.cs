@@ -122,6 +122,10 @@ namespace AlUmmahNow.App.ViewModels
         public string Title => Video?.Title.For(_localizer.Language) ?? "";
         public string Description => Video?.Description.For(_localizer.Language) ?? "";
         public string Channel => Video?.ChannelName.For(_localizer.Language) ?? "";
+
+        /// <summary>What stands under the description as on the website (WatchSources.tsx): the sources this app knows.</summary>
+        public IReadOnlyList<(string Name, Uri Url)> Sources => Video?.CaptionSources.Contains("quranFoundation") == true
+            ? new[] { (_localizer["watch.source.quranFoundation"], QuranCaptionCredit.Url) } : Array.Empty<(string, Uri)>();
         public ChannelCredit? Credit => Video == null ? null : ChannelCredit.Of(Video);
         public string ShareAtPositionLabel => _localizer.Format("watch.shareAtTime", _localizer.Duration(Position));
 

@@ -263,6 +263,24 @@ public class ShortsPlayerTests
         Assert.Equal(PlayerState.Idle, player.State);
     }
 
+    // ---- Above the comments (10.4)
+
+    [Theory]
+    [InlineData("""{"captionSources":["quranFoundation","another"]}""", 1)]
+    [InlineData("""{"captionSources":["another"]}""", 0)]
+    [InlineData("""{"captionSources":"quranFoundation"}""", 0)]
+    [InlineData("""{"captionSources":[1,null]}""", 0)]
+    [InlineData("""{"duration":60}""", 0)]
+    public async Task The_sources_are_the_ones_the_app_knows(string json, int count)
+    {
+        var catalog = new HttpCatalogClient(new HttpClient(new Answer("""{"success":true,"data":{"id":"x",""" + json[1..] + "}")), new Uri("https://api.test"));
+        var watch = new WatchViewModel(new FakeCatalog(), new FakePlayer(), new FakeSession(), new Localizer("ar"));
+        Assert.Empty(watch.Sources);
+        await watch.ShowAsync(await catalog.GetVideoAsync("x"), null);
+        Assert.Equal(count, watch.Sources.Count);
+        if (count > 0) Assert.Equal(("مؤسسة القرآن", new Uri("https://quran.foundation/")), watch.Sources[0]);
+    }
+
     // ---- Back (SH19)
 
     private sealed record Page(string Name);

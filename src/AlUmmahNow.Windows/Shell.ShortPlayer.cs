@@ -5,6 +5,7 @@ using AlUmmahNow.App.Theme;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.Contrast;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.Updates.Views;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -255,11 +256,14 @@ public sealed partial class Shell
             }
             var list = new StackPanel { Spacing = 8 };
             var commentsPanel = new StackPanel { Spacing = 8, Width = 340 };
-            commentsPanel.Children.Add(new ScrollViewer { Content = list, MaxHeight = 260 });
-            commentsPanel.Children.Add(CommentComposer(video.Id, actions, LoadComments));
             var comments = new Flyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Top, Content = commentsPanel };
+            var sheet = ShortAbout(vm, video.Id, comments);
+            sheet.Children.Add(list);
+            commentsPanel.Children.Add(new ScrollViewer { Content = sheet, MaxHeight = 320 });
+            commentsPanel.Children.Add(CommentComposer(video.Id, actions, LoadComments));
             var open = new Button { Content = new FontIcon { Glyph = "\uE90A" }, Flyout = comments };
             NameButton(open, "viewer.card.comments");
+            _shortComments = open;
             comments.Opening += (_, _) => CrashLog.Observe(LoadComments(), "load Shorts comments");
             if (AlUmmahNow.App.Demo.DemoHooks.Automation is "act-as-comment" or "comment-too-often" or "collab-short-comments") open.Loaded += (_, _) => comments.ShowAt(open);
             panel.Children.Add(ShortAction(open, new TextBlock { Text = FormatShortCount(video.CommentsCount) }));
@@ -297,6 +301,43 @@ public sealed partial class Shell
         return panel;
     }
 
+    /// <summary>What else belongs to the Short, above its comments (wiki 10.4): the description, its sources and Watch later.</summary>
+    private StackPanel ShortAbout(WatchViewModel vm, string id, Flyout flyout)
+    {
+        var about = new StackPanel { Spacing = 10 };
+        if (vm.Description.Trim() is { Length: > 0 } description)
+            about.Children.Add(new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap });
+        if (vm.Sources.Count > 0)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            line.Children.Add(new TextBlock { Text = _localizer["watch.sources"], VerticalAlignment = VerticalAlignment.Center });
+            foreach (var (name, url) in vm.Sources)
+            {
+                var link = new HyperlinkButton { Content = name, Padding = new Thickness(4) };
+                link.Click += (_, _) => new ShellBrowserLauncher().Open(url);
+                line.Children.Add(link);
+            }
+
+            about.Children.Add(line);
+        }
+
+        if (_search?.Saves is { } saves)
+        {
+            var button = new Button();
+            var save = new SavedShort(this, saves, id, (label, isReady) =>
+            {
+                button.Content = label;
+                button.IsEnabled = isReady;
+            });
+            flyout.Opening += (_, _) => CrashLog.Observe(save.ReadAsync(), "read whether a Short is saved");
+            button.Click += (_, _) => CrashLog.Observe(save.ToggleAsync(), "save a Short for later");
+            about.Children.Add(button);
+        }
+
+        if (about.Children.Count > 0) about.Children.Add(new Border { Height = 1, Background = ViewerTheme.Brush("TextSecondary", IsDark, 0.3, HighContrastRole.Text) });
+        return about;
+    }
+
     private static FrameworkElement ShortAction(Button button, TextBlock count)
     {
         var group = new StackPanel { Spacing = 4 };
@@ -307,7 +348,7 @@ public sealed partial class Shell
         return group;
     }
 
-    private Button? _shortActions;
+    private Button? _shortActions, _shortComments;
 
     /// <summary>More: report it, block its channel, its subtitles, save it for later and its quality; null when nothing applies.</summary>
     private Button? MoreButton(WatchViewModel vm)
@@ -347,36 +388,60 @@ public sealed partial class Shell
 
     private MenuFlyoutItem SaveItem(IViewerSaves saves, string id, MenuFlyout menu)
     {
-        var saved = false;
-        var item = new MenuFlyoutItem { Text = _localizer["viewer.shorts.save"] };
-        item.Click += (_, _) => CrashLog.Observe(Toggle(), "save a Short for later");
-        menu.Opening += (_, _) => CrashLog.Observe(Read(), "read whether a Short is saved");
-        return item;
-
-        async Task Read()
+        var item = new MenuFlyoutItem();
+        var save = new SavedShort(this, saves, id, (label, isReady) =>
         {
-            if (!_auth.IsSignedIn) return;
-            item.IsEnabled = false;
-            try { saved = await saves.IsSavedAsync(id, CancellationToken.None); }
+            item.Text = label;
+            item.IsEnabled = isReady;
+        });
+        item.Click += (_, _) => CrashLog.Observe(save.ToggleAsync(), "save a Short for later");
+        menu.Opening += (_, _) => CrashLog.Observe(save.ReadAsync(), "read whether a Short is saved");
+        return item;
+    }
+
+    /// <summary>Whether a Short is in Watch later, for the button in More and the one above the comments.</summary>
+    private sealed class SavedShort
+    {
+        private readonly Shell _shell;
+        private readonly IViewerSaves _saves;
+        private readonly string _id;
+        private readonly Action<string, bool> _show;
+        private bool _isSaved;
+
+        /// <param name="show">Says what the button reads now, and whether it can be pressed.</param>
+        public SavedShort(Shell shell, IViewerSaves saves, string id, Action<string, bool> show)
+        {
+            (_shell, _saves, _id, _show) = (shell, saves, id, show);
+            Show(true);
+        }
+
+        private void Show(bool isReady) => _show(_shell._localizer[_isSaved ? "viewer.shorts.unsave" : "viewer.shorts.save"], isReady);
+
+        public async Task ReadAsync()
+        {
+            if (!_shell._auth.IsSignedIn) return;
+            Show(false);
+            try { _isSaved = await _saves.IsSavedAsync(_id, CancellationToken.None); }
             catch (Exception e) when (e is AuthRequiredException or CatalogException)
             {
                 // Pressed, it says what is wrong
             }
-            item.Text = _localizer[saved ? "viewer.shorts.unsave" : "viewer.shorts.save"];
-            item.IsEnabled = true;
+            Show(true);
         }
 
-        async Task Toggle()
+        public async Task ToggleAsync()
         {
+            Show(false);
             try
             {
-                await saves.SetSavedAsync(id, !saved, CancellationToken.None);
-                saved = !saved;
+                await _saves.SetSavedAsync(_id, !_isSaved, CancellationToken.None);
+                _isSaved = !_isSaved;
                 // The menu is closed by now
-                _showQueueMessage?.Invoke(saved ? "viewer.shorts.saved" : "viewer.shorts.unsaved");
+                _shell._showQueueMessage?.Invoke(_isSaved ? "viewer.shorts.saved" : "viewer.shorts.unsaved");
             }
-            catch (AuthRequiredException) { await _auth.SignInAsync(); }
-            catch (CatalogException) { _showQueueMessage?.Invoke("viewer.explore.error"); }
+            catch (AuthRequiredException) { await _shell._auth.SignInAsync(); }
+            catch (CatalogException) { _shell._showQueueMessage?.Invoke("viewer.explore.error"); }
+            finally { Show(true); }
         }
     }
 }

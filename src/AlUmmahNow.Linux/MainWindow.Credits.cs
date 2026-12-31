@@ -189,7 +189,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The same under a Short: the names have a line of their own, with Subscribe under it. Beside each other they are
+    /// The same under a Short, without the pictures: the names have a line of their own, with Subscribe under it. Beside each other they are
     /// wider than the video.
     /// </summary>
     private Gtk.Widget BuildShortCredit(ChannelCredit credit)
@@ -197,7 +197,7 @@ public sealed partial class MainWindow
         var model = WatchCredit = CreditedChannels(credit);
         var open = _openCreditSheet = () => ShowCreditedChannels(model);
         var lines = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
-        var link = CreditLink(PictureStack(credit, 30), CreditNames(credit, "heading").Line, model.Text.Line, open);
+        var link = CreditLink(null, CreditNames(credit, "heading").Line, model.Text.Line, open);
         lines.Append(link);
         if (model.HasSubscribe)
         {
@@ -220,10 +220,10 @@ public sealed partial class MainWindow
         _ = model.LoadAsync(left.Token);
     }
 
-    private Gtk.Button CreditLink(Gtk.Widget pictures, Gtk.Widget names, string label, Action open)
+    private Gtk.Button CreditLink(Gtk.Widget? pictures, Gtk.Widget names, string label, Action open)
     {
         var content = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
-        content.Append(pictures);
+        if (pictures != null) content.Append(pictures);
         content.Append(names);
         var link = Gtk.Button.New();
         link.AddCssClass("flat");
