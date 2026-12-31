@@ -1,5 +1,6 @@
 #if DEMO_HOOKS
 using AlUmmahNow.App.Demo;
+using AlUmmahNow.App.Media;
 
 namespace AlUmmahNow.Linux;
 
@@ -26,6 +27,8 @@ public sealed partial class MainWindow : IShortsStage
     }
 
     public double RowTop => _shown?.Content is { } page && Row(page) is { } row && row.ComputeBounds(page, out var place) ? place.GetY() : 0;
+
+    public IMediaPlayer Player => _player;
 
     public Task AskLiveAsync() => RefreshLiveAsync();
 

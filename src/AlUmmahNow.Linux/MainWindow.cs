@@ -318,7 +318,9 @@ public sealed partial class MainWindow
         // Tried again: the page says that it is on its way
         if (isAgain && !loading.IsCompleted && ReferenceEquals(vm, _watch)) Render();
         await loading;
-        if (ReferenceEquals(vm, _watch)) Render();
+        if (!ReferenceEquals(vm, _watch)) return;
+        Render();
+        if (vm.IsProcessing && await vm.ProcessedAsync() && ReferenceEquals(vm, _watch)) await LoadWatchAsync(vm, id, resumeSeconds);
     }
 
     private void SampleHistory(bool flush = false)
@@ -843,7 +845,7 @@ public sealed partial class MainWindow
 
         if (tall != null && vm.State != LoadState.Content) return BuildTallPlayer(tall, vm, ShortState(tall, vm));
         if (vm.State == LoadState.Loading) return StateMessage("state.loading", false);
-        if (vm.State != LoadState.Content) return StateMessage(vm.State == LoadState.Error ? "state.error" : "state.empty", false);
+        if (vm.State != LoadState.Content) return StateMessage(vm.NotReadyKey ?? (vm.State == LoadState.Error ? "state.error" : "state.empty"), false);
 
         var column = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         column.SetMarginStart(20);

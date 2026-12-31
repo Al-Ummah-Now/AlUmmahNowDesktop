@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using AlUmmahNow.App.Media;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
@@ -30,6 +31,9 @@ namespace AlUmmahNow.App.Demo
         /// <summary>What Comments opens is there.</summary>
         bool AreShortCommentsOpen { get; }
 
+        /// <summary>What plays the video.</summary>
+        IMediaPlayer Player { get; }
+
         /// <summary>The page is one that was left and come back to, not one that was drawn anew.</summary>
         bool IsPageKept { get; }
 
@@ -43,6 +47,7 @@ namespace AlUmmahNow.App.Demo
     /// The tall player's scenarios of CI (<c>AUN_AUTOMATION</c>): <c>shorts-player</c> is a Short amid others,
     /// <c>shorts-more</c> has More open, <c>shorts-comments</c> the comments, <c>shorts-playlist</c> is the last of a playlist, <c>shorts-error</c> cannot
     /// load, and <c>shorts-back</c> is Home after a Short that was opened from further down and along the row, and the next one.
+    /// <c>shorts-typing</c> is one of a playlist that ends while its comments are open, and <c>shorts-processing</c> is not ready yet.
     /// <c>home-live</c> is Home while its live row comes and goes, under what is read and over it.
     /// </summary>
     public static class ShortsAutomation
@@ -60,6 +65,9 @@ namespace AlUmmahNow.App.Demo
                 "shorts-player" or "shorts-more" or "shorts-comments" or "blocks-ask" or "blocks-done" or "blocks-report" => new Route.PlaybackQueue(new LocalizedText(shorts), items, DemoShorts.Playable, true),
                 "shorts-playlist" => new Route.PlaybackQueue(new LocalizedText(playlist),
                     new[] { new ViewerSearchItem("video", FixtureMediaCatalog.VideoId, new LocalizedText(playlist), null), items[DemoShorts.Playable] }, 1, false),
+                "shorts-typing" => new Route.PlaybackQueue(new LocalizedText(playlist), new[] { items[DemoShorts.Playable], items[0] }, 0, false),
+                "shorts-processing" => new Route.PlaybackQueue(new LocalizedText(shorts),
+                    new[] { items[0], new ViewerSearchItem("video", FixtureMediaCatalog.ProcessingId, items[1].Title, null, true), items[DemoShorts.Playable] }, 1, true),
                 "shorts-error" => new Route.PlaybackQueue(new LocalizedText(shorts),
                     new[] { items[0], new ViewerSearchItem("video", "demo-short-gone", items[1].Title, null, true), items[DemoShorts.Playable] }, 1, true),
                 _ => null,
@@ -76,6 +84,7 @@ namespace AlUmmahNow.App.Demo
                 if (automation == "shorts-comments" && !stage.AreShortCommentsOpen) stage.OpenShortComments();
             }
 
+            if (automation == "shorts-typing") _staysAtEnd = await StaysAtEndAsync(navigator, stage);
             if (automation == "home-live") _liveRow = await LiveRowAsync(stage);
             if (automation != "shorts-back") return;
             await Task.Delay(2_000);
@@ -87,6 +96,33 @@ namespace AlUmmahNow.App.Demo
             if (navigator.Current is Route.PlaybackQueue queue) navigator.Replace(queue.At(queue.Index + 1));
             await Task.Delay(700);
             navigator.Back();
+        }
+
+        private static bool _staysAtEnd;
+
+        /// <summary>It ends with Comments open, and plays again in the same player.</summary>
+        private static async Task<bool> StaysAtEndAsync(Navigator navigator, IShortsStage stage)
+        {
+            var (route, player) = (navigator.Current, stage.Player);
+            for (var i = 0; i < 40 && !(player.Position > 1 && player.Duration > 0); i++) await Task.Delay(200);
+            stage.OpenShortComments();
+            await Task.Delay(400);
+            var (ended, playsAgain) = (false, false);
+            void Follow(object? sender, EventArgs e)
+            {
+                ended |= player.State == PlayerState.Ended;
+                playsAgain |= ended && player.State == PlayerState.Playing;
+            }
+
+            player.StateChanged += Follow;
+            player.Seek(player.Duration - 1);
+            // The seek may begin some seconds earlier, where the video has a whole picture
+            for (var i = 0; i < 60 && !playsAgain; i++) await Task.Delay(200);
+            await Task.Delay(300);
+            player.StateChanged -= Follow;
+            var isSame = ReferenceEquals(route, navigator.Current);
+            Log.For("automation").Info($"SHORT END ended={ended} again={playsAgain} same={isSame} open={stage.AreShortCommentsOpen}");
+            return playsAgain && isSame;
         }
 
         /// <summary>What moved that should have stayed; null while it is being tried.</summary>
@@ -140,6 +176,8 @@ namespace AlUmmahNow.App.Demo
             "shorts-comments" => stage.AreShortCommentsOpen,
             "home-live" => _liveRow == "",
             "shorts-error" => watch?.State == LoadState.Error,
+            "shorts-processing" => watch?.IsProcessing == true,
+            "shorts-typing" => _staysAtEnd && stage.AreShortCommentsOpen,
             "shorts-back" => navigator.Current is Route.Home && watch == null && stage.IsPageKept && Math.Abs(stage.PageOffset - Down) < 2 && Math.Abs(stage.RowOffset - Along) < 2,
             _ => null,
         };

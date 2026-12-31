@@ -73,7 +73,7 @@ public sealed partial class Shell
         _root.DispatcherQueue.TryEnqueue(() =>
         {
             if (!ReferenceEquals(_navigator.Current, queue) || _player.State != PlayerState.Ended) return;
-            if (queue.Repeats) _watch?.Reopen();
+            if (queue.RepeatsNow(IsListOpen())) _watch?.Reopen();
             else CrashLog.Observe(AdvanceQueueAsync(queue), "advance viewer queue");
         });
     }

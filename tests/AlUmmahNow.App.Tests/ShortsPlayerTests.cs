@@ -20,6 +20,7 @@ public class ShortsPlayerTests
 
         /// <summary>The answer that is waited for, when there is one.</summary>
         public Task<ViewerSearchPage>? Late;
+        public Task<ViewerPlaylistPage>? LatePlaylist;
 
         public Task<ViewerSearchPage> ShortsAsync(string? after, CancellationToken cancellationToken)
         {
@@ -36,7 +37,7 @@ public class ShortsPlayerTests
         public Task<ViewerPlaylistPage> PlaylistAsync(string id, string? offset, CancellationToken cancellationToken)
         {
             Asked.Add($"{id}:{offset}");
-            return Task.FromResult(new ViewerPlaylistPage(new LocalizedText("List"), new ViewerSearchPage(Items("p4"), null)));
+            return LatePlaylist ?? Task.FromResult(new ViewerPlaylistPage(new LocalizedText("List"), new ViewerSearchPage(Items("p4"), null)));
         }
 
         public Task<ViewerSearchPage> SearchAsync(ViewerSearchQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -307,6 +308,96 @@ public class ShortsPlayerTests
                     : asked.StartsWith("/api", StringComparison.Ordinal) ? """{"data":{"id":"s1","playUrl":"https://cdn.test/s1.m3u8"}}""" : ""),
             };
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Next_while_a_playlist_still_loads_stays_in_the_playlist(bool fails)
+    {
+        var answer = new TaskCompletionSource<ViewerPlaylistPage>();
+        _server.LatePlaylist = answer.Task;
+        var queue = Open(Items("p3"), shorts: false, playlist: "pl", cursor: "3");
+        var reading = _search.PrepareAsync(queue);
+        var advance = new QueueAdvance(_navigator);
+        var going = advance.GoOnAsync(_search, queue);
+        Assert.False(going.IsCompleted);
+        if (fails) answer.SetException(new CatalogException("HTTP 503"));
+        else answer.SetResult(new(new LocalizedText("List"), new(Items("p4"), null)));
+        await reading;
+        Assert.Equal(fails ? "viewer.explore.error" : null, await going);
+        _server.LatePlaylist = null;
+        if (fails) Assert.Null(await advance.GoOnAsync(_search, Current));
+        Assert.Equal("p4", Current.VideoId);
+        Assert.All(_server.Asked, asked => Assert.Equal("pl:3", asked));
+    }
+
+    [Fact]
+    public void A_short_of_a_playlist_does_not_go_on_while_a_panel_is_open()
+    {
+        var items = Items("p1", "v2", "p3");
+        items[1] = items[1] with { IsShort = false };
+        var queue = Open(items, shorts: false, playlist: "pl");
+        Assert.True(queue.RepeatsNow(isPanelOpen: true));
+        Assert.False(queue.RepeatsNow(isPanelOpen: false));
+        // A video with the normal player has no such panel
+        Assert.False(queue.At(1).RepeatsNow(isPanelOpen: true));
+        Assert.True(Open(Items("s1", "s2")).RepeatsNow(isPanelOpen: false));
+    }
+
+    // ---- Not ready yet
+
+    [Theory]
+    [InlineData("initiated", "watch.processing")]
+    [InlineData("uploading", "watch.processing")]
+    [InlineData("processing", "watch.processing")]
+    [InlineData("failed", "watch.processingFailed")]
+    public async Task A_short_that_is_not_ready_says_so_and_nothing_is_played(string status, string key)
+    {
+        var catalog = new FakeCatalog();
+        // An address may be there already
+        catalog.Videos.Add(FakeCatalog.Ready("s1"));
+        catalog.Videos[0].UploadStatus = status;
+        var player = new FakePlayer();
+        var watch = new WatchViewModel(catalog, player, new FakeSession(), new Localizer("en"));
+        await watch.LoadAsync("s1");
+        Assert.Equal((LoadState.Empty, key, "t"), (watch.State, watch.NotReadyKey, watch.Title));
+        Assert.Empty(player.Opened);
+        Assert.NotEqual(key, new Localizer("ar")[key]);
+    }
+
+    [Fact]
+    public async Task It_plays_when_it_is_ready_also_after_a_failed_look()
+    {
+        var catalog = new FakeCatalog();
+        catalog.Videos.Add(FakeCatalog.Ready("s1"));
+        catalog.Videos[0].UploadStatus = "processing";
+        var watch = new WatchViewModel(catalog, new FakePlayer(), new FakeSession(), new Localizer("en")) { ProcessingPause = TimeSpan.FromMilliseconds(20) };
+        await watch.LoadAsync("s1");
+        catalog.ReadsLeft = 0;
+        var processed = watch.ProcessedAsync();
+        await Task.Delay(100);
+        catalog.ReadsLeft = int.MaxValue;
+        await Task.Delay(100);
+        Assert.False(processed.IsCompleted);
+        catalog.Videos[0].UploadStatus = "ready";
+        Assert.True(await processed.WaitAsync(TimeSpan.FromSeconds(5)));
+        await watch.LoadAsync("s1");
+        Assert.Equal((LoadState.Content, null), (watch.State, watch.NotReadyKey));
+    }
+
+    [Fact]
+    public async Task Left_while_it_is_processed_it_is_not_asked_for_any_more()
+    {
+        var catalog = new FakeCatalog();
+        catalog.Videos.Add(FakeCatalog.Ready("s1"));
+        catalog.Videos[0].UploadStatus = "processing";
+        var watch = new WatchViewModel(catalog, new FakePlayer(), new FakeSession(), new Localizer("en")) { ProcessingPause = TimeSpan.FromMilliseconds(20) };
+        await watch.LoadAsync("s1");
+        var processed = watch.ProcessedAsync();
+        watch.Dispose();
+        catalog.Videos[0].UploadStatus = "ready";
+        Assert.False(await processed.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
     // ---- From everywhere (SH17, SH27)

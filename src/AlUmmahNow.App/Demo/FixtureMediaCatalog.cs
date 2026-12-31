@@ -38,6 +38,8 @@ namespace AlUmmahNow.App.Demo
             ["ar"] = "الأول من أربعة أحاديث قصيرة عن سورة الكهف: لماذا تُقرأ يوم الجمعة، وما الذي يجمع قصصها الأربع.",
         });
 
+        internal const string ProcessingId = "demo-short-processing";
+
         private readonly ICatalogClient _inner;
         private readonly string _video;
         private readonly string _short;
@@ -59,6 +61,8 @@ namespace AlUmmahNow.App.Demo
 
         public Task<Video> GetVideoAsync(string id, CancellationToken cancellationToken = default)
         {
+            if (id == ProcessingId)
+                return Task.FromResult(new Video { Id = id, Title = DemoShorts.TitleOf(DemoShorts.IdOf(1))!, ChannelName = DemoCatalogClient.ChannelNames(1), IsShort = true, UploadStatus = "processing" });
             var isShort = DemoShorts.TitleOf(id) != null;
             var channel = DemoShorts.ChannelOf(id) ?? 2;
             return id is VideoId or NoLogoId or NextId || isShort

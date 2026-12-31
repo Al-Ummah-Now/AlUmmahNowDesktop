@@ -48,6 +48,12 @@ namespace AlUmmahNow.App.Navigation
             /// <summary>It plays again at its end. In a playlist with other videos only the last one does.</summary>
             public bool Repeats => IsShorts || IsTall && Index + 1 == Items.Count && Cursor == null;
 
+            /// <summary>
+            /// At its end it plays again. Also while Comments, More or a dialog is open: what is typed there would be lost
+            /// with the player. It goes on at the first end after that.
+            /// </summary>
+            public bool RepeatsNow(bool isPanelOpen) => Repeats || IsTall && isPanelOpen;
+
             public PlaybackQueue At(int index) => new PlaybackQueue(List, index);
         }
 
