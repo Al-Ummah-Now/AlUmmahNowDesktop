@@ -8,15 +8,21 @@ on:
         description: Only the QA read check (qa-reads.yml), which a release waits for
         type: boolean
         default: false
+      qa_writes:
+        description: With qa_reads, also block a channel and report a Short on QA; not while an app is being released
+        type: boolean
+        default: false
 concurrency:
-  group: ci-${{ github.ref }}${{ inputs.qa_reads && '-qa-reads' || '' }}
-  cancel-in-progress: true
+  group: ci-${{ inputs.qa_writes && 'qa-writes' || github.ref }}${{ inputs.qa_reads && '-qa-reads' || '' }}
+  cancel-in-progress: ${{ !inputs.qa_writes }} # one that has reported something must get to close it
 permissions:
   contents: read
 jobs:
   qa-reads:
     if: ${{ inputs.qa_reads }}
     uses: ./.github/workflows/qa-reads.yml
+    with:
+      viewer_writes: ${{ inputs.qa_writes }}
     secrets:
       QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
 
