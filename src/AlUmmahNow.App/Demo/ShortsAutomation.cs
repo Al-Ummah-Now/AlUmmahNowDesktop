@@ -40,7 +40,7 @@ namespace AlUmmahNow.App.Demo
             var items = DemoShorts.Items(null, language);
             return automation switch
             {
-                "shorts-player" or "shorts-more" => new Route.PlaybackQueue(new LocalizedText(shorts), items, DemoShorts.Playable, true),
+                "shorts-player" or "shorts-more" or "blocks-ask" or "blocks-done" or "blocks-report" => new Route.PlaybackQueue(new LocalizedText(shorts), items, DemoShorts.Playable, true),
                 "shorts-playlist" => new Route.PlaybackQueue(new LocalizedText(playlist),
                     new[] { new ViewerSearchItem("video", FixtureMediaCatalog.VideoId, new LocalizedText(playlist), null), items[DemoShorts.Playable] }, 1, false),
                 "shorts-error" => new Route.PlaybackQueue(new LocalizedText(shorts),

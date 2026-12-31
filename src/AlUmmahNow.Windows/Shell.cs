@@ -229,6 +229,7 @@ public sealed partial class Shell
         var header = new StackPanel();
         header.Children.Add(BuildHeader());
         header.Children.Add(Updates.Bar);
+        if (!Updates.IsForced) header.Children.Add(BuildBlocksBar());
         Grid.SetRow(header, 0);
         _root.Children.Add(header);
         if (Updates.IsForced)
@@ -271,6 +272,9 @@ public sealed partial class Shell
                 break;
             case Route.ChannelPost post:
                 content = BuildChannelPost(post);
+                break;
+            case Route.Channel hidden when Blocks is { } blocked && blocked.IsBlocked(hidden.Id):
+                content = BuildBlockedChannel(blocked, hidden.Id);
                 break;
             case Route.Collection when _auth.IsSignedIn && _search?.Collections != null && _browseNavigation != null:
             case Route.Playlist or Route.Shorts when _search?.Collections != null && _browseNavigation != null:
@@ -493,6 +497,7 @@ public sealed partial class Shell
             _localizer.Language = _localizer.ResolveLanguage(choice);
         };
         column.Children.Add(languages);
+        if (Blocks is { } blocks) column.Children.Add(BuildBlockedChannels(blocks));
         column.Children.Add(BuildCrashReports());
         column.Children.Add(BuildDiagnostics());
         var body = new StackPanel { Spacing = 14 };

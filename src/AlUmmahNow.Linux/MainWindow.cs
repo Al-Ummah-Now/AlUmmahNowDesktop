@@ -157,7 +157,7 @@ public sealed partial class MainWindow
     {
         var focus = _window.GetFocus();
         // An open list has the keys for itself
-        if (Watch is not { } watch || focus is Gtk.Text or Gtk.Entry || CreditSheetOpen || IsInPopover(focus)) return false;
+        if (Watch is not { } watch || focus is Gtk.Text or Gtk.Entry || CreditSheetOpen || IsBlocksDialogOpen || IsInPopover(focus)) return false;
         if (_navigator.Current is Route.PlaybackQueue { IsTall: true } queue && key is KeyDown or KeyUp)
         {
             if (key == KeyDown) _ = AdvanceQueueAsync(queue);
@@ -221,6 +221,8 @@ public sealed partial class MainWindow
         }
 
         root.Append(Updates.Bar);
+        (_blocksBar.GetParent() as Gtk.Box)?.Remove(_blocksBar);
+        root.Append(_blocksBar);
         if (_searchSuggestions != null) root.Append(_searchSuggestions);
         if (_navigator.Current is not Route.Live) _livePage.Close();
         if (_navigator.Current is not Route.Watch) CloseWatch();
@@ -250,6 +252,9 @@ public sealed partial class MainWindow
                 break;
             case Route.ChannelPost post:
                 content = BuildChannelPost(post);
+                break;
+            case Route.Channel hidden when Blocks is { } blocked && blocked.IsBlocked(hidden.Id):
+                content = BuildBlockedChannel(blocked, hidden.Id);
                 break;
             case Route.Collection when _auth.IsSignedIn && _search?.Collections != null && _browseNavigation != null:
             case Route.Playlist or Route.Shorts when _search?.Collections != null && _browseNavigation != null:
@@ -568,6 +573,7 @@ public sealed partial class MainWindow
             languages.Append(option);
         }
         column.Append(languages);
+        if (Blocks is { } blocks) column.Append(BuildBlockedChannels(blocks));
         column.Append(BuildCrashReports());
         column.Append(BuildDiagnostics());
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 14);

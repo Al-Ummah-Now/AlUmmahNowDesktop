@@ -309,16 +309,17 @@ public sealed partial class Shell
 
     private Button? _shortActions;
 
-    /// <summary>More: save it for later, its subtitles and its quality; null when nothing applies.</summary>
+    /// <summary>More: report it, block its channel, its subtitles, save it for later and its quality; null when nothing applies.</summary>
     private Button? MoreButton(WatchViewModel vm)
     {
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Top };
-        if (_search?.Saves is { } saves && vm.Video is { } video) menu.Items.Add(SaveItem(saves, video.Id, menu));
+        if (vm.Video is { } shown) AddReportAndBlock(menu, shown);
         var tracks = vm.SubtitleTracks.ToList();
         if (tracks.Count > 0)
             menu.Items.Add(Choice("player.subtitles", new[] { _localizer["player.subtitles.off"] }.Concat(tracks.Select(t => t.Label)),
                 () => vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1,
                 i => CrashLog.Observe(vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1]), "select subtitles")));
+        if (_search?.Saves is { } saves && vm.Video is { } video) menu.Items.Add(SaveItem(saves, video.Id, menu));
         if (vm.Qualities.Count > 1)
             menu.Items.Add(Choice("player.quality", vm.Qualities.Select((q, i) => i == 0 ? _localizer["player.quality.auto"] : q.Label),
                 () => vm.Qualities.IndexOf(vm.Quality!), i => vm.SelectQuality(vm.Qualities[i])));
