@@ -213,7 +213,7 @@ namespace AlUmmahNow.App.ViewModels
                             _playable.Add(item);
                             Rows.Add(new ViewerBrowseRow(_search.Display(item), () =>
                                 _navigator.Push(new Route.PlaybackQueue(QueueTitle, _playable.ToArray(),
-                                    index, IsShorts, (_route as Route.Playlist)?.Id, _cursor)), item));
+                                    index, IsShorts, (_route as Route.Playlist)?.Id, _cursor, (_route as Route.Channel)?.Id)), item));
                         }
                         else Rows.Add(Row(item));
                     }

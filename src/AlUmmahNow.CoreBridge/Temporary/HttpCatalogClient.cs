@@ -107,6 +107,14 @@ namespace AlUmmahNow.CoreBridge.Temporary
         private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken cancellationToken) =>
             SharedHttpHelper.ParseJson(await GetTextAsync(url, cancellationToken).ConfigureAwait(false));
 
+        /// <summary>A video's own page has the measures, not the answer.</summary>
+        private static bool IsShort(string? format, double? seconds, double? width, double? height) => format switch
+        {
+            "short" => true,
+            "video" => false,
+            _ => seconds is > 0 and <= 180 && width > 0 && height >= width,
+        };
+
         internal static Video ParseVideo(JsonElement e)
         {
             var isPublic = e.TryGetProperty("isPublic", out var p) && p.ValueKind == JsonValueKind.True;
@@ -138,6 +146,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
                 IsLive = isLive,
                 IsFeatured = featured,
                 IsUpright = shortFlag || width > 0 && height > 0 && height > width,
+                IsShort = shortFlag || !isLive && IsShort(Str(e, "format"), Num(e, "duration"), width, height),
                 IsPublic = isPublic,
                 UploadStatus = Str(e, "uploadStatus") ?? "",
                 Chapters = ParseChapters(e),

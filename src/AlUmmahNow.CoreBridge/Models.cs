@@ -64,6 +64,9 @@ namespace AlUmmahNow.CoreBridge
         public bool IsLive { get; set; }
         public bool IsFeatured { get; set; }
         public bool IsUpright { get; set; }
+
+        /// <summary>By the rule of every app (shared-types video-format.ts): at most 3 minutes and not wide, or its uploader's choice.</summary>
+        public bool IsShort { get; set; }
         public bool IsPublic { get; set; }
         public string UploadStatus { get; set; } = "";
         public IReadOnlyList<Chapter> Chapters { get; set; } = Array.Empty<Chapter>();

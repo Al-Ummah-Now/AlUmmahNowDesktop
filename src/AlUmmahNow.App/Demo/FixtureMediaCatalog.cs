@@ -73,6 +73,7 @@ namespace AlUmmahNow.App.Demo
                     PlayUrl = isShort ? _short : _video,
                     DurationSeconds = isShort ? 16 : 40,
                     IsUpright = isShort,
+                    IsShort = isShort,
                     IsPublic = true,
                     UploadStatus = "ready",
                     Collaborators = DemoCollaborations.OnPage,

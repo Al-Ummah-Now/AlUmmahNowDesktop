@@ -18,26 +18,34 @@ namespace AlUmmahNow.App.Navigation
             public string VideoId { get; }
         }
 
+        /// <summary>A place in a list of videos.</summary>
         public sealed class PlaybackQueue : Watch
         {
             public PlaybackQueue(CoreBridge.LocalizedText title, IReadOnlyList<CoreBridge.ViewerSearchItem> items,
-                int index, bool shorts, string? playlistId = null, string? cursor = null) : base(items[index].Id!)
+                int index, bool shorts, string? playlistId = null, string? cursor = null, string? channelId = null)
+                : this(new PlaybackList(title, items, shorts, playlistId, channelId, cursor), index) { }
+
+            private PlaybackQueue(PlaybackList list, int index) : base(list.Items[index].Id!)
             {
-                Title = title;
-                Items = items;
+                List = list;
                 Index = index;
-                IsShorts = shorts;
-                PlaylistId = playlistId;
-                Cursor = cursor;
             }
 
-            public CoreBridge.LocalizedText Title { get; }
-            public IReadOnlyList<CoreBridge.ViewerSearchItem> Items { get; }
+            public PlaybackList List { get; }
+            public CoreBridge.LocalizedText Title => List.Title;
+            public IReadOnlyList<CoreBridge.ViewerSearchItem> Items => List.Items;
             public int Index { get; }
-            public bool IsShorts { get; }
-            public string? PlaylistId { get; }
-            public string? Cursor { get; }
-            public PlaybackQueue At(int index) => new PlaybackQueue(Title, Items, index, IsShorts, PlaylistId, Cursor);
+            public bool IsShorts => List.IsShorts;
+            public string? PlaylistId => List.PlaylistId;
+            public string? Cursor => List.Cursor;
+
+            /// <summary>This one plays in the tall player: a Short, also in a playlist with other videos.</summary>
+            public bool IsTall => IsShorts || Items[Index].IsShort;
+
+            /// <summary>It plays again at its end. In a playlist with other videos only the last one does.</summary>
+            public bool Repeats => IsShorts || IsTall && Index + 1 == Items.Count && Cursor == null;
+
+            public PlaybackQueue At(int index) => new PlaybackQueue(List, index);
         }
 
         public sealed class Collection : Route
@@ -132,6 +140,7 @@ namespace AlUmmahNow.App.Navigation
 
         public Route Current => _stack.Peek();
         public bool CanGoBack => _stack.Count > 1;
+        public bool Contains(Route route) => _stack.Contains(route);
 
         public void Push(Route route)
         {
