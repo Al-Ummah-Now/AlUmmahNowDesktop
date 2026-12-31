@@ -1,9 +1,17 @@
 name: QA read check
 # Every read of the viewer, Studio and Admin apps, asked of the QA sites through the apps' own clients
 # (tests/AlUmmahNow.CoreBridge.Native.Tests/QaReadCheckTests.cs). A release waits for it (docs/RELEASE.md).
-# By hand, also from a branch: Actions > CI > Run workflow, with "qa_reads" on.
+# Then what the viewer's Block and Report need (QaBlockAndReportTests.cs).
+# By hand, also from a branch: Actions > CI > Run workflow, with "qa_reads" on. With "qa_writes" too, the seeded
+# viewer really blocks a channel and reports a Short, and takes both back. No release does that: other apps' release checks
+# read QA with the same accounts at any time.
 on:
   workflow_call:
+    inputs:
+      viewer_writes:
+        description: Also block a channel and report a Short as the seeded viewer; only by hand
+        type: boolean
+        default: false
     secrets:
       QA_SEED_PASSWORD:
         required: true
@@ -33,4 +41,16 @@ jobs:
           dotnet test tests/AlUmmahNow.CoreBridge.Native.Tests -c Release --no-build --filter "FullyQualifiedName~QaReadCheckTests" || result=$?
           cat "$AUN_QA_REPORT" || { echo "::error::The read check did not run"; exit 1; }
           cat "$AUN_QA_REPORT" >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+      - name: Block and report on QA
+        if: ${{ !cancelled() }}
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+          AUN_QA_WRITES: ${{ inputs.viewer_writes }}
+          AUN_QA_WRITES_REPORT: ${{ runner.temp }}/qa-writes.txt
+        run: |
+          result=0
+          dotnet test tests/AlUmmahNow.CoreBridge.Native.Tests -c Release --no-build --filter "FullyQualifiedName~QaBlockAndReportTests" || result=$?
+          cat "$AUN_QA_WRITES_REPORT" || { echo "::error::The check of blocks and reports did not run"; exit 1; }
+          cat "$AUN_QA_WRITES_REPORT" >> "$GITHUB_STEP_SUMMARY"
           exit "$result"

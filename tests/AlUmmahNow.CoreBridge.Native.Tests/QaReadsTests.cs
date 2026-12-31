@@ -13,6 +13,7 @@ namespace AlUmmahNow.CoreBridge.Native.Tests;
 public sealed class QaReadsTests
 {
     private const string Writes = "it changes something";
+    private const string WritesAsked = "it changes something; QaBlockAndReportTests asks it, by hand";
     private const string Asks = "it asks a paid service to write something";
     private const string Started = "it reads what only a write starts: a job, an upload, an export";
     private const string Keys = "its answer is a stream key";
@@ -35,7 +36,7 @@ public sealed class QaReadsTests
         (Writes, "HttpLiveClient", "BeatAsync SetReminderAsync"),
         (Writes, "HttpNotificationsClient", "MarkAllReadAsync MarkReadAsync MarkSeenAsync SetCollaborationNoticesAsync UpdateQuietHoursAsync"),
         (Writes, "HttpVideosProfileClient", "CreateAsync"),
-        (Writes, "HttpViewerBlocksClient", "BlockAsync MergeAsync ReportVideoAsync UnblockAsync"),
+        (WritesAsked, "HttpViewerBlocksClient", "BlockAsync MergeAsync ReportVideoAsync UnblockAsync"),
         (Writes, "HttpViewerSearchClient",
             "MarkVisitedAsync PostCommentAsync RecordProgressAsync ResubscribeAsync SetLikedAsync SetSavedAsync SetSubscribedAsync "
             + "ToggleSubscriptionAsync UnsubscribeAsync"),
