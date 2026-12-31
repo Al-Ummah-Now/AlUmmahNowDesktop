@@ -10,7 +10,7 @@ namespace AlUmmahNow.Windows;
 /// <summary>Back from the player shows the page as it was left, at the same place.</summary>
 public sealed partial class Shell
 {
-    private sealed record KeptPage(FrameworkElement Content, Action? Unbind, CancellationTokenSource? Search, ViewerBrowsePageViewModel? Browse, double Offset, Control? Focus);
+    private sealed record KeptPage(FrameworkElement Content, Action? Unbind, CancellationTokenSource? Search, ViewerBrowsePageViewModel? Browse, Action? ShowLive, double Offset, Control? Focus);
 
     private readonly KeptPages<KeptPage> _kept;
 
@@ -33,16 +33,16 @@ public sealed partial class Shell
         _shortFocus = focus?.Name is PreviousShort or PlayShort or NextShort ? focus.Name : null;
         if (_shown is not { } shown || Updates?.IsForced == true || !_kept.Keeps(shown.Route) || shown.Content.Parent is not Panel parent) return;
         _shown = null;
-        var kept = new KeptPage(shown.Content, _unbind, _searchView, _browsePage, (shown.Content as ScrollViewer)?.VerticalOffset ?? 0,
+        var kept = new KeptPage(shown.Content, _unbind, _searchView, _browsePage, _showLive, (shown.Content as ScrollViewer)?.VerticalOffset ?? 0,
             IsInside(focus, shown.Content) ? focus : null);
-        (_unbind, _searchView, _browsePage) = (null, null, null);
+        (_unbind, _searchView, _browsePage, _showLive) = (null, null, null, null);
         parent.Children.Remove(shown.Content);
         _kept.Keep(shown.Route, shown.Look, kept);
     }
 
     private FrameworkElement ShowKeptPage(KeptPage kept)
     {
-        (_unbind, _searchView, _browsePage) = (kept.Unbind, kept.Search, kept.Browse);
+        (_unbind, _searchView, _browsePage, _showLive) = (kept.Unbind, kept.Search, kept.Browse, kept.ShowLive);
         void Return(object sender, RoutedEventArgs e)
         {
             kept.Content.Loaded -= Return;

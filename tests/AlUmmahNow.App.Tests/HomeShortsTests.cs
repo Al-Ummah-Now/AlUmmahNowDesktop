@@ -62,6 +62,22 @@ public class HomeShortsTests
     }
 
     [Fact]
+    public async Task Read_again_the_row_knows_where_its_card_went()
+    {
+        var (row, client, _) = Make();
+        await row.LoadAsync();
+        var before = row.Cards;
+        client.Answer = _ => Task.FromResult(new ViewerSearchPage(Page(1).Items.Select(i => i with { Id = "new" }).Concat(Page(11).Items).ToArray(), null));
+        await row.LoadAsync();
+        Assert.Equal(1, HomeShortsViewModel.Moved(before, row.Cards, 4));
+        Assert.Equal(-1, HomeShortsViewModel.Moved(row.Cards, before, 5));
+        // Its card is gone, or there was none
+        Assert.Equal(0, HomeShortsViewModel.Moved(before, row.Cards, 11));
+        Assert.Equal(0, HomeShortsViewModel.Moved(Array.Empty<ShortCardViewModel>(), row.Cards, 0));
+        Assert.Equal(0, HomeShortsViewModel.Moved(before, row.Cards, -1));
+    }
+
+    [Fact]
     public void The_next_card_peeks_in_at_every_width()
     {
         for (var row = 486; row < 1900; row++)

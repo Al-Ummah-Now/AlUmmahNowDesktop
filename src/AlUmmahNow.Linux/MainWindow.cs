@@ -190,6 +190,7 @@ public sealed partial class MainWindow
     {
         KeepShownPage();
         ResetSearchView();
+        _showLive = null;
         _search?.Subscriptions?.Use(_auth.Subject);
         var direction = _localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
         Gtk.Widget.SetDefaultDirection(direction);
@@ -600,6 +601,7 @@ public sealed partial class MainWindow
             case LoadState.Empty: return StateMessage("state.empty", false);
         }
 
+        var page = Gtk.ScrolledWindow.New();
         var column = Gtk.Box.New(Gtk.Orientation.Vertical, 20);
         column.SetMarginTop(16);
         column.SetMarginBottom(24);
@@ -616,7 +618,7 @@ public sealed partial class MainWindow
             hero.SetChild(BuildCard(featured, containImage: featured.Video.IsUpright));
             column.Append(hero);
         }
-        if (_liveList.All.Count > 0) AppendLiveRail(column);
+        column.Append(BuildLiveRail(page));
         if (_home.Rails.Count == 0) column.Append(BuildShortsRow());
         foreach (var rail in _home.Rails)
         {
@@ -650,7 +652,6 @@ public sealed partial class MainWindow
             if (ReferenceEquals(rail, _home.Rails[0])) column.Append(BuildShortsRow());
         }
 
-        var page = Gtk.ScrolledWindow.New();
         page.SetVexpand(true);
         page.SetChild(column);
         RefreshOnF5(page, ReloadLocalizedHomeAsync);

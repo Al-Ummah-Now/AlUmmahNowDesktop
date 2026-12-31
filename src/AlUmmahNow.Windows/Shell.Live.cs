@@ -40,13 +40,52 @@ public sealed partial class Shell
 
     private async Task RefreshLiveAsync()
     {
-        string Shown() => string.Join(",", LiveList.All.Select(c => c.Id + c.Stats));
-        var before = Shown();
+        var before = LiveShown();
         var state = LiveList.State;
         await LiveList.LoadAsync();
+        if (LiveWatch != null || _watch != null) return;
+        if (_shown?.Route is Route.Home && _showLive is { } show)
+        {
+            show();
+            return;
+        }
+
         // Built again only for what is new, so a page being read stays where it is; one that was come back to always does
-        if (_shown is { IsKept: true, Route: not (Route.Home or Route.LiveList) }) return;
-        if (LiveWatch == null && _watch == null && (before != Shown() || state != LiveList.State)) Render();
+        if (_shown is { IsKept: true, Route: not Route.LiveList }) return;
+        if (before != LiveShown() || state != LiveList.State) Render();
+    }
+
+    private string LiveShown() => string.Join(",", LiveList.All.Select(c => c.Id + c.Stats));
+
+    /// <summary>Home's live row of the page that is there: shows what is on now.</summary>
+    private Action? _showLive;
+
+    /// <summary>Home's live row. It changes in place, and what is read under it does not move.</summary>
+    private StackPanel BuildLiveRail(ScrollViewer page)
+    {
+        var rail = new StackPanel { Spacing = 20 };
+        string? shown = null;
+        _showLive = Show;
+        Show();
+        return rail;
+
+        void Show()
+        {
+            if (shown == LiveShown()) return;
+            var isFirst = shown == null;
+            shown = LiveShown();
+            var before = Next();
+            _liveTitles.Clear();
+            rail.Children.Clear();
+            if (LiveList.All.Count > 0) AppendLiveRail(rail);
+            rail.Visibility = Shown(LiveList.All.Count > 0);
+            if (isFirst || page.VerticalOffset <= 0) return;
+            var offset = page.VerticalOffset;
+            page.UpdateLayout();
+            page.ChangeView(null, offset + Next() - before, null, disableAnimation: true);
+        }
+
+        double Next() => rail.Parent is Panel column && column.Children.IndexOf(rail) + 1 is var next && next < column.Children.Count ? column.Children[next].ActualOffset.Y : 0;
     }
 
     /// <summary>The app ends: completes when the stream was told that this viewer left.</summary>

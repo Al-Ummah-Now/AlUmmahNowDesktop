@@ -23,13 +23,56 @@ public sealed partial class MainWindow
 
     private async Task RefreshLiveAsync()
     {
-        string Shown() => string.Join(",", _liveList.All.Select(c => c.Id + c.Stats));
-        var before = Shown();
+        var before = LiveShown();
         var state = _liveList.State;
         await _liveList.LoadAsync();
+        if (LiveWatch != null || _watch != null) return;
+        if (_shown?.Route is Route.Home && _showLive is { } show)
+        {
+            show();
+            return;
+        }
+
         // Built again only for what is new, so a page being read stays where it is; one that was come back to always does
-        if (_shown is { IsKept: true, Route: not (Route.Home or Route.LiveList) }) return;
-        if (LiveWatch == null && _watch == null && (before != Shown() || state != _liveList.State)) Render();
+        if (_shown is { IsKept: true, Route: not Route.LiveList }) return;
+        if (before != LiveShown() || state != _liveList.State) Render();
+    }
+
+    private string LiveShown() => string.Join(",", _liveList.All.Select(c => c.Id + c.Stats));
+
+    /// <summary>Home's live row of the page that is there: shows what is on now.</summary>
+    private Action? _showLive;
+
+    /// <summary>Home's live row. It changes in place, and what is read under it does not move.</summary>
+    private Gtk.Widget BuildLiveRail(Gtk.ScrolledWindow page)
+    {
+        var rail = Gtk.Box.New(Gtk.Orientation.Vertical, 20);
+        string? shown = null;
+        _showLive = Show;
+        Show();
+        return rail;
+
+        void Show()
+        {
+            if (shown == LiveShown()) return;
+            var isFirst = shown == null;
+            shown = LiveShown();
+            var before = Next();
+            _liveTitles.Clear();
+            ClearSearchBox(rail);
+            if (_liveList.All.Count > 0) AppendLiveRail(rail);
+            rail.SetVisible(_liveList.All.Count > 0);
+            var offset = page.GetVadjustment()!;
+            if (isFirst || offset.GetValue() <= 0) return;
+            // Once the row has its new height
+            GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_LOW, () =>
+            {
+                offset.SetValue(offset.GetValue() + Next() - before);
+                return false;
+            });
+        }
+
+        double Next() => rail.GetNextSibling() is { } next && next.ComputeBounds(rail.GetParent()!, out var place) ? place.GetY() : 0;
     }
 
     /// <summary>The app is closing.</summary>

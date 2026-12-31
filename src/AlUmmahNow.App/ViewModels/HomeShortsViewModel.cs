@@ -120,6 +120,18 @@ namespace AlUmmahNow.App.ViewModels
         private Task? _refresh;
 
         /// <summary>
+        /// How many places the card at <paramref name="first"/> moved when the row was read again, so that the row can stay
+        /// at it; 0 when it is gone.
+        /// </summary>
+        public static int Moved(IReadOnlyList<ShortCardViewModel> before, IReadOnlyList<ShortCardViewModel> now, int first)
+        {
+            if (first < 0 || first >= before.Count) return 0;
+            for (var i = 0; i < now.Count; i++)
+                if (now[i].Item.Id == before[first].Item.Id) return i - first;
+            return 0;
+        }
+
+        /// <summary>
         /// The space between two pictures: the design's, and a little less or more in a row that would end with a whole
         /// card, so that the next one always peeks in.
         /// </summary>

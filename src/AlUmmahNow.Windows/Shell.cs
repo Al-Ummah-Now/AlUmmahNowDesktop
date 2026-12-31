@@ -210,6 +210,7 @@ public sealed partial class Shell
         KeepShownPage();
         _compactView = null;
         ResetSearchView();
+        _showLive = null;
         _search?.Subscriptions?.Use(_auth.Subject);
         _unbind?.Invoke();
         _unbind = null;
@@ -582,7 +583,7 @@ public sealed partial class Shell
             hero.MaxWidth = 480;
             column.Children.Add(hero);
         }
-        if (LiveList.All.Count > 0) AppendLiveRail(column);
+        column.Children.Add(BuildLiveRail(page));
         if (Home.Rails.Count == 0) column.Children.Add(BuildShortsRow(page));
         foreach (var rail in Home.Rails)
         {
