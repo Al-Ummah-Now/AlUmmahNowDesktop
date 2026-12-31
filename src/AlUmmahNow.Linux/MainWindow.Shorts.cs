@@ -84,8 +84,21 @@ public sealed partial class MainWindow
             strip.SetSizeRequest(-1, height);
         }
 
+        // Read again, the row stays at the card it was at, and the focus on its own
+        IReadOnlyList<ShortCardViewModel> cards = Array.Empty<ShortCardViewModel>();
         void Show()
         {
+            var step = ShortWidth + 2 * ShortPadding + strip.GetSpacing();
+            var place = Before();
+            var focused = -1;
+            var at = 0;
+            for (var child = strip.GetFirstChild(); child != null && focused < 0; child = child.GetNextSibling(), at++)
+                if (child.HasFocus) focused = at;
+            // One that nobody moved stays at the newest
+            if (place > 1 || focused >= 0) place += HomeShortsViewModel.Moved(cards, row.Cards, (int)(place / step)) * step;
+            if (focused >= 0) focused += HomeShortsViewModel.Moved(cards, row.Cards, focused);
+            var wasThere = cards.Count > 0;
+            cards = row.Cards;
             section.SetVisible(row.IsVisible);
             back.SetVisible(!row.IsLoading);
             on.SetVisible(!row.IsLoading);
@@ -96,6 +109,15 @@ public sealed partial class MainWindow
             foreach (var card in row.Cards) strip.Append(BuildShortCard(card, () => row.Open(card)));
             if (scroll.GetMapped()) Fit();
             Moved();
+            if (!wasThere) return;
+            GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_LOW, () =>
+            {
+                at = 0;
+                for (var child = strip.GetFirstChild(); child != null; child = child.GetNextSibling())
+                    if (at++ == focused) FocusQuietly(child);
+                adjustment.SetValue(_localizer.IsRtl ? adjustment.GetUpper() - adjustment.GetPageSize() - place : place);
+                return false;
+            });
         }
 
         scroll.OnMap += (_, _) => Fit();

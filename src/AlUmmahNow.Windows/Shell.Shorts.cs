@@ -98,8 +98,18 @@ public sealed partial class Shell
             on.IsEnabled = scroll.ScrollableWidth - scroll.HorizontalOffset > 1;
         }
 
+        // Read again, the row stays at the card it was at, and the focus on its own
+        IReadOnlyList<ShortCardViewModel> cards = Array.Empty<ShortCardViewModel>();
         void Show()
         {
+            var step = ShortWidth + gap;
+            var place = scroll.HorizontalOffset;
+            var focused = _root.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is UIElement focus ? strip.Children.IndexOf(focus) : -1;
+            // One that nobody moved stays at the newest
+            if (place > 1 || focused >= 0) place += HomeShortsViewModel.Moved(cards, row.Cards, (int)(place / step)) * step;
+            if (focused >= 0) focused += HomeShortsViewModel.Moved(cards, row.Cards, focused);
+            var wasThere = cards.Count > 0;
+            cards = row.Cards;
             section.Visibility = Shown(row.IsVisible);
             back.Visibility = on.Visibility = Shown(!row.IsLoading);
             strip.Children.Clear();
@@ -111,6 +121,13 @@ public sealed partial class Shell
                 AutomationProperties.SetPositionInSet(button, strip.Children.Count + 1);
                 AutomationProperties.SetSizeOfSet(button, row.Cards.Count);
                 strip.Children.Add(button);
+            }
+
+            if (wasThere)
+            {
+                scroll.UpdateLayout();
+                if (focused >= 0 && focused < row.Cards.Count) (strip.Children[focused] as Control)?.Focus(FocusState.Programmatic);
+                scroll.ChangeView(place, null, null, disableAnimation: true);
             }
 
             Moved();

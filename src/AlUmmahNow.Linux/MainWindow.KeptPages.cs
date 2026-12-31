@@ -6,7 +6,7 @@ namespace AlUmmahNow.Linux;
 /// <summary>Back from the player shows the page as it was left, at the same place.</summary>
 public sealed partial class MainWindow
 {
-    private sealed record KeptPage(Gtk.Widget Content, Action? Unbind, CancellationTokenSource? Search, ViewerBrowsePageViewModel? Browse, double Offset, Gtk.Widget? Focus);
+    private sealed record KeptPage(Gtk.Widget Content, Action? Unbind, CancellationTokenSource? Search, ViewerBrowsePageViewModel? Browse, Action? ShowLive, double Offset, Gtk.Widget? Focus);
 
     private KeptPages<KeptPage> _kept = null!;
 
@@ -24,16 +24,16 @@ public sealed partial class MainWindow
         _shortFocus = focus?.GetName() is PreviousShort or PlayShort or NextShort ? focus.GetName() : null;
         if (_shown is not { } shown || Updates?.IsForced == true || !_kept.Keeps(shown.Route) || shown.Content.GetParent() is not Gtk.Box parent) return;
         _shown = null;
-        var kept = new KeptPage(shown.Content, _unbindWatch, _searchView, _browsePage, OffsetOf(shown.Content)?.GetValue() ?? 0,
+        var kept = new KeptPage(shown.Content, _unbindWatch, _searchView, _browsePage, _showLive, OffsetOf(shown.Content)?.GetValue() ?? 0,
             focus?.IsAncestor(shown.Content) == true ? focus : null);
-        (_unbindWatch, _searchView, _browsePage) = (null, null, null);
+        (_unbindWatch, _searchView, _browsePage, _showLive) = (null, null, null, null);
         parent.Remove(shown.Content);
         _kept.Keep(shown.Route, shown.Look, kept);
     }
 
     private Gtk.Widget ShowKeptPage(KeptPage kept)
     {
-        (_unbindWatch, _searchView, _browsePage) = (kept.Unbind, kept.Search, kept.Browse);
+        (_unbindWatch, _searchView, _browsePage, _showLive) = (kept.Unbind, kept.Search, kept.Browse, kept.ShowLive);
         _page.After(() =>
         {
             FocusQuietly(kept.Focus);
