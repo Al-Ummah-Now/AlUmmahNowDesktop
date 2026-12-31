@@ -23,9 +23,12 @@ namespace AlUmmahNow.App.Navigation
             _drop = drop;
         }
 
-        /// <summary>Whether the page that was shown stays under the one that is opened now.</summary>
+        /// <summary>
+        /// Whether the page that was shown stays under the one that is opened now. A page that is drawn anew for each
+        /// change of what it shows would come back out of date.
+        /// </summary>
         public bool Keeps(Route? shown) =>
-            shown is not null and not (Route.Watch or Route.Live or Route.NewestShorts)
+            shown is not null and not (Route.Watch or Route.Live or Route.LiveList or Route.NewestShorts or Route.Library or Route.Settings)
             && _navigator.Current is Route.Watch && _navigator.Contains(shown);
 
         /// <param name="look">What the page was drawn with (language, theme, account…): with another it is drawn anew.</param>

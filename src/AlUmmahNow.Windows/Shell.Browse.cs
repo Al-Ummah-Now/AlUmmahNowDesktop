@@ -21,7 +21,7 @@ public sealed partial class Shell
     private FrameworkElement AddSidebar(FrameworkElement content)
     {
         // The tall player keeps the menu: without Back it is the way out
-        if (_navigator.Current is Route.Live or Route.Watch and not Route.PlaybackQueue { IsShorts: true }) return content;
+        if (_navigator.Current is Route.Live or Route.Watch and not Route.PlaybackQueue { IsTall: true }) return content;
         var layout = new Grid();
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(176) });
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

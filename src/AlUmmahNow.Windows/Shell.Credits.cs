@@ -58,7 +58,7 @@ public sealed partial class Shell
     /// The channels' pictures, each tucked behind the one before it. A picture that is only a letter has it in the part
     /// that shows.
     /// </summary>
-    private FrameworkElement PictureStack(ChannelCredit credit, int size, bool onVideo = false)
+    private FrameworkElement PictureStack(ChannelCredit credit, int size)
     {
         const int line = 2;
         var covered = Math.Round(size * 0.3);
@@ -86,8 +86,7 @@ public sealed partial class Shell
             {
                 Child = picture, Padding = new Thickness(line), CornerRadius = new CornerRadius(size / 2d + line),
                 Margin = new Thickness(index == 0 ? -line : -hidden - 2 * line, -line, 0, -line),
-                Background = onVideo ? SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(255, 12, 24, 32), HighContrastRole.Window)
-                    : ViewerTheme.Brush("Background", IsDark, HighContrastRole.Window),
+                Background = ViewerTheme.Brush("Background", IsDark, HighContrastRole.Window),
             };
             Canvas.SetZIndex(ring, ChannelCredit.Pictures - index);
             stack.Children.Add(ring);
@@ -177,13 +176,13 @@ public sealed partial class Shell
         return row;
     }
 
-    /// <summary>The same over a Short: one line, on the video.</summary>
+    /// <summary>The same under a Short: one line, as wide as the video.</summary>
     private FrameworkElement BuildShortCredit(ChannelCredit credit)
     {
         var model = WatchCredit = CreditedChannels(credit);
         var open = _openCreditSheet = () => CrashLog.Observe(ShowCreditedChannelsAsync(model), "show a video's channels");
-        var names = CreditNames(credit, () => new TextBlock { Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text) });
-        var link = CreditLink(PicturesAndNames(PictureStack(credit, 28, onVideo: true), names, 8), model.Text.Line, open);
+        var names = CreditNames(credit, () => new TextBlock { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        var link = CreditLink(PicturesAndNames(PictureStack(credit, 28), names, 8), model.Text.Line, open);
         link.HorizontalAlignment = HorizontalAlignment.Stretch;
         link.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         var row = new Grid { ColumnSpacing = 6 };
