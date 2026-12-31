@@ -150,6 +150,23 @@ namespace AlUmmahNow.App.ViewModels
                 : LoadState.Content;
         }
 
+        /// <summary>A channel was blocked: what is shown stays, without its videos.</summary>
+        public void LeaveOut(ViewerBlocksViewModel blocks)
+        {
+            Shorts.LeaveOut(blocks.Hides);
+            for (var i = Rails.Count - 1; i >= 0; i--)
+            {
+                var rail = Rails[i];
+                var left = rail.Items.Where(card => !blocks.Hides(card.Video)).ToArray();
+                if (left.Length == rail.Items.Count) continue;
+                if (left.Length == 0) Rails.RemoveAt(i);
+                else Rails[i] = new RailViewModel(rail.TitleKey, left, _localizer, rail.Discovery);
+            }
+
+            if (Featured is { } featured && blocks.Hides(featured.Video)) Featured = Rails.FirstOrDefault()?.Items.FirstOrDefault();
+            if (State == LoadState.Content && Rails.Count == 0) State = LoadState.Empty;
+        }
+
         private VideoCardViewModel ToCard(Video video) => new VideoCardViewModel(video, _localizer);
 
         public void Open(VideoCardViewModel card) => _navigator.Push(new Route.Watch(card.Id));

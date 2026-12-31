@@ -398,7 +398,8 @@ namespace AlUmmahNow.CoreBridge.Temporary
                     throw new CatalogException("HTTP " + (int)resp.StatusCode + " for " + path,
                         retryAfter: RetryAfter(resp, () => DateTimeOffset.UtcNow),
                         isNotFound: resp.StatusCode == HttpStatusCode.NotFound,
-                        isTooOften: (int)resp.StatusCode == 429);
+                        isTooOften: (int)resp.StatusCode == 429,
+                        isConflict: resp.StatusCode == HttpStatusCode.Conflict);
                 }
 
                 var raw = await ReadTextAsync(resp.Content).ConfigureAwait(false);

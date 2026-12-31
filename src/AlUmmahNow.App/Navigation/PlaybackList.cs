@@ -15,10 +15,14 @@ namespace AlUmmahNow.App.Navigation
         private readonly List<ViewerSearchItem> _items;
         private bool _isEnded;
 
+        /// <summary>The last one that was read, also when it was left out since: the next ones come after it.</summary>
+        private ViewerSearchItem _last;
+
         public PlaybackList(LocalizedText title, IReadOnlyList<ViewerSearchItem> items, bool shorts, string? playlistId, string? channelId, string? cursor)
         {
             Title = title;
             _items = items.ToList();
+            _last = _items[_items.Count - 1];
             IsShorts = shorts;
             PlaylistId = playlistId;
             ChannelId = channelId;
@@ -36,7 +40,7 @@ namespace AlUmmahNow.App.Navigation
 
         public bool HasMore => !_isEnded && (Cursor != null || GoesOnWithShorts);
 
-        private bool GoesOnWithShorts => IsShorts || _items[_items.Count - 1].IsShort;
+        private bool GoesOnWithShorts => IsShorts || _last.IsShort;
 
         /// <summary>It is longer, or has an end now.</summary>
         public event Action? Changed;
@@ -45,7 +49,26 @@ namespace AlUmmahNow.App.Navigation
         private Task? _loading;
 
         /// <summary>The video's own page says that it is a Short, and the list did not.</summary>
-        internal void MarkShort(int index) => _items[index] = _items[index] with { IsShort = true };
+        internal void MarkShort(int index)
+        {
+            var isLast = ReferenceEquals(_items[index], _last);
+            _items[index] = _items[index] with { IsShort = true };
+            if (isLast) _last = _items[index];
+        }
+
+        /// <summary>
+        /// Takes out what the viewer blocked, and the one at <paramref name="current"/> in any case (a link does not say
+        /// whose it is). Where the player goes on: the next one that stays, else the last; null when none does.
+        /// </summary>
+        internal int? LeaveOut(int current, Func<ViewerSearchItem, bool> hides)
+        {
+            var before = _items.Take(current).Count(item => !hides(item));
+            var kept = _items.Where((item, i) => i != current && !hides(item)).ToArray();
+            if (kept.Length == 0) return null;
+            _items.Clear();
+            _items.AddRange(kept);
+            return Math.Min(before, kept.Length - 1);
+        }
 
         internal Task LoadMoreAsync(IViewerCollectionsClient? collections, IViewerBrowseClient? browse) =>
             _loading is { IsCompleted: false } ? _loading : _loading = ReadAsync(collections, browse);
@@ -65,11 +88,12 @@ namespace AlUmmahNow.App.Navigation
                 var isOwn = PlaylistId != null || ChannelId != null;
                 var ownPage = isOwn && Cursor != null && (PlaylistId != null || browse != null);
                 var after = isOwn ? null : Cursor;
-                var answer = !ownPage ? await collections.ShortsAsync(after ?? _items[_items.Count - 1].Id, default)
+                var answer = !ownPage ? await collections.ShortsAsync(after ?? _last.Id, default)
                     : PlaylistId != null ? (await collections.PlaylistAsync(PlaylistId, Cursor, default)).Page
                     : await browse!.ChannelItemsAsync(ChannelId!, "shorts", Cursor, default);
                 var known = new HashSet<string?>(_items.Select(item => item.Id));
                 _items.AddRange(answer.Items.Where(item => item.Id is { Length: > 0 } && known.Add(item.Id)));
+                if (answer.Items.LastOrDefault(item => item.Id is { Length: > 0 }) is { } last) _last = last;
                 var next = answer.NextCursor is { Length: > 0 } cursor && cursor != Cursor ? cursor : null;
                 Cursor = next;
                 // Its own ones are over: from here on everyone's
