@@ -619,7 +619,7 @@ public sealed partial class MainWindow
             column.Append(hero);
         }
         column.Append(BuildLiveRail(page));
-        if (_home.Rails.Count == 0) column.Append(BuildShortsRow());
+        if (_home.Rails.Count == 0) column.Append(BuildShortsRow(page));
         foreach (var rail in _home.Rails)
         {
             var title = Gtk.Label.New(rail.Title);
@@ -649,7 +649,7 @@ public sealed partial class MainWindow
             }
 
             column.Append(grid);
-            if (ReferenceEquals(rail, _home.Rails[0])) column.Append(BuildShortsRow());
+            if (ReferenceEquals(rail, _home.Rails[0])) column.Append(BuildShortsRow(page));
         }
 
         page.SetVexpand(true);

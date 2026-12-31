@@ -32,7 +32,7 @@ public sealed partial class MainWindow
     private const int ShortHeight = 256, ShortWidth = ShortHeight * 9 / 16, ShortPadding = 6;
 
     /// <summary>Home's row of Shorts. It follows the view model by itself: Home is not drawn anew when its answer comes.</summary>
-    private Gtk.Widget BuildShortsRow()
+    private Gtk.Widget BuildShortsRow(Gtk.ScrolledWindow page)
     {
         var row = _home.Shorts;
         var section = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
@@ -110,11 +110,14 @@ public sealed partial class MainWindow
             if (scroll.GetMapped()) Fit();
             Moved();
             if (!wasThere) return;
-            GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_LOW, () =>
+            // The cards have their places after the next frame
+            var frames = 0;
+            strip.AddTickCallback((_, _) =>
             {
+                if (++frames < 2) return true;
                 at = 0;
                 for (var child = strip.GetFirstChild(); child != null; child = child.GetNextSibling())
-                    if (at++ == focused) FocusQuietly(child);
+                    if (at++ == focused) FocusInPlace(child, page);
                 adjustment.SetValue(_localizer.IsRtl ? adjustment.GetUpper() - adjustment.GetPageSize() - place : place);
                 return false;
             });

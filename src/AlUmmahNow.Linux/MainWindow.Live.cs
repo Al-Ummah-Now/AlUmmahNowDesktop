@@ -58,21 +58,52 @@ public sealed partial class MainWindow
             var isFirst = shown == null;
             shown = LiveShown();
             var before = Next();
+            var held = FocusIn(rail) is { } focus ? focus.GetName() : null;
             _liveTitles.Clear();
             ClearSearchBox(rail);
             if (_liveList.All.Count > 0) AppendLiveRail(rail);
             rail.SetVisible(_liveList.All.Count > 0);
+            if (isFirst) return;
             var offset = page.GetVadjustment()!;
-            if (isFirst || offset.GetValue() <= 0) return;
-            // Once the row has its new height
-            GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_LOW, () =>
+            Follow(offset, offset.GetValue(), before, held);
+        }
+
+        // The row has its height only after the next frames, as its pictures take theirs from their width
+        void Follow(Gtk.Adjustment offset, double start, double before, string? held)
+        {
+            // Only when it is above what is being read
+            var moves = start > 0 && before <= start;
+            var last = start;
+            var frames = 0;
+            page.AddTickCallback((_, _) =>
             {
-                offset.SetValue(offset.GetValue() + Next() - before);
-                return false;
+                frames++;
+                if (frames == 2 && held != null) FocusInPlace(Named(rail, held) ?? Named(rail, AllLive), page);
+                var now = offset.GetValue();
+                // Scrolled meanwhile, and not by a page that became shorter
+                if (Math.Abs(now - last) > 1 && !(now < last && now >= offset.GetUpper() - offset.GetPageSize() - 1)) moves = false;
+                if (moves) offset.SetValue(start + Next() - before);
+                last = offset.GetValue();
+                return frames < 20;
             });
         }
 
-        double Next() => rail.GetNextSibling() is { } next && next.ComputeBounds(rail.GetParent()!, out var place) ? place.GetY() : 0;
+        double Next() => rail.GetNextSibling() is { } next && rail.GetParent() is { } column && next.ComputeBounds(column, out var place)
+            ? place.GetY() + column.GetMarginTop() : 0;
+    }
+
+    private const string AllLive = "live-all";
+
+    /// <summary>The widget with the focus, when it is in this one.</summary>
+    private Gtk.Widget? FocusIn(Gtk.Widget parent) => _window.GetFocus() is { } focus && focus.IsAncestor(parent) ? focus : null;
+
+    /// <summary>The focus moves, and the page does not go to it.</summary>
+    private void FocusInPlace(Gtk.Widget? widget, Gtk.ScrolledWindow page)
+    {
+        var view = page.GetChild() as Gtk.Viewport;
+        view?.SetScrollToFocus(false);
+        FocusQuietly(widget);
+        view?.SetScrollToFocus(true);
     }
 
     /// <summary>The app is closing.</summary>
@@ -96,6 +127,7 @@ public sealed partial class MainWindow
         heading.Append(title);
         var all = Gtk.Button.NewWithLabel(_localizer["live.seeAll"]);
         all.AddCssClass("flat");
+        all.SetName(AllLive);
         all.OnClicked += (_, _) => _liveList.OpenList();
         heading.Append(all);
         column.Append(heading);
@@ -224,6 +256,7 @@ public sealed partial class MainWindow
         var button = Gtk.Button.New();
         button.AddCssClass("flat");
         button.SetChild(box);
+        button.SetName("live-" + card.Id);
         button.OnClicked += (_, _) => _liveList.Open(card);
         ShowStats();
         card.StatsChanged += ShowStats;

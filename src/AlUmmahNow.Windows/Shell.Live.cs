@@ -11,6 +11,7 @@ using AlUmmahNow.CoreBridge.Native;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 
@@ -74,16 +75,21 @@ public sealed partial class Shell
             if (shown == LiveShown()) return;
             var isFirst = shown == null;
             shown = LiveShown();
-            var before = Next();
+            var (before, offset) = (Next(), page.VerticalOffset);
+            var held = _root.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is Button focus && Buttons().Contains(focus) ? focus.Tag : null;
             _liveTitles.Clear();
             rail.Children.Clear();
             if (LiveList.All.Count > 0) AppendLiveRail(rail);
             rail.Visibility = Shown(LiveList.All.Count > 0);
-            if (isFirst || page.VerticalOffset <= 0) return;
-            var offset = page.VerticalOffset;
+            if (isFirst) return;
             page.UpdateLayout();
-            page.ChangeView(null, offset + Next() - before, null, disableAnimation: true);
+            if (held != null) FocusInPlace(Buttons().FirstOrDefault(button => Equals(button.Tag, held)) ?? Buttons().FirstOrDefault(), page);
+            // Only when the row is above what is being read
+            if (offset > 0 && before <= offset) page.ChangeView(null, offset + Next() - before, null, disableAnimation: true);
         }
+
+        // "See all", then the cards
+        IEnumerable<Button> Buttons() => rail.Children.OfType<Panel>().SelectMany(line => line.Children).OfType<Button>();
 
         double Next() => rail.Parent is Panel column && column.Children.IndexOf(rail) + 1 is var next && next < column.Children.Count ? column.Children[next].ActualOffset.Y : 0;
     }
@@ -116,11 +122,26 @@ public sealed partial class Shell
 
     // ---- Home's row and the list
 
+    /// <summary>The focus moves, and what scrolls around it does not go to it.</summary>
+    private static void FocusInPlace(Control? control, params ScrollViewer[] around)
+    {
+        foreach (var scroll in around) scroll.BringIntoViewOnFocusChange = false;
+        control?.Focus(FocusState.Programmatic);
+        // The view follows the focus a little later
+        control?.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Restore);
+        if (control == null) Restore();
+
+        void Restore()
+        {
+            foreach (var scroll in around) scroll.BringIntoViewOnFocusChange = true;
+        }
+    }
+
     private void AppendLiveRail(StackPanel column)
     {
         var heading = new Grid();
         heading.Children.Add(SectionTitle("live.title"));
-        var all = new Button { Content = _localizer["live.seeAll"], HorizontalAlignment = HorizontalAlignment.Right };
+        var all = new Button { Tag = "", Content = _localizer["live.seeAll"], HorizontalAlignment = HorizontalAlignment.Right };
         all.Click += (_, _) => LiveList.OpenList();
         heading.Children.Add(all);
         column.Children.Add(heading);
@@ -203,6 +224,7 @@ public sealed partial class Shell
         var button = new Button { Content = panel, Padding = new Thickness(6), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
         ShowStats();
         card.StatsChanged += ShowStats;
+        button.Tag = card.Id;
         button.Click += (_, _) => LiveList.Open(card);
         return button;
 

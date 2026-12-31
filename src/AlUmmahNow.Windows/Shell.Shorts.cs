@@ -126,7 +126,7 @@ public sealed partial class Shell
             if (wasThere)
             {
                 scroll.UpdateLayout();
-                if (focused >= 0 && focused < row.Cards.Count) (strip.Children[focused] as Control)?.Focus(FocusState.Programmatic);
+                if (focused >= 0 && focused < row.Cards.Count) FocusInPlace(strip.Children[focused] as Control, page, scroll);
                 scroll.ChangeView(place, null, null, disableAnimation: true);
             }
 

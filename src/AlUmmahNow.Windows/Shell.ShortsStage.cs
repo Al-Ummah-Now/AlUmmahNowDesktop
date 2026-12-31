@@ -21,6 +21,10 @@ public sealed partial class Shell : IShortsStage
         set => Row(_shown?.Content)?.ChangeView(value, null, null, disableAnimation: true);
     }
 
+    public double RowTop => _shown?.Content is { } page && Row(page) is { } row ? row.TransformToVisual(page).TransformPoint(default).Y : 0;
+
+    public Task AskLiveAsync() => RefreshLiveAsync();
+
     /// <summary>The one list on the page that goes sideways.</summary>
     private static ScrollViewer? Row(DependencyObject? inside)
     {

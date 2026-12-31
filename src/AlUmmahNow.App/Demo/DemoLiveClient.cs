@@ -31,6 +31,9 @@ namespace AlUmmahNow.App.Demo
         private readonly DateTimeOffset _start = DateTimeOffset.UtcNow;
         private int _viewers;
 
+        /// <summary>Whether the scene <c>home-live</c> has streams now.</summary>
+        internal static bool IsOnAir { get; set; }
+
         /// <param name="off">Every switch off, and nothing on air.</param>
         /// <param name="remindFails">A reminder cannot be set.</param>
         /// <param name="channelScene">What the channel of the review frames has: <c>channel-live</c>, <c>channel-upcoming</c>, ...</param>
@@ -94,9 +97,13 @@ namespace AlUmmahNow.App.Demo
         public Task<LiveFeatures> GetFeaturesAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(_off ? new LiveFeatures() : new LiveFeatures { Premieres = true, Reminders = true, Events = true });
 
-        public Task<IReadOnlyList<LiveStream>> ListAsync(LiveStatus status, LiveEventType? eventType = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LiveStream>>((_off ? Array.Empty<string>() : new[] { LiveId, PremiereId, SoonId }.Concat(_reviewStreams.Select(item => item.Id))).Select(Stream)
-                .Where(s => s.Status == status && (eventType == null || s.EventType == eventType)).ToList());
+        public async Task<IReadOnlyList<LiveStream>> ListAsync(LiveStatus status, LiveEventType? eventType = null, CancellationToken cancellationToken = default)
+        {
+            // An answer takes its time: the page is there first
+            if (_channelScene == "shorts-back") await Task.Delay(300, cancellationToken);
+            return (_off || _channelScene == "home-live" && !IsOnAir ? Array.Empty<string>() : new[] { LiveId, PremiereId, SoonId }.Concat(_reviewStreams.Select(item => item.Id))).Select(Stream)
+                .Where(s => s.Status == status && (eventType == null || s.EventType == eventType)).ToList();
+        }
 
         /// <summary>The channel of the review frames: on air, coming and past, or as its scene has it.</summary>
         public Task<LiveStreamsPage> ChannelStreamsAsync(string channelId, LiveStatus status, string? cursor = null, CancellationToken cancellationToken = default)
