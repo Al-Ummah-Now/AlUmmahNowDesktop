@@ -145,7 +145,7 @@ namespace AlUmmahNow.App.Demo
             Task.FromResult(new ViewerPlaylistPage(_playlist.Title, new ViewerSearchPage(_videos.Skip(1).Take(8).ToArray(), null)));
 
         public Task<ViewerSearchPage> ShortsAsync(string? after, CancellationToken cancellationToken) =>
-            DemoHooks.Automation == "shorts-failed" ? Task.FromException<ViewerSearchPage>(new CatalogException("HTTP 503"))
+            DemoHooks.Automation is "shorts-failed" or "shorts-menu-failed" ? Task.FromException<ViewerSearchPage>(new CatalogException("HTTP 503"))
             : DemoHooks.Automation == "shorts-loading" ? new TaskCompletionSource<ViewerSearchPage>().Task
             : Task.FromResult(ShortsAfter(DemoHooks.Automation == "shorts-few" ? _shorts.Take(3).ToArray() : _shorts, after));
 

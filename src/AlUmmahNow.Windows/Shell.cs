@@ -81,7 +81,7 @@ public sealed partial class Shell
     {
         _updates = updates;
         _search = search;
-        _browseNavigation = search != null && events != null ? new ViewerNavigationViewModel(navigator, search, events) : null;
+        _browseNavigation = search != null && events != null ? new ViewerNavigationViewModel(navigator, search, events, shortsPlayer: true) : null;
         _quit = quit;
         _telemetry = telemetry;
         _live = live;
@@ -247,6 +247,9 @@ public sealed partial class Shell
                 EnsureWatch(route);
                 content = route is Route.PlaybackQueue queue
                     ? BuildQueuePlayer(queue, BuildWatch(_watch!, shorts: queue.IsShorts)) : BuildWatch(_watch!);
+                break;
+            case Route.NewestShorts route when _search?.Collections is { } shortsClient:
+                content = BuildNewestShorts(route, shortsClient);
                 break;
             case Route.Live route:
                 content = BuildLive(_livePage.Open(route.StreamId));

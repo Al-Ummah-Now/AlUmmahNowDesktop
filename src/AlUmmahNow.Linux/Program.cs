@@ -256,7 +256,7 @@ app.OnActivate += async (_, _) =>
         GLib.Functions.TimeoutAdd(0, (uint)exitAfter * 1000, () =>
         {
             var isPlayback = DemoHooks.IsCaptionScene || automation.StartsWith("watch:", StringComparison.Ordinal)
-                || pipScene != null || automation is "playlist-player" or "shorts-player" or "watch-channel" or "watch-channel-no-logo";
+                || pipScene != null || automation is "playlist-player" or "shorts-player" or "shorts-menu" or "watch-channel" or "watch-channel-no-logo";
             var pass = isPlayback
                 ? (pipScene?.Ready ?? true) && furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && window.Watch?.PlaybackFailed == false
                 : automation is "library" or "library-duplicates"
@@ -267,7 +267,7 @@ app.OnActivate += async (_, _) =>
                 : DemoHooks.LivePassed(automation, window.LiveList, window.LiveWatch, auth, furthest) is { } asAsked
                 ? asAsked
                 : window.Home.Rails.Count > 0;
-            pass = pass && DemoHooks.HomeShortsPassed(automation, window.Home.Shorts) != false;
+            pass = pass && DemoHooks.HomeShortsPassed(automation, window.Home.Shorts) != false && DemoHooks.ShortsMenuPassed(automation, navigator) != false;
             pass = pass && window.LiveTitlesAreWhole
                 && (automation != "notifications-badge" || window.NotificationsVisible)
                 && (automation is not ("notifications-open" or "notifications-collab") || window.NotificationsInboxLoaded);
@@ -352,6 +352,7 @@ app.OnActivate += async (_, _) =>
         }));
     }
     else if (isDemo && automation == "playlist") navigator.Push(new Route.Playlist("demo-playlist"));
+    else if (isDemo && automation is "shorts-menu" or "shorts-menu-failed") window.OpenDestination("shorts");
     else if (isDemo && automation == "shorts") navigator.Push(new Route.Shorts());
     else if (isDemo && automation is "shorts-player" or "playlist-player")
     {

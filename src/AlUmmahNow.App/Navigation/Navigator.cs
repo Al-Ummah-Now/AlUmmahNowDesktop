@@ -52,7 +52,11 @@ namespace AlUmmahNow.App.Navigation
             public string Id { get; }
         }
 
+        /// <summary>Every Short as cards: what "See all" opens.</summary>
         public sealed class Shorts : Route { }
+
+        /// <summary>The menu's Shorts: the tall player at the newest one, once that is known.</summary>
+        public sealed class NewestShorts : Route { }
 
         public sealed class ChannelPost : Route
         {
@@ -133,6 +137,13 @@ namespace AlUmmahNow.App.Navigation
         {
             _stack.Push(route);
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>Opens a page with nothing behind it, so without Back.</summary>
+        public void Start(Route route)
+        {
+            _stack.Clear();
+            Push(route);
         }
 
         public void Replace(Route route)

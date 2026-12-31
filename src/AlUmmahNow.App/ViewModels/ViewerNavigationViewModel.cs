@@ -15,13 +15,16 @@ namespace AlUmmahNow.App.ViewModels
         private readonly Navigator _navigator;
         private readonly ViewerSearchViewModel _search;
         private readonly IEventsClient _events;
+        private readonly bool _shortsPlayer;
         private int _featureRequest;
 
-        public ViewerNavigationViewModel(Navigator navigator, ViewerSearchViewModel search, IEventsClient events)
+        /// <param name="shortsPlayer">The app has the tall player: Shorts opens it at the newest one (SH15), not the page of cards.</param>
+        public ViewerNavigationViewModel(Navigator navigator, ViewerSearchViewModel search, IEventsClient events, bool shortsPlayer = false)
         {
             _navigator = navigator;
             _search = search;
             _events = events;
+            _shortsPlayer = shortsPlayer;
         }
 
         public bool HasEvents { get; private set; }
@@ -42,7 +45,7 @@ namespace AlUmmahNow.App.ViewModels
         public IEnumerable<ViewerDestination> Destinations(bool signedIn)
         {
             yield return Native("home", new Route.Home());
-            if (_search.Collections != null) yield return Native("shorts", new Route.Shorts());
+            if (_search.Collections != null) yield return _shortsPlayer ? NewestShorts() : Native("shorts", new Route.Shorts());
             if (_search.Explore != null) yield return Native("explore", new Route.Explore());
             if (signedIn && _search.Browse != null) yield return Native("subscriptions", new Route.Subscriptions());
             if (HasEvents) yield return Native("events", new Route.Events());
@@ -70,6 +73,10 @@ namespace AlUmmahNow.App.ViewModels
                 if (!selected) _navigator.Push(new Route.Collection(kind));
             }, selected);
         }
+
+        // Pressed again, it goes back to the newest; it is marked in every tall player, wherever that was opened from
+        private ViewerDestination NewestShorts() => new("shorts", () => _navigator.Start(new Route.NewestShorts()),
+            _navigator.Current is Route.NewestShorts or Route.Shorts or Route.PlaybackQueue { IsShorts: true });
 
         private ViewerDestination Native(string label, Route route)
         {

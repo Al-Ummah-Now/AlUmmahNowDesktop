@@ -246,7 +246,7 @@ public sealed partial class App : Application
         {
             var capture = AutomationEnd.FromEnvironment();
             var waitsForLive = updateScene?.Name == "waiting";
-            var isQueuePlayer = pipScene != null || DemoHooks.IsCaptionScene || automation is "playlist-player" or "shorts-player" or "watch-channel" or "watch-channel-no-logo";
+            var isQueuePlayer = pipScene != null || DemoHooks.IsCaptionScene || automation is "playlist-player" or "shorts-player" or "shorts-menu" or "watch-channel" or "watch-channel-no-logo";
             bool PlaybackHasAdvanced() => (pipScene?.Ready ?? true) && furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && shell.Watch?.PlaybackFailed == false;
             bool WaitingDuringPlayback() => furthest > 2 && IsBusy() && updates.View.Stage == UpdateStage.Waiting;
             var sample = _sampleTimer = ui.CreateTimer();
@@ -299,7 +299,7 @@ public sealed partial class App : Application
                 if (accents == 0 && (isWatch || automation.StartsWith("behind:", StringComparison.Ordinal))) wrong = "nothing found";
                 var title = titleBar.PreferredTheme;
                 var (looked, strays) = SystemBrushes.Strays(shell.Root);
-                pass = pass && DemoHooks.HomeShortsPassed(automation, shell.Home.Shorts) != false;
+                pass = pass && DemoHooks.HomeShortsPassed(automation, shell.Home.Shorts) != false && DemoHooks.ShortsMenuPassed(automation, navigator) != false;
                 pass = pass && (!waitsForLive || WaitingDuringPlayback()) && updateWrong == null && shell.IsBuiltOnce && shell.LiveTitlesAreWhole && wrong.Length == 0 && title == TitleTheme() && strays.Length == 0
                     && (automation != "notifications-badge" || shell.NotificationsVisible)
                     && (automation is not ("notifications-open" or "notifications-collab") || shell.NotificationsInboxLoaded)
@@ -382,6 +382,7 @@ public sealed partial class App : Application
             }));
         }
         else if (DemoHooks.Demo && automation == "playlist") navigator.Push(new Route.Playlist("demo-playlist"));
+        else if (DemoHooks.Demo && automation is "shorts-menu" or "shorts-menu-failed") shell.OpenDestination("shorts");
         else if (DemoHooks.Demo && automation == "shorts") navigator.Push(new Route.Shorts());
         else if (DemoHooks.Demo && automation is "shorts-player" or "playlist-player")
         {

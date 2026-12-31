@@ -40,6 +40,14 @@ namespace AlUmmahNow.App.Demo
 
         internal static string IdOf(int index) => index == Playable ? FixtureMediaCatalog.ShortId : "demo-short-" + (index + 1);
 
+        /// <summary>The Short's title for its page, which plays CI's fixture; null for another video.</summary>
+        internal static LocalizedText? TitleOf(string id)
+        {
+            for (var i = 0; i < All.Length; i++)
+                if (IdOf(i) == id) return TitleOf(i);
+            return null;
+        }
+
         private static LocalizedText TitleOf(int index) =>
             new LocalizedText(All[index].En, new Dictionary<string, string> { ["en"] = All[index].En, ["ar"] = All[index].Ar });
 

@@ -161,6 +161,14 @@ namespace AlUmmahNow.App.Demo
             _ => null,
         };
 
+        /// <summary>Whether the menu's Shorts opened as its scene has it: the newest, with nothing behind; null in another scene.</summary>
+        public static bool? ShortsMenuPassed(string automation, Navigator navigator) => !Demo ? null : automation switch
+        {
+            "shorts-menu" => !navigator.CanGoBack && navigator.Current is Route.PlaybackQueue { IsShorts: true, Index: 0, Items: { Count: > 1 } },
+            "shorts-menu-failed" => !navigator.CanGoBack && navigator.Current is Route.NewestShorts,
+            _ => null,
+        };
+
         /// <summary>The demo viewer library (Watch later + personal playlists) for review frames, or null in a normal launch.</summary>
         public static DemoViewerLibraryApi? ViewerLibrary(string language)
         {
@@ -241,6 +249,7 @@ namespace AlUmmahNow.App.Demo
         public static bool? SubscriptionsPassed(ViewerSubscriptionsViewModel? subscriptions, Navigator navigator) => null;
         public static Route? LiveRoute(string automation) => null;
         public static bool? HomeShortsPassed(string automation, HomeShortsViewModel shorts) => null;
+        public static bool? ShortsMenuPassed(string automation, Navigator navigator) => null;
         public static Route? CollaborationRoute(string automation, string shorts, bool arabic) => null;
         public static bool OpensChannelList(string automation) => false;
         public static bool? CollaborationPassed(string automation, Credits.CreditedChannelsViewModel? credit, bool isListOpen) => null;

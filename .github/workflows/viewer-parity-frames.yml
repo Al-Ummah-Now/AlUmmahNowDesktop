@@ -19,6 +19,7 @@ on:
       - collab/channels
       - too-often
       - shorts/home-row
+      - shorts/menu
   workflow_dispatch:
 
 concurrency:
@@ -98,6 +99,7 @@ jobs:
               fi ;;
             too-often) scenes="comment-too-often" ;;
             shorts/home-row) scenes="home shorts shorts-few shorts-failed shorts-loading ranked-home" ;;
+            shorts/menu) scenes="shorts-menu shorts-menu-failed shorts-player sidebar pip-return" ;;
             *) exit 1 ;;
           esac
           printf 'REVIEW_SCENES=%s\n' "$scenes" >> "$GITHUB_ENV"
@@ -154,7 +156,7 @@ jobs:
             $env:AUN_DEMO_LIVE = if ($scene -in @("explore", "live", "collab-live")) { "1" } else { "off" }
             # header-WIDTH and …-wWIDTH: that wide, or the least the viewer allows
             $env:AUN_WINDOW_SIZE = if ($scene -match "^header-(\d+)" -or $scene -match "-w(\d+)$") { "$($Matches[1])x700" } else { "${width}x$height" }
-            $waitForProgress = $scene -like "caption-*" -or $scene -in @("collab-live", "pip", "pip-portrait", "pip-return", "playlist-player", "shorts-player", "watch-channel", "watch-channel-no-logo")
+            $waitForProgress = $scene -like "caption-*" -or $scene -in @("collab-live", "pip", "pip-portrait", "pip-return", "playlist-player", "shorts-player", "shorts-menu", "watch-channel", "watch-channel-no-logo")
             ./scripts/windows-scenario.ps1 $exe $env:REVIEW_LANG $env:REVIEW_THEME $scene $name $out 6 9 "" -CropWindow -WaitForViewerProgress:$waitForProgress
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt") -or -not (Test-Path "$out/$name.png")) {
               throw "Viewer parity scene $name failed"

@@ -1,7 +1,9 @@
+using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.Services;
 using AlUmmahNow.App.Theme;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.Contrast;
+using AlUmmahNow.CoreBridge;
 using AlUmmahNow.Updates.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -14,6 +16,26 @@ namespace AlUmmahNow.Windows;
 
 public sealed partial class Shell
 {
+    private NewestShortsViewModel? _newestShorts;
+
+    /// <summary>The menu's Shorts, until its player takes this page's place.</summary>
+    private FrameworkElement BuildNewestShorts(Route.NewestShorts route, IViewerCollectionsClient client)
+    {
+        if (!ReferenceEquals(_newestShorts?.Route, route))
+        {
+            var opened = _newestShorts = new NewestShortsViewModel(route, client, _navigator, _localizer);
+            opened.Changed += () =>
+            {
+                if (ReferenceEquals(_navigator.Current, route)) Render();
+            };
+            _page.After(() => CrashLog.Observe(opened.LoadAsync(), "open the newest Short"));
+        }
+
+        var vm = _newestShorts!;
+        return vm.State == LoadState.Loading ? Message("state.loading", false)
+            : vm.State == LoadState.Error ? Message("state.error", vm.LoadAsync) : Message("state.empty", false);
+    }
+
     // The design's sizes (wiki AUN-FEED-RANKING, 10.2): a 9:16 picture, and each card's own 6 px around it.
     private const int ShortHeight = 256, ShortWidth = ShortHeight * 9 / 16, ShortPadding = 6;
 
