@@ -36,6 +36,8 @@ namespace AlUmmahNow.App.ViewModels
 
     public sealed partial class HomeViewModel : ObservableObject
     {
+        // The categories are only for the TV, which has no ranked Home. Elsewhere the server says which rows there are,
+        // and an admin can hide the categories: they must not come back when Home cannot be read.
         private static readonly (string Key, VideoSort Sort, string? Category)[] RailDefinitions =
         {
             ("home.rail.latest", VideoSort.Date, null),
@@ -134,7 +136,7 @@ namespace AlUmmahNow.App.ViewModels
             }
             if (load != _loadVersion || cancellationToken.IsCancellationRequested) return;
 
-            var tasks = RailDefinitions.Select(d => LoadRailAsync(d.Key, d.Sort, d.Category, cancellationToken)).ToList();
+            var tasks = RailDefinitions.Where(d => _discovery == null || d.Category == null).Select(d => LoadRailAsync(d.Key, d.Sort, d.Category, cancellationToken)).ToList();
             var rails = await Task.WhenAll(tasks);
             if (load != _loadVersion || cancellationToken.IsCancellationRequested) return;
 
