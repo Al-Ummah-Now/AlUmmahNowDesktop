@@ -9,7 +9,7 @@ using AlUmmahNow.CoreBridge;
 
 namespace AlUmmahNow.App.Demo
 {
-    public sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IViewerCollectionsClient, IViewerCardActions, IViewerIdentityClient, IViewerSubscriptionsClient
+    public sealed class DemoViewerSearchClient : IViewerSearchClient, IViewerSaves, IViewerExploreClient, IViewerBrowseClient, IViewerCollectionsClient, IViewerCardActions, IViewerIdentityClient, IViewerSubscriptionsClient
     {
         private static ViewerSearchItem Item(string type, string id, string en, string ar,
             bool shortVideo = false, long? views = null) => new(type, id,
@@ -186,6 +186,16 @@ namespace AlUmmahNow.App.Demo
             if (_subscriptions.Remove(channelId)) return Task.FromResult(false);
             _subscriptions.Add(channelId);
             return Task.FromResult(true);
+        }
+
+        private readonly HashSet<string> _saved = new HashSet<string>();
+        public Task<bool> IsSavedAsync(string videoId, CancellationToken token) => Task.FromResult(_saved.Contains(videoId));
+
+        public Task SetSavedAsync(string videoId, bool saved, CancellationToken token)
+        {
+            if (saved) _saved.Add(videoId);
+            else _saved.Remove(videoId);
+            return Task.CompletedTask;
         }
 
         public Task SetLikedAsync(string videoId, bool liked, CancellationToken token) => Task.CompletedTask;

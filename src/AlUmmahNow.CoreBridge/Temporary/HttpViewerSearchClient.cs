@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace AlUmmahNow.CoreBridge.Temporary
 {
-    public sealed partial class HttpViewerSearchClient : IViewerSearchClient, IViewerExploreClient, IViewerBrowseClient, IDiscoveryHomeClient, IViewerCollectionsClient, IViewerCardActions, IViewerIdentityClient
+    public sealed partial class HttpViewerSearchClient : IViewerSearchClient, IViewerSaves, IViewerExploreClient, IViewerBrowseClient, IDiscoveryHomeClient, IViewerCollectionsClient, IViewerCardActions, IViewerIdentityClient
     {
         private readonly ICatalogClient _catalog;
         private readonly Uri _api;
@@ -64,6 +64,23 @@ namespace AlUmmahNow.CoreBridge.Temporary
         {
             using var response = await SendCardActionAsync("/api/videos/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)) + "/likes", liked, token).ConfigureAwait(false);
         }
+
+        public async Task<bool> IsSavedAsync(string videoId, CancellationToken token)
+        {
+            using var response = await AuthenticatedGetAsync(WatchLater + "/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)), true, token).ConfigureAwait(false);
+            return response.RootElement.TryGetProperty("result", out var result) && result.TryGetProperty("saved", out var saved) && saved.ValueKind == JsonValueKind.True;
+        }
+
+        public async Task SetSavedAsync(string videoId, bool saved, CancellationToken token)
+        {
+            if (_http == null || _auth?.Account == null) throw new AuthRequiredException("Sign in required");
+            var access = await _auth.GetAccessTokenAsync(token).ConfigureAwait(false);
+            using var response = saved
+                ? await SharedHttpHelper.SendJsonAsync(_http, _api, HttpMethod.Post, WatchLater, JsonSerializer.Serialize(new { videoId }), access, token).ConfigureAwait(false)
+                : await SharedHttpHelper.SendJsonAsync(_http, _api, HttpMethod.Delete, WatchLater + "/" + SharedHttpHelper.SafePathSegment(videoId, nameof(videoId)), null, access, token).ConfigureAwait(false);
+        }
+
+        private const string WatchLater = "/api/library/watch-later";
 
         public async Task<IReadOnlyList<ViewerComment>> CommentsAsync(string videoId, CancellationToken token)
         {

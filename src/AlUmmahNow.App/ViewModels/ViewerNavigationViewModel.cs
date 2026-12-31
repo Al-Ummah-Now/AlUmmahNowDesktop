@@ -76,7 +76,7 @@ namespace AlUmmahNow.App.ViewModels
 
         // Pressed again, it goes back to the newest; it is marked in every tall player, wherever that was opened from
         private ViewerDestination NewestShorts() => new("shorts", () => _navigator.Start(new Route.NewestShorts()),
-            _navigator.Current is Route.NewestShorts or Route.Shorts or Route.PlaybackQueue { IsShorts: true });
+            _navigator.Current is Route.NewestShorts or Route.Shorts or Route.PlaybackQueue { IsTall: true });
 
         private ViewerDestination Native(string label, Route route)
         {

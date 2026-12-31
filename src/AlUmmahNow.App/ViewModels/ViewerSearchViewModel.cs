@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AlUmmahNow.App.Credits;
@@ -45,6 +46,8 @@ namespace AlUmmahNow.App.ViewModels
         public ViewerSubscriptionsViewModel? Subscriptions { get; }
 
         public IViewerCollectionsClient? Collections => _client as IViewerCollectionsClient;
+
+        public IViewerSaves? Saves => _client as IViewerSaves;
 
         public IDiscoveryHomeClient? DiscoveryHome => _client as IDiscoveryHomeClient;
 
@@ -114,30 +117,60 @@ namespace AlUmmahNow.App.ViewModels
                 item.Views is { } views && (views > 0 || item.Type == "live") ? _localizer.Views(views, spellOutMillion: true) : null,
                 item.PublishedAt is { } published ? _localizer.RelativeTime(published, Demo.DemoClock.Now) : null);
 
-        public bool CanAdvance(Route.PlaybackQueue queue) => queue.Index + 1 < queue.Items.Count
-            || queue.Cursor != null || queue.IsShorts;
+        public bool CanAdvance(Route.PlaybackQueue queue) => queue.Index + 1 < queue.Items.Count || queue.List.HasMore;
 
         public async Task<bool> AdvanceAsync(Route.PlaybackQueue queue, CancellationToken token = default)
         {
             if (!ReferenceEquals(_navigator.Current, queue)) return false;
-            if (queue.Index + 1 < queue.Items.Count)
+            if (queue.Index + 1 == queue.Items.Count && queue.List.HasMore) await queue.List.LoadMoreAsync(Collections, Browse);
+            if (queue.Index + 1 == queue.Items.Count || !ReferenceEquals(_navigator.Current, queue) || token.IsCancellationRequested) return false;
+            _navigator.Replace(queue.At(queue.Index + 1));
+            return true;
+        }
+
+        /// <summary>Two Shorts before the end the next ones are read, so that going on never waits.</summary>
+        public async Task PrepareAsync(Route.PlaybackQueue queue)
+        {
+            if (!queue.IsTall || queue.Items.Count - 1 - queue.Index > 2 || !queue.List.HasMore) return;
+            try { await queue.List.LoadMoreAsync(Collections, Browse); }
+            catch (Exception e) when (e is CatalogException or AuthRequiredException or JsonException or OperationCanceledException or ArgumentException)
             {
-                _navigator.Replace(queue.At(queue.Index + 1));
-                return true;
+                // Asked again on the way to the next one, which then says so
             }
-            if (Collections == null) return false;
-            ViewerSearchPage page;
-            if (queue.PlaylistId is { } id && queue.Cursor is { } offset)
-                page = (await Collections.PlaylistAsync(id, offset, token)).Page;
-            else if (queue.IsShorts)
-                page = await Collections.ShortsAsync(queue.Cursor ?? queue.VideoId, token);
+        }
+
+        /// <summary>
+        /// A Short that was opened as any other video, from a card or a link that did not say so: the tall player takes its
+        /// place. False for another video, and where there is no tall player.
+        /// </summary>
+        public bool OpensTall(Route.Watch route, Video video)
+        {
+            if (!video.IsShort || Collections == null || !ReferenceEquals(_navigator.Current, route)) return false;
+            if (route is Route.PlaybackQueue queue)
+            {
+                if (queue.IsTall) return false;
+                queue.List.MarkShort(queue.Index);
+                _navigator.Replace(queue.At(queue.Index));
+            }
+            else
+                _navigator.Replace(Short(new ViewerSearchItem("video", video.Id, video.Title, video.ChannelName.Fallback, true, video.Views, video.ThumbnailUrl,
+                    Duration: video.DurationSeconds, PublishedAt: video.PublishedAt, Attribution: video.ChannelName, ChannelId: video.ChannelId)));
+            return true;
+        }
+
+        /// <summary>One Short, and after it the ones that follow it in the list of all.</summary>
+        private Route.PlaybackQueue Short(ViewerSearchItem item) =>
+            new(new LocalizedText(_localizer["viewer.nav.shorts"]), new[] { item }, 0, true, cursor: item.Id);
+
+        /// <summary>Opens a link to a video or a Short in the app; false for any other, which the browser shows.</summary>
+        public bool OpenVideoLink(Uri link, string shortLinkHost)
+        {
+            if (ShortLinks.Parse(link.AbsoluteUri, _site.Host, shortLinkHost) is not { } parsed) return false;
+            if (parsed.Kind == AppLinkKind.Short && Collections != null)
+                _navigator.Push(Short(new ViewerSearchItem("video", parsed.IdOrHandle, new LocalizedText(""), null, IsShort: true)));
+            else if (parsed.Kind is AppLinkKind.Video or AppLinkKind.Short && parsed.PlaylistId == null)
+                _navigator.Push(new Route.Watch(parsed.IdOrHandle, parsed.StartSeconds ?? 0));
             else return false;
-            if (!ReferenceEquals(_navigator.Current, queue) || token.IsCancellationRequested) return false;
-            var items = page.Items.Where(item => item.Id is { Length: > 0 }).ToArray();
-            if (items.Length == 0) return false;
-            var appended = queue.Items.Concat(items).ToArray();
-            _navigator.Replace(new Route.PlaybackQueue(queue.Title, appended, queue.Items.Count, queue.IsShorts,
-                queue.PlaylistId, page.NextCursor));
             return true;
         }
 
@@ -153,8 +186,7 @@ namespace AlUmmahNow.App.ViewModels
                 switch (item.Type)
                 {
                     case "video" when item.IsShort && Collections != null:
-                        _navigator.Push(new Route.PlaybackQueue(new LocalizedText(_localizer["viewer.nav.shorts"]),
-                            new[] { item }, 0, true, cursor: id));
+                        _navigator.Push(Short(item));
                         return;
                     case "video":
                         _navigator.Push(new Route.Watch(id, item.ResumeSeconds));

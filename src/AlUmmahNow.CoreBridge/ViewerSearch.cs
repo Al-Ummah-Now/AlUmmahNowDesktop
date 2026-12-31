@@ -68,6 +68,15 @@ namespace AlUmmahNow.CoreBridge
     /// </summary>
     public sealed record ViewerComment(string Text, LocalizedText? Author = null, string? Role = null);
 
+    /// <summary>Watch later, the signed-in person's own list whoever they act as.</summary>
+    public interface IViewerSaves
+    {
+        Task<bool> IsSavedAsync(string videoId, CancellationToken token);
+
+        /// <summary>Saves or removes; asking for what already is changes nothing.</summary>
+        Task SetSavedAsync(string videoId, bool saved, CancellationToken token);
+    }
+
     public interface IViewerCardActions
     {
         /// <summary>GET /api/channels/:id/subscriptions/status; signed out too, for the count.</summary>

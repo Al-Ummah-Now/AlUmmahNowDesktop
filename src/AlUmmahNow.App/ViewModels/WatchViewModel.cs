@@ -92,6 +92,9 @@ namespace AlUmmahNow.App.ViewModels
         public ObservableCollection<QualityOption> Qualities { get; } = new();
         public ObservableCollection<SubtitleTrack> SubtitleTracks { get; } = new();
 
+        /// <summary>Asked when the video is known, before it plays: true when another page takes it (a Short opened as a video).</summary>
+        public Func<Video, bool>? TakenElsewhere { get; set; }
+
         public string PlainCaption => _activeCue?.Text ?? "";
 
         /// <summary><see cref="Caption"/> in the pieces to draw: with the vowel marks font chosen, its own are marked.</summary>
@@ -169,7 +172,9 @@ namespace AlUmmahNow.App.ViewModels
             PlaybackFailed = false;
             try
             {
-                await ShowAsync(await _catalog.GetVideoAsync(videoId, cancellationToken), () => startSeconds, cancellationToken);
+                var video = await _catalog.GetVideoAsync(videoId, cancellationToken);
+                if (_isDisposed || TakenElsewhere?.Invoke(video) == true) return;
+                await ShowAsync(video, () => startSeconds, cancellationToken);
             }
             catch (Exception ex) when (ex is CatalogException or AuthRequiredException)
             {
