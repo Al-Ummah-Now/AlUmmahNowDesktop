@@ -363,7 +363,7 @@ public sealed partial class MainWindow
         return group;
     }
 
-    /// <summary>More: save it for later, its subtitles and its quality; null when nothing applies.</summary>
+    /// <summary>More: report it, block its channel, its subtitles, save it for later and its quality; null when nothing applies.</summary>
     private Gtk.Widget? MoreButton(WatchViewModel vm)
     {
         var rows = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
@@ -371,11 +371,12 @@ public sealed partial class MainWindow
         var popover = Gtk.Popover.New();
         popover.SetChild(rows);
         popover.SetPosition(Gtk.PositionType.Top);
-        if (_search?.Saves is { } saves && vm.Video is { } video) rows.Append(SaveButton(saves, video.Id, popover));
+        if (vm.Video is { } shown) AppendReportAndBlock(rows, popover, shown);
         var tracks = vm.SubtitleTracks.ToList();
         if (tracks.Count > 0)
             rows.Append(Choice("player.subtitles", new[] { _localizer["player.subtitles.off"] }.Concat(tracks.Select(t => t.Label)).ToArray(),
                 vm.Subtitle == null ? 0 : tracks.IndexOf(vm.Subtitle) + 1, i => _ = vm.SelectSubtitleAsync(i == 0 ? null : tracks[i - 1])));
+        if (_search?.Saves is { } saves && vm.Video is { } video) rows.Append(SaveButton(saves, video.Id, popover));
         if (vm.Qualities.Count > 1)
             rows.Append(Choice("player.quality", vm.Qualities.Select((q, i) => i == 0 ? _localizer["player.quality.auto"] : q.Label).ToArray(),
                 vm.Qualities.IndexOf(vm.Quality!), i => vm.SelectQuality(vm.Qualities[i])));

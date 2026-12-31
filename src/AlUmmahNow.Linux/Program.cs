@@ -114,7 +114,8 @@ var exitAfter = DemoHooks.ExitAfter;
 var localizer = new Localizer { PrimaryLanguage = AppLanguage.LinuxPrimary };
 if (DemoHooks.Automation == "language" && DemoHooks.Demo) localizer.PrimaryLanguage = () => DemoHooks.Language;
 localizer.Language = localizer.ResolveLanguage(settings.Language);
-var http = new HttpClient(new ViewerLanguageHandler(localizer)) { Timeout = TimeSpan.FromSeconds(30) };
+var blockedOut = new ViewerBlocksHandler(environment.VideosApi, new ViewerLanguageHandler(localizer));
+var http = new HttpClient(blockedOut) { Timeout = TimeSpan.FromSeconds(30) };
 http.DefaultRequestHeaders.UserAgent.ParseAdd(AppBrand.Token + "Linux/0.1");
 // AUN_DEMO=1: the fixture catalog for review frames and store screenshots (no network, never in a normal launch).
 var navigator = new Navigator();
@@ -201,12 +202,16 @@ app.OnActivate += async (_, _) =>
     var identity = new ViewerIdentityViewModel(auth, settings, store, localizer);
     var searchClient = DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession, identity);
     identity.Client = searchClient as IViewerIdentityClient;
+    var blocks = new ViewerBlocksViewModel(DemoHooks.ViewerBlocks(settings) ?? new HttpViewerBlocksClient(http, environment.VideosApi, authSession), auth, settings, store, localizer);
+    blockedOut.Blocks = () => blocks.Entries;
     var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
     openInApp = link => search.OpenVideoLink(link, environment.ShortLinkHost);
     window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, notifications, OpenNotification, libraryApi, duplicatesApi, search,
         DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession)));
     viewer = window;
     window.UseIdentity(identity);
+    window.UseBlocks(blocks);
+    _ = blocks.RefreshAsync();
     _ = identity.RefreshAsync();
     IVideosProfileApi videosProfileApi = new HttpVideosProfileClient(http, environment.VideosApi, authSession);
 #if DEMO_HOOKS
@@ -290,7 +295,7 @@ app.OnActivate += async (_, _) =>
             if (pipScene != null) pass = pass && (window.CompactWindow?.GetMapped() == true) == (automation is "pip" or "pip-portrait");
             pass = pass && missingIcons.Length == 0;
 #if DEMO_HOOKS
-            pass = pass && DemoHooks.TallPlayerPassed(automation, navigator, window, window.Watch) != false;
+            pass = pass && DemoHooks.TallPlayerPassed(automation, navigator, window, window.Watch) != false && DemoHooks.BlocksPassed(automation, navigator, window) != false;
             if (automation.StartsWith("header-", StringComparison.Ordinal))
             {
                 var (places, headerWrong) = window.HeaderPlaces();
@@ -406,6 +411,7 @@ app.OnActivate += async (_, _) =>
     if (DemoHooks.ShortsRoute(automation, localizer["viewer.nav.shorts"], localizer["viewer.search.kind.playlist"], localizer.Language) is { } shortScene) navigator.Push(shortScene);
 #if DEMO_HOOKS
     _ = DemoHooks.ShortsActAsync(automation, window.Home.Shorts, navigator, window);
+    _ = DemoHooks.BlocksActAsync(automation, auth, window);
 #endif
     if (DemoHooks.LiveRoute(automation) is { } route)
     {

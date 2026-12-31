@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using AlUmmahNow.App.Live;
 using AlUmmahNow.App.Navigation;
+using AlUmmahNow.App.Services;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
 
@@ -169,12 +170,23 @@ namespace AlUmmahNow.App.Demo
             _ => null,
         };
 
-        /// <summary>The Short a scene opens in the tall player; null when it is none of these.</summary>
+        /// <summary>The Short a scene opens in the tall player, or its page of blocked channels; null when it is none of these.</summary>
         public static Route? ShortsRoute(string automation, string shorts, string playlist, string language) =>
-            Demo ? ShortsAutomation.RouteOf(automation, shorts, playlist, language) : null;
+            Demo ? BlocksAutomation.RouteOf(automation) ?? ShortsAutomation.RouteOf(automation, shorts, playlist, language) : null;
 
         /// <summary>The scene ends with a Short that plays.</summary>
-        public static bool PlaysShort(string automation) => Demo && ShortsAutomation.Plays(automation);
+        public static bool PlaysShort(string automation) => Demo && (ShortsAutomation.Plays(automation) || BlocksAutomation.Plays(automation));
+
+        /// <summary>The blocked channels of review frames, or null in a normal launch.</summary>
+        public static IViewerBlocksClient? ViewerBlocks(AppSettings settings) => Demo ? BlocksAutomation.Client(Automation, Thumbs, settings) : null;
+
+        /// <summary>What a scene of blocked channels does in the window, once its page is there.</summary>
+        public static Task BlocksActAsync(string automation, AuthViewModel auth, IBlocksStage stage) =>
+            Demo ? BlocksAutomation.ActAsync(automation, auth, stage) : Task.CompletedTask;
+
+        /// <summary>Whether such a scene shows what it is for; null when it is none of these.</summary>
+        public static bool? BlocksPassed(string automation, Navigator navigator, IBlocksStage stage) =>
+            Demo ? BlocksAutomation.Passed(automation, navigator, stage) : null;
 
         /// <summary>What the scene does in the window, once its page is there.</summary>
         public static Task ShortsActAsync(string automation, HomeShortsViewModel shorts, Navigator navigator, IShortsStage stage) =>
@@ -267,6 +279,7 @@ namespace AlUmmahNow.App.Demo
         public static bool? ShortsMenuPassed(string automation, Navigator navigator) => null;
         public static Route? ShortsRoute(string automation, string shorts, string playlist, string language) => null;
         public static bool PlaysShort(string automation) => false;
+        public static IViewerBlocksClient? ViewerBlocks(AppSettings settings) => null;
         public static Route? CollaborationRoute(string automation, string shorts, bool arabic) => null;
         public static bool OpensChannelList(string automation) => false;
         public static bool? CollaborationPassed(string automation, Credits.CreditedChannelsViewModel? credit, bool isListOpen) => null;

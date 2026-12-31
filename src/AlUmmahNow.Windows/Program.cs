@@ -108,7 +108,8 @@ public sealed partial class App : Application
         var localizer = new Localizer { PrimaryLanguage = () => global::Windows.System.UserProfile.GlobalizationPreferences.Languages.FirstOrDefault() };
         if (DemoHooks.Automation == "language" && DemoHooks.Demo) localizer.PrimaryLanguage = () => DemoHooks.Language;
         localizer.Language = localizer.ResolveLanguage(settings.Language);
-        var http = new HttpClient(new ViewerLanguageHandler(localizer)) { Timeout = TimeSpan.FromSeconds(30) };
+        var blockedOut = new ViewerBlocksHandler(environment.VideosApi, new ViewerLanguageHandler(localizer));
+        var http = new HttpClient(blockedOut) { Timeout = TimeSpan.FromSeconds(30) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd(AppBrand.Token + "Windows/0.1");
         // AUN_DEMO=1: fixture catalog for the store screenshots (no network, never in a normal launch).
         var navigator = new Navigator();
@@ -170,11 +171,15 @@ public sealed partial class App : Application
         var identity = new ViewerIdentityViewModel(auth, settings, store, localizer);
         var searchClient = DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession, identity);
         identity.Client = searchClient as IViewerIdentityClient;
+        var blocks = new ViewerBlocksViewModel(DemoHooks.ViewerBlocks(settings) ?? new HttpViewerBlocksClient(http, environment.VideosApi, authSession), auth, settings, store, localizer);
+        blockedOut.Blocks = () => blocks.Entries;
         var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
         openInApp = link => search.OpenVideoLink(link, environment.ShortLinkHost);
         var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, notifications, OpenNotification, libraryApi, duplicatesApi, search,
             DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession)));
         shell.UseIdentity(identity);
+        shell.UseBlocks(blocks);
+        CrashLog.Observe(blocks.RefreshAsync(), "read the blocked channels");
         CrashLog.Observe(identity.RefreshAsync(), "load viewer identities");
         var closing = new CancellationTokenSource();
 
@@ -303,7 +308,7 @@ public sealed partial class App : Application
                 var title = titleBar.PreferredTheme;
                 var (looked, strays) = SystemBrushes.Strays(shell.Root);
                 pass = pass && DemoHooks.HomeShortsPassed(automation, shell.Home.Shorts) != false && DemoHooks.ShortsMenuPassed(automation, navigator) != false
-                        && DemoHooks.TallPlayerPassed(automation, navigator, shell, shell.Watch) != false;
+                        && DemoHooks.TallPlayerPassed(automation, navigator, shell, shell.Watch) != false && DemoHooks.BlocksPassed(automation, navigator, shell) != false;
                 pass = pass && (!waitsForLive || WaitingDuringPlayback()) && updateWrong == null && shell.IsBuiltOnce && shell.LiveTitlesAreWhole && wrong.Length == 0 && title == TitleTheme() && strays.Length == 0
                     && (automation != "notifications-badge" || shell.NotificationsVisible)
                     && (automation is not ("notifications-open" or "notifications-collab") || shell.NotificationsInboxLoaded)
@@ -437,6 +442,7 @@ public sealed partial class App : Application
         if (DemoHooks.ShortsRoute(automation, localizer["viewer.nav.shorts"], localizer["viewer.search.kind.playlist"], localizer.Language) is { } shortScene) navigator.Push(shortScene);
 #if DEMO_HOOKS
         CrashLog.Observe(DemoHooks.ShortsActAsync(automation, shell.Home.Shorts, navigator, shell), "run viewer Shorts scenario");
+        CrashLog.Observe(DemoHooks.BlocksActAsync(automation, auth, shell), "run viewer blocks scenario");
 #endif
         if (DemoHooks.LiveRoute(automation) is { } route)
         {
