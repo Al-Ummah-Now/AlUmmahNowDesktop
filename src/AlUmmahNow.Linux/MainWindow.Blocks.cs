@@ -180,7 +180,6 @@ public sealed partial class MainWindow
         var label = Gtk.Label.New(text);
         label.SetWrap(true);
         label.SetXalign(0);
-        label.SetHalign(Gtk.Align.Start);
         if (style != null) label.AddCssClass(style);
         return label;
     }

@@ -54,6 +54,7 @@ namespace AlUmmahNow.App.Demo
         public Task<Video> GetVideoAsync(string id, CancellationToken cancellationToken = default)
         {
             var isShort = DemoShorts.TitleOf(id) != null;
+            var channel = DemoShorts.ChannelOf(id) ?? 2;
             return id is VideoId or NoLogoId or NextId || isShort
                 ? Task.FromResult(new Video
                 {
@@ -63,9 +64,9 @@ namespace AlUmmahNow.App.Demo
                         ? new LocalizedText("Reflections on Surah Al-Kahf, part 2", new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Kahf, part 2", ["ar"] = "تأملات في سورة الكهف، الجزء الثاني" })
                         : new LocalizedText("Reflections on Surah Al-Kahf, part 1", new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Kahf, part 1", ["ar"] = "تأملات في سورة الكهف، الجزء الأول" })),
                     Description = new LocalizedText(""),
-                    ChannelName = DemoCatalogClient.ChannelNames(id == NoLogoId ? 1 : 2),
-                    ChannelId = id == NoLogoId ? DemoViewerSearchClient.SubscribedChannelId : "demo-channel-2",
-                    ChannelAvatarUrl = id != NoLogoId && DemoHooks.Thumbs is { } thumbs
+                    ChannelName = DemoCatalogClient.ChannelNames(id == NoLogoId ? 1 : channel),
+                    ChannelId = id == NoLogoId ? DemoViewerSearchClient.SubscribedChannelId : "demo-channel-" + channel,
+                    ChannelAvatarUrl = id != NoLogoId && channel == 2 && DemoHooks.Thumbs is { } thumbs
                         ? new Uri(Path.GetFullPath(Path.Combine(thumbs, "channel-avatar.jpg"))).AbsoluteUri : null,
                     LikesCount = isShort ? 124 : null,
                     CommentsCount = isShort ? 3 : null,

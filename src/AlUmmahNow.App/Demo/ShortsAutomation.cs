@@ -53,7 +53,7 @@ namespace AlUmmahNow.App.Demo
         {
             if (automation == "shorts-more")
             {
-                await Task.Delay(4_000);
+                await Task.Delay(3_000);
                 stage.OpenShortActions();
             }
 

@@ -573,7 +573,6 @@ public sealed partial class MainWindow
             languages.Append(option);
         }
         column.Append(languages);
-        if (Blocks is { } blocks) column.Append(BuildBlockedChannels(blocks));
         column.Append(BuildCrashReports());
         column.Append(BuildDiagnostics());
         var card = Gtk.Box.New(Gtk.Orientation.Vertical, 14);
@@ -584,6 +583,8 @@ public sealed partial class MainWindow
         card.Append(Updates.SectionActions);
         column.Append(card);
         Updates.UseSection(card);
+        // Last, for a list of any length leaves the other settings where they are
+        if (Blocks is { } blocks) column.Append(BuildBlockedChannels(blocks));
         var page = Gtk.ScrolledWindow.New();
         page.SetVexpand(true);
         page.SetChild(column);
