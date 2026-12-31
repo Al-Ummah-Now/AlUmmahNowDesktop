@@ -73,6 +73,10 @@ namespace AlUmmahNow.App.I18n
             : _bundles["en"].TryGetValue(key, out var fallback) ? fallback
             : key;
 
+        /// <summary>The words of a key in every language, for a text that is kept and drawn again after a change of language.</summary>
+        public LocalizedText Text(string key) => new(this[key], SupportedLanguages
+            .Where(language => _bundles[language].ContainsKey(key)).ToDictionary(language => language, language => _bundles[language][key]));
+
         /// <summary>
         /// The message for <paramref name="key"/> with its {0}… placeholders filled. Number arguments are
         /// formatted with <see cref="Number(long)"/> or <see cref="Decimal"/>; text arguments are used as given.

@@ -32,25 +32,33 @@ namespace AlUmmahNow.App.ViewModels
         /// <summary>The answer is not a player: the page says so.</summary>
         public event Action? Changed;
 
-        public async Task LoadAsync()
+        /// <summary>The page is drawn: it asks, also again when it was left before the answer came.</summary>
+        public Task ShownAsync() => State == LoadState.Loading ? LoadAsync() : Task.CompletedTask;
+
+        /// <summary>The one request on its way, which everyone who asks meanwhile waits for.</summary>
+        public Task LoadAsync() => _asking is { IsCompleted: false } ? _asking : _asking = ReadAsync();
+
+        private Task? _asking;
+
+        private async Task ReadAsync()
         {
             State = LoadState.Loading;
             ViewerSearchPage? page = null;
             try
             {
-                page = await _client.ShortsAsync(null, default);
+                page = await ShortsPages.NextAsync(_client, null, default);
             }
             catch (Exception e) when (e is CatalogException or AuthRequiredException or JsonException or OperationCanceledException)
             {
                 // Said below, with a way to try again
             }
 
-            // Another page was opened while this one waited
-            if (!ReferenceEquals(_navigator.Current, Route)) return;
             var items = page?.Items.Where(item => item.Id is { Length: > 0 }).ToArray();
             if (items is { Length: > 0 })
             {
-                _navigator.Replace(new Route.PlaybackQueue(new LocalizedText(_localizer["viewer.nav.shorts"]), items, 0, shorts: true, cursor: page!.NextCursor));
+                // Another page was opened while this one waited: it goes on when the person comes back
+                if (ReferenceEquals(_navigator.Current, Route))
+                    _navigator.Replace(new Route.PlaybackQueue(_localizer.Text("viewer.nav.shorts"), items, 0, shorts: true, cursor: page!.NextCursor));
                 return;
             }
 

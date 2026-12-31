@@ -86,6 +86,10 @@ namespace AlUmmahNow.App.ViewModels
             _ => _localizer["viewer.nav.subscriptions"],
         };
 
+        /// <summary>The same words for the player, in every language there is.</summary>
+        private LocalizedText QueueTitle => _route is Route.Channel ? Channel?.Channel.Title ?? _localizer.Text("viewer.nav.channel")
+            : _route is Route.Playlist ? _playlistTitle ?? _localizer.Text("viewer.search.kind.playlist") : _localizer.Text("viewer.nav.shorts");
+
         public List<ViewerBrowseRow> Rows { get; } = new();
         public bool Loading { get; private set; }
         public bool Failed { get; private set; }
@@ -197,7 +201,7 @@ namespace AlUmmahNow.App.ViewModels
                         result = page.Page;
                     }
                     else if (_route is Route.Shorts)
-                        result = await _search.Collections!.ShortsAsync(_cursor, _token);
+                        result = await ShortsPages.NextAsync(_search.Collections!, _cursor, _token);
                     else result = await browse.SubscriptionsAsync(_cursor, _token);
 
                     if (_token.IsCancellationRequested) return;
@@ -208,7 +212,7 @@ namespace AlUmmahNow.App.ViewModels
                             var index = _playable.Count;
                             _playable.Add(item);
                             Rows.Add(new ViewerBrowseRow(_search.Display(item), () =>
-                                _navigator.Push(new Route.PlaybackQueue(new LocalizedText(Heading), _playable.ToArray(),
+                                _navigator.Push(new Route.PlaybackQueue(QueueTitle, _playable.ToArray(),
                                     index, IsShorts, (_route as Route.Playlist)?.Id, _cursor)), item));
                         }
                         else Rows.Add(Row(item));

@@ -28,10 +28,10 @@ public sealed partial class Shell
             {
                 if (ReferenceEquals(_navigator.Current, route)) Render();
             };
-            _page.After(() => CrashLog.Observe(opened.LoadAsync(), "open the newest Short"));
         }
 
         var vm = _newestShorts!;
+        _page.After(() => CrashLog.Observe(vm.ShownAsync(), "open the newest Short"));
         return vm.State == LoadState.Loading ? Message("state.loading", false)
             : vm.State == LoadState.Error ? Message("state.error", vm.LoadAsync) : Message("state.empty", false);
     }
@@ -126,6 +126,8 @@ public sealed partial class Shell
         strip.SizeChanged += (_, _) => Moved();
         row.Changed += Show;
         _unbind += () => row.Changed -= Show;
+        // Drawn again after a long time, the pictures' addresses may have ended
+        _page.After(() => CrashLog.Observe(row.RefreshIfStaleAsync(), "refresh Home's Shorts"));
         Space(0);
         Show();
         return section;

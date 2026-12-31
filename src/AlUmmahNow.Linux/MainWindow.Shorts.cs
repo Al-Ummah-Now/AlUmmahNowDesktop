@@ -19,10 +19,10 @@ public sealed partial class MainWindow
             {
                 if (ReferenceEquals(_navigator.Current, route)) Render();
             };
-            _page.After(() => _ = opened.LoadAsync());
         }
 
         var vm = _newestShorts!;
+        _page.After(() => _ = vm.ShownAsync());
         return vm.State == LoadState.Loading ? StateMessage("state.loading", false)
             : vm.State == LoadState.Error ? StateMessage("state.error", vm.LoadAsync) : StateMessage("state.empty", false);
     }
@@ -116,6 +116,8 @@ public sealed partial class MainWindow
         };
         row.Changed += Show;
         _unbindWatch += () => row.Changed -= Show;
+        // Drawn again after a long time, the pictures' addresses may have ended
+        _page.After(() => _ = row.RefreshIfStaleAsync());
         Space();
         Show();
         return section;
