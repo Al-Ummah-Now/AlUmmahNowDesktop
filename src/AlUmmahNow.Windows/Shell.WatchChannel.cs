@@ -23,15 +23,17 @@ public sealed partial class Shell
     private WatchChannelViewModel WatchChannelOf(WatchViewModel vm) => new(vm.Video!, _search?.CardActions, _identity, _localizer,
         _search?.Browse != null && _browseNavigation != null ? id => _navigator.Push(new Route.Channel(id)) : null, () => _auth.SignInAsync());
 
-    private FrameworkElement BuildWatchChannel(WatchViewModel vm)
+    /// <param name="isNarrow">Under a Short: the name is cut before Subscribe leaves the video's width.</param>
+    private FrameworkElement BuildWatchChannel(WatchViewModel vm, bool isNarrow = false)
     {
         var channel = WatchChannel = WatchChannelOf(vm);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(new TextBlock
+        var name = new TextBlock
         {
             Text = channel.Name, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 480,
-        });
+        };
+        words.Children.Add(name);
         var count = new TextBlock { FontSize = 13 }.Dim(0.75);
         if (channel.HasChannel) words.Children.Add(count);
 
@@ -45,7 +47,7 @@ public sealed partial class Shell
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 280,
             Foreground = ViewerTheme.Brush("ErrorText", IsDark, HighContrastRole.Text),
         };
-        row.Children.Add(error);
+        if (!isNarrow) row.Children.Add(error);
 
         void Sync(object? sender, PropertyChangedEventArgs e)
         {
@@ -68,7 +70,15 @@ public sealed partial class Shell
         };
         Sync(null, new PropertyChangedEventArgs(null));
         CrashLog.Observe(channel.LoadAsync(left.Token), "load channel subscription");
-        return row;
+        if (!isNarrow) return row;
+        var all = new StackPanel { Spacing = 4 };
+        all.Children.Add(row);
+        all.Children.Add(error);
+        // The logo, the two gaps and the link's own edges
+        void Fit() => name.MaxWidth = count.MaxWidth = Math.Max(48, all.ActualWidth - 40 - 2 * 12 - 4 - subscribe.ActualWidth);
+        all.SizeChanged += (_, _) => Fit();
+        subscribe.SizeChanged += (_, _) => Fit();
+        return all;
     }
 
     /// <summary>The logo and what stands beside it, as one button to the channel's page where there is one.</summary>

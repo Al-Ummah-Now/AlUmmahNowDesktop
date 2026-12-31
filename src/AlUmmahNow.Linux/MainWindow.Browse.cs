@@ -15,7 +15,7 @@ public sealed partial class MainWindow
     private Gtk.Widget AddSidebar(Gtk.Widget content)
     {
         // The tall player keeps the menu: without Back it is the way out
-        if (_navigator.Current is Route.Live or Route.Watch and not Route.PlaybackQueue { IsShorts: true }) return content;
+        if (_navigator.Current is Route.Live or Route.Watch and not Route.PlaybackQueue { IsTall: true }) return content;
         var layout = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
         var links = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         links.SetMarginStart(12);

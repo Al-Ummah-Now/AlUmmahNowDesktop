@@ -131,7 +131,7 @@ public sealed partial class MainWindow
     private static bool IsOpening(WatchViewModel vm) => vm.IsStarting || vm.State == LoadState.Loading;
 
     private bool IsUpright(WatchViewModel vm) =>
-        vm.Video?.IsUpright == true || _navigator.Current is Route.PlaybackQueue { IsShorts: true };
+        vm.Video?.IsUpright == true || _navigator.Current is Route.PlaybackQueue { IsTall: true };
 
     /// <summary>The video's title, and while the next one of a queue is on its way the queue's own.</summary>
     private string CompactTitle(WatchViewModel vm) =>

@@ -91,7 +91,7 @@ public sealed partial class Shell
 
     private void ResizeCompact()
     {
-        var upright = Watch?.Video?.IsUpright == true || _navigator.Current is Route.PlaybackQueue { IsShorts: true };
+        var upright = Watch?.Video?.IsUpright == true || _navigator.Current is Route.PlaybackQueue { IsTall: true };
         if (_compactShape.Update(_player.VideoAspect, upright) is not { } size) return;
         var wanted = new SizeInt32((int)Math.Round(size.Width * WindowScale), (int)Math.Round((size.Height + PictureInPicture.BarHeight) * WindowScale));
         ViewerWindow.ResizeClient(wanted);

@@ -64,6 +64,7 @@ public sealed partial class MainWindow
         _shortLinkHost = shortLinkHost;
         _liveList = new LiveListViewModel(live, localizer, navigator);
         _page = new PageRenderer(Build);
+        _kept = new KeptPages<KeptPage>(navigator, DropKeptPage);
         _livePage = new LivePage(_page, id => new LiveWatchViewModel(id, live, catalog, player, session, localizer));
         _catalog = catalog;
         _localizer = localizer;
@@ -155,16 +156,15 @@ public sealed partial class MainWindow
     private bool OnKey(uint key, Gdk.ModifierType modifiers)
     {
         var focus = _window.GetFocus();
-        if (Watch is not { } watch || focus is Gtk.Text or Gtk.Entry || focus?.HasCssClass("caption-credit") == true || focus?.HasCssClass(ChannelActionClass) == true) return false;
-        if (_navigator.Current is Route.PlaybackQueue { IsShorts: true } queue)
+        // An open list has the keys for itself
+        if (Watch is not { } watch || focus is Gtk.Text or Gtk.Entry || CreditSheetOpen || IsInPopover(focus)) return false;
+        if (_navigator.Current is Route.PlaybackQueue { IsTall: true } queue && key is KeyDown or KeyUp)
         {
-            if (key == KeyDown) { _ = AdvanceQueueAsync(queue); return true; }
-            if (key == KeyUp)
-            {
-                if (queue.Index > 0) _navigator.Replace(queue.At(queue.Index - 1));
-                return true;
-            }
+            if (key == KeyDown) _ = AdvanceQueueAsync(queue);
+            else GoBackInQueue(queue);
+            return true;
         }
+        if (focus?.HasCssClass("caption-credit") == true || focus?.HasCssClass(ChannelActionClass) == true) return false;
         if (IsPipKey(key, modifiers)) watch.TogglePictureInPicture();
         else if (key == KeySpace) watch.TogglePlay();
         else if (key is KeyLeft or KeyRight) watch.SkipByArrow(right: key == KeyRight);
@@ -188,6 +188,7 @@ public sealed partial class MainWindow
 
     private void Build()
     {
+        KeepShownPage();
         ResetSearchView();
         _search?.Subscriptions?.Use(_auth.Subject);
         var direction = _localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
@@ -211,6 +212,7 @@ public sealed partial class MainWindow
         {
             _livePage.Close();
             CloseWatch();
+            _kept.Clear();
             root.Append(Updates.Forced);
             _window.SetContent(root);
             DestroyCompactWindow();
@@ -223,12 +225,16 @@ public sealed partial class MainWindow
         if (_navigator.Current is not Route.Live) _livePage.Close();
         if (_navigator.Current is not Route.Watch) CloseWatch();
         Gtk.Widget content;
+        var kept = _kept.Take(Look());
         switch (_navigator.Current)
         {
+            case Route when kept != null:
+                content = ShowKeptPage(kept);
+                break;
             case Route.Watch route:
                 EnsureWatch(route);
-                content = route is Route.PlaybackQueue queue
-                    ? BuildQueuePlayer(queue, BuildWatch(_watch!, shorts: queue.IsShorts)) : BuildWatch(_watch!);
+                content = route is not Route.PlaybackQueue queue ? BuildWatch(_watch!)
+                    : queue.IsTall ? BuildWatch(_watch!, tall: queue) : BuildQueuePlayer(queue, BuildWatch(_watch!));
                 break;
             case Route.NewestShorts route when _search?.Collections is { } shortsClient:
                 content = BuildNewestShorts(route, shortsClient);
@@ -270,6 +276,7 @@ public sealed partial class MainWindow
         }
 
         if (Watch?.Pip.Active != true) DestroyCompactWindow();
+        _shown = (_navigator.Current!, Look(), content, kept != null);
         root.Append(_browseNavigation != null ? AddSidebar(content) : content);
         _window.SetContent(root);
         KeepHeaderFitted();
@@ -287,11 +294,14 @@ public sealed partial class MainWindow
         var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer) { AddsVowelMarks = _settings.CaptionVowelMarks };
         // While the video opens, not at its first subtitle
         if (_settings.CaptionVowelMarks) CaptionFont.Load();
-        vm.Pip.StaysAtEnd = route is Route.PlaybackQueue queue && (queue.IsShorts || _search?.CanAdvance(queue) == true);
+        vm.TakenElsewhere = video => _search?.OpensTall(route, video) == true;
+        vm.Pip.StaysAtEnd = route is Route.PlaybackQueue queue && (queue.Repeats || _search?.CanAdvance(queue) == true);
         if (staysSmall) vm.Pip.Continue();
         _page.After(() =>
         {
-            if (ReferenceEquals(vm, _watch)) _ = LoadWatchAsync(vm, route.VideoId, route.ResumeSeconds);
+            if (!ReferenceEquals(vm, _watch)) return;
+            _ = LoadWatchAsync(vm, route.VideoId, route.ResumeSeconds);
+            if (route is Route.PlaybackQueue list) _ = _search?.PrepareAsync(list);
         });
     }
 
@@ -802,7 +812,8 @@ public sealed partial class MainWindow
     }
 
     /// <param name="heading">What stands under the video in place of the title and the channel.</param>
-    private Gtk.Widget BuildWatch(WatchViewModel vm, Gtk.Widget? heading = null, bool shorts = false)
+    /// <param name="tall">The place in the list, for a Short: it has the tall player.</param>
+    private Gtk.Widget BuildWatch(WatchViewModel vm, Gtk.Widget? heading = null, Route.PlaybackQueue? tall = null)
     {
         if (vm.State == LoadState.Loading && vm.Pip.Active)
         {
@@ -814,9 +825,10 @@ public sealed partial class MainWindow
             next.AddOverlay(waiting);
             vm.Pip.Changed += Render;
             _unbindWatch += () => vm.Pip.Changed -= Render;
-            return CompactView(vm, next);
+            return tall != null ? BuildTallPlayer(tall, vm, CompactView(vm, next)) : CompactView(vm, next);
         }
 
+        if (tall != null && vm.State != LoadState.Content) return BuildTallPlayer(tall, vm, ShortState(tall, vm));
         if (vm.State == LoadState.Loading) return StateMessage("state.loading", false);
         if (vm.State != LoadState.Content) return StateMessage(vm.State == LoadState.Error ? "state.error" : "state.empty", false);
 
@@ -895,53 +907,22 @@ public sealed partial class MainWindow
             captionBox.SetMarginStart(6);
             captionBox.SetMarginEnd(6);
             captionBox.AddCssClass("compact");
-            return CompactView(vm, overlay);
+            return tall != null ? BuildTallPlayer(tall, vm, CompactView(vm, overlay)) : CompactView(vm, overlay);
         }
 
-        if (shorts)
+        if (tall != null)
         {
-            var portrait = Gtk.AspectFrame.New(0.5f, 0.5f, 9f / 16f, false);
-            portrait.SetVexpand(true);
-            portrait.SetChild(overlay);
-            portrait.SetHexpand(true);
-            var stage = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
-            stage.SetVexpand(true);
-            stage.Append(portrait);
-            stage.Append(ShortsActions(vm));
-            column.Append(stage);
-        }
-        else column.Append(overlay);
-
-        if (shorts)
-        {
-            // Over the panel below, which is a line taller with several channels
-            captionBox.SetMarginBottom(vm.Credit == null ? 128 : 172);
-            picture.SetContentFit(Gtk.ContentFit.Cover);
-            var info = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
-            info.SetValign(Gtk.Align.End);
-            info.AddCssClass("caption-overlay");
-            info.Append(ExploreHeading(vm.Title, "title-4"));
-            if (vm.Credit is { } shortCredit) info.Append(BuildShortCredit(shortCredit));
-            else
-            {
-                var channelRow = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
-                var channelName = ExploreHeading(vm.Channel, "shorts-channel");
-                channelName.SetEllipsize(Pango.EllipsizeMode.End);
-                channelName.SetHexpand(true);
-                var channelLink = ChannelLink(WatchChannelOf(vm), 30, channelName);
-                channelLink.SetHexpand(true);
-                channelRow.Append(channelLink);
-                if (vm.Video?.ChannelId is { } channelId && SubscribeButton(channelId) is { } subscribe)
-                    channelRow.Append(subscribe);
-                info.Append(channelRow);
-            }
-            if (vm.Stats.Length > 0) info.Append(ExploreHeading(vm.Stats, "dim-label"));
-            overlay.AddOverlay(info);
+            picture.SetCanShrink(true);
+            picture.SetContentFit(Gtk.ContentFit.Contain);
             var click = Gtk.GestureClick.New();
             click.OnReleased += (_, _) => vm.TogglePlay();
             picture.AddController(click);
+            overlay.AddOverlay(ShortFailure(vm));
+            return BuildTallPlayer(tall, vm, overlay);
         }
-        else if (heading != null)
+
+        column.Append(overlay);
+        if (heading != null)
         {
             column.Append(heading);
         }
@@ -1013,7 +994,7 @@ public sealed partial class MainWindow
         var pageDirection = _localizer.IsRtl ? Gtk.TextDirection.Rtl : Gtk.TextDirection.Ltr;
         for (var child = controls.GetFirstChild(); child != null; child = child.GetNextSibling())
             if (child is Gtk.DropDown menu) menu.SetDirection(pageDirection);
-        if (!shorts) column.Append(controls);
+        column.Append(controls);
         column.Append(chapter);
 
         void Sync(object? s, System.ComponentModel.PropertyChangedEventArgs e)

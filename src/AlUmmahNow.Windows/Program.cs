@@ -159,16 +159,19 @@ public sealed partial class App : Application
 #endif
         var notifications = new NotificationsSession(auth, () => authSession.Account?.Subject, notificationClientFor, localizer);
         var browser = new ShellBrowserLauncher();
+        // A video or a Short opens here; the search that opens it is made further down
+        Func<Uri, bool>? openInApp = null;
         void OpenNotification(NotificationEntry item)
         {
-            if (!DemoHooks.Demo && NotificationLinks.Link(item.ActionUrl, environment.Site, localizer.Language) is { } link)
-                browser.Open(link);
+            if (DemoHooks.Demo || NotificationLinks.Link(item.ActionUrl, environment.Site, localizer.Language) is not { } link) return;
+            if (openInApp?.Invoke(link) != true) browser.Open(link);
         }
         // Act as: one choice in the account menu; card actions send it as the website does
         var identity = new ViewerIdentityViewModel(auth, settings, store, localizer);
         var searchClient = DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession, identity);
         identity.Client = searchClient as IViewerIdentityClient;
         var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
+        openInApp = link => search.OpenVideoLink(link, environment.ShortLinkHost);
         var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, notifications, OpenNotification, libraryApi, duplicatesApi, search,
             DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession)));
         shell.UseIdentity(identity);

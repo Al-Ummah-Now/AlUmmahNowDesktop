@@ -1,3 +1,4 @@
+using AlUmmahNow.App.Navigation;
 using AlUmmahNow.Updates.Views;
 using AlUmmahNow.CoreBridge.Logging;
 using AlUmmahNow.App.Theme;
@@ -43,7 +44,8 @@ public sealed partial class Shell
         var before = Shown();
         var state = LiveList.State;
         await LiveList.LoadAsync();
-        // Built again only for what is new, so a page being read stays where it is
+        // Built again only for what is new, so a page being read stays where it is; one that was come back to always does
+        if (_shown is { IsKept: true, Route: not (Route.Home or Route.LiveList) }) return;
         if (LiveWatch == null && _watch == null && (before != Shown() || state != LiveList.State)) Render();
     }
 

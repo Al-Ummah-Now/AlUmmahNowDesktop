@@ -46,9 +46,8 @@ const string Css = """
     .credit-badge { border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600; background-color: alpha(currentColor, 0.12); }
     .credit-badge.creator { background-color: @accent_bg_color; color: @accent_fg_color; }
     .credit-ring { border-radius: 999px; box-shadow: 0 0 0 2px @window_bg_color; }
-    .caption-overlay .credit-ring { box-shadow: 0 0 0 2px #0f2b39; }
-    .shorts-channel { color: #f7f1e8; font-size: 14px; }
-    .shorts-subscribe { font-size: 14px; }
+    .short-frame { background-color: black; border-radius: 12px; }
+    .short-message { color: #f7f1e8; }
     .caption-overlay { background-color: rgba(9,48,65,0.82); color: #f7f1e8; padding: 6px 14px; border-radius: 6px; font-size: 20px; }
     .caption-overlay.compact { padding: 2px 8px; font-size: 13px; }
     /* The small window: its own bar in the theme's surface, then the video to every edge. */
@@ -191,16 +190,19 @@ app.OnActivate += async (_, _) =>
 #endif
     var notifications = new NotificationsSession(auth, () => authSession.Account?.Subject, notificationClientFor, localizer);
     var browser = new ShellBrowserLauncher();
+    // A video or a Short opens here; the search that opens it is made further down
+    Func<Uri, bool>? openInApp = null;
     void OpenNotification(NotificationEntry item)
     {
-        if (!DemoHooks.Demo && NotificationLinks.Link(item.ActionUrl, environment.Site, localizer.Language) is { } link)
-            browser.Open(link);
+        if (DemoHooks.Demo || NotificationLinks.Link(item.ActionUrl, environment.Site, localizer.Language) is not { } link) return;
+        if (openInApp?.Invoke(link) != true) browser.Open(link);
     }
     // Act as: one choice in the account menu; card actions send it as the website does
     var identity = new ViewerIdentityViewModel(auth, settings, store, localizer);
     var searchClient = DemoHooks.ViewerSearch() ?? new HttpViewerSearchClient(catalog, environment.VideosApi, http, authSession, identity);
     identity.Client = searchClient as IViewerIdentityClient;
     var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
+    openInApp = link => search.OpenVideoLink(link, environment.ShortLinkHost);
     window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, notifications, OpenNotification, libraryApi, duplicatesApi, search,
         DemoHooks.ViewerEvents(localizer.IsRtl) ?? new HttpEventsClient(http, environment.VideosApi, HttpLiveClient.TokenOf(authSession)));
     viewer = window;

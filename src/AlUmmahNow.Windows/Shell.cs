@@ -88,6 +88,7 @@ public sealed partial class Shell
         _shortLinkHost = shortLinkHost;
         LiveList = new LiveListViewModel(live, localizer, navigator);
         _page = new PageRenderer(Build);
+        _kept = new KeptPages<KeptPage>(navigator, DropKeptPage);
         _livePage = new LivePage(_page, id => new LiveWatchViewModel(id, live, catalog, player, session, localizer) { IsHidden = _isHidden });
         _auth = auth;
         _notifications = new NotificationsView(new Button(), notifications, localizer, openNotification);
@@ -172,7 +173,9 @@ public sealed partial class Shell
         {
             if (FocusManager.GetFocusedElement(_root.XamlRoot) is ButtonBase { Name: "QuranCaptionCreditLink" or ChannelLinkName or SubscribeName }) return;
             if (FocusManager.GetFocusedElement(_root.XamlRoot) is TextBox) return;
-            if (Watch == null) return;
+            if (Watch == null || IsListOpen()) return;
+            // Beside a Short every button is pressed with Space, as anywhere else
+            if (key == VirtualKey.Space && _navigator.Current is Route.PlaybackQueue { IsTall: true } && FocusManager.GetFocusedElement(_root.XamlRoot) is ButtonBase) return;
             action();
             a.Handled = true;
         };
@@ -184,10 +187,10 @@ public sealed partial class Shell
         var accelerator = new KeyboardAccelerator { Key = key };
         accelerator.Invoked += (_, args) =>
         {
-            if (_navigator.Current is not Route.PlaybackQueue { IsShorts: true } queue
+            if (_navigator.Current is not Route.PlaybackQueue { IsTall: true } queue || IsListOpen()
                 || FocusManager.GetFocusedElement(_root.XamlRoot) is TextBox or Slider or ComboBox) return;
             if (down) CrashLog.Observe(AdvanceQueueAsync(queue), "advance Shorts");
-            else if (queue.Index > 0) _navigator.Replace(queue.At(queue.Index - 1));
+            else GoBackInQueue(queue);
             args.Handled = true;
         };
         _root.KeyboardAccelerators.Add(accelerator);
@@ -204,6 +207,7 @@ public sealed partial class Shell
 
     private void Build()
     {
+        KeepShownPage();
         _compactView = null;
         ResetSearchView();
         _search?.Subscriptions?.Use(_auth.Subject);
@@ -231,6 +235,7 @@ public sealed partial class Shell
         {
             _livePage.Close();
             CloseWatch();
+            _kept.Clear();
             Grid.SetRow(Updates.Forced, 1);
             _root.Children.Add(Updates.Forced);
             SetCompact(false);
@@ -241,12 +246,16 @@ public sealed partial class Shell
         if (_navigator.Current is not Route.Live) _livePage.Close();
         if (_navigator.Current is not Route.Watch) CloseWatch();
         FrameworkElement content;
+        var kept = _kept.Take(Look());
         switch (_navigator.Current)
         {
+            case Route when kept != null:
+                content = ShowKeptPage(kept);
+                break;
             case Route.Watch route:
                 EnsureWatch(route);
-                content = route is Route.PlaybackQueue queue
-                    ? BuildQueuePlayer(queue, BuildWatch(_watch!, shorts: queue.IsShorts)) : BuildWatch(_watch!);
+                content = route is not Route.PlaybackQueue queue ? BuildWatch(_watch!)
+                    : queue.IsTall ? BuildWatch(_watch!, tall: queue) : BuildQueuePlayer(queue, BuildWatch(_watch!));
                 break;
             case Route.NewestShorts route when _search?.Collections is { } shortsClient:
                 content = BuildNewestShorts(route, shortsClient);
@@ -287,6 +296,7 @@ public sealed partial class Shell
                 break;
         }
 
+        _shown = (_navigator.Current!, Look(), content, kept != null);
         SetCompact(_compactView != null);
         if (_compactView != null)
         {
@@ -308,11 +318,14 @@ public sealed partial class Shell
         _watchSubject = _auth.Subject;
         _historyRecorder = _auth.Subject is { } subject && _search?.Collections is { } collections ? new ViewerHistoryRecorder(collections, subject) : null;
         var vm = _watch = new WatchViewModel(_catalog, _player, _session, _localizer) { AddsVowelMarks = _settings.CaptionVowelMarks };
-        vm.Pip.StaysAtEnd = route is Route.PlaybackQueue queue && (queue.IsShorts || _search?.CanAdvance(queue) == true);
+        vm.TakenElsewhere = video => _search?.OpensTall(route, video) == true;
+        vm.Pip.StaysAtEnd = route is Route.PlaybackQueue queue && (queue.Repeats || _search?.CanAdvance(queue) == true);
         if (staysSmall) vm.Pip.Continue();
         _page.After(() =>
         {
-            if (ReferenceEquals(vm, _watch)) CrashLog.Observe(LoadWatchAsync(vm, route.VideoId, route.ResumeSeconds), "load viewer video");
+            if (!ReferenceEquals(vm, _watch)) return;
+            CrashLog.Observe(LoadWatchAsync(vm, route.VideoId, route.ResumeSeconds), "load viewer video");
+            if (route is Route.PlaybackQueue list && _search != null) CrashLog.Observe(_search.PrepareAsync(list), "read the next Shorts");
         });
     }
 
@@ -684,7 +697,8 @@ public sealed partial class Shell
         _cardTexts.Where(t => t.IsLoaded).Select(t => Math.Round(t.ActualHeight)).Distinct().ToList();
 
     /// <param name="heading">What stands under the video in place of the title and the channel.</param>
-    private FrameworkElement BuildWatch(WatchViewModel vm, FrameworkElement? heading = null, bool shorts = false)
+    /// <param name="tall">The place in the list, for a Short: it has the tall player.</param>
+    private FrameworkElement BuildWatch(WatchViewModel vm, FrameworkElement? heading = null, Route.PlaybackQueue? tall = null)
     {
         if (vm.State == LoadState.Loading && vm.Pip.Active)
         {
@@ -697,19 +711,19 @@ public sealed partial class Shell
             return new Grid();
         }
 
+        if (tall != null && vm.State != LoadState.Content) return BuildTallPlayer(tall, vm, ShortState(tall, vm));
         if (vm.State == LoadState.Loading) return Message("state.loading", false);
         if (vm.State != LoadState.Content) return Message(vm.State == LoadState.Error ? "state.error" : "state.empty", false);
 
         var grid = new Grid { Padding = new Thickness(20, 4, 20, 16), RowSpacing = 6 };
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        if (!shorts)
-            for (var i = 0; i < 4; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (var i = 0; i < 4; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var surface = new Grid { Background = SystemBrushes.Brush(Colors.Black, HighContrastRole.Window) };
         void ShowPlaybackUnavailable()
         {
             surface.Children.Clear();
-            surface.Children.Add(Message("player.error", false));
+            surface.Children.Add(tall != null ? ShortRetry(tall, vm) : Message("player.error", false));
         }
 
         MediaPlayerElement element;
@@ -721,7 +735,7 @@ public sealed partial class Shell
         catch (System.Runtime.InteropServices.COMException error)
         {
             _player.PresentationFailed(error);
-            return Message("player.error", false);
+            return tall != null ? BuildTallPlayer(tall, vm, ShortRetry(tall, vm)) : Message("player.error", false);
         }
         var caption = new TextBlock { FontSize = 20, Foreground = SystemBrushes.Brush(Parchment, HighContrastRole.Text), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
         var credit = new HyperlinkButton
@@ -797,41 +811,18 @@ public sealed partial class Shell
             return new Grid();
         }
 
-        if (!shorts) grid.Children.Add(surface);
-
-        if (shorts)
+        if (tall != null)
         {
-            captionBox.Margin = new Thickness(0, 0, 0, 118);
-            var stage = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            stage.Children.Add(surface);
-            stage.Children.Add(ShortsActions(vm));
-            grid.Children.Add(stage);
-            grid.SizeChanged += (_, e) =>
-            {
-                var width = Math.Max(1, Math.Min(e.NewSize.Width - 124, (e.NewSize.Height - 20) * 9 / 16));
-                surface.Width = width;
-                surface.Height = width * 16 / 9;
-            };
-            // Dark in both themes, so its buttons take the dark theme's colours
-            var overlay = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(12), RequestedTheme = ElementTheme.Dark,
-                Background = SystemBrushes.Brush(global::Windows.UI.Color.FromArgb(210, 12, 24, 32), HighContrastRole.Window) };
-            overlay.Children.Add(new TextBlock { Text = vm.Title, TextWrapping = TextWrapping.Wrap, Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text), FontSize = 18 });
-            if (vm.Credit is { } shortCredit) overlay.Children.Add(BuildShortCredit(shortCredit));
-            var channelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Visibility = vm.Credit == null ? Visibility.Visible : Visibility.Collapsed };
-            channelRow.Children.Add(ChannelLink(WatchChannelOf(vm), 30, new TextBlock { Text = vm.Channel, TextWrapping = TextWrapping.Wrap, MaxWidth = 94,
-                Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text), VerticalAlignment = VerticalAlignment.Center }));
-            if (vm.Video?.ChannelId is { } channelId && SubscribeButton(channelId) is { } subscribe)
-                channelRow.Children.Add(subscribe);
-            overlay.Children.Add(channelRow);
-            if (vm.Stats.Length > 0) overlay.Children.Add(new TextBlock { Text = vm.Stats, TextWrapping = TextWrapping.Wrap, Foreground = SystemBrushes.Brush(Colors.White, HighContrastRole.Text) });
-            surface.Children.Add(overlay);
-            element.Stretch = Stretch.UniformToFill;
+            element.Stretch = Stretch.Uniform;
             Microsoft.UI.Xaml.Input.TappedEventHandler toggle = (_, _) => vm.TogglePlay();
             element.Tapped += toggle;
             _unbind += () => element.Tapped -= toggle;
+            surface.Children.Add(ShortFailure(vm));
+            return BuildTallPlayer(tall, vm, surface);
         }
-        else if (heading != null)
+
+        grid.Children.Add(surface);
+        if (heading != null)
         {
             Grid.SetRow(heading, 1);
             grid.Children.Add(heading);
@@ -903,7 +894,7 @@ public sealed partial class Shell
         Grid.SetColumn(options, 2);
         controls.Children.Add(options);
         Grid.SetRow(controls, 3);
-        if (!shorts) grid.Children.Add(controls);
+        grid.Children.Add(controls);
 
         var chapter = new TextBlock().Dim(0.7);
         Grid.SetRow(chapter, 4);
