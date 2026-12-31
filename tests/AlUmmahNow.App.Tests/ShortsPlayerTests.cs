@@ -18,10 +18,13 @@ public class ShortsPlayerTests
         public List<string> Asked { get; } = new();
         public Func<string?, ViewerSearchPage> Shorts = _ => new(Array.Empty<ViewerSearchItem>(), null);
 
+        /// <summary>The answer that is waited for, when there is one.</summary>
+        public Task<ViewerSearchPage>? Late;
+
         public Task<ViewerSearchPage> ShortsAsync(string? after, CancellationToken cancellationToken)
         {
             Asked.Add("shorts:" + after);
-            return Task.FromResult(Shorts(after));
+            return Late ?? Task.FromResult(Shorts(after));
         }
 
         public Task<ViewerSearchPage> ChannelItemsAsync(string id, string section, string? cursor, CancellationToken cancellationToken)
@@ -176,6 +179,134 @@ public class ShortsPlayerTests
         Assert.Equal("s1", Current.VideoId);
         _server.Shorts = _ => new(Items("s2"), null);
         Assert.Equal(new[] { "s2" }, await GoOn(1));
+    }
+
+    // ---- Late answers and Shorts that do not load (SH22, SH23)
+
+    [Fact]
+    public async Task Only_blocked_ones_for_five_pages_says_so_and_next_goes_on_from_there()
+    {
+        // The seventh page has one
+        _server.Shorts = after => int.Parse(after!) is var page && page < 7 ? new(Array.Empty<ViewerSearchItem>(), (page + 1).ToString()) : new(Items("s7"), null);
+        var queue = Open(Items("s1"), cursor: "1");
+        var advance = new QueueAdvance(_navigator);
+        Assert.Equal("viewer.queue.goOn", await advance.GoOnAsync(_search, queue));
+        Assert.Equal((5, "s1", true), (_server.Asked.Count, Current.VideoId, _search.CanAdvance(Current)));
+        Assert.Null(await advance.GoOnAsync(_search, queue));
+        Assert.Equal((7, "s7"), (_server.Asked.Count, Current.VideoId));
+        Assert.Equal("viewer.queue.end", await advance.GoOnAsync(_search, Current));
+        Assert.Equal("s7", Current.VideoId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_answer_after_the_player_was_closed_moves_nothing_also_when_it_is_open_again(bool fails)
+    {
+        var answer = new TaskCompletionSource<ViewerSearchPage>();
+        _server.Late = answer.Task;
+        var queue = Open(Items("s1"), cursor: "s1");
+        var advance = new QueueAdvance(_navigator);
+        var going = advance.GoOnAsync(_search, queue);
+        // The channel, which closes the player, and Back to the same Short
+        _navigator.Push(new Route.Channel("c"));
+        advance.Leave();
+        _navigator.Back();
+        if (fails) answer.SetException(new CatalogException("HTTP 503"));
+        else answer.SetResult(new(Items("s2"), null));
+        Assert.Null(await going);
+        Assert.Same(queue, _navigator.Current);
+        // What came is there for the next move
+        _server.Late = null;
+        _server.Shorts = _ => new(Items("s2"), null);
+        Assert.Null(await advance.GoOnAsync(_search, queue));
+        Assert.Equal("s2", Current.VideoId);
+    }
+
+    [Fact]
+    public async Task A_request_of_the_player_before_does_not_hold_the_next_one()
+    {
+        var answer = new TaskCompletionSource<ViewerSearchPage>();
+        _server.Late = answer.Task;
+        var advance = new QueueAdvance(_navigator);
+        var before = advance.GoOnAsync(_search, Open(Items("s1"), cursor: "s1"));
+        // Pressed twice, it goes on once
+        Assert.Null(await advance.GoOnAsync(_search, Current));
+        Assert.Single(_server.Asked);
+        _navigator.Back();
+        advance.Leave();
+        Open(Items("t1", "t2", "t3"));
+        Assert.Null(await advance.GoOnAsync(_search, Current));
+        Assert.Equal("t2", Current.VideoId);
+        advance.Leave();
+        answer.SetResult(new(Items("s2"), null));
+        Assert.Null(await before);
+        Assert.Equal("t2", Current.VideoId);
+        Assert.Null(await advance.GoOnAsync(_search, Current));
+        Assert.Equal("t3", Current.VideoId);
+    }
+
+    [Fact]
+    public async Task From_a_short_that_is_gone_next_and_back_go_on_and_trying_again_plays_it()
+    {
+        var catalog = new FakeCatalog();
+        var player = new FakePlayer();
+        var watch = new WatchViewModel(catalog, player, new FakeSession(), new Localizer("en"));
+        await watch.LoadAsync("s2");
+        Assert.Equal(LoadState.Error, watch.State);
+        var queue = Open(Items("s1", "s2", "s3"), index: 1);
+        Assert.True(_search.CanAdvance(queue) && queue.Index > 0);
+        await GoOn(1);
+        Assert.Equal("s3", Current.VideoId);
+        catalog.Videos.Add(FakeCatalog.Ready("s2"));
+        await watch.LoadAsync("s2");
+        Assert.Equal((LoadState.Content, PlayerState.Playing), (watch.State, player.State));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Tried_again_twice_the_first_answer_does_nothing(bool fails)
+    {
+        var first = new TaskCompletionSource<Video>();
+        var catalog = new FakeCatalog { Gate = first };
+        var player = new FakePlayer();
+        var watch = new WatchViewModel(catalog, player, new FakeSession(), new Localizer("en"));
+        var late = watch.LoadAsync("s1");
+        catalog.Gate = null;
+        catalog.Videos.Add(FakeCatalog.Ready("s1"));
+        await watch.LoadAsync("s1");
+        if (fails) first.SetException(new CatalogException("HTTP 503"));
+        else first.SetResult(FakeCatalog.Ready("s1"));
+        await late;
+        Assert.Equal((LoadState.Content, 1), (watch.State, player.Opened.Count));
+    }
+
+    [Theory]
+    [InlineData("/api/videos/s1", LoadState.Error)]
+    [InlineData("/s1.m3u8", LoadState.Content)]
+    [InlineData("/s1.vtt", LoadState.Content)]
+    public async Task What_never_answers_does_not_leave_the_short_waiting(string silent, LoadState state)
+    {
+        using var http = new HttpClient(new Silent(silent)) { Timeout = TimeSpan.FromMilliseconds(100) };
+        var watch = new WatchViewModel(new HttpCatalogClient(http, new Uri("https://api.test")), new FakePlayer(), new FakeSession(), new Localizer("en"));
+        await watch.LoadAsync("s1");
+        Assert.Equal(state, watch.State);
+    }
+
+    private sealed class Silent(string path) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var asked = request.RequestUri!.AbsolutePath;
+            if (asked == path) await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new HttpResponseMessage
+            {
+                Content = new StringContent(asked.EndsWith("/subtitles", StringComparison.Ordinal)
+                    ? """{"data":{"tracks":[{"status":"ready","url":"https://cdn.test/s1.vtt","language":"en"}]}}"""
+                    : asked.StartsWith("/api", StringComparison.Ordinal) ? """{"data":{"id":"s1","playUrl":"https://cdn.test/s1.m3u8"}}""" : ""),
+            };
+        }
     }
 
     // ---- From everywhere (SH17, SH27)

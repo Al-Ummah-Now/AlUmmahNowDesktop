@@ -107,6 +107,10 @@ namespace AlUmmahNow.CoreBridge.Temporary
 
                 return await SharedHttpHelper.ReadTextAsync(response.Content).ConfigureAwait(false);
             }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new CatalogException("Request timed out", ex);
+            }
             catch (HttpRequestException ex)
             {
                 throw new CatalogException("Network error", ex);

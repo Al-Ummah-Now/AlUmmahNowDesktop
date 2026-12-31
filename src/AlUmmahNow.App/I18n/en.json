@@ -120,6 +120,7 @@
   "viewer.queue.next": "Next",
   "viewer.shorts.previous": "Previous Short",
   "viewer.shorts.next": "Next Short",
+  "viewer.shorts.notLoaded": "This Short did not load. It may have been removed, or the connection was lost.",
   "viewer.shorts.actions": "More",
   "viewer.shorts.save": "Save to Watch later",
   "viewer.shorts.unsave": "Remove from Watch later",

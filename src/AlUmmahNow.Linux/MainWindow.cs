@@ -313,7 +313,11 @@ public sealed partial class MainWindow
 
     private async Task LoadWatchAsync(WatchViewModel vm, string id, double resumeSeconds)
     {
-        await vm.LoadAsync(id, startSeconds: resumeSeconds);
+        var isAgain = vm.State != LoadState.Loading;
+        var loading = vm.LoadAsync(id, startSeconds: resumeSeconds);
+        // Tried again: the page says that it is on its way
+        if (isAgain && !loading.IsCompleted && ReferenceEquals(vm, _watch)) Render();
+        await loading;
         if (ReferenceEquals(vm, _watch)) Render();
     }
 
@@ -329,6 +333,7 @@ public sealed partial class MainWindow
         SampleHistory(flush: true);
         _historyRecorder = null;
         _showQueueMessage = null;
+        _advance?.Leave();
         _watch?.Dispose();
         _watch = null;
         _watchRoute = null;

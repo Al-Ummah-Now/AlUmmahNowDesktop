@@ -131,14 +131,14 @@ public sealed partial class Shell
     /// <summary>What stands in the place of a Short that is on its way or can not be shown. The arrows go on from it.</summary>
     private FrameworkElement ShortState(Route.PlaybackQueue queue, WatchViewModel vm) =>
         vm.State == LoadState.Loading ? StartingView().View
-            : vm.State == LoadState.Error ? ShortMessage("state.error", () => LoadWatchAsync(vm, queue.VideoId, 0)) : ShortRetry(queue, vm);
+            : vm.State == LoadState.Error ? ShortMessage("viewer.shorts.notLoaded", () => LoadWatchAsync(vm, queue.VideoId, 0)) : ShortRetry(queue, vm);
 
     private FrameworkElement ShortRetry(Route.PlaybackQueue queue, WatchViewModel vm) =>
-        ShortMessage("player.error", () => LoadWatchAsync(vm, queue.VideoId, 0));
+        ShortMessage("viewer.shorts.notLoaded", () => LoadWatchAsync(vm, queue.VideoId, 0));
 
     private FrameworkElement ShortFailure(WatchViewModel vm)
     {
-        var failure = ShortMessage("player.error", () =>
+        var failure = ShortMessage("viewer.shorts.notLoaded", () =>
         {
             vm.Reopen();
             return Task.CompletedTask;
@@ -232,6 +232,8 @@ public sealed partial class Shell
         if (_search?.CardActions is { } actions && vm.Video is { } video)
         {
             var liked = false;
+            // This Short's own line, also when the answer comes after another was opened
+            var say = _showQueueMessage;
             var likes = video.LikesCount;
             var likeCount = new TextBlock { Text = FormatShortCount(likes), HorizontalAlignment = HorizontalAlignment.Center };
             var like = new Button { Content = "♡", FontSize = 20 };
@@ -251,7 +253,7 @@ public sealed partial class Shell
                     NameButton(like, liked ? "viewer.card.liked" : "viewer.card.like");
                 }
                 catch (AuthRequiredException) { await _auth.SignInAsync(); }
-                catch (CatalogException) { _showQueueMessage?.Invoke("viewer.explore.error"); }
+                catch (CatalogException) { say?.Invoke("viewer.explore.error"); }
                 finally { like.IsEnabled = true; }
             }
             var list = new StackPanel { Spacing = 8 };
@@ -403,6 +405,8 @@ public sealed partial class Shell
     private sealed class SavedShort
     {
         private readonly Shell _shell;
+        /// <summary>This Short's own line, also when the answer comes after another was opened.</summary>
+        private readonly Action<string>? _say;
         private readonly IViewerSaves _saves;
         private readonly string _id;
         private readonly Action<string, bool> _show;
@@ -411,7 +415,7 @@ public sealed partial class Shell
         /// <param name="show">Says what the button reads now, and whether it can be pressed.</param>
         public SavedShort(Shell shell, IViewerSaves saves, string id, Action<string, bool> show)
         {
-            (_shell, _saves, _id, _show) = (shell, saves, id, show);
+            (_shell, _say, _saves, _id, _show) = (shell, shell._showQueueMessage, saves, id, show);
             Show(true);
         }
 
@@ -437,10 +441,10 @@ public sealed partial class Shell
                 await _saves.SetSavedAsync(_id, !_isSaved, CancellationToken.None);
                 _isSaved = !_isSaved;
                 // The menu is closed by now
-                _shell._showQueueMessage?.Invoke(_isSaved ? "viewer.shorts.saved" : "viewer.shorts.unsaved");
+                _say?.Invoke(_isSaved ? "viewer.shorts.saved" : "viewer.shorts.unsaved");
             }
             catch (AuthRequiredException) { await _shell._auth.SignInAsync(); }
-            catch (CatalogException) { _shell._showQueueMessage?.Invoke("viewer.explore.error"); }
+            catch (CatalogException) { _say?.Invoke("viewer.explore.error"); }
             finally { Show(true); }
         }
     }
