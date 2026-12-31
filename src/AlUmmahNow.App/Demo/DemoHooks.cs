@@ -169,6 +169,21 @@ namespace AlUmmahNow.App.Demo
             _ => null,
         };
 
+        /// <summary>The Short a scene opens in the tall player; null when it is none of these.</summary>
+        public static Route? ShortsRoute(string automation, string shorts, string playlist, string language) =>
+            Demo ? ShortsAutomation.RouteOf(automation, shorts, playlist, language) : null;
+
+        /// <summary>The scene ends with a Short that plays.</summary>
+        public static bool PlaysShort(string automation) => Demo && ShortsAutomation.Plays(automation);
+
+        /// <summary>What the scene does in the window, once its page is there.</summary>
+        public static Task ShortsActAsync(string automation, HomeShortsViewModel shorts, Navigator navigator, IShortsStage stage) =>
+            Demo ? ShortsAutomation.ActAsync(automation, shorts, navigator, stage) : Task.CompletedTask;
+
+        /// <summary>Whether the tall player, or the page that was come back to, is as its scene has it; null in another scene.</summary>
+        public static bool? TallPlayerPassed(string automation, Navigator navigator, IShortsStage stage, WatchViewModel? watch) =>
+            Demo ? ShortsAutomation.Passed(automation, navigator, stage, watch) : null;
+
         /// <summary>The demo viewer library (Watch later + personal playlists) for review frames, or null in a normal launch.</summary>
         public static DemoViewerLibraryApi? ViewerLibrary(string language)
         {
@@ -250,6 +265,8 @@ namespace AlUmmahNow.App.Demo
         public static Route? LiveRoute(string automation) => null;
         public static bool? HomeShortsPassed(string automation, HomeShortsViewModel shorts) => null;
         public static bool? ShortsMenuPassed(string automation, Navigator navigator) => null;
+        public static Route? ShortsRoute(string automation, string shorts, string playlist, string language) => null;
+        public static bool PlaysShort(string automation) => false;
         public static Route? CollaborationRoute(string automation, string shorts, bool arabic) => null;
         public static bool OpensChannelList(string automation) => false;
         public static bool? CollaborationPassed(string automation, Credits.CreditedChannelsViewModel? credit, bool isListOpen) => null;

@@ -306,10 +306,7 @@ public sealed partial class Shell
         return group;
     }
 
-    private Action? _openShortActions;
-
-    /// <summary>CI: as pressing More.</summary>
-    public void OpenShortActions() => _openShortActions?.Invoke();
+    private Button? _shortActions;
 
     /// <summary>More: save it for later, its subtitles and its quality; null when nothing applies.</summary>
     private Button? MoreButton(WatchViewModel vm)
@@ -329,7 +326,7 @@ public sealed partial class Shell
         var more = Icon("\uE712", "viewer.shorts.actions", () => { });
         more.HorizontalAlignment = HorizontalAlignment.Center;
         more.Flyout = menu;
-        _openShortActions = () => menu.ShowAt(more);
+        _shortActions = more;
         return more;
 
         MenuFlyoutSubItem Choice(string key, IEnumerable<string> items, Func<int> selected, Action<int> choose)
