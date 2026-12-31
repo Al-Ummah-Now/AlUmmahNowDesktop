@@ -16,7 +16,8 @@ public sealed partial class MainWindow
     private WatchChannelViewModel WatchChannelOf(WatchViewModel vm) => new(vm.Video!, _search?.CardActions, _identity, _localizer,
         _search?.Browse != null && _browseNavigation != null ? id => _navigator.Push(new Route.Channel(id)) : null, () => _auth.SignInAsync());
 
-    private Gtk.Widget BuildWatchChannel(WatchViewModel vm)
+    /// <param name="isShort">Under a Short: without the logo.</param>
+    private Gtk.Widget BuildWatchChannel(WatchViewModel vm, bool isShort = false)
     {
         var channel = WatchChannel = WatchChannelOf(vm);
         var words = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
@@ -34,7 +35,7 @@ public sealed partial class MainWindow
         if (channel.HasChannel) words.Append(count);
 
         var row = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
-        row.Append(ChannelLink(channel, 40, words));
+        row.Append(ChannelLink(channel, isShort ? 0 : 40, words));
         var subscribe = Gtk.Button.New();
         subscribe.SetValign(Gtk.Align.Center);
         subscribe.AddCssClass(ChannelActionClass);
@@ -71,10 +72,11 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The logo and what stands beside it, as one button to the channel's page where there is one.</summary>
+    /// <param name="size">The logo's; 0 for none.</param>
     private Gtk.Widget ChannelLink(WatchChannelViewModel channel, int size, Gtk.Widget beside)
     {
         var content = Gtk.Box.New(Gtk.Orientation.Horizontal, size > 30 ? 12 : 6);
-        content.Append(ViewerAvatar(channel.Name, channel.AvatarUrl, size));
+        if (size > 0) content.Append(ViewerAvatar(channel.Name, channel.AvatarUrl, size));
         content.Append(beside);
         if (!channel.CanOpen) return content;
         var link = Gtk.Button.New();

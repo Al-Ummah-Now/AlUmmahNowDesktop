@@ -71,6 +71,9 @@ namespace AlUmmahNow.CoreBridge
         public string UploadStatus { get; set; } = "";
         public IReadOnlyList<Chapter> Chapters { get; set; } = Array.Empty<Chapter>();
 
+        /// <summary>Whose texts its captions carry, as the server names them (shared-types player-links.ts).</summary>
+        public IReadOnlyList<string> CaptionSources { get; set; } = Array.Empty<string>();
+
         public bool IsPlayable => IsPublic && UploadStatus == "ready" && !string.IsNullOrEmpty(PlayUrl);
     }
 

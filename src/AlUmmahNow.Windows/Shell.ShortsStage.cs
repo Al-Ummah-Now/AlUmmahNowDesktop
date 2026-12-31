@@ -1,6 +1,8 @@
 #if DEMO_HOOKS
 using AlUmmahNow.App.Demo;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace AlUmmahNow.Windows;
 
@@ -13,13 +15,35 @@ public sealed partial class Shell : IShortsStage
         set => (_shown?.Content as ScrollViewer)?.ChangeView(null, value, null, disableAnimation: true);
     }
 
+    public double RowOffset
+    {
+        get => Row(_shown?.Content)?.HorizontalOffset ?? 0;
+        set => Row(_shown?.Content)?.ChangeView(value, null, null, disableAnimation: true);
+    }
+
+    /// <summary>The one list on the page that goes sideways.</summary>
+    private static ScrollViewer? Row(DependencyObject? inside)
+    {
+        if (inside is ScrollViewer { VerticalScrollMode: ScrollMode.Disabled } row) return row;
+        for (var i = 0; inside != null && i < VisualTreeHelper.GetChildrenCount(inside); i++)
+            if (Row(VisualTreeHelper.GetChild(inside, i)) is { } found) return found;
+        return null;
+    }
+
+    public bool AreShortCommentsOpen => _shortComments?.Flyout?.IsOpen == true;
+
+    public void OpenShortComments()
+    {
+        if (_shortComments is { IsLoaded: true } comments) comments.Flyout.ShowAt(comments);
+    }
+
     public bool AreShortActionsOpen => _shortActions?.Flyout?.IsOpen == true;
 
     public bool IsPageKept => _shown?.IsKept == true;
 
     public void OpenShortActions()
     {
-        if (_shortActions is { } more) more.Flyout.ShowAt(more);
+        if (_shortActions is { IsLoaded: true } more) more.Flyout.ShowAt(more);
     }
 }
 #endif

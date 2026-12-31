@@ -176,13 +176,13 @@ public sealed partial class Shell
         return row;
     }
 
-    /// <summary>The same under a Short, as wide as the video.</summary>
+    /// <summary>The same under a Short, without the pictures and as wide as the video.</summary>
     private FrameworkElement BuildShortCredit(ChannelCredit credit)
     {
         var model = WatchCredit = CreditedChannels(credit);
         var open = _openCreditSheet = () => CrashLog.Observe(ShowCreditedChannelsAsync(model), "show a video's channels");
         var names = CreditNames(credit, () => new TextBlock { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        var link = CreditLink(PicturesAndNames(PictureStack(credit, 28), names, 8), model.Text.Line, open);
+        var link = CreditLink(names, model.Text.Line, open);
         link.HorizontalAlignment = HorizontalAlignment.Stretch;
         link.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         // Subscribe on its own line: beside it the names of a narrow video would be cut to nothing

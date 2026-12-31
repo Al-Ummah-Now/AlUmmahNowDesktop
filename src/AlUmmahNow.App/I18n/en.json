@@ -272,6 +272,8 @@
   "player.speed.normal": "Normal",
   "player.subtitles": "Subtitles",
   "player.caption.quranCredit.browser": "Source: Quran Foundation, opens in browser",
+  "watch.sources": "Sources:",
+  "watch.source.quranFoundation": "Quran Foundation",
   "player.subtitles.off": "Off",
   "player.subtitles.font": "Subtitle font",
   "player.subtitles.font.usual": "Usual font",

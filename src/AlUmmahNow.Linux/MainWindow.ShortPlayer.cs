@@ -2,6 +2,7 @@ using AlUmmahNow.App.Media;
 using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
 using AlUmmahNow.CoreBridge;
+using AlUmmahNow.CoreBridge.Native;
 using AlUmmahNow.Updates.Views;
 
 namespace AlUmmahNow.Linux;
@@ -160,7 +161,7 @@ public sealed partial class MainWindow
         title.AddCssClass("title-4");
         text.Append(title);
         if (vm.State != LoadState.Content || vm.Video == null) return text;
-        text.Append(vm.Credit is { } credit ? BuildShortCredit(credit) : BuildWatchChannel(vm));
+        text.Append(vm.Credit is { } credit ? BuildShortCredit(credit) : BuildWatchChannel(vm, isShort: true));
         if (vm.Stats.Length == 0) return text;
         var stats = Gtk.Label.New(vm.Stats);
         stats.SetXalign(0);
@@ -298,20 +299,23 @@ public sealed partial class MainWindow
             }
             var results = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
             var scroller = Gtk.ScrolledWindow.New();
-            scroller.SetChild(results);
+            var popover = Gtk.Popover.New();
+            var sheet = ShortAbout(vm, video.Id, popover);
+            sheet.Append(results);
+            scroller.SetChild(sheet);
             scroller.SetPropagateNaturalHeight(true);
-            scroller.SetMaxContentHeight(260);
+            scroller.SetMaxContentHeight(320);
             scroller.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
             var commentsPanel = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
             commentsPanel.SetSizeRequest(340, -1);
             commentsPanel.Append(scroller);
             commentsPanel.Append(CommentComposer(video.Id, actions, LoadComments));
-            var popover = Gtk.Popover.New();
             popover.SetChild(commentsPanel);
             var open = Gtk.MenuButton.New();
             open.SetIconName("aun-mail-message-new-symbolic");
             NameButton(open, "viewer.card.comments");
             open.SetPopover(popover);
+            _shortComments = popover;
             popover.SetPosition(Gtk.PositionType.Top);
             popover.OnShow += (_, _) => _ = LoadComments();
             if (AlUmmahNow.App.Demo.DemoHooks.Automation is "act-as-comment" or "comment-too-often" or "collab-short-comments") open.OnMap += (_, _) => open.Popup();
@@ -352,6 +356,46 @@ public sealed partial class MainWindow
         panel.Append(pip);
         if (MoreButton(vm) is { } more) panel.Append(more);
         return panel;
+    }
+
+    /// <summary>What else belongs to the Short, above its comments (wiki 10.4): the description, its sources and Watch later.</summary>
+    private Gtk.Box ShortAbout(WatchViewModel vm, string id, Gtk.Popover popover)
+    {
+        var about = Gtk.Box.New(Gtk.Orientation.Vertical, 10);
+        if (vm.Description.Trim() is { Length: > 0 } description)
+        {
+            var text = Gtk.Label.New(description);
+            text.SetWrap(true);
+            text.SetWrapMode(Pango.WrapMode.WordChar);
+            text.SetXalign(0);
+            about.Append(text);
+        }
+
+        if (vm.Sources.Count > 0)
+        {
+            var line = Gtk.Box.New(Gtk.Orientation.Horizontal, 4);
+            line.Append(Gtk.Label.New(_localizer["watch.sources"]));
+            foreach (var (name, url) in vm.Sources)
+            {
+                var link = Gtk.Button.NewWithLabel(name);
+                link.AccessibleRole = Gtk.AccessibleRole.Link;
+                link.AddCssClass("flat");
+                link.OnClicked += (_, _) => new ShellBrowserLauncher().Open(url);
+                line.Append(link);
+            }
+
+            about.Append(line);
+        }
+
+        if (_search?.Saves is { } saves)
+        {
+            var save = SaveButton(saves, id, popover);
+            save.SetHalign(Gtk.Align.Start);
+            about.Append(save);
+        }
+
+        if (about.GetFirstChild() != null) about.Append(Gtk.Separator.New(Gtk.Orientation.Horizontal));
+        return about;
     }
 
     private static Gtk.Widget ShortAction(Gtk.Widget button, Gtk.Label count)
@@ -403,7 +447,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private Gtk.Popover? _shortActions;
+    private Gtk.Popover? _shortActions, _shortComments;
 
     private Gtk.Widget SaveButton(IViewerSaves saves, string id, Gtk.Popover popover)
     {

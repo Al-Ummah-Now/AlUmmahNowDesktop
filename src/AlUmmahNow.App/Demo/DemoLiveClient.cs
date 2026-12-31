@@ -29,6 +29,7 @@ namespace AlUmmahNow.App.Demo
         private readonly string _channelScene;
         private readonly IReadOnlyList<string?> _posters;
         private readonly DateTimeOffset _start = DateTimeOffset.UtcNow;
+        private int _viewers;
 
         /// <param name="off">Every switch off, and nothing on air.</param>
         /// <param name="remindFails">A reminder cannot be set.</param>
@@ -79,7 +80,8 @@ namespace AlUmmahNow.App.Demo
                 ChannelName = review?.ChannelName ?? new LocalizedText("Masjid Live", new Dictionary<string, string> { ["ar"] = "المسجد مباشر" }),
                 ThumbnailUrl = review?.ThumbnailUrl ?? (id == LiveId ? _livePoster : null),
                 ScheduledStart = Start(id),
-                Viewers = id == LiveId ? 128 : review?.Views,
+                // Back on Home, someone else watches: the row changes above what is read
+                Viewers = id == LiveId ? 128 + (_channelScene == "shorts-back" ? _viewers++ : 0) : review?.Views,
                 ChannelId = DemoCollaborations.On ? DemoCollaborations.OwnerId : null,
                 Collaborators = id == RecordingId ? DemoCollaborations.OnPage : Array.Empty<Collaborator>(),
             };

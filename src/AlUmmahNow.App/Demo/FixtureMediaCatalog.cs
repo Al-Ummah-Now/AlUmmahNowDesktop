@@ -32,6 +32,12 @@ namespace AlUmmahNow.App.Demo
             _ => "أهلا بكم في هذا المرئي، ونبدأ معا من أول سورة الكهف\nإن شاء الله تعالى",
         };
 
+        private static readonly LocalizedText About = new LocalizedText("", new Dictionary<string, string>
+        {
+            ["en"] = "The first of four short talks on Surah Al-Kahf: why it is read on Friday, and what its four stories share.",
+            ["ar"] = "الأول من أربعة أحاديث قصيرة عن سورة الكهف: لماذا تُقرأ يوم الجمعة، وما الذي يجمع قصصها الأربع.",
+        });
+
         private readonly ICatalogClient _inner;
         private readonly string _video;
         private readonly string _short;
@@ -63,7 +69,8 @@ namespace AlUmmahNow.App.Demo
                     Title = DemoShorts.TitleOf(id) ?? (id == NextId
                         ? new LocalizedText("Reflections on Surah Al-Kahf, part 2", new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Kahf, part 2", ["ar"] = "تأملات في سورة الكهف، الجزء الثاني" })
                         : new LocalizedText("Reflections on Surah Al-Kahf, part 1", new Dictionary<string, string> { ["en"] = "Reflections on Surah Al-Kahf, part 1", ["ar"] = "تأملات في سورة الكهف، الجزء الأول" })),
-                    Description = new LocalizedText(""),
+                    Description = id == ShortId ? About : new LocalizedText(""),
+                    CaptionSources = id == ShortId ? new[] { "quranFoundation" } : Array.Empty<string>(),
                     ChannelName = DemoCatalogClient.ChannelNames(id == NoLogoId ? 1 : channel),
                     ChannelId = id == NoLogoId ? DemoViewerSearchClient.SubscribedChannelId : "demo-channel-" + channel,
                     ChannelAvatarUrl = id != NoLogoId && channel == 2 && DemoHooks.Thumbs is { } thumbs
