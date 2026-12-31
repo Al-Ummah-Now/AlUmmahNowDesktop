@@ -181,12 +181,12 @@ public sealed partial class MainWindow
             return waiting;
         }
 
-        return ShortMessage(vm.State == LoadState.Error ? "state.error" : "player.error", () => _ = LoadWatchAsync(vm, queue.VideoId, 0));
+        return ShortMessage("viewer.shorts.notLoaded", () => _ = LoadWatchAsync(vm, queue.VideoId, 0));
     }
 
     private Gtk.Widget ShortFailure(WatchViewModel vm)
     {
-        var failure = ShortMessage("player.error", vm.Reopen);
+        var failure = ShortMessage("viewer.shorts.notLoaded", vm.Reopen);
         void Sync(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => failure.SetVisible(vm.PlaybackFailed);
         vm.PropertyChanged += Sync;
         _unbindWatch += () => vm.PropertyChanged -= Sync;
@@ -274,6 +274,8 @@ public sealed partial class MainWindow
         if (_search?.CardActions is { } actions && vm.Video is { } video)
         {
             var liked = false;
+            // This Short's own line, also when the answer comes after another was opened
+            var say = _showQueueMessage;
             var likes = video.LikesCount;
             var count = Gtk.Label.New(FormatShortCount(likes));
             var like = Gtk.Button.NewWithLabel("♡");
@@ -294,7 +296,7 @@ public sealed partial class MainWindow
                     NameButton(like, liked ? "viewer.card.liked" : "viewer.card.like");
                 }
                 catch (AuthRequiredException) { await _auth.SignInAsync(); }
-                catch (CatalogException) { _showQueueMessage?.Invoke("viewer.explore.error"); }
+                catch (CatalogException) { say?.Invoke("viewer.explore.error"); }
                 finally { like.SetSensitive(true); }
             }
             var results = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
@@ -455,6 +457,7 @@ public sealed partial class MainWindow
         var button = Gtk.Button.NewWithLabel(_localizer["viewer.shorts.save"]);
         // Begins where Report and Block channel do
         button.GetChild()?.SetHalign(Gtk.Align.Start);
+        var say = _showQueueMessage;
         button.OnClicked += (_, _) => _ = Toggle();
         popover.OnShow += (_, _) => _ = Read();
         return button;
@@ -491,7 +494,7 @@ public sealed partial class MainWindow
             catch (CatalogException)
             {
                 popover.Popdown();
-                _showQueueMessage?.Invoke("viewer.explore.error");
+                say?.Invoke("viewer.explore.error");
             }
             finally { button.SetSensitive(true); }
         }

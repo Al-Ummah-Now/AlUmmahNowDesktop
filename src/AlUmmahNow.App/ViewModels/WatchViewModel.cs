@@ -58,6 +58,7 @@ namespace AlUmmahNow.App.ViewModels
         // No caption over a video that has not opened yet: a line of text over the starting ring looks broken.
         private bool _showsCaptions;
         private int _subtitleRequest;
+        private int _loadRequest;
         private bool _isDisposed;
         private bool _closedWhileLoading;
 
@@ -172,21 +173,21 @@ namespace AlUmmahNow.App.ViewModels
 
         public async Task LoadAsync(string videoId, CancellationToken cancellationToken = default, double startSeconds = 0)
         {
+            var request = ++_loadRequest;
+            // Left, or asked again: this answer is not waited for any more
+            bool IsLate() => _isDisposed || request != _loadRequest;
             State = LoadState.Loading;
             PlaybackFailed = false;
             try
             {
                 var video = await _catalog.GetVideoAsync(videoId, cancellationToken);
-                if (_isDisposed || TakenElsewhere?.Invoke(video) == true) return;
+                if (IsLate() || TakenElsewhere?.Invoke(video) == true) return;
                 await ShowAsync(video, () => startSeconds, cancellationToken);
             }
-            catch (Exception ex) when (ex is CatalogException or AuthRequiredException)
+            catch (Exception ex) when (ex is CatalogException or AuthRequiredException or System.Text.Json.JsonException
+                || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
             {
-                State = LoadState.Error;
-            }
-            catch (System.Text.Json.JsonException)
-            {
-                State = LoadState.Error;
+                if (!IsLate()) State = LoadState.Error;
             }
         }
 
@@ -194,6 +195,7 @@ namespace AlUmmahNow.App.ViewModels
         /// <param name="start">Where playback begins, asked when it does; null for the beginning.</param>
         public async Task ShowAsync(Video video, Func<double>? start, CancellationToken cancellationToken = default)
         {
+            var request = _loadRequest;
             Video = video;
             OnPropertyChanged(nameof(Title));
             OnPropertyChanged(nameof(Description));
@@ -206,8 +208,8 @@ namespace AlUmmahNow.App.ViewModels
 
             await LoadQualitiesAsync(video.PlayUrl!, cancellationToken);
             await LoadSubtitlesAsync(video.Id, cancellationToken);
-            // Left while it loaded: the player is another page's
-            if (_isDisposed) return;
+            // Left while it loaded: the player is another page's. Asked again: the newer one opens it
+            if (_isDisposed || request != _loadRequest) return;
 
             State = LoadState.Content;
             _session.SetMetadata(Title, Credit?.Text(_localizer).Line ?? Channel, video.ThumbnailUrl, video.DurationSeconds ?? 0);

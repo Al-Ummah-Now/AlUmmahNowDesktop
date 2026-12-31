@@ -23,6 +23,7 @@ on:
       - shorts/player
       - shorts/block
       - shorts/rules
+      - shorts/late-answers
   workflow_dispatch:
 
 concurrency:
@@ -105,6 +106,7 @@ jobs:
             shorts/menu) scenes="shorts-menu shorts-menu-failed shorts-player sidebar pip-return" ;;
             shorts/player) scenes="shorts-player shorts-more shorts-playlist shorts-error shorts-back shorts-menu collab-short collab-short-comments pip-portrait pip-return watch-channel" ;;
             shorts/block) scenes="shorts-more blocks-ask blocks-done blocks-report blocks-settings blocks-settings-empty blocks-channel" ;;
+            shorts/late-answers) scenes="shorts-error shorts-player shorts-back shorts-menu pip-return playlist-player" ;;
             shorts/rules) scenes="shorts-player shorts-comments shorts-more shorts-back home-live collab-short collab-short-comments" ;;
             *) exit 1 ;;
           esac

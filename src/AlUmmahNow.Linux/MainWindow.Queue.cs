@@ -7,7 +7,7 @@ namespace AlUmmahNow.Linux;
 
 public sealed partial class MainWindow
 {
-    private bool _advancingQueue;
+    private QueueAdvance? _advance;
     private Action<string>? _showQueueMessage;
 
     private Gtk.Widget BuildQueuePlayer(Route.PlaybackQueue queue, Gtk.Widget watch)
@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         if (_player.State != PlayerState.Ended || _navigator.Current is not Route.PlaybackQueue queue) return;
         GLib.Functions.IdleAdd(0, () =>
         {
-            if (!ReferenceEquals(_navigator.Current, queue)) return false;
+            if (!ReferenceEquals(_navigator.Current, queue) || _player.State != PlayerState.Ended) return false;
             if (queue.Repeats) _watch?.Reopen();
             else _ = AdvanceQueueAsync(queue);
             return false;
@@ -77,23 +77,9 @@ public sealed partial class MainWindow
 
     private async Task AdvanceQueueAsync(Route.PlaybackQueue queue)
     {
-        if (_advancingQueue || _search == null) return;
-        _advancingQueue = true;
-        try
-        {
-            if (!await _search.AdvanceAsync(queue) && ReferenceEquals(_navigator.Current, queue)) Stopped(_search.StoppedKey(queue));
-        }
-        catch (Exception e) when (e is CatalogException or AuthRequiredException or OperationCanceledException)
-        {
-            if (ReferenceEquals(_navigator.Current, queue)) Stopped("viewer.explore.error");
-        }
-        finally { _advancingQueue = false; }
-
+        if (_search == null || await (_advance ??= new QueueAdvance(_navigator)).GoOnAsync(_search, queue) is not { } message) return;
         // Said in the app, and nothing more plays in the small window
-        void Stopped(string message)
-        {
-            if (_player.State == PlayerState.Ended) _watch?.Pip.Return();
-            _showQueueMessage?.Invoke(message);
-        }
+        if (_player.State == PlayerState.Ended) _watch?.Pip.Return();
+        _showQueueMessage?.Invoke(message);
     }
 }
