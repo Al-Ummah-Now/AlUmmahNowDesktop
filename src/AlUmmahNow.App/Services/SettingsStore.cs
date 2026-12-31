@@ -34,6 +34,9 @@ namespace AlUmmahNow.App.Services
 
         public List<string>? ViewerRecentSearches { get; set; }
 
+        /// <summary>TV: the server's last word on whether the video categories are hidden; null when it never answered.</summary>
+        public bool? CategoriesHidden { get; set; }
+
         /// <summary>Studio search history, newest first (local only).</summary>
         public List<string>? RecentSearches { get; set; }
 

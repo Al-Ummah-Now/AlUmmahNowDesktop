@@ -43,6 +43,20 @@ namespace AlUmmahNow.CoreBridge.Temporary
             return new VideoPage(items, Str(doc.RootElement, "cursor"));
         }
 
+        /// <summary>
+        /// An admin can hide the video categories from viewers (AlUmmahNow #3063). A server from before that does not say
+        /// so: they are shown.
+        /// </summary>
+        public async Task<bool> AreCategoriesHiddenAsync(CancellationToken cancellationToken = default)
+        {
+            using var doc = await GetJsonAsync(new Uri(_baseUri, "/api/categories").ToString(), cancellationToken).ConfigureAwait(false);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Object
+                || !result.TryGetProperty("categories", out var list) || list.ValueKind != JsonValueKind.Array)
+                throw new CatalogException("Not a list of categories");
+            return result.TryGetProperty("hidden", out var hidden) && hidden.ValueKind == JsonValueKind.True;
+        }
+
         public async Task<Video> GetVideoAsync(string id, CancellationToken cancellationToken = default)
         {
             var url = SharedHttpHelper.ResolveSameOrigin(_baseUri, "/api/videos/" + SharedHttpHelper.SafePathSegment(id, nameof(id))).ToString();

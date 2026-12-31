@@ -72,7 +72,8 @@ namespace AlUmmahNow.TizenTv
             _search = new ViewerSearchViewModel(new HttpViewerSearchClient(_catalog, api, http), _settings, _store,
                 _navigator, _localizer, AppEnvironment.BuildDefault.Site, new TvBrowser());
             _navigation = new ViewerNavigationViewModel(_navigator, _search, new HttpEventsClient(http, api));
-            _home = new HomeViewModel(_catalog, _localizer, _navigator);
+            _home = new HomeViewModel(_catalog, _localizer, _navigator,
+                categoriesHidden: new CategoriesSwitch(_catalog.AreCategoriesHiddenAsync, _settings, _store).AreHiddenAsync);
             _live = new HttpLiveClient(http, AppEnvironment.BuildDefault.VideosApi, ct => Task.FromResult<string?>(null));
             _liveList = new LiveListViewModel(_live, _localizer, _navigator);
             _player = new TizenMediaPlayer(SynchronizationContext.Current!, window);
