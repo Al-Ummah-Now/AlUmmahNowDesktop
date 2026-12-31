@@ -21,6 +21,7 @@ on:
       - shorts/home-row
       - shorts/menu
       - shorts/player
+      - shorts/block
   workflow_dispatch:
 
 concurrency:
@@ -102,6 +103,7 @@ jobs:
             shorts/home-row) scenes="home shorts shorts-few shorts-failed shorts-loading ranked-home" ;;
             shorts/menu) scenes="shorts-menu shorts-menu-failed shorts-player sidebar pip-return" ;;
             shorts/player) scenes="shorts-player shorts-more shorts-playlist shorts-error shorts-back shorts-menu collab-short collab-short-comments pip-portrait pip-return watch-channel" ;;
+            shorts/block) scenes="shorts-more blocks-ask blocks-done blocks-report blocks-settings blocks-settings-empty blocks-channel" ;;
             *) exit 1 ;;
           esac
           printf 'REVIEW_SCENES=%s\n' "$scenes" >> "$GITHUB_ENV"
@@ -158,7 +160,7 @@ jobs:
             $env:AUN_DEMO_LIVE = if ($scene -in @("explore", "live", "collab-live")) { "1" } else { "off" }
             # header-WIDTH and …-wWIDTH: that wide, or the least the viewer allows
             $env:AUN_WINDOW_SIZE = if ($scene -match "^header-(\d+)" -or $scene -match "-w(\d+)$") { "$($Matches[1])x700" } else { "${width}x$height" }
-            $waitForProgress = $scene -like "caption-*" -or $scene -in @("collab-live", "pip", "pip-portrait", "pip-return", "playlist-player", "shorts-player", "shorts-more", "shorts-playlist", "shorts-menu", "watch-channel", "watch-channel-no-logo")
+            $waitForProgress = $scene -like "caption-*" -or $scene -in @("collab-live", "pip", "pip-portrait", "pip-return", "playlist-player", "shorts-player", "shorts-more", "shorts-playlist", "shorts-menu", "blocks-ask", "blocks-done", "blocks-report", "watch-channel", "watch-channel-no-logo")
             ./scripts/windows-scenario.ps1 $exe $env:REVIEW_LANG $env:REVIEW_THEME $scene $name $out 6 9 "" -CropWindow -WaitForViewerProgress:$waitForProgress
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt") -or -not (Test-Path "$out/$name.png")) {
               throw "Viewer parity scene $name failed"
