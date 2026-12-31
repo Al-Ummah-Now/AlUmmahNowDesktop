@@ -29,6 +29,11 @@ namespace AlUmmahNow.App.ViewModels
         public Route.NewestShorts Route { get; }
         public LoadState State { get; private set; } = LoadState.Loading;
 
+        /// <summary>Empty as far as it looked, which is not the end: the next <see cref="LoadAsync"/> goes on from there.</summary>
+        public bool CanGoOn => State == LoadState.Empty && _after != null;
+
+        private string? _after;
+
         /// <summary>The answer is not a player: the page says so.</summary>
         public event Action? Changed;
 
@@ -46,7 +51,7 @@ namespace AlUmmahNow.App.ViewModels
             ViewerSearchPage? page = null;
             try
             {
-                page = await ShortsPages.NextAsync(_client, null, default);
+                page = await ShortsPages.NextAsync(_client, _after, default);
             }
             catch (Exception e) when (e is CatalogException or AuthRequiredException or JsonException or OperationCanceledException)
             {
@@ -62,6 +67,8 @@ namespace AlUmmahNow.App.ViewModels
                 return;
             }
 
+            // After a failure from the same place again
+            if (page != null) _after = page.NextCursor;
             State = page == null ? LoadState.Error : LoadState.Empty;
             Changed?.Invoke();
         }

@@ -33,7 +33,8 @@ public sealed partial class Shell
         var vm = _newestShorts!;
         _page.After(() => CrashLog.Observe(vm.ShownAsync(), "open the newest Short"));
         return vm.State == LoadState.Loading ? Message("state.loading", false)
-            : vm.State == LoadState.Error ? Message("state.error", vm.LoadAsync) : Message("state.empty", false);
+            : vm.State == LoadState.Error ? Message("state.error", vm.LoadAsync)
+            : Message("state.empty", vm.CanGoOn ? vm.LoadAsync : null, "viewer.search.more");
     }
 
     // The design's sizes (wiki AUN-FEED-RANKING, 10.2): a 9:16 picture, and each card's own 6 px around it.
@@ -187,7 +188,7 @@ public sealed partial class Shell
         {
             void Moved()
             {
-                if (vm.IsShorts && vm.HasMore && !vm.Loading && !vm.Failed && page.ViewportHeight > 0
+                if (vm.LoadsAtEnd && page.ViewportHeight > 0
                     && page.ScrollableHeight - page.VerticalOffset < ShortHeight * 2)
                     CrashLog.Observe(vm.LoadAsync(), "load more Shorts");
             }

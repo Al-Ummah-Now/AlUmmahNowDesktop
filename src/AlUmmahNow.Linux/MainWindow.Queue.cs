@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         _advancingQueue = true;
         try
         {
-            if (!await _search.AdvanceAsync(queue) && ReferenceEquals(_navigator.Current, queue)) Stopped("viewer.queue.end");
+            if (!await _search.AdvanceAsync(queue) && ReferenceEquals(_navigator.Current, queue)) Stopped(_search.StoppedKey(queue));
         }
         catch (Exception e) when (e is CatalogException or AuthRequiredException or OperationCanceledException)
         {

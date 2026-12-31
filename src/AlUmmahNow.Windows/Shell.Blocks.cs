@@ -31,16 +31,17 @@ public sealed partial class Shell
         {
             Home.LeaveOut();
             _kept.Clear();
-            if (_navigator.Current is Route.PlaybackQueue { IsTall: true } queue && _search != null)
-                CrashLog.Observe(_search.LeaveBlockedAsync(queue, video), "leave a blocked channel's Short");
-            else Render();
+            // The players under the open page too: Back leads to them
+            var isPlayer = _navigator.Current is Route.PlaybackQueue { IsTall: true };
+            if (_search != null) CrashLog.Observe(_search.LeaveBlockedAsync(video), "leave a blocked channel's Short");
+            if (!isPlayer) Render();
         };
         blocks.Replaced += () =>
         {
             _kept.Clear();
             CrashLog.Observe(ReloadLocalizedHomeAsync(), "reload Home without the blocked channels");
-            // Also after signing in with the player open: the account has a list of its own
-            if (_navigator.Current is Route.PlaybackQueue { IsTall: true } open && _search != null) CrashLog.Observe(_search.LeaveBlockedAsync(open), "take blocked channels out of the player");
+            // Also after signing in with a player open, or under the open page: the account has a list of its own
+            if (_search != null) CrashLog.Observe(_search.LeaveBlockedAsync(), "take blocked channels out of the player");
             // A video goes on, and the list in Settings is drawn by itself
             if (_navigator.Current is not (Route.Watch or Route.Live or Route.Settings or Route.Home)) Render();
         };

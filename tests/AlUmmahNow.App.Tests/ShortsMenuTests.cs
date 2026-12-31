@@ -122,6 +122,48 @@ public class ShortsMenuTests
     }
 
     [Fact]
+    public async Task Only_blocked_ones_for_long_it_offers_to_go_on_from_there()
+    {
+        string? Next(string? after) => (int.Parse(after ?? "0") + 1).ToString();
+        _client.Answer = after => Task.FromResult(HomeShortsTests.Page(after == "6" ? 2 : 0, Next(after)));
+        var page = Opened();
+        await page.LoadAsync();
+        Assert.Equal((LoadState.Empty, true), (page.State, page.CanGoOn));
+        // A failure on the way starts nothing over
+        var answer = _client.Answer;
+        _client.Answer = _ => throw new CatalogException("HTTP 503");
+        await page.LoadAsync();
+        Assert.Equal((LoadState.Error, false), (page.State, page.CanGoOn));
+        _client.Answer = answer;
+        await page.LoadAsync();
+        Assert.Equal("7", Assert.IsType<Route.PlaybackQueue>(_navigator.Current).Cursor);
+        Assert.Equal(new[] { null, "1", "2", "3", "4", "5", "5", "6" }, _client.Asked);
+    }
+
+    [Fact]
+    public async Task At_the_real_end_there_is_nothing_to_go_on_to()
+    {
+        _client.Answer = _ => Task.FromResult(HomeShortsTests.Page(0, next: "same"));
+        var page = Opened();
+        await page.LoadAsync();
+        Assert.False(page.CanGoOn);
+    }
+
+    [Fact]
+    public async Task See_all_has_a_button_where_scrolling_would_not_ask_again()
+    {
+        string? Next(string? after) => (int.Parse(after ?? "0") + 1).ToString();
+        _client.Answer = after => Task.FromResult(HomeShortsTests.Page(after == "6" ? 2 : 0, after == "7" ? null : Next(after)));
+        var page = SeeAll(new Localizer("en"));
+        await page.LoadAsync();
+        Assert.Equal((0, true, false), (page.Rows.Count, page.ShowsMore, page.LoadsAtEnd));
+        await page.LoadAsync();
+        Assert.Equal((2, false, true), (page.Rows.Count, page.ShowsMore, page.LoadsAtEnd));
+        await page.LoadAsync();
+        Assert.Equal((2, false, false), (page.Rows.Count, page.ShowsMore, page.LoadsAtEnd));
+    }
+
+    [Fact]
     public async Task See_all_passes_them_too_at_the_start_and_further_on()
     {
         _client.Answer = after => Task.FromResult(after is "1" or "4" ? HomeShortsTests.Page(2, next: after == "1" ? "2" : null)

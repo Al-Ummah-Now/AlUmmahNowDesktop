@@ -458,7 +458,7 @@ public sealed partial class MainWindow
 
     private Gtk.Widget StateMessage(string key, bool retry) => StateMessage(key, retry ? () => _home.LoadAsync() : null);
 
-    private Gtk.Widget StateMessage(string key, Func<Task>? retry)
+    private Gtk.Widget StateMessage(string key, Func<Task>? retry, string buttonKey = "action.retry")
     {
         var box = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
         box.SetValign(Gtk.Align.Center);
@@ -467,7 +467,7 @@ public sealed partial class MainWindow
         box.Append(Gtk.Label.New(_localizer[key]));
         if (retry != null)
         {
-            var button = Gtk.Button.NewWithLabel(_localizer["action.retry"]);
+            var button = Gtk.Button.NewWithLabel(_localizer[buttonKey]);
             button.AddCssClass("suggested-action");
             button.OnClicked += async (_, _) =>
             {

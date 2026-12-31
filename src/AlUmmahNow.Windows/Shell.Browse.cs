@@ -168,7 +168,7 @@ public sealed partial class Shell
             if (vm.Loading || vm.Failed || (vm.Rows.Count == 0 && vm.Section != "live"))
                 rows.Children.Add(new TextBlock { Text = _localizer[vm.Loading ? "viewer.explore.loading" :
                     vm.Failed ? "viewer.explore.error" : vm.EmptyKey ?? "viewer.explore.loading"], TextWrapping = TextWrapping.Wrap });
-            if (vm.Failed || vm.HasMore && !vm.Loading && !vm.IsShorts)
+            if (vm.Failed || vm.ShowsMore)
                 rows.Children.Add(SearchButton(_localizer[vm.Failed ? "viewer.search.retry" : "viewer.search.more"],
                     () => CrashLog.Observe(vm.LoadAsync(), "load viewer destination")));
             if (!vm.Loading && !vm.Failed && vm.Rows.Count == 0 && route is Route.Subscriptions && _search!.Subscriptions is { Row.HasNone: true } none)
