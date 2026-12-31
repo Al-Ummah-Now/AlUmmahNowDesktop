@@ -25,6 +25,10 @@ public sealed partial class MainWindow : IShortsStage
         }
     }
 
+    public double RowTop => _shown?.Content is { } page && Row(page) is { } row && row.ComputeBounds(page, out var place) ? place.GetY() : 0;
+
+    public Task AskLiveAsync() => RefreshLiveAsync();
+
     /// <summary>The one list on the page that goes sideways.</summary>
     private static Gtk.ScrolledWindow? Row(Gtk.Widget? inside)
     {
