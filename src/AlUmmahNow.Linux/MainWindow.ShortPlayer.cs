@@ -380,7 +380,7 @@ public sealed partial class MainWindow
         more.SetHalign(Gtk.Align.Center);
         NameButton(more, "viewer.shorts.actions");
         more.SetPopover(popover);
-        _openShortActions = more.Popup;
+        _shortActions = popover;
         return more;
 
         Gtk.Widget Choice(string key, string[] items, int selected, Action<int> choose)
@@ -396,10 +396,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private Action? _openShortActions;
-
-    /// <summary>CI: as pressing More.</summary>
-    public void OpenShortActions() => _openShortActions?.Invoke();
+    private Gtk.Popover? _shortActions;
 
     private Gtk.Widget SaveButton(IViewerSaves saves, string id, Gtk.Popover popover)
     {

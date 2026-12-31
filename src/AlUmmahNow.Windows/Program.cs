@@ -249,7 +249,7 @@ public sealed partial class App : Application
         {
             var capture = AutomationEnd.FromEnvironment();
             var waitsForLive = updateScene?.Name == "waiting";
-            var isQueuePlayer = pipScene != null || DemoHooks.IsCaptionScene || automation is "playlist-player" or "shorts-player" or "shorts-menu" or "watch-channel" or "watch-channel-no-logo";
+            var isQueuePlayer = pipScene != null || DemoHooks.IsCaptionScene || DemoHooks.PlaysShort(automation) || automation is "playlist-player" or "shorts-menu" or "watch-channel" or "watch-channel-no-logo";
             bool PlaybackHasAdvanced() => (pipScene?.Ready ?? true) && furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && shell.Watch?.PlaybackFailed == false;
             bool WaitingDuringPlayback() => furthest > 2 && IsBusy() && updates.View.Stage == UpdateStage.Waiting;
             var sample = _sampleTimer = ui.CreateTimer();
@@ -302,7 +302,8 @@ public sealed partial class App : Application
                 if (accents == 0 && (isWatch || automation.StartsWith("behind:", StringComparison.Ordinal))) wrong = "nothing found";
                 var title = titleBar.PreferredTheme;
                 var (looked, strays) = SystemBrushes.Strays(shell.Root);
-                pass = pass && DemoHooks.HomeShortsPassed(automation, shell.Home.Shorts) != false && DemoHooks.ShortsMenuPassed(automation, navigator) != false;
+                pass = pass && DemoHooks.HomeShortsPassed(automation, shell.Home.Shorts) != false && DemoHooks.ShortsMenuPassed(automation, navigator) != false
+                        && DemoHooks.TallPlayerPassed(automation, navigator, shell, shell.Watch) != false;
                 pass = pass && (!waitsForLive || WaitingDuringPlayback()) && updateWrong == null && shell.IsBuiltOnce && shell.LiveTitlesAreWhole && wrong.Length == 0 && title == TitleTheme() && strays.Length == 0
                     && (automation != "notifications-badge" || shell.NotificationsVisible)
                     && (automation is not ("notifications-open" or "notifications-collab") || shell.NotificationsInboxLoaded)
@@ -387,11 +388,10 @@ public sealed partial class App : Application
         else if (DemoHooks.Demo && automation == "playlist") navigator.Push(new Route.Playlist("demo-playlist"));
         else if (DemoHooks.Demo && automation is "shorts-menu" or "shorts-menu-failed") shell.OpenDestination("shorts");
         else if (DemoHooks.Demo && automation == "shorts") navigator.Push(new Route.Shorts());
-        else if (DemoHooks.Demo && automation is "shorts-player" or "playlist-player")
+        else if (DemoHooks.Demo && automation == "playlist-player")
         {
-            var item = new ViewerSearchItem("video", automation == "shorts-player" ? "fixture-short" : "fixture",
-                new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: automation == "shorts-player");
-            navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
+            var item = new ViewerSearchItem("video", "fixture", new LocalizedText(localizer["viewer.nav.shorts"]), null);
+            navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer["viewer.search.kind.playlist"]), new[] { item }, 0, false));
         }
         else if (DemoHooks.Demo && automation == "pip-queue") navigator.Push(PictureInPictureScene.Queue(localizer));
         else if (DemoHooks.Demo && automation == "pip-portrait") navigator.Push(new Route.Watch("fixture-short"));
@@ -434,6 +434,10 @@ public sealed partial class App : Application
         }
         else if (DemoHooks.IsCaptionScene) navigator.Push(new Route.Watch("fixture"));
         else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
+        if (DemoHooks.ShortsRoute(automation, localizer["viewer.nav.shorts"], localizer["viewer.search.kind.playlist"], localizer.Language) is { } shortScene) navigator.Push(shortScene);
+#if DEMO_HOOKS
+        CrashLog.Observe(DemoHooks.ShortsActAsync(automation, shell.Home.Shorts, navigator, shell), "run viewer Shorts scenario");
+#endif
         if (DemoHooks.LiveRoute(automation) is { } route)
         {
             navigator.Push(route);

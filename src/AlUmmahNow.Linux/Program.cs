@@ -258,7 +258,7 @@ app.OnActivate += async (_, _) =>
         GLib.Functions.TimeoutAdd(0, (uint)exitAfter * 1000, () =>
         {
             var isPlayback = DemoHooks.IsCaptionScene || automation.StartsWith("watch:", StringComparison.Ordinal)
-                || pipScene != null || automation is "playlist-player" or "shorts-player" or "shorts-menu" or "watch-channel" or "watch-channel-no-logo";
+                || pipScene != null || DemoHooks.PlaysShort(automation) || automation is "playlist-player" or "shorts-menu" or "watch-channel" or "watch-channel-no-logo";
             var pass = isPlayback
                 ? (pipScene?.Ready ?? true) && furthest > 2 && (sawCaption || DemoHooks.ExpectNoCaption) && window.Watch?.PlaybackFailed == false
                 : automation is "library" or "library-duplicates"
@@ -290,6 +290,7 @@ app.OnActivate += async (_, _) =>
             if (pipScene != null) pass = pass && (window.CompactWindow?.GetMapped() == true) == (automation is "pip" or "pip-portrait");
             pass = pass && missingIcons.Length == 0;
 #if DEMO_HOOKS
+            pass = pass && DemoHooks.TallPlayerPassed(automation, navigator, window, window.Watch) != false;
             if (automation.StartsWith("header-", StringComparison.Ordinal))
             {
                 var (places, headerWrong) = window.HeaderPlaces();
@@ -356,11 +357,10 @@ app.OnActivate += async (_, _) =>
     else if (isDemo && automation == "playlist") navigator.Push(new Route.Playlist("demo-playlist"));
     else if (isDemo && automation is "shorts-menu" or "shorts-menu-failed") window.OpenDestination("shorts");
     else if (isDemo && automation == "shorts") navigator.Push(new Route.Shorts());
-    else if (isDemo && automation is "shorts-player" or "playlist-player")
+    else if (isDemo && automation == "playlist-player")
     {
-        var item = new ViewerSearchItem("video", automation == "shorts-player" ? "fixture-short" : "fixture",
-            new LocalizedText(localizer["viewer.nav.shorts"]), null, IsShort: automation == "shorts-player");
-        navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer[automation == "shorts-player" ? "viewer.nav.shorts" : "viewer.search.kind.playlist"]), new[] { item }, 0, automation == "shorts-player"));
+        var item = new ViewerSearchItem("video", "fixture", new LocalizedText(localizer["viewer.nav.shorts"]), null);
+        navigator.Push(new Route.PlaybackQueue(new LocalizedText(localizer["viewer.search.kind.playlist"]), new[] { item }, 0, false));
     }
     else if (isDemo && automation == "pip-queue") navigator.Push(PictureInPictureScene.Queue(localizer));
     else if (isDemo && automation == "pip-portrait") navigator.Push(new Route.Watch("fixture-short"));
@@ -403,6 +403,10 @@ app.OnActivate += async (_, _) =>
     }
     else if (DemoHooks.IsCaptionScene) navigator.Push(new Route.Watch("fixture"));
     else if (automation.StartsWith("watch:", StringComparison.Ordinal)) navigator.Push(new Route.Watch(automation.Substring(6)));
+    if (DemoHooks.ShortsRoute(automation, localizer["viewer.nav.shorts"], localizer["viewer.search.kind.playlist"], localizer.Language) is { } shortScene) navigator.Push(shortScene);
+#if DEMO_HOOKS
+    _ = DemoHooks.ShortsActAsync(automation, window.Home.Shorts, navigator, window);
+#endif
     if (DemoHooks.LiveRoute(automation) is { } route)
     {
         navigator.Push(route);
