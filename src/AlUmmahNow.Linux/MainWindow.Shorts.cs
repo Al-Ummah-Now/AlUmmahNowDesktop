@@ -1,10 +1,32 @@
 using AlUmmahNow.Updates.Views;
+using AlUmmahNow.App.Navigation;
 using AlUmmahNow.App.ViewModels;
+using AlUmmahNow.CoreBridge;
 
 namespace AlUmmahNow.Linux;
 
 public sealed partial class MainWindow
 {
+    private NewestShortsViewModel? _newestShorts;
+
+    /// <summary>The menu's Shorts, until its player takes this page's place.</summary>
+    private Gtk.Widget BuildNewestShorts(Route.NewestShorts route, IViewerCollectionsClient client)
+    {
+        if (!ReferenceEquals(_newestShorts?.Route, route))
+        {
+            var opened = _newestShorts = new NewestShortsViewModel(route, client, _navigator, _localizer);
+            opened.Changed += () =>
+            {
+                if (ReferenceEquals(_navigator.Current, route)) Render();
+            };
+            _page.After(() => _ = opened.LoadAsync());
+        }
+
+        var vm = _newestShorts!;
+        return vm.State == LoadState.Loading ? StateMessage("state.loading", false)
+            : vm.State == LoadState.Error ? StateMessage("state.error", vm.LoadAsync) : StateMessage("state.empty", false);
+    }
+
     // The design's sizes (wiki AUN-FEED-RANKING, 10.2): a 9:16 picture, and each card's own 6 px around it.
     private const int ShortHeight = 256, ShortWidth = ShortHeight * 9 / 16, ShortPadding = 6;
 

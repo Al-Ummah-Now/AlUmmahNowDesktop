@@ -14,7 +14,8 @@ public sealed partial class MainWindow
 
     private Gtk.Widget AddSidebar(Gtk.Widget content)
     {
-        if (_navigator.Current is Route.Watch or Route.Live) return content;
+        // The tall player keeps the menu: without Back it is the way out
+        if (_navigator.Current is Route.Live or Route.Watch and not Route.PlaybackQueue { IsShorts: true }) return content;
         var layout = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
         var links = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         links.SetMarginStart(12);
@@ -48,6 +49,9 @@ public sealed partial class MainWindow
         layout.SetVexpand(true);
         return layout;
     }
+
+    /// <summary>CI: as pressing it in the menu.</summary>
+    public void OpenDestination(string label) => _browseNavigation!.Destinations(_auth.IsSignedIn).First(item => item.Label == label).Open();
 
     private Gtk.Widget BuildNavigationMenu()
     {
