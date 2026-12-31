@@ -301,4 +301,22 @@ public class ShortsPlayerTests
     [Fact]
     public void In_a_low_window_the_page_scrolls_and_the_video_keeps_a_least_size() =>
         Assert.Equal(TallPlayer.LeastHeight, TallPlayer.Fit(900, 200, _ => 120).Height);
+
+    [Theory]
+    [InlineData(400, 600, 400)]
+    [InlineData(280, 600, 320)]
+    [InlineData(135, 600, 320)]
+    [InlineData(280, 300, 300)]
+    [InlineData(280, 200, 280)]
+    public void The_channel_has_room_under_a_narrow_video(int video, int room, int text) =>
+        Assert.Equal(text, TallPlayer.TextWidth(video, room));
+
+    [Fact]
+    public async Task A_short_opened_from_a_list_has_its_heading_in_every_language()
+    {
+        _search.Open(Items("a")[0]);
+        await Task.Yield();
+        Assert.Equal(new Localizer("ar")["viewer.nav.shorts"], Current.Title.For("ar"));
+        Assert.Equal("Shorts", Current.Title.For("en"));
+    }
 }
