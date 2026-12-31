@@ -1,5 +1,6 @@
 """Offline tests for the release-note workflow."""
 import importlib
+import itertools
 import json
 import pathlib
 import subprocess
@@ -9,6 +10,17 @@ import unittest
 from unittest.mock import patch
 
 notes = importlib.import_module("whats-new")
+
+TWO = """Text
+
+Release note: The time left for an upload is right on slow connections.
+Release note (ar): الوقت المتبقي للرفع صار صحيحًا حتى مع الاتصال البطيء.
+Release note apps: studio
+
+Release note: When you sign in again, you stay signed in.
+Release note (ar): عند تسجيل الدخول من جديد، تبقى مسجّل الدخول.
+Release note apps: %s
+"""
 
 
 def pull(title="fix(viewer): playback", path="src/AlUmmahNow.Linux/Player.cs", extra="",
@@ -69,6 +81,35 @@ class Notes(unittest.TestCase):
                                             "1.0.0-preview.1", "true"], cwd=tmp, text=True)
             for text in ["(pre-release)", "Remote.", "جهاز التحكم."]:
                 self.assertLess(body.index(text), body.index("[!WARNING]"))
+
+    def test_the_check_takes_one_note_or_more(self):
+        two = TWO % "studio, viewer"
+        self.assertEqual(notes.problems(two), [])
+        self.assertEqual(notes.split("No note"), [""])
+        # One note, whatever the order of its lines, stays one note
+        lines = ["Release note: Faster.", "Release note (ar): أسرع.", "Release note apps: viewer"]
+        for order in itertools.permutations(lines):
+            self.assertEqual(len(notes.split("\n".join(order))), 1)
+            self.assertEqual(notes.problems("\n".join(order)), [])
+        for wrong, told in ((two.replace("Release note (ar): عند", "عند"), "Note 2: Add `Release note (ar)"),
+                            (two.replace("بطيء", "بطيء 3"), "Note 1: The Arabic note has"),
+                            (two.replace("apps: studio, viewer", "apps: phone"), "Note 2: `Release note apps:` takes"),
+                            ("Release note: none\n" + two, "stands alone"),
+                            (two + "Release note: none\n", "stands alone")):
+            self.assertTrue(any(told in e for e in notes.problems(wrong)), (told, notes.problems(wrong)))
+
+    def test_two_notes_go_to_their_own_apps(self):
+        files = notes.generate([{**pull("build: core", "Directory.Packages.props"), "body": TWO % "studio, viewer"}])
+        self.assertEqual(files["packaging/release-notes/en.txt"],
+                         "• Studio: The time left for an upload is right on slow connections.\n"
+                         "• Studio, Viewer: When you sign in again, you stay signed in.\n")
+        self.assertEqual(files["packaging/release-notes/ar.txt"],
+                         "• الاستوديو: الوقت المتبقي للرفع صار صحيحًا حتى مع الاتصال البطيء.\n"
+                         "• الاستوديو، المشاهدة: عند تسجيل الدخول من جديد، تبقى مسجّل الدخول.\n")
+        self.assertEqual(len(files["store/microsoft/studio/en-us/release-notes.txt"].splitlines()), 2)
+        self.assertEqual(files["store/microsoft/viewer/en-us/release-notes.txt"],
+                         "When you sign in again, you stay signed in.\n")
+        self.assertIn("**TV**\n\nFixes and improvements.", files["whats-new.md"])
 
     def test_an_app_without_a_change_gets_the_neutral_line(self):
         files = notes.generate([pull("Studio: videos", ["src/AlUmmahNow.App/I18n/ar.json",

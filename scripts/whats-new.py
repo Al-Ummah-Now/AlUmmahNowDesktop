@@ -35,7 +35,31 @@ def parse(body: str) -> dict:
     return found
 
 
+def split(body: str) -> list[str]:
+    """One description per note. A line of a kind the note already has starts the next note."""
+    parts, seen = [[]], set()
+    for line in re.sub(r"<!--.*?-->", "", body or "", flags=re.DOTALL).splitlines():
+        if m := LINE.match(line):
+            kind = (m["kind"] or "").strip().lower()
+            if kind in seen:
+                parts.append([])
+                seen = set()
+            seen.add(kind)
+            parts[-1].append(line)
+    return ["\n".join(part) for part in parts]
+
+
 def problems(body: str) -> list[str]:
+    parts = split(body)
+    if len(parts) == 1:
+        return note_problems(body)
+    errors = [f"Note {i}: {error}" for i, part in enumerate(parts, 1) for error in note_problems(part)]
+    if any(parse(part).get("en", "").lower().rstrip(".") == "none" for part in parts):
+        errors.append("`Release note: none` stands alone.")
+    return errors
+
+
+def note_problems(body: str) -> list[str]:
     note = parse(body)
     en, ar = note.get("en"), note.get("ar")
     if not en:
@@ -169,14 +193,15 @@ def generate(pulls: list[dict]) -> dict:
         if problems(pull["body"]):
             print(f"#{pull['number']} without a usable note", file=sys.stderr)
             continue
-        note = parse(pull["body"])
-        if note["en"].lower().rstrip(".") == "none":
-            continue
-        targets = concerns(pull, projects)
-        if not targets:
-            print(f"#{pull['number']} matches no app", file=sys.stderr)
-            continue
-        entries.append((note, targets))
+        for part in split(pull["body"]):
+            note = parse(part)
+            if note["en"].lower().rstrip(".") == "none":
+                continue
+            targets = concerns({**pull, "body": part}, projects)
+            if not targets:
+                print(f"#{pull['number']} matches no app", file=sys.stderr)
+                continue
+            entries.append((note, targets))
 
     files = {}
 
