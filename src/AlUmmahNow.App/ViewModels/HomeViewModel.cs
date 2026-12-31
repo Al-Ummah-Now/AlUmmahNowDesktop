@@ -58,6 +58,7 @@ namespace AlUmmahNow.App.ViewModels
         private readonly Localizer _localizer;
         private readonly Navigator _navigator;
         private readonly IDiscoveryHomeClient? _discovery;
+        private readonly Func<CancellationToken, Task<bool>>? _categoriesHidden;
         private readonly string? _format;
         private int _loadVersion;
 
@@ -68,12 +69,13 @@ namespace AlUmmahNow.App.ViewModels
         private VideoCardViewModel? _featured;
 
         public HomeViewModel(ICatalogClient catalog, Localizer localizer, Navigator navigator, IDiscoveryHomeClient? discovery = null,
-            IViewerCollectionsClient? shorts = null)
+            IViewerCollectionsClient? shorts = null, Func<CancellationToken, Task<bool>>? categoriesHidden = null)
         {
             _catalog = catalog;
             _localizer = localizer;
             _navigator = navigator;
             _discovery = discovery;
+            _categoriesHidden = categoriesHidden;
             // Shorts leave the other lists only where they have their own row
             _format = shorts != null ? "video" : null;
             Shorts = new HomeShortsViewModel(shorts, localizer, navigator);
@@ -136,7 +138,10 @@ namespace AlUmmahNow.App.ViewModels
             }
             if (load != _loadVersion || cancellationToken.IsCancellationRequested) return;
 
-            var tasks = RailDefinitions.Where(d => _discovery == null || d.Category == null).Select(d => LoadRailAsync(d.Key, d.Sort, d.Category, cancellationToken)).ToList();
+            List<Task<RailViewModel?>> Read(bool categories) =>
+                RailDefinitions.Where(d => d.Category != null == categories).Select(d => LoadRailAsync(d.Key, d.Sort, d.Category, cancellationToken)).ToList();
+            var tasks = Read(categories: false);
+            if (_discovery == null && (_categoriesHidden == null || !await _categoriesHidden(cancellationToken))) tasks.AddRange(Read(categories: true));
             var rails = await Task.WhenAll(tasks);
             if (load != _loadVersion || cancellationToken.IsCancellationRequested) return;
 

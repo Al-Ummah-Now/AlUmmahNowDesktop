@@ -346,6 +346,7 @@ public sealed partial class QaReadCheckTests
         async Task<string?> Token(CancellationToken token) => await account.TokenAsync(token);
         var catalog = new HttpCatalogClient(http, Qa.VideosApi, Token);
         await List("HttpCatalogClient.ListVideosAsync", async () => (await catalog.ListVideosAsync(new VideoQuery())).Items, seeded: true);
+        await Read("HttpCatalogClient.AreCategoriesHiddenAsync", () => catalog.AreCategoriesHiddenAsync());
         var viewer = new HttpViewerSearchClient(catalog, Qa.VideosApi, http, account.Session);
         await Read("HttpViewerSearchClient.MeAsync", () => viewer.MeAsync("en", default));
         await List("HttpViewerSearchClient.MyChannelsAsync", () => viewer.MyChannelsAsync(default), seeded: true);
