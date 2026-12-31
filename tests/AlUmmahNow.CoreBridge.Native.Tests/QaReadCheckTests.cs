@@ -378,6 +378,9 @@ public sealed partial class QaReadCheckTests
         if (playlist != null) await List("HttpViewerSearchClient.PlaylistAsync", async () => (await viewer.PlaylistAsync(playlist, null, default)).Page.Items, seeded: true);
         // The seed subscribes with the viewer's channel, and this asks for the person: only that it can be read
         await Read("HttpViewerSearchClient.SubscriptionAsync", () => viewer.SubscriptionAsync(channel, default));
+        var blocks = new HttpViewerBlocksClient(http, Qa.VideosApi, account.Session);
+        await List("HttpViewerBlocksClient.ListAsync", () => blocks.ListAsync(true, default));
+        await List("HttpViewerBlocksClient.DetailsAsync", () => blocks.DetailsAsync(new[] { new BlockedEntry("channel", channel) }, default), seeded: true);
         var check = await Read("HttpVideosProfileClient.CheckCurrentAsync", () => new HttpVideosProfileClient(http, Qa.VideosApi, account.Session).CheckCurrentAsync());
         if (check != null && check.Status != VideosProfileStatus.Exists) _mistakes.Add("HttpVideosProfileClient.CheckCurrentAsync: the seeded profile is not seen");
         await NotificationAndLiveReads(http, Token, creator);

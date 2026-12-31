@@ -100,6 +100,15 @@ namespace AlUmmahNow.App.ViewModels
             Changed?.Invoke();
         }
 
+        /// <summary>A channel was blocked: its Shorts leave the row at once.</summary>
+        public void LeaveOut(Func<ViewerSearchItem, bool> hides)
+        {
+            var left = Cards.Where(card => !hides(card.Item)).ToArray();
+            if (left.Length == Cards.Count) return;
+            Cards = left.Length < Fewest ? Array.Empty<ShortCardViewModel>() : left;
+            Changed?.Invoke();
+        }
+
         /// <summary>Back on Home, or Home is drawn again: asks after a failure, or when the pictures' addresses have ended.</summary>
         public Task RefreshIfStaleAsync() =>
             _refresh is { IsCompleted: false } ? _refresh

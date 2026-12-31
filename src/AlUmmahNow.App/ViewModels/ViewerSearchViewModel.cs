@@ -139,6 +139,27 @@ namespace AlUmmahNow.App.ViewModels
             }
         }
 
+        /// <summary>The channel of this Short was blocked: on to the next one that is not hidden, and back when there is none.</summary>
+        public async Task LeaveBlockedAsync(Route.PlaybackQueue queue, Func<ViewerSearchItem, bool> hides)
+        {
+            try
+            {
+                for (var page = 0; page < 3 && queue.List.HasMore && !queue.Items.Skip(queue.Index + 1).Any(item => !hides(item)); page++)
+                    await queue.List.LoadMoreAsync(Collections, Browse);
+            }
+            catch (Exception e) when (e is CatalogException or AuthRequiredException or JsonException or OperationCanceledException or ArgumentException)
+            {
+                // With what is there
+            }
+
+            if (!ReferenceEquals(_navigator.Current, queue)) return;
+            if (queue.List.LeaveOut(queue.Index, hides) is { } next) _navigator.Replace(queue.At(next));
+            else if (!_navigator.Back()) _navigator.Start(new Route.Home());
+        }
+
+        /// <summary>A guest reports on the website, which asks whether they are a person.</summary>
+        public void ReportOnSite(string videoId) => OpenSite("report?type=video&id=" + Uri.EscapeDataString(videoId));
+
         /// <summary>
         /// A Short that was opened as any other video, from a card or a link that did not say so: the tall player takes its
         /// place. False for another video, and where there is no tall player.
