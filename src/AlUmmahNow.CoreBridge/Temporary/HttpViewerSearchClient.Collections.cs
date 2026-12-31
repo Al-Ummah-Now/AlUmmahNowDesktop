@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
@@ -51,10 +52,13 @@ namespace AlUmmahNow.CoreBridge.Temporary
 
         public async Task<ViewerSearchPage> ShortsAsync(string? after, CancellationToken cancellationToken)
         {
-            using var doc = await GetAsync("/api/shorts", cancellationToken, ("after", after), ("limit", "12")).ConfigureAwait(false);
+            // As the person who is signed in: the server leaves out the channels they blocked
+            using var doc = await GetAsViewerAsync("/api/v1/shorts", cancellationToken, ("after", after), ("limit", "12")).ConfigureAwait(false);
             var data = Unwrap(doc.RootElement);
             var shorts = ReadItems(data, "items", "video").Select(item => item with { IsShort = true }).ToArray();
-            return new ViewerSearchPage(shorts, String(data, "next"));
+            var expiry = Rows(data, "items").Select(row => DateTimeOffset.TryParse(String(row, "expiresAt"), CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTimeOffset?)null).Min();
+            return new ViewerSearchPage(shorts, String(data, "next"), expiry);
         }
 
         public async Task RecordProgressAsync(string account, string id, double seconds, double duration, CancellationToken cancellationToken)

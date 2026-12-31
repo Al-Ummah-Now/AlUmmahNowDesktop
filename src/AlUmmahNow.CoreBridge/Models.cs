@@ -90,6 +90,9 @@ namespace AlUmmahNow.CoreBridge
         public int Limit { get; set; } = 24;
         public VideoSort Sort { get; set; } = VideoSort.Date;
         public string? Category { get; set; }
+
+        /// <summary>"video": everything but Shorts; "short": only Shorts; null: both.</summary>
+        public string? Format { get; set; }
         public string? Cursor { get; set; }
     }
 

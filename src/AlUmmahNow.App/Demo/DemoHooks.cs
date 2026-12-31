@@ -152,6 +152,15 @@ namespace AlUmmahNow.App.Demo
         /// <summary>Whether such a scene shows what it is for; null when it is none of these.</summary>
         public static bool? CollaborationPassed(string automation, Credits.CreditedChannelsViewModel? credit, bool isListOpen) => DemoCollaborations.Passed(automation, credit, isListOpen);
 
+        /// <summary>Whether Home's row of Shorts is as its scene has it; null when the scene is about something else.</summary>
+        public static bool? HomeShortsPassed(string automation, HomeShortsViewModel shorts) => !Demo ? null : automation switch
+        {
+            "home" => shorts.Cards.Count == HomeShortsViewModel.Most,
+            "shorts-few" or "shorts-failed" => !shorts.IsVisible,
+            "shorts-loading" => shorts.IsLoading,
+            _ => null,
+        };
+
         /// <summary>The demo viewer library (Watch later + personal playlists) for review frames, or null in a normal launch.</summary>
         public static DemoViewerLibraryApi? ViewerLibrary(string language)
         {
@@ -231,6 +240,7 @@ namespace AlUmmahNow.App.Demo
         public static Task OpenSubscriptionsAsync(ViewerSubscriptionsViewModel subscriptions, Navigator navigator) => Task.CompletedTask;
         public static bool? SubscriptionsPassed(ViewerSubscriptionsViewModel? subscriptions, Navigator navigator) => null;
         public static Route? LiveRoute(string automation) => null;
+        public static bool? HomeShortsPassed(string automation, HomeShortsViewModel shorts) => null;
         public static Route? CollaborationRoute(string automation, string shorts, bool arabic) => null;
         public static bool OpensChannelList(string automation) => false;
         public static bool? CollaborationPassed(string automation, Credits.CreditedChannelsViewModel? credit, bool isListOpen) => null;

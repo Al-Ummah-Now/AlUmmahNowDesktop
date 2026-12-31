@@ -19,6 +19,7 @@ namespace AlUmmahNow.App.Demo
         private readonly ViewerSearchItem[] _channels;
         private readonly ViewerSearchItem _playlist;
         private readonly ViewerSearchItem _short;
+        private readonly IReadOnlyList<ViewerSearchItem> _shorts;
         private readonly string? _banner;
         private readonly string? _avatar;
         private readonly List<ViewerComment> _comments;
@@ -89,6 +90,7 @@ namespace AlUmmahNow.App.Demo
                 Duration = 16,
                 PublishedAt = DemoClock.Now.AddDays(-2),
             };
+            _shorts = DemoShorts.Items(folder, language ?? "en");
             _playlist = Item("playlist", "demo-playlist", "Selected recitations", "تلاوات مختارة") with
             {
                 ThumbnailUrl = _videos[1].ThumbnailUrl,
@@ -122,7 +124,7 @@ namespace AlUmmahNow.App.Demo
                 "home", _banner));
 
         public Task<ViewerSearchPage> ChannelItemsAsync(string id, string section, string? cursor, CancellationToken cancellationToken) =>
-            Task.FromResult(new ViewerSearchPage(section switch { "shorts" => new[] { _short }, "playlists" => new[] { _playlist }, _ => _videos.Take(8).ToArray() }, null));
+            Task.FromResult(new ViewerSearchPage(section switch { "shorts" => _shorts.Skip(DemoShorts.Playable).Take(5).ToArray(), "playlists" => new[] { _playlist }, _ => _videos.Take(8).ToArray() }, null));
 
         public Task<ViewerSearchPage> SubscriptionsAsync(string? cursor, CancellationToken cancellationToken) =>
             Task.FromResult(new ViewerSearchPage(_subscribed.HasNoVideos ? Array.Empty<ViewerSearchItem>() : _videos.Take(8).ToArray(), null));
@@ -143,7 +145,17 @@ namespace AlUmmahNow.App.Demo
             Task.FromResult(new ViewerPlaylistPage(_playlist.Title, new ViewerSearchPage(_videos.Skip(1).Take(8).ToArray(), null)));
 
         public Task<ViewerSearchPage> ShortsAsync(string? after, CancellationToken cancellationToken) =>
-            Task.FromResult(new ViewerSearchPage(after == null ? new[] { _short } : Array.Empty<ViewerSearchItem>(), null));
+            DemoHooks.Automation == "shorts-failed" ? Task.FromException<ViewerSearchPage>(new CatalogException("HTTP 503"))
+            : DemoHooks.Automation == "shorts-loading" ? new TaskCompletionSource<ViewerSearchPage>().Task
+            : Task.FromResult(ShortsAfter(DemoHooks.Automation == "shorts-few" ? _shorts.Take(3).ToArray() : _shorts, after));
+
+        /// <summary>As the server: twelve after the one asked for, else from the newest.</summary>
+        private static ViewerSearchPage ShortsAfter(IReadOnlyList<ViewerSearchItem> all, string? after)
+        {
+            var start = after == null ? 0 : all.TakeWhile(item => item.Id != after).Count() + 1;
+            var items = all.Skip(start).Take(12).ToArray();
+            return new ViewerSearchPage(items, start + items.Length < all.Count ? items[items.Length - 1].Id : null);
+        }
 
         public Task RecordProgressAsync(string account, string id, double seconds, double duration, CancellationToken cancellationToken) => Task.CompletedTask;
 

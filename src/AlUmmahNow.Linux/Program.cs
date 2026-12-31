@@ -89,6 +89,9 @@ const string Css = """
     .aun-badge.on-air { background-color: @fanous_primary; color: @fanous_on_primary; border-color: transparent; }
     .aun-new { background-color: @fanous_primary; border: 2px solid @window_bg_color; border-radius: 999px; min-width: 12px; min-height: 12px; }
     .aun-waiting { background-color: alpha(currentColor, 0.12); border-radius: 12px; }
+    .aun-short { padding: 6px; }
+    .aun-short-art { background-color: alpha(currentColor, 0.1); }
+    .aun-short-views { font-size: 0.87em; }
     .aun-waiting.round { border-radius: 999px; }
     button.aun-channel { padding: 8px; }
     button.aun-row-heading { padding: 4px 10px; margin: 0 -10px; }
@@ -264,6 +267,7 @@ app.OnActivate += async (_, _) =>
                 : DemoHooks.LivePassed(automation, window.LiveList, window.LiveWatch, auth, furthest) is { } asAsked
                 ? asAsked
                 : window.Home.Rails.Count > 0;
+            pass = pass && DemoHooks.HomeShortsPassed(automation, window.Home.Shorts) != false;
             pass = pass && window.LiveTitlesAreWhole
                 && (automation != "notifications-badge" || window.NotificationsVisible)
                 && (automation is not ("notifications-open" or "notifications-collab") || window.NotificationsInboxLoaded);

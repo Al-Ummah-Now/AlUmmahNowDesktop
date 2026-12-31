@@ -13,7 +13,8 @@ namespace AlUmmahNow.CoreBridge
         DateTimeOffset? PublishedAt = null, string? AvatarUrl = null, long? Count = null, LocalizedText? Attribution = null, LiveStream? Live = null,
         string? ChannelId = null, IReadOnlyList<Collaborator>? Collaborators = null);
 
-    public sealed record ViewerSearchPage(IReadOnlyList<ViewerSearchItem> Items, string? NextCursor);
+    /// <param name="ExpiresAt">When the first of its pictures' addresses ends; null when they do not, or the server does not say.</param>
+    public sealed record ViewerSearchPage(IReadOnlyList<ViewerSearchItem> Items, string? NextCursor, DateTimeOffset? ExpiresAt = null);
 
     public sealed record ExploreCategory(string Value, LocalizedText Title, long Count, string? ArtworkUrl = null);
     public sealed record ExploreRail(LocalizedText Title, IReadOnlyList<ViewerSearchItem> Items);
@@ -44,6 +45,7 @@ namespace AlUmmahNow.CoreBridge
     {
         Task<ViewerSearchPage> CollectionAsync(ViewerCollection collection, string? cursor, CancellationToken cancellationToken);
         Task<ViewerPlaylistPage> PlaylistAsync(string id, string? offset, CancellationToken cancellationToken);
+        /// <summary>Twelve Shorts, newest first: from the newest, or after one of them.</summary>
         Task<ViewerSearchPage> ShortsAsync(string? after, CancellationToken cancellationToken);
         Task RecordProgressAsync(string account, string id, double seconds, double duration, CancellationToken cancellationToken);
         Task<ViewerChannelAbout> ChannelAboutAsync(string id, CancellationToken cancellationToken);
