@@ -55,6 +55,35 @@ public class HomeViewModelTests
         Assert.Equal(LoadState.Error, vm.State);
     }
 
+    private sealed class Ranked(Func<IReadOnlyList<DiscoveryHomeRail>> rails) : IDiscoveryHomeClient
+    {
+        public Task<IReadOnlyList<DiscoveryHomeRail>> HomeRailsAsync(string language, CancellationToken ct) => Task.FromResult(rails());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Without_ranked_rows_Home_has_the_latest_and_most_watched_and_no_categories(bool fails)
+    {
+        var c = new FakeCatalog();
+        foreach (var category in new[] { "quran_recitation", "quran_tafsir", "hadith_studies", "fiqh", "islamic_history", "islamic_nasheed", "ramadan" })
+            c.Videos.Add(FakeCatalog.Ready(category, category));
+        var asked = new List<string?>();
+        c.FailWhen = q =>
+        {
+            asked.Add(q.Category);
+            return false;
+        };
+        var vm = new HomeViewModel(c, new Localizer("en"), new Navigator(),
+            new Ranked(() => fails ? throw new CatalogException("503") : Array.Empty<DiscoveryHomeRail>()));
+        await vm.LoadAsync();
+        Assert.Equal(LoadState.Content, vm.State);
+        Assert.Equal(new[] { "Latest", "Most watched" }, vm.Rails.Select(r => r.Title));
+        Assert.All(vm.Rails, r => Assert.Equal(7, r.Items.Count));
+        Assert.NotNull(vm.Featured);
+        Assert.All(asked, Assert.Null);
+    }
+
     private sealed class PagedCatalog : ICatalogClient
     {
         public int Calls;
