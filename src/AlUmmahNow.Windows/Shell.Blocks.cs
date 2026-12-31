@@ -24,20 +24,23 @@ public sealed partial class Shell
 
     public void UseBlocks(ViewerBlocksViewModel blocks)
     {
-        Blocks = blocks;
+        Blocks = Home.Blocks = blocks;
+        if (_search != null) _search.Blocks = blocks;
         blocks.NoticeChanged += ShowBlocksNotice;
-        blocks.Blocked += () =>
+        blocks.Blocked += video =>
         {
-            Home.LeaveOut(blocks);
+            Home.LeaveOut();
             _kept.Clear();
             if (_navigator.Current is Route.PlaybackQueue { IsTall: true } queue && _search != null)
-                CrashLog.Observe(_search.LeaveBlockedAsync(queue, blocks.Hides), "leave a blocked channel's Short");
+                CrashLog.Observe(_search.LeaveBlockedAsync(queue, video), "leave a blocked channel's Short");
             else Render();
         };
         blocks.Replaced += () =>
         {
             _kept.Clear();
             CrashLog.Observe(ReloadLocalizedHomeAsync(), "reload Home without the blocked channels");
+            // Also after signing in with the player open: the account has a list of its own
+            if (_navigator.Current is Route.PlaybackQueue { IsTall: true } open && _search != null) CrashLog.Observe(_search.LeaveBlockedAsync(open), "take blocked channels out of the player");
             // A video goes on, and the list in Settings is drawn by itself
             if (_navigator.Current is not (Route.Watch or Route.Live or Route.Settings or Route.Home)) Render();
         };
@@ -89,7 +92,7 @@ public sealed partial class Shell
         _askReport = () => CrashLog.Observe(ReportVideoAsync(video, blocks), "report a video");
         menu.Items.Add(Item("viewer.report", _askReport));
         if (video.ChannelId is not { Length: > 0 } channel || blocks.IsBlocked(channel)) return;
-        _askBlock = () => CrashLog.Observe(AskBlockAsync(blocks, channel, video.ChannelName), "block a channel");
+        _askBlock = () => CrashLog.Observe(AskBlockAsync(blocks, channel, video), "block a channel");
         menu.Items.Add(Item("viewer.blocks.block", _askBlock));
 
         MenuFlyoutItem Item(string key, Action action)
@@ -100,11 +103,11 @@ public sealed partial class Shell
         }
     }
 
-    private async Task AskBlockAsync(ViewerBlocksViewModel blocks, string channelId, LocalizedText name)
+    private async Task AskBlockAsync(ViewerBlocksViewModel blocks, string channelId, Video video)
     {
-        var dialog = BlocksDialog(_localizer.Format("viewer.blocks.askTitle", Localizer.Isolate(name.For(_localizer.Language))),
+        var dialog = BlocksDialog(_localizer.Format("viewer.blocks.askTitle", Localizer.Isolate(video.ChannelName.For(_localizer.Language))),
             new TextBlock { Text = blocks.Question, TextWrapping = TextWrapping.Wrap }, "viewer.blocks.confirm", "common.cancel");
-        if (await IsConfirmedAsync(dialog)) await blocks.BlockAsync(channelId, name);
+        if (await IsConfirmedAsync(dialog)) await blocks.BlockAsync(channelId, video.ChannelName, video.Id);
     }
 
     private ContentDialog BlocksDialog(string title, FrameworkElement content, string primary, string close) => new()
@@ -158,7 +161,7 @@ public sealed partial class Shell
         dialog.IsPrimaryButtonEnabled = false;
         reasons.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = reasons.SelectedIndex >= 0;
         if (!await IsConfirmedAsync(dialog) || reasons.SelectedIndex < 0) return;
-        _showQueueMessage?.Invoke(await blocks.ReportAsync(video.Id, ViewerBlocksViewModel.Reasons[reasons.SelectedIndex], details.Text));
+        await blocks.ReportAsync(video.Id, ViewerBlocksViewModel.Reasons[reasons.SelectedIndex], details.Text);
     }
 
     /// <summary>In Settings: who is blocked, each with Unblock.</summary>

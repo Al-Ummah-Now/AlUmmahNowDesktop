@@ -223,7 +223,6 @@ public sealed partial class MainWindow
         way.SetHalign(Gtk.Align.Center);
         var previous = PlayerButton("aun-go-up-symbolic", "viewer.shorts.previous", () => GoBackInQueue(queue));
         previous.SetName(PreviousShort);
-        previous.SetSensitive(queue.Index > 0);
         var play = PlayerButton("aun-media-playback-start-symbolic", "player.play", vm.TogglePlay);
         play.SetName(PlayShort);
         var next = PlayerButton("aun-go-down-symbolic", "viewer.shorts.next", () => _ = AdvanceQueueAsync(queue));
@@ -236,6 +235,7 @@ public sealed partial class MainWindow
 
         void SyncList()
         {
+            previous.SetSensitive(queue.Index > 0);
             next.SetSensitive(_search?.CanAdvance(queue) == true);
             vm.Pip.StaysAtEnd = queue.Repeats || next.GetSensitive();
         }

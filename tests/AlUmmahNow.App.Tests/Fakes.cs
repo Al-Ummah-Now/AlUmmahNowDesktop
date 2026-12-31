@@ -10,8 +10,12 @@ public sealed class FakeCatalog : ICatalogClient
     public List<SubtitleTrack> Tracks { get; } = new();
     public Func<VideoQuery, bool> FailWhen { get; set; } = _ => false;
 
+    /// <summary>The answer of a list, when it is given.</summary>
+    public Func<VideoQuery, Task<VideoPage>>? Lists { get; set; }
+
     public Task<VideoPage> ListVideosAsync(VideoQuery q, CancellationToken ct = default)
     {
+        if (Lists != null) return Lists(q);
         if (FailWhen(q)) throw new CatalogException("boom");
         return Task.FromResult(new VideoPage(Videos.Where(v => q.Category == null || v.Category == q.Category).ToList(), null));
     }

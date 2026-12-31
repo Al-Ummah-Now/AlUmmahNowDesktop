@@ -45,6 +45,11 @@ namespace AlUmmahNow.App.ViewModels
         /// <summary>The channels the person is subscribed to; null when the client has none.</summary>
         public ViewerSubscriptionsViewModel? Subscriptions { get; }
 
+        /// <summary>What the viewer blocked: it is not added to a list, also from an answer that was on its way.</summary>
+        public ViewerBlocksViewModel? Blocks { get; set; }
+
+        private bool Hides(ViewerSearchItem item) => Blocks?.Hides(item) == true;
+
         public IViewerCollectionsClient? Collections => _client as IViewerCollectionsClient;
 
         public IViewerSaves? Saves => _client as IViewerSaves;
@@ -122,7 +127,7 @@ namespace AlUmmahNow.App.ViewModels
         public async Task<bool> AdvanceAsync(Route.PlaybackQueue queue, CancellationToken token = default)
         {
             if (!ReferenceEquals(_navigator.Current, queue)) return false;
-            if (queue.Index + 1 == queue.Items.Count && queue.List.HasMore) await queue.List.LoadMoreAsync(Collections, Browse);
+            if (queue.Index + 1 == queue.Items.Count && queue.List.HasMore) await queue.List.LoadMoreAsync(Collections, Browse, Hides);
             if (queue.Index + 1 == queue.Items.Count || !ReferenceEquals(_navigator.Current, queue) || token.IsCancellationRequested) return false;
             _navigator.Replace(queue.At(queue.Index + 1));
             return true;
@@ -132,28 +137,45 @@ namespace AlUmmahNow.App.ViewModels
         public async Task PrepareAsync(Route.PlaybackQueue queue)
         {
             if (!queue.IsTall || queue.Items.Count - 1 - queue.Index > 2 || !queue.List.HasMore) return;
-            try { await queue.List.LoadMoreAsync(Collections, Browse); }
+            try { await queue.List.LoadMoreAsync(Collections, Browse, Hides); }
             catch (Exception e) when (e is CatalogException or AuthRequiredException or JsonException or OperationCanceledException or ArgumentException)
             {
                 // Asked again on the way to the next one, which then says so
             }
         }
 
-        /// <summary>The channel of this Short was blocked: on to the next one that is not hidden, and back when there is none.</summary>
-        public async Task LeaveBlockedAsync(Route.PlaybackQueue queue, Func<ViewerSearchItem, bool> hides)
+        /// <summary>
+        /// What the viewer blocked leaves the open player. The one that plays goes on, unless it is blocked itself: then on
+        /// to the next one that is not, and back when there is none.
+        /// </summary>
+        /// <param name="videoId">The video that was blocked from, also when the list does not say whose it is.</param>
+        public async Task LeaveBlockedAsync(Route.PlaybackQueue queue, string? videoId = null)
         {
+            bool Leaves(ViewerSearchItem item) => Hides(item) || videoId != null && item.Id == videoId;
             try
             {
-                for (var page = 0; page < 3 && queue.List.HasMore && !queue.Items.Skip(queue.Index + 1).Any(item => !hides(item)); page++)
-                    await queue.List.LoadMoreAsync(Collections, Browse);
+                for (var page = 0; page < 3 && Leaves(queue.Items[queue.Index]) && queue.List.HasMore && !queue.Items.Skip(queue.Index + 1).Any(item => !Leaves(item)); page++)
+                    await queue.List.LoadMoreAsync(Collections, Browse, Hides);
             }
             catch (Exception e) when (e is CatalogException or AuthRequiredException or JsonException or OperationCanceledException or ArgumentException)
             {
                 // With what is there
             }
 
-            if (!ReferenceEquals(_navigator.Current, queue)) return;
-            if (queue.List.LeaveOut(queue.Index, hides) is { } next) _navigator.Replace(queue.At(next));
+            // Gone on by hand meanwhile: from there
+            if (_navigator.Current is not Route.PlaybackQueue now || !ReferenceEquals(now.List, queue.List)) return;
+            var stays = !Leaves(now.Items[now.Index]);
+            if (now.List.LeaveOut(now.Index, Leaves) is { } place)
+            {
+                if (!stays)
+                {
+                    _navigator.Replace(now.At(place));
+                    return;
+                }
+
+                now.StayAt(place);
+                now.List.Tell();
+            }
             else if (!_navigator.Back()) _navigator.Start(new Route.Home());
         }
 

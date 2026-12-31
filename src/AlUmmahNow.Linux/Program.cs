@@ -204,6 +204,7 @@ app.OnActivate += async (_, _) =>
     identity.Client = searchClient as IViewerIdentityClient;
     var blocks = new ViewerBlocksViewModel(DemoHooks.ViewerBlocks(settings) ?? new HttpViewerBlocksClient(http, environment.VideosApi, authSession), auth, settings, store, localizer);
     blockedOut.Blocks = () => blocks.Entries;
+    blockedOut.Token = HttpLiveClient.TokenOf(authSession);
     var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
     openInApp = link => search.OpenVideoLink(link, environment.ShortLinkHost);
     window = new MainWindow(app, catalog, localizer, navigator, player, session, http, settings, store, auth, live, environment.ShortLinkHost, updates, telemetry, notifications, OpenNotification, libraryApi, duplicatesApi, search,

@@ -64,13 +64,13 @@ namespace AlUmmahNow.App.ViewModels
         /// <summary>Newest first.</summary>
         public IReadOnlyList<BlockedEntry> Entries => _entries;
 
-        /// <summary>A channel was blocked: it leaves what is shown at once.</summary>
-        public event Action? Blocked;
+        /// <summary>A channel was blocked: it leaves what is shown at once, with the video it was blocked from (its id), which may not say whose it is.</summary>
+        public event Action<string?>? Blocked;
 
         /// <summary>One may be back, or the list is another account's: the pages are asked for again.</summary>
         public event Action? Replaced;
 
-        /// <summary>What the last block or unblock came to, in words; empty for nothing.</summary>
+        /// <summary>What the last block, unblock or report came to, in words; empty for nothing.</summary>
         public string Notice { get; private set; } = "";
 
         public bool CanUndo => _last != null;
@@ -131,7 +131,8 @@ namespace AlUmmahNow.App.ViewModels
         public string Question => _localizer[_auth.IsSignedIn ? "viewer.blocks.askSignedIn" : "viewer.blocks.ask"];
 
         /// <summary>False when it is not blocked; <see cref="Notice"/> says why.</summary>
-        public async Task<bool> BlockAsync(string channelId, LocalizedText name)
+        /// <param name="videoId">The video it is blocked from.</param>
+        public async Task<bool> BlockAsync(string channelId, LocalizedText name, string? videoId = null)
         {
             if (_isBusy || IsBlocked(channelId)) return false;
             var entry = new BlockedEntry("channel", channelId, name);
@@ -162,7 +163,7 @@ namespace AlUmmahNow.App.ViewModels
 
             _changes++;
             Use(new[] { entry }.Concat(_entries));
-            Blocked?.Invoke();
+            Blocked?.Invoke(videoId);
             Say(_localizer[unsubscribed.Count > 0 ? "viewer.blocks.doneUnsubscribed" : "viewer.blocks.done"], (entry, of, unsubscribed));
             return true;
         }
@@ -206,18 +207,19 @@ namespace AlUmmahNow.App.ViewModels
             if (Notice.Length > 0) Say("");
         }
 
-        /// <summary>The words for what a report came to.</summary>
-        public async Task<string> ReportAsync(string videoId, string reason, string description)
+        /// <summary><see cref="Notice"/> says what came of it, wherever the person is by then.</summary>
+        public async Task ReportAsync(string videoId, string reason, string description)
         {
             try
             {
                 await _client.ReportVideoAsync(videoId, reason, description.Length > MostDetails ? description.Substring(0, MostDetails) : description, CancellationToken.None);
-                return "studio.report.thankYou";
+                Say(_localizer["studio.report.thankYou"]);
             }
             catch (Exception e) when (e is CatalogException or AuthRequiredException or OperationCanceledException)
             {
-                return e is CatalogException { IsConflict: true } ? "studio.report.alreadyReported" : "studio.report.failed";
+                Say(_localizer[e is CatalogException { IsConflict: true } ? "studio.report.alreadyReported" : "studio.report.failed"]);
             }
+
         }
 
         private void Say(string notice, (BlockedEntry, string, IReadOnlyList<string>)? undo = null)
