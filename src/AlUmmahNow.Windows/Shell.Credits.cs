@@ -176,7 +176,7 @@ public sealed partial class Shell
         return row;
     }
 
-    /// <summary>The same under a Short: one line, as wide as the video.</summary>
+    /// <summary>The same under a Short, as wide as the video.</summary>
     private FrameworkElement BuildShortCredit(ChannelCredit credit)
     {
         var model = WatchCredit = CreditedChannels(credit);
@@ -185,18 +185,17 @@ public sealed partial class Shell
         var link = CreditLink(PicturesAndNames(PictureStack(credit, 28), names, 8), model.Text.Line, open);
         link.HorizontalAlignment = HorizontalAlignment.Stretch;
         link.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        var row = new Grid { ColumnSpacing = 6 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(link);
+        // Subscribe on its own line: beside it the names of a narrow video would be cut to nothing
+        var lines = new StackPanel { Spacing = 6 };
+        lines.Children.Add(link);
         if (model.HasSubscribe)
         {
             var subscribe = CreditSubscribe(model, open);
-            Grid.SetColumn(subscribe, 1);
-            row.Children.Add(subscribe);
+            subscribe.HorizontalAlignment = HorizontalAlignment.Left;
+            lines.Children.Add(subscribe);
         }
         LoadCredit(model);
-        return row;
+        return lines;
     }
 
     private void LoadCredit(CreditedChannelsViewModel model)

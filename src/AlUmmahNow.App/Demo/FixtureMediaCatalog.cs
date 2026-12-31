@@ -70,6 +70,8 @@ namespace AlUmmahNow.App.Demo
                     LikesCount = isShort ? 124 : null,
                     CommentsCount = isShort ? 3 : null,
                     SharesCount = isShort ? 18 : null,
+                    Views = isShort ? 2400 : 0,
+                    PublishedAt = isShort ? DateTimeOffset.UtcNow.AddDays(-3) : null,
                     PlayUrl = isShort ? _short : _video,
                     DurationSeconds = isShort ? 16 : 40,
                     IsUpright = isShort,
