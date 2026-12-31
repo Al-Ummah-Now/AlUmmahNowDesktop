@@ -112,7 +112,34 @@ public class ShortsPlayerTests
         _server.Shorts = after => new(Items("s9"), null);
         Open(Items("c1", "c2", "c3"), index: 2, cursor: "page2", channel: "ch");
         Assert.Equal(new[] { "c4", "c5", "s9" }, await GoOn(9));
-        Assert.Equal(new[] { "ch/shorts:page2", "shorts:c5" }, _server.Asked);
+        Assert.Equal(new[] { "ch/shorts:page2", "shorts:" }, _server.Asked);
+    }
+
+    [Fact]
+    public async Task After_a_channels_last_short_everyones_follow_from_the_newest_without_those_already_shown()
+    {
+        _server.Shorts = after => after switch
+        {
+            null => new(Items("n1", "c2", "n2"), "n2"),
+            "n2" => new(Items("c1", "c3"), "c3"),
+            "c3" => new(Items("n3", "n1"), null),
+            _ => throw new InvalidOperationException(after),
+        };
+        // The channel's list ends with what the page has
+        Open(Items("c1", "c2", "c3"), index: 2, channel: "ch");
+        Assert.Equal(new[] { "n1", "n2", "n3" }, await GoOn(9));
+        Assert.Equal(new[] { "shorts:", "shorts:n2", "shorts:c3" }, _server.Asked);
+        Assert.False(_search.CanAdvance(Current));
+    }
+
+    [Fact]
+    public async Task Everyones_begin_at_the_newest_also_when_the_first_try_failed()
+    {
+        _server.Shorts = _ => throw new CatalogException("HTTP 503");
+        Open(Items("c1"), channel: "ch");
+        await Assert.ThrowsAsync<CatalogException>(() => _search.AdvanceAsync(Current));
+        _server.Shorts = after => after == null ? new(Items("n1"), null) : throw new InvalidOperationException(after);
+        Assert.Equal(new[] { "n1" }, await GoOn(9));
     }
 
     [Fact]

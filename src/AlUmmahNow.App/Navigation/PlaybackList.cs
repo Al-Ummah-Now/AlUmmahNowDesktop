@@ -8,7 +8,8 @@ namespace AlUmmahNow.App.Navigation
 {
     /// <summary>
     /// The videos a player goes through. Every place in it shares the one list, which grows while it plays: a channel's or
-    /// a playlist's own ones first, and after its last Short the Shorts of everyone (wiki AUN-FEED-RANKING, SH21 and SH23).
+    /// a playlist's own ones first, and after its last Short the Shorts of everyone: from the newest after a channel's, else
+    /// from where the last one stands (wiki AUN-FEED-RANKING, SH21 and SH23).
     /// </summary>
     public sealed class PlaybackList
     {
@@ -98,7 +99,7 @@ namespace AlUmmahNow.App.Navigation
                 var isOwn = PlaylistId != null || ChannelId != null;
                 var ownPage = isOwn && Cursor != null && (PlaylistId != null || browse != null);
                 var after = isOwn ? null : Cursor;
-                var answer = !ownPage ? await collections.ShortsAsync(after ?? _last.Id, default)
+                var answer = !ownPage ? await collections.ShortsAsync(ChannelId != null ? null : after ?? _last.Id, default)
                     : PlaylistId != null ? (await collections.PlaylistAsync(PlaylistId, Cursor, default)).Page
                     : await browse!.ChannelItemsAsync(ChannelId!, "shorts", Cursor, default);
                 var known = new HashSet<string?>(_items.Select(item => item.Id));
@@ -108,8 +109,9 @@ namespace AlUmmahNow.App.Navigation
                 if (answer.Items.LastOrDefault(item => item.Id is { Length: > 0 }) is { } last) _last = last;
                 var next = answer.NextCursor is { Length: > 0 } cursor && cursor != Cursor ? cursor : null;
                 Cursor = next;
+                // A channel is known until everyone's are read, which begin at the newest after it
+                if (ownPage && (next != null || ChannelId != null)) continue;
                 // Its own ones are over: from here on everyone's
-                if (ownPage && next != null) continue;
                 PlaylistId = null;
                 ChannelId = null;
                 if (!ownPage && next == null) _isEnded = true;
