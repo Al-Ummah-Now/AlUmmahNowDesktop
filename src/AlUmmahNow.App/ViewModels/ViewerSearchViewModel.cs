@@ -160,7 +160,7 @@ namespace AlUmmahNow.App.ViewModels
 
         /// <summary>One Short, and after it the ones that follow it in the list of all.</summary>
         private Route.PlaybackQueue Short(ViewerSearchItem item) =>
-            new(new LocalizedText(_localizer["viewer.nav.shorts"]), new[] { item }, 0, true, cursor: item.Id);
+            new(_localizer.Text("viewer.nav.shorts"), new[] { item }, 0, true, cursor: item.Id);
 
         /// <summary>Opens a link to a video or a Short in the app; false for any other, which the browser shows.</summary>
         public bool OpenVideoLink(Uri link, string shortLinkHost)

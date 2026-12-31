@@ -107,7 +107,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
         private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken cancellationToken) =>
             SharedHttpHelper.ParseJson(await GetTextAsync(url, cancellationToken).ConfigureAwait(false));
 
-        /// <summary>A video's own page has the measures, not the answer.</summary>
+        /// <summary>For an answer without <c>isShort</c>: the format, or the length and the measures where they are stored.</summary>
         private static bool IsShort(string? format, double? seconds, double? width, double? height) => format switch
         {
             "short" => true,

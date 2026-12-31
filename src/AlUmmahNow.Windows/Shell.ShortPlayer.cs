@@ -64,15 +64,16 @@ public sealed partial class Shell
             var all = new global::Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
             head.Measure(all);
             side.Measure(all);
-            var (videoWidth, videoHeight) = TallPlayer.Fit(width - 2 * ShortMargin - ShortGap - side.DesiredSize.Width,
+            var room = width - 2 * ShortMargin - ShortGap - side.DesiredSize.Width;
+            var (videoWidth, videoHeight) = TallPlayer.Fit(room,
                 height - page.Padding.Top - page.Padding.Bottom - page.Spacing - head.DesiredSize.Height - ShortSpacing, at =>
                 {
-                    text.Width = at;
-                    text.Measure(new global::Windows.Foundation.Size(at, double.PositiveInfinity));
+                    text.Width = TallPlayer.TextWidth(at, room);
+                    text.Measure(new global::Windows.Foundation.Size(text.Width, double.PositiveInfinity));
                     return Math.Max(ShortTextHeight, text.DesiredSize.Height);
                 });
-            // As wide as the video
-            frame.Width = text.Width = videoWidth;
+            frame.Width = videoWidth;
+            text.Width = TallPlayer.TextWidth(videoWidth, room);
             frame.Height = side.MinHeight = videoHeight;
         }
 

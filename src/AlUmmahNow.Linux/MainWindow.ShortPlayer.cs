@@ -45,12 +45,11 @@ public sealed partial class MainWindow
         var frame = Gtk.Overlay.New();
         frame.AddCssClass("short-frame");
         frame.SetOverflow(Gtk.Overflow.Hidden);
-        frame.SetHalign(Gtk.Align.Center);
+        frame.SetHalign(Gtk.Align.Start);
         frame.SetChild(slot);
         frame.AddOverlay(stage);
         frame.SetMeasureOverlay(stage, false);
 
-        // As wide as the video
         var text = ShortText(queue, vm);
         var under = Adw.Clamp.New();
         under.SetChild(text);
@@ -80,15 +79,18 @@ public sealed partial class MainWindow
             if (!there || width <= 0 || height <= 0) return;
             side.Measure(Gtk.Orientation.Horizontal, -1, out var column, out _, out _, out _);
             head.Measure(Gtk.Orientation.Vertical, -1, out var top, out _, out _, out _);
-            var (videoWidth, videoHeight) = TallPlayer.Fit(width - 2 * ShortMargin - ShortGap - column,
+            var room = width - 2 * ShortMargin - ShortGap - column;
+            var (videoWidth, videoHeight) = TallPlayer.Fit(room,
                 height - page.GetMarginTop() - page.GetMarginBottom() - top - page.GetSpacing() - middle.GetSpacing(), at =>
                 {
-                    text.Measure(Gtk.Orientation.Vertical, at, out var least, out _, out _, out _);
+                    text.Measure(Gtk.Orientation.Vertical, TallPlayer.TextWidth(at, room), out var least, out _, out _, out _);
                     return Math.Max(ShortTextHeight, least);
                 });
             slot.SetSizeRequest(videoWidth, videoHeight);
-            under.SetMaximumSize(videoWidth);
-            under.SetTighteningThreshold(videoWidth);
+            var textWidth = TallPlayer.TextWidth(videoWidth, room);
+            under.SetSizeRequest(textWidth, -1);
+            under.SetMaximumSize(textWidth);
+            under.SetTighteningThreshold(textWidth);
             side.SetSizeRequest(ShortSideWidth, videoHeight);
         }
 

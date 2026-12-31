@@ -34,7 +34,7 @@ public sealed partial class Shell
             TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 480,
         };
         words.Children.Add(name);
-        var count = new TextBlock { FontSize = 13 }.Dim(0.75);
+        var count = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis }.Dim(0.75);
         if (channel.HasChannel) words.Children.Add(count);
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
