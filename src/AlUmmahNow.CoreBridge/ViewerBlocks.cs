@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,7 +36,8 @@ namespace AlUmmahNow.CoreBridge
 
     /// <summary>
     /// Sends the list with every read that is made without the account (<c>X-Viewer-Blocks</c>), so that the server leaves
-    /// blocked channels out of its lists; with the account's token it reads the list itself.
+    /// blocked channels out of its lists. An account's list can be longer than that carries: then the account's token goes
+    /// with it, and the server reads the list itself. Nothing here keeps an answer, so none reaches another account.
     /// </summary>
     public sealed class ViewerBlocksHandler : DelegatingHandler
     {
@@ -51,13 +53,33 @@ namespace AlUmmahNow.CoreBridge
         /// <summary>The list as it is now, newest first.</summary>
         public Func<IReadOnlyList<BlockedEntry>>? Blocks { get; set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        /// <summary>The account's token; null for a guest.</summary>
+        public Func<CancellationToken, Task<string?>>? Token { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (request.Method == HttpMethod.Get && request.Headers.Authorization == null
                 && request.RequestUri is { } uri && uri.Scheme == _api.Scheme && uri.Host == _api.Host && uri.Port == _api.Port
                 && Blocks?.Invoke() is { Count: > 0 } blocks)
+            {
+                // Also beside the token, for a server that does not take it
                 request.Headers.TryAddWithoutValidation(Header, Encode(blocks));
-            return base.SendAsync(request, cancellationToken);
+                if (blocks.Count > Most && await TokenAsync(cancellationToken).ConfigureAwait(false) is { Length: > 0 } token)
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+
+            return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        private async Task<string?> TokenAsync(CancellationToken cancellationToken)
+        {
+            if (Token == null) return null;
+            try { return await Token(cancellationToken).ConfigureAwait(false); }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                // With the header alone: the newest fifty
+                return null;
+            }
         }
 
         /// <summary><c>c</c> and a channel's id, or <c>u</c> and a person's, joined with a dot.</summary>

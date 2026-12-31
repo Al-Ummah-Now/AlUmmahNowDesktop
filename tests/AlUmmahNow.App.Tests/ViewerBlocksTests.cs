@@ -87,7 +87,7 @@ public class ViewerBlocksTests
     {
         var blocks = Create();
         var (blocked, replaced) = (0, 0);
-        blocks.Blocked += () => blocked++;
+        blocks.Blocked += _ => blocked++;
         blocks.Replaced += () => replaced++;
 
         Assert.True(await blocks.BlockAsync("a", Name));
@@ -237,12 +237,15 @@ public class ViewerBlocksTests
     {
         await _auth.SignInAsync();
         var blocks = Create();
-        Assert.Equal("studio.report.thankYou", await blocks.ReportAsync("v", "spam", new string('a', 600)));
+        await blocks.ReportAsync("v", "spam", new string('a', 600));
+        Assert.Equal((_localizer["studio.report.thankYou"], false), (blocks.Notice, blocks.CanUndo));
         Assert.Equal(new[] { "report v spam 500" }, _server.Asked);
         _server.Fails = Conflict;
-        Assert.Equal("studio.report.alreadyReported", await blocks.ReportAsync("v", "spam", ""));
+        await blocks.ReportAsync("v", "spam", "");
+        Assert.Equal(_localizer["studio.report.alreadyReported"], blocks.Notice);
         _server.Fails = new CatalogException("500");
-        Assert.Equal("studio.report.failed", await blocks.ReportAsync("v", "spam", ""));
+        await blocks.ReportAsync("v", "spam", "");
+        Assert.Equal(_localizer["studio.report.failed"], blocks.Notice);
     }
 
     [Theory]
@@ -272,7 +275,8 @@ public class ViewerBlocksTests
         var changed = 0;
         row.Changed += () => changed++;
         var blocks = Create();
-        blocks.Blocked += () => row.LeaveOut(blocks.Hides);
+        row.Hides = blocks.Hides;
+        blocks.Blocked += _ => row.LeaveOut();
 
         await blocks.BlockAsync("a", Name);
         Assert.Equal(new[] { "2", "3", "4", "5" }, row.Cards.Select(card => card.Item.Id));
@@ -287,10 +291,10 @@ public class ViewerBlocksTests
     {
         var (navigator, search, _) = Player();
         navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "a"), Short("2", "b"), Short("3", "a"), Short("4", "a"), Short("5", "c") }, 2, true));
-        var blocks = Create();
+        var blocks = search.Blocks = Create();
         await blocks.BlockAsync("a", Name);
 
-        await search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current!, blocks.Hides);
+        await search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current!, "3");
 
         var queue = Assert.IsType<Route.PlaybackQueue>(navigator.Current);
         Assert.Equal(new[] { "2", "5" }, queue.Items.Select(item => item.Id));
@@ -302,10 +306,210 @@ public class ViewerBlocksTests
     {
         var (navigator, search, _) = Player();
         navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "a") }, 0, true));
-        var blocks = Create();
+        var blocks = search.Blocks = Create();
         await blocks.BlockAsync("a", Name);
-        await search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current!, blocks.Hides);
+        await search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current!, "1");
         Assert.IsType<Route.Home>(navigator.Current);
+    }
+
+    [Fact]
+    public async Task Gone_on_before_the_answer_the_one_that_plays_stays()
+    {
+        await _auth.SignInAsync();
+        var (navigator, search, _) = Player();
+        var blocks = search.Blocks = Create();
+        blocks.Blocked += video => _ = search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current, video);
+        navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "a"), Short("2", "b"), Short("3", "a"), Short("4", "c") }, 0, true));
+        // Next is pressed while the server is asked
+        _server.Meanwhile = () => search.AdvanceAsync((Route.PlaybackQueue)navigator.Current);
+        var playing = 0;
+        navigator.Changed += (_, _) => playing++;
+
+        await blocks.BlockAsync("a", Name, "1");
+
+        var queue = Assert.IsType<Route.PlaybackQueue>(navigator.Current);
+        Assert.Equal(new[] { "2", "4" }, queue.Items.Select(item => item.Id));
+        // The same page, which plays on: only Next changed it
+        Assert.Equal(("2", 0, 1), (queue.Items[queue.Index].Id, queue.Index, playing));
+        Assert.True(await search.AdvanceAsync(queue));
+        Assert.Equal("4", ((Route.PlaybackQueue)navigator.Current).VideoId);
+    }
+
+    [Fact]
+    public async Task A_short_of_a_link_does_not_say_whose_it_is_and_goes_by_its_own_id()
+    {
+        var (navigator, search, _) = Player();
+        var blocks = search.Blocks = Create();
+        navigator.Push(new Route.PlaybackQueue(Name, new[] { new ViewerSearchItem("video", "1", Name, null, true), Short("2", "b") }, 0, true));
+        await blocks.BlockAsync("a", Name, "1");
+        await search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current, "1");
+        Assert.Equal("2", Assert.IsType<Route.PlaybackQueue>(navigator.Current).VideoId);
+    }
+
+    [Fact]
+    public async Task An_answer_on_its_way_does_not_bring_a_blocked_channel_back_to_the_player()
+    {
+        var answer = new TaskCompletionSource<ViewerSearchPage>();
+        var (navigator, search, _) = Player(new ShortsOnly { Answer = _ => answer.Task });
+        var blocks = search.Blocks = Create();
+        navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "b") }, 0, true, cursor: "more"));
+        var queue = (Route.PlaybackQueue)navigator.Current;
+        var more = search.PrepareAsync(queue);
+        await blocks.BlockAsync("a", Name);
+        answer.SetResult(new ViewerSearchPage(new[] { Short("2", "a"), Short("3", "c"), Short("4", "a") }, "next"));
+        await more;
+        Assert.Equal(new[] { "1", "3" }, queue.Items.Select(item => item.Id));
+        Assert.Equal("next", queue.Cursor);
+    }
+
+    [Fact]
+    public async Task An_answer_on_its_way_does_not_bring_it_back_to_Home()
+    {
+        var videos = new TaskCompletionSource<VideoPage>();
+        var row = new TaskCompletionSource<ViewerSearchPage>();
+        Video[] Two() => new[] { "a", "b" }.Select(channel =>
+        {
+            var video = FakeCatalog.Ready("of-" + channel);
+            video.ChannelId = channel;
+            return video;
+        }).ToArray();
+        foreach (var ranked in new[] { false, true })
+        {
+            (videos, row) = (new(), new());
+            var home = new HomeViewModel(new FakeCatalog { Lists = _ => videos.Task }, _localizer, new Navigator(), ranked ? new Ranked(Two()) : null,
+                new ShortsOnly { Answer = _ => row.Task });
+            var blocks = home.Blocks = Create();
+            var load = home.LoadAsync();
+            await blocks.BlockAsync("a", Name);
+            home.LeaveOut();
+            videos.SetResult(new VideoPage(Two(), null));
+            row.SetResult(new ViewerSearchPage(new[] { Short("1", "a"), Short("2", "b"), Short("3", "b"), Short("4", "b"), Short("5", "b") }, null));
+            await load;
+            Assert.Equal((LoadState.Content, ranked), (home.State, home.HasRankedRails));
+            Assert.Equal("of-b", home.Featured!.Id);
+            Assert.All(home.Rails, rail => Assert.Equal(new[] { "of-b" }, rail.Items.Select(card => card.Id)));
+            Assert.Equal(new[] { "2", "3", "4", "5" }, home.Shorts.Cards.Select(card => card.Item.Id));
+            await blocks.UndoAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Signing_in_with_the_player_open_takes_out_what_the_account_blocked()
+    {
+        _server.List.Add(new BlockedEntry("channel", "a"));
+        var (navigator, search, _) = Player();
+        var blocks = search.Blocks = Create();
+        blocks.Replaced += () => _ = search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current);
+        navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "a"), Short("2", "b"), Short("3", "a"), Short("4", "c") }, 1, true));
+        var open = navigator.Current;
+        await _auth.SignInAsync();
+        Assert.Same(open, navigator.Current);
+        Assert.Equal(new[] { "2", "4" }, ((Route.PlaybackQueue)open).Items.Select(item => item.Id));
+        Assert.Equal(0, ((Route.PlaybackQueue)open).Index);
+    }
+
+    [Fact]
+    public async Task Two_accounts_on_one_computer_never_get_each_others_list()
+    {
+        var session = new Accounts();
+        var auth = new AuthViewModel(session);
+        var blocks = new ViewerBlocksViewModel(_server, auth, _settings, _store, _localizer);
+        var sent = new List<string>();
+        using var http = new HttpClient(new ViewerBlocksHandler(Api, new Wire(request =>
+        {
+            sent.Add(request.Headers.TryGetValues(ViewerBlocksHandler.Header, out var values) ? string.Join("|", values) : "");
+            return "{}";
+        })) { Blocks = () => blocks.Entries });
+        Task Read() => http.GetAsync(new Uri(Api, "/api/videos"));
+
+        session.Use("first");
+        await blocks.BlockAsync("a", Name);
+        await Read();
+        session.Use(null);
+        Assert.Empty(blocks.Entries);
+        await Read();
+        // The other account has its own list on the server
+        _server.List.Clear();
+        _server.List.Add(new BlockedEntry("channel", "b"));
+        session.Use("second");
+        Assert.Equal(new[] { "b" }, blocks.Entries.Select(e => e.Id));
+        Assert.False(blocks.CanUndo);
+        await Read();
+        Assert.Equal(new[] { "ca", "", "cb" }, sent);
+        Assert.DoesNotContain(_server.Asked, asked => asked.StartsWith("merge", StringComparison.Ordinal));
+        Assert.Equal(new[] { "ca" }, _settings.ViewerBlocks!["first"]);
+        Assert.Equal(new[] { "cb" }, _settings.ViewerBlocks["second"]);
+
+        // Answers for the second one that come when the first is back
+        _server.Meanwhile = () => { session.Use("first"); return Task.CompletedTask; };
+        await blocks.RefreshAsync();
+        Assert.Equal(new[] { "cb" }, _settings.ViewerBlocks["second"]);
+        session.Use("second");
+        _server.Meanwhile = () => { _server.List.Clear(); _server.List.Add(new BlockedEntry("channel", "a")); session.Use("first"); return Task.CompletedTask; };
+        Assert.False(await blocks.BlockAsync("c", Name));
+        Assert.False(blocks.IsBlocked("c"));
+        Assert.DoesNotContain("cc", _settings.ViewerBlocks["first"]);
+    }
+
+    private sealed class Accounts : IAuthSession
+    {
+        public event EventHandler? AccountChanged;
+        public AuthAccount? Account { get; private set; }
+        public void Restore() { }
+        public Task SignInAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public Task<string> GetAccessTokenAsync(CancellationToken ct = default) => Task.FromResult("token of " + Account!.Subject);
+        public void SignOut() => Use(null);
+
+        public void Use(string? subject)
+        {
+            Account = subject == null ? null : new AuthAccount(subject, subject + "@example.com");
+            AccountChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private sealed class Ranked : IDiscoveryHomeClient
+    {
+        private readonly Video[] _videos;
+        public Ranked(Video[] videos) => _videos = videos;
+        public Task<IReadOnlyList<DiscoveryHomeRail>> HomeRailsAsync(string language, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<DiscoveryHomeRail>>(new[] { new DiscoveryHomeRail("k", "popular", null, new LocalizedText(""), _videos) });
+    }
+
+    /// <summary>More than the header carries: the server reads the account's own list. The header stays for a token that it does not take.</summary>
+    [Fact]
+    public async Task A_list_longer_than_the_header_goes_by_the_account()
+    {
+        var sent = new List<(string?, int)>();
+        var wire = new Wire(request =>
+        {
+            sent.Add((request.Headers.Authorization?.ToString(), request.Headers.TryGetValues(ViewerBlocksHandler.Header, out var values) ? values.Single().Split('.').Length : 0));
+            return "{}";
+        });
+        var (blocks, token) = (Many(50), new Func<Task<string?>>(() => Task.FromResult<string?>("token")));
+        using var http = new HttpClient(new ViewerBlocksHandler(Api, wire) { Blocks = () => blocks, Token = _ => token() });
+        await http.GetAsync(new Uri(Api, "/api/search?q=a"));
+        blocks = Many(51);
+        await http.GetAsync(new Uri(Api, "/api/search?q=a"));
+        await http.GetAsync("https://elsewhere.example/api/search");
+        token = () => Task.FromResult<string?>(null);
+        await http.GetAsync(new Uri(Api, "/api/search?q=a"));
+        token = () => throw new AuthRequiredException("Sign in required");
+        await http.GetAsync(new Uri(Api, "/api/search?q=a"));
+        Assert.Equal(new (string?, int)[] { (null, 50), ("Bearer token", 50), (null, 0), (null, 50), (null, 50) }, sent);
+
+        static BlockedEntry[] Many(int count) => Enumerable.Range(0, count).Select(i => new BlockedEntry("channel", "x" + i)).ToArray();
+    }
+
+    /// <summary>The token is of no use while an app does not hand it over.</summary>
+    [Theory]
+    [InlineData("AlUmmahNow.Linux")]
+    [InlineData("AlUmmahNow.Windows")]
+    public void Both_apps_hand_the_accounts_token_to_the_reads(string app)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "AlUmmahNow.sln"))) root = root.Parent;
+        Assert.NotNull(root);
+        Assert.Contains("blockedOut.Token = ", File.ReadAllText(Path.Combine(root!.FullName, "src", app, "Program.cs")));
     }
 
     [Theory]
@@ -390,10 +594,10 @@ public class ViewerBlocksTests
 
     private static ViewerSearchItem Short(string id, string channel) => new("video", id, new LocalizedText(id), null, true, ChannelId: channel);
 
-    private (Navigator, ViewerSearchViewModel, Browser) Player()
+    private (Navigator, ViewerSearchViewModel, Browser) Player(ShortsOnly? client = null)
     {
         var (navigator, browser) = (new Navigator(), new Browser());
-        return (navigator, new ViewerSearchViewModel(new ShortsOnly(), _settings, _store, navigator, _localizer, new Uri("https://site.example"), browser), browser);
+        return (navigator, new ViewerSearchViewModel(client ?? new ShortsOnly(), _settings, _store, navigator, _localizer, new Uri("https://site.example"), browser), browser);
     }
 
     private sealed class Browser : IBrowserLauncher
@@ -416,7 +620,9 @@ public class ViewerBlocksTests
     {
         public ViewerSearchItem[] Items = Array.Empty<ViewerSearchItem>();
 
-        public Task<ViewerSearchPage> ShortsAsync(string? after, CancellationToken cancellationToken) => Task.FromResult(new ViewerSearchPage(Items, null));
+        public Func<string?, Task<ViewerSearchPage>>? Answer;
+
+        public Task<ViewerSearchPage> ShortsAsync(string? after, CancellationToken cancellationToken) => Answer?.Invoke(after) ?? Task.FromResult(new ViewerSearchPage(Items, null));
         public Task<ViewerSearchPage> SearchAsync(ViewerSearchQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<ViewerSearchItem>> SuggestAsync(string text, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ViewerPlaylistPage> PlaylistAsync(string id, string? offset, CancellationToken cancellationToken) => throw new NotSupportedException();

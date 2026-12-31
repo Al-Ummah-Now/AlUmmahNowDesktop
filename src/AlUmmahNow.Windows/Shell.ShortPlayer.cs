@@ -177,7 +177,6 @@ public sealed partial class Shell
         var way = new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
         var previous = Icon("\uE74A", "viewer.shorts.previous", () => GoBackInQueue(queue));
         previous.Name = PreviousShort;
-        previous.IsEnabled = queue.Index > 0;
         var play = Icon("\uE768", "player.play", vm.TogglePlay);
         play.Name = PlayShort;
         var next = Icon("\uE74B", "viewer.shorts.next", () => CrashLog.Observe(AdvanceQueueAsync(queue), "advance Shorts"));
@@ -195,6 +194,7 @@ public sealed partial class Shell
 
         void SyncList()
         {
+            previous.IsEnabled = queue.Index > 0;
             next.IsEnabled = _search?.CanAdvance(queue) == true;
             vm.Pip.StaysAtEnd = queue.Repeats || next.IsEnabled;
         }

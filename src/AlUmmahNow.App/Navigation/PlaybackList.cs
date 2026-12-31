@@ -57,26 +57,29 @@ namespace AlUmmahNow.App.Navigation
         }
 
         /// <summary>
-        /// Takes out what the viewer blocked, and the one at <paramref name="current"/> in any case (a link does not say
-        /// whose it is). Where the player goes on: the next one that stays, else the last; null when none does.
+        /// Takes out what the viewer blocked. Where the one at <paramref name="current"/> is now, or the player goes on: the
+        /// next one that stays, else the last; null when none does.
         /// </summary>
         internal int? LeaveOut(int current, Func<ViewerSearchItem, bool> hides)
         {
             var before = _items.Take(current).Count(item => !hides(item));
-            var kept = _items.Where((item, i) => i != current && !hides(item)).ToArray();
+            var kept = _items.Where(item => !hides(item)).ToArray();
             if (kept.Length == 0) return null;
             _items.Clear();
             _items.AddRange(kept);
             return Math.Min(before, kept.Length - 1);
         }
 
-        internal Task LoadMoreAsync(IViewerCollectionsClient? collections, IViewerBrowseClient? browse) =>
-            _loading is { IsCompleted: false } ? _loading : _loading = ReadAsync(collections, browse);
+        internal void Tell() => Changed?.Invoke();
 
-        private async Task ReadAsync(IViewerCollectionsClient? collections, IViewerBrowseClient? browse)
+        /// <param name="hides">What the viewer blocked, asked when the answer is there.</param>
+        internal Task LoadMoreAsync(IViewerCollectionsClient? collections, IViewerBrowseClient? browse, Func<ViewerSearchItem, bool> hides) =>
+            _loading is { IsCompleted: false } ? _loading : _loading = ReadAsync(collections, browse, hides);
+
+        private async Task ReadAsync(IViewerCollectionsClient? collections, IViewerBrowseClient? browse, Func<ViewerSearchItem, bool> hides)
         {
             var before = _items.Count;
-            // A page may hold nothing new (all of it is in the list already)
+            // A page may hold nothing new (all of it is in the list already, or blocked)
             for (var page = 0; page < 3 && HasMore && _items.Count == before; page++)
             {
                 if (collections == null)
@@ -92,7 +95,7 @@ namespace AlUmmahNow.App.Navigation
                     : PlaylistId != null ? (await collections.PlaylistAsync(PlaylistId, Cursor, default)).Page
                     : await browse!.ChannelItemsAsync(ChannelId!, "shorts", Cursor, default);
                 var known = new HashSet<string?>(_items.Select(item => item.Id));
-                _items.AddRange(answer.Items.Where(item => item.Id is { Length: > 0 } && known.Add(item.Id)));
+                _items.AddRange(answer.Items.Where(item => item.Id is { Length: > 0 } && !hides(item) && known.Add(item.Id)));
                 if (answer.Items.LastOrDefault(item => item.Id is { Length: > 0 }) is { } last) _last = last;
                 var next = answer.NextCursor is { Length: > 0 } cursor && cursor != Cursor ? cursor : null;
                 Cursor = next;

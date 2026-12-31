@@ -59,6 +59,9 @@ namespace AlUmmahNow.App.ViewModels
             _now = now ?? (() => DateTimeOffset.UtcNow);
         }
 
+        /// <summary>What the viewer blocked.</summary>
+        public Func<ViewerSearchItem, bool>? Hides { get; set; }
+
         public IReadOnlyList<ShortCardViewModel> Cards { get; private set; } = Array.Empty<ShortCardViewModel>();
 
         /// <summary>The first answer is on its way: cards without content keep the row's place.</summary>
@@ -92,7 +95,7 @@ namespace AlUmmahNow.App.ViewModels
             if (load != _load) return;
             _failed = page == null;
             if (page == null && Cards.Count > 0) return;
-            var items = page?.Items.Where(item => item.Id is { Length: > 0 }).Take(Most).ToArray() ?? Array.Empty<ViewerSearchItem>();
+            var items = page?.Items.Where(item => item.Id is { Length: > 0 } && Hides?.Invoke(item) != true).Take(Most).ToArray() ?? Array.Empty<ViewerSearchItem>();
             Cards = items.Length < Fewest ? Array.Empty<ShortCardViewModel>() : items.Select(item => new ShortCardViewModel(item, _localizer)).ToArray();
             _next = page?.NextCursor;
             _expiresAt = page?.ExpiresAt;
@@ -101,9 +104,9 @@ namespace AlUmmahNow.App.ViewModels
         }
 
         /// <summary>A channel was blocked: its Shorts leave the row at once.</summary>
-        public void LeaveOut(Func<ViewerSearchItem, bool> hides)
+        public void LeaveOut()
         {
-            var left = Cards.Where(card => !hides(card.Item)).ToArray();
+            var left = Cards.Where(card => Hides?.Invoke(card.Item) != true).ToArray();
             if (left.Length == Cards.Count) return;
             Cards = left.Length < Fewest ? Array.Empty<ShortCardViewModel>() : left;
             Changed?.Invoke();

@@ -18,21 +18,24 @@ public sealed partial class MainWindow
 
     public void UseBlocks(ViewerBlocksViewModel blocks)
     {
-        Blocks = blocks;
+        Blocks = _home.Blocks = blocks;
+        if (_search != null) _search.Blocks = blocks;
         _blocksBar.AddCssClass("aun-pinned");
         _blocksBar.SetVisible(false);
         blocks.NoticeChanged += () => ShowBlocksNotice(blocks);
-        blocks.Blocked += () =>
+        blocks.Blocked += video =>
         {
-            _home.LeaveOut(blocks);
+            _home.LeaveOut();
             _kept.Clear();
-            if (_navigator.Current is Route.PlaybackQueue { IsTall: true } queue && _search != null) _ = _search.LeaveBlockedAsync(queue, blocks.Hides);
+            if (_navigator.Current is Route.PlaybackQueue { IsTall: true } queue && _search != null) _ = _search.LeaveBlockedAsync(queue, video);
             else Render();
         };
         blocks.Replaced += () =>
         {
             _kept.Clear();
             _ = ReloadLocalizedHomeAsync();
+            // Also after signing in with the player open: the account has a list of its own
+            if (_navigator.Current is Route.PlaybackQueue { IsTall: true } open && _search != null) _ = _search.LeaveBlockedAsync(open);
             // A video goes on, and the list in Settings is drawn by itself
             if (_navigator.Current is not (Route.Watch or Route.Live or Route.Settings or Route.Home)) Render();
         };
@@ -70,7 +73,7 @@ public sealed partial class MainWindow
         _askReport = () => ReportVideo(video, blocks);
         rows.Append(Item("viewer.report", _askReport));
         if (video.ChannelId is not { Length: > 0 } channel || blocks.IsBlocked(channel)) return;
-        _askBlock = () => _ = AskBlockAsync(blocks, channel, video.ChannelName);
+        _askBlock = () => _ = AskBlockAsync(blocks, channel, video);
         rows.Append(Item("viewer.blocks.block", _askBlock));
 
         Gtk.Button Item(string key, Action action) => SearchButton(_localizer[key], () =>
@@ -82,11 +85,11 @@ public sealed partial class MainWindow
 
     private Action? _askReport, _askBlock;
 
-    private async Task AskBlockAsync(ViewerBlocksViewModel blocks, string channelId, LocalizedText name)
+    private async Task AskBlockAsync(ViewerBlocksViewModel blocks, string channelId, Video video)
     {
         if (IsBlocksDialogOpen) return;
         var done = new TaskCompletionSource<bool>();
-        var dialog = Adw.AlertDialog.New(_localizer.Format("viewer.blocks.askTitle", Localizer.Isolate(name.For(_localizer.Language))), blocks.Question);
+        var dialog = Adw.AlertDialog.New(_localizer.Format("viewer.blocks.askTitle", Localizer.Isolate(video.ChannelName.For(_localizer.Language))), blocks.Question);
         dialog.AddResponse("cancel", _localizer["common.cancel"]);
         dialog.AddResponse("confirm", _localizer["viewer.blocks.confirm"]);
         dialog.SetResponseAppearance("confirm", Adw.ResponseAppearance.Destructive);
@@ -97,7 +100,7 @@ public sealed partial class MainWindow
         dialog.Present(_window);
         var confirmed = await done.Task;
         IsBlocksDialogOpen = false;
-        if (confirmed) await blocks.BlockAsync(channelId, name);
+        if (confirmed) await blocks.BlockAsync(channelId, video.ChannelName, video.Id);
     }
 
     private void ReportVideo(Video video, ViewerBlocksViewModel blocks)
@@ -162,17 +165,10 @@ public sealed partial class MainWindow
         {
             IsBlocksDialogOpen = false;
             var reason = (int)reasons.GetSelected();
-            if (a.Response == "submit" && reason > 0) _ = SendAsync(ViewerBlocksViewModel.Reasons[reason - 1], Details());
+            if (a.Response == "submit" && reason > 0) _ = blocks.ReportAsync(video.Id, ViewerBlocksViewModel.Reasons[reason - 1], Details());
         };
         IsBlocksDialogOpen = true;
         dialog.Present(_window);
-
-        async Task SendAsync(string reason, string text)
-        {
-            var came = await blocks.ReportAsync(video.Id, reason, text);
-            _showQueueMessage?.Invoke(came);
-            Announcer.Say(_window, _localizer[came]);
-        }
     }
 
     private static Gtk.Label Words(string text, string? style = null)

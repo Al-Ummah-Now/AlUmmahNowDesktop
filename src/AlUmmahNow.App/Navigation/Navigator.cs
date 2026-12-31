@@ -34,7 +34,10 @@ namespace AlUmmahNow.App.Navigation
             public PlaybackList List { get; }
             public CoreBridge.LocalizedText Title => List.Title;
             public IReadOnlyList<CoreBridge.ViewerSearchItem> Items => List.Items;
-            public int Index { get; }
+            public int Index { get; private set; }
+
+            /// <summary>Others left the list: this one plays on, in the place it has now.</summary>
+            internal void StayAt(int index) => Index = index;
             public bool IsShorts => List.IsShorts;
             public string? PlaylistId => List.PlaylistId;
             public string? Cursor => List.Cursor;

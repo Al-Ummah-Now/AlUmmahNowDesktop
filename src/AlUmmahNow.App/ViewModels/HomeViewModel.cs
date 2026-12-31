@@ -80,6 +80,19 @@ namespace AlUmmahNow.App.ViewModels
         /// <summary>The row of Shorts, after the first row of videos.</summary>
         public HomeShortsViewModel Shorts { get; }
 
+        /// <summary>What the viewer blocked: it is not shown, also from an answer that was on its way.</summary>
+        public ViewerBlocksViewModel? Blocks
+        {
+            get => _blocks;
+            set
+            {
+                _blocks = value;
+                Shorts.Hides = value == null ? null : value.Hides;
+            }
+        }
+
+        private ViewerBlocksViewModel? _blocks;
+
         public bool HasRankedRails { get; private set; }
 
         public ObservableCollection<RailViewModel> Rails { get; } = new();
@@ -102,7 +115,7 @@ namespace AlUmmahNow.App.ViewModels
                     var latestTask = LoadRailAsync("home.rail.latest", VideoSort.Date, null, cancellationToken);
                     var discoveryTask = _discovery.HomeRailsAsync(_localizer.Language, cancellationToken);
                     await Task.WhenAll(latestTask, discoveryTask);
-                    var latest = await latestTask;
+                    var latest = Without(await latestTask);
                     var ranked = await discoveryTask;
                     if (load != _loadVersion || cancellationToken.IsCancellationRequested) return;
                     if (ranked.Count > 0)
@@ -113,7 +126,7 @@ namespace AlUmmahNow.App.ViewModels
                             if (rail.Label == "top" && string.IsNullOrWhiteSpace(rail.CategoryLabel.For(_localizer.Language)))
                                 continue;
                             if (_localizer[titleKey] == titleKey) continue;
-                            Rails.Add(new RailViewModel(titleKey, rail.Videos.Select(ToCard).ToArray(), _localizer, rail));
+                            if (Without(new RailViewModel(titleKey, rail.Videos.Select(ToCard).ToArray(), _localizer, rail)) is { } shown) Rails.Add(shown);
                         }
 
                         if (Rails.Count > 0)
@@ -140,7 +153,7 @@ namespace AlUmmahNow.App.ViewModels
 
             foreach (var rail in rails)
             {
-                if (rail != null && rail.Items.Count > 0) Rails.Add(rail);
+                if (Without(rail) is { Items.Count: > 0 } shown) Rails.Add(shown);
             }
 
             Featured = Rails.FirstOrDefault()?.Items.FirstOrDefault();
@@ -151,20 +164,27 @@ namespace AlUmmahNow.App.ViewModels
         }
 
         /// <summary>A channel was blocked: what is shown stays, without its videos.</summary>
-        public void LeaveOut(ViewerBlocksViewModel blocks)
+        public void LeaveOut()
         {
-            Shorts.LeaveOut(blocks.Hides);
+            if (Blocks is not { } blocks) return;
+            Shorts.LeaveOut();
             for (var i = Rails.Count - 1; i >= 0; i--)
             {
-                var rail = Rails[i];
-                var left = rail.Items.Where(card => !blocks.Hides(card.Video)).ToArray();
-                if (left.Length == rail.Items.Count) continue;
-                if (left.Length == 0) Rails.RemoveAt(i);
-                else Rails[i] = new RailViewModel(rail.TitleKey, left, _localizer, rail.Discovery);
+                var left = Without(Rails[i]);
+                if (left == null) Rails.RemoveAt(i);
+                else if (!ReferenceEquals(left, Rails[i])) Rails[i] = left;
             }
 
             if (Featured is { } featured && blocks.Hides(featured.Video)) Featured = Rails.FirstOrDefault()?.Items.FirstOrDefault();
             if (State == LoadState.Content && Rails.Count == 0) State = LoadState.Empty;
+        }
+
+        /// <summary>The row without what the viewer blocked; null when nothing is left of it.</summary>
+        private RailViewModel? Without(RailViewModel? rail)
+        {
+            if (rail == null || Blocks is not { } blocks) return rail;
+            var left = rail.Items.Where(card => !blocks.Hides(card.Video)).ToArray();
+            return left.Length == rail.Items.Count ? rail : left.Length == 0 ? null : new RailViewModel(rail.TitleKey, left, _localizer, rail.Discovery);
         }
 
         private VideoCardViewModel ToCard(Video video) => new VideoCardViewModel(video, _localizer);

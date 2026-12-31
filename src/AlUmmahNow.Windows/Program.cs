@@ -173,6 +173,7 @@ public sealed partial class App : Application
         identity.Client = searchClient as IViewerIdentityClient;
         var blocks = new ViewerBlocksViewModel(DemoHooks.ViewerBlocks(settings) ?? new HttpViewerBlocksClient(http, environment.VideosApi, authSession), auth, settings, store, localizer);
         blockedOut.Blocks = () => blocks.Entries;
+        blockedOut.Token = HttpLiveClient.TokenOf(authSession);
         var search = new ViewerSearchViewModel(searchClient, settings, store, navigator, localizer, environment.Site, new ShellBrowserLauncher());
         openInApp = link => search.OpenVideoLink(link, environment.ShortLinkHost);
         var shell = shown = new Shell(catalog, localizer, navigator, player, session, settings, store, auth, live, environment.ShortLinkHost, updates, WindowsEnd.Close, _telemetry, notifications, OpenNotification, libraryApi, duplicatesApi, search,
