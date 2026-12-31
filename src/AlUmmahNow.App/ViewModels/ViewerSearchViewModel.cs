@@ -133,6 +133,9 @@ namespace AlUmmahNow.App.ViewModels
             return true;
         }
 
+        /// <summary>Why <see cref="AdvanceAsync"/> did not go on: the end, or only blocked ones as far as it looked.</summary>
+        public string StoppedKey(Route.PlaybackQueue queue) => queue.List.HasMore ? "viewer.queue.goOn" : "viewer.queue.end";
+
         /// <summary>Two Shorts before the end the next ones are read, so that going on never waits.</summary>
         public async Task PrepareAsync(Route.PlaybackQueue queue)
         {
@@ -145,16 +148,17 @@ namespace AlUmmahNow.App.ViewModels
         }
 
         /// <summary>
-        /// What the viewer blocked leaves the open player. The one that plays goes on, unless it is blocked itself: then on
-        /// to the next one that is not, and back when there is none.
+        /// What the viewer blocked leaves the open player and those under the open page. The one that plays goes on, unless
+        /// it is a blocked Short itself: then on to the next one that is not, and back when there is none.
         /// </summary>
         /// <param name="videoId">The video that was blocked from, also when the list does not say whose it is.</param>
-        public async Task LeaveBlockedAsync(Route.PlaybackQueue queue, string? videoId = null)
+        public async Task LeaveBlockedAsync(string? videoId = null)
         {
-            bool Leaves(ViewerSearchItem item) => Hides(item) || videoId != null && item.Id == videoId;
+            LeaveUnder();
+            if (_navigator.Current is not Route.PlaybackQueue queue) return;
             try
             {
-                for (var page = 0; page < 3 && Leaves(queue.Items[queue.Index]) && queue.List.HasMore && !queue.Items.Skip(queue.Index + 1).Any(item => !Leaves(item)); page++)
+                for (var page = 0; page < 3 && !Stays(queue) && queue.List.HasMore && !queue.Items.Skip(queue.Index + 1).Any(item => !Leaves(item)); page++)
                     await queue.List.LoadMoreAsync(Collections, Browse, Hides);
             }
             catch (Exception e) when (e is CatalogException or AuthRequiredException or JsonException or OperationCanceledException or ArgumentException)
@@ -162,21 +166,30 @@ namespace AlUmmahNow.App.ViewModels
                 // With what is there
             }
 
-            // Gone on by hand meanwhile: from there
+            // Gone on by hand meanwhile, or to another page: from there
+            LeaveUnder();
             if (_navigator.Current is not Route.PlaybackQueue now || !ReferenceEquals(now.List, queue.List)) return;
-            var stays = !Leaves(now.Items[now.Index]);
-            if (now.List.LeaveOut(now.Index, Leaves) is { } place)
-            {
-                if (!stays)
-                {
-                    _navigator.Replace(now.At(place));
-                    return;
-                }
-
-                now.StayAt(place);
-                now.List.Tell();
-            }
+            var next = Without(now);
+            if (ReferenceEquals(next, now)) now.List.Tell();
+            else if (next != null) _navigator.Replace(next);
             else if (!_navigator.Back()) _navigator.Start(new Route.Home());
+
+            bool Leaves(ViewerSearchItem item) => Hides(item) || videoId != null && item.Id == videoId;
+
+            // A video that is not a Short plays on, as it does outside a list
+            bool Stays(Route.PlaybackQueue player) => !player.IsTall || !Leaves(player.Items[player.Index]);
+
+            // The same player when its video stays, one at the next video when it does not, null when nothing is left
+            Route.PlaybackQueue? Without(Route.PlaybackQueue player)
+            {
+                var kept = Stays(player) ? player.Items[player.Index] : null;
+                if (player.List.LeaveOut(player.Index, item => !ReferenceEquals(item, kept) && Leaves(item)) is not { } place) return null;
+                if (kept == null) return player.At(place);
+                player.StayAt(place);
+                return player;
+            }
+
+            void LeaveUnder() => _navigator.ChangeUnder(route => route is Route.PlaybackQueue player ? Without(player) : route);
         }
 
         /// <summary>A guest reports on the website, which asks whether they are a person.</summary>
@@ -188,16 +201,18 @@ namespace AlUmmahNow.App.ViewModels
         /// </summary>
         public bool OpensTall(Route.Watch route, Video video)
         {
-            if (!video.IsShort || Collections == null || !ReferenceEquals(_navigator.Current, route)) return false;
+            if (Collections == null || !ReferenceEquals(_navigator.Current, route)) return false;
             if (route is Route.PlaybackQueue queue)
             {
-                if (queue.IsTall) return false;
-                queue.List.MarkShort(queue.Index);
+                var wasTall = queue.IsTall;
+                queue.List.Learn(queue.Index, video);
+                if (wasTall || !video.IsShort) return false;
                 _navigator.Replace(queue.At(queue.Index));
             }
+            else if (!video.IsShort) return false;
             else
                 _navigator.Replace(Short(new ViewerSearchItem("video", video.Id, video.Title, video.ChannelName.Fallback, true, video.Views, video.ThumbnailUrl,
-                    Duration: video.DurationSeconds, PublishedAt: video.PublishedAt, Attribution: video.ChannelName, ChannelId: video.ChannelId)));
+                    Duration: video.DurationSeconds, PublishedAt: video.PublishedAt, Attribution: video.ChannelName, ChannelId: video.ChannelId, Collaborators: video.Collaborators)));
             return true;
         }
 

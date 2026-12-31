@@ -95,6 +95,17 @@ namespace AlUmmahNow.App.ViewModels
         public bool Failed { get; private set; }
         public bool HasMore => _cursor != null;
 
+        /// <summary>
+        /// The button for more. Shorts come by themselves on scrolling, but not after an answer without any: then the page
+        /// did not grow, and nothing would ask again.
+        /// </summary>
+        public bool ShowsMore => HasMore && !Loading && (!IsShorts || !_hasGrown);
+
+        /// <summary>Asks for more by itself near the end of the page.</summary>
+        public bool LoadsAtEnd => IsShorts && HasMore && !Loading && !Failed && _hasGrown;
+
+        private bool _hasGrown;
+
         /// <summary>Every row is a Short: tall cards, and more of them on scrolling.</summary>
         public bool IsShorts => _route is Route.Shorts || Section == "shorts";
         public event Action? Changed;
@@ -127,6 +138,7 @@ namespace AlUmmahNow.App.ViewModels
             Loading = true;
             Failed = false;
             Changed?.Invoke();
+            var before = Rows.Count;
             try
             {
                 if (_route is Route.Events)
@@ -227,6 +239,7 @@ namespace AlUmmahNow.App.ViewModels
             finally
             {
                 Loading = false;
+                _hasGrown = Rows.Count > before;
                 if (!_token.IsCancellationRequested) Changed?.Invoke();
             }
         }

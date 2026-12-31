@@ -94,6 +94,7 @@
   "viewer.card.subscribe": "Subscribe",
   "viewer.card.live": "Live now",
   "viewer.queue.end": "No more videos",
+  "viewer.queue.goOn": "Nothing new yet. Press Next to keep looking.",
   "viewer.nav.menu": "Navigation",
   "viewer.channel.joined": "Joined {0}",
   "viewer.channel.sections": "Channel sections",

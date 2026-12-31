@@ -48,11 +48,17 @@ namespace AlUmmahNow.App.Navigation
         /// <summary>The request on its way, which everyone who needs more waits for.</summary>
         private Task? _loading;
 
-        /// <summary>The video's own page says that it is a Short, and the list did not.</summary>
-        internal void MarkShort(int index)
+        /// <summary>The video's own page says more about it than the list did.</summary>
+        internal void Learn(int index, Video video)
         {
-            var isLast = ReferenceEquals(_items[index], _last);
-            _items[index] = _items[index] with { IsShort = true };
+            var item = _items[index];
+            var isLast = ReferenceEquals(item, _last);
+            _items[index] = item with
+            {
+                IsShort = item.IsShort || video.IsShort,
+                ChannelId = item.ChannelId ?? video.ChannelId,
+                Collaborators = item.Collaborators ?? video.Collaborators,
+            };
             if (isLast) _last = _items[index];
         }
 
@@ -78,9 +84,10 @@ namespace AlUmmahNow.App.Navigation
 
         private async Task ReadAsync(IViewerCollectionsClient? collections, IViewerBrowseClient? browse, Func<ViewerSearchItem, bool> hides)
         {
-            var before = _items.Count;
+            // Not told by the count: a block takes some out while an answer is on its way
+            var hasAdded = false;
             // A page may hold nothing new (all of it is in the list already, or blocked)
-            for (var page = 0; page < 3 && HasMore && _items.Count == before; page++)
+            for (var page = 0; page < ViewModels.ShortsPages.Most && HasMore && !hasAdded; page++)
             {
                 if (collections == null)
                 {
@@ -95,7 +102,9 @@ namespace AlUmmahNow.App.Navigation
                     : PlaylistId != null ? (await collections.PlaylistAsync(PlaylistId, Cursor, default)).Page
                     : await browse!.ChannelItemsAsync(ChannelId!, "shorts", Cursor, default);
                 var known = new HashSet<string?>(_items.Select(item => item.Id));
-                _items.AddRange(answer.Items.Where(item => item.Id is { Length: > 0 } && !hides(item) && known.Add(item.Id)));
+                var added = answer.Items.Where(item => item.Id is { Length: > 0 } && !hides(item) && known.Add(item.Id)).ToArray();
+                _items.AddRange(added);
+                hasAdded = added.Length > 0;
                 if (answer.Items.LastOrDefault(item => item.Id is { Length: > 0 }) is { } last) _last = last;
                 var next = answer.NextCursor is { Length: > 0 } cursor && cursor != Cursor ? cursor : null;
                 Cursor = next;

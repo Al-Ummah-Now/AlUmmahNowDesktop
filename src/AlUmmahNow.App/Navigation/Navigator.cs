@@ -165,6 +165,19 @@ namespace AlUmmahNow.App.Navigation
             Changed?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>Changes the pages under the open one, which are drawn when the person comes back to them. Null takes one out.</summary>
+        internal void ChangeUnder(Func<Route, Route?> change)
+        {
+            var routes = _stack.ToArray();
+            if (routes.Length == 1) return;
+            _stack.Clear();
+            for (var i = routes.Length - 1; i > 0; i--)
+                if (change(routes[i]) is { } route)
+                    _stack.Push(route);
+            if (_stack.Count == 0) _stack.Push(new Route.Home());
+            _stack.Push(routes[0]);
+        }
+
         /// <summary>Closing the floating player must not start another stream underneath it.</summary>
         public void ClosePlayback()
         {

@@ -106,7 +106,7 @@ namespace AlUmmahNow.App.ViewModels
                     return;
                 }
 
-                if (device.Length > 0) Keep(Device, Array.Empty<BlockedEntry>());
+                if (device.Length > 0) LeaveMerged(device);
                 if (of != Key) return;
                 // Blocked or unblocked meanwhile: this answer may be from before it
                 if (changes != _changes) continue;
@@ -116,6 +116,17 @@ namespace AlUmmahNow.App.ViewModels
                 Replaced?.Invoke();
                 return;
             }
+        }
+
+        /// <summary>They are the account's now. One blocked on the device since then, after signing out again, stays there.</summary>
+        private void LeaveMerged(IEnumerable<BlockedEntry> merged)
+        {
+            var codes = new HashSet<string>(Codes(merged));
+            var rest = Kept(Device).Where(entry => !codes.Contains(Code(entry))).ToArray();
+            Keep(Device, rest);
+            if (_of != Device) return;
+            _entries = _entries.Where(entry => !codes.Contains(Code(entry))).ToArray();
+            Replaced?.Invoke();
         }
 
         /// <summary>With the names and pictures of today.</summary>
@@ -235,7 +246,9 @@ namespace AlUmmahNow.App.ViewModels
             Keep(_of, _entries);
         }
 
-        private static IEnumerable<string> Codes(IEnumerable<BlockedEntry> entries) => entries.Select(e => (e.Kind == "user" ? "u" : "c") + e.Id);
+        private static IEnumerable<string> Codes(IEnumerable<BlockedEntry> entries) => entries.Select(Code);
+
+        private static string Code(BlockedEntry entry) => (entry.Kind == "user" ? "u" : "c") + entry.Id;
 
         private BlockedEntry[] Kept(string of) =>
             _settings.ViewerBlocks?.TryGetValue(of, out var codes) == true && codes != null

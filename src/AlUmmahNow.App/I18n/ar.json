@@ -94,6 +94,7 @@
   "viewer.card.subscribe": "اشترك",
   "viewer.card.live": "مباشر الآن",
   "viewer.queue.end": "لا توجد مرئيات أخرى",
+  "viewer.queue.goOn": "لا جديد حتى الآن. اضغط «التالي» لمواصلة البحث.",
   "viewer.nav.menu": "التنقّل",
   "viewer.channel.joined": "تاريخ الانضمام {0}",
   "viewer.channel.sections": "أقسام القناة",

@@ -27,15 +27,17 @@ public sealed partial class MainWindow
         {
             _home.LeaveOut();
             _kept.Clear();
-            if (_navigator.Current is Route.PlaybackQueue { IsTall: true } queue && _search != null) _ = _search.LeaveBlockedAsync(queue, video);
-            else Render();
+            // The players under the open page too: Back leads to them
+            var isPlayer = _navigator.Current is Route.PlaybackQueue { IsTall: true };
+            _ = _search?.LeaveBlockedAsync(video);
+            if (!isPlayer) Render();
         };
         blocks.Replaced += () =>
         {
             _kept.Clear();
             _ = ReloadLocalizedHomeAsync();
-            // Also after signing in with the player open: the account has a list of its own
-            if (_navigator.Current is Route.PlaybackQueue { IsTall: true } open && _search != null) _ = _search.LeaveBlockedAsync(open);
+            // Also after signing in with a player open, or under the open page: the account has a list of its own
+            _ = _search?.LeaveBlockedAsync();
             // A video goes on, and the list in Settings is drawn by itself
             if (_navigator.Current is not (Route.Watch or Route.Live or Route.Settings or Route.Home)) Render();
         };

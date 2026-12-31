@@ -294,7 +294,7 @@ public class ViewerBlocksTests
         var blocks = search.Blocks = Create();
         await blocks.BlockAsync("a", Name);
 
-        await search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current!, "3");
+        await search.LeaveBlockedAsync("3");
 
         var queue = Assert.IsType<Route.PlaybackQueue>(navigator.Current);
         Assert.Equal(new[] { "2", "5" }, queue.Items.Select(item => item.Id));
@@ -308,7 +308,7 @@ public class ViewerBlocksTests
         navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "a") }, 0, true));
         var blocks = search.Blocks = Create();
         await blocks.BlockAsync("a", Name);
-        await search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current!, "1");
+        await search.LeaveBlockedAsync("1");
         Assert.IsType<Route.Home>(navigator.Current);
     }
 
@@ -318,7 +318,7 @@ public class ViewerBlocksTests
         await _auth.SignInAsync();
         var (navigator, search, _) = Player();
         var blocks = search.Blocks = Create();
-        blocks.Blocked += video => _ = search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current, video);
+        blocks.Blocked += video => _ = search.LeaveBlockedAsync(video);
         navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "a"), Short("2", "b"), Short("3", "a"), Short("4", "c") }, 0, true));
         // Next is pressed while the server is asked
         _server.Meanwhile = () => search.AdvanceAsync((Route.PlaybackQueue)navigator.Current);
@@ -342,7 +342,7 @@ public class ViewerBlocksTests
         var blocks = search.Blocks = Create();
         navigator.Push(new Route.PlaybackQueue(Name, new[] { new ViewerSearchItem("video", "1", Name, null, true), Short("2", "b") }, 0, true));
         await blocks.BlockAsync("a", Name, "1");
-        await search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current, "1");
+        await search.LeaveBlockedAsync("1");
         Assert.Equal("2", Assert.IsType<Route.PlaybackQueue>(navigator.Current).VideoId);
     }
 
@@ -399,7 +399,7 @@ public class ViewerBlocksTests
         _server.List.Add(new BlockedEntry("channel", "a"));
         var (navigator, search, _) = Player();
         var blocks = search.Blocks = Create();
-        blocks.Replaced += () => _ = search.LeaveBlockedAsync((Route.PlaybackQueue)navigator.Current);
+        blocks.Replaced += () => _ = search.LeaveBlockedAsync();
         navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "a"), Short("2", "b"), Short("3", "a"), Short("4", "c") }, 1, true));
         var open = navigator.Current;
         await _auth.SignInAsync();
@@ -449,6 +449,170 @@ public class ViewerBlocksTests
         Assert.False(await blocks.BlockAsync("c", Name));
         Assert.False(blocks.IsBlocked("c"));
         Assert.DoesNotContain("cc", _settings.ViewerBlocks["first"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Players_under_the_open_page_lose_it_too(bool atSignIn)
+    {
+        var (navigator, search, _) = Player();
+        var blocks = search.Blocks = Create();
+        blocks.Blocked += video => _ = search.LeaveBlockedAsync(video);
+        blocks.Replaced += () => _ = search.LeaveBlockedAsync();
+        void Play(int index, params ViewerSearchItem[] items) => navigator.Push(new Route.PlaybackQueue(Name, items, index, true));
+        // One that stays, one that plays the channel's own, one with nothing else, and the channel's page
+        Play(1, Short("1", "a"), Short("2", "b"));
+        var stays = navigator.Current;
+        Play(0, Short("3", "a"), Short("4", "c"));
+        Play(0, Short("5", "a"));
+        navigator.Push(new Route.Channel("a"));
+        var page = navigator.Current;
+        if (!atSignIn) Play(0, Short("6", "a"));
+
+        if (atSignIn)
+        {
+            _server.List.Add(new BlockedEntry("channel", "a"));
+            await _auth.SignInAsync();
+        }
+        else await blocks.BlockAsync("a", Name, "6");
+
+        // The open player had nothing else, so its page is left
+        Assert.Same(page, navigator.Current);
+        navigator.Back();
+        Assert.Equal("4", Assert.IsType<Route.PlaybackQueue>(navigator.Current).VideoId);
+        navigator.Back();
+        Assert.Same(stays, navigator.Current);
+        Assert.Equal(("2", 0, 1), (((Route.PlaybackQueue)stays).VideoId, ((Route.PlaybackQueue)stays).Index, ((Route.PlaybackQueue)stays).Items.Count));
+        navigator.Back();
+        Assert.IsType<Route.Home>(navigator.Current);
+    }
+
+    [Fact]
+    public async Task The_menus_player_under_the_channel_gives_way_to_Home()
+    {
+        var (navigator, search, _) = Player();
+        var blocks = search.Blocks = Create();
+        navigator.Start(new Route.PlaybackQueue(Name, new[] { Short("1", "a") }, 0, true));
+        navigator.Push(new Route.Channel("a"));
+        await blocks.BlockAsync("a", Name);
+        await search.LeaveBlockedAsync();
+        Assert.IsType<Route.Channel>(navigator.Current);
+        Assert.True(navigator.Back());
+        Assert.IsType<Route.Home>(navigator.Current);
+    }
+
+    [Fact]
+    public async Task A_page_opened_while_the_next_ones_are_read_does_not_keep_the_player_under_it()
+    {
+        var answer = new TaskCompletionSource<ViewerSearchPage>();
+        var (navigator, search, _) = Player(new ShortsOnly { Answer = _ => answer.Task });
+        var blocks = search.Blocks = Create();
+        navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "a") }, 0, true, cursor: "more"));
+        await blocks.BlockAsync("a", Name);
+        var leaves = search.LeaveBlockedAsync("1");
+        navigator.Push(new Route.Settings());
+        answer.SetResult(new ViewerSearchPage(new[] { Short("2", "b") }, null));
+        await leaves;
+        Assert.IsType<Route.Settings>(navigator.Current);
+        navigator.Back();
+        Assert.Equal("2", navigator.Current is Route.PlaybackQueue queue ? queue.VideoId : null);
+    }
+
+    [Fact]
+    public async Task A_playlists_own_video_plays_on_and_the_blocked_Shorts_after_it_leave()
+    {
+        var (navigator, search, _) = Player();
+        var blocks = search.Blocks = Create();
+        navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "a") with { IsShort = false }, Short("2", "a"), Short("3", "b") }, 0, false));
+        var open = (Route.PlaybackQueue)navigator.Current;
+        await blocks.BlockAsync("a", Name);
+        await search.LeaveBlockedAsync();
+        Assert.Same(open, navigator.Current);
+        Assert.Equal(new[] { "1", "3" }, open.Items.Select(item => item.Id));
+        navigator.Push(new Route.Channel("a"));
+        await search.LeaveBlockedAsync();
+        navigator.Back();
+        Assert.Same(open, navigator.Current);
+    }
+
+    [Fact]
+    public async Task A_short_of_a_link_is_known_by_its_own_page_when_the_channel_is_blocked_elsewhere()
+    {
+        var (navigator, search, _) = Player();
+        var blocks = search.Blocks = Create();
+        navigator.Push(new Route.PlaybackQueue(Name, new[] { new ViewerSearchItem("video", "1", Name, null, true), Short("2", "b") }, 0, true));
+        var video = FakeCatalog.Ready("1");
+        (video.IsShort, video.ChannelId) = (true, "a");
+        Assert.False(search.OpensTall((Route.Watch)navigator.Current, video));
+        navigator.Push(new Route.Channel("a"));
+        await blocks.BlockAsync("a", Name);
+        await search.LeaveBlockedAsync();
+        navigator.Back();
+        Assert.Equal("2", ((Route.PlaybackQueue)navigator.Current).VideoId);
+    }
+
+    [Fact]
+    public async Task A_block_while_Next_waits_does_not_end_the_list()
+    {
+        var first = new TaskCompletionSource<ViewerSearchPage>();
+        var (navigator, search, _) = Player(new ShortsOnly
+        {
+            Answer = after => after == "p1" ? first.Task : Task.FromResult(new ViewerSearchPage(new[] { Short("4", "c") }, null)),
+        });
+        var blocks = search.Blocks = Create();
+        blocks.Blocked += video => _ = search.LeaveBlockedAsync(video);
+        navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "a"), Short("2", "b") }, 1, true, cursor: "p1"));
+        var next = search.AdvanceAsync((Route.PlaybackQueue)navigator.Current);
+        await blocks.BlockAsync("a", Name);
+        first.SetResult(new ViewerSearchPage(new[] { Short("3", "a") }, "p2"));
+        Assert.True(await next);
+        Assert.Equal("4", ((Route.PlaybackQueue)navigator.Current).VideoId);
+    }
+
+    [Fact]
+    public async Task Only_blocked_ones_for_long_is_not_called_the_end()
+    {
+        var asked = 0;
+        var (navigator, search, _) = Player(new ShortsOnly
+        {
+            Answer = _ => Task.FromResult(++asked <= 7 ? new ViewerSearchPage(new[] { Short("x" + asked, "a") }, "p" + asked) : new ViewerSearchPage(new[] { Short("2", "b") }, null)),
+        });
+        var blocks = search.Blocks = Create();
+        await blocks.BlockAsync("a", Name);
+        navigator.Push(new Route.PlaybackQueue(Name, new[] { Short("1", "b") }, 0, true, cursor: "p0"));
+        var queue = (Route.PlaybackQueue)navigator.Current;
+        Assert.False(await search.AdvanceAsync(queue));
+        Assert.Equal((5, "viewer.queue.goOn"), (asked, search.StoppedKey(queue)));
+        Assert.True(await search.AdvanceAsync(queue));
+        queue = (Route.PlaybackQueue)navigator.Current;
+        Assert.False(await search.AdvanceAsync(queue) && await search.AdvanceAsync(queue));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_late_merge_leaves_what_a_guest_blocked_since(bool staysOut)
+    {
+        var session = new Accounts();
+        var blocks = new ViewerBlocksViewModel(_server, new AuthViewModel(session), _settings, _store, _localizer);
+        await blocks.BlockAsync("a", Name);
+        _server.Meanwhile = async () =>
+        {
+            session.Use(null);
+            await blocks.BlockAsync("b", Name);
+            if (!staysOut) session.Use("second");
+        };
+        session.Use("first");
+
+        // The first went to the account that was signed in
+        Assert.Contains(_server.List, entry => entry.Id == "a");
+        if (staysOut)
+        {
+            Assert.Equal(new[] { "b" }, blocks.Entries.Select(entry => entry.Id));
+            Assert.Equal(new[] { "cb" }, _settings.ViewerBlocks![""]);
+        }
+        else Assert.Contains(_server.List, entry => entry.Id == "b");
     }
 
     private sealed class Accounts : IAuthSession

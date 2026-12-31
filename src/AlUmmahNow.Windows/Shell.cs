@@ -455,13 +455,13 @@ public sealed partial class Shell
 
     private FrameworkElement Message(string key, bool retry) => Message(key, retry ? () => Home.LoadAsync() : null);
 
-    private FrameworkElement Message(string key, Func<Task>? retry)
+    private FrameworkElement Message(string key, Func<Task>? retry, string buttonKey = "action.retry")
     {
         var panel = new StackPanel { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(new TextBlock { Text = _localizer[key], TextAlignment = TextAlignment.Center });
         if (retry != null)
         {
-            var button = new Button { Content = _localizer["action.retry"], HorizontalAlignment = HorizontalAlignment.Center };
+            var button = new Button { Content = _localizer[buttonKey], HorizontalAlignment = HorizontalAlignment.Center };
             button.Click += (_, _) => CrashLog.Observe(RetryAsync(), "retry viewer page");
             panel.Children.Add(button);
 

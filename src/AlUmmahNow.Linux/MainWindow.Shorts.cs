@@ -24,7 +24,8 @@ public sealed partial class MainWindow
         var vm = _newestShorts!;
         _page.After(() => _ = vm.ShownAsync());
         return vm.State == LoadState.Loading ? StateMessage("state.loading", false)
-            : vm.State == LoadState.Error ? StateMessage("state.error", vm.LoadAsync) : StateMessage("state.empty", false);
+            : vm.State == LoadState.Error ? StateMessage("state.error", vm.LoadAsync)
+            : StateMessage("state.empty", vm.CanGoOn ? vm.LoadAsync : null, "viewer.search.more");
     }
 
     // The design's sizes (wiki AUN-FEED-RANKING, 10.2): a 9:16 picture, and each card's own 6 px around it.
@@ -229,7 +230,7 @@ public sealed partial class MainWindow
             var asked = false;
             void Moved()
             {
-                if (asked || !vm.IsShorts || !vm.HasMore || vm.Loading || vm.Failed
+                if (asked || !vm.LoadsAtEnd
                     || adjustment.GetUpper() - adjustment.GetPageSize() - adjustment.GetValue() > ShortHeight * 2) return;
                 asked = true;
                 // Not while the page is being laid out
