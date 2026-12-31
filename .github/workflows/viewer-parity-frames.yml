@@ -24,6 +24,7 @@ on:
       - shorts/block
       - shorts/rules
       - shorts/late-answers
+      - shorts/panels-and-processing
   workflow_dispatch:
 
 concurrency:
@@ -106,6 +107,7 @@ jobs:
             shorts/menu) scenes="shorts-menu shorts-menu-failed shorts-player sidebar pip-return" ;;
             shorts/player) scenes="shorts-player shorts-more shorts-playlist shorts-error shorts-back shorts-menu collab-short collab-short-comments pip-portrait pip-return watch-channel" ;;
             shorts/block) scenes="shorts-more blocks-ask blocks-done blocks-report blocks-settings blocks-settings-empty blocks-channel" ;;
+            shorts/panels-and-processing) scenes="shorts-typing shorts-processing shorts-error shorts-playlist shorts-comments playlist-player" ;;
             shorts/late-answers) scenes="shorts-error shorts-player shorts-back shorts-menu pip-return playlist-player" ;;
             shorts/rules) scenes="shorts-player shorts-comments shorts-more shorts-back home-live collab-short collab-short-comments" ;;
             *) exit 1 ;;
@@ -126,12 +128,14 @@ jobs:
             if [[ "$scene" =~ ^header-([0-9]+) || "$scene" =~ -w([0-9]+)$ ]]; then size="${BASH_REMATCH[1]}x700"; else size="$AUN_WINDOW_SIZE"; fi
             # A subtitle shows once the video plays
             if [[ "$scene" == caption-* ]]; then export AUN_SHOT_AFTER=11 AUN_EXIT_AFTER=15; fi
+            # One that is played to its end takes longer
+            if [[ "$scene" == shorts-typing ]]; then times=(AUN_SHOT_AFTER=22 AUN_EXIT_AFTER=26); else times=(); fi
             log="artifacts/parity/$name.log"
             frame="artifacts/parity/$name.png"
             # A compositor lets menus and popovers draw their rounded, see-through corners;
             # without one Xvfb paints an opaque box behind every popover.
             capture=(dbus-run-session -- xvfb-run -a -s "-screen 0 ${AUN_WINDOW_SIZE}x24"
-              env "AUN_WINDOW_SIZE=$size" bash -c 'xcompmgr -n & comp=$!; scripts/linux-scenario.sh "$@"; status=$?; kill "$comp" 2>/dev/null; exit "$status"'
+              env "AUN_WINDOW_SIZE=$size" "${times[@]}" bash -c 'xcompmgr -n & comp=$!; scripts/linux-scenario.sh "$@"; status=$?; kill "$comp" 2>/dev/null; exit "$status"'
               _ "$REVIEW_LANG" "$REVIEW_THEME" "$scene" "$name" artifacts/parity)
             "${capture[@]}" 2>&1 | tee "$log"
             grep -q 'RESULT PASS' "$log"
@@ -165,7 +169,9 @@ jobs:
             # header-WIDTH and …-wWIDTH: that wide, or the least the viewer allows
             $env:AUN_WINDOW_SIZE = if ($scene -match "^header-(\d+)" -or $scene -match "-w(\d+)$") { "$($Matches[1])x700" } else { "${width}x$height" }
             $waitForProgress = $scene -like "caption-*" -or $scene -in @("collab-live", "pip", "pip-portrait", "pip-return", "playlist-player", "shorts-player", "shorts-more", "shorts-comments", "shorts-playlist", "shorts-menu", "blocks-ask", "blocks-done", "blocks-report", "watch-channel", "watch-channel-no-logo")
-            ./scripts/windows-scenario.ps1 $exe $env:REVIEW_LANG $env:REVIEW_THEME $scene $name $out 6 9 "" -CropWindow -WaitForViewerProgress:$waitForProgress
+            # One that is played to its end takes longer
+            $shot, $end = if ($scene -eq "shorts-typing") { 20, 24 } else { 6, 9 }
+            ./scripts/windows-scenario.ps1 $exe $env:REVIEW_LANG $env:REVIEW_THEME $scene $name $out $shot $end "" -CropWindow -WaitForViewerProgress:$waitForProgress
             if (-not (Select-String -Quiet "RESULT PASS" "$out/$name.txt") -or -not (Test-Path "$out/$name.png")) {
               throw "Viewer parity scene $name failed"
             }

@@ -341,7 +341,9 @@ public sealed partial class Shell
         // Tried again: the page says that it is on its way
         if (isAgain && !loading.IsCompleted && ReferenceEquals(vm, _watch)) Render();
         await loading;
-        if (ReferenceEquals(vm, _watch)) Render();
+        if (!ReferenceEquals(vm, _watch)) return;
+        Render();
+        if (vm.IsProcessing && await vm.ProcessedAsync() && ReferenceEquals(vm, _watch)) await LoadWatchAsync(vm, id, resumeSeconds);
     }
 
     private void SampleHistory(bool flush = false)
@@ -725,7 +727,7 @@ public sealed partial class Shell
 
         if (tall != null && vm.State != LoadState.Content) return BuildTallPlayer(tall, vm, ShortState(tall, vm));
         if (vm.State == LoadState.Loading) return Message("state.loading", false);
-        if (vm.State != LoadState.Content) return Message(vm.State == LoadState.Error ? "state.error" : "state.empty", false);
+        if (vm.State != LoadState.Content) return Message(vm.NotReadyKey ?? (vm.State == LoadState.Error ? "state.error" : "state.empty"), false);
 
         var grid = new Grid { Padding = new Thickness(20, 4, 20, 16), RowSpacing = 6 };
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });

@@ -69,7 +69,7 @@ public sealed partial class MainWindow
         GLib.Functions.IdleAdd(0, () =>
         {
             if (!ReferenceEquals(_navigator.Current, queue) || _player.State != PlayerState.Ended) return false;
-            if (queue.Repeats) _watch?.Reopen();
+            if (queue.RepeatsNow(_shortComments?.GetVisible() == true || _shortActions?.GetVisible() == true || IsBlocksDialogOpen || CreditSheetOpen)) _watch?.Reopen();
             else _ = AdvanceQueueAsync(queue);
             return false;
         });

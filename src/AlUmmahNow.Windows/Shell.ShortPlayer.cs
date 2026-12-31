@@ -131,6 +131,7 @@ public sealed partial class Shell
     /// <summary>What stands in the place of a Short that is on its way or can not be shown. The arrows go on from it.</summary>
     private FrameworkElement ShortState(Route.PlaybackQueue queue, WatchViewModel vm) =>
         vm.State == LoadState.Loading ? StartingView().View
+            : vm.NotReadyKey is { } why ? ShortMessage(why, null)
             : vm.State == LoadState.Error ? ShortMessage("viewer.shorts.notLoaded", () => LoadWatchAsync(vm, queue.VideoId, 0)) : ShortRetry(queue, vm);
 
     private FrameworkElement ShortRetry(Route.PlaybackQueue queue, WatchViewModel vm) =>
@@ -150,7 +151,8 @@ public sealed partial class Shell
         return failure;
     }
 
-    private FrameworkElement ShortMessage(string key, Func<Task> retry)
+    /// <param name="retry">None when trying again changes nothing.</param>
+    private FrameworkElement ShortMessage(string key, Func<Task>? retry)
     {
         // On the black of the video in both themes
         var box = new StackPanel
@@ -163,6 +165,7 @@ public sealed partial class Shell
             Text = _localizer[key], TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
             Foreground = SystemBrushes.Brush(Parchment, HighContrastRole.Text),
         });
+        if (retry == null) return box;
         var button = new Button { Content = _localizer["action.retry"], HorizontalAlignment = HorizontalAlignment.Center };
         button.Click += (_, _) => CrashLog.Observe(retry(), "try a Short again");
         box.Children.Add(button);

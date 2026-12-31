@@ -181,6 +181,7 @@ public sealed partial class MainWindow
             return waiting;
         }
 
+        if (vm.NotReadyKey is { } why) return ShortMessage(why, null);
         return ShortMessage("viewer.shorts.notLoaded", () => _ = LoadWatchAsync(vm, queue.VideoId, 0));
     }
 
@@ -194,7 +195,8 @@ public sealed partial class MainWindow
         return failure;
     }
 
-    private Gtk.Widget ShortMessage(string key, Action retry)
+    /// <param name="retry">None when trying again changes nothing.</param>
+    private Gtk.Widget ShortMessage(string key, Action? retry)
     {
         var box = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
         box.SetValign(Gtk.Align.Center);
@@ -205,6 +207,7 @@ public sealed partial class MainWindow
         label.SetJustify(Gtk.Justification.Center);
         label.AddCssClass("short-message");
         box.Append(label);
+        if (retry == null) return box;
         var button = SearchButton(_localizer["action.retry"], retry);
         button.SetHalign(Gtk.Align.Center);
         button.AddCssClass("suggested-action");

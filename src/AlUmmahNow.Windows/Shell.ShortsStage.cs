@@ -1,5 +1,6 @@
 #if DEMO_HOOKS
 using AlUmmahNow.App.Demo;
+using AlUmmahNow.App.Media;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -22,6 +23,8 @@ public sealed partial class Shell : IShortsStage
     }
 
     public double RowTop => _shown?.Content is { } page && Row(page) is { } row ? row.TransformToVisual(page).TransformPoint(default).Y : 0;
+
+    public IMediaPlayer Player => _player;
 
     public Task AskLiveAsync() => RefreshLiveAsync();
 

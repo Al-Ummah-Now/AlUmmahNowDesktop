@@ -282,6 +282,8 @@
   "player.subtitles.font.vowelMarks.note": "For Arabic subtitles. The marks are added automatically and can have mistakes.",
   "player.chapters": "Chapters",
   "player.error": "This video can't be played right now.",
+  "watch.processing": "Processing, ready soon\nThis video was uploaded and is being prepared for playback. It will play here as soon as it is ready.",
+  "watch.processingFailed": "This video could not be processed\nIt is not available to watch.",
   "player.starting": "Starting the video…",
   "settings.language": "Language",
   "settings.language.device": "Match device ({0})",

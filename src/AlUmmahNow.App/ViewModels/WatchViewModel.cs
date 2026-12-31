@@ -182,6 +182,17 @@ namespace AlUmmahNow.App.ViewModels
             {
                 var video = await _catalog.GetVideoAsync(videoId, cancellationToken);
                 if (IsLate() || TakenElsewhere?.Invoke(video) == true) return;
+                if (IsBeingMade(video) || video.UploadStatus == "failed")
+                {
+                    // It has no picture yet, though an address may be there: the player would only fail
+                    Video = video;
+                    OnPropertyChanged(nameof(Title));
+                    OnPropertyChanged(nameof(Description));
+                    OnPropertyChanged(nameof(Channel));
+                    State = LoadState.Empty;
+                    return;
+                }
+
                 await ShowAsync(video, () => startSeconds, cancellationToken);
             }
             catch (Exception ex) when (ex is CatalogException or AuthRequiredException or System.Text.Json.JsonException
@@ -189,6 +200,40 @@ namespace AlUmmahNow.App.ViewModels
             {
                 if (!IsLate()) State = LoadState.Error;
             }
+        }
+
+        private static bool IsBeingMade(Video video) => video.UploadStatus is "initiated" or "uploading" or "processing";
+
+        /// <summary>Uploaded, and not ready to play yet. Only its owner and the channel's team can open such a video.</summary>
+        public bool IsProcessing => State == LoadState.Empty && Video is { } video && IsBeingMade(video);
+
+        /// <summary>Why nothing plays: the text's key. Null when the video did not load, which each page says in its own words.</summary>
+        public string? NotReadyKey => IsProcessing ? "watch.processing" : State == LoadState.Empty && Video?.UploadStatus == "failed" ? "watch.processingFailed" : null;
+
+        /// <summary>How often a video that is processed is asked for again; the website's time.</summary>
+        public TimeSpan ProcessingPause { get; set; } = TimeSpan.FromSeconds(15);
+
+        /// <summary>Waits while the video is processed. True when it is over, false when the page was left or loads again.</summary>
+        public async Task<bool> ProcessedAsync()
+        {
+            var request = _loadRequest;
+            while (IsProcessing && Video is { } video)
+            {
+                await Task.Delay(ProcessingPause);
+                if (_isDisposed || request != _loadRequest) return false;
+                try
+                {
+                    var now = await _catalog.GetVideoAsync(video.Id);
+                    if (_isDisposed || request != _loadRequest) return false;
+                    if (!IsBeingMade(now)) return true;
+                }
+                catch (Exception ex) when (ex is CatalogException or AuthRequiredException or System.Text.Json.JsonException or OperationCanceledException)
+                {
+                    // Asked again after the next pause
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Plays a video that has been read already.</summary>
