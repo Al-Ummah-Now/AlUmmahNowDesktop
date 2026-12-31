@@ -11,6 +11,9 @@ public sealed partial class MainWindow
 {
     private const int ShortMargin = 16, ShortGap = 16;
 
+    /// <summary>The widest button's, so the video stays in its place when a Short has no buttons yet.</summary>
+    private const int ShortSideWidth = 52;
+
     /// <summary>What the title, the channel and the views take under a video, so that it keeps its size while it opens.</summary>
     private const int ShortTextHeight = 136;
 
@@ -86,7 +89,7 @@ public sealed partial class MainWindow
             slot.SetSizeRequest(videoWidth, videoHeight);
             under.SetMaximumSize(videoWidth);
             under.SetTighteningThreshold(videoWidth);
-            side.SetSizeRequest(-1, videoHeight);
+            side.SetSizeRequest(ShortSideWidth, videoHeight);
         }
 
         // Not while the page is being laid out
@@ -211,6 +214,7 @@ public sealed partial class MainWindow
     {
         var side = Gtk.Box.New(Gtk.Orientation.Vertical, 16);
         side.SetValign(Gtk.Align.Start);
+        side.SetSizeRequest(ShortSideWidth, -1);
         var way = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
         way.SetVexpand(true);
         way.SetValign(Gtk.Align.Start);

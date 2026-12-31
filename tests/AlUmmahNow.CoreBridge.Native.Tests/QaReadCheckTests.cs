@@ -383,6 +383,7 @@ public sealed partial class QaReadCheckTests
         await NotificationAndLiveReads(http, Token, creator);
         if (video == null) return;
         await Read("HttpCatalogClient.GetVideoAsync", () => catalog.GetVideoAsync(video));
+        await Read("HttpViewerSearchClient.IsSavedAsync", () => viewer.IsSavedAsync(video, default));
         await List("HttpViewerSearchClient.CommentsAsync", () => viewer.CommentsAsync(video, default), seeded: true);
         var tracks = await List("HttpCatalogClient.GetSubtitleTracksAsync", () => catalog.GetSubtitleTracksAsync(video), seeded: true);
         if (tracks?.FirstOrDefault() is { } track) await Read("HttpCatalogClient.GetTextAsync", () => catalog.GetTextAsync(track.Url));
