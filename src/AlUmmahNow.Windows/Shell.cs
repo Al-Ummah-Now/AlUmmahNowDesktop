@@ -94,6 +94,8 @@ public sealed partial class Shell
         InitLibrary(libraryApi ?? AlUmmahNow.App.Demo.FailClosedViewerLibraryApi.Instance, duplicatesApi ?? AlUmmahNow.App.Demo.FailClosedViewerLibraryApi.Instance);
         auth.PropertyChanged += (_, e) =>
         {
+            // The channels an account blocked are left out of its row
+            if (e.PropertyName == nameof(AuthViewModel.IsSignedIn)) CrashLog.Observe(Home.Shorts.LoadAsync(), "load Home's Shorts");
             if (e.PropertyName == nameof(AuthViewModel.IsSignedIn) && _browseNavigation != null)
                 CrashLog.Observe(RefreshEventVisibilityAsync(), "refresh viewer event visibility");
             else
@@ -113,10 +115,11 @@ public sealed partial class Shell
         _settings = settings;
         _store = store;
         var discovery = DemoHooks.RankedHome(catalog) ?? search?.DiscoveryHome;
-        Home = new HomeViewModel(catalog, localizer, navigator, discovery);
+        Home = new HomeViewModel(catalog, localizer, navigator, discovery, search?.Collections);
         navigator.Changed += (_, _) =>
         {
             Render();
+            if (navigator.Current is Route.Home) CrashLog.Observe(Home.Shorts.RefreshIfStaleAsync(), "refresh Home's Shorts");
             if (navigator.Current is not Route.Watch && navigator.Current is not Route.Live) CrashLog.Observe(RefreshLiveAsync(), "refresh viewer live streams");
         };
         localizer.LanguageChanged += (_, _) =>
@@ -549,6 +552,7 @@ public sealed partial class Shell
         }
 
         var column = new StackPanel { Spacing = 20, Padding = new Thickness(20, 8, 20, 24) };
+        var page = new ScrollViewer { Content = column };
         if (Home.HasRankedRails && Home.Featured is { } featured)
         {
             column.Children.Add(ExploreHeading(_localizer["home.featured"]));
@@ -557,6 +561,7 @@ public sealed partial class Shell
             column.Children.Add(hero);
         }
         if (LiveList.All.Count > 0) AppendLiveRail(column);
+        if (Home.Rails.Count == 0) column.Children.Add(BuildShortsRow(page));
         foreach (var rail in Home.Rails)
         {
             var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
@@ -577,9 +582,11 @@ public sealed partial class Shell
             }
 
             column.Children.Add(grid);
+            if (ReferenceEquals(rail, Home.Rails[0])) column.Children.Add(BuildShortsRow(page));
         }
 
-        return new ScrollViewer { Content = column };
+        RefreshOnF5(page, () => CrashLog.Observe(ReloadLocalizedHomeAsync(), "refresh Home"));
+        return page;
     }
 
     private void OpenHomeRail(RailViewModel rail)

@@ -299,6 +299,7 @@ public sealed partial class App : Application
                 if (accents == 0 && (isWatch || automation.StartsWith("behind:", StringComparison.Ordinal))) wrong = "nothing found";
                 var title = titleBar.PreferredTheme;
                 var (looked, strays) = SystemBrushes.Strays(shell.Root);
+                pass = pass && DemoHooks.HomeShortsPassed(automation, shell.Home.Shorts) != false;
                 pass = pass && (!waitsForLive || WaitingDuringPlayback()) && updateWrong == null && shell.IsBuiltOnce && shell.LiveTitlesAreWhole && wrong.Length == 0 && title == TitleTheme() && strays.Length == 0
                     && (automation != "notifications-badge" || shell.NotificationsVisible)
                     && (automation is not ("notifications-open" or "notifications-collab") || shell.NotificationsInboxLoaded)

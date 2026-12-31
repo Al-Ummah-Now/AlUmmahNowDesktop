@@ -115,6 +115,8 @@ public sealed partial class Shell
         var live = new StackPanel { Spacing = 12 };
         page.Children.Add(live);
         var rows = new StackPanel { Spacing = 8 };
+        var shorts = new ShortsGrid(this);
+        page.Children.Add(shorts.View);
         page.Children.Add(rows);
         if (route is Route.Subscriptions && _search!.Subscriptions is { } subscriptions)
         {
@@ -145,8 +147,9 @@ public sealed partial class Shell
             description.Visibility = string.IsNullOrWhiteSpace(description.Text) ? Visibility.Collapsed : Visibility.Visible;
             ShowLive();
             rows.Children.Clear();
+            shorts.Show(vm);
             var cards = new List<FrameworkElement>();
-            foreach (var row in vm.Rows)
+            foreach (var row in vm.IsShorts ? new List<ViewerBrowseRow>() : vm.Rows)
             {
                 if (row.Live is { } stream) cards.Add(BuildLiveCard(stream, showsChannel: false));
                 else if (row.Item is { } item && row.Open is { } open) cards.Add(SearchItemButton(item, open));
@@ -161,7 +164,7 @@ public sealed partial class Shell
             if (vm.Loading || vm.Failed || (vm.Rows.Count == 0 && vm.Section != "live"))
                 rows.Children.Add(new TextBlock { Text = _localizer[vm.Loading ? "viewer.explore.loading" :
                     vm.Failed ? "viewer.explore.error" : vm.EmptyKey ?? "viewer.explore.loading"], TextWrapping = TextWrapping.Wrap });
-            if (vm.Failed || vm.HasMore && !vm.Loading)
+            if (vm.Failed || vm.HasMore && !vm.Loading && !vm.IsShorts)
                 rows.Children.Add(SearchButton(_localizer[vm.Failed ? "viewer.search.retry" : "viewer.search.more"],
                     () => CrashLog.Observe(vm.LoadAsync(), "load viewer destination")));
             if (!vm.Loading && !vm.Failed && vm.Rows.Count == 0 && route is Route.Subscriptions && _search!.Subscriptions is { Row.HasNone: true } none)
@@ -176,17 +179,8 @@ public sealed partial class Shell
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-        if (route is Route.Channel or Route.Subscriptions)
-        {
-            var refresh = new KeyboardAccelerator { Key = global::Windows.System.VirtualKey.F5 };
-            refresh.Invoked += (_, a) =>
-            {
-                a.Handled = true;
-                CrashLog.Observe(vm.RefreshAsync(), "refresh a channel's page");
-            };
-            scroll.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-            scroll.KeyboardAccelerators.Add(refresh);
-        }
+        if (route is Route.Channel or Route.Subscriptions) RefreshOnF5(scroll, () => CrashLog.Observe(vm.RefreshAsync(), "refresh a channel's page"));
+        shorts.LoadMoreAtEnd(scroll, vm);
 
         return scroll;
 
@@ -220,6 +214,18 @@ public sealed partial class Shell
             live.Children.Add(new TextBlock { Text = _localizer["live.channel.error"], TextWrapping = TextWrapping.Wrap });
             live.Children.Add(SearchButton(_localizer["viewer.search.retry"], () => CrashLog.Observe(streams.LoadAsync(), "load a channel's live streams")));
         }
+    }
+
+    private static void RefreshOnF5(UIElement page, Action refresh)
+    {
+        var key = new KeyboardAccelerator { Key = global::Windows.System.VirtualKey.F5 };
+        key.Invoked += (_, a) =>
+        {
+            a.Handled = true;
+            refresh();
+        };
+        page.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        page.KeyboardAccelerators.Add(key);
     }
 
     /// <summary>A community post by itself: its picture, its words and when it was posted.</summary>

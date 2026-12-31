@@ -18,6 +18,7 @@ on:
       - subs/channels-row
       - collab/channels
       - too-often
+      - shorts/home-row
   workflow_dispatch:
 
 concurrency:
@@ -44,7 +45,8 @@ jobs:
       AUN_DEMO_TODAY: "2026-12-16"
       AUN_SHOT_AFTER: "6"
       AUN_EXIT_AFTER: "9"
-      AUN_WINDOW_SIZE: ${{ matrix.width == 'wide' && '1280x800' || '1024x740' }}
+      # Home's row of Shorts is seen whole in a higher window
+      AUN_WINDOW_SIZE: ${{ github.ref_name == 'shorts/home-row' && (matrix.width == 'wide' && '1280x1000' || '1024x1000') || matrix.width == 'wide' && '1280x800' || '1024x740' }}
       GDK_BACKEND: x11
       GSK_RENDERER: cairo
       LIBGL_ALWAYS_SOFTWARE: "1"
@@ -95,6 +97,7 @@ jobs:
                 scenes="collab-home collab-watch collab-watch-pair collab-list collab-short"
               fi ;;
             too-often) scenes="comment-too-often" ;;
+            shorts/home-row) scenes="home shorts shorts-few shorts-failed shorts-loading ranked-home" ;;
             *) exit 1 ;;
           esac
           printf 'REVIEW_SCENES=%s\n' "$scenes" >> "$GITHUB_ENV"

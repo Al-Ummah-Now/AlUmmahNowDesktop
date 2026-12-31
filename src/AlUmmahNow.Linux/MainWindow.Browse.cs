@@ -125,6 +125,8 @@ public sealed partial class MainWindow
         live.SetVisible(false);
         page.Append(live);
         var rows = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        var shorts = new ShortsGrid(this);
+        page.Append(shorts.View);
         page.Append(rows);
         if (route is Route.Subscriptions && _search!.Subscriptions is { } subscriptions)
         {
@@ -159,8 +161,9 @@ public sealed partial class MainWindow
             description.SetVisible(!string.IsNullOrWhiteSpace(text));
             ShowLive();
             ClearSearchBox(rows);
+            shorts.Show(vm);
             var cards = new List<Gtk.Widget>();
-            foreach (var row in vm.Rows)
+            foreach (var row in vm.IsShorts ? new List<ViewerBrowseRow>() : vm.Rows)
             {
                 if (row.Live is { } stream) cards.Add(BuildLiveCard(stream, showsChannel: false));
                 else if (row.Item is { } item && row.Open is { } open) cards.Add(SearchItemButton(item, open));
@@ -175,7 +178,7 @@ public sealed partial class MainWindow
             if (vm.Loading || vm.Failed || (vm.Rows.Count == 0 && vm.Section != "live"))
                 rows.Append(ExploreHeading(_localizer[vm.Loading ? "viewer.explore.loading" :
                     vm.Failed ? "viewer.explore.error" : vm.EmptyKey ?? "viewer.explore.loading"]));
-            if (vm.Failed || vm.HasMore && !vm.Loading)
+            if (vm.Failed || vm.HasMore && !vm.Loading && !vm.IsShorts)
                 rows.Append(SearchButton(_localizer[vm.Failed ? "viewer.search.retry" : "viewer.search.more"], () => _ = vm.LoadAsync()));
             if (!vm.Loading && !vm.Failed && vm.Rows.Count == 0 && route is Route.Subscriptions && _search!.Subscriptions is { Row.HasNone: true } none)
                 rows.Append(FindChannelsButton(none));
@@ -185,18 +188,8 @@ public sealed partial class MainWindow
         var scroll = Gtk.ScrolledWindow.New();
         scroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         scroll.SetChild(page);
-        if (route is Route.Channel or Route.Subscriptions)
-        {
-            var keys = Gtk.EventControllerKey.New();
-            keys.SetPropagationPhase(Gtk.PropagationPhase.Capture);
-            keys.OnKeyPressed += (sender, a) =>
-            {
-                if (a.Keyval != KeyF5) return false;
-                _ = vm.RefreshAsync();
-                return true;
-            };
-            scroll.AddController(keys);
-        }
+        if (route is Route.Channel or Route.Subscriptions) RefreshOnF5(scroll, vm.RefreshAsync);
+        shorts.LoadMoreAtEnd(scroll, vm);
 
         return scroll;
 
@@ -238,6 +231,19 @@ public sealed partial class MainWindow
     }
 
     private const uint KeyF5 = 0xffc2;
+
+    private static void RefreshOnF5(Gtk.Widget page, Func<Task> refresh)
+    {
+        var keys = Gtk.EventControllerKey.New();
+        keys.SetPropagationPhase(Gtk.PropagationPhase.Capture);
+        keys.OnKeyPressed += (sender, a) =>
+        {
+            if (a.Keyval != KeyF5) return false;
+            _ = refresh();
+            return true;
+        };
+        page.AddController(keys);
+    }
 
     /// <summary>A community post by itself: its picture, its words and when it was posted.</summary>
     private Gtk.Widget BuildChannelPost(Route.ChannelPost post)

@@ -56,6 +56,7 @@ namespace AlUmmahNow.App.ViewModels
         private readonly Localizer _localizer;
         private readonly Navigator _navigator;
         private readonly IDiscoveryHomeClient? _discovery;
+        private readonly string? _format;
         private int _loadVersion;
 
         [ObservableProperty]
@@ -64,13 +65,20 @@ namespace AlUmmahNow.App.ViewModels
         [ObservableProperty]
         private VideoCardViewModel? _featured;
 
-        public HomeViewModel(ICatalogClient catalog, Localizer localizer, Navigator navigator, IDiscoveryHomeClient? discovery = null)
+        public HomeViewModel(ICatalogClient catalog, Localizer localizer, Navigator navigator, IDiscoveryHomeClient? discovery = null,
+            IViewerCollectionsClient? shorts = null)
         {
             _catalog = catalog;
             _localizer = localizer;
             _navigator = navigator;
             _discovery = discovery;
+            // Shorts leave the other lists only where they have their own row
+            _format = shorts != null ? "video" : null;
+            Shorts = new HomeShortsViewModel(shorts, localizer, navigator);
         }
+
+        /// <summary>The row of Shorts, after the first row of videos.</summary>
+        public HomeShortsViewModel Shorts { get; }
 
         public bool HasRankedRails { get; private set; }
 
@@ -84,6 +92,8 @@ namespace AlUmmahNow.App.ViewModels
             HasRankedRails = false;
             Rails.Clear();
             Featured = null;
+            // Not waited for: it comes to Home when it is there
+            _ = Shorts.LoadAsync(cancellationToken);
 
             if (_discovery != null)
             {
@@ -153,7 +163,7 @@ namespace AlUmmahNow.App.ViewModels
                 string? cursor = null;
                 for (var page = 0; page < MaxRailPages && cards.Count < RailSize; page++)
                 {
-                    var result = await _catalog.ListVideosAsync(new VideoQuery { Limit = 50, Sort = sort, Category = category, Cursor = cursor }, cancellationToken);
+                    var result = await _catalog.ListVideosAsync(new VideoQuery { Limit = 50, Sort = sort, Category = category, Cursor = cursor, Format = _format }, cancellationToken);
                     cards.AddRange(result.Items.Where(v => v.IsPlayable).Select(v => new VideoCardViewModel(v, _localizer)));
                     cursor = result.Cursor;
                     if (string.IsNullOrEmpty(cursor)) break;

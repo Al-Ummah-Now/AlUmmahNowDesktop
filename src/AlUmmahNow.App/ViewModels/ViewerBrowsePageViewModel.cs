@@ -90,6 +90,9 @@ namespace AlUmmahNow.App.ViewModels
         public bool Loading { get; private set; }
         public bool Failed { get; private set; }
         public bool HasMore => _cursor != null;
+
+        /// <summary>Every row is a Short: tall cards, and more of them on scrolling.</summary>
+        public bool IsShorts => _route is Route.Shorts || Section == "shorts";
         public event Action? Changed;
 
         /// <summary>What is live is other than before; the page's rows are the same.</summary>
@@ -200,13 +203,13 @@ namespace AlUmmahNow.App.ViewModels
                     if (_token.IsCancellationRequested) return;
                     foreach (var item in result.Items)
                     {
-                        if ((_route is Route.Playlist or Route.Shorts || Section == "shorts") && item.Id is { Length: > 0 })
+                        if ((_route is Route.Playlist || IsShorts) && item.Id is { Length: > 0 })
                         {
                             var index = _playable.Count;
                             _playable.Add(item);
                             Rows.Add(new ViewerBrowseRow(_search.Display(item), () =>
                                 _navigator.Push(new Route.PlaybackQueue(new LocalizedText(Heading), _playable.ToArray(),
-                                    index, _route is Route.Shorts || Section == "shorts", (_route as Route.Playlist)?.Id, _cursor)), item));
+                                    index, IsShorts, (_route as Route.Playlist)?.Id, _cursor)), item));
                         }
                         else Rows.Add(Row(item));
                     }

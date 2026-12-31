@@ -30,6 +30,7 @@ namespace AlUmmahNow.CoreBridge.Temporary
             var url = "/api/videos?limit=" + query.Limit.ToString(CultureInfo.InvariantCulture)
                 + "&sort=" + query.Sort.ToString().ToLowerInvariant();
             if (!string.IsNullOrEmpty(query.Category)) url += "&category=" + Uri.EscapeDataString(query.Category);
+            if (!string.IsNullOrEmpty(query.Format)) url += "&format=" + Uri.EscapeDataString(query.Format);
             if (!string.IsNullOrEmpty(query.Cursor)) url += "&cursor=" + Uri.EscapeDataString(query.Cursor);
 
             using var doc = await GetJsonAsync(new Uri(_baseUri, url).ToString(), cancellationToken).ConfigureAwait(false);

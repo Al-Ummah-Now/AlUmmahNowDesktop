@@ -80,7 +80,7 @@ public sealed partial class MainWindow
         _settings = settings;
         _store = store;
         var discovery = DemoHooks.RankedHome(catalog) ?? search?.DiscoveryHome;
-        _home = new HomeViewModel(catalog, localizer, navigator, discovery);
+        _home = new HomeViewModel(catalog, localizer, navigator, discovery, search?.Collections);
         _window = Adw.ApplicationWindow.New(app);
         // Review frames ask for a size ("WIDTHxHEIGHT", AUN_WINDOW_SIZE), such as a full-page capture; else 1280x800.
         var size = (DemoHooks.WindowSize ?? "").Split('x');
@@ -104,6 +104,7 @@ public sealed partial class MainWindow
         navigator.Changed += (_, _) =>
         {
             Render();
+            if (navigator.Current is Route.Home) _ = _home.Shorts.RefreshIfStaleAsync();
             if (navigator.Current is not Route.Watch && navigator.Current is not Route.Live) _ = RefreshLiveAsync();
         };
         localizer.LanguageChanged += (_, _) =>
@@ -113,6 +114,8 @@ public sealed partial class MainWindow
         };
         auth.PropertyChanged += (_, e) =>
         {
+            // The channels an account blocked are left out of its row
+            if (e.PropertyName == nameof(AuthViewModel.IsSignedIn)) _ = _home.Shorts.LoadAsync();
             if (e.PropertyName == nameof(AuthViewModel.IsSignedIn) && _browseNavigation != null)
                 _ = RefreshEventVisibilityAsync();
             else
@@ -594,6 +597,7 @@ public sealed partial class MainWindow
             column.Append(hero);
         }
         if (_liveList.All.Count > 0) AppendLiveRail(column);
+        if (_home.Rails.Count == 0) column.Append(BuildShortsRow());
         foreach (var rail in _home.Rails)
         {
             var title = Gtk.Label.New(rail.Title);
@@ -623,11 +627,13 @@ public sealed partial class MainWindow
             }
 
             column.Append(grid);
+            if (ReferenceEquals(rail, _home.Rails[0])) column.Append(BuildShortsRow());
         }
 
         var page = Gtk.ScrolledWindow.New();
         page.SetVexpand(true);
         page.SetChild(column);
+        RefreshOnF5(page, ReloadLocalizedHomeAsync);
         return page;
     }
 
