@@ -409,6 +409,8 @@ public sealed partial class MainWindow
     {
         var saved = false;
         var button = Gtk.Button.NewWithLabel(_localizer["viewer.shorts.save"]);
+        // Begins where Report and Block channel do
+        button.GetChild()?.SetHalign(Gtk.Align.Start);
         button.OnClicked += (_, _) => _ = Toggle();
         popover.OnShow += (_, _) => _ = Read();
         return button;

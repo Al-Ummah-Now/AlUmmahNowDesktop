@@ -19,6 +19,9 @@ namespace AlUmmahNow.App.Demo
 
         bool IsBlocksDialogOpen { get; }
 
+        /// <summary>How far down the page is, in the window's own units.</summary>
+        double PageOffset { get; set; }
+
         /// <summary>As pressing Block channel in More.</summary>
         void AskBlock();
 
@@ -54,6 +57,14 @@ namespace AlUmmahNow.App.Demo
 
         public static async Task ActAsync(string automation, AuthViewModel auth, IBlocksStage stage)
         {
+            if (automation is "blocks-settings" or "blocks-settings-empty")
+            {
+                // The list is the last of Settings
+                await Task.Delay(3_000);
+                stage.PageOffset = 10_000;
+                return;
+            }
+
             if (!Plays(automation)) return;
             await Task.Delay(1_000);
             // Only who is signed in reports in the app

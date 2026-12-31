@@ -497,7 +497,6 @@ public sealed partial class Shell
             _localizer.Language = _localizer.ResolveLanguage(choice);
         };
         column.Children.Add(languages);
-        if (Blocks is { } blocks) column.Children.Add(BuildBlockedChannels(blocks));
         column.Children.Add(BuildCrashReports());
         column.Children.Add(BuildDiagnostics());
         var body = new StackPanel { Spacing = 14 };
@@ -506,6 +505,8 @@ public sealed partial class Shell
         var card = Updates.Card(body);
         Updates.UseSection(card);
         column.Children.Add(card);
+        // Last, for a list of any length leaves the other settings where they are
+        if (Blocks is { } blocks) column.Children.Add(BuildBlockedChannels(blocks));
         return new ScrollViewer { Content = column };
     }
 

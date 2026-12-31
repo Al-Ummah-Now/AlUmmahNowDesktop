@@ -36,7 +36,7 @@ namespace AlUmmahNow.App.Demo
         internal static IReadOnlyList<ViewerSearchItem> Items(string? folder, string language) => All.Select((s, i) =>
             new ViewerSearchItem("video", IdOf(i), TitleOf(i), DemoCatalogClient.ChannelName(i, language), true, s.Views, Picture(folder, i, language),
                 Duration: 16 + i * 3, PublishedAt: DemoClock.Now.AddHours(-5 - i * 19), Attribution: DemoCatalogClient.ChannelNames(i),
-                ChannelId: "demo-channel-" + i % 4)).ToArray();
+                ChannelId: "demo-channel-" + ChannelOf(i))).ToArray();
 
         internal static string IdOf(int index) => index == Playable ? FixtureMediaCatalog.ShortId : "demo-short-" + (index + 1);
 
@@ -47,6 +47,16 @@ namespace AlUmmahNow.App.Demo
                 if (IdOf(i) == id) return TitleOf(i);
             return null;
         }
+
+        /// <summary>Which demo channel published it, the same on its page as in the lists; null for another video.</summary>
+        internal static int? ChannelOf(string id)
+        {
+            for (var i = 0; i < All.Length; i++)
+                if (IdOf(i) == id) return ChannelOf(i);
+            return null;
+        }
+
+        private static int ChannelOf(int index) => index % 4;
 
         private static LocalizedText TitleOf(int index) =>
             new LocalizedText(All[index].En, new Dictionary<string, string> { ["en"] = All[index].En, ["ar"] = All[index].Ar });
